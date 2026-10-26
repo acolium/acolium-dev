@@ -3,13 +3,41 @@ use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
-    DEFAULT_MAX_DOCUMENT_STRING_BYTES, Document, NodeId, NodeKind, is_reset_input, is_text_input,
+    DEFAULT_MAX_DOCUMENT_STRING_BYTES, Document, NodeId, NodeKind, is_button_input, is_reset_input,
+    is_text_input,
 };
 
 impl Document {
-    /// Returns a reset input's bounded button label for layout rendering.
+    /// Returns a button-like input's bounded label for layout rendering.
     ///
-    /// The `value` attribute supplies the label when present; otherwise the fixture uses `Reset`.
+    /// The `value` attribute supplies the label when present. Reset inputs default to `Reset`;
+    /// button inputs default to an empty label.
+    #[must_use]
+    pub fn button_input_render_value_cow(
+        &self,
+        id: NodeId,
+        maximum_bytes: usize,
+    ) -> Option<Cow<'_, str>> {
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        if !is_button_input(element) {
+            return None;
+        }
+        let default_value = if is_reset_input(element) { "Reset" } else { "" };
+        let value = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
+            .map_or(default_value, |attribute| attribute.value.as_ref());
+        Some(cap_rendered_text_cow(
+            render_text_input_source_cow(value, maximum_bytes),
+            maximum_bytes,
+        ))
+    }
+
+    /// Returns a reset input's bounded button label for layout rendering.
     #[must_use]
     pub fn reset_input_render_value_cow(
         &self,
@@ -23,15 +51,7 @@ impl Document {
         if !is_reset_input(element) {
             return None;
         }
-        let value = element
-            .attributes
-            .iter()
-            .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
-            .map_or("Reset", |attribute| attribute.value.as_ref());
-        Some(cap_rendered_text_cow(
-            render_text_input_source_cow(value, maximum_bytes),
-            maximum_bytes,
-        ))
+        self.button_input_render_value_cow(id, maximum_bytes)
     }
 
     /// Returns a text input value suitable for bounded layout rendering.

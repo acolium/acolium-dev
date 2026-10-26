@@ -769,8 +769,8 @@ fn layout_document_with_tab_refinement_limit(
                         NodeKind::Element(element)
                             if element.tag_name.eq_ignore_ascii_case("input") =>
                         {
-                            if is_reset_input_element(element) {
-                                document.reset_input_render_value_cow(
+                            if is_button_input_element(element) {
+                                document.button_input_render_value_cow(
                                     node_id,
                                     MAX_TEXT_INPUT_RENDER_BYTES,
                                 )
@@ -825,7 +825,7 @@ fn layout_document_with_tab_refinement_limit(
                             continue;
                         };
                         let focused = styles.focus_target() == Some(node_id)
-                            && !is_reset_input_element(element);
+                            && !is_button_input_element(element);
                         let value = value.as_ref();
                         let mut measurement = measure_text_input(
                             element,
@@ -1045,7 +1045,7 @@ fn layout_document_with_tab_refinement_limit(
                             border_radii: used_border_radii(style, outer_rect),
                             border_radius_corners: CornerMask::ALL,
                             cursor: if style.cursor == Cursor::Auto {
-                                if is_reset_input_element(element) {
+                                if is_button_input_element(element) {
                                     Cursor::Pointer
                                 } else {
                                     Cursor::Text
@@ -2804,7 +2804,7 @@ fn measure_text_input(
     }
     let columns = if multiline {
         textarea_columns(element)
-    } else if is_reset_input_element(element) {
+    } else if is_button_input_element(element) {
         value
             .graphemes(true)
             .count()
@@ -3300,10 +3300,11 @@ fn text_input_columns(element: &acro_dom::ElementData) -> usize {
         .unwrap_or(DEFAULT_TEXT_INPUT_COLUMNS)
 }
 
-fn is_reset_input_element(element: &acro_dom::ElementData) -> bool {
+fn is_button_input_element(element: &acro_dom::ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("input")
-        && image_attribute(element, "type")
-            .is_some_and(|input_type| input_type.eq_ignore_ascii_case("reset"))
+        && image_attribute(element, "type").is_some_and(|input_type| {
+            input_type.eq_ignore_ascii_case("button") || input_type.eq_ignore_ascii_case("reset")
+        })
 }
 
 fn textarea_columns(element: &acro_dom::ElementData) -> usize {
@@ -12555,7 +12556,7 @@ mod tests {
     #[test]
     fn inline_text_inputs_render_clean_and_dirty_values_inside_bounded_boxes() {
         let mut document = parse(
-            "<input id='clean' size='4' value='clean'><input id='dirty' size='4' value='default'><input id='styled' size='4' value='wide' style='width:50px;height:24px;padding:3px;border-style:solid;border-width:2px'><input id='default-size' value='x'><input id='capped-size' size='999999' value='x'><input id='auto-cursor' value='x' style='cursor:auto'><input id='reset-default' type='reset'><input id='reset-value' type='reset' value='Clear'><input id='reset-auto-cursor' type='reset' style='cursor:auto'>",
+            "<input id='clean' size='4' value='clean'><input id='dirty' size='4' value='default'><input id='styled' size='4' value='wide' style='width:50px;height:24px;padding:3px;border-style:solid;border-width:2px'><input id='default-size' value='x'><input id='capped-size' size='999999' value='x'><input id='auto-cursor' value='x' style='cursor:auto'><input id='reset-default' type='reset'><input id='reset-value' type='reset' value='Clear'><input id='reset-auto-cursor' type='reset' style='cursor:auto'><input id='button-default' type='button'><input id='button-value' type='button' value='Run'><input id='button-auto-cursor' type='button' style='cursor:auto'>",
         )
         .unwrap();
         let dirty = node_with_id(&document, "dirty");
@@ -12592,6 +12593,8 @@ mod tests {
         assert_eq!(box_for("clean").rect.size, Size::new(38.0, 22.0));
         assert_eq!(box_for("dirty").rect.size, Size::new(38.0, 22.0));
         assert_eq!(box_for("reset-default").rect.size, Size::new(46.0, 22.0));
+        assert_eq!(box_for("button-default").rect.size, Size::new(14.0, 22.0));
+        assert_eq!(box_for("button-value").rect.size, Size::new(30.0, 22.0));
         assert_eq!(
             layout
                 .text_sources
@@ -12602,11 +12605,16 @@ mod tests {
             layout.text_sources.source(value_for("reset-value").source),
             Some("Clear")
         );
+        assert_eq!(
+            layout.text_sources.source(value_for("button-value").source),
+            Some("Run")
+        );
         assert_eq!(box_for("styled").rect.size, Size::new(60.0, 34.0));
         assert_eq!(box_for("default-size").rect.size, Size::new(166.0, 22.0));
         assert_eq!(box_for("capped-size").rect.size, Size::new(2054.0, 22.0));
         assert_eq!(box_for("auto-cursor").cursor, super::Cursor::Text);
         assert_eq!(box_for("reset-auto-cursor").cursor, super::Cursor::Pointer);
+        assert_eq!(box_for("button-auto-cursor").cursor, super::Cursor::Pointer);
         assert_eq!(
             layout.text_sources.source(value_for("clean").source),
             Some("clean")
@@ -12615,7 +12623,14 @@ mod tests {
             layout.text_sources.source(value_for("dirty").source),
             Some("live")
         );
-        for id in ["clean", "dirty", "styled", "default-size", "capped-size"] {
+        for id in [
+            "clean",
+            "dirty",
+            "styled",
+            "default-size",
+            "capped-size",
+            "button-value",
+        ] {
             let fragment = value_for(id);
             assert!(!fragment.selectable);
             assert!(fragment.clip_rect.is_some());
@@ -12627,6 +12642,22 @@ mod tests {
                 Some("clean" | "live" | "wide" | "x")
             )
         }));
+
+        let focused_styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(node_with_id(&document, "button-value")),
+                ..StyleInteractionState::default()
+            },
+        );
+        let focused_layout = layout_document(
+            &document,
+            &focused_styles,
+            Size::new(400.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert!(focused_layout.text_input_caret.is_none());
     }
 
     #[test]

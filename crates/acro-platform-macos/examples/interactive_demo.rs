@@ -39,7 +39,7 @@ mod demo {
     use acro_style::{Color, Display, Visibility};
     use unicode_segmentation::UnicodeSegmentation;
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #fixture-textarea { width: 200px; height: 72px; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover, #fixture-action-input:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus, #fixture-action-input:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active, #fixture-action-input:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #fixture-textarea { width: 200px; height: 72px; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, drag across an image, or drag within the text input to select its value.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -61,7 +61,7 @@ mod demo {
         <h2 id=\"picture\">Image selection</h2>\
         <p><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"specimen\"> <a href=\"details.html#destination\"><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"linked specimen\"></a></p>\
         <p><label id=\"fixture-textarea-label\" for=\"fixture-textarea\">Multiline text area:</label><br><textarea id=\"fixture-textarea\" cols=\"24\" rows=\"3\">First row wraps across the small textarea width.&#10;Short row&#10;Last row.</textarea></p>\
-        <p><a href=\"#top\">Return to the top</a></p></body></html>";
+        <p><a href=\"#top\">Return to the top</a></p><p><label id=\"fixture-action-input-label\" for=\"fixture-action-input\">Run the input button:</label> <input id=\"fixture-action-input\" type=\"button\" value=\"Run action\"></p></body></html>";
 
     const DETAILS_HTML: &str = "<!doctype html><html><body>\
         <h1 id=\"top\">Local details</h1>\
@@ -3980,7 +3980,7 @@ mod demo {
     fn is_fixture_keyboard_control(document: &Document, node_id: acro_foundation::NodeId) -> bool {
         matches!(document.node(node_id).map(|node| node.kind()),
         Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("button")
-                || is_reset_input_element(element)
+                || is_button_input_element(element)
                 || is_checkbox_element(element)
                 || is_radio_element(element)
                 || is_text_control_element(element))
@@ -4038,13 +4038,16 @@ mod demo {
                 .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("checkbox"))
     }
 
-    fn is_reset_input_element(element: &ElementData) -> bool {
+    fn is_button_input_element(element: &ElementData) -> bool {
         element.tag_name.eq_ignore_ascii_case("input")
             && element
                 .attributes
                 .iter()
                 .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
-                .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("reset"))
+                .is_some_and(|attribute| {
+                    attribute.value.eq_ignore_ascii_case("button")
+                        || attribute.value.eq_ignore_ascii_case("reset")
+                })
     }
 
     fn is_radio_element(element: &ElementData) -> bool {
@@ -4071,7 +4074,7 @@ mod demo {
         {
             return Some(PageFocusKind::Link);
         }
-        if element.tag_name.eq_ignore_ascii_case("button") || is_reset_input_element(element) {
+        if element.tag_name.eq_ignore_ascii_case("button") || is_button_input_element(element) {
             return Some(PageFocusKind::Button);
         }
         if is_checkbox_element(element) {
@@ -4283,7 +4286,7 @@ mod demo {
                         Ok(ScriptValue::Boolean(false)) => listener_registration_attempted = true,
                         Ok(ScriptValue::Boolean(true)) => {
                             let registration_result = runtime.evaluate(
-                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('dblclick', function(event) { if (event.currentTarget !== fixturePage) return; status.firstChild.data = 'Trusted fixture received dblclick.'; }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-textarea') && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('pointermove', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointermove on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
+                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else if (event.target === document.getElementById('fixture-action-input')) { status.firstChild.data = 'Input button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('dblclick', function(event) { if (event.currentTarget !== fixturePage) return; status.firstChild.data = 'Trusted fixture received dblclick.'; }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-textarea') && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('pointermove', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointermove on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
                             );
                             listener_registration_attempted = registration_result.is_ok();
                         }
@@ -7482,6 +7485,8 @@ mod demo {
             let document = application.model.worker_document().unwrap();
             let target = element_with_id(&document, "fixture-button")
                 .expect("the visible fixture button has a stable node ID");
+            let action_input = element_with_id(&document, "fixture-action-input")
+                .expect("the visible input button has a stable node ID");
 
             let tasks = [
                 (
@@ -7509,6 +7514,12 @@ mod demo {
                 (
                     BrowserTaskEvent::Click { target },
                     "Fixture button activated.",
+                ),
+                (
+                    BrowserTaskEvent::Click {
+                        target: action_input,
+                    },
+                    "Input button activated.",
                 ),
             ];
 
@@ -9479,6 +9490,11 @@ mod demo {
                 "fixture-reset-input",
             )
             .unwrap();
+            let action_input = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-action-input",
+            )
+            .unwrap();
             let textarea = model.fixture_keyboard_textarea().unwrap();
             let mut expected = model
                 .scene
@@ -9490,6 +9506,7 @@ mod demo {
                 .chain(radio_tab_targets.iter().flatten().copied())
                 .chain(Some(text_input))
                 .chain(Some(reset_input))
+                .chain(Some(action_input))
                 .chain(Some(textarea))
                 .collect::<Vec<_>>();
             expected.sort_unstable();
@@ -9545,6 +9562,7 @@ mod demo {
                     <input type="text">
                     <textarea id="readonly-textarea" readonly></textarea>
                     <input id="reset-input" type="reset">
+                    <input id="action-input" type="button" value="Run">
                     <button id="hidden-display" style="display:none">Hidden display</button>
                     <div style="display:none"><div><button id="hidden-ancestor">Hidden ancestor</button></div></div>
                     <button id="hidden-visibility" style="visibility:hidden">Hidden visibility</button>
@@ -9552,6 +9570,7 @@ mod demo {
                         <legend><button id="legend-exempt">Legend exempt</button></legend>
                         <button id="disabled-control">Disabled</button>
                         <input id="disabled-reset-input" type="reset">
+                        <input id="disabled-action-input" type="button" disabled>
                         <textarea id="disabled-textarea"></textarea>
                     </fieldset>
                     <a href="#destination" style="pointer-events:none">Link</a><span id="destination"></span>
@@ -9579,6 +9598,7 @@ mod demo {
                     PageFocusKind::Radio,
                     PageFocusKind::TextInput,
                     PageFocusKind::TextInput,
+                    PageFocusKind::Button,
                     PageFocusKind::Button,
                     PageFocusKind::Button,
                     PageFocusKind::Link,
@@ -9620,6 +9640,7 @@ mod demo {
                 "hidden-ancestor",
                 "hidden-visibility",
                 "disabled-control",
+                "disabled-action-input",
                 "disabled-textarea",
             ] {
                 let target = element_with_id(document, id).unwrap();
@@ -9683,6 +9704,7 @@ mod demo {
             let mut model = rendered_model_with_html(
                 r#"<button>Action</button>
                     <input id="reset-control" type="reset">
+                    <input id="action-control" type="button" value="Run">
                     <input type="checkbox">
                     <form>
                         <input type="radio" name="choices">
@@ -9723,6 +9745,20 @@ mod demo {
                 "reset-control",
             )
             .unwrap();
+            let action_control = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "action-control",
+            )
+            .unwrap();
+            for key in [KeyboardActivationKey::Enter, KeyboardActivationKey::Space] {
+                assert_eq!(
+                    model.fixture_keyboard_activation_task(action_control, key),
+                    Some(BrowserTaskEvent::KeyboardActivate {
+                        target: action_control,
+                        key,
+                    })
+                );
+            }
             assert_eq!(
                 model.fixture_keyboard_activation_task(reset_control, KeyboardActivationKey::Enter),
                 Some(BrowserTaskEvent::KeyboardActivate {
@@ -12478,6 +12514,59 @@ mod demo {
             );
             assert!(has_fill(&model, focused_color));
             assert!(!has_fill(&model, hover_color));
+        }
+
+        #[test]
+        fn fixture_button_input_has_a_visible_tab_focus_state() {
+            let mut model = rendered_model(800.0);
+            model.refresh_page_focus_candidates();
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-action-input",
+            )
+            .unwrap();
+            let maximum_steps = model.page_focus_candidates.len() + 4;
+            for _ in 0..maximum_steps {
+                if model.focus_target() == Some(target) {
+                    break;
+                }
+                press_tab(&mut model, false);
+            }
+            assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                acro_style::Color::rgb(255, 255, 0)
+            );
+        }
+
+        #[test]
+        fn fixture_button_input_has_hover_and_pressed_feedback() {
+            let model = rendered_model(800.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let target = element_with_id(document, "fixture-action-input").unwrap();
+            let hover_styles = acro_style::compute_styles_with_interaction_state(
+                document,
+                acro_style::StyleInteractionState {
+                    hover_target: Some(target),
+                    ..acro_style::StyleInteractionState::default()
+                },
+            );
+            let active_styles = acro_style::compute_styles_with_interaction_state(
+                document,
+                acro_style::StyleInteractionState {
+                    active_target: Some(target),
+                    ..acro_style::StyleInteractionState::default()
+                },
+            );
+
+            assert_eq!(
+                hover_styles.get(target).background,
+                acro_style::Color::rgb(238, 242, 255)
+            );
+            assert_eq!(
+                active_styles.get(target).background,
+                acro_style::Color::rgb(219, 234, 254)
+            );
         }
 
         #[test]

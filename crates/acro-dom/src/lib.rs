@@ -2807,8 +2807,8 @@ impl Document {
 
     /// Returns whether a supported button or input is disabled by itself or an ancestor fieldset.
     ///
-    /// Supported inputs are checkbox, radio, reset and text-state controls. The first legend
-    /// element child of each disabled fieldset exempts its descendants from that fieldset's
+    /// Supported inputs are checkbox, radio, reset, button and text-state controls. The first
+    /// legend element child of each disabled fieldset exempts its descendants from that fieldset's
     /// disabled state. Returns `None` for other nodes and unsupported controls.
     #[must_use]
     pub fn supported_form_control_is_disabled(&self, id: NodeId) -> Option<bool> {
@@ -2818,7 +2818,7 @@ impl Document {
         };
         if !(is_checkbox_input(element)
             || is_radio_input(element)
-            || is_reset_input(element)
+            || is_button_input(element)
             || is_text_input(element)
             || is_textarea(element)
             || element.tag_name.eq_ignore_ascii_case("button"))
@@ -4376,7 +4376,7 @@ fn is_checkable_input(element: &ElementData) -> bool {
 
 fn is_supported_label_control(element: &ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("button")
-        || is_reset_input(element)
+        || is_button_input(element)
         || is_checkbox_input(element)
         || is_radio_input(element)
         || is_text_input(element)
@@ -4391,6 +4391,13 @@ fn is_checkbox_input(element: &ElementData) -> bool {
 fn is_reset_input(element: &ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("input")
         && input_type(element).is_some_and(|input_type| input_type.eq_ignore_ascii_case("reset"))
+}
+
+fn is_button_input(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        && input_type(element).is_some_and(|input_type| {
+            input_type.eq_ignore_ascii_case("button") || input_type.eq_ignore_ascii_case("reset")
+        })
 }
 
 fn is_radio_input(element: &ElementData) -> bool {
@@ -5805,6 +5812,36 @@ mod tests {
                 .reset_input_render_value_cow(empty_label, 16)
                 .as_deref(),
             Some("")
+        );
+    }
+
+    #[test]
+    fn button_input_render_label_uses_live_value_attribute_and_a_grapheme_bound() {
+        let mut document = Document::new();
+        let button = document
+            .create_element("input", vec![Attribute::new("type", "button")])
+            .unwrap();
+        assert_eq!(
+            document
+                .button_input_render_value_cow(button, 16)
+                .as_deref(),
+            Some("")
+        );
+        assert_eq!(document.reset_input_render_value_cow(button, 16), None);
+
+        document
+            .set_element_attribute(button, "value", "A👨‍👩‍👧‍👦B")
+            .unwrap();
+        assert_eq!(
+            document.button_input_render_value_cow(button, 6).as_deref(),
+            Some("A"),
+            "a capped label ends before a partial grapheme"
+        );
+        assert_eq!(
+            document
+                .button_input_render_value_cow(button, 64)
+                .as_deref(),
+            Some("A👨‍👩‍👧‍👦B")
         );
     }
 
@@ -7968,12 +8005,24 @@ mod tests {
         let reset_label = document
             .create_element("label", vec![Attribute::new("for", "reset-control")])
             .unwrap();
+        let button_label = document
+            .create_element("label", vec![Attribute::new("for", "button-control")])
+            .unwrap();
         let reset_control = document
             .create_element(
                 "input",
                 vec![
                     Attribute::new("id", "reset-control"),
                     Attribute::new("type", "RESET"),
+                ],
+            )
+            .unwrap();
+        let button_control = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "button-control"),
+                    Attribute::new("type", "BUTTON"),
                 ],
             )
             .unwrap();
@@ -8034,6 +8083,8 @@ mod tests {
             choice_label,
             reset_label,
             reset_control,
+            button_label,
+            button_control,
             first_choice,
             later_choice,
             blocked_label,
@@ -8060,6 +8111,11 @@ mod tests {
             "reset inputs are explicit label controls"
         );
         assert_eq!(
+            document.explicit_supported_label_control(button_label),
+            Some(button_control),
+            "button inputs are explicit label controls"
+        );
+        assert_eq!(
             document.explicit_supported_label_control(blocked_label),
             None
         );
@@ -8079,7 +8135,7 @@ mod tests {
     }
 
     #[test]
-    fn supported_form_control_disabled_state_covers_radio_and_text_inputs() {
+    fn supported_form_control_disabled_state_covers_button_and_input_types() {
         let mut document = Document::new();
         let direct_button = document
             .create_element("button", vec![Attribute::new("DISABLED", "false")])
@@ -8109,6 +8165,18 @@ mod tests {
                 ],
             )
             .unwrap();
+        let direct_button_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "button"),
+                    Attribute::new("disabled", "false"),
+                ],
+            )
+            .unwrap();
+        let disabled_button_input = document
+            .create_element("input", vec![Attribute::new("type", "button")])
+            .unwrap();
         let unsupported_input = document
             .create_element("input", vec![Attribute::new("type", "search")])
             .unwrap();
@@ -8131,6 +8199,12 @@ mod tests {
         document.append_child(fieldset, disabled_radio).unwrap();
         document
             .append_child(document.root(), direct_radio)
+            .unwrap();
+        document
+            .append_child(document.root(), direct_button_input)
+            .unwrap();
+        document
+            .append_child(fieldset, disabled_button_input)
             .unwrap();
         document
             .append_child(document.root(), unsupported_input)
@@ -8163,6 +8237,14 @@ mod tests {
         );
         assert_eq!(
             document.supported_form_control_is_disabled(direct_radio),
+            Some(true)
+        );
+        assert_eq!(
+            document.supported_form_control_is_disabled(direct_button_input),
+            Some(true)
+        );
+        assert_eq!(
+            document.supported_form_control_is_disabled(disabled_button_input),
             Some(true)
         );
         assert_eq!(
