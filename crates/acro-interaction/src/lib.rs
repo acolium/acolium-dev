@@ -741,6 +741,7 @@ pub enum AltSelectionPolicy {
     #[default]
     Disabled,
     ForceSelection,
+    ColumnSelection,
 }
 
 impl TextSelection {
@@ -761,10 +762,13 @@ pub struct TextSelectionOutcome {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct TextPress {
     position: Point,
+    anchor_point: Point,
+    anchor_line_y: f32,
     anchor: TextPosition,
     down_position: TextPosition,
     extends_existing: bool,
     allow_unselectable: bool,
+    column_selection: bool,
     dragged: bool,
     retagged_after_restyle: bool,
 }
@@ -778,6 +782,9 @@ pub struct TextSelectionController {
     pressed: Option<TextPress>,
     alt_selection_policy: AltSelectionPolicy,
     selection_allows_unselectable: bool,
+    column_selection_active: bool,
+    column_selections: Vec<TextSelection>,
+    column_selection_scratch: Vec<TextSelection>,
     active: bool,
     selection_rects: Vec<Rect>,
     selection_clip_context_ids: Vec<u32>,
@@ -795,6 +802,9 @@ impl Default for TextSelectionController {
             pressed: None,
             alt_selection_policy: AltSelectionPolicy::Disabled,
             selection_allows_unselectable: false,
+            column_selection_active: false,
+            column_selections: Vec::new(),
+            column_selection_scratch: Vec::new(),
             active: true,
             selection_rects: Vec::new(),
             selection_clip_context_ids: Vec::new(),
@@ -850,12 +860,36 @@ impl TextSelectionController {
                 focus: retag_text_position(scene, selection.focus)?,
             })
         });
+        if self.column_selection_active {
+            let mut retained = 0;
+            for index in 0..self.column_selections.len() {
+                let selection = self.column_selections[index];
+                let Some(anchor) = retag_text_position(scene, selection.anchor) else {
+                    continue;
+                };
+                let Some(focus) = retag_text_position(scene, selection.focus) else {
+                    continue;
+                };
+                self.column_selections[retained] = TextSelection { anchor, focus };
+                retained += 1;
+            }
+            self.column_selections.truncate(retained);
+            self.column_selections
+                .shrink_to(scene.text_hit_regions().len());
+            self.column_selection_scratch
+                .shrink_to(scene.text_hit_regions().len());
+            self.selection = self.column_selections.last().copied();
+            self.column_selection_scratch.clear();
+        }
         if self.selection.is_none() {
             self.selection_allows_unselectable = false;
         }
-        self.caret_position = self
-            .caret_position
-            .and_then(|position| retag_text_position(scene, position));
+        self.caret_position = if self.column_selection_active {
+            self.selection.map(|selection| selection.focus)
+        } else {
+            self.caret_position
+                .and_then(|position| retag_text_position(scene, position))
+        };
         if self.selection.is_none() && self.caret_position.is_none() {
             self.selection_rects.clear();
             self.selection_clip_context_ids.clear();
@@ -864,7 +898,18 @@ impl TextSelectionController {
 
         self.selection_rects.clear();
         self.selection_clip_context_ids.clear();
-        if let Some(selection) = self.selection {
+        if self.column_selection_active {
+            for selection in &self.column_selections {
+                build_selection_rects_with_policy(
+                    scene,
+                    *selection,
+                    None,
+                    false,
+                    &mut self.selection_rects,
+                    &mut self.selection_clip_context_ids,
+                );
+            }
+        } else if let Some(selection) = self.selection {
             build_selection_rects_with_policy(
                 scene,
                 selection,
@@ -879,6 +924,12 @@ impl TextSelectionController {
     #[must_use]
     pub const fn selection(&self) -> Option<TextSelection> {
         self.selection
+    }
+
+    /// Returns the independent ranges that make up the current Alt column selection.
+    #[must_use]
+    pub fn column_selection_ranges(&self) -> &[TextSelection] {
+        &self.column_selections
     }
 
     #[must_use]
@@ -922,6 +973,12 @@ impl TextSelectionController {
                     .capacity()
                     .saturating_mul(std::mem::size_of::<u32>()),
             )
+            .saturating_add(
+                self.column_selections
+                    .capacity()
+                    .saturating_add(self.column_selection_scratch.capacity())
+                    .saturating_mul(std::mem::size_of::<TextSelection>()),
+            )
     }
 
     #[must_use]
@@ -936,6 +993,9 @@ impl TextSelectionController {
         if !active {
             self.selection = None;
             self.selection_allows_unselectable = false;
+            self.column_selection_active = false;
+            self.column_selections.clear();
+            self.column_selection_scratch.clear();
             self.caret_position = None;
             self.caret_line_y = None;
             self.pressed = None;
@@ -985,11 +1045,13 @@ impl TextSelectionController {
         };
         let allow_unselectable =
             alt && self.alt_selection_policy == AltSelectionPolicy::ForceSelection;
+        let column_selection =
+            alt && self.alt_selection_policy == AltSelectionPolicy::ColumnSelection;
         if !region.selection_enabled && !allow_unselectable {
             self.pressed = None;
             return TextSelectionOutcome::default();
         }
-        let Some((hit, _)) =
+        let Some((hit, line_y)) =
             text_caret_for_region_with_policy(scene, region, point, allow_unselectable)
         else {
             self.pressed = None;
@@ -1002,10 +1064,13 @@ impl TextSelectionController {
         };
         self.pressed = Some(TextPress {
             position,
+            anchor_point: point,
+            anchor_line_y: line_y,
             anchor,
             down_position: hit,
-            extends_existing: extend && self.selection.is_some(),
+            extends_existing: !column_selection && extend && self.selection.is_some(),
             allow_unselectable,
+            column_selection,
             dragged: false,
             retagged_after_restyle: false,
         });
@@ -1022,7 +1087,7 @@ impl TextSelectionController {
         if !self.active {
             return TextSelectionOutcome::default();
         }
-        let Some(press) = self.pressed.as_mut() else {
+        let Some(mut press) = self.pressed else {
             return TextSelectionOutcome::default();
         };
         let mut drag_started = false;
@@ -1032,6 +1097,23 @@ impl TextSelectionController {
         }
         if !press.dragged {
             return TextSelectionOutcome::default();
+        }
+        self.pressed = Some(press);
+        if press.column_selection {
+            let Some(focus_point) = viewport.page_position(position) else {
+                return TextSelectionOutcome {
+                    drag_started,
+                    ..TextSelectionOutcome::default()
+                };
+            };
+            let mut outcome = self.update_column_selection(
+                scene,
+                press.anchor_point,
+                press.anchor_line_y,
+                focus_point,
+            );
+            outcome.drag_started = drag_started;
+            return outcome;
         }
         let anchor = press.anchor;
         let allow_unselectable = press.allow_unselectable;
@@ -1073,6 +1155,17 @@ impl TextSelectionController {
         }
         if exceeds_drag_threshold(press.position, position) {
             press.dragged = true;
+        }
+        if press.dragged && press.column_selection {
+            let Some(focus_point) = viewport.page_position(position) else {
+                return TextSelectionOutcome::default();
+            };
+            return self.update_column_selection(
+                scene,
+                press.anchor_point,
+                press.anchor_line_y,
+                focus_point,
+            );
         }
         let (focus, line_y, caret_stop) = if press.retagged_after_restyle && !press.dragged {
             let focus = press.down_position;
@@ -1118,8 +1211,13 @@ impl TextSelectionController {
 
     pub fn cancel(&mut self) -> bool {
         self.pressed = None;
-        let changed = self.selection.take().is_some();
+        let changed = self.selection.take().is_some()
+            || self.column_selection_active
+            || !self.column_selections.is_empty();
         self.selection_allows_unselectable = false;
+        self.column_selection_active = false;
+        self.column_selections.clear();
+        self.column_selection_scratch.clear();
         self.caret_position = None;
         self.caret_line_y = None;
         self.selection_rects.clear();
@@ -1139,8 +1237,30 @@ impl TextSelectionController {
             || self.scene_generation != Some(scene.generation())
             || selection.anchor.scene_generation != scene.generation()
             || selection.focus.scene_generation != scene.generation()
-            || selection.is_collapsed()
         {
+            return None;
+        }
+        if self.column_selection_active {
+            let mut copied = String::new();
+            let mut copied_row = false;
+            for selection in self.column_selections.iter().copied() {
+                if selection.anchor.scene_generation != scene.generation()
+                    || selection.focus.scene_generation != scene.generation()
+                {
+                    return None;
+                }
+                if selection.is_collapsed() {
+                    continue;
+                }
+                if copied_row {
+                    copied.push('\n');
+                }
+                copied.push_str(&copy_selected_text_with_policy(scene, selection, false)?);
+                copied_row = true;
+            }
+            return copied_row.then_some(copied);
+        }
+        if selection.is_collapsed() {
             return None;
         }
         copy_selected_text_with_policy(scene, selection, self.selection_allows_unselectable)
@@ -1237,7 +1357,12 @@ impl TextSelectionController {
         allow_unselectable: bool,
     ) -> TextSelectionOutcome {
         let changed = self.selection != selection
-            || self.selection_allows_unselectable != (selection.is_some() && allow_unselectable);
+            || self.selection_allows_unselectable != (selection.is_some() && allow_unselectable)
+            || self.column_selection_active
+            || !self.column_selections.is_empty();
+        self.column_selection_active = false;
+        self.column_selections.clear();
+        self.column_selection_scratch.clear();
         self.caret_position = selection.map(|selection| selection.focus);
         if selection.is_none() {
             self.caret_line_y = None;
@@ -1301,6 +1426,13 @@ impl TextSelectionController {
             self.scene_generation = Some(scene.generation());
             self.selection = None;
             self.selection_allows_unselectable = false;
+            self.column_selection_active = false;
+            self.column_selections.clear();
+            self.column_selections
+                .shrink_to(scene.text_hit_regions().len());
+            self.column_selection_scratch.clear();
+            self.column_selection_scratch
+                .shrink_to(scene.text_hit_regions().len());
             self.caret_position = None;
             self.caret_line_y = None;
             self.pressed = None;
@@ -1330,6 +1462,82 @@ impl TextSelectionController {
                 .then_with(|| left.cmp(right))
         });
         self.caret_index_generation = Some(scene.generation());
+    }
+
+    fn update_column_selection(
+        &mut self,
+        scene: &Scene,
+        anchor_point: Point,
+        anchor_line_y: f32,
+        focus_point: Point,
+    ) -> TextSelectionOutcome {
+        self.ensure_caret_region_order(scene);
+        let Some(focus_line_y) =
+            nearest_selectable_line_y(scene, &self.caret_region_order, focus_point.y)
+        else {
+            return TextSelectionOutcome::default();
+        };
+        let minimum_y = anchor_line_y.min(focus_line_y);
+        let maximum_y = anchor_line_y.max(focus_line_y);
+        let minimum_x = anchor_point.x.min(focus_point.x);
+        let maximum_x = anchor_point.x.max(focus_point.x);
+        let region_order = &self.caret_region_order;
+        let regions = scene.text_hit_regions();
+        let selections = &mut self.column_selection_scratch;
+        selections.clear();
+        let mut start = 0;
+        while start < region_order.len() {
+            let line_y = regions[region_order[start]].rect.origin.y;
+            let mut end = start + 1;
+            while end < region_order.len() && regions[region_order[end]].rect.origin.y == line_y {
+                end += 1;
+            }
+            if line_y >= minimum_y && line_y <= maximum_y {
+                let left = nearest_caret_stop_in_line(scene, region_order, start, end, minimum_x);
+                let right = nearest_caret_stop_in_line(scene, region_order, start, end, maximum_x);
+                if let (Some(left), Some(right)) = (left, right) {
+                    let selection = TextSelection {
+                        anchor: left.position,
+                        focus: right.position,
+                    };
+                    if !selection.is_collapsed() {
+                        selections.push(selection);
+                    }
+                }
+            }
+            start = end;
+        }
+
+        let changed = !self.column_selection_active
+            || self.selection_allows_unselectable
+            || self.column_selections != self.column_selection_scratch;
+        std::mem::swap(
+            &mut self.column_selections,
+            &mut self.column_selection_scratch,
+        );
+        self.column_selection_active = true;
+        self.selection_allows_unselectable = false;
+        self.selection = self.column_selections.last().copied();
+        self.caret_position = self.selection.map(|selection| selection.focus);
+        self.caret_line_y = Some(focus_line_y);
+        if changed {
+            self.selection_rects.clear();
+            self.selection_clip_context_ids.clear();
+            for selection in &self.column_selections {
+                build_selection_rects_with_policy(
+                    scene,
+                    *selection,
+                    None,
+                    false,
+                    &mut self.selection_rects,
+                    &mut self.selection_clip_context_ids,
+                );
+            }
+        }
+        TextSelectionOutcome {
+            changed,
+            drag_started: false,
+        }
     }
 
     /// Moves between shaped-cluster or fallback-grapheme boundaries using retained scene data.
@@ -2455,6 +2663,62 @@ fn same_line_region_range(scene: &Scene, region_order: &[usize], line_y: f32) ->
     let start = region_order.partition_point(|index| regions[*index].rect.origin.y < line_y);
     let end = region_order.partition_point(|index| regions[*index].rect.origin.y <= line_y);
     (start, end)
+}
+
+fn nearest_selectable_line_y(scene: &Scene, region_order: &[usize], target_y: f32) -> Option<f32> {
+    let regions = scene.text_hit_regions();
+    let mut nearest: Option<(f32, f32)> = None;
+    let mut start = 0;
+    while start < region_order.len() {
+        let line_y = regions[region_order[start]].rect.origin.y;
+        let mut end = start + 1;
+        while end < region_order.len() && regions[region_order[end]].rect.origin.y == line_y {
+            end += 1;
+        }
+        let mut representative = None;
+        visit_line_caret_stops(scene, region_order, start, end, |stop| {
+            representative = Some(stop);
+            true
+        });
+        if let Some(stop) = representative {
+            let line_bottom = stop.line_y + stop.line_height.max(0.0);
+            let distance = if target_y < stop.line_y {
+                stop.line_y - target_y
+            } else if target_y > line_bottom {
+                target_y - line_bottom
+            } else {
+                0.0
+            };
+            if nearest.is_none_or(|(current, _)| distance < current) {
+                nearest = Some((distance, line_y));
+            }
+        }
+        start = end;
+    }
+    nearest.map(|(_, line_y)| line_y)
+}
+
+fn nearest_caret_stop_in_line(
+    scene: &Scene,
+    region_order: &[usize],
+    start: usize,
+    end: usize,
+    target_x: f32,
+) -> Option<CaretStop> {
+    let mut nearest: Option<(f32, CaretStop)> = None;
+    visit_line_caret_stops(scene, region_order, start, end, |stop| {
+        let distance = (stop.x - target_x).abs();
+        if distance.is_finite()
+            && nearest.is_none_or(|(current_distance, current_stop)| {
+                distance < current_distance
+                    || (distance == current_distance && stop.x < current_stop.x)
+            })
+        {
+            nearest = Some((distance, stop));
+        }
+        false
+    });
+    nearest.map(|(_, stop)| stop)
 }
 
 fn adjacent_line_region_range(
@@ -4904,6 +5168,56 @@ mod tests {
         assert_eq!(
             starts_in_none.copy_selection(&scene).as_deref(),
             Some("right")
+        );
+    }
+
+    #[test]
+    fn alt_column_selection_tracks_each_visual_row_and_copies_top_to_bottom() {
+        let scene = scene_with_wrapped_text(
+            "abcdefghijABCDEFGHIJ0123456789",
+            &[
+                (0, 10, Rect::new(0.0, 0.0, 100.0, 10.0)),
+                (10, 10, Rect::new(0.0, 10.0, 100.0, 10.0)),
+                (20, 10, Rect::new(0.0, 20.0, 100.0, 10.0)),
+            ],
+        );
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 200.0, 100.0), Point::default());
+        let mut controller = TextSelectionController::default();
+        controller.set_alt_selection_policy(AltSelectionPolicy::ColumnSelection);
+
+        controller.pointer_down_with_alt(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(55.0, 25.0),
+            false,
+            true,
+        );
+        controller.pointer_moved(&scene, viewport, Point::new(15.0, 5.0));
+        controller.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(15.0, 5.0),
+            false,
+        );
+
+        assert_eq!(controller.column_selection_ranges().len(), 3);
+        assert_eq!(
+            controller.selection(),
+            controller.column_selection_ranges().last().copied()
+        );
+        assert_eq!(
+            controller.copy_selection(&scene).as_deref(),
+            Some("bcde\nBCDE\n1234")
+        );
+        assert_eq!(
+            controller.selection_rects(),
+            [
+                Rect::new(10.0, 0.0, 40.0, 10.0),
+                Rect::new(10.0, 10.0, 40.0, 10.0),
+                Rect::new(10.0, 20.0, 40.0, 10.0),
+            ]
         );
     }
 
