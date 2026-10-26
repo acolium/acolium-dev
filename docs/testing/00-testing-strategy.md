@@ -120,7 +120,7 @@ Style tests cover inherited `pointer-events:auto|none`, unsupported values and a
 
 ## CSS text-selection override
 
-Interaction tests cover the default `user-select:none` behavior and opt-in Alt force-selection on drag start and continuation, including overlay rectangles, copied text, same-document restyles and pending presses over disabled text. Alt column-selection tests cover visual-row ranges, top-to-bottom copying and anchor rebasing after a layout restyle. The interactive-demo regression routes Alt pointer-down through the application handler and verifies copied disabled text. The macOS adapter test checks that native Alt state is retained in the platform event; physical Option-drag acceptance remains unverified.
+Interaction tests cover the default `user-select:none` behavior and opt-in Alt force-selection on drag start and continuation, including overlay rectangles, copied text, same-document restyles and pending presses over disabled text. Alt column-selection tests cover visual-row ranges, top-to-bottom copying, anchor rebasing after a layout restyle and downstream affinity at a wrapped-line start. The interactive-demo regression routes Alt pointer-down through the application handler and verifies copied disabled text. The macOS adapter test checks that native Alt state is retained in the platform event; physical Option-drag acceptance remains unverified.
 
 ## Keyboard activation default cancellation coverage
 

@@ -765,12 +765,21 @@ struct TextPress {
     anchor_point: Point,
     anchor_line_y: f32,
     anchor: TextPosition,
+    anchor_affinity: CaretAffinity,
     down_position: TextPosition,
     extends_existing: bool,
     allow_unselectable: bool,
     column_selection: bool,
     dragged: bool,
     retagged_after_restyle: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum CaretAffinity {
+    #[default]
+    Neutral,
+    Upstream,
+    Downstream,
 }
 
 #[derive(Debug)]
@@ -845,7 +854,8 @@ impl TextSelectionController {
                     retag_text_position(scene, press.down_position, press.allow_unselectable)?
                 };
                 if press.column_selection {
-                    let stop = find_caret_stop(scene, press.anchor, None)?;
+                    let stop =
+                        find_caret_stop_with_affinity(scene, press.anchor, press.anchor_affinity)?;
                     press.anchor_point.x = stop.x;
                     press.anchor_line_y = stop.line_y;
                 }
@@ -1073,11 +1083,17 @@ impl TextSelectionController {
         } else {
             hit
         };
+        let anchor_affinity = if anchor == hit {
+            caret_affinity_for_position(region, anchor)
+        } else {
+            CaretAffinity::Neutral
+        };
         self.pressed = Some(TextPress {
             position,
             anchor_point: point,
             anchor_line_y: line_y,
             anchor,
+            anchor_affinity,
             down_position: hit,
             extends_existing: !column_selection && extend && self.selection.is_some(),
             allow_unselectable,
@@ -2439,6 +2455,48 @@ struct CaretStop {
     line_height: f32,
     clip_rect: Option<Rect>,
     clip_context_id: u32,
+    is_range_start: bool,
+    is_range_end: bool,
+}
+
+fn caret_affinity_for_position(
+    region: &acro_paint::TextHitRegion,
+    position: TextPosition,
+) -> CaretAffinity {
+    let range_start = region.range.start as usize;
+    let range_end = range_start.saturating_add(region.range.len as usize);
+    match position.offset as usize {
+        offset if offset == range_end => CaretAffinity::Upstream,
+        offset if offset == range_start => CaretAffinity::Downstream,
+        _ => CaretAffinity::Neutral,
+    }
+}
+
+fn find_caret_stop_with_affinity(
+    scene: &Scene,
+    position: TextPosition,
+    affinity: CaretAffinity,
+) -> Option<CaretStop> {
+    let mut first = None;
+    let mut preferred = None;
+    visit_caret_stops(scene, |stop| {
+        if stop.position != position {
+            return false;
+        }
+        first.get_or_insert(stop);
+        let matches_affinity = match affinity {
+            CaretAffinity::Neutral => false,
+            CaretAffinity::Upstream => stop.is_range_end,
+            CaretAffinity::Downstream => stop.is_range_start,
+        };
+        if matches_affinity {
+            preferred = Some(stop);
+            true
+        } else {
+            false
+        }
+    });
+    preferred.or(first)
 }
 
 fn find_caret_stop(
@@ -2576,6 +2634,8 @@ fn visit_caret_stops_in_region(
                             line_height: region.rect.size.height,
                             clip_rect: region.clip_rect,
                             clip_context_id: region.clip_context_id,
+                            is_range_start: offset == range_start,
+                            is_range_end: offset == range_end,
                         })
                     {
                         return true;
@@ -2609,6 +2669,8 @@ fn visit_caret_stops_in_region(
                     line_height: region.rect.size.height,
                     clip_rect: region.clip_rect,
                     clip_context_id: region.clip_context_id,
+                    is_range_start: offset == range_start,
+                    is_range_end: offset == range_end,
                 })
             {
                 return true;
@@ -2629,6 +2691,8 @@ fn visit_caret_stops_in_region(
                 line_height: region.rect.size.height,
                 clip_rect: region.clip_rect,
                 clip_context_id: region.clip_context_id,
+                is_range_start: range_end == range_start,
+                is_range_end: true,
             });
         }
     }
@@ -5359,6 +5423,68 @@ mod tests {
                 Rect::new(110.0, 100.0, 40.0, 10.0),
                 Rect::new(110.0, 110.0, 40.0, 10.0),
                 Rect::new(110.0, 120.0, 40.0, 10.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn alt_column_drag_preserves_wrapped_line_start_affinity_after_restyle() {
+        let text = "abcdefghijABCDEFGHIJ0123456789";
+        let mut scene = scene_with_wrapped_text(
+            text,
+            &[
+                (0, 10, Rect::new(0.0, 0.0, 100.0, 10.0)),
+                (10, 10, Rect::new(0.0, 10.0, 100.0, 10.0)),
+                (20, 10, Rect::new(0.0, 20.0, 100.0, 10.0)),
+            ],
+        );
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 400.0, 200.0), Point::default());
+        let mut controller = TextSelectionController::default();
+        controller.set_alt_selection_policy(AltSelectionPolicy::ColumnSelection);
+        controller.pointer_down_with_alt(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(1.0, 15.0),
+            false,
+            true,
+        );
+        let press = controller.pressed.expect("column press is retained");
+        assert_eq!(press.anchor.offset, 10);
+        assert_eq!(press.anchor_line_y, 10.0);
+        assert!(matches!(
+            press.anchor_affinity,
+            super::CaretAffinity::Downstream
+        ));
+
+        scene = scene_with_wrapped_text(
+            text,
+            &[
+                (0, 10, Rect::new(100.0, 100.0, 100.0, 10.0)),
+                (10, 10, Rect::new(100.0, 110.0, 100.0, 10.0)),
+                (20, 10, Rect::new(100.0, 120.0, 100.0, 10.0)),
+            ],
+        );
+        controller.scene_restyled_preserving_press(&scene);
+        assert_eq!(controller.pressed.unwrap().anchor_line_y, 110.0);
+        controller.pointer_moved(&scene, viewport, Point::new(140.0, 125.0));
+        controller.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(140.0, 125.0),
+            false,
+        );
+
+        assert_eq!(
+            controller.copy_selection(&scene).as_deref(),
+            Some("ABCD\n0123")
+        );
+        assert_eq!(
+            controller.selection_rects(),
+            [
+                Rect::new(100.0, 110.0, 40.0, 10.0),
+                Rect::new(100.0, 120.0, 40.0, 10.0),
             ]
         );
     }
