@@ -258,6 +258,34 @@ impl Scene {
         Ok(true)
     }
 
+    /// Updates one viewport fill rectangle without replacing page content.
+    /// The index counts commands after `BeginViewportOverlay`.
+    pub fn update_viewport_overlay_fill_rect(
+        &mut self,
+        overlay_index: usize,
+        rect: Rect,
+    ) -> Result<bool, ViewportOverlayError> {
+        let Some(overlay_start) = viewport_overlay_start(&self.commands)? else {
+            return Err(ViewportOverlayError::TextOutsideSection);
+        };
+        let command_index = overlay_start
+            .checked_add(1)
+            .and_then(|index| index.checked_add(overlay_index))
+            .ok_or(ViewportOverlayError::UnsupportedCommand)?;
+        let Some(DisplayCommand::FillRect {
+            rect: current_rect, ..
+        }) = self.commands.get_mut(command_index)
+        else {
+            return Err(ViewportOverlayError::UnsupportedCommand);
+        };
+        if *current_rect == rect {
+            return Ok(false);
+        }
+        *current_rect = rect;
+        self.viewport_overlay_revision = self.viewport_overlay_revision.wrapping_add(1);
+        Ok(true)
+    }
+
     #[must_use]
     pub fn clip_contexts(&self) -> &[ClipContext] {
         &self.clip_contexts
@@ -2819,6 +2847,50 @@ mod tests {
         assert_eq!(scene.commands()[0], page_command);
         assert_eq!(scene.generation(), generation);
         assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 3);
+    }
+
+    #[test]
+    fn viewport_overlay_fill_rect_updates_without_replacing_page_content() {
+        let page_command = DisplayCommand::ClearCanvas {
+            color: Color::rgb(12, 16, 20),
+        };
+        let initial_rect = Rect::new(0.0, 0.0, 0.0, 0.0);
+        let color = Color::rgb(255, 255, 255);
+        let mut display = DisplayList {
+            commands: vec![page_command.clone()],
+            ..DisplayList::default()
+        };
+        display
+            .append_viewport_overlay(&[DisplayCommand::FillRect {
+                rect: initial_rect,
+                color,
+            }])
+            .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let generation = scene.generation();
+        let overlay_revision = scene.viewport_overlay_revision();
+        let rect = Rect::new(40.0, 48.0, 180.0, 96.0);
+
+        assert!(scene.update_viewport_overlay_fill_rect(0, rect).unwrap());
+        assert_eq!(scene.generation(), generation);
+        assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 1);
+        assert_eq!(scene.commands()[0], page_command);
+        assert!(matches!(
+            scene.commands().get(2),
+            Some(DisplayCommand::FillRect {
+                rect: updated_rect,
+                color: updated_color,
+            }) if *updated_rect == rect && *updated_color == color
+        ));
+        assert!(!scene.update_viewport_overlay_fill_rect(0, rect).unwrap());
+        assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 1);
+        assert_eq!(
+            scene.update_viewport_overlay_fill_rect(1, rect),
+            Err(ViewportOverlayError::UnsupportedCommand)
+        );
+        assert_eq!(scene.generation(), generation);
+        assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 1);
     }
 
     #[test]
