@@ -99,6 +99,7 @@ impl PageDispatchDiagnosticsHandle {
             | BrowserTaskEvent::PointerUp { .. }
             | BrowserTaskEvent::SetTextInputCaret { .. }
             | BrowserTaskEvent::SetTextInputSelection { .. }
+            | BrowserTaskEvent::TextareaScroll { .. }
             | BrowserTaskEvent::Select { .. }
             | BrowserTaskEvent::Timer { .. } => &mut counters.other_dispatch_errors,
         };
@@ -816,6 +817,7 @@ impl PageTaskRunner {
                 | BrowserTaskEvent::PointerUp { target, .. }
                 | BrowserTaskEvent::SetTextInputCaret { target, .. }
                 | BrowserTaskEvent::SetTextInputSelection { target, .. }
+                | BrowserTaskEvent::TextareaScroll { target, .. }
                 | BrowserTaskEvent::TextInput { target, .. }
                 | BrowserTaskEvent::ListboxTypeahead { target, .. } => Some(target),
                 BrowserTaskEvent::Select { .. } | BrowserTaskEvent::Timer { .. } => None,
@@ -858,6 +860,20 @@ impl PageTaskRunner {
                 .runtime
                 .as_mut()
                 .expect("an active runner owns a script runtime");
+            if let BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines,
+                maximum_top_visual_line,
+            } = task.event()
+            {
+                let _ = runtime.with_document_mut(|document| {
+                    document.scroll_textarea_visual_lines_by(
+                        target,
+                        delta_visual_lines,
+                        maximum_top_visual_line as usize,
+                    )
+                });
+            }
             let mut activation_target =
                 click_target.filter(|target| label_click_target != Some(*target));
             let mut checkbox_activation = if let Some(target) = activation_target {
@@ -3294,6 +3310,58 @@ mod tests {
                 Some("A👨‍👩‍👧‍👦".to_owned()),
                 Some(format!("keydown:Delete:{value}:true|input:A👨‍👩‍👧‍👦:true:true")),
             ))
+        );
+    }
+
+    #[test]
+    fn textarea_scroll_task_accumulates_rows_and_publishes_visible_changes() {
+        let generation = generation();
+        let mut document = Document::new();
+        let textarea = document
+            .create_element(
+                "textarea",
+                vec![Attribute::new("value", "first\nsecond\nthird\nfourth")],
+            )
+            .expect("textarea fits default document limits");
+        document
+            .append_child(document.root(), textarea)
+            .expect("textarea is detached");
+        let initial_revision = document.mutation_revision();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+
+        for (delta_visual_lines, expected_visible_row, expected_revision) in
+            [(0.4, 0, initial_revision), (0.7, 1, initial_revision + 1)]
+        {
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::TextareaScroll {
+                    target: textarea,
+                    delta_visual_lines,
+                    maximum_top_visual_line: 3,
+                },
+            );
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, |_, _| PageTaskDispatchOutcome::default()),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.textarea_scroll_top_visual_line(textarea),
+                    document.mutation_revision(),
+                )),
+                Ok((Some(expected_visible_row), expected_revision))
+            );
+        }
+        assert!(
+            runner
+                .with_document(|document| document.textarea_scroll_top_visual_line_offset(textarea))
+                .unwrap()
+                .is_some_and(|offset| (offset - 1.1).abs() < f32::EPSILON)
         );
     }
 

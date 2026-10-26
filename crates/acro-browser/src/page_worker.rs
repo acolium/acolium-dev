@@ -111,6 +111,8 @@ pub enum PageWorkerSubmitOutcome {
     CoalescedPointerMove,
     /// An adjacent tail text-input selection update was replaced with this newer focus offset.
     CoalescedTextInputSelection,
+    /// An adjacent tail textarea wheel delta was combined with this newer delta.
+    CoalescedTextareaScroll,
     /// The worker queue is full; configured update-wakeup consumers can retry when space returns.
     QueueFull,
     /// The pointer position was not finite.
@@ -119,6 +121,8 @@ pub enum PageWorkerSubmitOutcome {
     EmptyTextInput,
     /// The text-input chunk sequence metadata was invalid.
     InvalidTextInputChunk,
+    /// The textarea wheel delta was not finite.
+    InvalidTextareaScroll,
     /// Timer tasks are created internally when a page timeout becomes due.
     UnsupportedInternalTask,
     /// Another non-blocking submit or shutdown operation currently holds the admission gate.
@@ -490,6 +494,10 @@ impl PageWorker {
                 self.ingress.wake_worker();
                 PageWorkerSubmitOutcome::CoalescedTextInputSelection
             }
+            BrowserTaskPushOutcome::CoalescedTextareaScroll => {
+                self.ingress.wake_worker();
+                PageWorkerSubmitOutcome::CoalescedTextareaScroll
+            }
             BrowserTaskPushOutcome::QueueFull => {
                 self.ingress.request_capacity_retry();
                 PageWorkerSubmitOutcome::QueueFull
@@ -501,6 +509,9 @@ impl PageWorker {
             BrowserTaskPushOutcome::EmptyTextInput => PageWorkerSubmitOutcome::EmptyTextInput,
             BrowserTaskPushOutcome::InvalidTextInputChunk => {
                 PageWorkerSubmitOutcome::InvalidTextInputChunk
+            }
+            BrowserTaskPushOutcome::InvalidTextareaScroll => {
+                PageWorkerSubmitOutcome::InvalidTextareaScroll
             }
         }
     }
@@ -1762,7 +1773,8 @@ mod tests {
                     },
                     BrowserTaskEvent::KeyUp { .. } => PageTaskDispatchOutcome::default(),
                     BrowserTaskEvent::TextInput { .. }
-                    | BrowserTaskEvent::ListboxTypeahead { .. } => {
+                    | BrowserTaskEvent::ListboxTypeahead { .. }
+                    | BrowserTaskEvent::TextareaScroll { .. } => {
                         PageTaskDispatchOutcome::default()
                     }
                     BrowserTaskEvent::SetTextInputCaret { .. } => {

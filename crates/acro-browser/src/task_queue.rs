@@ -143,6 +143,12 @@ pub enum BrowserTaskEvent {
         anchor: u32,
         focus: u32,
     },
+    /// Applies a bounded wheel delta to a textarea's retained visual-row scroll window.
+    TextareaScroll {
+        target: NodeId,
+        delta_visual_lines: f32,
+        maximum_top_visual_line: u32,
+    },
     /// One bounded chunk of an OS text commit for an already focused input.
     ///
     /// All chunks for a commit share an ID that is unique within the page generation.
@@ -386,11 +392,13 @@ pub enum BrowserTaskPushOutcome {
     Queued,
     CoalescedPointerMove,
     CoalescedTextInputSelection,
+    CoalescedTextareaScroll,
     QueueFull,
     StaleGeneration,
     InvalidPointerPosition,
     EmptyTextInput,
     InvalidTextInputChunk,
+    InvalidTextareaScroll,
 }
 
 /// Observable result of dequeuing one page task.
@@ -449,6 +457,10 @@ impl BrowserTaskQueue {
         {
             return BrowserTaskPushOutcome::InvalidTextInputChunk;
         }
+        if matches!(task.event, BrowserTaskEvent::TextareaScroll { delta_visual_lines, .. } if !delta_visual_lines.is_finite())
+        {
+            return BrowserTaskPushOutcome::InvalidTextareaScroll;
+        }
 
         if self.len > 0 {
             let tail = (self.head + self.len - 1) % BROWSER_TASK_QUEUE_CAPACITY;
@@ -472,6 +484,33 @@ impl BrowserTaskQueue {
                         ) if previous_target == target && previous_anchor == anchor => {
                             self.entries[tail] = Some(task);
                             return BrowserTaskPushOutcome::CoalescedTextInputSelection;
+                        }
+                        (
+                            BrowserTaskEvent::TextareaScroll {
+                                target: previous_target,
+                                delta_visual_lines: previous_delta,
+                                maximum_top_visual_line: previous_maximum,
+                            },
+                            BrowserTaskEvent::TextareaScroll {
+                                target,
+                                delta_visual_lines,
+                                maximum_top_visual_line,
+                            },
+                        ) if previous_target == target
+                            && previous_maximum == maximum_top_visual_line =>
+                        {
+                            let combined_delta = previous_delta + delta_visual_lines;
+                            if combined_delta.is_finite() {
+                                self.entries[tail] = Some(BrowserTask::new(
+                                    task.generation,
+                                    BrowserTaskEvent::TextareaScroll {
+                                        target,
+                                        delta_visual_lines: combined_delta,
+                                        maximum_top_visual_line,
+                                    },
+                                ));
+                                return BrowserTaskPushOutcome::CoalescedTextareaScroll;
+                            }
                         }
                         _ => {}
                     }
@@ -670,6 +709,81 @@ mod tests {
             BrowserTaskPopOutcome::Task(click(generation, 1))
         );
         assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(latest));
+    }
+
+    #[test]
+    fn adjacent_textarea_scroll_deltas_coalesce_only_for_same_target_and_limit() {
+        let generation = generation();
+        let target = NodeId::from_index(7).unwrap();
+        let first = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: 0.25,
+                maximum_top_visual_line: 3,
+            },
+        );
+        let second = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: 0.5,
+                maximum_top_visual_line: 3,
+            },
+        );
+        let different_limit = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextareaScroll {
+                target,
+                delta_visual_lines: 0.5,
+                maximum_top_visual_line: 4,
+            },
+        );
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.push(first), BrowserTaskPushOutcome::Queued);
+        assert_eq!(
+            queue.push(second),
+            BrowserTaskPushOutcome::CoalescedTextareaScroll
+        );
+        assert_eq!(queue.push(different_limit), BrowserTaskPushOutcome::Queued);
+        assert_eq!(
+            queue.pop(generation),
+            BrowserTaskPopOutcome::Task(BrowserTask::new(
+                generation,
+                BrowserTaskEvent::TextareaScroll {
+                    target,
+                    delta_visual_lines: 0.75,
+                    maximum_top_visual_line: 3,
+                },
+            ))
+        );
+        assert_eq!(
+            queue.pop(generation),
+            BrowserTaskPopOutcome::Task(different_limit)
+        );
+    }
+
+    #[test]
+    fn textarea_scroll_queue_rejects_non_finite_deltas() {
+        let generation = generation();
+        let target = NodeId::from_index(7).unwrap();
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        for delta_visual_lines in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(
+                queue.push(BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::TextareaScroll {
+                        target,
+                        delta_visual_lines,
+                        maximum_top_visual_line: 3,
+                    },
+                )),
+                BrowserTaskPushOutcome::InvalidTextareaScroll
+            );
+        }
+        assert!(queue.is_empty());
     }
 
     #[test]

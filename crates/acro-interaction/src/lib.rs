@@ -8,7 +8,7 @@ use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{Point, Rect};
 use acro_image::ImageResourceId;
 use acro_paint::{HitTestItem, ImageHitRegion, TextHitRegion};
-use acro_platform::{CursorStyle, PointerButton};
+use acro_platform::{CursorStyle, DEFAULT_PAGE_ZOOM, MAX_PAGE_ZOOM, MIN_PAGE_ZOOM, PointerButton};
 use acro_scene::{OverlayRect, Scene, SceneGeneration};
 use acro_text::{ShapedText, TextDirection, TextRange, TextResourceId};
 use unicode_segmentation::UnicodeSegmentation;
@@ -19,6 +19,7 @@ const DRAG_CANCEL_DISTANCE: f32 = 4.0;
 pub struct ContentViewport {
     pub content_rect: Rect,
     pub scroll_offset: Point,
+    pub page_scale: f32,
 }
 
 impl ContentViewport {
@@ -27,6 +28,20 @@ impl ContentViewport {
         Self {
             content_rect,
             scroll_offset,
+            page_scale: 1.0,
+        }
+    }
+
+    #[must_use]
+    pub const fn new_with_page_scale(
+        content_rect: Rect,
+        scroll_offset: Point,
+        page_scale: f32,
+    ) -> Self {
+        Self {
+            content_rect,
+            scroll_offset,
+            page_scale,
         }
     }
 
@@ -39,11 +54,121 @@ impl ContentViewport {
         {
             return None;
         }
+        let page_scale = if self.page_scale.is_finite() && self.page_scale > 0.0 {
+            self.page_scale
+        } else {
+            1.0
+        };
         let point = Point::new(
-            window_position.x - self.content_rect.origin.x + self.scroll_offset.x,
-            window_position.y - self.content_rect.origin.y + self.scroll_offset.y,
+            (window_position.x - self.content_rect.origin.x) / page_scale + self.scroll_offset.x,
+            (window_position.y - self.content_rect.origin.y) / page_scale + self.scroll_offset.y,
         );
         point_is_finite(point).then_some(point)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PageZoomAnchorPolicy {
+    #[default]
+    InputPoint,
+    ViewportCenter,
+}
+
+/// Configurable page-wide zoom behavior; the event/platform adapters remain independent of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageZoomPolicy {
+    minimum: f32,
+    maximum: f32,
+    keyboard_step: f32,
+    anchor: PageZoomAnchorPolicy,
+}
+
+impl Default for PageZoomPolicy {
+    fn default() -> Self {
+        Self {
+            minimum: MIN_PAGE_ZOOM,
+            maximum: MAX_PAGE_ZOOM,
+            keyboard_step: 1.1,
+            anchor: PageZoomAnchorPolicy::InputPoint,
+        }
+    }
+}
+
+impl PageZoomPolicy {
+    #[must_use]
+    pub fn new(
+        minimum: f32,
+        maximum: f32,
+        keyboard_step: f32,
+        anchor: PageZoomAnchorPolicy,
+    ) -> Option<Self> {
+        (minimum.is_finite()
+            && maximum.is_finite()
+            && keyboard_step.is_finite()
+            && (MIN_PAGE_ZOOM..=DEFAULT_PAGE_ZOOM).contains(&minimum)
+            && (DEFAULT_PAGE_ZOOM..=MAX_PAGE_ZOOM).contains(&maximum)
+            && maximum >= minimum
+            && keyboard_step > 1.0)
+            .then_some(Self {
+                minimum,
+                maximum,
+                keyboard_step,
+                anchor,
+            })
+    }
+
+    #[must_use]
+    pub const fn anchor_policy(self) -> PageZoomAnchorPolicy {
+        self.anchor
+    }
+
+    #[must_use]
+    pub fn clamp(self, zoom: f32) -> f32 {
+        if zoom.is_finite() {
+            zoom.clamp(self.minimum, self.maximum)
+        } else {
+            DEFAULT_PAGE_ZOOM
+        }
+    }
+
+    #[must_use]
+    pub fn apply_factor(self, current: f32, factor: f32) -> Option<f32> {
+        if !current.is_finite() || current <= 0.0 || !factor.is_finite() || factor <= 0.0 {
+            return None;
+        }
+        let zoom = (current * factor).clamp(self.minimum, self.maximum);
+        (zoom.is_finite() && zoom != current).then_some(zoom)
+    }
+
+    #[must_use]
+    pub const fn keyboard_step(self) -> f32 {
+        self.keyboard_step
+    }
+
+    /// Keeps the same document point under a viewport-space anchor after a zoom change.
+    #[must_use]
+    pub fn scroll_for_anchor(
+        current_scroll: f32,
+        anchor_offset: f32,
+        old_zoom: f32,
+        new_zoom: f32,
+    ) -> f32 {
+        if !current_scroll.is_finite()
+            || !anchor_offset.is_finite()
+            || !old_zoom.is_finite()
+            || old_zoom <= 0.0
+            || !new_zoom.is_finite()
+            || new_zoom <= 0.0
+        {
+            return current_scroll;
+        }
+        let document_anchor = current_scroll + anchor_offset / old_zoom;
+        let next = document_anchor - anchor_offset / new_zoom;
+        if next.is_finite() {
+            next.max(0.0)
+        } else {
+            current_scroll
+        }
     }
 }
 
@@ -3425,9 +3550,10 @@ mod tests {
 
     use super::{
         AltSelectionPolicy, ContentViewport, ImageSelectionController, LinkInteractionController,
-        SemanticRole, TextNavigationKey, TextPosition, TextSelection, TextSelectionController,
-        build_selection_rects, copy_selected_text, hit_text_input_caret, hit_text_position,
-        interaction_semantics, text_input_visual_vertical_target,
+        PageZoomAnchorPolicy, PageZoomPolicy, SemanticRole, TextNavigationKey, TextPosition,
+        TextSelection, TextSelectionController, build_selection_rects, copy_selected_text,
+        hit_text_input_caret, hit_text_position, interaction_semantics,
+        text_input_visual_vertical_target,
     };
 
     fn scene_with_links(links: &[(usize, &str, Rect)]) -> Scene {
@@ -3673,6 +3799,55 @@ mod tests {
 
     fn viewport() -> ContentViewport {
         ContentViewport::new(Rect::new(0.0, 0.0, 100.0, 100.0), Point::default())
+    }
+
+    #[test]
+    fn scaled_content_viewport_maps_window_positions_to_css_coordinates() {
+        let viewport = ContentViewport::new_with_page_scale(
+            Rect::new(10.0, 20.0, 100.0, 80.0),
+            Point::new(5.0, 7.0),
+            2.0,
+        );
+
+        assert_eq!(
+            viewport.page_position(Point::new(30.0, 40.0)),
+            Some(Point::new(15.0, 17.0))
+        );
+        assert_eq!(viewport.page_position(Point::new(9.0, 40.0)), None);
+        assert_eq!(
+            ContentViewport::new_with_page_scale(
+                Rect::new(0.0, 0.0, 10.0, 10.0),
+                Point::default(),
+                f32::NAN,
+            )
+            .page_position(Point::new(4.0, 6.0)),
+            Some(Point::new(4.0, 6.0))
+        );
+    }
+
+    #[test]
+    fn page_zoom_policy_clamps_and_rejects_invalid_factors() {
+        let policy = PageZoomPolicy::default();
+        assert_eq!(policy.apply_factor(1.0, 1.1), Some(1.1));
+        assert_eq!(policy.apply_factor(4.9, 2.0), Some(5.0));
+        assert_eq!(policy.apply_factor(1.0, f32::NAN), None);
+        assert_eq!(policy.apply_factor(1.0, 0.0), None);
+        assert_eq!(policy.clamp(f32::INFINITY), 1.0);
+        assert_eq!(
+            PageZoomPolicy::new(0.1, 6.0, 1.1, PageZoomAnchorPolicy::InputPoint),
+            None
+        );
+    }
+
+    #[test]
+    fn page_zoom_preserves_the_document_point_under_the_anchor() {
+        let next_scroll = PageZoomPolicy::scroll_for_anchor(40.0, 120.0, 1.0, 2.0);
+        assert_eq!(next_scroll, 100.0);
+        assert_eq!(next_scroll + 120.0 / 2.0, 40.0 + 120.0);
+        assert_eq!(
+            PageZoomPolicy::scroll_for_anchor(40.0, 120.0, f32::NAN, 2.0),
+            40.0
+        );
     }
 
     #[test]

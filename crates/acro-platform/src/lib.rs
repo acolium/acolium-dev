@@ -22,6 +22,9 @@ impl WindowId {
 pub const MAX_PHYSICAL_SURFACE_DIMENSION: u32 = 32_768;
 pub const MAX_PHYSICAL_SURFACE_PIXELS: u64 = 64 * 1024 * 1024;
 pub const MAX_PLATFORM_TEXT_COMMIT_BYTES: usize = MAX_TEXT_INPUT_COMMIT_BYTES;
+pub const MIN_PAGE_ZOOM: f32 = 0.25;
+pub const MAX_PAGE_ZOOM: f32 = 5.0;
+pub const DEFAULT_PAGE_ZOOM: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PhysicalSize {

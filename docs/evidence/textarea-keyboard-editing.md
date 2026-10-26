@@ -6,13 +6,16 @@ Trusted fixture `<textarea>` elements expose clean and dirty live values. A clea
 
 Focused controls render multiline text, clipped caret and selection geometry and support pointer caret placement. Home and End move to the current hard LF-separated line boundaries. Up and Down choose the nearest grapheme caret stop on the adjacent visual row, including rows created by soft wrapping, while retaining preferred physical X when a short row clamps the caret. Shift+Up/Down extends the current selection. The demo supplies a candidate from the currently rendered rows; the page runner applies it before the keydown microtask checkpoint only when the document revision still matches. Stale or unavailable geometry uses the hard-line default. Enter dispatches cancelable `beforeinput` with `inputType` `insertLineBreak`, null `data` and `isComposing: false`; cancellation skips the default insertion. A changed insertion dispatches one `input` afterward. Disabled controls reject interaction defaults; readonly controls remain selectable and reject editing. CSS `:read-write` and `:read-only` reflect the supported textarea mutability state.
 
+Wheel/trackpad deltas over the currently focused textarea are converted to visual-row movement using the page zoom factor and current line height. The bounded page-task queue rejects non-finite deltas and coalesces adjacent scroll tasks for the same target and scroll limit. Fractional row movement accumulates in the document sidecar; its mutation revision advances when the visible top row changes, so small trackpad samples do not each request a new layout snapshot.
+
 ## Deterministic coverage
 
 - `acro-dom`: textarea navigation across hard lines, Home/End, selection extension, preferred-column retention after short-line clamping, caret reset, line-break edits and memory accounting.
 - `acro-script`: normalized `.value` reads/writes without child mutation, readonly reflection, UTF-16 selection properties and grapheme-safe offsets.
 - `acro-layout` and `acro-interaction`: live multiline values, row/column sizing, clipped caret/selection geometry, caret placement at hard-line endpoints, visual-row Up/Down targets, retained physical X and bounded row fallback.
 - `acro-browser`: keydown cancellation, Enter event fields and order, beforeinput cancellation, readonly suppression, Backspace behavior, visual-candidate application before microtasks, and stale-revision fallback.
-- `interactive_demo`: current rendered-row selection, visual caret movement, and later keyup replay in order.
+- `acro-browser`: finite scroll-delta validation, adjacent scroll coalescing and worker-task application of fractional visual-row movement.
+- `interactive_demo`: current rendered-row selection, visual caret movement, focused-textarea wheel routing, and later keyup replay in order.
 - `acro-style`: mutable and readonly textarea selectors including disabled fieldset and first-legend behavior.
 
 ## Large-value rendering bounds
@@ -23,4 +26,4 @@ For keyboard editing commit `479d848ff48a3e2a6d16c42e6214067583535a5e`, seven fo
 
 ## Limits
 
-Vertical movement follows adjacent visual rows when current geometry is available, including soft wraps; unavailable or stale candidates use the hard-line fallback. Keyboard caret movement scrolls within available rendered rows. Wheel/trackpad-driven internal scrolling, physical keyboard and pointer acceptance, OS text-input/IME delivery, horizontal textarea scrolling, general page scripts, full form behavior, and full CSS 3.0/ES2026 conformance are not established. Text and caret geometry beyond the 4,096-byte render prefix remain unavailable. The preferred physical X is capacity-accounted; navigation latency and allocator/RSS have not been benchmarked.
+Vertical movement follows adjacent visual rows when current geometry is available, including soft wraps; unavailable or stale candidates use the hard-line fallback. Keyboard caret movement scrolls within available rendered rows. Focused-textarea wheel deltas update the retained visual-row offset, but scroll chaining, unfocused textarea targets, sub-row visual smoothness, scrollbar rendering, physical keyboard and pointer acceptance, OS text-input/IME delivery, horizontal textarea scrolling, general page scripts, full form behavior, and full CSS 3.0/ES2026 conformance are not established. Text and caret geometry beyond the 4,096-byte render prefix remain unavailable. The preferred physical X is capacity-accounted; navigation and wheel latency and allocator/RSS have not been benchmarked.

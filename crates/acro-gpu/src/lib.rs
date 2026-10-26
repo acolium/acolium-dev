@@ -2,8 +2,7 @@
 //! Backend-neutral GPU renderer contract.
 
 use acro_geometry::{Point, Size};
-use acro_platform::PhysicalSize;
-use acro_platform::SurfaceMetrics;
+use acro_platform::{MAX_PAGE_ZOOM, MIN_PAGE_ZOOM, PhysicalSize, SurfaceMetrics};
 use acro_scene::{Scene, SceneGeneration};
 use acro_style::Color;
 
@@ -57,7 +56,7 @@ impl FrameDescriptor {
     #[must_use]
     pub fn normalized_page_zoom(self) -> f32 {
         if self.page_zoom.is_finite() {
-            self.page_zoom.clamp(0.25, 5.0)
+            self.page_zoom.clamp(MIN_PAGE_ZOOM, MAX_PAGE_ZOOM)
         } else {
             1.0
         }

@@ -98,13 +98,13 @@ pub enum TextInputSelectionDirection {
     Backward,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct TextInputCaretState {
     offset: Option<u32>,
     selection_anchor: Option<u32>,
     preferred_vertical_column: Option<u32>,
     preferred_vertical_x_bits: Option<u32>,
-    textarea_scroll_top_visual_line: Option<u32>,
+    textarea_scroll_top_visual_line: Option<f32>,
     selection_direction: TextInputSelectionDirection,
 }
 
@@ -2439,6 +2439,13 @@ impl Document {
     /// Returns the retained first visual row for a textarea's bounded scroll window.
     #[must_use]
     pub fn textarea_scroll_top_visual_line(&self, id: NodeId) -> Option<usize> {
+        self.textarea_scroll_top_visual_line_offset(id)
+            .map(|line| line.floor() as usize)
+    }
+
+    /// Returns the retained fractional visual-row offset for a textarea's scroll window.
+    #[must_use]
+    pub fn textarea_scroll_top_visual_line_offset(&self, id: NodeId) -> Option<f32> {
         self.nodes
             .get(id.index())
             .is_some_and(
@@ -2448,8 +2455,52 @@ impl Document {
                 self.text_input_caret_states
                     .get(id.index())
                     .and_then(|state| state.textarea_scroll_top_visual_line)
-                    .map_or(0, |line| line as usize)
+                    .filter(|line| line.is_finite() && *line >= 0.0)
+                    .unwrap_or(0.0)
             })
+    }
+
+    /// Applies a bounded textarea wheel delta measured in visual rows.
+    ///
+    /// Fractional movement is retained without advancing the document revision until it changes
+    /// the visible row, avoiding a layout snapshot for every small trackpad sample.
+    pub fn scroll_textarea_visual_lines_by(
+        &mut self,
+        id: NodeId,
+        delta_visual_lines: f32,
+        maximum_top_visual_line: usize,
+    ) -> Result<bool, DomError> {
+        if !self.nodes.get(id.index()).is_some_and(
+            |node| matches!(&node.kind, NodeKind::Element(element) if is_textarea(element)),
+        ) || !delta_visual_lines.is_finite()
+        {
+            return Ok(false);
+        }
+        let previous_state = self
+            .text_input_caret_states
+            .get(id.index())
+            .copied()
+            .unwrap_or_default();
+        let previous = previous_state
+            .textarea_scroll_top_visual_line
+            .filter(|line| line.is_finite() && *line >= 0.0)
+            .unwrap_or(0.0);
+        let maximum = maximum_top_visual_line as f32;
+        let next = (previous + delta_visual_lines).clamp(0.0, maximum);
+        if next == previous {
+            return Ok(false);
+        }
+        let visible_row_changed = next.floor() != previous.floor();
+        let revision = visible_row_changed
+            .then(|| self.next_mutation_revision())
+            .transpose()?;
+        self.store_textarea_scroll_top_visual_line(id, Some(next));
+        if let Some(revision) = revision {
+            self.mutation_revision = revision;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
     }
 
     /// Returns the ordered selected UTF-8 byte range for a supported text input or textarea.
@@ -2784,7 +2835,7 @@ impl Document {
         let changed = self.set_text_input_selection_offsets(id, anchor, focus)?;
         let desired_preferred_x = Some(preferred_x.to_bits());
         let metadata_changed = previous_preferred_x.map(f32::to_bits) != desired_preferred_x
-            || scroll_top_visual_line.is_some_and(|line| previous_scroll_top != Some(line))
+            || scroll_top_visual_line.is_some_and(|line| previous_scroll_top != Some(line as f32))
             || previous_preferred_column.is_some();
         if metadata_changed && !changed {
             let revision = match self.next_mutation_revision() {
@@ -2803,7 +2854,7 @@ impl Document {
         }
         self.store_text_input_preferred_vertical_x(id, Some(preferred_x));
         if let Some(scroll_top_visual_line) = scroll_top_visual_line {
-            self.store_textarea_scroll_top_visual_line(id, Some(scroll_top_visual_line));
+            self.store_textarea_scroll_top_visual_line(id, Some(scroll_top_visual_line as f32));
         }
         Ok(changed || metadata_changed)
     }
@@ -4480,12 +4531,13 @@ impl Document {
         state.preferred_vertical_x_bits = x.filter(|x| x.is_finite()).map(f32::to_bits);
     }
 
-    fn store_textarea_scroll_top_visual_line(&mut self, id: NodeId, line: Option<u32>) {
+    fn store_textarea_scroll_top_visual_line(&mut self, id: NodeId, line: Option<f32>) {
         if self.text_input_caret_states.len() < self.nodes.len() {
             self.text_input_caret_states
                 .resize(self.nodes.len(), TextInputCaretState::default());
         }
-        self.text_input_caret_states[id.index()].textarea_scroll_top_visual_line = line;
+        self.text_input_caret_states[id.index()].textarea_scroll_top_visual_line =
+            line.filter(|line| line.is_finite() && *line >= 0.0);
     }
 
     fn store_text_input_selection_anchor_offset(&mut self, id: NodeId, offset: Option<usize>) {
@@ -8655,6 +8707,53 @@ mod tests {
             document.text_input_caret_states.capacity()
                 * std::mem::size_of::<super::TextInputCaretState>()
         );
+    }
+
+    #[test]
+    fn textarea_trackpad_scroll_accumulates_fractional_rows_before_revisioning() {
+        let mut document = Document::new();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        document.append_child(document.root(), textarea).unwrap();
+        let revision = document.mutation_revision();
+
+        assert_eq!(
+            document.scroll_textarea_visual_lines_by(textarea, 0.4, 3),
+            Ok(false)
+        );
+        assert_eq!(document.mutation_revision(), revision);
+        assert_eq!(
+            document.textarea_scroll_top_visual_line_offset(textarea),
+            Some(0.4)
+        );
+        assert_eq!(document.textarea_scroll_top_visual_line(textarea), Some(0));
+
+        assert_eq!(
+            document.scroll_textarea_visual_lines_by(textarea, 0.7, 3),
+            Ok(true)
+        );
+        assert_eq!(document.mutation_revision(), revision + 1);
+        assert_eq!(document.textarea_scroll_top_visual_line(textarea), Some(1));
+        assert!(
+            document
+                .textarea_scroll_top_visual_line_offset(textarea)
+                .unwrap()
+                > 1.0
+        );
+
+        assert_eq!(
+            document.scroll_textarea_visual_lines_by(textarea, 10.0, 3),
+            Ok(true)
+        );
+        assert_eq!(
+            document.textarea_scroll_top_visual_line_offset(textarea),
+            Some(3.0)
+        );
+        let revision = document.mutation_revision();
+        assert_eq!(
+            document.scroll_textarea_visual_lines_by(textarea, 1.0, 3),
+            Ok(false)
+        );
+        assert_eq!(document.mutation_revision(), revision);
     }
 
     #[test]

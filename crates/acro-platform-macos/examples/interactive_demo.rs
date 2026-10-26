@@ -25,9 +25,10 @@ mod demo {
     use acro_image::ImageResourcesBuilder;
     use acro_interaction::{
         AltSelectionPolicy, ContentViewport, ElementClickController, ElementKeyboardController,
-        ImageSelectionController, LinkInteractionController, NavigationRequest, TextNavigationKey,
-        TextSelectionController, clipped_outline_rects, hit_text_input_caret,
-        pointer_drag_threshold_exceeded, text_input_visual_vertical_target,
+        ImageSelectionController, LinkInteractionController, NavigationRequest,
+        PageZoomAnchorPolicy, PageZoomPolicy, TextNavigationKey, TextSelectionController,
+        clipped_outline_rects, hit_text_input_caret, pointer_drag_threshold_exceeded,
+        text_input_visual_vertical_target,
     };
     use acro_paint::{DisplayCommand, HitTestItem};
     use acro_platform::{
@@ -1118,6 +1119,8 @@ mod demo {
         document_generation: Option<NavigationGeneration>,
         content_height: f32,
         scroll_offset: Point,
+        page_zoom: f32,
+        page_zoom_policy: PageZoomPolicy,
         chrome_hover: Option<ChromeControl>,
         chrome_focus: Option<ChromeControl>,
         chrome_pressed_pointer: Option<ChromeControl>,
@@ -1165,6 +1168,8 @@ mod demo {
                 document_generation: None,
                 content_height: 0.0,
                 scroll_offset: Point::default(),
+                page_zoom: 1.0,
+                page_zoom_policy: PageZoomPolicy::default(),
                 chrome_hover: None,
                 chrome_focus: None,
                 chrome_pressed_pointer: None,
@@ -1781,10 +1786,17 @@ mod demo {
                 }
                 PlatformEvent::Scroll { delta, .. } => {
                     if !self.chrome_pointer_over {
-                        effects.redraw = self.scroll_by(delta, font)?;
+                        effects.page_task = self
+                            .hover_position
+                            .and_then(|position| self.textarea_scroll_task(position, delta.y));
+                        if effects.page_task.is_none() {
+                            effects.redraw = self.scroll_by(delta, font)?;
+                        }
                     }
                 }
-                PlatformEvent::PageZoom { .. } => {}
+                PlatformEvent::PageZoom { factor, anchor, .. } => {
+                    effects.redraw = self.apply_page_zoom(Some(factor), Some(anchor), font)?;
+                }
                 PlatformEvent::KeyDown { key, shift, .. } => match key {
                     KeyboardKey::Tab => {
                         let page_default_pending = self.focus_target().is_some_and(|target| {
@@ -1956,7 +1968,23 @@ mod demo {
                     KeyboardKey::PageUp => effects.redraw = self.scroll_page(-1.0, font)?,
                     KeyboardKey::PageDown if focused_address => {}
                     KeyboardKey::PageDown => effects.redraw = self.scroll_page(1.0, font)?,
-                    KeyboardKey::ZoomIn | KeyboardKey::ZoomOut | KeyboardKey::ZoomReset => {}
+                    KeyboardKey::ZoomIn => {
+                        effects.redraw = self.apply_page_zoom(
+                            Some(self.page_zoom_policy.keyboard_step()),
+                            None,
+                            font,
+                        )?;
+                    }
+                    KeyboardKey::ZoomOut => {
+                        effects.redraw = self.apply_page_zoom(
+                            Some(1.0 / self.page_zoom_policy.keyboard_step()),
+                            None,
+                            font,
+                        )?;
+                    }
+                    KeyboardKey::ZoomReset => {
+                        effects.redraw = self.reset_page_zoom(font)?;
+                    }
                     KeyboardKey::Other => {}
                 },
                 PlatformEvent::KeyUp { key, .. } => {
@@ -2005,17 +2033,140 @@ mod demo {
             )
         }
 
+        fn reset_page_zoom(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
+            self.apply_page_zoom(None, None, font)
+        }
+
+        fn apply_page_zoom(
+            &mut self,
+            factor: Option<f32>,
+            input_anchor: Option<Point>,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            let next_zoom = match factor {
+                Some(factor) => self.page_zoom_policy.apply_factor(self.page_zoom, factor),
+                None => Some(self.page_zoom_policy.clamp(1.0)),
+            };
+            let Some(next_zoom) = next_zoom else {
+                return Ok(false);
+            };
+            if next_zoom == self.page_zoom {
+                return Ok(false);
+            }
+            let Some(metrics) = self.metrics else {
+                return Ok(false);
+            };
+            let viewport = metrics.logical_viewport();
+            let content_rect = Rect::new(
+                0.0,
+                CHROME_HEIGHT,
+                viewport.width,
+                content_viewport_height(viewport.height),
+            );
+            let center = Point::new(
+                content_rect.origin.x + content_rect.size.width * 0.5,
+                content_rect.origin.y + content_rect.size.height * 0.5,
+            );
+            let anchor = match self.page_zoom_policy.anchor_policy() {
+                PageZoomAnchorPolicy::InputPoint => input_anchor
+                    .filter(|position| content_rect.contains(*position))
+                    .unwrap_or(center),
+                PageZoomAnchorPolicy::ViewportCenter => center,
+            };
+            let previous_zoom = self.page_zoom;
+            self.scroll_offset.x = PageZoomPolicy::scroll_for_anchor(
+                self.scroll_offset.x,
+                anchor.x - content_rect.origin.x,
+                previous_zoom,
+                next_zoom,
+            );
+            self.scroll_offset.y = PageZoomPolicy::scroll_for_anchor(
+                self.scroll_offset.y,
+                anchor.y - content_rect.origin.y,
+                previous_zoom,
+                next_zoom,
+            );
+            self.page_zoom = next_zoom;
+            self.rebuild_scene_with_options(viewport, font, false, true)?;
+            Ok(true)
+        }
+
+        fn layout_viewport(&self, viewport: Size) -> Size {
+            let zoom = self.page_zoom_policy.clamp(self.page_zoom);
+            Size::new(viewport.width / zoom, viewport.height / zoom)
+        }
+
+        fn content_page_viewport_height(&self, viewport_height: f32) -> f32 {
+            content_viewport_height(viewport_height) / self.page_zoom_policy.clamp(self.page_zoom)
+        }
+
+        fn textarea_scroll_task(
+            &self,
+            window_position: Point,
+            delta_y: f32,
+        ) -> Option<BrowserTaskEvent> {
+            if !delta_y.is_finite() || delta_y == 0.0 {
+                return None;
+            }
+            let metrics = self.metrics?;
+            let viewport = self.content_viewport(metrics);
+            let page_position = viewport.page_position(window_position)?;
+            let region = self
+                .scene
+                .hit_test_text_input_region(page_position, Point::default())?;
+            let (_, document) = self.retained_document.as_ref()?;
+            if !matches!(
+                document.node(region.node).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("textarea")
+            ) {
+                return None;
+            }
+            let visible_line_count = region.visible_line_count;
+            let maximum_top_visual_line = region
+                .total_visual_line_count
+                .saturating_sub(visible_line_count);
+            if maximum_top_visual_line == 0 {
+                return None;
+            }
+            let line_height = region
+                .lines
+                .as_deref()?
+                .iter()
+                .map(|line| line.rect.size.height)
+                .find(|height| height.is_finite() && *height > 0.0)?;
+            let current_top = document.textarea_scroll_top_visual_line_offset(region.node)?;
+            if (delta_y < 0.0 && current_top <= 0.0)
+                || (delta_y > 0.0 && current_top >= maximum_top_visual_line as f32)
+            {
+                return None;
+            }
+            let page_scale = self.page_zoom_policy.clamp(self.page_zoom);
+            let delta_visual_lines = ((delta_y / page_scale) / line_height).clamp(
+                -(maximum_top_visual_line as f32),
+                maximum_top_visual_line as f32,
+            );
+            if !delta_visual_lines.is_finite() || delta_visual_lines == 0.0 {
+                return None;
+            }
+            Some(BrowserTaskEvent::TextareaScroll {
+                target: region.node,
+                delta_visual_lines,
+                maximum_top_visual_line: u32::try_from(maximum_top_visual_line).ok()?,
+            })
+        }
+
         fn scroll_by(&mut self, delta: Point, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
             let Some(metrics) = self.metrics else {
                 return Ok(false);
             };
             let viewport = metrics.logical_viewport();
             let previous = self.scroll_offset.y;
+            let page_scale = self.page_zoom_policy.clamp(self.page_zoom);
             self.scroll_offset.y = bounded_scroll_y(
                 previous,
-                delta.y,
+                delta.y / page_scale,
                 self.content_height,
-                content_viewport_height(viewport.height),
+                self.content_page_viewport_height(viewport.height),
             );
             if self.scroll_offset.y == previous {
                 return Ok(false);
@@ -3386,11 +3537,12 @@ mod demo {
                 return Ok(false);
             }
             let viewport = metrics.logical_viewport();
+            let layout_viewport = self.layout_viewport(viewport);
             let images = fixture_image_resources()?;
             let output = render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed(
                 document,
                 &[],
-                viewport,
+                layout_viewport,
                 font,
                 &images,
                 acro_style::StyleInteractionState {
@@ -3537,18 +3689,18 @@ mod demo {
             };
             self.address.sync_location(self.navigation.location());
             let previous = self.scroll_offset.y;
-            self.set_fragment_scroll_offset(content_viewport_height(
-                metrics.logical_viewport().height,
-            ));
+            self.set_fragment_scroll_offset(
+                self.content_page_viewport_height(metrics.logical_viewport().height),
+            );
             let mut style_changed = if let Some(position) = self.hover_position {
                 self.update_hover_at(position, font)?
             } else {
                 false
             };
             style_changed |= self.apply_pending_interaction_restyle(font)?;
-            self.set_fragment_scroll_offset(content_viewport_height(
-                metrics.logical_viewport().height,
-            ));
+            self.set_fragment_scroll_offset(
+                self.content_page_viewport_height(metrics.logical_viewport().height),
+            );
             self.links
                 .refresh_hover(&self.scene, self.content_viewport(metrics));
             let overlay_changed = self.update_selection_overlay();
@@ -3607,6 +3759,7 @@ mod demo {
                 return Err(DemoError("window metrics are not available".into()));
             };
             let viewport = metrics.logical_viewport();
+            let layout_viewport = self.layout_viewport(viewport);
             let revision = snapshot.revision();
             let document = snapshot.into_document();
             if document.mutation_revision() != revision {
@@ -3643,7 +3796,7 @@ mod demo {
             let output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
                 document,
                 &[],
-                viewport,
+                layout_viewport,
                 font,
                 &images,
                 acro_style::StyleInteractionState {
@@ -3667,7 +3820,7 @@ mod demo {
             self.rendered_focus_target = focus_target;
             self.rendered_target_target = target_target;
             if self.navigation.location().fragment.is_some() {
-                self.set_fragment_scroll_offset(content_viewport_height(viewport.height));
+                self.set_fragment_scroll_offset(self.content_page_viewport_height(viewport.height));
             }
             self.update_selection_overlay();
             if current_focus_target != focus_target {
@@ -3682,6 +3835,17 @@ mod demo {
             font: &dyn TextMeasurer,
             seek_fragment: bool,
         ) -> Result<(), DemoError> {
+            self.rebuild_scene_with_options(viewport, font, seek_fragment, false)
+        }
+
+        fn rebuild_scene_with_options(
+            &mut self,
+            viewport: Size,
+            font: &dyn TextMeasurer,
+            seek_fragment: bool,
+            preserve_interactions: bool,
+        ) -> Result<(), DemoError> {
+            let layout_viewport = self.layout_viewport(viewport);
             let page = self.navigation.location().page;
             // Fragment navigation changes history generation without replacing this document.
             let generation = match self.document_generation {
@@ -3711,7 +3875,7 @@ mod demo {
                     render_document_with_linked_stylesheets_and_images_with_interaction_state(
                         document,
                         &[],
-                        viewport,
+                        layout_viewport,
                         font,
                         &images,
                         acro_style::StyleInteractionState {
@@ -3724,14 +3888,21 @@ mod demo {
             } else {
                 render_fixture_html_with_target(
                     self.navigation.location().page.source(),
-                    viewport,
+                    layout_viewport,
                     font,
                     &images,
                     self.navigation.location().fragment.as_deref(),
                 )
                 .map_err(|error| DemoError(format!("render fixture failed: {error:?}")))?
             };
-            self.install_render_output(output, viewport, generation, seek_fragment, false, false);
+            self.install_render_output(
+                output,
+                viewport,
+                generation,
+                seek_fragment,
+                preserve_interactions,
+                false,
+            );
             self.rendered_target_target = target_target;
             self.refresh_address_chrome(font)?;
             Ok(())
@@ -3843,13 +4014,13 @@ mod demo {
                 self.pipeline_metrics.image_fragments,
             );
             if seek_fragment {
-                self.set_fragment_scroll_offset(content_viewport_height(viewport.height));
+                self.set_fragment_scroll_offset(self.content_page_viewport_height(viewport.height));
             } else {
                 self.scroll_offset.y = bounded_scroll_y(
                     self.scroll_offset.y,
                     0.0,
                     self.content_height,
-                    content_viewport_height(viewport.height),
+                    self.content_page_viewport_height(viewport.height),
                 );
             }
             self.normalize_chrome_interaction_state();
@@ -3879,7 +4050,7 @@ mod demo {
         }
 
         fn content_viewport_for_size(&self, viewport: Size) -> ContentViewport {
-            ContentViewport::new(
+            ContentViewport::new_with_page_scale(
                 Rect::new(
                     0.0,
                     CHROME_HEIGHT,
@@ -3887,6 +4058,7 @@ mod demo {
                     content_viewport_height(viewport.height),
                 ),
                 self.scroll_offset,
+                self.page_zoom_policy.clamp(self.page_zoom),
             )
         }
 
@@ -3896,9 +4068,10 @@ mod demo {
             position: Point,
         ) -> Option<Point> {
             let content = self.content_viewport(metrics).content_rect;
+            let page_scale = self.page_zoom_policy.clamp(self.page_zoom);
             content.contains(position).then_some(Point::new(
-                position.x - content.origin.x,
-                position.y - content.origin.y,
+                (position.x - content.origin.x) / page_scale,
+                (position.y - content.origin.y) / page_scale,
             ))
         }
 
@@ -4420,7 +4593,8 @@ mod demo {
                         client_position.y,
                     )),
                     BrowserTaskEvent::TextInput { .. }
-                    | BrowserTaskEvent::ListboxTypeahead { .. } => {
+                    | BrowserTaskEvent::ListboxTypeahead { .. }
+                    | BrowserTaskEvent::TextareaScroll { .. } => {
                         PageTaskDispatchOutcome::default()
                     }
                     BrowserTaskEvent::PointerMove {
@@ -4869,6 +5043,7 @@ mod demo {
                     return;
                 };
                 let mut frame = FrameDescriptor::for_scene(metrics, &self.model.scene);
+                frame.page_zoom = self.model.page_zoom;
                 frame.scroll_offset = self.model.scroll_offset;
                 frame.document_origin = Point::new(0.0, CHROME_HEIGHT);
                 if let Err(error) = renderer.render(&self.model.scene, frame) {
@@ -5350,7 +5525,8 @@ mod demo {
                 match outcome {
                     BrowserTaskPushOutcome::Queued
                     | BrowserTaskPushOutcome::CoalescedPointerMove
-                    | BrowserTaskPushOutcome::CoalescedTextInputSelection => {
+                    | BrowserTaskPushOutcome::CoalescedTextInputSelection
+                    | BrowserTaskPushOutcome::CoalescedTextareaScroll => {
                         return Some(PageTaskSubmission {
                             outcome: PageWorkerSubmitOutcome::QueueFull,
                             accepted: true,
@@ -5389,7 +5565,8 @@ mod demo {
                 match pending.push(task) {
                     BrowserTaskPushOutcome::Queued
                     | BrowserTaskPushOutcome::CoalescedPointerMove
-                    | BrowserTaskPushOutcome::CoalescedTextInputSelection => {
+                    | BrowserTaskPushOutcome::CoalescedTextInputSelection
+                    | BrowserTaskPushOutcome::CoalescedTextareaScroll => {
                         self.pending_page_tasks = Some(pending);
                         return Some(PageTaskSubmission {
                             outcome,
@@ -5404,6 +5581,7 @@ mod demo {
                 PageWorkerSubmitOutcome::Queued
                     | PageWorkerSubmitOutcome::CoalescedPointerMove
                     | PageWorkerSubmitOutcome::CoalescedTextInputSelection
+                    | PageWorkerSubmitOutcome::CoalescedTextareaScroll
             ) {
                 eprintln!("interactive demo: page input was not queued: {outcome:?}");
             }
@@ -5414,6 +5592,7 @@ mod demo {
                     PageWorkerSubmitOutcome::Queued
                         | PageWorkerSubmitOutcome::CoalescedPointerMove
                         | PageWorkerSubmitOutcome::CoalescedTextInputSelection
+                        | PageWorkerSubmitOutcome::CoalescedTextareaScroll
                 ),
             })
         }
@@ -5442,7 +5621,8 @@ mod demo {
                 match outcome {
                     PageWorkerSubmitOutcome::Queued
                     | PageWorkerSubmitOutcome::CoalescedPointerMove
-                    | PageWorkerSubmitOutcome::CoalescedTextInputSelection => {
+                    | PageWorkerSubmitOutcome::CoalescedTextInputSelection
+                    | PageWorkerSubmitOutcome::CoalescedTextareaScroll => {
                         let pop = self
                             .pending_page_tasks
                             .as_mut()
@@ -6572,7 +6752,8 @@ mod demo {
                 match outcome {
                     PageWorkerSubmitOutcome::Queued
                     | PageWorkerSubmitOutcome::CoalescedPointerMove
-                    | PageWorkerSubmitOutcome::CoalescedTextInputSelection => return,
+                    | PageWorkerSubmitOutcome::CoalescedTextInputSelection
+                    | PageWorkerSubmitOutcome::CoalescedTextareaScroll => return,
                     PageWorkerSubmitOutcome::Contended if std::time::Instant::now() < deadline => {
                         std::thread::yield_now();
                     }
@@ -11231,6 +11412,56 @@ mod demo {
         }
 
         #[test]
+        fn page_zoom_reflows_and_preserves_the_document_point_at_its_anchor() {
+            let mut model = rendered_model(800.0);
+            model.test_page_coordinates = false;
+            let window = WindowId::new(1);
+            let anchor = Point::new(180.0, CHROME_HEIGHT + 120.0);
+            let before = model
+                .content_viewport(metrics(800.0))
+                .page_position(anchor)
+                .unwrap();
+            let generation = model.scene.generation();
+
+            let effects = model
+                .event(
+                    PlatformEvent::PageZoom {
+                        window,
+                        factor: 2.0,
+                        anchor,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(effects.redraw);
+            assert_eq!(model.page_zoom, 2.0);
+            assert_eq!(
+                model.layout_viewport(Size::new(420.0, 800.0)),
+                Size::new(210.0, 400.0)
+            );
+            assert_ne!(model.scene.generation(), generation);
+            let after = model
+                .content_viewport(metrics(800.0))
+                .page_position(anchor)
+                .unwrap();
+            assert!((after.x - before.x).abs() < 0.000_1);
+            assert!((after.y - before.y).abs() < 0.000_1);
+
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::ZoomReset,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.page_zoom, 1.0);
+        }
+
+        #[test]
         fn toolbar_blocks_the_full_strip_and_uses_fixture_history_actions() {
             let mut model = rendered_model(800.0);
             model.test_page_coordinates = false;
@@ -14458,6 +14689,69 @@ mod demo {
             assert!(!at_bottom.redraw);
             assert_eq!(model.scene.generation(), initial_generation);
             assert_eq!(model.pipeline_rebuild_count, initial_rebuilds);
+        }
+
+        #[test]
+        fn trackpad_scroll_over_focused_textarea_queues_internal_scroll() {
+            let mut model = rendered_model_with_html(
+                "<textarea id='scroll-target' style='width:220px;height:40px'>one\ntwo\nthree\nfour\nfive\nsix\nseven\neight</textarea>",
+                800.0,
+            );
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "scroll-target",
+            )
+            .expect("the textarea fixture is present");
+            model
+                .keyboard
+                .set_focused_target(&model.scene, Some(target));
+            model
+                .apply_pending_interaction_restyle(&TestMeasurer)
+                .unwrap();
+            let page_position = {
+                let region = model
+                    .scene
+                    .text_input_hit_fragment()
+                    .filter(|fragment| fragment.node == target)
+                    .expect("focused textarea exposes its scroll geometry");
+                assert!(region.total_visual_line_count > region.visible_line_count);
+                Point::new(
+                    region.rect.origin.x + region.rect.size.width * 0.5,
+                    region.rect.origin.y + region.rect.size.height * 0.5,
+                )
+            };
+            let content_viewport = model.content_viewport(model.metrics.unwrap());
+            let page_scale = content_viewport.page_scale;
+            let window_position = Point::new(
+                content_viewport.content_rect.origin.x
+                    + (page_position.x - content_viewport.scroll_offset.x) * page_scale,
+                content_viewport.content_rect.origin.y
+                    + (page_position.y - content_viewport.scroll_offset.y) * page_scale,
+            );
+            model.hover_position = Some(window_position);
+            let initial_page_scroll = model.scroll_offset;
+
+            let effects = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 12.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(matches!(
+                effects.page_task,
+                Some(BrowserTaskEvent::TextareaScroll {
+                    target: actual_target,
+                    delta_visual_lines,
+                    maximum_top_visual_line,
+                }) if actual_target == target
+                    && delta_visual_lines > 0.0
+                    && maximum_top_visual_line > 0
+            ));
+            assert_eq!(model.scroll_offset, initial_page_scroll);
         }
 
         fn click_link(model: &mut DemoModel, href: &str, height: f32) {
