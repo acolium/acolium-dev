@@ -717,6 +717,10 @@ const DOM_BOOTSTRAP: &str = r#"
       get() { return bridge.checked(handleFor(this)); },
       set(value) { bridge.setChecked(handleFor(this), !!value); }
     },
+    type: {
+      get() { return bridge.inputType(handleFor(this)); },
+      set(value) { bridge.setInputType(handleFor(this), toDOMString(value)); }
+    },
     value: {
       get() { return bridge.inputValue(handleFor(this)); },
       set(value) { bridge.setInputValue(handleFor(this), toDOMString(value)); }
@@ -1519,6 +1523,37 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "inputType",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_input_type(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setInputType",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, input_type: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let input_type = input_type.to_string()?;
+                    if input_type.len() > DEFAULT_MAX_DOCUMENT_STRING_BYTES {
+                        return Err(Exception::throw_message(
+                            &ctx,
+                            "input type exceeds the document string-payload limit",
+                        ));
+                    }
+                    set_input_type(&state, handle, &input_type)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "inputValue",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -1929,6 +1964,76 @@ fn read_input_value(
         .text_input_value(handle.node_id)
         .or_else(|| document.textarea_value(handle.node_id))
         .ok_or(DocumentBindingError::WrongNodeKind)
+}
+
+fn read_input_type(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<String, DocumentBindingError> {
+    const INPUT_TYPE_KEYWORDS: &[&str] = &[
+        "hidden",
+        "text",
+        "search",
+        "tel",
+        "url",
+        "email",
+        "password",
+        "date",
+        "month",
+        "week",
+        "time",
+        "datetime-local",
+        "number",
+        "range",
+        "color",
+        "checkbox",
+        "radio",
+        "file",
+        "submit",
+        "image",
+        "reset",
+        "button",
+    ];
+
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    let input_type = element
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+        .map(|attribute| attribute.value.as_ref());
+    Ok(INPUT_TYPE_KEYWORDS
+        .iter()
+        .find(|keyword| {
+            input_type.is_some_and(|input_type| input_type.eq_ignore_ascii_case(keyword))
+        })
+        .copied()
+        .unwrap_or("text")
+        .to_owned())
+}
+
+fn set_input_type(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    input_type: &str,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    if !matches!(
+        document.node(handle.node_id).map(Node::kind),
+        Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("input")
+    ) {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    document
+        .set_element_attribute(handle.node_id, "type", input_type)
+        .map_err(DocumentBindingError::Dom)
 }
 
 fn set_input_value(

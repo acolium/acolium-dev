@@ -3540,6 +3540,190 @@ mod tests {
     }
 
     #[test]
+    fn input_type_property_reflects_known_values_and_default_text_state() {
+        const INPUT_TYPES: &[&str] = &[
+            "hidden",
+            "text",
+            "search",
+            "tel",
+            "url",
+            "email",
+            "password",
+            "date",
+            "month",
+            "week",
+            "time",
+            "datetime-local",
+            "number",
+            "range",
+            "color",
+            "checkbox",
+            "radio",
+            "file",
+            "submit",
+            "image",
+            "reset",
+            "button",
+        ];
+        let mut document = Document::new();
+        let missing_type = document
+            .create_element("input", vec![Attribute::new("id", "missing-type")])
+            .expect("input fits document limits");
+        let invalid_type = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "invalid-type"),
+                    Attribute::new("type", "DATETIME"),
+                ],
+            )
+            .expect("input fits document limits");
+        let transitioning_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "transitioning-input"),
+                    Attribute::new("type", "TEXT"),
+                    Attribute::new("value", "Default"),
+                ],
+            )
+            .expect("input fits document limits");
+        let div = document
+            .create_element("div", vec![Attribute::new("id", "div")])
+            .expect("div fits document limits");
+        let mut known_type_inputs = Vec::with_capacity(INPUT_TYPES.len());
+        for input_type in INPUT_TYPES {
+            let id = format!("known-{input_type}");
+            let element = document
+                .create_element(
+                    "input",
+                    vec![
+                        Attribute::new("id", id.clone()),
+                        Attribute::new("type", input_type.to_ascii_uppercase()),
+                    ],
+                )
+                .expect("known type input fits document limits");
+            document
+                .append_child(document.root(), element)
+                .expect("known type input is detached");
+            known_type_inputs.push((id, input_type));
+        }
+        for element in [missing_type, invalid_type, transitioning_input, div] {
+            document
+                .append_child(document.root(), element)
+                .expect("element is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.missingType = document.getElementById('missing-type'); globalThis.invalidType = document.getElementById('invalid-type'); globalThis.transitioningInput = document.getElementById('transitioning-input'); `${missingType.type}|${invalidType.type}|${transitioningInput.type}`"
+            ),
+            Ok(ScriptValue::String("text|text|text".into()))
+        );
+        let known_type_expression = known_type_inputs
+            .iter()
+            .map(|(id, _)| format!("document.getElementById('{id}').type"))
+            .collect::<Vec<_>>()
+            .join(" + '|' + ");
+        let expected_known_types = known_type_inputs
+            .iter()
+            .map(|(_, input_type)| **input_type)
+            .collect::<Vec<_>>()
+            .join("|");
+        assert_eq!(
+            runtime.evaluate(&known_type_expression),
+            Ok(ScriptValue::String(expected_known_types)),
+            "all standard type keywords reflect their canonical lowercase spelling"
+        );
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate(
+                "transitioningInput.value = 'Live'; transitioningInput.type = 'BUTTON'; `${transitioningInput.type}|${transitioningInput.value}|${transitioningInput.getAttribute('type')}`"
+            ),
+            Ok(ScriptValue::String("button|Live|BUTTON".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision + 2),
+            "the dirty value write and type transition each advance the revision once"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.text_input_value(transitioning_input)),
+            Ok(None),
+            "switching into default mode clears dirty text-input storage"
+        );
+        assert_eq!(
+            runtime.with_document(
+                |document| document.get_element_attribute_value(transitioning_input, "value")
+            ),
+            Ok(Ok(Some("Live".into()))),
+            "switching into default mode transfers the live value to its attribute"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "transitioningInput.type = 'TEXT'; `${transitioningInput.type}|${transitioningInput.value}`"
+            ),
+            Ok(ScriptValue::String("text|Live".into()))
+        );
+        let text_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate("transitioningInput.type = 'TEXT'; transitioningInput.type"),
+            Ok(ScriptValue::String("text".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(text_revision),
+            "repeating the same raw reflected value is a no-op"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "missingType.type = 42; `${missingType.type}|${missingType.getAttribute('type')}`"
+            ),
+            Ok(ScriptValue::String("text|42".into()))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "missingType.type = 'CHECKBOX'; `${missingType.type}|${missingType.getAttribute('type')}`"
+            ),
+            Ok(ScriptValue::String("checkbox|CHECKBOX".into()))
+        );
+        let valid_type_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate("missingType.type = Symbol('type')"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('div').type"),
+            Err(ScriptError::EvaluationFailed),
+            "non-input elements reject the reflected type property"
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('div').type = 'button'"),
+            Err(ScriptError::EvaluationFailed),
+            "non-input elements reject writes to the reflected type property"
+        );
+        assert_eq!(
+            runtime.with_document(
+                |document| document.get_element_attribute_value(missing_type, "type")
+            ),
+            Ok(Ok(Some("CHECKBOX".into())))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(valid_type_revision),
+            "rejected receivers and Symbol conversions leave the document unchanged"
+        );
+    }
+
+    #[test]
     fn textarea_value_property_normalizes_line_endings_without_changing_children() {
         let mut document = Document::new();
         let textarea = document
