@@ -736,6 +736,13 @@ pub struct TextSelection {
     pub focus: TextPosition,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AltSelectionPolicy {
+    #[default]
+    Disabled,
+    ForceSelection,
+}
+
 impl TextSelection {
     #[must_use]
     pub fn is_collapsed(self) -> bool {
@@ -757,6 +764,7 @@ struct TextPress {
     anchor: TextPosition,
     down_position: TextPosition,
     extends_existing: bool,
+    allow_unselectable: bool,
     dragged: bool,
     retagged_after_restyle: bool,
 }
@@ -768,6 +776,8 @@ pub struct TextSelectionController {
     caret_position: Option<TextPosition>,
     caret_line_y: Option<f32>,
     pressed: Option<TextPress>,
+    alt_selection_policy: AltSelectionPolicy,
+    selection_allows_unselectable: bool,
     active: bool,
     selection_rects: Vec<Rect>,
     selection_clip_context_ids: Vec<u32>,
@@ -783,6 +793,8 @@ impl Default for TextSelectionController {
             caret_position: None,
             caret_line_y: None,
             pressed: None,
+            alt_selection_policy: AltSelectionPolicy::Disabled,
+            selection_allows_unselectable: false,
             active: true,
             selection_rects: Vec::new(),
             selection_clip_context_ids: Vec::new(),
@@ -793,6 +805,10 @@ impl Default for TextSelectionController {
 }
 
 impl TextSelectionController {
+    pub fn set_alt_selection_policy(&mut self, policy: AltSelectionPolicy) {
+        self.alt_selection_policy = policy;
+    }
+
     pub fn scene_changed(&mut self, scene: &Scene) {
         self.sync_scene(scene);
     }
@@ -834,6 +850,9 @@ impl TextSelectionController {
                 focus: retag_text_position(scene, selection.focus)?,
             })
         });
+        if self.selection.is_none() {
+            self.selection_allows_unselectable = false;
+        }
         self.caret_position = self
             .caret_position
             .and_then(|position| retag_text_position(scene, position));
@@ -846,10 +865,11 @@ impl TextSelectionController {
         self.selection_rects.clear();
         self.selection_clip_context_ids.clear();
         if let Some(selection) = self.selection {
-            build_selection_rects(
+            build_selection_rects_with_policy(
                 scene,
                 selection,
                 None,
+                self.selection_allows_unselectable,
                 &mut self.selection_rects,
                 &mut self.selection_clip_context_ids,
             );
@@ -915,6 +935,7 @@ impl TextSelectionController {
         self.active = active;
         if !active {
             self.selection = None;
+            self.selection_allows_unselectable = false;
             self.caret_position = None;
             self.caret_line_y = None;
             self.pressed = None;
@@ -930,6 +951,18 @@ impl TextSelectionController {
         button: PointerButton,
         position: Point,
         extend: bool,
+    ) -> TextSelectionOutcome {
+        self.pointer_down_with_alt(scene, viewport, button, position, extend, false)
+    }
+
+    pub fn pointer_down_with_alt(
+        &mut self,
+        scene: &Scene,
+        viewport: ContentViewport,
+        button: PointerButton,
+        position: Point,
+        extend: bool,
+        alt: bool,
     ) -> TextSelectionOutcome {
         self.sync_scene(scene);
         if !self.active || button != PointerButton::Primary {
@@ -950,11 +983,15 @@ impl TextSelectionController {
             }
             return TextSelectionOutcome::default();
         };
-        if !region.selection_enabled {
+        let allow_unselectable =
+            alt && self.alt_selection_policy == AltSelectionPolicy::ForceSelection;
+        if !region.selection_enabled && !allow_unselectable {
             self.pressed = None;
             return TextSelectionOutcome::default();
         }
-        let Some((hit, _)) = text_caret_for_region(scene, region, point) else {
+        let Some((hit, _)) =
+            text_caret_for_region_with_policy(scene, region, point, allow_unselectable)
+        else {
             self.pressed = None;
             return TextSelectionOutcome::default();
         };
@@ -968,6 +1005,7 @@ impl TextSelectionController {
             anchor,
             down_position: hit,
             extends_existing: extend && self.selection.is_some(),
+            allow_unselectable,
             dragged: false,
             retagged_after_restyle: false,
         });
@@ -996,14 +1034,21 @@ impl TextSelectionController {
             return TextSelectionOutcome::default();
         }
         let anchor = press.anchor;
-        let Some((focus, line_y)) = hit_text_caret(scene, viewport, position) else {
+        let allow_unselectable = press.allow_unselectable;
+        let Some((focus, line_y)) =
+            hit_text_caret_with_policy(scene, viewport, position, allow_unselectable)
+        else {
             return TextSelectionOutcome {
                 drag_started,
                 ..TextSelectionOutcome::default()
             };
         };
         self.caret_line_y = Some(line_y);
-        let changed = self.replace_selection(scene, Some(TextSelection { anchor, focus }));
+        let changed = self.replace_selection_with_policy(
+            scene,
+            Some(TextSelection { anchor, focus }),
+            allow_unselectable,
+        );
         TextSelectionOutcome {
             changed: changed.changed,
             drag_started,
@@ -1036,19 +1081,22 @@ impl TextSelectionController {
             };
             (focus, stop.line_y, Some(stop))
         } else {
-            let Some(hit) = hit_text_caret(scene, viewport, position) else {
+            let Some(hit) =
+                hit_text_caret_with_policy(scene, viewport, position, press.allow_unselectable)
+            else {
                 return TextSelectionOutcome::default();
             };
             (hit.0, hit.1, None)
         };
         if press.dragged {
             self.caret_line_y = Some(line_y);
-            let outcome = self.replace_selection(
+            let outcome = self.replace_selection_with_policy(
                 scene,
                 Some(TextSelection {
                     anchor: press.anchor,
                     focus,
                 }),
+                press.allow_unselectable,
             );
             return outcome;
         }
@@ -1071,6 +1119,7 @@ impl TextSelectionController {
     pub fn cancel(&mut self) -> bool {
         self.pressed = None;
         let changed = self.selection.take().is_some();
+        self.selection_allows_unselectable = false;
         self.caret_position = None;
         self.caret_line_y = None;
         self.selection_rects.clear();
@@ -1094,7 +1143,7 @@ impl TextSelectionController {
         {
             return None;
         }
-        copy_selected_text(scene, selection)
+        copy_selected_text_with_policy(scene, selection, self.selection_allows_unselectable)
     }
 
     /// Selects the rendered text in logical copy order without rebuilding the scene.
@@ -1157,19 +1206,46 @@ impl TextSelectionController {
         self.replace_selection_with_caret_stop(scene, selection, None)
     }
 
+    fn replace_selection_with_policy(
+        &mut self,
+        scene: &Scene,
+        selection: Option<TextSelection>,
+        allow_unselectable: bool,
+    ) -> TextSelectionOutcome {
+        self.replace_selection_with_caret_stop_and_policy(
+            scene,
+            selection,
+            None,
+            allow_unselectable,
+        )
+    }
+
     fn replace_selection_with_caret_stop(
         &mut self,
         scene: &Scene,
         selection: Option<TextSelection>,
         caret_stop: Option<CaretStop>,
     ) -> TextSelectionOutcome {
-        let changed = self.selection != selection;
+        self.replace_selection_with_caret_stop_and_policy(scene, selection, caret_stop, false)
+    }
+
+    fn replace_selection_with_caret_stop_and_policy(
+        &mut self,
+        scene: &Scene,
+        selection: Option<TextSelection>,
+        caret_stop: Option<CaretStop>,
+        allow_unselectable: bool,
+    ) -> TextSelectionOutcome {
+        let changed = self.selection != selection
+            || self.selection_allows_unselectable != (selection.is_some() && allow_unselectable);
         self.caret_position = selection.map(|selection| selection.focus);
         if selection.is_none() {
             self.caret_line_y = None;
+            self.selection_allows_unselectable = false;
         }
         if changed {
             self.selection = selection;
+            self.selection_allows_unselectable = selection.is_some() && allow_unselectable;
             self.selection_rects.clear();
             self.selection_clip_context_ids.clear();
             if let Some(selection) = selection {
@@ -1203,10 +1279,11 @@ impl TextSelectionController {
                         }
                     }
                 } else {
-                    build_selection_rects(
+                    build_selection_rects_with_policy(
                         scene,
                         selection,
                         self.caret_line_y,
+                        self.selection_allows_unselectable,
                         &mut self.selection_rects,
                         &mut self.selection_clip_context_ids,
                     );
@@ -1223,6 +1300,7 @@ impl TextSelectionController {
         if self.scene_generation != Some(scene.generation()) {
             self.scene_generation = Some(scene.generation());
             self.selection = None;
+            self.selection_allows_unselectable = false;
             self.caret_position = None;
             self.caret_line_y = None;
             self.pressed = None;
@@ -2053,24 +2131,35 @@ pub fn text_input_visual_vertical_target(
     Some((offset, desired_x, scroll_top_visual_line.min(maximum_start)))
 }
 
+#[cfg(test)]
 fn hit_text_caret(
     scene: &Scene,
     viewport: ContentViewport,
     window_position: Point,
 ) -> Option<(TextPosition, f32)> {
+    hit_text_caret_with_policy(scene, viewport, window_position, false)
+}
+
+fn hit_text_caret_with_policy(
+    scene: &Scene,
+    viewport: ContentViewport,
+    window_position: Point,
+    allow_unselectable: bool,
+) -> Option<(TextPosition, f32)> {
     let point = viewport.page_position(window_position)?;
     // CSS UI keeps text selection available even when pointer-events excludes the box
     // from event targeting, so caret mapping uses the geometric text query.
     let region = scene.hit_test_text_region(point, Point::default())?;
-    text_caret_for_region(scene, region, point)
+    text_caret_for_region_with_policy(scene, region, point, allow_unselectable)
 }
 
-fn text_caret_for_region(
+fn text_caret_for_region_with_policy(
     scene: &Scene,
     region: &TextHitRegion,
     point: Point,
+    allow_unselectable: bool,
 ) -> Option<(TextPosition, f32)> {
-    if !region.selection_enabled {
+    if !region.selection_enabled && !allow_unselectable {
         return None;
     }
     let source = scene.text_source(region.source)?;
@@ -2639,7 +2728,16 @@ fn fallback_caret_offset(text: &str, source_start: usize, width: f32, x: f32) ->
     Some(nearest.1)
 }
 
+#[cfg(test)]
 fn copy_selected_text(scene: &Scene, selection: TextSelection) -> Option<String> {
+    copy_selected_text_with_policy(scene, selection, false)
+}
+
+fn copy_selected_text_with_policy(
+    scene: &Scene,
+    selection: TextSelection,
+    allow_unselectable: bool,
+) -> Option<String> {
     let anchor_index = scene.copy_text_nodes().iter().position(|node| {
         node.source == selection.anchor.source && node.node == selection.anchor.node
     })?;
@@ -2684,7 +2782,7 @@ fn copy_selected_text(scene: &Scene, selection: TextSelection) -> Option<String>
                 }
             }
         }
-        if !node.selection_enabled {
+        if !node.selection_enabled && !allow_unselectable {
             continue;
         }
         let source = scene.text_source(node.source)?;
@@ -2718,10 +2816,29 @@ fn is_collapsible_copy_whitespace(character: char) -> bool {
     matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
 }
 
+#[cfg(test)]
 fn build_selection_rects(
     scene: &Scene,
     selection: TextSelection,
     preferred_line_y: Option<f32>,
+    rects: &mut Vec<Rect>,
+    clip_context_ids: &mut Vec<u32>,
+) {
+    build_selection_rects_with_policy(
+        scene,
+        selection,
+        preferred_line_y,
+        false,
+        rects,
+        clip_context_ids,
+    );
+}
+
+fn build_selection_rects_with_policy(
+    scene: &Scene,
+    selection: TextSelection,
+    preferred_line_y: Option<f32>,
+    allow_unselectable: bool,
     rects: &mut Vec<Rect>,
     clip_context_ids: &mut Vec<u32>,
 ) {
@@ -2760,7 +2877,7 @@ fn build_selection_rects(
         };
     let mut previous_clip = None;
     for region in scene.text_hit_regions() {
-        if !region.selection_enabled {
+        if !region.selection_enabled && !allow_unselectable {
             previous_clip = None;
             continue;
         }
@@ -2965,8 +3082,8 @@ mod tests {
     };
 
     use super::{
-        ContentViewport, ImageSelectionController, LinkInteractionController, SemanticRole,
-        TextNavigationKey, TextPosition, TextSelection, TextSelectionController,
+        AltSelectionPolicy, ContentViewport, ImageSelectionController, LinkInteractionController,
+        SemanticRole, TextNavigationKey, TextPosition, TextSelection, TextSelectionController,
         build_selection_rects, copy_selected_text, hit_text_input_caret, hit_text_position,
         interaction_semantics, text_input_visual_vertical_target,
     };
@@ -4696,6 +4813,97 @@ mod tests {
         assert_eq!(
             controller.copy_selection(&scene).as_deref(),
             Some("leftright")
+        );
+    }
+
+    #[test]
+    fn alt_force_selection_can_select_through_user_select_none() {
+        let mut display = text_display_list(&[
+            (0, "left", Rect::new(0.0, 0.0, 40.0, 10.0), 0),
+            (1, "right", Rect::new(100.0, 0.0, 50.0, 10.0), 0),
+        ]);
+        display.copy_text_nodes[1].selection_enabled = false;
+        display.text_hit_regions[1].selection_enabled = false;
+        display.hit_test_items = (0..display.text_hit_regions.len())
+            .map(|region_index| HitTestItem::Text {
+                region_index,
+                link_region_index: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
+            })
+            .collect();
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 200.0, 100.0), Point::default());
+
+        let mut regular = TextSelectionController::default();
+        regular.pointer_down_with_alt(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+            false,
+        );
+        regular.pointer_moved(&scene, viewport, Point::new(149.0, 5.0));
+        regular.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(149.0, 5.0),
+            false,
+        );
+        assert_eq!(regular.copy_selection(&scene), None);
+
+        let mut forced = TextSelectionController::default();
+        forced.set_alt_selection_policy(AltSelectionPolicy::ForceSelection);
+        forced.pointer_down_with_alt(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+            true,
+        );
+        forced.pointer_moved(&scene, viewport, Point::new(149.0, 5.0));
+        forced.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(149.0, 5.0),
+            false,
+        );
+
+        assert_eq!(forced.copy_selection(&scene).as_deref(), Some("leftright"));
+        assert_eq!(
+            forced.selection_rects(),
+            [
+                Rect::new(0.0, 0.0, 40.0, 10.0),
+                Rect::new(100.0, 0.0, 50.0, 10.0)
+            ]
+        );
+
+        let mut starts_in_none = TextSelectionController::default();
+        starts_in_none.set_alt_selection_policy(AltSelectionPolicy::ForceSelection);
+        starts_in_none.pointer_down_with_alt(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(101.0, 5.0),
+            false,
+            true,
+        );
+        starts_in_none.pointer_moved(&scene, viewport, Point::new(149.0, 5.0));
+        starts_in_none.pointer_up(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(149.0, 5.0),
+            false,
+        );
+        assert_eq!(
+            starts_in_none.copy_selection(&scene).as_deref(),
+            Some("right")
         );
     }
 
