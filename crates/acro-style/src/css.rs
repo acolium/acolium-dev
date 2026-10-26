@@ -574,6 +574,11 @@ impl SelectorMatchScratch {
 
             let mut last_selected = None;
             let mut first_enabled = None;
+            let selectedness_is_dirty =
+                document.select_selected_option_is_dirty(select_id) == Some(true);
+            let selected_override = selectedness_is_dirty
+                .then(|| document.select_selected_option(select_id))
+                .flatten();
             self.option_list_stack.clear();
             if let Some(first_child) = document.node(select_id).and_then(|node| node.first_child())
             {
@@ -597,7 +602,15 @@ impl SelectorMatchScratch {
                 let is_option = element.tag_name.eq_ignore_ascii_case("option");
                 let is_optgroup = element.tag_name.eq_ignore_ascii_case("optgroup");
                 if is_option {
-                    if has_selected_attribute(element) {
+                    let direct_option = document
+                        .node(node_id)
+                        .is_some_and(|option| option.parent() == Some(select_id));
+                    if selectedness_is_dirty && direct_option {
+                        set_selector_bit(&mut self.checked_options, node_id, false);
+                        if selected_override == Some(node_id) {
+                            set_selector_bit(&mut self.checked_options, node_id, true);
+                        }
+                    } else if has_selected_attribute(element) {
                         if let Some(previous) = last_selected {
                             set_selector_bit(&mut self.checked_options, previous, false);
                         }
@@ -629,7 +642,10 @@ impl SelectorMatchScratch {
                 }
             }
 
-            if last_selected.is_none() && select_display_size_is_one(select) {
+            if !selectedness_is_dirty
+                && last_selected.is_none()
+                && select_display_size_is_one(select)
+            {
                 if let Some(first_enabled) = first_enabled {
                     set_selector_bit(&mut self.checked_options, first_enabled, true);
                 }
@@ -7365,6 +7381,41 @@ mod tests {
         assert!(index.candidate_rules(element, &mut candidates));
         assert_eq!(candidates, [0]);
         assert!(rules[0].selectors[0].matches(&document, selected_option, &mut scratch));
+    }
+
+    #[test]
+    fn checked_option_state_tracks_live_single_select_selection() {
+        let mut document = acro_html::parse(
+            "<select id='choices' size='2'><option id='first' selected>First</option><option id='second'>Second</option></select>",
+        )
+        .unwrap();
+        let find = |id: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("id") && attribute.value.as_ref() == id))
+                })
+                .unwrap_or_else(|| panic!("missing element #{id}"))
+        };
+        let select = find("choices");
+        let first = find("first");
+        let second = find("second");
+        let checked = parse_selector(":checked").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+
+        assert!(checked.matches(&document, first, &mut scratch));
+        assert!(!checked.matches(&document, second, &mut scratch));
+        assert_eq!(document.set_select_selected_index(select, 1), Ok(true));
+
+        let mut scratch = SelectorMatchScratch::default();
+        assert!(!checked.matches(&document, first, &mut scratch));
+        assert!(checked.matches(&document, second, &mut scratch));
+        assert_eq!(document.set_select_selected_index(select, -1), Ok(true));
+
+        let mut scratch = SelectorMatchScratch::default();
+        assert!(!checked.matches(&document, first, &mut scratch));
+        assert!(!checked.matches(&document, second, &mut scratch));
     }
 
     #[test]

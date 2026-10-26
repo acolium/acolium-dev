@@ -66,6 +66,7 @@ const DOM_BOOTSTRAP: &str = r#"
     return stringify(value);
   };
   const toUnsignedLong = value => value >>> 0;
+  const toLong = value => value | 0;
   const maxEventListeners = bridge.maxEventListeners;
   const eventTarget = bridge.eventTarget;
   const parentNodeId = bridge.parentNodeId;
@@ -597,7 +598,9 @@ const DOM_BOOTSTRAP: &str = r#"
     const cached = cachedRef === undefined ? undefined : apply(weakRefDeref, cachedRef, []);
     if (cached !== undefined) return cached;
 
-    const prototype = bridge.supportsElementName(handle) ? nameNodePrototype : nodePrototype;
+    const prototype = bridge.supportsSelect(handle)
+      ? selectNodePrototype
+      : bridge.supportsElementName(handle) ? nameNodePrototype : nodePrototype;
     const node = objectCreate(prototype);
     handles.set(node, handle);
     apply(cacheSet, wrappers, [handle.node, new weakRef(node)]);
@@ -781,6 +784,19 @@ const DOM_BOOTSTRAP: &str = r#"
     }
   });
   freeze(nameNodePrototype);
+
+  const selectNodePrototype = objectCreate(nameNodePrototype);
+  objectDefineProperties(selectNodePrototype, {
+    value: {
+      get() { return bridge.selectValue(handleFor(this)); },
+      set(value) { bridge.setSelectValue(handleFor(this), toDOMString(value)); }
+    },
+    selectedIndex: {
+      get() { return bridge.selectSelectedIndex(handleFor(this)); },
+      set(value) { bridge.setSelectSelectedIndex(handleFor(this), toLong(value)); }
+    }
+  });
+  freeze(selectNodePrototype);
 
   const document = Object.freeze({
     getElementById(id) { return wrap(bridge.getElementById(String(id))); }
@@ -1544,6 +1560,17 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "supportsSelect",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                element_supports_select_reflection(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "elementName",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -1630,6 +1657,56 @@ impl DomBinding {
                         ));
                     }
                     set_input_value(&state, handle, &value)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "selectValue",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_select_value(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setSelectValue",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, value: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let value = value.to_string()?;
+                    set_select_value(&state, handle, &value)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "selectSelectedIndex",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_select_selected_index(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setSelectSelectedIndex",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, selected_index: i32| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    set_select_selected_index(&state, handle, selected_index)
                         .map_err(|error| throw_binding_error(&ctx, error))
                 },
             )?,
@@ -2101,9 +2178,20 @@ fn read_element_type(
 }
 
 fn supports_name_reflection(element: &ElementData) -> bool {
-    ["input", "button", "textarea", "form"]
+    ["input", "button", "textarea", "form", "select"]
         .iter()
         .any(|tag_name| element.tag_name.eq_ignore_ascii_case(tag_name))
+}
+
+fn element_supports_select_reflection(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(document
+        .select_selected_option_is_dirty(handle.node_id)
+        .is_some())
 }
 
 fn element_supports_name_reflection(
@@ -2154,6 +2242,52 @@ fn set_element_name(
     }
     document
         .set_element_attribute(handle.node_id, "name", name)
+        .map_err(DocumentBindingError::Dom)
+}
+
+fn read_select_value(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<String, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    document
+        .select_value(handle.node_id)
+        .ok_or(DocumentBindingError::WrongNodeKind)
+}
+
+fn set_select_value(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    value: &str,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    checked_document_mut(&mut state, handle)?
+        .set_select_value(handle.node_id, value)
+        .map(|_| ())
+        .map_err(DocumentBindingError::Dom)
+}
+
+fn read_select_selected_index(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<i32, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    document
+        .select_selected_index(handle.node_id)
+        .ok_or(DocumentBindingError::WrongNodeKind)
+}
+
+fn set_select_selected_index(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    selected_index: i32,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    checked_document_mut(&mut state, handle)?
+        .set_select_selected_index(handle.node_id, selected_index)
+        .map(|_| ())
         .map_err(DocumentBindingError::Dom)
 }
 

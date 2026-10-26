@@ -4028,6 +4028,76 @@ mod tests {
     }
 
     #[test]
+    fn single_select_value_and_index_reflect_dom_selectedness() {
+        let mut document = Document::new();
+        let select = document
+            .create_element(
+                "select",
+                vec![
+                    Attribute::new("id", "choices"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("size", "2"),
+                ],
+            )
+            .expect("select fits document limits");
+        let first = document
+            .create_element("option", vec![Attribute::new("id", "first")])
+            .expect("first option fits document limits");
+        let first_text = document
+            .create_text("  First\n  choice ")
+            .expect("option text fits document limits");
+        let second = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "second"),
+                    Attribute::new("value", "two"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .expect("second option fits document limits");
+        let second_text = document
+            .create_text("Second")
+            .expect("option text fits document limits");
+        let div = document
+            .create_element("div", vec![Attribute::new("id", "div")])
+            .expect("div fits document limits");
+        document
+            .append_child(document.root(), select)
+            .expect("select is detached");
+        document
+            .append_child(select, first)
+            .expect("first option is detached");
+        document
+            .append_child(first, first_text)
+            .expect("first option text is detached");
+        document
+            .append_child(select, second)
+            .expect("second option is detached");
+        document
+            .append_child(second, second_text)
+            .expect("second option text is detached");
+        document
+            .append_child(document.root(), div)
+            .expect("div is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "const select = document.getElementById('choices'); const div = document.getElementById('div'); let events = 0; select.addEventListener('input', () => events++); select.addEventListener('change', () => events++); const initial = `${select.name}|${select.value}|${select.selectedIndex}`; select.selectedIndex = '4294967297'; const converted = `${select.value}|${select.selectedIndex}`; select.value = { toString() { return 'First choice'; } }; const textValue = `${select.value}|${select.selectedIndex}`; select.selectedIndex = -1; `${initial}|${converted}|${textValue}|${select.value}|${select.selectedIndex}|${events}|${!('selectedIndex' in div)}`"
+            ),
+            Ok(ScriptValue::String(
+                "choice|two|1|two|1|First choice|0||-1|0|true".into()
+            ))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.select_selected_index(select)),
+            Ok(Some(-1))
+        );
+    }
+
+    #[test]
     fn textarea_value_property_normalizes_line_endings_without_changing_children() {
         let mut document = Document::new();
         let textarea = document

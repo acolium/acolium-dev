@@ -129,8 +129,10 @@ pub struct LatestDocumentSnapshot {
 }
 
 /// Result of attempting to capture the current document into a snapshot mailbox.
+// Preserve the allocation-free, Copy diagnostic result while carrying bounded DOM statistics.
 #[must_use]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)]
 pub enum DocumentSnapshotCaptureOutcome {
     /// A snapshot was placed in the empty mailbox.
     Published { revision: u64 },

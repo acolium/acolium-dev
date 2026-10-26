@@ -19,6 +19,8 @@ pub const DEFAULT_MAX_DOCUMENT_ATTRIBUTES: usize = 65_536;
 pub const DEFAULT_MAX_DOCUMENT_STRING_BYTES: usize = 8 * 1024 * 1024;
 
 const CHECKEDNESS_STATES_PER_BYTE: usize = 4;
+const SELECT_SELECTED_OPTION_CLEAN: u32 = 0;
+const SELECT_SELECTED_OPTION_DIRTY_NONE: u32 = u32::MAX;
 const CHECKEDNESS_CLEAN: u8 = 0;
 const CHECKEDNESS_DIRTY_UNCHECKED: u8 = 1;
 const CHECKEDNESS_DIRTY_CHECKED: u8 = 2;
@@ -163,6 +165,9 @@ struct TextareaValueRevisions {
     values: HashMap<NodeId, u64>,
 }
 
+#[derive(Clone, Debug, Default)]
+struct SelectSelectedOptions(Vec<u32>);
+
 impl Default for RadioIndex {
     fn default() -> Self {
         Self {
@@ -237,6 +242,7 @@ pub struct Document {
     nodes: Vec<Node>,
     radio_index: Option<Box<RadioIndex>>,
     checkedness_states: Vec<u8>,
+    select_selected_options: Option<Box<SelectSelectedOptions>>,
     text_input_values: Vec<Option<String>>,
     text_input_caret_states: Vec<TextInputCaretState>,
     textarea_value_revisions: Option<Box<TextareaValueRevisions>>,
@@ -279,6 +285,9 @@ pub struct DomMemoryStats {
     pub checked_radio_group_index_key_bytes: usize,
     pub checkedness_state_bytes: usize,
     pub checkedness_state_buffer_capacity_bytes: usize,
+    pub select_selected_option_state_bytes: usize,
+    /// Bytes for the boxed select sidecar, including its vector header and element capacity.
+    pub select_selected_option_state_buffer_capacity_bytes: usize,
     pub text_input_value_state_bytes: usize,
     pub text_input_value_state_buffer_capacity_bytes: usize,
     pub text_input_caret_state_bytes: usize,
@@ -310,6 +319,7 @@ impl DomMemoryStats {
             .saturating_add(self.checked_radio_group_index_buffer_capacity_bytes)
             .saturating_add(self.checked_radio_group_index_key_bytes)
             .saturating_add(self.checkedness_state_buffer_capacity_bytes)
+            .saturating_add(self.select_selected_option_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_value_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_caret_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_selection_state_buffer_capacity_bytes)
@@ -360,6 +370,7 @@ impl Document {
             }],
             radio_index: None,
             checkedness_states: Vec::new(),
+            select_selected_options: None,
             text_input_values: Vec::new(),
             text_input_caret_states: Vec::new(),
             textarea_value_revisions: None,
@@ -438,6 +449,23 @@ impl Document {
             ),
             checkedness_state_bytes: self.checkedness_states.len(),
             checkedness_state_buffer_capacity_bytes: self.checkedness_states.capacity(),
+            select_selected_option_state_bytes: self
+                .select_selected_options
+                .as_ref()
+                .map_or(0, |state| {
+                    state.0.len().saturating_mul(std::mem::size_of::<u32>())
+                }),
+            select_selected_option_state_buffer_capacity_bytes: self
+                .select_selected_options
+                .as_ref()
+                .map_or(0, |state| {
+                    std::mem::size_of::<SelectSelectedOptions>().saturating_add(
+                        state
+                            .0
+                            .capacity()
+                            .saturating_mul(std::mem::size_of::<u32>()),
+                    )
+                }),
             text_input_value_state_bytes: self
                 .text_input_values
                 .len()
@@ -1358,6 +1386,238 @@ impl Document {
             CHECKEDNESS_DIRTY_CHECKED => Some(true),
             _ => None,
         }
+    }
+
+    /// Returns the selected option for a supported single-select element.
+    ///
+    /// Clean selectedness follows the direct child options' `selected` attributes. A listbox
+    /// with no selected attribute remains unselected; a size-one select falls back to its first
+    /// enabled direct option.
+    #[must_use]
+    pub fn select_selected_option(&self, select_id: NodeId) -> Option<NodeId> {
+        let NodeKind::Element(select) = self.node(select_id)?.kind() else {
+            return None;
+        };
+        if !is_supported_single_select(select) {
+            return None;
+        }
+
+        match self
+            .select_selected_options
+            .as_ref()
+            .and_then(|state| state.0.get(select_id.index()))
+            .copied()
+            .unwrap_or(0)
+        {
+            SELECT_SELECTED_OPTION_CLEAN => {
+                let mut selected = None;
+                let mut first_enabled = None;
+                for option_id in self.children(select_id) {
+                    let Some(NodeKind::Element(option)) = self.node(option_id).map(Node::kind)
+                    else {
+                        continue;
+                    };
+                    if !is_option_element(option) {
+                        continue;
+                    }
+                    if has_attribute(option, "selected") {
+                        selected = Some(option_id);
+                    }
+                    if first_enabled.is_none() && !has_attribute(option, "disabled") {
+                        first_enabled = Some(option_id);
+                    }
+                }
+                selected.or_else(|| {
+                    select_display_size_is_one(select)
+                        .then_some(first_enabled)
+                        .flatten()
+                })
+            }
+            SELECT_SELECTED_OPTION_DIRTY_NONE => None,
+            encoded => {
+                let option_id = NodeId::from_index((encoded - 1) as usize)?;
+                self.node(option_id)
+                    .filter(|option| option.parent() == Some(select_id))
+                    .filter(|option| {
+                        matches!(option.kind(), NodeKind::Element(element) if is_option_element(element))
+                    })
+                    .map(|_| option_id)
+            }
+        }
+    }
+
+    /// Returns whether a supported single-select's selectedness has been set programmatically.
+    #[must_use]
+    pub fn select_selected_option_is_dirty(&self, select_id: NodeId) -> Option<bool> {
+        let NodeKind::Element(select) = self.node(select_id)?.kind() else {
+            return None;
+        };
+        is_supported_single_select(select).then(|| {
+            self.select_selected_options
+                .as_ref()
+                .and_then(|state| state.0.get(select_id.index()))
+                .is_some_and(|state| *state != SELECT_SELECTED_OPTION_CLEAN)
+        })
+    }
+
+    /// Returns a supported single-select's selected index, or `-1` when no option is selected.
+    #[must_use]
+    pub fn select_selected_index(&self, select_id: NodeId) -> Option<i32> {
+        let selected = self.select_selected_option(select_id);
+        self.select_selected_option_is_dirty(select_id)?;
+        let Some(selected) = selected else {
+            return Some(-1);
+        };
+        Some(
+            self.children(select_id)
+                .filter(|option_id| {
+                    self.node(*option_id).is_some_and(|node| {
+                        matches!(node.kind(), NodeKind::Element(element) if is_option_element(element))
+                    })
+                })
+                .position(|option| option == selected)
+                .and_then(|index| i32::try_from(index).ok())
+                .unwrap_or(-1),
+        )
+    }
+
+    /// Returns a supported single-select's selected value, or the empty string when unselected.
+    #[must_use]
+    pub fn select_value(&self, select_id: NodeId) -> Option<String> {
+        self.select_selected_option_is_dirty(select_id)?;
+        Some(
+            self.select_selected_option(select_id)
+                .and_then(|option| self.option_value(option))
+                .unwrap_or_default(),
+        )
+    }
+
+    /// Returns an option's value attribute or its ASCII-whitespace-collapsed text value.
+    #[must_use]
+    pub fn option_value(&self, option_id: NodeId) -> Option<String> {
+        let NodeKind::Element(option) = self.node(option_id)?.kind() else {
+            return None;
+        };
+        if !is_option_element(option) {
+            return None;
+        }
+        if let Some(value) = element_attribute_value(option, "value") {
+            return Some(value.to_owned());
+        }
+
+        let mut value = String::new();
+        let mut pending_space = false;
+        let mut current = self.node(option_id)?.first_child();
+        while let Some(node_id) = current {
+            let node = self.node(node_id)?;
+            match node.kind() {
+                NodeKind::Text(text) => {
+                    for character in text.chars() {
+                        if is_ascii_html_whitespace(character) {
+                            pending_space = !value.is_empty();
+                        } else {
+                            if pending_space {
+                                value.push(' ');
+                                pending_space = false;
+                            }
+                            value.push(character);
+                        }
+                    }
+                    current = self.next_node_within_subtree(node_id, option_id);
+                }
+                NodeKind::Element(element)
+                    if element.tag_name.eq_ignore_ascii_case("script")
+                        || element.tag_name.eq_ignore_ascii_case("img") =>
+                {
+                    current = self.next_node_after_subtree(node_id, option_id);
+                }
+                _ => current = self.next_node_within_subtree(node_id, option_id),
+            }
+        }
+        Some(value)
+    }
+
+    /// Sets the selected index of a supported single-select. Negative or out-of-range indexes
+    /// clear its selection. The first write makes selectedness dirty, even when its visible
+    /// selection already matches the requested index.
+    pub fn set_select_selected_index(
+        &mut self,
+        select_id: NodeId,
+        selected_index: i32,
+    ) -> Result<bool, DomError> {
+        let selected_option = if selected_index < 0 {
+            None
+        } else {
+            self.children(select_id)
+                .filter(|option_id| {
+                    self.node(*option_id).is_some_and(|node| {
+                        matches!(node.kind(), NodeKind::Element(element) if is_option_element(element))
+                    })
+                })
+                .nth(selected_index as usize)
+        };
+        self.set_select_selected_option(select_id, selected_option)
+    }
+
+    /// Selects the first supported option whose value equals `value`, or clears selection.
+    pub fn set_select_value(&mut self, select_id: NodeId, value: &str) -> Result<bool, DomError> {
+        self.validate_supported_single_select(select_id)?;
+        let selected_option = self.children(select_id).find(|option_id| {
+            self.node(*option_id).is_some_and(|node| {
+                matches!(node.kind(), NodeKind::Element(element) if is_option_element(element))
+            }) && self.option_value(*option_id).as_deref() == Some(value)
+        });
+        self.set_select_selected_option(select_id, selected_option)
+    }
+
+    fn validate_supported_single_select(&self, select_id: NodeId) -> Result<(), DomError> {
+        self.node(select_id)
+            .filter(|node| {
+                matches!(node.kind(), NodeKind::Element(element) if is_supported_single_select(element))
+            })
+            .map(|_| ())
+            .ok_or(DomError::InvalidNode)
+    }
+
+    fn set_select_selected_option(
+        &mut self,
+        select_id: NodeId,
+        option_id: Option<NodeId>,
+    ) -> Result<bool, DomError> {
+        self.validate_supported_single_select(select_id)?;
+        if option_id.is_some_and(|option_id| {
+            !self.node(option_id).is_some_and(|node| {
+                node.parent() == Some(select_id)
+                    && matches!(node.kind(), NodeKind::Element(element) if is_option_element(element))
+            })
+        }) {
+            return Err(DomError::InvalidNode);
+        }
+
+        let encoded = option_id.map_or(SELECT_SELECTED_OPTION_DIRTY_NONE, |option_id| {
+            u32::try_from(option_id.index() + 1)
+                .expect("document nodes are bounded below the dirty-none sentinel")
+        });
+        let previous = self
+            .select_selected_options
+            .as_ref()
+            .and_then(|state| state.0.get(select_id.index()))
+            .copied()
+            .unwrap_or(SELECT_SELECTED_OPTION_CLEAN);
+        if previous != SELECT_SELECTED_OPTION_CLEAN && previous == encoded {
+            return Ok(false);
+        }
+
+        let next_revision = self.next_mutation_revision()?;
+        let state = self
+            .select_selected_options
+            .get_or_insert_with(Box::default);
+        state
+            .0
+            .resize(self.nodes.len(), SELECT_SELECTED_OPTION_CLEAN);
+        state.0[select_id.index()] = encoded;
+        self.mutation_revision = next_revision;
+        Ok(true)
     }
 
     /// Resets supported text controls and checkable inputs owned by a form.
@@ -3738,6 +3998,20 @@ impl Document {
         }
     }
 
+    fn next_node_after_subtree(&self, id: NodeId, subtree_root: NodeId) -> Option<NodeId> {
+        let mut current = id;
+        loop {
+            if current == subtree_root {
+                return None;
+            }
+            let node = self.node(current)?;
+            if let Some(next_sibling) = node.next_sibling() {
+                return Some(next_sibling);
+            }
+            current = node.parent()?;
+        }
+    }
+
     fn tree_root(&self, mut id: NodeId) -> Option<NodeId> {
         loop {
             let node = self.node(id)?;
@@ -3914,6 +4188,11 @@ impl Document {
         if !self.checkedness_states.is_empty() {
             self.checkedness_states
                 .resize(self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE), 0);
+        }
+        if let Some(state) = self.select_selected_options.as_mut() {
+            state
+                .0
+                .resize(self.nodes.len(), SELECT_SELECTED_OPTION_CLEAN);
         }
         if !self.text_input_values.is_empty() {
             self.text_input_values.resize(self.nodes.len(), None);
@@ -4598,6 +4877,29 @@ fn has_attribute(element: &ElementData, name: &str) -> bool {
         .any(|attribute| attribute.name.eq_ignore_ascii_case(name))
 }
 
+fn is_supported_single_select(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("select") && !has_attribute(element, "multiple")
+}
+
+fn is_option_element(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("option")
+}
+
+fn select_display_size_is_one(element: &ElementData) -> bool {
+    let Some(size) = element_attribute_value(element, "size") else {
+        return true;
+    };
+    let size = size.trim_matches(is_ascii_html_whitespace);
+    if size.is_empty() || !size.bytes().all(|byte| byte.is_ascii_digit()) {
+        return true;
+    }
+    size.trim_start_matches('0') == "1"
+}
+
+fn is_ascii_html_whitespace(character: char) -> bool {
+    matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
+}
+
 fn sanitized_text_input_value_bytes(value: &str) -> usize {
     value
         .bytes()
@@ -4792,6 +5094,181 @@ mod tests {
                 .as_deref(),
             Some("a detailed image description")
         );
+    }
+
+    #[test]
+    fn single_select_value_and_index_keep_bounded_live_selectedness() {
+        let mut document = Document::new();
+        let select = document
+            .create_element(
+                "select",
+                vec![Attribute::new("id", "choices"), Attribute::new("size", "2")],
+            )
+            .unwrap();
+        let first = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "first"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .unwrap();
+        let first_text = document.create_text("  First\n  choice ").unwrap();
+        let second = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "second"),
+                    Attribute::new("value", "two"),
+                ],
+            )
+            .unwrap();
+        let second_text = document.create_text("Second").unwrap();
+        document.append_child(document.root(), select).unwrap();
+        document.append_child(select, first).unwrap();
+        document.append_child(first, first_text).unwrap();
+        document.append_child(select, second).unwrap();
+        document.append_child(second, second_text).unwrap();
+
+        assert_eq!(document.select_selected_option(select), Some(first));
+        assert_eq!(document.select_selected_index(select), Some(0));
+        assert_eq!(
+            document.select_value(select).as_deref(),
+            Some("First choice")
+        );
+        assert_eq!(
+            document.select_selected_option_is_dirty(select),
+            Some(false)
+        );
+        assert_eq!(
+            document.memory_stats().select_selected_option_state_bytes,
+            0
+        );
+
+        let before_write = document.mutation_revision();
+        assert_eq!(document.set_select_selected_index(select, 0), Ok(true));
+        assert_eq!(document.mutation_revision(), before_write + 1);
+        assert_eq!(document.select_selected_option_is_dirty(select), Some(true));
+        let stats = document.memory_stats();
+        assert_eq!(
+            stats.select_selected_option_state_bytes,
+            document.len() * std::mem::size_of::<u32>()
+        );
+        assert!(
+            stats.select_selected_option_state_buffer_capacity_bytes
+                >= stats.select_selected_option_state_bytes
+        );
+        assert!(
+            stats.accounted_bytes() >= stats.select_selected_option_state_buffer_capacity_bytes
+        );
+        document.create_element("div", vec![]).unwrap();
+        assert_eq!(
+            document.memory_stats().select_selected_option_state_bytes,
+            document.len() * std::mem::size_of::<u32>()
+        );
+
+        let snapshot = document.clone();
+        assert_eq!(document.set_select_value(select, "two"), Ok(true));
+        assert_eq!(document.select_selected_index(select), Some(1));
+        assert_eq!(document.select_value(select).as_deref(), Some("two"));
+        assert_eq!(snapshot.select_selected_index(select), Some(0));
+        assert_eq!(document.set_select_value(select, "missing"), Ok(true));
+        assert_eq!(document.select_selected_index(select), Some(-1));
+        assert_eq!(document.select_value(select).as_deref(), Some(""));
+        let revision = document.mutation_revision();
+        assert_eq!(document.set_select_selected_index(select, 99), Ok(false));
+        assert_eq!(document.mutation_revision(), revision);
+        assert_eq!(
+            document.option_value(first).as_deref(),
+            Some("First choice")
+        );
+    }
+
+    #[test]
+    fn single_select_clean_defaults_follow_selected_attributes_and_size() {
+        let mut document = Document::new();
+        let select = document
+            .create_element(
+                "select",
+                vec![Attribute::new("id", "choices"), Attribute::new("size", "2")],
+            )
+            .unwrap();
+        let first = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "first"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .unwrap();
+        let second = document
+            .create_element("option", vec![Attribute::new("id", "second")])
+            .unwrap();
+        let empty = document
+            .create_element(
+                "select",
+                vec![Attribute::new("id", "empty"), Attribute::new("size", "2")],
+            )
+            .unwrap();
+        let no_selection = document
+            .create_element("option", vec![Attribute::new("id", "none-a")])
+            .unwrap();
+        let default_size = document
+            .create_element("select", vec![Attribute::new("id", "default-size")])
+            .unwrap();
+        let oversized_size = document
+            .create_element(
+                "select",
+                vec![
+                    Attribute::new("id", "oversized-size"),
+                    Attribute::new("size", "999999999999999999999999999"),
+                ],
+            )
+            .unwrap();
+        let disabled = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "disabled"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .unwrap();
+        let enabled = document
+            .create_element("option", vec![Attribute::new("id", "enabled")])
+            .unwrap();
+        let oversized_option = document
+            .create_element("option", vec![Attribute::new("id", "oversized-option")])
+            .unwrap();
+        for node in [select, empty, default_size, oversized_size] {
+            document.append_child(document.root(), node).unwrap();
+        }
+        document.append_child(select, first).unwrap();
+        document.append_child(select, second).unwrap();
+        document.append_child(empty, no_selection).unwrap();
+        document.append_child(default_size, disabled).unwrap();
+        document.append_child(default_size, enabled).unwrap();
+        document
+            .append_child(oversized_size, oversized_option)
+            .unwrap();
+
+        assert_eq!(document.select_selected_index(select), Some(0));
+        document
+            .set_element_boolean_attribute(second, "selected", true)
+            .unwrap();
+        assert_eq!(document.select_selected_index(select), Some(1));
+        assert_eq!(document.select_selected_index(empty), Some(-1));
+        assert_eq!(document.select_selected_index(default_size), Some(1));
+        assert_eq!(document.select_selected_option(default_size), Some(enabled));
+        assert_eq!(document.select_selected_index(oversized_size), Some(-1));
+
+        assert_eq!(document.set_select_selected_index(select, 0), Ok(true));
+        document
+            .set_element_boolean_attribute(first, "selected", false)
+            .unwrap();
+        assert_eq!(document.select_selected_option(select), Some(first));
     }
 
     #[test]
