@@ -13662,6 +13662,105 @@ mod demo {
         }
 
         #[test]
+        fn dragging_link_text_selects_text_without_activating_navigation() {
+            let mut model = rendered_model(800.0);
+            let window = WindowId::new(1);
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "#top")
+                .unwrap()
+                .clone();
+            let text_region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.scene.text_source(region.source) == Some("Return to the top"))
+                .copied()
+                .unwrap();
+            let last_text_region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .filter(|region| region.source == text_region.source)
+                .max_by_key(|region| region.range.start + region.range.len)
+                .copied()
+                .unwrap();
+            assert!(text_region.selection_enabled);
+            model
+                .scroll_by(Point::new(0.0, 10_000.0), &TestMeasurer)
+                .unwrap();
+            let start = Point::new(
+                text_region.rect.origin.x + 0.5,
+                text_region.rect.origin.y + text_region.rect.size.height * 0.5
+                    - model.scroll_offset.y,
+            );
+            let end = Point::new(
+                last_text_region.rect.origin.x + last_text_region.rect.size.width - 0.5,
+                last_text_region.rect.origin.y + last_text_region.rect.size.height * 0.5
+                    - model.scroll_offset.y,
+            );
+            assert_eq!(
+                model
+                    .scene
+                    .hit_test_link_region(start, model.scroll_offset)
+                    .map(|region| region.target.as_ref()),
+                Some(link.target.as_ref())
+            );
+            let page_start = Point::new(start.x, start.y + model.scroll_offset.y);
+            assert!(
+                model
+                    .scene
+                    .hit_test_text_region(page_start, Point::default())
+                    .is_some()
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.text.has_pending_gesture());
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.text.selection().is_some());
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(release.page_task, None);
+            assert_eq!(
+                model.text.copy_selection(&model.scene).as_deref(),
+                Some("Return to the top")
+            );
+            assert_eq!(
+                model.navigation.location().fragment.as_deref(),
+                None,
+                "dragging linked text must not navigate to its fragment"
+            );
+        }
+
+        #[test]
         fn live_page_worker_keeps_fragment_runtime_and_restarts_for_page_changes() {
             let mut application = InteractiveDemo {
                 model: rendered_model(800.0),
