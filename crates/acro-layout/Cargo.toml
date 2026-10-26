@@ -27,6 +27,10 @@ name = "inline_formatting"
 harness = false
 
 [[bench]]
+name = "text_justify"
+harness = false
+
+[[bench]]
 name = "table_layout"
 harness = false
 

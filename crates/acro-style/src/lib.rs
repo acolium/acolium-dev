@@ -480,6 +480,7 @@ pub enum TextAlign {
     Right,
     Start,
     End,
+    Justify,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -4001,7 +4002,7 @@ mod tests {
     #[test]
     fn text_alignment_inherits_and_inline_declarations_override_rules() {
         let document = parse(
-            "<style>#parent { text-align: center; } #right { text-align: right; } #end-parent { text-align: end; } #invalid { text-align: justify; }</style><div id='parent'><div id='child'></div><div id='right' style='text-align:START'></div><div id='end-parent'><div id='end'></div></div><span id='invalid'></span></div>",
+            "<style>#parent { text-align: center; } #right { text-align: right; } #end-parent { text-align: end; } #justify { text-align: justify; }</style><div id='parent'><div id='child'></div><div id='right' style='text-align:START'></div><div id='end-parent'><div id='end'></div></div><span id='justify'></span></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -4020,7 +4021,7 @@ mod tests {
         assert_eq!(style_for("child").text_align, TextAlign::Center);
         assert_eq!(style_for("right").text_align, TextAlign::Start);
         assert_eq!(style_for("end").text_align, TextAlign::End);
-        assert_eq!(style_for("invalid").text_align, TextAlign::Center);
+        assert_eq!(style_for("justify").text_align, TextAlign::Justify);
     }
 
     #[test]
@@ -4058,7 +4059,7 @@ mod tests {
     #[test]
     fn text_align_shorthand_resets_last_alignment_in_cascade_order() {
         let document = parse(
-            "<style>#parent { text-align-last: center; } #reset { text-align: right; } #last-before-align { text-align-last: center; text-align: right; } #align-before-last { text-align: right; text-align-last: center; } #last-specific { text-align-last: right; } div { text-align: left; text-align-last: right; } #align-specific { text-align: center; }</style><div id='parent'><span id='inherited'></span><span id='reset'></span><span id='last-before-align'></span><span id='align-before-last'></span></div><div id='last-specific'></div><div id='align-specific'></div>",
+            "<style>#parent { text-align-last: center; } #reset { text-align: justify; } #last-before-align { text-align-last: center; text-align: right; } #align-before-last { text-align: right; text-align-last: center; } #last-specific { text-align-last: right; } div { text-align: left; text-align-last: right; } #align-specific { text-align: center; }</style><div id='parent'><span id='inherited'></span><span id='reset'></span><span id='last-before-align'></span><span id='align-before-last'></span></div><div id='last-specific'></div><div id='align-specific'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -4078,6 +4079,7 @@ mod tests {
             TextAlignLast::Center
         );
         assert_eq!(style_for("reset").text_align_last, TextAlignLast::Auto);
+        assert_eq!(style_for("reset").text_align, TextAlign::Justify);
         assert_eq!(
             style_for("last-before-align").text_align_last,
             TextAlignLast::Auto

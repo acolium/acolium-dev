@@ -455,6 +455,8 @@ pub struct LayoutOutput {
     pub peak_clip_stack_capacity_bytes: usize,
     /// Peak capacity of bounded textarea visual-row planning scratch, excluding allocator overhead.
     pub peak_textarea_visual_row_capacity_bytes: usize,
+    /// Peak capacity of per-line word-space justification scratch, excluding allocator overhead.
+    pub peak_justify_opportunity_capacity_bytes: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -475,6 +477,7 @@ pub struct LayoutMemoryStats {
     pub copy_text_node_capacity_bytes: usize,
     pub peak_clip_stack_capacity_bytes: usize,
     pub peak_textarea_visual_row_capacity_bytes: usize,
+    pub peak_justify_opportunity_capacity_bytes: usize,
     pub peak_pass_scratch_capacity_bytes: usize,
 }
 
@@ -532,6 +535,7 @@ impl LayoutOutput {
                 .saturating_mul(std::mem::size_of::<CopyTextNode>()),
             peak_clip_stack_capacity_bytes: self.peak_clip_stack_capacity_bytes,
             peak_textarea_visual_row_capacity_bytes: self.peak_textarea_visual_row_capacity_bytes,
+            peak_justify_opportunity_capacity_bytes: self.peak_justify_opportunity_capacity_bytes,
             peak_pass_scratch_capacity_bytes: self
                 .peak_table_grid_capacity_bytes
                 .saturating_add(self.peak_inline_box_context_capacity_bytes)
@@ -540,7 +544,8 @@ impl LayoutOutput {
                 .saturating_add(self.peak_flex_item_capacity_bytes)
                 .saturating_add(self.peak_flex_order_capacity_bytes)
                 .saturating_add(self.peak_clip_stack_capacity_bytes)
-                .saturating_add(self.peak_textarea_visual_row_capacity_bytes),
+                .saturating_add(self.peak_textarea_visual_row_capacity_bytes)
+                .saturating_add(self.peak_justify_opportunity_capacity_bytes),
         }
     }
 }
@@ -937,7 +942,7 @@ fn layout_document_with_tab_refinement_limit(
                                 .max(0.0)
                                 * 0.5);
                         let text_alignment_offset = match style.text_align {
-                            TextAlign::Left | TextAlign::Start => 0.0,
+                            TextAlign::Left | TextAlign::Start | TextAlign::Justify => 0.0,
                             TextAlign::Center => {
                                 (measurement.content_width - measurement.text_size.width).max(0.0)
                                     * 0.5
@@ -1289,6 +1294,7 @@ fn layout_document_with_tab_refinement_limit(
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
                         let previous_text_align_last = flow.text_align_last;
+                        let previous_text_justify_allowed = flow.text_justify_allowed;
                         let previous_tab_stop_font = flow.tab_stop_font;
                         let previous_output_offset = flow.enter_position(
                             style.position,
@@ -1339,6 +1345,7 @@ fn layout_document_with_tab_refinement_limit(
                             previous_width,
                             previous_text_align,
                             previous_text_align_last,
+                            previous_text_justify_allowed,
                             previous_tab_stop_font,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
@@ -1360,6 +1367,9 @@ fn layout_document_with_tab_refinement_limit(
                         flow.width = cell_x + cell_width - border_widths[1] - style.padding_right;
                         flow.text_align = style.text_align;
                         flow.text_align_last = style.text_align_last;
+                        flow.text_justify_allowed = previous_text_justify_allowed
+                            && style.display != Display::Flex
+                            && flex_item.is_none();
                         let cell_content_width = (flow.width - flow.line_start_x).max(0.0);
                         let indent = style
                             .text_indent
@@ -1415,6 +1425,7 @@ fn layout_document_with_tab_refinement_limit(
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
                         let previous_text_align_last = flow.text_align_last;
+                        let previous_text_justify_allowed = flow.text_justify_allowed;
                         flow.break_line(
                             &mut output.text,
                             &mut output.images,
@@ -1525,6 +1536,7 @@ fn layout_document_with_tab_refinement_limit(
                             previous_width,
                             previous_text_align,
                             previous_text_align_last,
+                            previous_text_justify_allowed,
                             previous_tab_stop_font: flow.tab_stop_font,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
@@ -1614,6 +1626,7 @@ fn layout_document_with_tab_refinement_limit(
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
                         let previous_text_align_last = flow.text_align_last;
+                        let previous_text_justify_allowed = flow.text_justify_allowed;
                         let previous_tab_stop_font = flow.tab_stop_font;
                         flow.break_line(
                             &mut output.text,
@@ -1737,6 +1750,7 @@ fn layout_document_with_tab_refinement_limit(
                             previous_width,
                             previous_text_align,
                             previous_text_align_last,
+                            previous_text_justify_allowed,
                             previous_tab_stop_font,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
@@ -1767,6 +1781,9 @@ fn layout_document_with_tab_refinement_limit(
                         } else {
                             style.text_align_last
                         };
+                        flow.text_justify_allowed = previous_text_justify_allowed
+                            && style.display != Display::Flex
+                            && flex_item.is_none();
                         if style.display == Display::Flex && !flow.in_table() {
                             if let Some(flex_context) = build_flex_context(
                                 document,
@@ -2204,6 +2221,7 @@ fn layout_document_with_tab_refinement_limit(
         flow.peak_inline_image_alignment_capacity_bytes;
     output.peak_flex_item_capacity_bytes = flow.peak_flex_item_capacity_bytes;
     output.peak_flex_order_capacity_bytes = flow.peak_flex_order_capacity_bytes;
+    output.peak_justify_opportunity_capacity_bytes = flow.peak_justify_opportunity_capacity_bytes;
     let mut clip_subtree_lengths = Vec::new();
     let visual_order_scratch_bytes = if flex_paint_parents.is_empty() {
         0
@@ -4645,6 +4663,7 @@ fn place_inline_image(
     }
     if flow.pending_space && flow.x > flow.line_start_x {
         flow.x += space_width;
+        flow.note_justify_opportunity();
     }
 
     let outer_origin_x = flow.x + style.margin_left;
@@ -5103,6 +5122,14 @@ fn layout_text(
         let line_range = line_start..line_end;
         collect_line_words(text, line_range.clone(), white_space, &mut scratch.words);
         collect_line_visual_runs(&bidi, line_range, &mut scratch.visual_runs);
+        if preserves_whitespace
+            || scratch
+                .visual_runs
+                .iter()
+                .any(|run| run.direction != TextDirection::LeftToRight)
+        {
+            flow.line_justify_eligible = false;
+        }
         collect_visual_word_order(
             &scratch.words,
             &scratch.visual_runs,
@@ -6051,6 +6078,7 @@ fn emit_directional_word(
     }
     if flow.pending_space && flow.x > flow.line_start_x {
         flow.x += space_width;
+        flow.note_justify_opportunity();
     }
     flow.mark_inline_box_content();
 
@@ -6184,6 +6212,7 @@ struct BlockContext {
     previous_width: f32,
     previous_text_align: TextAlign,
     previous_text_align_last: TextAlignLast,
+    previous_text_justify_allowed: bool,
     previous_tab_stop_font: TabStopFont,
     previous_output_offset_x: f32,
     previous_output_offset_y: f32,
@@ -6320,6 +6349,7 @@ struct Flow {
     first_line_unindented_start_x: Option<f32>,
     text_align: TextAlign,
     text_align_last: TextAlignLast,
+    text_justify_allowed: bool,
     tab_stop_font: TabStopFont,
     y: f32,
     line_height: f32,
@@ -6344,6 +6374,9 @@ struct Flow {
     peak_inline_box_context_capacity_bytes: usize,
     inline_image_alignments: Vec<InlineImageAlignment>,
     peak_inline_image_alignment_capacity_bytes: usize,
+    justify_opportunities: Vec<f32>,
+    peak_justify_opportunity_capacity_bytes: usize,
+    line_justify_eligible: bool,
     flex_containers: Vec<FlexContext>,
     active_flex_item_capacity_bytes: usize,
     peak_flex_item_capacity_bytes: usize,
@@ -6567,6 +6600,7 @@ impl Flow {
             first_line_unindented_start_x: None,
             text_align: TextAlign::Left,
             text_align_last: TextAlignLast::Auto,
+            text_justify_allowed: true,
             tab_stop_font: TabStopFont {
                 font_size: 16.0,
                 font_weight: 400,
@@ -6595,6 +6629,9 @@ impl Flow {
             peak_inline_box_context_capacity_bytes: 0,
             inline_image_alignments: Vec::new(),
             peak_inline_image_alignment_capacity_bytes: 0,
+            justify_opportunities: Vec::new(),
+            peak_justify_opportunity_capacity_bytes: 0,
+            line_justify_eligible: true,
             flex_containers: Vec::new(),
             active_flex_item_capacity_bytes: 0,
             peak_flex_item_capacity_bytes: 0,
@@ -6834,17 +6871,38 @@ impl Flow {
         line_alignment: LineAlignment,
     ) {
         let available_width = self.width - self.line_start_x;
-        let line_width = self.x - self.line_start_x;
+        let mut line_width = self.x - self.line_start_x;
         let mut alignment_offset = 0.0;
+        if matches!(line_alignment, LineAlignment::Normal)
+            && self.text_align == TextAlign::Justify
+            && self.text_justify_allowed
+            && self.flex_containers.is_empty()
+            && self.line_justify_eligible
+            && !self.justify_opportunities.is_empty()
+            && available_width.is_finite()
+            && line_width.is_finite()
+            && line_width > 0.0
+            && line_width < available_width
+        {
+            let extra = available_width - line_width;
+            self.distribute_justified_line(extra, text_fragments, image_fragments, boxes);
+            line_width = available_width;
+        }
         if available_width.is_finite()
             && line_width.is_finite()
             && line_width > 0.0
             && line_width <= available_width
         {
             let alignment = match line_alignment {
-                LineAlignment::Normal => self.text_align,
+                LineAlignment::Normal => match self.text_align {
+                    TextAlign::Justify => TextAlign::Start,
+                    alignment => alignment,
+                },
                 LineAlignment::Last => match self.text_align_last {
-                    TextAlignLast::Auto => self.text_align,
+                    TextAlignLast::Auto => match self.text_align {
+                        TextAlign::Justify => TextAlign::Start,
+                        alignment => alignment,
+                    },
                     TextAlignLast::Left => TextAlign::Left,
                     TextAlignLast::Center => TextAlign::Center,
                     TextAlignLast::Right => TextAlign::Right,
@@ -6856,6 +6914,7 @@ impl Flow {
                 TextAlign::Left | TextAlign::Start => 0.0,
                 TextAlign::Center => (available_width - line_width) * 0.5,
                 TextAlign::Right | TextAlign::End => available_width - line_width,
+                TextAlign::Justify => 0.0,
             };
             if alignment_offset > 0.0 {
                 if let Some(start) = self.line_text_start {
@@ -6978,6 +7037,8 @@ impl Flow {
         self.line_image_start = None;
         self.line_box_start = None;
         self.pending_space = false;
+        self.justify_opportunities.clear();
+        self.line_justify_eligible = true;
         for index in 0..self.inline_boxes.len() {
             let mut context = self.inline_boxes[index];
             if context.continues_after_break {
@@ -7164,11 +7225,14 @@ impl Flow {
         images: &mut [ImageFragment],
         boxes: &mut Vec<BoxFragment>,
     ) {
+        let mut consumed_space = false;
         if self.pending_space {
             if self.x > self.line_start_x {
-                self.x += measurer
+                let space_width = measurer
                     .measure_styled(" ", style.font_size, style.font_weight, style.italic)
                     .width;
+                self.x += space_width;
+                consumed_space = true;
             }
             self.pending_space = false;
         }
@@ -7177,6 +7241,8 @@ impl Flow {
         let left_advance = style.margin_left + border_left + style.padding_left;
         if self.x > self.line_start_x && self.x + left_advance > self.width {
             self.break_line(text, images, boxes, LineAlignment::Normal);
+        } else if consumed_space {
+            self.note_justify_opportunity();
         }
 
         let fragment_origin_x = self.x + style.margin_left;
@@ -7221,6 +7287,98 @@ impl Flow {
             self.append_inline_fragment(context, true, 0.0, boxes);
         }
         self.x += context.right_edge_advance();
+    }
+
+    fn note_justify_opportunity(&mut self) {
+        if self.text_align == TextAlign::Justify
+            && self.text_justify_allowed
+            && self.flex_containers.is_empty()
+            && self.line_justify_eligible
+        {
+            self.justify_opportunities.push(self.x);
+            self.peak_justify_opportunity_capacity_bytes =
+                self.peak_justify_opportunity_capacity_bytes.max(
+                    self.justify_opportunities
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<f32>()),
+                );
+        }
+    }
+
+    fn distribute_justified_line(
+        &mut self,
+        extra: f32,
+        text_fragments: &mut [TextFragment],
+        image_fragments: &mut [ImageFragment],
+        boxes: &mut [BoxFragment],
+    ) {
+        let opportunity_count = self.justify_opportunities.len();
+        let shared_extra = extra / opportunity_count as f32;
+        if let Some(start) = self.line_text_start {
+            for fragment in text_fragments.iter_mut().skip(start) {
+                fragment.rect.origin.x += Self::justification_offset(
+                    &self.justify_opportunities,
+                    fragment.rect.origin.x,
+                    shared_extra,
+                    extra,
+                );
+            }
+        }
+        if let Some(start) = self.line_image_start {
+            for fragment in image_fragments.iter_mut().skip(start) {
+                fragment.rect.origin.x += Self::justification_offset(
+                    &self.justify_opportunities,
+                    fragment.rect.origin.x,
+                    shared_extra,
+                    extra,
+                );
+            }
+        }
+        if let Some(start) = self.line_box_start {
+            for fragment in boxes.iter_mut().skip(start) {
+                let left = fragment.rect.origin.x - self.output_offset_x;
+                let right = left + fragment.rect.size.width;
+                let left_offset = Self::justification_offset(
+                    &self.justify_opportunities,
+                    left,
+                    shared_extra,
+                    extra,
+                );
+                let right_offset = Self::justification_offset(
+                    &self.justify_opportunities,
+                    right,
+                    shared_extra,
+                    extra,
+                );
+                fragment.rect.origin.x += left_offset;
+                fragment.rect.size.width += right_offset - left_offset;
+            }
+        }
+        for context in &mut self.inline_boxes {
+            context.fragment_origin_x += Self::justification_offset(
+                &self.justify_opportunities,
+                context.fragment_origin_x,
+                shared_extra,
+                extra,
+            );
+            context.content_start_x += Self::justification_offset(
+                &self.justify_opportunities,
+                context.content_start_x,
+                shared_extra,
+                extra,
+            );
+        }
+        self.x += extra;
+    }
+
+    fn justification_offset(opportunities: &[f32], x: f32, shared_extra: f32, extra: f32) -> f32 {
+        let opportunities_before =
+            opportunities.partition_point(|after_space_x| *after_space_x <= x);
+        if opportunities_before == opportunities.len() {
+            extra
+        } else {
+            shared_extra * opportunities_before as f32
+        }
     }
 
     fn reserve_inline_fragment(
@@ -7445,6 +7603,7 @@ impl Flow {
         self.line_start_x = context.previous_line_start_x;
         self.text_align = context.previous_text_align;
         self.text_align_last = context.previous_text_align_last;
+        self.text_justify_allowed = context.previous_text_justify_allowed;
         self.tab_stop_font = context.previous_tab_stop_font;
         self.output_offset_x = context.previous_output_offset_x;
         self.output_offset_y = context.previous_output_offset_y;
@@ -7735,6 +7894,8 @@ mod tests {
                 .saturating_add(layout.peak_flex_item_capacity_bytes)
                 .saturating_add(layout.peak_flex_order_capacity_bytes)
                 .saturating_add(layout.peak_clip_stack_capacity_bytes)
+                .saturating_add(layout.peak_textarea_visual_row_capacity_bytes)
+                .saturating_add(layout.peak_justify_opportunity_capacity_bytes)
         );
     }
 
@@ -9448,6 +9609,104 @@ mod tests {
             })
             .unwrap();
         assert_eq!(cell_text.rect.origin.x, cell_box.rect.origin.x + 16.0);
+    }
+
+    #[test]
+    fn text_justify_distributes_collapsed_spaces_only_on_eligible_soft_lines() {
+        let document = parse(
+            "<div id='wrapped' style='width:44px;text-align:justify'>aa bb cc</div><div id='forced' style='width:44px;text-align:justify;text-align-last:right'>aa bb<br>cc</div><div id='exact' style='width:40px;text-align:justify'>aa bb cc</div><div id='word' style='width:24px;text-align:justify'>abcdef</div><div id='preserved' style='width:44px;text-align:justify;white-space:pre-wrap'>aa bb cc</div><div id='flex' style='display:flex;width:44px;text-align:justify'><div style='width:44px'>aa bb cc</div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 300.0), &FixedMeasurer).unwrap();
+        let text_position = |container: &str, value: &str| {
+            let container_node = node_with_id(&document, container);
+            output
+                .text
+                .iter()
+                .find_map(|fragment| {
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    let mut inside_container = false;
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            inside_container = true;
+                            break;
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    if !inside_container {
+                        return None;
+                    }
+                    let source = output.text_sources.source(fragment.source)?;
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    (source.get(start..end) == Some(value))
+                        .then_some((fragment.rect.origin.x, fragment.rect.origin.y))
+                })
+                .unwrap_or_else(|| panic!("missing {value:?} text in {container:?}"))
+        };
+
+        assert_eq!(text_position("wrapped", "aa").0, 0.0);
+        assert_eq!(text_position("wrapped", "bb"), (28.0, 0.0));
+        assert_eq!(text_position("wrapped", "cc"), (0.0, 16.0));
+        assert_eq!(text_position("forced", "aa").0, 4.0);
+        assert_eq!(text_position("forced", "bb").0, 28.0);
+        assert_eq!(text_position("forced", "cc").0, 28.0);
+        assert_eq!(text_position("exact", "bb").0, 24.0);
+        assert_eq!(text_position("word", "abcdef").0, 0.0);
+        assert_eq!(text_position("preserved", "bb").0, 24.0);
+        assert_eq!(text_position("flex", "bb").0, 24.0);
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "wrapped")).text_align,
+            TextAlign::Justify
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "wrapped"))
+                .text_align_last,
+            TextAlignLast::Auto
+        );
+        assert!(output.peak_justify_opportunity_capacity_bytes >= std::mem::size_of::<f32>());
+        assert_eq!(
+            output
+                .memory_stats()
+                .peak_justify_opportunity_capacity_bytes,
+            output.peak_justify_opportunity_capacity_bytes
+        );
+    }
+
+    #[test]
+    fn text_justify_leaves_bidirectional_lines_at_the_start_fallback() {
+        let document = parse(
+            "<div id='justify' style='width:70px;text-align:justify'>aa אבג cc</div><div id='left' style='width:70px;text-align:left'>aa אבג cc</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let positions = |container: &str| {
+            let container_node = node_with_id(&document, container);
+            let mut result = output
+                .text
+                .iter()
+                .filter_map(|fragment| {
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            return Some((fragment.range.start, fragment.rect.origin.x));
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    None
+                })
+                .collect::<Vec<_>>();
+            result.sort_unstable_by_key(|(start, _)| *start);
+            result
+        };
+
+        assert_eq!(positions("justify"), positions("left"));
     }
 
     #[test]

@@ -2,13 +2,14 @@
 
 ## Supported slice
 
-The previous inline flow placed fragments from the content edge. This change supports inherited
-`text-align` values `left`, `center`, `right`, `start` and `end`, retaining logical values in computed
-style. Layout resolves `start` to the left content edge and `end` to the right content edge under the
-current horizontal LTR model; CSS `direction` and vertical writing modes are not implemented. The
-property is applied to block content widths. Alignment is computed per completed line relative
-to the block's own content edges, not the viewport. Physical values follow [CSS 2.2, section 16.2](https://www.w3.org/TR/CSS22/text.html#propdef-text-align); logical
-values follow [CSS Text Module Level 3, section 6.1](https://www.w3.org/TR/css-text-3/#text-align-property).
+The previous inline flow placed fragments from the content edge. At this earlier alignment revision,
+the change supported inherited `text-align` values `left`, `center`, `right`, `start` and `end`,
+retaining logical values in computed style. Layout resolved `start` to the left content edge and `end`
+to the right content edge under the current horizontal LTR model; CSS `direction` and vertical writing
+modes were not implemented. The property applied to block content widths. Alignment was computed per
+completed line relative to the block's own content edges, not the viewport. Physical values followed
+[CSS 2.2, section 16.2](https://www.w3.org/TR/CSS22/text.html#propdef-text-align); logical values
+followed [CSS Text Module Level 3, section 6.1](https://www.w3.org/TR/css-text-3/#text-align-property).
 
 At line completion, layout computes the remaining content width and shifts the line's existing text
 and image fragments in place. It does not alter fragment widths, line metrics, cursor progression or
@@ -20,9 +21,10 @@ storage. When a line has no positive free width, layout leaves its fragments at 
 visible overflow remains left-anchored.
 
 The inherited `text-align-last` subset accepts `auto`, `left`, `center`, `right`, `start` and `end`.
-`auto` uses the block's supported `text-align` value; a supported `text-align` shorthand resets it to
-`auto`, and later declarations follow normal cascade order. Explicit values affect a block's final line and
-the line immediately before a mandatory break; earlier soft-wrapped lines keep `text-align`. Layout
+`auto` follows the block's `text-align` value, with `justify` resolving to start as described below.
+The supported `text-align` shorthand resets it to `auto`, and later declarations follow normal cascade
+order. Explicit values affect a block's final line and the line immediately before a mandatory break;
+earlier soft-wrapped lines keep `text-align`. Layout
 classifies mandatory breaks in reusable line-planner records, then shifts the selected text, image and
 inline-box fragments in place. Hit geometry follows those fragments; source ranges, wrapping, widths
 and line metrics remain unchanged. The mandatory-break field uses existing padding, so
@@ -51,11 +53,12 @@ retained capacity, RSS or native GPU rendering. The original benchmark printer c
 to milliseconds while labeling the output microseconds; values in this table are corrected to
 microseconds, and the benchmark now performs the correct conversion.
 
-Supported values for `text-align` remain limited to `left`, `center`, `right`, `start` and `end`; the
-current horizontal LTR model maps `start` and `end` to the left and right edges. `text-align-last`
-supports `auto|left|center|right|start|end` on block flow and table cells. `justify`, `match-parent`,
-CSS `direction`, vertical writing modes and full inline formatting remain unsupported. Invalid values
-are ignored atomically and do not replace a valid inherited or cascaded value.
+At that earlier revision, `text-align` was limited to `left`, `center`, `right`, `start` and `end`;
+the current horizontal LTR model maps `start` and `end` to the left and right edges. The
+`text-align-last` subset supports `auto|left|center|right|start|end` on block flow and table cells.
+`match-parent`, CSS `direction`, vertical writing modes and full inline formatting remain
+unsupported. Invalid values are ignored atomically and do not replace a valid inherited or cascaded
+value.
 
 ## Fixtures and correctness evidence
 
@@ -66,8 +69,8 @@ are ignored atomically and do not replace a valid inherited or cascaded value.
   slice, combining nested ancestry, specificity, child-only matching and inherited style values.
   A separate generated large-sheet test forces the selective index and verifies ancestor matching
   after candidate filtering.
-- Style tests cover case-insensitive `start`/`end` parsing, rejection of `justify`, inherited logical and
-  physical computed values, and an inline declaration overriding a stylesheet declaration. Layout tests verify
+- Style tests cover case-insensitive `start`/`end` parsing, inherited logical and physical computed
+  values, and an inline declaration overriding a stylesheet declaration. Layout tests verify
   that `start` and `end` place fragments at the current LTR line edges.
 - `text-align-last` tests cover inherited values, invalid-value fallback, `auto`, final soft-wrapped lines,
   mandatory `<br>`/LF breaks, nested block boundaries, table cells, flex-container text, and
@@ -116,3 +119,43 @@ reported the new default `text_align_last: Auto` field in its computed-style deb
 the three expected traces, smoke passed. Before updating them, normalization that removed only that new
 field showed that all other deterministic trace output was identical. No native pixel capture or native
 input acceptance was performed for this property.
+
+## Collapsed word-space justification
+
+`text-align:justify` is now parsed and inherited for the bounded horizontal LTR block-flow path. On
+eligible non-final soft-wrapped lines, layout distributes positive remaining inline width evenly across
+consumed collapsed U+0020 separators. Lines without an eligible separator or positive free width stay
+start-aligned. Final lines and lines before mandatory breaks continue through `text-align-last`; its
+`auto` value resolves `justify` to start. The supported text-align shorthand still resets
+`text-align-last` to `auto` in cascade order. See [CSS Text Level 3, text alignment](https://www.w3.org/TR/css-text-3/#text-align-property).
+
+The layout records each consumed separator in a reusable per-pass vector, then shifts later text and
+image fragments and adjusts inline-box fragments at line completion. Link hit regions inherit the
+positioned text geometry. Source ranges, shaping clusters, line breaks and fragment widths are
+unchanged. The implementation excludes preserved-whitespace lines, flex-container content, lines
+containing bidirectional runs, vertical writing modes and language-specific inter-character or
+cursive justification. It does not implement `text-justify`.
+
+Parser/cascade tests cover case-insensitive `justify`, rejection of unsupported values, inheritance
+and the shorthand reset. Layout tests cover positive distribution, final and forced-line alignment,
+no-space/no-free-space fallback, `pre-wrap`, flex fallback and bidi fallback. A paint regression checks
+that an inline background grows across its justified gap, an inline image moves with the expanded gap,
+and a link hit region includes the enlarged inter-word gap. The peak capacity of the opportunity vector
+is included in layout scratch-memory accounting.
+
+The optimized `text_justify` benchmark uses a fixed measurer, 320-pixel content width and identical
+synthetic Latin sources for the left and justify cases. One run on arm64 macOS 14.7.1 with Rust 1.87.0
+produced:
+
+| Alignment | Source bytes | Text fragments | Justification scratch bytes | Median µs per layout |
+| --- | ---: | ---: | ---: | ---: |
+| left | 4,096 | 512 | 0 | 480.505 |
+| justify | 4,096 | 512 | 16 | 487.039 |
+| left | 32,768 | 4,096 | 0 | 4,478.791 |
+| justify | 32,768 | 4,096 | 16 | 4,526.458 |
+
+These single-run measurements show roughly one percent overhead for this synthetic workload, not a
+general latency result. The scratch values report vector capacity and exclude allocator overhead,
+transient allocations elsewhere in layout, RSS, real font shaping and native rendering. The focused
+style/layout/paint suites passed 216/191/39 tests. Native pixel capture and physical pointer/caret
+acceptance were not performed; the paint test verifies generated hit geometry only.

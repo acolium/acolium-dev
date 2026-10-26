@@ -3381,6 +3381,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 "right" => Some(Property::TextAlign(TextAlign::Right)),
                 "start" => Some(Property::TextAlign(TextAlign::Start)),
                 "end" => Some(Property::TextAlign(TextAlign::End)),
+                "justify" => Some(Property::TextAlign(TextAlign::Justify)),
                 _ => None,
             }
             .into_iter()
@@ -5975,13 +5976,14 @@ mod tests {
     fn parses_bounded_text_alignment_values_and_ignores_unsupported_values() {
         assert_eq!(
             parse_declarations(
-                "text-align: center; text-align: right; text-align: START; text-align: end; text-align: justify;"
+                "text-align: center; text-align: right; text-align: START; text-align: end; text-align: justify; text-align: match-parent;"
             ),
             [
                 Property::TextAlign(TextAlign::Center),
                 Property::TextAlign(TextAlign::Right),
                 Property::TextAlign(TextAlign::Start),
                 Property::TextAlign(TextAlign::End),
+                Property::TextAlign(TextAlign::Justify),
             ]
         );
     }

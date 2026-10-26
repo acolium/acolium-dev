@@ -1275,7 +1275,7 @@ fn push_border_rect(commands: &mut Vec<DisplayCommand>, rect: Rect, color: Color
 
 #[cfg(test)]
 mod tests {
-    use acro_dom::TextInputCaretMove;
+    use acro_dom::{NodeKind, TextInputCaretMove};
     use acro_geometry::Size;
     use acro_html::parse;
     use acro_image::ImageResourcesBuilder;
@@ -1465,6 +1465,69 @@ mod tests {
         );
         assert!(display.commands.iter().any(|command| matches!(command,
             DisplayCommand::DrawText { color, .. } if *color == Color::rgb(0, 0, 255))));
+    }
+
+    #[test]
+    fn justification_keeps_inline_background_image_and_link_hit_geometry_aligned() {
+        let document = parse(
+            "<div style='width:60px;text-align:justify'><a href='/target'><span id='painted' style='background-color:#abcdef'>aa bb</span></a> <img id='image' width='8' height='8'> cc</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let painted_node = document
+            .node_ids()
+            .find(|&node| {
+                document.node(node).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Element(element) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "painted"))
+                })
+            })
+            .unwrap();
+        let image_node = document
+            .node_ids()
+            .find(|&node| {
+                document.node(node).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Element(element) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "image"))
+                })
+            })
+            .unwrap();
+        let painted = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == painted_node)
+            .unwrap();
+        let image = layout
+            .images
+            .iter()
+            .find(|fragment| fragment.node == image_node)
+            .unwrap();
+        let link = display
+            .link_hit_regions
+            .iter()
+            .find(|region| &*region.target == "/target")
+            .unwrap();
+
+        assert_eq!(painted.rect.origin.x, 0.0);
+        assert_eq!(painted.rect.size.width, 42.0);
+        assert_eq!(image.rect.origin.x, 52.0);
+        assert_eq!(link.rect.origin.x, 0.0);
+        assert_eq!(link.rect.size.width, painted.rect.size.width);
+        assert!(link.rect.origin.x + 16.0 < 19.0);
+        assert!(19.0 < link.rect.origin.x + link.rect.size.width);
+        assert_eq!(
+            display
+                .text_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect)
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]
