@@ -7,6 +7,93 @@ Date: 2026-10-27
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Head before this handover: `b2c97e2e6ed2fa722013c95cc0fcd82b2a0c2b72` (`interaction: preserve page wheel axis over textareas`).
+- Existing PR: none; do not push or create one without explicit authorization.
+
+### Target pursued
+
+Add bounded vertical scrolling for ordinary block `overflow-y:auto|scroll` scrollports in the macOS fixture demo. Carry layout ranges through paint and scene ownership into clipped rendering and wheel routing; preserve the page, textarea, same-document restyle and navigation-generation paths. Keep scroll chaining and nested block scrolling out of scope.
+
+### Completed
+
+- `0252baf9cba4e8962f31259f386897059f904526` clips scrollable block overflow in layout.
+- `e5ff3f29cdba84b3d073d5de50a744a11f590ff5` exposes flow-derived block scrollport ranges; `cda5333a260db28eef11028729433d083a872adc` carries descendant paint and hit-test ranges; `d146f62cfd5c080ad034f3d3b80ca1dfa5e84a41` validates scene scroll owners; and `04b10e911e7a413c3d28f6f96681cb3b74c8cb3a` applies offsets to rendering, hit testing and selection geometry.
+- `d74de21ee9af01e2aa590cc3173ec9120bcab93f` routes vertical wheel input to the nearest supported block scrollport, preserves offsets across same-document scene replacement, clamps at bounds and does not chain vertical input to the page. Its fresh GPT-6 Luna High review found a P2: diagonal input dropped the page's horizontal component.
+- `ce114f61cc7269dff70440ca29e8d5a5671befc8` forwards that horizontal component while a block consumes vertical input. Its fresh exact review found a P2 in the textarea path, which also consumed only vertical input.
+- `b2c97e2e6ed2fa722013c95cc0fcd82b2a0c2b72` preserves horizontal page movement while textarea scrolling is queued and adds regression coverage for both block and textarea diagonal wheel input. Fresh GPT-6 Luna High review found no actionable findings.
+- Review findings were corrected in the immediately following source commit before further commits. No external-page loading, broad CSS/ECMAScript conformance or generic nested-scroll behavior was added.
+
+### Commits created
+
+- `0252baf9cba4e8962f31259f386897059f904526` — `layout: clip scrollable block overflow`.
+- `e5ff3f29cdba84b3d073d5de50a744a11f590ff5` — `layout: expose block scrollport ranges`.
+- `cda5333a260db28eef11028729433d083a872adc` — `paint: retain block scrollport ranges`.
+- `d146f62cfd5c080ad034f3d3b80ca1dfa5e84a41` — `scene: validate block scroll owners`.
+- `04b10e911e7a413c3d28f6f96681cb3b74c8cb3a` — `render: apply block scroll offsets`; exact review found no actionable findings.
+- `d74de21ee9af01e2aa590cc3173ec9120bcab93f` — `interaction: route wheel input to block scrollports`; its diagonal-axis finding was corrected by `ce114f6`.
+- `ce114f61cc7269dff70440ca29e8d5a5671befc8` — `interaction: preserve horizontal page wheel input`; its textarea-axis finding was corrected by `b2c97e2`.
+- `b2c97e2e6ed2fa722013c95cc0fcd82b2a0c2b72` — `interaction: preserve page wheel axis over textareas`; fresh exact review found no actionable findings.
+- This handover records the block-scroll slice. Record this documentation commit's own identity and review in the next handover update.
+
+### Verification actually performed
+
+- The block-diagonal regression failed before `ce114f6` because page `scroll_offset.x` stayed at zero; it passed after the fix. The textarea-diagonal regression failed before `b2c97e2` for the same reason and passed after the fix. The existing textarea-priority-inside-block test also passed.
+- `RUST_TEST_THREADS=1 scripts/check-local.sh` passed on the final source state: workspace tests, 173 interactive-demo tests, 2 native-render example tests, strict Clippy and local policy checks. An initial parallel run hit the unrelated `queue_full_submission_wakes_the_owner_after_ingress_capacity_returns` timing test; the isolated rerun passed and the serial full rerun passed.
+- `scripts/render-smoke.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed. The block-scroll pixel smoke on the preceding render-offset state matched its clip and movement assertions; the two diagonal corrections do not alter rendering.
+- Native visual output and tracked evidence remained unchanged. No browser or device event-latency claim is made.
+
+### Verification not performed
+
+- No physical trackpad or mouse-wheel acceptance, Windows/Linux runtime, allocator/RSS measurement, external-page interaction, complete CSS 3.0 or ES2026 conformance, or full accessibility verification.
+
+### Before/after observations
+
+- Before this slice, ordinary block scrollports clipped content but had no retained offset that affected rendering or hit testing. The supported macOS path now applies generation-scoped vertical offsets to the nearest eligible non-nested block scrollport, keeps the clip stationary, retargets hover after movement, preserves offsets across same-document restyles, and resets them on navigation.
+- Textarea and block scrollports consume vertical wheel input while diagonal horizontal input still reaches the page scroller. At the block boundary, vertical motion does not chain to the page. Deterministic tests cover the two independent axes; physical-device delivery is unverified.
+
+### Known limitations / risks
+
+- Ordinary non-nested block ports support vertical wheel input only; they do not render or operate a scrollbar. Nested block scrolling, horizontal nested scrolling and scroll chaining remain unsupported.
+- The route is implemented in the macOS fixture demo. A successful synthetic event test does not prove native trackpad delivery or full CSS Overflow conformance.
+- The trusted fixture and broader browser work remain far from complete CSS 3.0, ES2026 or production-browser readiness.
+
+### Why this bounded target ended
+
+- The rendered/hit-tested block offset path and vertical wheel routing are covered by deterministic tests; both reviewer-identified diagonal-axis defects are corrected; the final local and render gates pass; and the latest exact GPT-6 Luna High review is clear. The overall product-readiness goal remains active without a technical blocker.
+
+### Next bounded target
+
+Render a hover-only vertical scrollbar overlay for at most one eligible ordinary block scrollport in the macOS fixture demo. Reuse computed scrollbar appearance and existing scrollbar geometry, keep the overlay clipped to its port, and store only fixed-capacity scene data. After that rendering commit is reviewed, plan a separate commit for bounded track-click/thumb-drag input with generation/revision validation and pointer capture. Do not add nested scrollports, horizontal block bars, classic scrollbar space reservation or CSSOM scrolling in this target.
+
+### Invariants to preserve
+
+- Keep scroll offsets generation-scoped, finite and clamped; preserve stationary clips, scene hit order, hover refresh, textarea priority and independent page axes.
+- Preserve fixed overlay/task bounds and avoid per-frame allocation or document-unbounded retained geometry. Use the target port's CSS `scrollbar-width`, `scrollbar-color` and overflow values without claiming a platform appearance profile.
+- Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization. Review every commit with a fresh GPT-6 Luna High subagent before the next commit.
+
+### Recommended first actions
+
+1. Read `docs/architecture/03-render-pipeline.md`, `docs/architecture/04-platform-scene-gpu.md`, `docs/evidence/css-scrollbars.md`, `docs/evidence/scrollbar-geometry.md`, and the testing/performance contracts.
+2. Trace viewport overlays from demo scene mutation through GPU upload, clip application, and capture; compare the fixed textarea overlay representation with block-port geometry and choose a single-port bound.
+3. Add deterministic rendering coverage for no-overflow, `scrollbar-width:none`, CSS colors/width, clip alignment, scroll-offset movement and scene-generation changes. Keep source changes confined to that visual slice.
+4. Run focused scene/render/demo tests, the full local gate, render smoke, formatting, diff and no-CI checks. Review the exact visual commit before planning scrollbar input.
+
+### Do not assume
+
+- Textarea overlay slots can safely hold arbitrary block-port geometry or have suitable capacity without inspection.
+- Native render captures prove physical scrollbar pointer behavior.
+- This slice completes block scrolling, CSS 3.0, ES2026 or production-browser readiness.
+
+### PR / CI constraints
+
+- Do not create a new PR without explicit human instruction.
+- Do not add hosted CI without explicit human instruction.
+
+## Historical handover — 2026-10-27 (textarea scrollbar rendering)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Head before this handover: `e7bf49458cff448eca545729f633166f325e286f` (`fix(interaction): clear textarea scrollbar after capture`).
 - Existing PR: none; do not push or create one without explicit authorization.
 
