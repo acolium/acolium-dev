@@ -1604,6 +1604,28 @@ impl Document {
             return Some(value.to_owned());
         }
 
+        self.collapsed_option_text(option_id)
+    }
+
+    /// Returns an option's nonempty `label` attribute or its ASCII-whitespace-collapsed text.
+    #[must_use]
+    pub fn option_label(&self, option_id: NodeId) -> Option<String> {
+        let NodeKind::Element(option) = self.node(option_id)?.kind() else {
+            return None;
+        };
+        if !is_option_element(option) {
+            return None;
+        }
+        if let Some(label) =
+            element_attribute_value(option, "label").filter(|label| !label.is_empty())
+        {
+            return Some(label.to_owned());
+        }
+
+        self.collapsed_option_text(option_id)
+    }
+
+    fn collapsed_option_text(&self, option_id: NodeId) -> Option<String> {
         let mut value = String::new();
         let mut pending_space = false;
         let mut current = self.node(option_id)?.first_child();
@@ -5762,8 +5784,16 @@ mod tests {
             Some(false)
         );
         assert_eq!(
+            document.option_label(labeled).as_deref(),
+            Some("Morning delivery")
+        );
+        assert_eq!(
             document.option_label_starts_with(text_labeled, "EVENING T"),
             Some(true)
+        );
+        assert_eq!(
+            document.option_label(text_labeled).as_deref(),
+            Some("Evening today")
         );
         assert_eq!(
             document.option_label_starts_with(text_labeled, "pm"),
@@ -5777,6 +5807,7 @@ mod tests {
             document.option_label_starts_with(leading_text, "Even"),
             None
         );
+        assert_eq!(document.option_label(leading_text), None);
     }
 
     #[test]
