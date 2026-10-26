@@ -148,6 +148,16 @@ impl PageZoomPolicy {
     }
 
     #[must_use]
+    pub fn apply_delta(self, current: f32, delta: f32) -> Option<f32> {
+        if !current.is_finite() || current <= 0.0 || !delta.is_finite() {
+            return None;
+        }
+        let zoom = (f64::from(current) + f64::from(delta))
+            .clamp(f64::from(self.minimum), f64::from(self.maximum)) as f32;
+        (zoom.is_finite() && zoom != current).then_some(zoom)
+    }
+
+    #[must_use]
     pub const fn keyboard_step(self) -> f32 {
         self.keyboard_step
     }
@@ -3844,6 +3854,17 @@ mod tests {
             PageZoomPolicy::new(0.1, 6.0, 1.1, PageZoomAnchorPolicy::InputPoint),
             None
         );
+    }
+
+    #[test]
+    fn page_zoom_policy_applies_additive_deltas_at_any_current_scale() {
+        let policy = PageZoomPolicy::default();
+        assert_eq!(policy.apply_delta(1.0, 0.1), Some(1.1));
+        assert_eq!(policy.apply_delta(2.0, 0.1), Some(2.1));
+        assert_eq!(policy.apply_delta(4.9, 1.0), Some(5.0));
+        assert_eq!(policy.apply_delta(0.6, -1.0), Some(policy.minimum));
+        assert_eq!(policy.apply_delta(1.0, f32::NAN), None);
+        assert_eq!(policy.apply_delta(5.0, 1.0), None);
     }
 
     #[test]

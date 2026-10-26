@@ -405,10 +405,10 @@ mod macos {
                     });
                 }
                 WindowEvent::PinchGesture { delta, .. } => {
-                    if let Some(factor) = map_pinch_delta(delta) {
-                        self.handler.event(PlatformEvent::PageZoom {
+                    if let Some(delta) = map_pinch_delta(delta) {
+                        self.handler.event(PlatformEvent::PageZoomDelta {
                             window: acro_window,
-                            factor,
+                            delta,
                             anchor: self.pointer_position.logical_position,
                         });
                     }
@@ -560,8 +560,8 @@ mod macos {
         if !delta.is_finite() {
             return None;
         }
-        let factor = delta.exp() as f32;
-        (factor.is_finite() && factor > 0.0).then_some(factor)
+        let delta = delta as f32;
+        delta.is_finite().then_some(delta)
     }
 
     fn logical_pointer_position(position: PhysicalPosition<f64>, scale_factor: f64) -> Point {
@@ -1162,12 +1162,12 @@ mod macos {
         }
 
         #[test]
-        fn pinch_delta_becomes_a_finite_multiplicative_zoom_factor() {
+        fn pinch_delta_preserves_its_additive_magnification_value() {
             assert!(map_pinch_delta(f64::NAN).is_none());
-            assert_eq!(map_pinch_delta(0.0), Some(1.0));
-            assert!(map_pinch_delta(0.1).is_some_and(|factor| factor > 1.0));
-            assert!(map_pinch_delta(-0.1).is_some_and(|factor| factor < 1.0));
-            assert!(map_pinch_delta(10_000.0).is_none());
+            assert_eq!(map_pinch_delta(0.0), Some(0.0));
+            assert_eq!(map_pinch_delta(0.1), Some(0.1));
+            assert_eq!(map_pinch_delta(-0.1), Some(-0.1));
+            assert!(map_pinch_delta(f64::MAX).is_none());
         }
 
         #[test]

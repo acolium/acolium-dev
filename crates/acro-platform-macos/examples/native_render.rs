@@ -822,7 +822,7 @@ impl ApplicationHandler for RenderApplication {
             }
             PlatformEvent::CloseRequested { .. } => {}
             PlatformEvent::Scroll { delta, .. } => self.apply_scroll(delta),
-            PlatformEvent::PageZoom { .. } => {}
+            PlatformEvent::PageZoom { .. } | PlatformEvent::PageZoomDelta { .. } => {}
             PlatformEvent::PointerMoved { position, .. } => {
                 if let Some(metrics) = self.metrics {
                     let viewport = self.content_viewport(metrics);

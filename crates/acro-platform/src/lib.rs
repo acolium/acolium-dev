@@ -268,6 +268,14 @@ pub enum PlatformEvent {
         factor: f32,
         anchor: Point,
     },
+    /// Additive page zoom change, used by pinch APIs whose gesture delta is defined additively.
+    /// `anchor` is in logical viewport coordinates; consumers apply their configured bounds and
+    /// anchor policy.
+    PageZoomDelta {
+        window: WindowId,
+        delta: f32,
+        anchor: Point,
+    },
 }
 
 /// Application callback surface implemented above OS-specific event loops.

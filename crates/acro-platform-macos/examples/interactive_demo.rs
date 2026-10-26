@@ -1844,6 +1844,11 @@ mod demo {
                     self.scrollbar_pointer_captured = false;
                     effects.redraw = self.apply_page_zoom(Some(factor), Some(anchor), font)?;
                 }
+                PlatformEvent::PageZoomDelta { delta, anchor, .. } => {
+                    self.scrollbar_drag = None;
+                    self.scrollbar_pointer_captured = false;
+                    effects.redraw = self.apply_page_zoom_delta(delta, anchor, font)?;
+                }
                 PlatformEvent::KeyDown { key, shift, .. } => match key {
                     KeyboardKey::Tab => {
                         let page_default_pending = self.focus_target().is_some_and(|target| {
@@ -2309,6 +2314,25 @@ mod demo {
                 Some(factor) => self.page_zoom_policy.apply_factor(self.page_zoom, factor),
                 None => Some(self.page_zoom_policy.clamp(1.0)),
             };
+            self.apply_page_zoom_to(next_zoom, input_anchor, font)
+        }
+
+        fn apply_page_zoom_delta(
+            &mut self,
+            delta: f32,
+            anchor: Point,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            let next_zoom = self.page_zoom_policy.apply_delta(self.page_zoom, delta);
+            self.apply_page_zoom_to(next_zoom, Some(anchor), font)
+        }
+
+        fn apply_page_zoom_to(
+            &mut self,
+            next_zoom: Option<f32>,
+            input_anchor: Option<Point>,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
             let Some(next_zoom) = next_zoom else {
                 return Ok(false);
             };
@@ -5067,7 +5091,9 @@ mod demo {
                 PlatformEvent::PointerUp { .. } => &mut self.pointer_up,
                 PlatformEvent::PointerLeft { .. } => &mut self.pointer_left,
                 PlatformEvent::Scroll { .. } => &mut self.scroll,
-                PlatformEvent::PageZoom { .. } => &mut self.page_zoom,
+                PlatformEvent::PageZoom { .. } | PlatformEvent::PageZoomDelta { .. } => {
+                    &mut self.page_zoom
+                }
                 PlatformEvent::KeyDown { .. } => &mut self.key_down,
                 PlatformEvent::KeyUp { .. } => &mut self.key_up,
                 PlatformEvent::TextInput { .. } => &mut self.text_input,
@@ -5102,7 +5128,7 @@ mod demo {
             PlatformEvent::PointerLeft { .. } => "pointer-left",
             PlatformEvent::FocusChanged { .. } => "focus-changed",
             PlatformEvent::Scroll { .. } => "scroll",
-            PlatformEvent::PageZoom { .. } => "page-zoom",
+            PlatformEvent::PageZoom { .. } | PlatformEvent::PageZoomDelta { .. } => "page-zoom",
             PlatformEvent::KeyDown { .. } => "key-down",
             PlatformEvent::KeyUp { .. } => "key-up",
             PlatformEvent::TextInput { .. } => "text-input",
@@ -12115,6 +12141,48 @@ mod demo {
             assert_eq!(model.content_height, content_height_before);
             assert_eq!(model.scene.generation(), generation);
             assert_eq!(model.pipeline_rebuild_count, rebuilds);
+        }
+
+        #[test]
+        fn pinch_zoom_delta_is_additive_after_a_multiplicative_zoom_step() {
+            let mut model = rendered_model(800.0);
+            model.test_page_coordinates = false;
+            let window = WindowId::new(1);
+            let anchor = Point::new(180.0, CHROME_HEIGHT + 120.0);
+            model
+                .event(
+                    PlatformEvent::PageZoom {
+                        window,
+                        factor: 2.0,
+                        anchor,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let before = model
+                .content_viewport(metrics(800.0))
+                .page_position(anchor)
+                .unwrap();
+
+            let effects = model
+                .event(
+                    PlatformEvent::PageZoomDelta {
+                        window,
+                        delta: 0.1,
+                        anchor,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(effects.redraw);
+            assert_eq!(model.page_zoom, 2.1);
+            let after = model
+                .content_viewport(metrics(800.0))
+                .page_position(anchor)
+                .unwrap();
+            assert!((after.x - before.x).abs() < 0.000_1);
+            assert!((after.y - before.y).abs() < 0.000_1);
         }
 
         #[test]
