@@ -579,16 +579,6 @@ impl SelectorMatchScratch {
             let selected_override = selectedness_is_dirty
                 .then(|| document.select_selected_option(select_id))
                 .flatten();
-            if selectedness_is_dirty {
-                if let Some(options) = document.single_select_options(select_id) {
-                    for option_id in options {
-                        set_selector_bit(&mut self.checked_options, option_id, false);
-                    }
-                }
-                if let Some(selected_override) = selected_override {
-                    set_selector_bit(&mut self.checked_options, selected_override, true);
-                }
-            }
             self.option_list_stack.clear();
             if let Some(first_child) = document.node(select_id).and_then(|node| node.first_child())
             {
@@ -612,7 +602,15 @@ impl SelectorMatchScratch {
                 let is_option = element.tag_name.eq_ignore_ascii_case("option");
                 let is_optgroup = element.tag_name.eq_ignore_ascii_case("optgroup");
                 if is_option {
-                    if !selectedness_is_dirty && has_selected_attribute(element) {
+                    let direct_option = document
+                        .node(node_id)
+                        .is_some_and(|option| option.parent() == Some(select_id));
+                    if selectedness_is_dirty && direct_option {
+                        set_selector_bit(&mut self.checked_options, node_id, false);
+                        if selected_override == Some(node_id) {
+                            set_selector_bit(&mut self.checked_options, node_id, true);
+                        }
+                    } else if has_selected_attribute(element) {
                         if let Some(previous) = last_selected {
                             set_selector_bit(&mut self.checked_options, previous, false);
                         }
@@ -641,6 +639,17 @@ impl SelectorMatchScratch {
                         inside_optgroup || is_optgroup,
                         disabled_optgroup || (is_optgroup && has_disabled_attribute(element)),
                     ));
+                }
+            }
+
+            if selectedness_is_dirty {
+                if let Some(options) = document.single_select_options(select_id) {
+                    for option_id in options {
+                        set_selector_bit(&mut self.checked_options, option_id, false);
+                    }
+                }
+                if let Some(selected_override) = selected_override {
+                    set_selector_bit(&mut self.checked_options, selected_override, true);
                 }
             }
 
@@ -7566,6 +7575,55 @@ mod tests {
         assert!(matches(horizontal_rule_selected, &mut scratch));
         assert!(matches(nested_group_selected, &mut scratch));
         assert!(matches(nested_option_selected, &mut scratch));
+    }
+
+    #[test]
+    fn dirty_checked_state_preserves_malformed_wrapper_attribute_reconciliation() {
+        let mut document = Document::new();
+        let select = document
+            .create_element("select", vec![Attribute::new("size", "2")])
+            .unwrap();
+        let direct = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "direct"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .unwrap();
+        let wrapper = document.create_element("div", Vec::new()).unwrap();
+        let wrapped_first = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "wrapped-first"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .unwrap();
+        let wrapped_last = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "wrapped-last"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), select).unwrap();
+        document.append_child(select, direct).unwrap();
+        document.append_child(select, wrapper).unwrap();
+        document.append_child(wrapper, wrapped_first).unwrap();
+        document.append_child(wrapper, wrapped_last).unwrap();
+
+        assert_eq!(document.set_select_selected_index(select, -1), Ok(true));
+
+        let checked = parse_selector(":checked").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+        assert!(!checked.matches(&document, direct, &mut scratch));
+        assert!(!checked.matches(&document, wrapped_first, &mut scratch));
+        assert!(checked.matches(&document, wrapped_last, &mut scratch));
     }
 
     #[test]
