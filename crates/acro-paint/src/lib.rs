@@ -7,7 +7,7 @@ use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{AxisClip, CornerMask, CornerRadius, Point, Rect, RoundedRect};
 use acro_image::{ImageResourceId, ImageResources};
 use acro_layout::{
-    ClipContext, ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind,
+    BlockScrollPort, ClipContext, ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind,
     TextInputHitFragment, TextRange, TextareaScrollHitRegion,
 };
 use acro_style::{Color, TextDecorationLine, TextDecorationStyle};
@@ -67,6 +67,51 @@ pub enum DisplayCommand {
         font_weight: u16,
         italic: bool,
     },
+}
+
+/// Paint and hit ranges corresponding to one layout block scrollport.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaintBlockScrollPort {
+    pub port_index: u32,
+    pub node: NodeId,
+    pub start_order: u32,
+    pub end_order: u32,
+    pub clip_context_id: u32,
+    pub viewport_rect: Rect,
+    pub max_scroll_y: f32,
+    pub command_start: usize,
+    pub command_end: usize,
+    pub outline_command_start: usize,
+    pub outline_command_end: usize,
+    pub hit_test_item_start: usize,
+    pub hit_test_item_end: usize,
+    pub owner_hit_test_item: Option<usize>,
+}
+
+struct BlockScrollPortBuild {
+    port: BlockScrollPort,
+    command_start: usize,
+    command_end: usize,
+    outline_command_start: usize,
+    outline_command_end: usize,
+    hit_test_item_start: usize,
+    hit_test_item_end: usize,
+    owner_hit_test_item: Option<usize>,
+}
+
+impl BlockScrollPortBuild {
+    fn new(port: BlockScrollPort, command_index: usize, hit_test_item_index: usize) -> Self {
+        Self {
+            port,
+            command_start: command_index,
+            command_end: command_index,
+            outline_command_start: command_index,
+            outline_command_end: command_index,
+            hit_test_item_start: hit_test_item_index,
+            hit_test_item_end: hit_test_item_index,
+            owner_hit_test_item: None,
+        }
+    }
 }
 
 pub const MAX_VIEWPORT_OVERLAY_COMMANDS: usize = 64;
@@ -212,11 +257,14 @@ pub struct DisplayList {
     pub text_hit_regions: Vec<TextHitRegion>,
     pub text_input_hit_region: Option<TextInputHitFragment>,
     pub textarea_scroll_hit_regions: Vec<TextareaScrollHitRegion>,
+    pub block_scroll_ports: Vec<PaintBlockScrollPort>,
     pub hit_test_items: Vec<HitTestItem>,
     pub copy_text_nodes: Vec<CopyTextNode>,
     pub canvas_cursor: Option<Cursor>,
     /// Peak temporary capacity used to combine nested overflow clips during paint-list creation.
     pub peak_clip_stack_capacity_bytes: usize,
+    /// Peak temporary capacity used to build block scrollport command and hit ranges.
+    pub peak_block_scroll_port_scratch_capacity_bytes: usize,
 }
 
 impl DisplayList {
@@ -283,6 +331,10 @@ impl DisplayList {
                 .textarea_scroll_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<TextareaScrollHitRegion>()),
+            block_scroll_port_capacity_bytes: self
+                .block_scroll_ports
+                .capacity()
+                .saturating_mul(std::mem::size_of::<PaintBlockScrollPort>()),
             clip_context_capacity_bytes: self
                 .clip_contexts
                 .capacity()
@@ -296,6 +348,8 @@ impl DisplayList {
                 .capacity()
                 .saturating_mul(std::mem::size_of::<CopyTextNode>()),
             peak_clip_stack_capacity_bytes: self.peak_clip_stack_capacity_bytes,
+            peak_block_scroll_port_scratch_capacity_bytes: self
+                .peak_block_scroll_port_scratch_capacity_bytes,
         }
     }
 }
@@ -307,10 +361,12 @@ pub struct DisplayListMemoryStats {
     pub image_hit_region_capacity_bytes: usize,
     pub text_hit_region_capacity_bytes: usize,
     pub textarea_scroll_hit_region_capacity_bytes: usize,
+    pub block_scroll_port_capacity_bytes: usize,
     pub clip_context_capacity_bytes: usize,
     pub hit_test_item_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
     pub peak_clip_stack_capacity_bytes: usize,
+    pub peak_block_scroll_port_scratch_capacity_bytes: usize,
 }
 
 impl DisplayListMemoryStats {
@@ -321,6 +377,7 @@ impl DisplayListMemoryStats {
             .saturating_add(self.image_hit_region_capacity_bytes)
             .saturating_add(self.text_hit_region_capacity_bytes)
             .saturating_add(self.textarea_scroll_hit_region_capacity_bytes)
+            .saturating_add(self.block_scroll_port_capacity_bytes)
             .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.hit_test_item_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
@@ -394,6 +451,14 @@ pub fn build_display_list_with_images(
     let mut image_hit_regions = Vec::with_capacity(layout.images.len());
     let mut text_hit_regions = Vec::with_capacity(layout.text.len());
     let mut hit_test_items = Vec::with_capacity(layout.paint_order.len());
+    let mut block_scroll_ports = layout
+        .block_scroll_ports
+        .iter()
+        .copied()
+        .map(|port| BlockScrollPortBuild::new(port, 0, 0))
+        .collect::<Vec<_>>();
+    let mut next_block_scroll_port = 0;
+    let mut active_block_scroll_ports = Vec::with_capacity(layout.block_scroll_ports.len());
     commands.push(DisplayCommand::ClearCanvas {
         color: layout.canvas_background.color,
     });
@@ -408,6 +473,37 @@ pub fn build_display_list_with_images(
     let mut current_clip_context = None;
     let mut clip_cursor = ClipContextCursor::new(&layout.clip_contexts);
     for item in &layout.paint_order {
+        while active_block_scroll_ports
+            .last()
+            .is_some_and(|index: &usize| {
+                block_scroll_ports[*index].port.end_order <= item.node_order
+            })
+        {
+            flush_line_through(
+                &mut commands,
+                &mut pending_line_through_rects,
+                &mut pending_line_through_color,
+                &mut pending_line_through_style,
+            );
+            let index = active_block_scroll_ports.pop().expect("active port exists");
+            block_scroll_ports[index].command_end = commands.len();
+            block_scroll_ports[index].hit_test_item_end = hit_test_items.len();
+        }
+        while block_scroll_ports
+            .get(next_block_scroll_port)
+            .is_some_and(|build| build.port.start_order <= item.node_order)
+        {
+            let index = next_block_scroll_port;
+            next_block_scroll_port += 1;
+            block_scroll_ports[index].command_start = commands.len();
+            block_scroll_ports[index].hit_test_item_start = hit_test_items.len();
+            if block_scroll_ports[index].port.end_order <= item.node_order {
+                block_scroll_ports[index].command_end = commands.len();
+                block_scroll_ports[index].hit_test_item_end = hit_test_items.len();
+            } else {
+                active_block_scroll_ports.push(index);
+            }
+        }
         let clip_state = clip_cursor.clip_for_order(item.node_order);
         let clip_rect = clip_state.clip;
         if !item.visible {
@@ -468,6 +564,7 @@ pub fn build_display_list_with_images(
                     Some(fragment.node) != layout.canvas_background.source,
                 );
                 if is_visible_rect(fragment.rect, clip_rect) {
+                    let hit_test_item_index = hit_test_items.len();
                     hit_test_items.push(HitTestItem::Box {
                         node: fragment.node,
                         rect: fragment.rect,
@@ -478,6 +575,22 @@ pub fn build_display_list_with_images(
                         cursor: fragment.cursor,
                         pointer_enabled: fragment.pointer_events == acro_style::PointerEvents::Auto,
                     });
+                    while block_scroll_ports
+                        .get(next_block_scroll_port)
+                        .is_some_and(|build| {
+                            build.port.start_order.saturating_sub(1) < item.node_order
+                        })
+                    {
+                        next_block_scroll_port += 1;
+                    }
+                    if let Some(build) = block_scroll_ports.get_mut(next_block_scroll_port) {
+                        if build.port.start_order.saturating_sub(1) == item.node_order
+                            && usize::try_from(build.port.source_box_index).ok()
+                                == Some(item.fragment_index)
+                        {
+                            build.owner_hit_test_item = Some(hit_test_item_index);
+                        }
+                    }
                 }
                 below_text_decoration_commands = [None; 4];
                 active_below_text_decoration = None;
@@ -869,14 +982,48 @@ pub fn build_display_list_with_images(
         &mut pending_line_through_color,
         &mut pending_line_through_style,
     );
+    while let Some(index) = active_block_scroll_ports.pop() {
+        block_scroll_ports[index].command_end = commands.len();
+        block_scroll_ports[index].hit_test_item_end = hit_test_items.len();
+    }
+    while let Some(build) = block_scroll_ports.get_mut(next_block_scroll_port) {
+        build.command_start = commands.len();
+        build.command_end = commands.len();
+        build.hit_test_item_start = hit_test_items.len();
+        build.hit_test_item_end = hit_test_items.len();
+        next_block_scroll_port += 1;
+    }
 
     let mut peak_clip_stack_capacity_bytes = clip_cursor.capacity_bytes();
     drop(clip_cursor);
     if outlined_fragment_count != 0 {
+        next_block_scroll_port = 0;
         let mut outline_clip_cursor = ClipContextCursor::new(&layout.clip_contexts);
         let mut outline_clip = current_clip;
         let mut outline_clip_context = current_clip_context;
         for item in &layout.paint_order {
+            while active_block_scroll_ports
+                .last()
+                .is_some_and(|index: &usize| {
+                    block_scroll_ports[*index].port.end_order <= item.node_order
+                })
+            {
+                let index = active_block_scroll_ports.pop().expect("active port exists");
+                block_scroll_ports[index].outline_command_end = commands.len();
+            }
+            while block_scroll_ports
+                .get(next_block_scroll_port)
+                .is_some_and(|build| build.port.start_order <= item.node_order)
+            {
+                let index = next_block_scroll_port;
+                next_block_scroll_port += 1;
+                block_scroll_ports[index].outline_command_start = commands.len();
+                if block_scroll_ports[index].port.end_order <= item.node_order {
+                    block_scroll_ports[index].outline_command_end = commands.len();
+                } else {
+                    active_block_scroll_ports.push(index);
+                }
+            }
             if !item.visible || item.kind != PaintItemKind::Box {
                 continue;
             }
@@ -902,6 +1049,14 @@ pub fn build_display_list_with_images(
             }
             push_outline_commands(&mut commands, fragment);
         }
+        while let Some(index) = active_block_scroll_ports.pop() {
+            block_scroll_ports[index].outline_command_end = commands.len();
+        }
+        while let Some(build) = block_scroll_ports.get_mut(next_block_scroll_port) {
+            build.outline_command_start = commands.len();
+            build.outline_command_end = commands.len();
+            next_block_scroll_port += 1;
+        }
         if outline_clip != current_clip {
             commands.push(DisplayCommand::SetClip { rect: current_clip });
         }
@@ -912,12 +1067,46 @@ pub fn build_display_list_with_images(
         }
         peak_clip_stack_capacity_bytes =
             peak_clip_stack_capacity_bytes.max(outline_clip_cursor.capacity_bytes());
+    } else {
+        for build in &mut block_scroll_ports {
+            build.outline_command_start = commands.len();
+            build.outline_command_end = commands.len();
+        }
     }
 
+    let peak_block_scroll_port_scratch_capacity_bytes = block_scroll_ports
+        .capacity()
+        .saturating_mul(std::mem::size_of::<BlockScrollPortBuild>())
+        .saturating_add(
+            active_block_scroll_ports
+                .capacity()
+                .saturating_mul(std::mem::size_of::<usize>()),
+        );
     debug_assert!(
         commands.len() <= reserved_command_capacity,
         "display-list command reservation underestimated output"
     );
+
+    let block_scroll_ports = block_scroll_ports
+        .into_iter()
+        .enumerate()
+        .map(|(port_index, build)| PaintBlockScrollPort {
+            port_index: u32::try_from(port_index).unwrap_or(u32::MAX),
+            node: build.port.node,
+            start_order: build.port.start_order,
+            end_order: build.port.end_order,
+            clip_context_id: u32::try_from(build.port.clip_context_id).unwrap_or(u32::MAX),
+            viewport_rect: build.port.viewport_rect,
+            max_scroll_y: build.port.max_scroll_y,
+            command_start: build.command_start,
+            command_end: build.command_end,
+            outline_command_start: build.outline_command_start,
+            outline_command_end: build.outline_command_end,
+            hit_test_item_start: build.hit_test_item_start,
+            hit_test_item_end: build.hit_test_item_end,
+            owner_hit_test_item: build.owner_hit_test_item,
+        })
+        .collect();
 
     DisplayList {
         commands,
@@ -929,10 +1118,12 @@ pub fn build_display_list_with_images(
         text_hit_regions,
         text_input_hit_region: layout.text_input_hit_fragment.clone(),
         textarea_scroll_hit_regions: layout.textarea_scroll_hit_regions.clone(),
+        block_scroll_ports,
         hit_test_items,
         copy_text_nodes: layout.copy_text_nodes.clone(),
         canvas_cursor: layout.canvas_cursor,
         peak_clip_stack_capacity_bytes,
+        peak_block_scroll_port_scratch_capacity_bytes,
     }
 }
 
@@ -1949,6 +2140,74 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    #[test]
+    fn block_scroll_metadata_covers_descendant_paint_outline_and_hit_ranges() {
+        let document = parse(
+            "<div style='width:40px;height:20px;overflow-y:auto'><div style='height:60px;outline:1px solid red'><a href='/target'>linked content</a></div></div><p>outside</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let metadata = display.block_scroll_ports.first().unwrap();
+        let layout_port = layout.block_scroll_ports.first().unwrap();
+
+        assert_eq!(layout.block_scroll_ports.len(), 1);
+        assert_eq!(metadata.port_index, 0);
+        assert_eq!(metadata.node, layout_port.node);
+        assert_eq!(metadata.start_order, layout_port.start_order);
+        assert_eq!(metadata.end_order, layout_port.end_order);
+        assert_eq!(metadata.clip_context_id, layout_port.clip_context_id as u32);
+        assert_eq!(metadata.viewport_rect, layout_port.viewport_rect);
+        assert_eq!(metadata.max_scroll_y, layout_port.max_scroll_y);
+        assert!(metadata.command_start < metadata.command_end);
+        assert!(metadata.outline_command_start < metadata.outline_command_end);
+        assert!(metadata.hit_test_item_start < metadata.hit_test_item_end);
+        let owner_hit_test_item = metadata.owner_hit_test_item.unwrap();
+        assert!(matches!(
+            display.hit_test_items.get(owner_hit_test_item),
+            Some(HitTestItem::Box { node, .. }) if *node == layout_port.node
+        ));
+        assert!(
+            display.hit_test_items[metadata.hit_test_item_start..metadata.hit_test_item_end]
+                .iter()
+                .any(|item| matches!(item, HitTestItem::Text { .. }))
+        );
+        assert!(
+            display.commands[metadata.command_start..metadata.command_end]
+                .iter()
+                .any(|command| matches!(command, DisplayCommand::DrawText { .. }))
+        );
+        assert!(display.commands[metadata.outline_command_start
+            ..metadata.outline_command_end]
+            .iter()
+            .any(|command| matches!(command, DisplayCommand::FillRect { color, .. } if *color == Color::rgb(255, 0, 0))));
+    }
+
+    #[test]
+    fn nested_block_scroll_metadata_preserves_nested_command_and_hit_ranges() {
+        let document = parse(
+            "<div style='width:80px;height:40px;overflow-y:auto'><div style='height:60px;overflow-y:auto'><div style='height:100px'><a href='/target'>nested content</a></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 120.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(layout.block_scroll_ports.len(), 2);
+        assert_eq!(display.block_scroll_ports.len(), 2);
+        let outer = display.block_scroll_ports[0];
+        let inner = display.block_scroll_ports[1];
+        assert!(outer.start_order < inner.start_order);
+        assert!(inner.end_order <= outer.end_order);
+        assert!(outer.command_start <= inner.command_start);
+        assert!(inner.command_end <= outer.command_end);
+        assert!(outer.hit_test_item_start <= inner.hit_test_item_start);
+        assert!(inner.hit_test_item_end <= outer.hit_test_item_end);
     }
 
     #[test]

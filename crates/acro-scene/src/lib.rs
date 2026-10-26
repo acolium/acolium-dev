@@ -45,6 +45,25 @@ pub struct ScrollbarOverlayRect {
     pub clip_context_id: u32,
 }
 
+/// Generation-scoped block scroll metadata carried from layout through paint.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SceneBlockScrollPort {
+    pub port_index: u32,
+    pub node: NodeId,
+    pub start_order: u32,
+    pub end_order: u32,
+    pub clip_context_id: u32,
+    pub viewport_rect: Rect,
+    pub max_scroll_y: f32,
+    pub command_start: usize,
+    pub command_end: usize,
+    pub outline_command_start: usize,
+    pub outline_command_end: usize,
+    pub hit_test_item_start: usize,
+    pub hit_test_item_end: usize,
+    pub owner_hit_test_item: Option<usize>,
+}
+
 impl OverlayRect {
     #[must_use]
     pub const fn unclipped(rect: Rect) -> Self {
@@ -67,6 +86,8 @@ pub struct SceneResourceStats {
     pub text_hit_region_capacity: usize,
     pub textarea_scroll_hit_region_count: usize,
     pub textarea_scroll_hit_region_capacity: usize,
+    pub block_scroll_port_count: usize,
+    pub block_scroll_port_capacity: usize,
     pub hit_test_item_count: usize,
     pub hit_test_item_capacity: usize,
     pub clip_context_count: usize,
@@ -100,6 +121,7 @@ pub struct Scene {
     text_hit_regions: Vec<TextHitRegion>,
     text_input_hit_region: Option<TextInputHitFragment>,
     textarea_scroll_hit_regions: Vec<TextareaScrollHitRegion>,
+    block_scroll_ports: Vec<SceneBlockScrollPort>,
     hit_test_items: Vec<HitTestItem>,
     canvas_cursor: Option<Cursor>,
     copy_text_nodes: Vec<CopyTextNode>,
@@ -223,6 +245,11 @@ impl Scene {
     #[must_use]
     pub fn hit_test_items(&self) -> &[HitTestItem] {
         &self.hit_test_items
+    }
+
+    #[must_use]
+    pub fn block_scroll_ports(&self) -> &[SceneBlockScrollPort] {
+        &self.block_scroll_ports
     }
 
     #[must_use]
@@ -801,6 +828,8 @@ impl Scene {
             text_hit_region_capacity: self.text_hit_regions.capacity(),
             textarea_scroll_hit_region_count: self.textarea_scroll_hit_regions.len(),
             textarea_scroll_hit_region_capacity: self.textarea_scroll_hit_regions.capacity(),
+            block_scroll_port_count: self.block_scroll_ports.len(),
+            block_scroll_port_capacity: self.block_scroll_ports.capacity(),
             hit_test_item_count: self.hit_test_items.len(),
             hit_test_item_capacity: self.hit_test_items.capacity(),
             clip_context_count: self.clip_contexts.len(),
@@ -848,6 +877,10 @@ impl Scene {
                 .textarea_scroll_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<TextareaScrollHitRegion>()),
+            block_scroll_port_capacity_bytes: self
+                .block_scroll_ports
+                .capacity()
+                .saturating_mul(std::mem::size_of::<SceneBlockScrollPort>()),
             hit_test_item_capacity_bytes: self
                 .hit_test_items
                 .capacity()
@@ -891,7 +924,53 @@ impl Scene {
     /// diffing can replace the copy policy without changing GPU-facing ownership.
     pub fn replace(&mut self, display_list: &DisplayList) -> SceneGeneration {
         self.commands.clear();
+        self.block_scroll_ports.clear();
         self.commands.extend_from_slice(&display_list.commands);
+        let command_count = self.commands.len();
+        for port in &display_list.block_scroll_ports {
+            let valid_rect = port.viewport_rect.origin.x.is_finite()
+                && port.viewport_rect.origin.y.is_finite()
+                && port.viewport_rect.size.width.is_finite()
+                && port.viewport_rect.size.height.is_finite()
+                && port.viewport_rect.size.width > 0.0
+                && port.viewport_rect.size.height > 0.0;
+            if usize::try_from(port.port_index).ok() != Some(self.block_scroll_ports.len())
+                || port.start_order > port.end_order
+                || usize::try_from(port.clip_context_id)
+                    .ok()
+                    .is_none_or(|id| id >= display_list.clip_contexts.len())
+                || !valid_rect
+                || !port.max_scroll_y.is_finite()
+                || port.max_scroll_y < 0.0
+                || port.command_start > port.command_end
+                || port.command_end > command_count
+                || port.outline_command_start > port.outline_command_end
+                || port.outline_command_end > command_count
+                || port.hit_test_item_start > port.hit_test_item_end
+                || port.hit_test_item_end > display_list.hit_test_items.len()
+                || port
+                    .owner_hit_test_item
+                    .is_some_and(|index| index >= display_list.hit_test_items.len())
+            {
+                continue;
+            }
+            self.block_scroll_ports.push(SceneBlockScrollPort {
+                port_index: port.port_index,
+                node: port.node,
+                start_order: port.start_order,
+                end_order: port.end_order,
+                clip_context_id: port.clip_context_id,
+                viewport_rect: port.viewport_rect,
+                max_scroll_y: port.max_scroll_y,
+                command_start: port.command_start,
+                command_end: port.command_end,
+                outline_command_start: port.outline_command_start,
+                outline_command_end: port.outline_command_end,
+                hit_test_item_start: port.hit_test_item_start,
+                hit_test_item_end: port.hit_test_item_end,
+                owner_hit_test_item: port.owner_hit_test_item,
+            });
+        }
         self.clip_contexts.clear();
         self.clip_contexts
             .extend_from_slice(&display_list.clip_contexts);
@@ -947,6 +1026,7 @@ impl Scene {
         self.image_hit_regions.shrink_to_fit();
         self.text_hit_regions.shrink_to_fit();
         self.textarea_scroll_hit_regions.shrink_to_fit();
+        self.block_scroll_ports.shrink_to_fit();
         self.hit_test_items.shrink_to_fit();
         self.clip_contexts.shrink_to_fit();
         self.copy_text_nodes.shrink_to_fit();
@@ -963,6 +1043,7 @@ pub struct SceneMemoryStats {
     pub image_hit_region_capacity_bytes: usize,
     pub text_hit_region_capacity_bytes: usize,
     pub textarea_scroll_hit_region_capacity_bytes: usize,
+    pub block_scroll_port_capacity_bytes: usize,
     pub hit_test_item_capacity_bytes: usize,
     pub clip_context_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
@@ -979,6 +1060,7 @@ impl SceneMemoryStats {
             .saturating_add(self.image_hit_region_capacity_bytes)
             .saturating_add(self.text_hit_region_capacity_bytes)
             .saturating_add(self.textarea_scroll_hit_region_capacity_bytes)
+            .saturating_add(self.block_scroll_port_capacity_bytes)
             .saturating_add(self.hit_test_item_capacity_bytes)
             .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
@@ -1068,8 +1150,8 @@ mod tests {
     };
 
     use super::{
-        MAX_TEXTAREA_SCROLLBAR_OVERLAYS, MAX_VIEWPORT_FEEDBACK_RECTS, OverlayRect, Scene, SceneHit,
-        ScrollbarOverlayRect,
+        MAX_TEXTAREA_SCROLLBAR_OVERLAYS, MAX_VIEWPORT_FEEDBACK_RECTS, OverlayRect, Scene,
+        SceneBlockScrollPort, SceneHit, ScrollbarOverlayRect,
     };
 
     struct FixedMeasurer;
@@ -1086,6 +1168,53 @@ mod tests {
         let first = scene.replace(&DisplayList::default());
         let second = scene.replace(&DisplayList::default());
         assert!(second > first);
+    }
+
+    #[test]
+    fn scene_retains_generation_scoped_block_scroll_metadata() {
+        let document = parse(
+            "<div style='width:40px;height:20px;overflow-y:auto'><div style='height:60px'><a href='/target'>linked content</a></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let paint_port = display.block_scroll_ports.first().unwrap();
+        let expected = SceneBlockScrollPort {
+            port_index: paint_port.port_index,
+            node: paint_port.node,
+            start_order: paint_port.start_order,
+            end_order: paint_port.end_order,
+            clip_context_id: paint_port.clip_context_id,
+            viewport_rect: paint_port.viewport_rect,
+            max_scroll_y: paint_port.max_scroll_y,
+            command_start: paint_port.command_start,
+            command_end: paint_port.command_end,
+            outline_command_start: paint_port.outline_command_start,
+            outline_command_end: paint_port.outline_command_end,
+            hit_test_item_start: paint_port.hit_test_item_start,
+            hit_test_item_end: paint_port.hit_test_item_end,
+            owner_hit_test_item: paint_port.owner_hit_test_item,
+        };
+        let mut scene = Scene::default();
+        let first_generation = scene.replace(&display);
+
+        assert_eq!(scene.block_scroll_ports(), &[expected]);
+        assert_eq!(scene.resource_stats().block_scroll_port_count, 1);
+        let memory = scene.memory_stats();
+        assert_eq!(
+            memory.block_scroll_port_capacity_bytes,
+            scene
+                .resource_stats()
+                .block_scroll_port_capacity
+                .saturating_mul(std::mem::size_of::<SceneBlockScrollPort>())
+        );
+        assert!(memory.accounted_bytes() >= memory.block_scroll_port_capacity_bytes);
+
+        let next_generation = scene.replace(&DisplayList::default());
+        assert!(next_generation > first_generation);
+        assert!(scene.block_scroll_ports().is_empty());
     }
 
     #[test]
