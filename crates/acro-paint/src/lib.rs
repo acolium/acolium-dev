@@ -125,6 +125,7 @@ pub enum ViewportOverlayError {
     TooManyCommands,
     TextTooLong,
     InvalidGeometry,
+    InvalidTextStyle,
 }
 
 impl std::fmt::Display for ViewportOverlayError {
@@ -136,6 +137,7 @@ impl std::fmt::Display for ViewportOverlayError {
             Self::TooManyCommands => "viewport overlay exceeds its command limit",
             Self::TextTooLong => "viewport overlay text exceeds its byte limit",
             Self::InvalidGeometry => "viewport overlay rectangle has invalid geometry",
+            Self::InvalidTextStyle => "viewport overlay text has an invalid style",
         })
     }
 }

@@ -179,6 +179,7 @@ impl Scene {
         let Some(DisplayCommand::DrawViewportText {
             clip_rect,
             baseline_y,
+            font_size,
             ..
         }) = self.commands.get(command_index)
         else {
@@ -190,10 +191,11 @@ impl Scene {
             origin,
             *clip_rect,
             *baseline_y,
+            *font_size,
         )
     }
 
-    /// Updates bounded viewport text and its position without rebuilding page content.
+    /// Updates bounded viewport text, layout, and font size without rebuilding page content.
     /// The index counts commands after `BeginViewportOverlay`.
     pub fn update_viewport_overlay_text_layout(
         &mut self,
@@ -202,6 +204,7 @@ impl Scene {
         origin: Point,
         clip_rect: Option<Rect>,
         baseline_y: f32,
+        font_size: f32,
     ) -> Result<bool, ViewportOverlayError> {
         let Some(overlay_start) = viewport_overlay_start(&self.commands)? else {
             return Err(ViewportOverlayError::TextOutsideSection);
@@ -215,16 +218,37 @@ impl Scene {
             origin: current_origin,
             clip_rect: current_clip_rect,
             baseline_y: current_baseline_y,
+            font_size: current_font_size,
             ..
         }) = self.commands.get(command_index)
         else {
             return Err(ViewportOverlayError::UnsupportedCommand);
         };
+        if !origin.x.is_finite()
+            || !origin.y.is_finite()
+            || !baseline_y.is_finite()
+            || clip_rect.is_some_and(|rect| {
+                !rect.origin.x.is_finite()
+                    || !rect.origin.y.is_finite()
+                    || !rect.size.width.is_finite()
+                    || !rect.size.height.is_finite()
+                    || rect.size.width < 0.0
+                    || rect.size.height < 0.0
+                    || !(rect.origin.x + rect.size.width).is_finite()
+                    || !(rect.origin.y + rect.size.height).is_finite()
+            })
+        {
+            return Err(ViewportOverlayError::InvalidGeometry);
+        }
+        if !font_size.is_finite() || font_size <= 0.0 {
+            return Err(ViewportOverlayError::InvalidTextStyle);
+        }
         let current_len = current_text.len();
         if current_text == &text
             && *current_origin == origin
             && *current_clip_rect == clip_rect
             && *current_baseline_y == baseline_y
+            && *current_font_size == font_size
         {
             return Ok(false);
         }
@@ -245,6 +269,7 @@ impl Scene {
             origin: current_origin,
             clip_rect: current_clip_rect,
             baseline_y: current_baseline_y,
+            font_size: current_font_size,
             ..
         }) = self.commands.get_mut(command_index)
         else {
@@ -254,6 +279,7 @@ impl Scene {
         *current_origin = origin;
         *current_clip_rect = clip_rect;
         *current_baseline_y = baseline_y;
+        *current_font_size = font_size;
         self.viewport_overlay_revision = self.viewport_overlay_revision.wrapping_add(1);
         Ok(true)
     }
@@ -2831,6 +2857,7 @@ mod tests {
                     Point::new(197.0, 11.0),
                     updated_clip,
                     27.0,
+                    16.0,
                 )
                 .unwrap()
         );
@@ -2841,12 +2868,44 @@ mod tests {
                 origin,
                 clip_rect,
                 baseline_y,
+                font_size,
                 ..
             } if text.as_ref() == "fixture://local/details.html"
                 && *origin == Point::new(197.0, 11.0)
                 && *clip_rect == updated_clip
                 && *baseline_y == 27.0
+                && *font_size == 16.0
         ));
+        assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 3);
+
+        let updated_command = scene.commands()[3].clone();
+        for invalid_font_size in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(
+                scene.update_viewport_overlay_text_layout(
+                    1,
+                    Arc::from("fixture://local/details.html"),
+                    Point::new(197.0, 11.0),
+                    updated_clip,
+                    27.0,
+                    invalid_font_size,
+                ),
+                Err(ViewportOverlayError::InvalidTextStyle)
+            );
+            assert_eq!(scene.commands()[3], updated_command);
+            assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 3);
+        }
+        assert_eq!(
+            scene.update_viewport_overlay_text_layout(
+                1,
+                Arc::from("fixture://local/details.html"),
+                Point::new(f32::NAN, 11.0),
+                updated_clip,
+                27.0,
+                16.0,
+            ),
+            Err(ViewportOverlayError::InvalidGeometry)
+        );
+        assert_eq!(scene.commands()[3], updated_command);
         assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 3);
 
         let too_long =
