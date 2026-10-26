@@ -15,6 +15,13 @@ acro-platform = { path = "../acro-platform" }
 acro-scene = { path = "../acro-scene" }
 acro-style = { path = "../acro-style" }
 
+[dev-dependencies]
+acro-engine = { path = "../acro-engine" }
+
+[[bench]]
+name = "shaped_text_retention"
+harness = false
+
 [target.'cfg(target_os = "macos")'.dependencies]
 acro-text = { path = "../acro-text" }
 ab_glyph = "0.2.32"
