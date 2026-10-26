@@ -7,6 +7,7 @@ Date: 2026-10-26
 - Latest handover commit `f85905c9a4ec61cb407ac01d49e653f48d3d60c3` (`docs: record timer handover review`), parent `f4bff5f0a4126cc3fed0a5d2065af3c5096ff21e`, received a fresh GPT-6 Luna High exact review with no actionable findings. The reviewer verified the exact diff and CUA/source-audit wording, clean worktree, `git diff-tree --check` and no-CI guard; it ran no tests.
 - Preceding handover commit `f4bff5f0a4126cc3fed0a5d2065af3c5096ff21e` (`docs: record timer delay correction handover`), parent `3e09f78881fca9be3dbfbea46cace3289038961c`, also received a fresh GPT-6 Luna High exact review with no actionable findings.
 
+- Current source HEAD `989687ec03f37e8c74709e90fcf84555d4131e98` (`input: render placeholders for empty text fields`), parent `fae63966c2a7ef21012573dab5c3e39f7b05850b`, received a fresh GPT-6 Luna High exact review. The reviewer initially reported a P2 bound concern, then withdrew it after verifying the no-newline fast path is bounded by the 4,096-byte render prefix; no actionable findings remain.
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Latest source correction `3e09f78881fca9be3dbfbea46cace3289038961c` (`fix(script): truncate fractional timeout delays`), parent `be215c260f9647676bbba8dca5bbfccf015c1667`, fixes the timer delay-conversion finding recorded below. A fresh GPT-6 Luna High exact review found no actionable findings, verified the exact identity/parent and clean worktree, and independently passed the focused timer-registry and browser/script timeout tests.
 - Timer source commit `be215c260f9647676bbba8dca5bbfccf015c1667` (`feat(script): schedule bounded one-shot timers`), parent `ffaf54a63a06a5e7a7304debe55e3af5ca6faf26`, adds the bounded trusted-fixture timer path described below. Its fresh GPT-6 Luna High exact review found a P2 mismatch: fractional delays retained sub-millisecond precision instead of following the HTML API's Web IDL integer conversion. `3e09f78` truncates fractional values, maps non-finite delays to zero, tests the explicit cap and updates the evidence wording.
@@ -49,6 +50,18 @@ Date: 2026-10-26
 - The bounded CSS Flexbox work includes `order`, `align-content`, percentage `flex-basis` and percentage row/column gaps for eligible horizontal rows. The focused input retains Unicode word selection. Native click delivery and system-configured double-click thresholds remain unverified.
 - No PR is attached. Do not push or create a PR without explicit human instruction.
 - Keep `.github/workflows/` absent and external-page scripts disabled.
+
+## Completed bounded work — empty text-input placeholder rendering
+
+**Target and before/after:** an empty supported text-state `<input>` previously painted no text even when it had a `placeholder` attribute. Commit `989687ec03f37e8c74709e90fcf84555d4131e98` adds a render-only accessor and draws a non-empty sanitized placeholder when the clean or dirty live value is empty, including while focused. The actual `.value` remains empty; hint glyphs do not become copy or page text-hit sources, and focused pointer hits remain at value offset zero. Newline removal and source/shaping use the existing 4,096-byte grapheme-safe render prefix.
+
+**Invariants:** only supported text-state inputs use this behavior. Non-empty live values take precedence. No textarea placeholder, `::placeholder` style, form behavior or other input type was added. No DOM value, edit event, caret or selection state is created for the hint.
+
+**Commit and review:** the exact source commit `989687ec03f37e8c74709e90fcf84555d4131e98`, parent `fae63966c2a7ef21012573dab5c3e39f7b05850b`, was reviewed by a fresh GPT-6 Luna High agent. Its initial P2 concern asserted an unbounded scan for long newline-free placeholders. The coordinator checked `render_text_input_source_cow`: sources longer than the cap with no CR/LF return borrowed after a bounded prefix/probe. The reviewer rechecked and withdrew the finding; no actionable review findings remain.
+
+**Verification:** DOM `text_input_render_value_uses_placeholder_only_when_sanitized_value_is_empty`, layout `focused_empty_text_input_renders_bounded_placeholder_without_hit_offsets`, and paint `focused_empty_input_placeholder_is_painted_but_not_copied_or_hit_as_text` passed. `RUSTUP_TOOLCHAIN=1.87.0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` passed the workspace/examples, strict Clippy, formatting and no-CI gate. `RUSTUP_TOOLCHAIN=1.87.0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` matched fixtures; `cargo +1.87.0 fmt --all -- --check` passed. The exact reviewer independently checked the commit identity/parent and clean worktree. Native input, allocator/RSS and placeholder-specific pixel capture were not verified.
+
+**Limits and stop reason:** this renderer slice is complete and reviewed. Native keyboard/IME delivery remains unverified, `::placeholder` styling is unsupported, and no broad CSS 3.0 or ES2026 conformance claim follows. Continue the product-readiness goal with the next bounded target below.
 
 ## Completed bounded work — single-line text-input render normalization
 
@@ -368,25 +381,24 @@ The packaged preview rebuilt successfully, but this host could not launch it: La
 
 ## Next bounded target
 
-Render the HTML `placeholder` hint for an empty supported text-state `<input>` using the existing bounded text-control render path. Show it when the clean or dirty live value is empty, including while focused, and remove it as soon as the live value becomes nonempty. Keep placeholder text out of the DOM live value, editing events, caret offsets, selection ranges and copy extraction. Strip CR/LF for display and bound shaping/source retention to the existing 4,096-byte render limit. This slice does not implement `::placeholder` styling, textarea placeholder rendering, forms, or other input types. The HTML Standard defines placeholder as a hint for an empty control and directs user agents to strip newlines when presenting it: https://html.spec.whatwg.org/multipage/input.html#attr-input-placeholder.
+Implement a color-only CSS Pseudo-Elements Level 4 `::placeholder` styling subset for the supported text-state `<input>`. First trace selector parsing/matching, pseudo-element specificity, declaration cascade, computed-style ownership, placeholder shaping and paint color flow. Then define a minimal origin-element/pseudo-target contract: only terminal `::placeholder` on supported text-state inputs with a non-empty rendered hint; preserve selector-list recovery and normal source/importance ordering; apply only a valid `color` declaration. Other pseudo-elements and placeholder properties stay rejected/unsupported. Invalid or nonmatching rules must not affect the originating input's normal style. The computed pseudo-style must not change the control value, hint source range, caret, selection, hit/copy exclusion, or layout geometry.
 
 ## Plan for the next commit sequence
 
-1. Add a render-only `Document` accessor for the supported text input's placeholder, borrowing when already normalized and bounded; reuse the existing CR/LF and grapheme-safe prefix rules where practical.
-2. In layout, fall back to placeholder text only when the supported input's actual live value is empty. Preserve an empty range/source in focused text-input hit metadata so clicking placeholder glyphs still places the caret at value offset zero.
-3. Add deterministic DOM/layout/paint regressions for clean empty, dirty empty, nonempty values, CR/LF removal, a long bounded hint, display-only source behavior and caret-at-zero hit mapping. Compare against the current blank-empty-input output.
-4. Run the focused DOM/layout/paint tests, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh`, formatting, render smoke, diff checks and the no-CI guard. Use native render capture only if available; do not infer native event acceptance from it.
-5. Inspect and commit the coherent source/test change. Obtain a fresh GPT-6 Luna High exact-commit review before creating the next commit.
-6. Update architecture/evidence/roadmap and this handover with the implemented limits, test results, exact source commit/review, and next bounded target; review that handover commit before another commit.
+1. Read the selector/cascade architecture and trace the existing `Selector`, rule matching, specificity and computed text-color path through layout and paint. Capture current parser and render behavior for `::placeholder` rules, malformed pseudo-elements, and ordinary input color.
+2. Specify the smallest internal representation that distinguishes an originating element selector from its terminal placeholder target without adding per-node retained state. Keep matching on existing DOM data and bounded style-pass scratch.
+3. Add parser/cascade tests for only-terminal pseudo-element placement, selector specificity/source order/`!important`, selector-list recovery and rejection of unsupported pseudo-elements. Add engine/layout/paint tests proving only placeholder color changes and all non-color declarations leave ordinary input style intact.
+4. Run focused tests, then `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh`, formatting, render smoke, diff checks and `./scripts/assert-no-ci.sh`. Capture a new placeholder-specific native render only if the authorized app path is available; it cannot establish native input delivery.
+5. Inspect and commit the coherent source/test change. Obtain a fresh GPT-6 Luna High exact-commit review before creating another commit.
+6. Update the CSS architecture, testing, evidence, roadmap and this handover with exact supported syntax, tests, review and verification. Review that docs commit before any subsequent commit.
 
 ## Scope invariants for the next slice
 
-- Only the supported text-state input displays this placeholder subset; unsupported input types remain unchanged.
-- Placeholder display never changes the actual live value, consumes edit events, creates a selection range, or becomes a copy source.
-- A focused empty input's caret and pointer hit result stay at UTF-8 byte offset zero even when its hint is drawn.
-- Strip CR/LF from the displayed hint and retain/shapes no more than the existing bounded render prefix.
-- Keep physical native keyboard, composition, clipboard and IME behavior claims bounded to directly observed evidence.
-- Keep external-page scripts disabled, unsafe Rust forbidden, hosted CI absent, and the no-PR/no-push rule in force.
+- `::placeholder` is accepted only as the terminal pseudo-element on the supported text-state input selector; all other pseudo-elements remain unsupported.
+- Only valid `color` declarations affect placeholder glyphs. Selector matching, specificity, importance and source order are deterministic; invalid/nonmatching rules do not leak into the input's normal computed style.
+- The hint remains display-only and bounded to the current 4,096-byte grapheme-safe render source. Value, edit events, caret/selection offsets, pointer hit mapping, copy and page-text-hit behavior remain unchanged.
+- Add no retained DOM sidecar or unbounded pass scratch. Preserve text resource sharing and existing scene/hit ordering. No unsafe Rust.
+- Keep native keyboard, pointer, clipboard and IME claims limited to direct runtime observations. Keep external-page scripts disabled, hosted CI absent and no-PR/no-push rules in force.
 
 ## Invariants to preserve
 
