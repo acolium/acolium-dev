@@ -1460,6 +1460,15 @@ impl Document {
         })
     }
 
+    /// Returns whether a supported single-select uses the visible listbox presentation.
+    #[must_use]
+    pub fn select_is_listbox(&self, select_id: NodeId) -> Option<bool> {
+        let NodeKind::Element(select) = self.node(select_id)?.kind() else {
+            return None;
+        };
+        is_supported_single_select(select).then(|| select_display_size_is_listbox(select))
+    }
+
     /// Returns a supported single-select's selected index, or `-1` when no option is selected.
     #[must_use]
     pub fn select_selected_index(&self, select_id: NodeId) -> Option<i32> {
@@ -3065,11 +3074,11 @@ impl Document {
         Ok(true)
     }
 
-    /// Returns whether a supported button or input is disabled by itself or an ancestor fieldset.
+    /// Returns whether a supported form control is disabled by itself or an ancestor fieldset.
     ///
-    /// Supported inputs are checkbox, radio, reset, button and text-state controls. The first
-    /// legend element child of each disabled fieldset exempts its descendants from that fieldset's
-    /// disabled state. Returns `None` for other nodes and unsupported controls.
+    /// Supported controls include buttons, supported inputs, textareas and single-selects. The
+    /// first legend element child of each disabled fieldset exempts its descendants from that
+    /// fieldset's disabled state. Returns `None` for other nodes and unsupported controls.
     #[must_use]
     pub fn supported_form_control_is_disabled(&self, id: NodeId) -> Option<bool> {
         let node = self.node(id)?;
@@ -3081,6 +3090,7 @@ impl Document {
             || is_button_input(element)
             || is_text_input(element)
             || is_textarea(element)
+            || is_supported_single_select(element)
             || element.tag_name.eq_ignore_ascii_case("button"))
         {
             return None;
@@ -3200,6 +3210,12 @@ impl Document {
     pub fn is_within_disabled_supported_form_control(&self, id: NodeId) -> bool {
         let mut current = Some(id);
         while let Some(node_id) = current {
+            if self.node(node_id).is_some_and(|node| {
+                matches!(node.kind(), NodeKind::Element(element)
+                    if is_option_element(element) && has_attribute(element, "disabled"))
+            }) {
+                return true;
+            }
             if self.supported_form_control_is_disabled(node_id) == Some(true) {
                 return true;
             }
@@ -4660,6 +4676,7 @@ fn is_supported_label_control(element: &ElementData) -> bool {
         || is_radio_input(element)
         || is_text_input(element)
         || is_textarea(element)
+        || is_supported_single_select(element)
 }
 
 fn is_checkbox_input(element: &ElementData) -> bool {
@@ -4894,6 +4911,22 @@ fn select_display_size_is_one(element: &ElementData) -> bool {
         return true;
     }
     size.trim_start_matches('0') == "1"
+}
+
+fn select_display_size_is_listbox(element: &ElementData) -> bool {
+    let Some(size) = element_attribute_value(element, "size") else {
+        return false;
+    };
+    let size = size.trim_matches(is_ascii_html_whitespace);
+    if size.is_empty() || !size.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+    let significant = size.trim_start_matches('0');
+    significant.len() > 1
+        || significant
+            .as_bytes()
+            .first()
+            .is_some_and(|digit| *digit > b'1')
 }
 
 fn is_ascii_html_whitespace(character: char) -> bool {
@@ -5227,6 +5260,12 @@ mod tests {
                 ],
             )
             .unwrap();
+        let zero_size = document
+            .create_element("select", vec![Attribute::new("size", "0")])
+            .unwrap();
+        let invalid_size = document
+            .create_element("select", vec![Attribute::new("size", "invalid")])
+            .unwrap();
         let disabled = document
             .create_element(
                 "option",
@@ -5242,7 +5281,14 @@ mod tests {
         let oversized_option = document
             .create_element("option", vec![Attribute::new("id", "oversized-option")])
             .unwrap();
-        for node in [select, empty, default_size, oversized_size] {
+        for node in [
+            select,
+            empty,
+            default_size,
+            oversized_size,
+            zero_size,
+            invalid_size,
+        ] {
             document.append_child(document.root(), node).unwrap();
         }
         document.append_child(select, first).unwrap();
@@ -5263,12 +5309,60 @@ mod tests {
         assert_eq!(document.select_selected_index(default_size), Some(1));
         assert_eq!(document.select_selected_option(default_size), Some(enabled));
         assert_eq!(document.select_selected_index(oversized_size), Some(-1));
+        assert_eq!(document.select_is_listbox(select), Some(true));
+        assert_eq!(document.select_is_listbox(default_size), Some(false));
+        assert_eq!(document.select_is_listbox(oversized_size), Some(true));
+        assert_eq!(document.select_is_listbox(zero_size), Some(false));
+        assert_eq!(document.select_is_listbox(invalid_size), Some(false));
 
         assert_eq!(document.set_select_selected_index(select, 0), Ok(true));
         document
             .set_element_boolean_attribute(first, "selected", false)
             .unwrap();
         assert_eq!(document.select_selected_option(select), Some(first));
+    }
+
+    #[test]
+    fn listbox_disabled_options_and_selects_block_user_interaction() {
+        let mut document = Document::new();
+        let listbox = document
+            .create_element("select", vec![Attribute::new("size", "2")])
+            .unwrap();
+        let disabled_select = document
+            .create_element(
+                "select",
+                vec![Attribute::new("size", "2"), Attribute::new("disabled", "")],
+            )
+            .unwrap();
+        let disabled_option = document
+            .create_element("option", vec![Attribute::new("disabled", "")])
+            .unwrap();
+        let option_text = document.create_text("Unavailable").unwrap();
+        let multiple = document
+            .create_element(
+                "select",
+                vec![Attribute::new("size", "2"), Attribute::new("multiple", "")],
+            )
+            .unwrap();
+        document.append_child(document.root(), listbox).unwrap();
+        document
+            .append_child(document.root(), disabled_select)
+            .unwrap();
+        document
+            .append_child(disabled_select, disabled_option)
+            .unwrap();
+        document.append_child(disabled_option, option_text).unwrap();
+        document.append_child(document.root(), multiple).unwrap();
+
+        assert_eq!(document.select_is_listbox(listbox), Some(true));
+        assert_eq!(document.select_is_listbox(disabled_select), Some(true));
+        assert_eq!(document.select_is_listbox(multiple), None);
+        assert_eq!(
+            document.supported_form_control_is_disabled(disabled_select),
+            Some(true)
+        );
+        assert!(document.is_within_disabled_supported_form_control(disabled_option));
+        assert!(document.is_within_disabled_supported_form_control(option_text));
     }
 
     #[test]

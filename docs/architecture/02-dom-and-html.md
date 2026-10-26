@@ -66,6 +66,8 @@ DOM text data and attribute values use immutable `Arc<str>` storage, so document
 
 `Document::textarea_value_revision` provides a cache-invalidation token for a textarea's live value. Descendant text changes, child insertions and effective live-value writes advance it; caret movement, unrelated document changes and no-op writes do not. The sparse revision map is allocated on demand, bounded by the node limit, and included in DOM memory accounting.
 
+Single-select `<select>` elements retain live selectedness in a lazily allocated document sidecar that is copied with snapshots and counted in DOM memory statistics. The trusted script bridge reflects `.value` and `.selectedIndex`; writes remain silent. The visible-listbox subset recognizes a supported single-select whose `size` is greater than one, and limits user changes to enabled direct-child `<option>` elements. Disabled selects and options are excluded from pointer and keyboard user routes.
+
 ## Planned standards growth
 
 1. Continue replacing tokenizer shortcuts with explicit WHATWG states and exact character transitions, including tag-name, processing-instruction, declaration, and broader bogus-comment behavior, while retaining regression coverage for the implemented tag-open/end-tag-open transitions.

@@ -39,7 +39,7 @@ mod demo {
     use acro_style::{Color, Display, Visibility};
     use unicode_segmentation::UnicodeSegmentation;
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover, #fixture-action-input:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus, #fixture-action-input:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active, #fixture-action-input:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #fixture-textarea { width: 200px; height: 72px; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover, #fixture-action-input:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus, #fixture-action-input:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active, #fixture-action-input:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #fixture-textarea { width: 200px; height: 72px; } #fixture-listbox { display: block; border: 1px solid #6b7280; width: 200px; cursor: pointer; } #fixture-listbox:focus { background-color: #fef3c7; } #fixture-listbox option { display: block; } #fixture-listbox option:checked { background-color: #bfdbfe; } #fixture-listbox option:disabled { color: #6b7280; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, drag across an image, or drag within the text input to select its value.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -61,7 +61,7 @@ mod demo {
         <h2 id=\"picture\">Image selection</h2>\
         <p><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"specimen\"> <a href=\"details.html#destination\"><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"linked specimen\"></a></p>\
         <p><label id=\"fixture-textarea-label\" for=\"fixture-textarea\">Multiline text area:</label><br><textarea id=\"fixture-textarea\" cols=\"24\" rows=\"3\">First row wraps across the small textarea width.&#10;Short row&#10;Last row.</textarea></p>\
-        <p><a href=\"#top\">Return to the top</a></p><p><label id=\"fixture-action-input-label\" for=\"fixture-action-input\">Run the input button:</label> <input id=\"fixture-action-input\" type=\"button\" value=\"Run action\"></p></body></html>";
+        <p><a href=\"#top\">Return to the top</a></p><p><label id=\"fixture-action-input-label\" for=\"fixture-action-input\">Run the input button:</label> <input id=\"fixture-action-input\" type=\"button\" value=\"Run action\"></p><p><label id=\"fixture-listbox-label\" for=\"fixture-listbox\">Delivery window:</label><br><select id=\"fixture-listbox\" size=\"2\"><option id=\"fixture-listbox-option-morning\" value=\"morning\" selected>Morning</option><option value=\"closed\" disabled>Closed</option><option id=\"fixture-listbox-option-evening\" value=\"evening\">Evening</option></select></p></body></html>";
 
     const DETAILS_HTML: &str = "<!doctype html><html><body>\
         <h1 id=\"top\">Local details</h1>\
@@ -1068,6 +1068,7 @@ mod demo {
         Button,
         Checkbox,
         Radio,
+        Select,
         TextInput,
     }
 
@@ -1575,12 +1576,12 @@ mod demo {
                                 .as_ref()
                                 .map(|request| request.source_node)
                         });
-                        if button == PointerButton::Primary
-                            && clicked_element
-                                .is_some_and(|target| self.focusable_control_kind(target).is_some())
-                        {
+                        let focused_control = clicked_element
+                            .and_then(|target| self.pointer_focus_target(target))
+                            .filter(|target| self.focusable_control_kind(*target).is_some());
+                        if button == PointerButton::Primary && focused_control.is_some() {
                             self.keyboard
-                                .set_focused_target(&self.scene, clicked_element);
+                                .set_focused_target(&self.scene, focused_control);
                             self.links.set_focused_link(&self.scene, None);
                         }
                         let completed_primary_click = if button == PointerButton::Primary {
@@ -2233,6 +2234,22 @@ mod demo {
         fn focusable_control_kind(&self, target: acro_foundation::NodeId) -> Option<PageFocusKind> {
             self.page_focus_kind_for_target(target)
                 .filter(|kind| *kind != PageFocusKind::Link)
+        }
+
+        fn pointer_focus_target(
+            &self,
+            target: acro_foundation::NodeId,
+        ) -> Option<acro_foundation::NodeId> {
+            let (_, document) = self.retained_document.as_ref()?;
+            let node = document.node(target)?;
+            let NodeKind::Element(element) = node.kind() else {
+                return Some(target);
+            };
+            if !element.tag_name.eq_ignore_ascii_case("option") {
+                return Some(target);
+            }
+            let select = node.parent()?;
+            (document.select_is_listbox(select) == Some(true)).then_some(select)
         }
 
         fn active_style_target(&self) -> Option<acro_foundation::NodeId> {
@@ -3983,6 +4000,7 @@ mod demo {
                 || is_button_input_element(element)
                 || is_checkbox_element(element)
                 || is_radio_element(element)
+                || document.select_is_listbox(node_id) == Some(true)
                 || is_text_control_element(element))
             && document.supported_form_control_is_disabled(node_id) != Some(true)
     }
@@ -4082,6 +4100,9 @@ mod demo {
         }
         if is_radio_element(element) {
             return Some(PageFocusKind::Radio);
+        }
+        if document.select_is_listbox(target) == Some(true) {
+            return Some(PageFocusKind::Select);
         }
         is_text_control_element(element).then_some(PageFocusKind::TextInput)
     }
@@ -4286,7 +4307,7 @@ mod demo {
                         Ok(ScriptValue::Boolean(false)) => listener_registration_attempted = true,
                         Ok(ScriptValue::Boolean(true)) => {
                             let registration_result = runtime.evaluate(
-                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else if (event.target === document.getElementById('fixture-action-input')) { status.firstChild.data = 'Input button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('dblclick', function(event) { if (event.currentTarget !== fixturePage) return; status.firstChild.data = 'Trusted fixture received dblclick.'; }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-textarea') && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('pointermove', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointermove on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; });",
+                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else if (event.target === document.getElementById('fixture-action-input')) { status.firstChild.data = 'Input button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('dblclick', function(event) { if (event.currentTarget !== fixturePage) return; status.firstChild.data = 'Trusted fixture received dblclick.'; }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-textarea') && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('pointermove', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointermove on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-listbox')) status.firstChild.data = 'Listbox input: ' + event.target.value + ' (' + event.target.selectedIndex + ')'; }); fixturePage.addEventListener('change', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-listbox')) status.firstChild.data = 'Listbox change: ' + event.target.value + ' (' + event.target.selectedIndex + ')'; });",
                             );
                             listener_registration_attempted = registration_result.is_ok();
                         }
@@ -6318,7 +6339,11 @@ mod demo {
         }
 
         fn tab_to_keyboard_control(model: &mut DemoModel, target: NodeId) {
-            let limit = model.scene.link_hit_regions().len() + CHROME_CONTROLS.len() + 6;
+            model.refresh_page_focus_candidates();
+            let limit = model.scene.link_hit_regions().len()
+                + CHROME_CONTROLS.len()
+                + model.page_focus_candidates.len()
+                + 2;
             for _ in 0..=limit {
                 if model.keyboard.focused_target() == Some(target) {
                     return;
@@ -6394,6 +6419,18 @@ mod demo {
                     _ => None,
                 })
                 .expect("the styled text input has a hit-test box")
+        }
+
+        fn fixture_listbox_option_rect(model: &DemoModel, id: &str) -> Rect {
+            let (_, document) = model.retained_document.as_ref().unwrap();
+            let option = element_with_id(document, id).expect("the fixture option exists");
+            model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.element_ancestor(region.node) == Some(option))
+                .map(|region| region.rect)
+                .expect("the fixture option text has a hit region")
         }
 
         fn select_fixture_page_text(model: &mut DemoModel) -> String {
@@ -9496,6 +9533,15 @@ mod demo {
             )
             .unwrap();
             let textarea = model.fixture_keyboard_textarea().unwrap();
+            let listbox = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-listbox",
+            )
+            .unwrap();
+            assert_eq!(
+                model.page_focus_kind_for_target(listbox),
+                Some(PageFocusKind::Select)
+            );
             let mut expected = model
                 .scene
                 .link_hit_regions()
@@ -9507,6 +9553,7 @@ mod demo {
                 .chain(Some(text_input))
                 .chain(Some(reset_input))
                 .chain(Some(action_input))
+                .chain(Some(listbox))
                 .chain(Some(textarea))
                 .collect::<Vec<_>>();
             expected.sort_unstable();
@@ -12079,6 +12126,162 @@ mod demo {
                 acro_style::Color::rgb(22, 163, 74)
             );
             assert!(application.model.scene_has_element_hit(target));
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn listbox_tab_arrow_and_pointer_updates_reach_checked_paint() {
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let select = element_with_id(
+                &application.model.retained_document.as_ref().unwrap().1,
+                "fixture-listbox",
+            )
+            .unwrap();
+            let morning = element_with_id(
+                &application.model.retained_document.as_ref().unwrap().1,
+                "fixture-listbox-option-morning",
+            )
+            .unwrap();
+            let evening = element_with_id(
+                &application.model.retained_document.as_ref().unwrap().1,
+                "fixture-listbox-option-evening",
+            )
+            .unwrap();
+            application.model.refresh_page_focus_candidates();
+            assert_eq!(
+                application.model.page_focus_kind_for_target(select),
+                Some(PageFocusKind::Select)
+            );
+            assert!(
+                application
+                    .model
+                    .page_focus_candidates
+                    .iter()
+                    .any(|candidate| candidate.target == select)
+            );
+            tab_to_keyboard_control(&mut application.model, select);
+            assert_eq!(application.model.focus_target(), Some(select));
+            assert_eq!(
+                application
+                    .model
+                    .fixture_keydown_task(select, KeyboardKey::ArrowDown, false),
+                Some(BrowserTaskEvent::KeyDown {
+                    target: select,
+                    key: BrowserKey::ArrowDown,
+                    shift: false,
+                })
+            );
+
+            let down = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::ArrowDown,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                down.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::ArrowDown,
+                    ..
+                }) if target == select
+            ));
+            application.submit_page_task(down.page_keydown_task.unwrap());
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.select_selected_index(select), Some(2));
+            assert_eq!(application.model.focus_target(), Some(select));
+            assert_eq!(
+                application
+                    .model
+                    .styles
+                    .as_ref()
+                    .unwrap()
+                    .get(evening)
+                    .background,
+                acro_style::Color::rgb(191, 219, 254)
+            );
+
+            application
+                .model
+                .scroll_by(Point::new(0.0, 10_000.0), &TestMeasurer)
+                .unwrap();
+            let rect =
+                fixture_listbox_option_rect(&application.model, "fixture-listbox-option-morning");
+            let position = Point::new(
+                rect.origin.x + rect.size.width * 0.5,
+                rect.origin.y + rect.size.height * 0.5 - application.model.scroll_offset.y,
+            );
+            let window = WindowId::new(1);
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let click = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_task
+                .expect("primary release dispatches a click for the option");
+            assert!(matches!(
+                click,
+                BrowserTaskEvent::ClickWithPosition { target, .. } if target == morning
+            ));
+            assert_eq!(application.model.focus_target(), Some(select));
+            application.submit_page_task(click);
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.select_selected_index(select), Some(0));
+            assert_eq!(document.select_value(select).as_deref(), Some("morning"));
+            assert_eq!(
+                application
+                    .model
+                    .styles
+                    .as_ref()
+                    .unwrap()
+                    .get(morning)
+                    .background,
+                acro_style::Color::rgb(191, 219, 254)
+            );
+            assert_eq!(
+                fixture_status_text(&application.model),
+                "Listbox change: morning (0)"
+            );
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown {

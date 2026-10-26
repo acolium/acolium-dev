@@ -292,6 +292,105 @@ fn is_label_element(document: &Document, target: NodeId) -> bool {
     )
 }
 
+fn clicked_listbox_option(document: &Document, target: NodeId) -> Option<(NodeId, i32)> {
+    let option = document.node(target)?;
+    let NodeKind::Element(element) = option.kind() else {
+        return None;
+    };
+    if !element.tag_name.eq_ignore_ascii_case("option")
+        || element
+            .attributes
+            .iter()
+            .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
+    {
+        return None;
+    }
+    let select = option.parent()?;
+    if document.select_is_listbox(select) != Some(true) {
+        return None;
+    }
+    let index = document
+        .children(select)
+        .filter(|child| {
+            matches!(document.node(*child).map(|node| node.kind()), Some(NodeKind::Element(option))
+                if option.tag_name.eq_ignore_ascii_case("option"))
+        })
+        .position(|child| child == target)?;
+    Some((select, i32::try_from(index).ok()?))
+}
+
+fn listbox_arrow_option_index(document: &Document, select: NodeId, key: BrowserKey) -> Option<i32> {
+    if document.select_is_listbox(select) != Some(true) {
+        return None;
+    }
+    let selected_index = document.select_selected_index(select)?;
+    let forward = match key {
+        BrowserKey::ArrowDown => true,
+        BrowserKey::ArrowUp => false,
+        _ => return None,
+    };
+    let mut first_enabled = None;
+    let mut previous_enabled = None;
+    let mut next_enabled = None;
+    let mut last_enabled = None;
+    for (index, option_id) in document
+        .children(select)
+        .filter(|child| {
+            matches!(document.node(*child).map(|node| node.kind()), Some(NodeKind::Element(option))
+                if option.tag_name.eq_ignore_ascii_case("option"))
+        })
+        .enumerate()
+    {
+        let Some(NodeKind::Element(option)) = document.node(option_id).map(|node| node.kind())
+        else {
+            continue;
+        };
+        if option
+            .attributes
+            .iter()
+            .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
+        {
+            continue;
+        }
+        let index = i32::try_from(index).ok()?;
+        first_enabled.get_or_insert(index);
+        last_enabled = Some(index);
+        if index < selected_index {
+            previous_enabled = Some(index);
+        } else if index > selected_index && next_enabled.is_none() {
+            next_enabled = Some(index);
+        }
+    }
+    if forward {
+        if selected_index < 0 {
+            first_enabled
+        } else {
+            next_enabled
+        }
+    } else if selected_index < 0 {
+        last_enabled
+    } else {
+        previous_enabled
+    }
+}
+
+fn set_select_selection_if_changed(
+    runtime: &mut ScriptRuntime,
+    select: NodeId,
+    selected_index: i32,
+) -> Option<NodeId> {
+    matches!(
+        runtime.with_document_mut(|document| {
+            if document.select_selected_index(select) == Some(selected_index) {
+                return Ok(false);
+            }
+            document.set_select_selected_index(select, selected_index)
+        }),
+        Ok(Ok(true))
+    )
+    .then_some(select)
+}
+
 fn insert_complete_text(
     runtime: &mut ScriptRuntime,
     target: NodeId,
@@ -1241,6 +1340,52 @@ impl PageTaskRunner {
                     }
                 }
             }
+            let select_change = if !activation_click_canceled {
+                if let Some(target) = click_target {
+                    runtime
+                        .with_document(|document| clicked_listbox_option(document, target))
+                        .ok()
+                        .flatten()
+                } else if keydown_default_allowed {
+                    match task.event() {
+                        BrowserTaskEvent::KeyDown { target, key, .. } => runtime
+                            .with_document(|document| {
+                                listbox_arrow_option_index(document, target, key)
+                                    .map(|index| (target, index))
+                            })
+                            .ok()
+                            .flatten(),
+                        _ => None,
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            if let Some(select) = select_change
+                .and_then(|(select, index)| set_select_selection_if_changed(runtime, select, index))
+            {
+                for is_input in [true, false] {
+                    let result = if is_input {
+                        runtime.dispatch_input(select)
+                    } else {
+                        runtime.dispatch_change(select)
+                    };
+                    if let Err(error) = result {
+                        let interrupted = error == ScriptError::Interrupted;
+                        self.dispatch_diagnostics
+                            .record_error(task.event(), interrupted);
+                        if interrupted {
+                            return self.retire_for_task_failure(
+                                task,
+                                0,
+                                TaskRuntimeRetirementReason::Interrupted,
+                            );
+                        }
+                    }
+                }
+            }
             if !activation_click_canceled {
                 let reset_activation_target = activation_target.or(click_target);
                 let reset_form = reset_activation_target.and_then(|target| {
@@ -1867,6 +2012,50 @@ mod tests {
             .append_child(status, status_text)
             .expect("status text is detached");
         (document, first, second, status_text)
+    }
+
+    fn document_with_listbox_and_status() -> (Document, NodeId, NodeId, NodeId, NodeId, NodeId) {
+        let mut document = Document::new();
+        let select = document
+            .create_element(
+                "select",
+                vec![Attribute::new("id", "choices"), Attribute::new("size", "2")],
+            )
+            .expect("listbox fits default document limits");
+        let first = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "first"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .expect("first option fits default document limits");
+        let disabled = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "disabled"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .expect("disabled option fits default document limits");
+        let third = document
+            .create_element("option", vec![Attribute::new("id", "third")])
+            .expect("third option fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document
+            .create_text("Ready")
+            .expect("status text fits default document limits");
+        document.append_child(document.root(), select).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        for option in [first, disabled, third] {
+            document.append_child(select, option).unwrap();
+        }
+        document.append_child(status, status_text).unwrap();
+        (document, select, first, disabled, third, status_text)
     }
 
     fn document_with_text_input_and_status() -> (Document, NodeId, NodeId) {
@@ -6179,6 +6368,204 @@ mod tests {
                 Some(true),
                 Some("click:false:true:1|input|change".to_owned())
             ))
+        );
+    }
+
+    #[test]
+    fn listbox_pointer_and_arrow_selection_skip_disabled_options_and_dispatch_events() {
+        let generation = generation();
+        let (document, select, first, disabled, third, status_text) =
+            document_with_listbox_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let click_task = click(generation, third.index());
+        enqueue(&mut runner, click_task);
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const select = document.getElementById('choices'); const status = document.getElementById('status'); select.addEventListener('click', () => { status.firstChild.data = 'click:' + select.selectedIndex; }); select.addEventListener('input', () => { status.firstChild.data += '|input:' + select.selectedIndex; }); select.addEventListener('change', () => { status.firstChild.data += '|change:' + select.selectedIndex; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                _ => dispatch_page_click(task, runtime),
+            }
+        };
+
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: click_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some(2), Some("click:0|input:2|change:2".to_owned())))
+        );
+
+        let key_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::ArrowUp,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, key_task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: key_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some(0),
+                Some("click:0|input:2|change:2|input:0|change:0".to_owned())
+            ))
+        );
+
+        let disabled_click = click(generation, disabled.index());
+        enqueue(&mut runner, disabled_click);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> PageTaskDispatchOutcome {
+                panic!("disabled listbox options do not dispatch click listeners")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: disabled_click,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.select_selected_index(select)),
+            Ok(Some(0))
+        );
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| {
+                match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }
+            })),
+            Ok(Some("click:0|input:2|change:2|input:0|change:0".to_owned()))
+        );
+        assert_eq!(
+            runner.with_document(|document| document.select_selected_option(select)),
+            Ok(Some(first))
+        );
+    }
+
+    #[test]
+    fn prevented_listbox_click_and_arrow_keep_the_current_selection() {
+        let generation = generation();
+        let (document, select, _first, _disabled, third, status_text) =
+            document_with_listbox_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let click_task = click(generation, third.index());
+        enqueue(&mut runner, click_task);
+        assert_eq!(
+            runner.run_next(generation, |task, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const select = document.getElementById('choices'); select.addEventListener('click', event => event.preventDefault()); select.addEventListener('input', () => { throw new Error('prevented click changed selection'); }); select.addEventListener('change', () => { throw new Error('prevented click changed selection'); });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                dispatch_page_click(task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: click_task,
+                jobs_attempted: 0,
+            }
+        );
+
+        let key_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::ArrowDown,
+                shift: false,
+            },
+        );
+        enqueue(&mut runner, key_task);
+        assert_eq!(
+            runner.run_next(generation, |task, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "document.getElementById('choices').addEventListener('keydown', event => event.preventDefault())"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                let BrowserTaskEvent::KeyDown { target, key, shift } = task.event() else {
+                    panic!("the listbox default test dispatches keydown")
+                };
+                PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                )
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: key_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some(0), Some("Ready".to_owned())))
+        );
+    }
+
+    #[test]
+    fn stale_listbox_pointer_task_cannot_change_the_retained_document() {
+        let mut navigation = NavigationController::new("fixture://local/one.html");
+        let generation = navigation.current_generation();
+        let (document, select, _first, _disabled, third, _) = document_with_listbox_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, third.index());
+        enqueue(&mut runner, task);
+        let next_generation = navigation.navigate("fixture://local/two.html");
+
+        assert_eq!(
+            runner.run_next(next_generation, |_, _| -> PageTaskDispatchOutcome {
+                panic!("stale listbox clicks do not dispatch")
+            }),
+            PageTaskRunOutcome::StaleGeneration {
+                discarded_tasks: 1,
+                document_preserved: true,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.select_selected_index(select)),
+            Ok(Some(0))
         );
     }
 
