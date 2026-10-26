@@ -260,6 +260,26 @@ pub struct TextareaScrollHitRegion {
     pub line_height: f32,
 }
 
+/// Bounded layout metadata for a vertically scrollable ordinary block.
+///
+/// This describes the scrollport and its flow-content range; it does not apply a scroll offset.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockScrollPort {
+    pub node: NodeId,
+    /// Index of the box fragment whose padding edge defines this port.
+    pub source_box_index: u32,
+    pub start_order: u32,
+    pub end_order: u32,
+    pub clip_context_id: usize,
+    pub viewport_rect: Rect,
+    /// Natural normal-flow descendant height before the block's height constraint.
+    pub content_height: f32,
+    /// The used content-box height; padding is represented by `viewport_rect`.
+    pub used_content_height: f32,
+    /// The flow-derived range; positioned overflow is not included yet.
+    pub max_scroll_y: f32,
+}
+
 pub struct ClipContextCursor<'a> {
     contexts: &'a [ClipContext],
     next_context: usize,
@@ -454,6 +474,7 @@ pub struct LayoutOutput {
     pub text_input_caret: Option<TextInputCaretFragment>,
     pub text_input_hit_fragment: Option<TextInputHitFragment>,
     pub textarea_scroll_hit_regions: Vec<TextareaScrollHitRegion>,
+    pub block_scroll_ports: Vec<BlockScrollPort>,
     pub paint_order: Vec<PaintItem>,
     pub clip_contexts: Vec<ClipContext>,
     pub copy_text_nodes: Vec<CopyTextNode>,
@@ -493,6 +514,8 @@ pub struct LayoutMemoryStats {
     pub image_fragment_capacity_bytes: usize,
     pub textarea_scroll_hit_region_count: usize,
     pub textarea_scroll_hit_region_capacity_bytes: usize,
+    pub block_scroll_port_count: usize,
+    pub block_scroll_port_capacity_bytes: usize,
     pub paint_order_count: usize,
     pub paint_order_capacity_bytes: usize,
     pub clip_context_count: usize,
@@ -513,6 +536,7 @@ impl LayoutMemoryStats {
             .saturating_add(self.text_fragment_capacity_bytes)
             .saturating_add(self.image_fragment_capacity_bytes)
             .saturating_add(self.textarea_scroll_hit_region_capacity_bytes)
+            .saturating_add(self.block_scroll_port_capacity_bytes)
             .saturating_add(self.paint_order_capacity_bytes)
             .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
@@ -548,6 +572,11 @@ impl LayoutOutput {
                 .textarea_scroll_hit_regions
                 .capacity()
                 .saturating_mul(std::mem::size_of::<TextareaScrollHitRegion>()),
+            block_scroll_port_count: self.block_scroll_ports.len(),
+            block_scroll_port_capacity_bytes: self
+                .block_scroll_ports
+                .capacity()
+                .saturating_mul(std::mem::size_of::<BlockScrollPort>()),
             paint_order_count: self.paint_order.len(),
             paint_order_capacity_bytes: self
                 .paint_order
@@ -601,6 +630,7 @@ enum Event {
         node_id: NodeId,
         node_order: u32,
         clip_box_index: Option<usize>,
+        is_block_scroll_port: bool,
     },
     ExitInline,
     ExitTableRow,
@@ -1434,6 +1464,7 @@ fn layout_document_with_tab_refinement_limit(
                             node_id,
                             node_order: node_order[node_id.index()],
                             clip_box_index: None,
+                            is_block_scroll_port: false,
                         });
                         flow.y = content_start_y;
                         flow.line_start_x = cell_x + border_widths[3] + style.padding_left;
@@ -1625,6 +1656,7 @@ fn layout_document_with_tab_refinement_limit(
                             node_id,
                             node_order: node_order[node_id.index()],
                             clip_box_index: None,
+                            is_block_scroll_port: false,
                         });
                         flow.x = flow.line_start_x;
                     }
@@ -1850,6 +1882,10 @@ fn layout_document_with_tab_refinement_limit(
                             node_id,
                             node_order: node_order[node_id.index()],
                             clip_box_index: clip_axes.map(|_| box_index),
+                            is_block_scroll_port: style.display == Display::Block
+                                && flex_item.is_none()
+                                && viewport_overflow.source != Some(node_id)
+                                && matches!(style.overflow_y, Overflow::Auto | Overflow::Scroll),
                         });
                         flow.y = content_start_y;
                         flow.line_start_x = box_x + border_widths[3] + style.padding_left;
@@ -2092,8 +2128,10 @@ fn layout_document_with_tab_refinement_limit(
                 node_id,
                 node_order: block_order,
                 clip_box_index,
+                is_block_scroll_port,
             } => {
-                flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
+                let (content_height, client_height) =
+                    flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
                 if let Some(box_index) = clip_box_index {
                     if let Some(fragment) = output.boxes.get(box_index) {
                         let style = styles.get(node_id);
@@ -2101,11 +2139,20 @@ fn layout_document_with_tab_refinement_limit(
                         let rect = fragment.rect;
                         let axes = overflow_clip_axes(style)
                             .expect("clip context requires a computed overflow clip axis");
+                        let source_box_index = u32::try_from(box_index)
+                            .map_err(|_| LayoutError::TooManyBoxFragments)?;
+                        let clip_context_id = output.clip_contexts.len();
+                        let viewport_rect = RoundedRect::masked(
+                            rect,
+                            used_border_radii(style, rect),
+                            CornerMask::ALL,
+                        )
+                        .inset(border)
+                        .rect;
                         output.clip_contexts.push(ClipContext {
                             start_order: block_order.saturating_add(1),
                             end_order: next_node_order,
-                            source_box_index: u32::try_from(box_index)
-                                .map_err(|_| LayoutError::TooManyBoxFragments)?,
+                            source_box_index,
                             depth: 0,
                             shape: RoundedRect::masked(
                                 rect,
@@ -2117,6 +2164,19 @@ fn layout_document_with_tab_refinement_limit(
                             rounded: axes == ClipAxes::BOTH,
                             parent_clip: None,
                         });
+                        if is_block_scroll_port {
+                            output.block_scroll_ports.push(BlockScrollPort {
+                                node: node_id,
+                                source_box_index,
+                                start_order: block_order.saturating_add(1),
+                                end_order: next_node_order,
+                                clip_context_id,
+                                viewport_rect,
+                                content_height,
+                                used_content_height: client_height,
+                                max_scroll_y: (content_height - client_height).max(0.0),
+                            });
+                        }
                     }
                 }
                 copy_hard_breaks_before_next_text = copy_hard_breaks_before_next_text.max(1);
@@ -2333,11 +2393,44 @@ fn layout_document_with_tab_refinement_limit(
                 context.end_order = context.start_order.saturating_add(*subtree_len);
             }
         }
+        for port in &mut output.block_scroll_ports {
+            let subtree_len = port.end_order.saturating_sub(port.start_order);
+            if let Some(fragment) = usize::try_from(port.source_box_index)
+                .ok()
+                .and_then(|box_index| output.boxes.get(box_index))
+            {
+                port.start_order = node_order[fragment.node.index()].saturating_add(1);
+                port.end_order = port.start_order.saturating_add(subtree_len);
+            }
+        }
         scratch_bytes
     };
     output
         .clip_contexts
         .sort_unstable_by_key(|context| context.start_order);
+    output
+        .block_scroll_ports
+        .sort_unstable_by_key(|port| port.start_order);
+    let mut next_scroll_port = 0;
+    for (clip_context_id, context) in output.clip_contexts.iter().enumerate() {
+        while output
+            .block_scroll_ports
+            .get(next_scroll_port)
+            .is_some_and(|port| port.start_order < context.start_order)
+        {
+            next_scroll_port += 1;
+        }
+        if let Some(port) = output.block_scroll_ports.get_mut(next_scroll_port) {
+            if port.start_order == context.start_order
+                && port.source_box_index == context.source_box_index
+            {
+                port.clip_context_id = clip_context_id;
+                port.viewport_rect = context.shape.rect;
+                next_scroll_port += 1;
+            }
+        }
+    }
+    debug_assert_eq!(next_scroll_port, output.block_scroll_ports.len());
     let clip_parent_stack_capacity_bytes = assign_clip_context_parents(&mut output.clip_contexts)?;
     let (paint_order, order_scratch_bytes) = build_paint_order(
         &output.boxes,
@@ -7656,7 +7749,7 @@ impl Flow {
         boxes: &mut Vec<BoxFragment>,
         text: &mut [TextFragment],
         images: &mut [ImageFragment],
-    ) {
+    ) -> (f32, f32) {
         self.break_line(text, images, boxes, LineAlignment::Last);
         let context = *self
             .blocks
@@ -7695,13 +7788,13 @@ impl Flow {
                 }
                 self.pop_block(context, true);
                 self.set_block_margin_bottom(collapsed);
-                return;
+                return (0.0, 0.0);
             }
             if let Some(box_index) = context.box_index {
                 boxes[box_index].rect.size.height = 0.0;
             }
             self.pop_block(context, true);
-            return;
+            return (0.0, 0.0);
         }
 
         let bottom_strut = if context.allows_margin_collapse
@@ -7740,6 +7833,7 @@ impl Flow {
         }
         self.pop_block(context, false);
         self.set_block_margin_bottom(bottom_strut);
+        (content_height, used_height)
     }
 
     fn pop_block(&mut self, context: BlockContext, collapsed_empty: bool) {
@@ -14738,6 +14832,82 @@ mod tests {
                 "overflow:{overflow}"
             );
         }
+    }
+
+    #[test]
+    fn block_scroll_ports_report_finite_flow_ranges_for_auto_and_scroll() {
+        let document = parse(
+            "<div id='auto-overflow' style='height:16px;overflow-y:auto'><div style='height:60px'></div></div><div id='scroll-empty' style='height:16px;overflow-y:scroll'></div><div id='auto-fit' style='height:16px;overflow-y:auto'><div style='height:8px'></div></div><div id='auto-auto-height' style='overflow-y:auto'><div style='height:60px'></div></div><div id='outer' style='height:40px;overflow-y:auto'><div id='inner' style='height:16px;overflow-y:auto'><div style='height:60px'></div></div></div><div id='flex' style='display:flex;height:16px;overflow-y:scroll'><div style='height:60px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+
+        let port_for = |id: &str| {
+            let node = node_with_id(&document, id);
+            layout
+                .block_scroll_ports
+                .iter()
+                .find(|port| port.node == node)
+                .unwrap_or_else(|| panic!("missing block scrollport {id}"))
+        };
+        let auto_overflow = port_for("auto-overflow");
+        assert_eq!(auto_overflow.content_height, 60.0);
+        assert_eq!(auto_overflow.used_content_height, 16.0);
+        assert_eq!(auto_overflow.max_scroll_y, 44.0);
+        assert!(auto_overflow.viewport_rect.size.height > 0.0);
+
+        let scroll_empty = port_for("scroll-empty");
+        assert_eq!(scroll_empty.max_scroll_y, 0.0);
+        assert_eq!(scroll_empty.content_height, 0.0);
+        assert_eq!(scroll_empty.used_content_height, 16.0);
+
+        let auto_fit = port_for("auto-fit");
+        assert_eq!(auto_fit.max_scroll_y, 0.0);
+        assert_eq!(auto_fit.content_height, 8.0);
+        assert_eq!(auto_fit.used_content_height, 16.0);
+
+        let auto_auto_height = port_for("auto-auto-height");
+        assert_eq!(auto_auto_height.max_scroll_y, 0.0);
+        assert_eq!(auto_auto_height.content_height, 60.0);
+        assert_eq!(auto_auto_height.used_content_height, 60.0);
+
+        let outer = port_for("outer");
+        let inner = port_for("inner");
+        assert!(outer.start_order < inner.start_order);
+        assert_eq!(outer.max_scroll_y, 0.0);
+        assert_eq!(inner.max_scroll_y, 44.0);
+
+        let flex = node_with_id(&document, "flex");
+        assert!(
+            !layout
+                .block_scroll_ports
+                .iter()
+                .any(|port| port.node == flex)
+        );
+        for port in &layout.block_scroll_ports {
+            assert!(port.max_scroll_y.is_finite());
+            assert!(port.viewport_rect.origin.x.is_finite());
+            assert!(port.viewport_rect.origin.y.is_finite());
+            assert!(port.viewport_rect.size.width.is_finite());
+            assert!(port.viewport_rect.size.height.is_finite());
+            let context = &layout.clip_contexts[port.clip_context_id];
+            assert_eq!(context.source_box_index, port.source_box_index);
+            assert_eq!(context.start_order, port.start_order);
+            assert_eq!(context.end_order, port.end_order);
+            assert_eq!(context.shape.rect, port.viewport_rect);
+        }
+        let stats = layout.memory_stats();
+        assert_eq!(stats.block_scroll_port_count, 6);
+        assert_eq!(
+            stats.block_scroll_port_capacity_bytes,
+            layout
+                .block_scroll_ports
+                .capacity()
+                .saturating_mul(std::mem::size_of::<super::BlockScrollPort>())
+        );
+        assert!(stats.retained_bytes() >= stats.block_scroll_port_capacity_bytes);
     }
 
     #[test]
