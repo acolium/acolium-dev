@@ -4,7 +4,7 @@ Date: 2026-10-27
 
 ## Latest handover — 2026-10-27
 
-**Repository state:** branch `codex/product-readiness-css-js-2026-10-23`; HEAD is `d41b0b180e9e21bbd9860e93e3fea2c399f93316` (`gpu: preserve exact unit-zoom transform`), parent `7ada406ef735161961b168c5cf7aef8625294f3b`. A fresh exact GPT-6 Luna High review found no actionable findings. The reviewer independently reproduced the unit-zoom f32 difference and passed the focused transform test. The preceding handover commit `7ada406ef735161961b168c5cf7aef8625294f3b` was reviewed with no actionable findings. There is no PR; do not push or create one without explicit authorization. Keep `.github/workflows/` absent.
+**Repository state:** branch `codex/product-readiness-css-js-2026-10-23`; HEAD is `b1a47657e5dcc794ee5069f34c8347551bd4c881` (`docs: hand off native page zoom verification`), parent `d41b0b180e9e21bbd9860e93e3fea2c399f93316`. A fresh exact GPT-6 Luna High review of the handover found no actionable findings and passed diff hygiene and the no-CI guard. The source commit `d41b0b180e9e21bbd9860e93e3fea2c399f93316` was also reviewed with no actionable findings; that reviewer reproduced the unit-zoom f32 difference and passed the focused transform test. The preceding handover commit `7ada406ef735161961b168c5cf7aef8625294f3b` was reviewed with no actionable findings. There is no PR; do not push or create one without explicit authorization. Keep `.github/workflows/` absent.
 
 **Target and before/after:** trace the 61-pixel `tall-scrolled-320x480` mismatch introduced when page zoom added an affine transform. The pre-zoom source at `f03308d` matched that frame's canonical image exactly; the affine path differed at 61 one-level grayscale glyph-edge pixels in x=20..85, y=432..442. A shader-only unit-scale branch did not change the output. The cause was CPU offset evaluation as `offset + 1 - page_zoom`, which rounded differently at unit zoom. Grouping the zoom adjustment as `offset + (1 - page_zoom)` (and the matching x adjustment) restored the original unit-zoom arithmetic. The strict native smoke now matches all nine canonical images. No screenshot baseline changed.
 
@@ -23,7 +23,7 @@ Date: 2026-10-27
 2. Determine the smallest fixture change that captures document content at a non-unit zoom and proves fixed overlay placement without changing existing screenshots.
 3. Implement the focused native check, run the exact GPU tests, full local gate, render trace, and strict native smoke in a consistent isolated build tree. Inspect the complete diff and retain all nine existing canonical baselines unless a separately justified new capture is required.
 
-**Commit/review discipline:** one coherent concern per commit; fresh exact GPT-6 Luna High review every commit before making the next one. Update this handover with exact hashes, reviewer findings, verification, remaining risks and the next bounded target. Preserve the no-CI/no-PR/no-push boundary. Review this handover commit before beginning the next source commit.
+**Commit/review discipline:** one coherent concern per commit; fresh exact GPT-6 Luna High review every commit before making the next one. Update this handover with exact hashes, reviewer findings, verification, remaining risks and the next bounded target. Preserve the no-CI/no-PR/no-push boundary. Review this review-record commit before beginning the next source commit.
 
 ## Repository state
 
