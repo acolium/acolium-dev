@@ -192,3 +192,19 @@ reported 16-byte scratch value is opportunity-vector capacity; it excludes alloc
 layout allocations, RSS, real font shaping and native rendering. Native pixel capture and physical
 pointer/caret acceptance were not performed. This subset follows [CSS Text Level 3 §§6.3 and
 6.4.3](https://www.w3.org/TR/css-text-3/).
+
+## `text-align:justify-all`
+
+The CSS Text Level 3 `justify-all` value sets both computed alignment values to `justify`. The
+existing line-fragment path therefore distributes collapsed U+0020 gaps on eligible non-final
+soft-wrapped lines and on final or mandatory-break lines. Lines without a usable gap retain the
+existing centered fallback. A later `text-align-last` declaration overrides the last-line value; a
+later ordinary `text-align` value resets it to `auto`. The value inherits as both computed values.
+
+Parser tests cover mixed-case input. Style tests verify inheritance of both computed values and
+cascade order against `text-align-last` and ordinary `text-align`. Layout tests pin soft-wrap,
+final-line, `<br>`-terminated and unexpandable-line coordinates. No layout code, retained state or
+scratch storage was added for this value; it selects the already measured alignment paths
+above. These checks cover the same bounded horizontal LTR block-flow behavior and exclusions, not
+complete CSS Text conformance. No benchmark was rerun because the value adds no new layout operation.
+Native pixel and physical input acceptance were not performed for this value.

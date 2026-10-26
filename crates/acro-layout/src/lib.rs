@@ -9735,6 +9735,52 @@ mod tests {
     }
 
     #[test]
+    fn text_align_justify_all_expands_soft_final_and_forced_lines() {
+        let document = parse(
+            "<div id='final' style='width:80px;text-align:justify-all'>aa bb cc</div><div id='forced' style='width:80px;text-align:justify-all'>aa bb<br>cc</div><div id='soft' style='width:44px;text-align:justify-all'>aa bb cc</div><div id='unexpandable' style='width:80px;text-align:justify-all'>abcdef</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 300.0), &FixedMeasurer).unwrap();
+        let text_position = |container: &str, value: &str| {
+            let container_node = node_with_id(&document, container);
+            output
+                .text
+                .iter()
+                .find_map(|fragment| {
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            let source = output.text_sources.source(fragment.source)?;
+                            let start = fragment.range.start as usize;
+                            let end = start + fragment.range.len as usize;
+                            if source.get(start..end) == Some(value) {
+                                return Some((fragment.rect.origin.x, fragment.rect.origin.y));
+                            }
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    None
+                })
+                .unwrap_or_else(|| panic!("missing {value:?} text in {container:?}"))
+        };
+
+        assert_eq!(text_position("final", "aa").0, 0.0);
+        assert_eq!(text_position("final", "bb").0, 32.0);
+        assert_eq!(text_position("final", "cc").0, 64.0);
+        assert_eq!(text_position("forced", "bb").0, 64.0);
+        assert_eq!(text_position("forced", "cc").0, 32.0);
+        assert_eq!(text_position("soft", "bb").0, 28.0);
+        assert_eq!(text_position("soft", "cc").0, 14.0);
+        assert_eq!(text_position("unexpandable", "abcdef").0, 16.0);
+
+        let computed = styles.get(node_with_id(&document, "final"));
+        assert_eq!(computed.text_align, TextAlign::Justify);
+        assert_eq!(computed.text_align_last, TextAlignLast::Justify);
+    }
+
+    #[test]
     fn text_justify_leaves_bidirectional_lines_at_the_start_fallback() {
         let document = parse(
             "<div id='justify' style='width:70px;text-align:justify'>aa אבג cc</div><div id='left' style='width:70px;text-align:left'>aa אבג cc</div>",

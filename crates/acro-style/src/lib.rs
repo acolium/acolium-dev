@@ -1720,6 +1720,10 @@ fn apply_property(
             style.text_align = value;
             style.text_align_last = TextAlignLast::Auto;
         }
+        Property::TextAlignJustifyAll => {
+            style.text_align = TextAlign::Justify;
+            style.text_align_last = TextAlignLast::Justify;
+        }
         Property::TextAlignLast(value) => style.text_align_last = value,
         Property::TextIndent(value) => style.text_indent = value,
         Property::WhiteSpace(value) => style.white_space = value,
@@ -4003,7 +4007,7 @@ mod tests {
     #[test]
     fn text_alignment_inherits_and_inline_declarations_override_rules() {
         let document = parse(
-            "<style>#parent { text-align: center; } #right { text-align: right; } #end-parent { text-align: end; } #justify { text-align: justify; }</style><div id='parent'><div id='child'></div><div id='right' style='text-align:START'></div><div id='end-parent'><div id='end'></div></div><span id='justify'></span></div>",
+            "<style>#parent { text-align: center; } #right { text-align: right; } #end-parent { text-align: end; } #justify { text-align: justify; } #justify-all { text-align: justify-all; }</style><div id='parent'><div id='child'></div><div id='right' style='text-align:START'></div><div id='end-parent'><div id='end'></div></div><span id='justify'></span></div><div id='justify-all'><span id='justify-all-child'></span></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -4023,6 +4027,19 @@ mod tests {
         assert_eq!(style_for("right").text_align, TextAlign::Start);
         assert_eq!(style_for("end").text_align, TextAlign::End);
         assert_eq!(style_for("justify").text_align, TextAlign::Justify);
+        assert_eq!(style_for("justify-all").text_align, TextAlign::Justify);
+        assert_eq!(
+            style_for("justify-all").text_align_last,
+            TextAlignLast::Justify
+        );
+        assert_eq!(
+            style_for("justify-all-child").text_align,
+            TextAlign::Justify
+        );
+        assert_eq!(
+            style_for("justify-all-child").text_align_last,
+            TextAlignLast::Justify
+        );
     }
 
     #[test]
@@ -4064,7 +4081,7 @@ mod tests {
     #[test]
     fn text_align_shorthand_resets_last_alignment_in_cascade_order() {
         let document = parse(
-            "<style>#parent { text-align-last: center; } #reset { text-align: justify; } #last-before-align { text-align-last: center; text-align: right; } #align-before-last { text-align: right; text-align-last: center; } #last-specific { text-align-last: right; } div { text-align: left; text-align-last: right; } #align-specific { text-align: center; }</style><div id='parent'><span id='inherited'></span><span id='reset'></span><span id='last-before-align'></span><span id='align-before-last'></span></div><div id='last-specific'></div><div id='align-specific'></div>",
+            "<style>#parent { text-align-last: center; } #reset { text-align: justify; } #last-before-align { text-align-last: center; text-align: right; } #align-before-last { text-align: right; text-align-last: center; } #last-specific { text-align-last: right; } div { text-align: left; text-align-last: right; } #align-specific { text-align: center; }</style><div id='parent'><span id='inherited'></span><span id='reset'></span><span id='last-before-align'></span><span id='align-before-last'></span></div><div id='last-specific'></div><div id='align-specific'></div><div id='last-before-justify-all' style='text-align-last:center;text-align:justify-all'></div><div id='last-after-justify-all' style='text-align:justify-all;text-align-last:right'></div><div id='align-after-justify-all' style='text-align:justify-all;text-align:left'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -4099,6 +4116,22 @@ mod tests {
         );
         assert_eq!(
             style_for("align-specific").text_align_last,
+            TextAlignLast::Auto
+        );
+        assert_eq!(
+            style_for("last-before-justify-all").text_align_last,
+            TextAlignLast::Justify
+        );
+        assert_eq!(
+            style_for("last-after-justify-all").text_align_last,
+            TextAlignLast::Right
+        );
+        assert_eq!(
+            style_for("align-after-justify-all").text_align,
+            TextAlign::Left
+        );
+        assert_eq!(
+            style_for("align-after-justify-all").text_align_last,
             TextAlignLast::Auto
         );
     }
