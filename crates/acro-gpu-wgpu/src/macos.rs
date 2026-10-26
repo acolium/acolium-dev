@@ -3178,12 +3178,12 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
     };
     let page_zoom = frame.normalized_page_zoom();
     let x = if width.is_finite() && width > 0.0 {
-        2.0 * (origin_x - scroll_x * page_zoom) / width + page_zoom - 1.0
+        2.0 * (origin_x - scroll_x * page_zoom) / width + (page_zoom - 1.0)
     } else {
         0.0
     };
     let y = if height.is_finite() && height > 0.0 {
-        2.0 * (scroll_y * page_zoom - origin_y) / height + 1.0 - page_zoom
+        2.0 * (scroll_y * page_zoom - origin_y) / height + (1.0 - page_zoom)
     } else {
         0.0
     };
@@ -3617,8 +3617,10 @@ mod tests {
         };
 
         let transform = scene_transform(frame);
-        assert!((transform.offset[0] - 0.06).abs() < 0.000_001);
-        assert!((transform.offset[1] + 0.56).abs() < 0.000_001);
+        assert_eq!(
+            transform.offset,
+            [2.0 * (10.0 - 4.0) / 200.0, 2.0 * (20.0 - 48.0) / 100.0,]
+        );
         assert_eq!(transform.scale, [1.0, 1.0]);
     }
 
