@@ -61,7 +61,7 @@ mod demo {
         <h2 id=\"picture\">Image selection</h2>\
         <p><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"specimen\"> <a href=\"details.html#destination\"><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"linked specimen\"></a></p>\
         <p><label id=\"fixture-textarea-label\" for=\"fixture-textarea\">Multiline text area:</label><br><textarea id=\"fixture-textarea\" cols=\"24\" rows=\"3\">First row wraps across the small textarea width.&#10;Short row&#10;Last row.</textarea></p>\
-        <p><a href=\"#top\">Return to the top</a></p><p><label id=\"fixture-action-input-label\" for=\"fixture-action-input\">Run the input button:</label> <input id=\"fixture-action-input\" type=\"button\" value=\"Run action\"></p><p><label id=\"fixture-listbox-label\" for=\"fixture-listbox\">Delivery window:</label><br><select id=\"fixture-listbox\" size=\"2\"><option id=\"fixture-listbox-option-morning\" value=\"morning\" selected>Morning</option><option value=\"closed\" disabled>Closed</option><option id=\"fixture-listbox-option-evening\" value=\"evening\">Evening</option></select></p></body></html>";
+        <p><a href=\"#top\">Return to the top</a></p><p><label id=\"fixture-action-input-label\" for=\"fixture-action-input\">Run the input button:</label> <input id=\"fixture-action-input\" type=\"button\" value=\"Run action\"></p><p><label id=\"fixture-listbox-label\" for=\"fixture-listbox\">Delivery window:</label><br><select id=\"fixture-listbox\" size=\"2\"><option id=\"fixture-listbox-option-morning\" value=\"morning\" selected>Morning</option><optgroup label=\"Unavailable\" disabled><option value=\"closed\">Closed</option></optgroup><optgroup label=\"Available\"><option id=\"fixture-listbox-option-evening\" value=\"evening\">Evening</option></optgroup></select></p></body></html>";
 
     const DETAILS_HTML: &str = "<!doctype html><html><body>\
         <h1 id=\"top\">Local details</h1>\
@@ -2277,8 +2277,23 @@ mod demo {
             if !element.tag_name.eq_ignore_ascii_case("option") {
                 return Some(target);
             }
-            let select = node.parent()?;
-            (document.select_is_listbox(select) == Some(true)).then_some(select)
+            let parent_id = node.parent()?;
+            let parent = document.node(parent_id)?;
+            let NodeKind::Element(parent_element) = parent.kind() else {
+                return None;
+            };
+            let select = if parent_element.tag_name.eq_ignore_ascii_case("select") {
+                parent_id
+            } else if parent_element.tag_name.eq_ignore_ascii_case("optgroup") {
+                parent.parent()?
+            } else {
+                return None;
+            };
+            (document.select_is_listbox(select) == Some(true)
+                && document
+                    .single_select_options(select)?
+                    .any(|option_id| option_id == target))
+            .then_some(select)
         }
 
         fn active_style_target(&self) -> Option<acro_foundation::NodeId> {
@@ -12563,12 +12578,36 @@ mod demo {
                 "Listbox change: evening (2)"
             );
 
+            let home = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Home,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            application.submit_page_task(home.page_keydown_task.unwrap());
+            apply_next_worker_snapshot(&mut application, &wake_receiver);
+            assert_eq!(
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .select_selected_index(select),
+                Some(0)
+            );
+
             application
                 .model
                 .scroll_by(Point::new(0.0, 10_000.0), &TestMeasurer)
                 .unwrap();
             let rect =
-                fixture_listbox_option_rect(&application.model, "fixture-listbox-option-morning");
+                fixture_listbox_option_rect(&application.model, "fixture-listbox-option-evening");
             let position = Point::new(
                 rect.origin.x + rect.size.width * 0.5,
                 rect.origin.y + rect.size.height * 0.5 - application.model.scroll_offset.y,
@@ -12601,28 +12640,28 @@ mod demo {
                 .expect("primary release dispatches a click for the option");
             assert!(matches!(
                 click,
-                BrowserTaskEvent::ClickWithPosition { target, .. } if target == morning
+                BrowserTaskEvent::ClickWithPosition { target, .. } if target == evening
             ));
             assert_eq!(application.model.focus_target(), Some(select));
             application.submit_page_task(click);
             apply_next_worker_snapshot(&mut application, &wake_receiver);
 
             let document = &application.model.retained_document.as_ref().unwrap().1;
-            assert_eq!(document.select_selected_index(select), Some(0));
-            assert_eq!(document.select_value(select).as_deref(), Some("morning"));
+            assert_eq!(document.select_selected_index(select), Some(2));
+            assert_eq!(document.select_value(select).as_deref(), Some("evening"));
             assert_eq!(
                 application
                     .model
                     .styles
                     .as_ref()
                     .unwrap()
-                    .get(morning)
+                    .get(evening)
                     .background,
                 acro_style::Color::rgb(191, 219, 254)
             );
             assert_eq!(
                 fixture_status_text(&application.model),
-                "Listbox change: morning (0)"
+                "Listbox change: evening (2)"
             );
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),

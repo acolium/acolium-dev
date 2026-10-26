@@ -3323,8 +3323,8 @@ impl Document {
         let mut current = Some(id);
         while let Some(node_id) = current {
             if self.node(node_id).is_some_and(|node| {
-                matches!(node.kind(), NodeKind::Element(element)
-                    if is_option_element(element) && has_attribute(element, "disabled"))
+                matches!(node.kind(), NodeKind::Element(element) if is_option_element(element))
+                    && self.option_is_disabled(node_id) == Some(true)
             }) {
                 return true;
             }
@@ -5657,6 +5657,11 @@ mod tests {
         let listbox = document
             .create_element("select", vec![Attribute::new("size", "2")])
             .unwrap();
+        let disabled_group = document
+            .create_element("optgroup", vec![Attribute::new("disabled", "")])
+            .unwrap();
+        let grouped_option = document.create_element("option", Vec::new()).unwrap();
+        let grouped_text = document.create_text("Unavailable in this group").unwrap();
         let disabled_select = document
             .create_element(
                 "select",
@@ -5674,6 +5679,11 @@ mod tests {
             )
             .unwrap();
         document.append_child(document.root(), listbox).unwrap();
+        document.append_child(listbox, disabled_group).unwrap();
+        document
+            .append_child(disabled_group, grouped_option)
+            .unwrap();
+        document.append_child(grouped_option, grouped_text).unwrap();
         document
             .append_child(document.root(), disabled_select)
             .unwrap();
@@ -5686,6 +5696,9 @@ mod tests {
         assert_eq!(document.select_is_listbox(listbox), Some(true));
         assert_eq!(document.select_is_listbox(disabled_select), Some(true));
         assert_eq!(document.select_is_listbox(multiple), None);
+        assert_eq!(document.option_is_disabled(grouped_option), Some(true));
+        assert!(document.is_within_disabled_supported_form_control(grouped_option));
+        assert!(document.is_within_disabled_supported_form_control(grouped_text));
         assert_eq!(
             document.supported_form_control_is_disabled(disabled_select),
             Some(true)

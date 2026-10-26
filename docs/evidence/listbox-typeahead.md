@@ -4,7 +4,7 @@
 
 Before the chunked path, committed text moved a focused fixture listbox only when the entire native commit fit one 128-byte task. The macOS fixture now routes each nonempty chunk with its commit ID, index and count. The worker accepts the first chunk only after an uncanceled `BrowserKey::Other` keydown for the same listbox target, then waits for all chunks before matching the assembled prefix.
 
-Matching scans enabled direct options after the current selection and wraps to the beginning. A nonempty `label` attribute takes precedence over collapsed option text. ASCII letters compare without case; non-ASCII scalars compare exactly. A changed selected index dispatches bubbling `input` then `change`; the worker snapshot carries selectedness into `option:checked` paint. A no-match or unchanged result dispatches neither event. Listbox chunks do not dispatch text-edit `beforeinput` events or modify a text control's value, caret or selection.
+Matching scans enabled options in the supported direct/direct-optgroup list after the current selection and wraps to the beginning. A nonempty `label` attribute takes precedence over collapsed option text. ASCII letters compare without case; non-ASCII scalars compare exactly. Options disabled directly or by a direct optgroup are skipped. A changed selected index dispatches bubbling `input` then `change`; the worker snapshot carries selectedness into `option:checked` paint. A no-match or unchanged result dispatches neither event. Listbox chunks do not dispatch text-edit `beforeinput` events or modify a text control's value, caret or selection.
 
 ## Bounds and failure behavior
 

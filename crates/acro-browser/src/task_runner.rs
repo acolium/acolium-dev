@@ -316,25 +316,30 @@ fn clicked_listbox_option(document: &Document, target: NodeId) -> Option<(NodeId
     let NodeKind::Element(element) = option.kind() else {
         return None;
     };
-    if !element.tag_name.eq_ignore_ascii_case("option")
-        || element
-            .attributes
-            .iter()
-            .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
-    {
+    if !element.tag_name.eq_ignore_ascii_case("option") {
         return None;
     }
-    let select = option.parent()?;
+    let parent_id = option.parent()?;
+    let parent = document.node(parent_id)?;
+    let NodeKind::Element(parent_element) = parent.kind() else {
+        return None;
+    };
+    let select = if parent_element.tag_name.eq_ignore_ascii_case("select") {
+        parent_id
+    } else if parent_element.tag_name.eq_ignore_ascii_case("optgroup") {
+        parent.parent()?
+    } else {
+        return None;
+    };
     if document.select_is_listbox(select) != Some(true) {
         return None;
     }
+    if document.option_is_disabled(target)? {
+        return None;
+    }
     let index = document
-        .children(select)
-        .filter(|child| {
-            matches!(document.node(*child).map(|node| node.kind()), Some(NodeKind::Element(option))
-                if option.tag_name.eq_ignore_ascii_case("option"))
-        })
-        .position(|child| child == target)?;
+        .single_select_options(select)?
+        .position(|option_id| option_id == target)?;
     Some((select, i32::try_from(index).ok()?))
 }
 
@@ -351,23 +356,8 @@ fn listbox_key_option_index(document: &Document, select: NodeId, key: BrowserKey
     let mut previous_enabled = None;
     let mut next_enabled = None;
     let mut last_enabled = None;
-    for (index, option_id) in document
-        .children(select)
-        .filter(|child| {
-            matches!(document.node(*child).map(|node| node.kind()), Some(NodeKind::Element(option))
-                if option.tag_name.eq_ignore_ascii_case("option"))
-        })
-        .enumerate()
-    {
-        let Some(NodeKind::Element(option)) = document.node(option_id).map(|node| node.kind())
-        else {
-            continue;
-        };
-        if option
-            .attributes
-            .iter()
-            .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
-        {
+    for (index, option_id) in document.single_select_options(select)?.enumerate() {
+        if document.option_is_disabled(option_id)? {
             continue;
         }
         let index = i32::try_from(index).ok()?;
@@ -401,14 +391,7 @@ fn listbox_typeahead_option_index(
     let selected_index = document.select_selected_index(select)?;
     let pass_count = if selected_index < 0 { 1 } else { 2 };
     for pass in 0..pass_count {
-        for (index, option_id) in document
-            .children(select)
-            .filter(|child| {
-                matches!(document.node(*child).map(|node| node.kind()), Some(NodeKind::Element(option))
-                    if option.tag_name.eq_ignore_ascii_case("option"))
-            })
-            .enumerate()
-        {
+        for (index, option_id) in document.single_select_options(select)?.enumerate() {
             let index = i32::try_from(index).ok()?;
             let in_search_range = if selected_index < 0 {
                 true
@@ -420,15 +403,7 @@ fn listbox_typeahead_option_index(
             if !in_search_range {
                 continue;
             }
-            let Some(NodeKind::Element(option)) = document.node(option_id).map(|node| node.kind())
-            else {
-                continue;
-            };
-            if option
-                .attributes
-                .iter()
-                .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
-            {
+            if document.option_is_disabled(option_id)? {
                 continue;
             }
             if document.option_label_starts_with(option_id, prefix) == Some(true) {
@@ -2203,6 +2178,81 @@ mod tests {
         }
         document.append_child(status, status_text).unwrap();
         (document, select, first, disabled, third, status_text)
+    }
+
+    fn document_with_grouped_listbox_and_status()
+    -> (Document, NodeId, NodeId, NodeId, NodeId, NodeId) {
+        let mut document = Document::new();
+        let select = document
+            .create_element(
+                "select",
+                vec![Attribute::new("id", "choices"), Attribute::new("size", "2")],
+            )
+            .expect("listbox fits default document limits");
+        let first = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "first"),
+                    Attribute::new("label", "Morning"),
+                    Attribute::new("selected", ""),
+                ],
+            )
+            .expect("first option fits default document limits");
+        let disabled_group = document
+            .create_element(
+                "optgroup",
+                vec![
+                    Attribute::new("disabled", ""),
+                    Attribute::new("label", "Closed"),
+                ],
+            )
+            .expect("disabled optgroup fits default document limits");
+        let disabled_option = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "disabled"),
+                    Attribute::new("label", "Closed"),
+                ],
+            )
+            .expect("disabled group option fits default document limits");
+        let enabled_group = document
+            .create_element("optgroup", vec![Attribute::new("label", "Open")])
+            .expect("enabled optgroup fits default document limits");
+        let grouped = document
+            .create_element(
+                "option",
+                vec![
+                    Attribute::new("id", "third"),
+                    Attribute::new("label", "Evening"),
+                ],
+            )
+            .expect("grouped option fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document
+            .create_text("Ready")
+            .expect("status text fits default document limits");
+        document.append_child(document.root(), select).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(select, first).unwrap();
+        document.append_child(select, disabled_group).unwrap();
+        document
+            .append_child(disabled_group, disabled_option)
+            .unwrap();
+        document.append_child(select, enabled_group).unwrap();
+        document.append_child(enabled_group, grouped).unwrap();
+        document.append_child(status, status_text).unwrap();
+        (
+            document,
+            select,
+            first,
+            disabled_option,
+            grouped,
+            status_text,
+        )
     }
 
     fn document_with_text_input_and_status() -> (Document, NodeId, NodeId) {
@@ -6644,6 +6694,201 @@ mod tests {
         assert_eq!(
             runner.with_document(|document| document.select_selected_option(select)),
             Ok(Some(first))
+        );
+    }
+
+    #[test]
+    fn listbox_grouped_options_support_user_routes_and_disabled_optgroups() {
+        let generation = generation();
+        let (document, select, first, disabled, grouped, status_text) =
+            document_with_grouped_listbox_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let disabled_click = click(generation, disabled.index());
+        enqueue(&mut runner, disabled_click);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> PageTaskDispatchOutcome {
+                panic!("an option in a disabled optgroup must not dispatch click listeners")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: disabled_click,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(0), Some("Ready".to_owned())))
+        );
+
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const select = document.getElementById('choices'); const status = document.getElementById('status'); select.addEventListener('click', () => { status.firstChild.data = 'click:' + select.selectedIndex; }); select.addEventListener('input', () => { status.firstChild.data += '|input:' + select.selectedIndex; }); select.addEventListener('change', () => { status.firstChild.data += '|change:' + select.selectedIndex; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            match task.event() {
+                BrowserTaskEvent::KeyDown { target, key, shift } => PageTaskDispatchOutcome::from(
+                    runtime.dispatch_key_down_with_outcome(target, key.script_key(), shift),
+                ),
+                _ => dispatch_page_click(task, runtime),
+            }
+        };
+
+        let grouped_click = click(generation, grouped.index());
+        enqueue(&mut runner, grouped_click);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: grouped_click,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.select_selected_option(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((
+                Some(2),
+                Some(grouped),
+                Some("click:0|input:2|change:2".to_owned())
+            ))
+        );
+
+        for (key, expected_index, expected_status) in [
+            (
+                BrowserKey::ArrowUp,
+                0,
+                "click:0|input:2|change:2|input:0|change:0",
+            ),
+            (
+                BrowserKey::ArrowDown,
+                2,
+                "click:0|input:2|change:2|input:0|change:0|input:2|change:2",
+            ),
+            (
+                BrowserKey::ArrowUp,
+                0,
+                "click:0|input:2|change:2|input:0|change:0|input:2|change:2|input:0|change:0",
+            ),
+        ] {
+            let key_task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: select,
+                    key,
+                    shift: false,
+                },
+            );
+            enqueue(&mut runner, key_task);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: key_task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.select_selected_index(select),
+                    document.node(status_text).map(|node| match node.kind() {
+                        NodeKind::Text(text) => text.to_string(),
+                        _ => String::new(),
+                    })
+                )),
+                Ok((Some(expected_index), Some(expected_status.to_owned())))
+            );
+        }
+
+        for (commit_id, prefix, expected_index, expected_status) in [
+            (
+                1,
+                "eve",
+                2,
+                "click:0|input:2|change:2|input:0|change:0|input:2|change:2|input:0|change:0|input:2|change:2",
+            ),
+            (
+                2,
+                "clo",
+                2,
+                "click:0|input:2|change:2|input:0|change:0|input:2|change:2|input:0|change:0|input:2|change:2",
+            ),
+        ] {
+            let key_task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyDown {
+                    target: select,
+                    key: BrowserKey::Other,
+                    shift: false,
+                },
+            );
+            let typeahead_task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::ListboxTypeahead {
+                    target: select,
+                    text: InlineUtf8::try_from_str(prefix).unwrap(),
+                    commit_id,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                },
+            );
+            enqueue(&mut runner, key_task);
+            enqueue(&mut runner, typeahead_task);
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: key_task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.run_next(generation, &mut dispatch),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: typeahead_task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| document.select_selected_index(select)),
+                Ok(Some(expected_index))
+            );
+            assert_eq!(
+                runner.with_document(|document| document.node(status_text).map(|node| match node
+                    .kind()
+                {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })),
+                Ok(Some(expected_status.to_owned()))
+            );
+        }
+
+        assert_eq!(
+            runner.with_document(|document| document.select_selected_option(select)),
+            Ok(Some(grouped))
+        );
+        assert_eq!(
+            runner.with_document(|document| document.select_selected_index(select)),
+            Ok(Some(2))
+        );
+        assert_eq!(
+            runner.with_document(|document| document.option_is_disabled(first)),
+            Ok(Some(false))
         );
     }
 
