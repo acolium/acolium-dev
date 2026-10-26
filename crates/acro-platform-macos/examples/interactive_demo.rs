@@ -36,7 +36,7 @@ mod demo {
         ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics,
     };
     use acro_platform_macos::{MacApplication, MacPointerSample, MacWindow, MacWindowHandler};
-    use acro_scene::{OverlayRect, Scene, SceneHit};
+    use acro_scene::{OverlayRect, Scene, SceneHit, ScrollbarOverlayRect};
     use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
     use acro_style::{
         Color, Display, Overflow, ScrollbarColor, ScrollbarStyle, ViewportOverflow, Visibility,
@@ -1850,10 +1850,12 @@ mod demo {
                     self.hover_target = None;
                     self.active_target = None;
                     let style_changed = self.apply_pending_interaction_restyle(font)?;
+                    let scrollbar_changed = self.update_textarea_scrollbar_overlays(font);
                     let overlay_changed =
                         (style_changed || changed) && self.update_selection_overlay();
                     let feedback_changed = self.update_chrome_feedback();
-                    effects.redraw = style_changed || overlay_changed || feedback_changed;
+                    effects.redraw =
+                        style_changed || scrollbar_changed || overlay_changed || feedback_changed;
                 }
                 PlatformEvent::FocusChanged { focused, .. } => {
                     self.links.set_active(focused);
@@ -2503,28 +2505,15 @@ mod demo {
             if delta_y < 0.0 && current_top <= 0.0 {
                 return None;
             }
-            let total_visual_line_count = if region.total_visual_line_count_is_exact {
-                region.total_visual_line_count
-            } else if let Some((_, _, cached_count)) =
-                self.textarea_scroll_range_cache
-                    .filter(|(cached_generation, cached_node, _)| {
-                        *cached_generation == *generation && *cached_node == region.node
-                    })
-            {
-                cached_count
-            } else {
-                let styles = self.styles.as_ref()?;
-                let value = document.textarea_render_value_cow(region.node, 4_096)?;
-                let count = acro_layout::textarea_visual_line_count(
-                    &value,
-                    region.content_width,
-                    styles.get(region.node),
-                    font,
-                )
-                .ok()?;
-                self.textarea_scroll_range_cache = Some((*generation, region.node, count));
-                count
-            };
+            let styles = self.styles.as_ref()?;
+            let total_visual_line_count = Self::textarea_scroll_range_count(
+                &mut self.textarea_scroll_range_cache,
+                *generation,
+                document,
+                styles,
+                region,
+                font,
+            )?;
             let maximum_top_visual_line =
                 total_visual_line_count.saturating_sub(visible_line_count);
             if maximum_top_visual_line == 0 {
@@ -2550,6 +2539,34 @@ mod demo {
                 delta_visual_lines,
                 maximum_top_visual_line: u32::try_from(maximum_top_visual_line).ok()?,
             })
+        }
+
+        fn textarea_scroll_range_count(
+            cache: &mut Option<(NavigationGeneration, acro_foundation::NodeId, usize)>,
+            generation: NavigationGeneration,
+            document: &Document,
+            styles: &acro_style::StyleTree,
+            region: acro_layout::TextareaScrollHitRegion,
+            font: &dyn TextMeasurer,
+        ) -> Option<usize> {
+            if region.total_visual_line_count_is_exact {
+                return Some(region.total_visual_line_count);
+            }
+            if let Some((_, _, count)) = (*cache).filter(|(cached_generation, cached_node, _)| {
+                *cached_generation == generation && *cached_node == region.node
+            }) {
+                return Some(count);
+            }
+            let value = document.textarea_render_value_cow(region.node, 4_096)?;
+            let count = acro_layout::textarea_visual_line_count(
+                &value,
+                region.content_width,
+                styles.get(region.node),
+                font,
+            )
+            .ok()?;
+            *cache = Some((generation, region.node, count));
+            Some(count)
         }
 
         fn apply_accepted_textarea_scroll(&mut self, event: BrowserTaskEvent) {
@@ -2627,10 +2644,148 @@ mod demo {
             self.hover_position = Some(position);
             let target = self.element_hover_target(position);
             if self.hover_target == target {
-                return Ok(false);
+                return Ok(self.update_textarea_scrollbar_overlays(font));
             }
             self.hover_target = target;
-            self.apply_pending_interaction_restyle(font)
+            let restyled = self.apply_pending_interaction_restyle(font)?;
+            Ok(self.update_textarea_scrollbar_overlays(font) || restyled)
+        }
+
+        fn update_textarea_scrollbar_overlays(&mut self, font: &dyn TextMeasurer) -> bool {
+            let mut overlays = [None, None];
+            let Some(window_position) = self.hover_position else {
+                return self
+                    .scene
+                    .set_textarea_scrollbar_overlays(std::iter::empty());
+            };
+            let Some(metrics) = self.metrics else {
+                return self
+                    .scene
+                    .set_textarea_scrollbar_overlays(std::iter::empty());
+            };
+            let viewport = self.content_viewport(metrics);
+            let Some(page_position) = viewport.page_position(window_position) else {
+                return self
+                    .scene
+                    .set_textarea_scrollbar_overlays(std::iter::empty());
+            };
+            let Some(region) = self
+                .scene
+                .hit_test_textarea_scroll_region(page_position, Point::default())
+                .copied()
+            else {
+                return self
+                    .scene
+                    .set_textarea_scrollbar_overlays(std::iter::empty());
+            };
+            let Some((generation, document)) = self.retained_document.as_ref() else {
+                return self
+                    .scene
+                    .set_textarea_scrollbar_overlays(std::iter::empty());
+            };
+            if self.document_generation != Some(*generation)
+                || !matches!(
+                    document.node(region.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element))
+                        if element.tag_name.eq_ignore_ascii_case("textarea")
+                )
+            {
+                return self
+                    .scene
+                    .set_textarea_scrollbar_overlays(std::iter::empty());
+            }
+            let Some(styles) = self.styles.as_ref() else {
+                return self
+                    .scene
+                    .set_textarea_scrollbar_overlays(std::iter::empty());
+            };
+            let overflow_y = styles.get(region.node).overflow_y;
+            let scrollbar_style = styles.scrollbar_style(document, region.node);
+            let visibility = scrollbar_visibility(overflow_y);
+            if scrollbar_style.width == acro_style::ScrollbarWidth::None
+                || visibility == ScrollbarVisibility::Never
+            {
+                return self
+                    .scene
+                    .set_textarea_scrollbar_overlays(std::iter::empty());
+            }
+            let visible_line_count = region.visible_line_count;
+            let Some(total_visual_line_count) = Self::textarea_scroll_range_count(
+                &mut self.textarea_scroll_range_cache,
+                *generation,
+                document,
+                styles,
+                region,
+                font,
+            ) else {
+                return self
+                    .scene
+                    .set_textarea_scrollbar_overlays(std::iter::empty());
+            };
+            let current_top = self
+                .textarea_scroll_projection
+                .get(&region.node)
+                .filter(|(projected_generation, _)| projected_generation == generation)
+                .map(|(_, offset)| *offset)
+                .or_else(|| document.textarea_scroll_top_visual_line_offset(region.node))
+                .unwrap_or_default();
+            let content_extent = Size::new(
+                region.content_rect.size.width,
+                (total_visual_line_count as f32 * region.line_height).max(0.0),
+            );
+            let scroll_offset = Point::new(
+                0.0,
+                current_top.clamp(
+                    0.0,
+                    total_visual_line_count.saturating_sub(visible_line_count) as f32,
+                ) * region.line_height,
+            );
+            let policy = ScrollbarPolicy::new(
+                ScrollbarPlacement::Overlay,
+                ScrollbarTrackClickBehavior::JumpToPosition,
+                SCROLLBAR_THICKNESS,
+                SCROLLBAR_THIN_THICKNESS,
+                SCROLLBAR_MINIMUM_THUMB,
+            )
+            .expect("demo scrollbar policy uses valid dimensions");
+            let Some(layout) = compute_scrollbar_layout_with_visibility(
+                region.content_rect,
+                content_extent,
+                scroll_offset,
+                scrollbar_style.width,
+                policy,
+                ScrollbarVisibility::Never,
+                visibility,
+            ) else {
+                return self
+                    .scene
+                    .set_textarea_scrollbar_overlays(std::iter::empty());
+            };
+            let Some(geometry) = layout.vertical else {
+                return self
+                    .scene
+                    .set_textarea_scrollbar_overlays(std::iter::empty());
+            };
+            let (thumb_color, track_color) = match scrollbar_style.color {
+                ScrollbarColor::Auto => (Color::rgba(72, 82, 96, 176), Color::rgba(72, 82, 96, 32)),
+                ScrollbarColor::Explicit { thumb, track } => (thumb, track),
+            };
+            let clip_context_id = self
+                .scene
+                .clip_context_id_for_node(region.node)
+                .unwrap_or(acro_paint::NO_CLIP_CONTEXT_ID);
+            overlays[0] = Some(ScrollbarOverlayRect {
+                rect: geometry.track(),
+                color: track_color,
+                clip_context_id,
+            });
+            overlays[1] = Some(ScrollbarOverlayRect {
+                rect: geometry.thumb(),
+                color: thumb_color,
+                clip_context_id,
+            });
+            self.scene
+                .set_textarea_scrollbar_overlays(overlays.iter().flatten().copied())
         }
 
         fn element_hover_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
@@ -4062,6 +4217,7 @@ mod demo {
                     ..RenderInstallOptions::default()
                 },
             );
+            self.update_textarea_scrollbar_overlays(font);
             let current_focus_target = self.focus_target();
             self.rendered_focus_target = focus_target;
             self.rendered_target_target = target_target;
@@ -4311,6 +4467,7 @@ mod demo {
                     ..RenderInstallOptions::default()
                 },
             );
+            self.update_textarea_scrollbar_overlays(font);
             let current_focus_target = self.focus_target();
             self.rendered_focus_target = focus_target;
             self.rendered_target_target = target_target;
@@ -4400,6 +4557,7 @@ mod demo {
                     ..RenderInstallOptions::default()
                 },
             );
+            self.update_textarea_scrollbar_overlays(font);
             self.rendered_target_target = target_target;
             self.refresh_address_chrome(font)?;
             Ok(())
@@ -5965,6 +6123,15 @@ mod demo {
             let submission = self.submit_browser_task(BrowserTask::new(generation, event))?;
             if submission.accepted {
                 self.model.apply_accepted_textarea_scroll(event);
+                if matches!(event, BrowserTaskEvent::TextareaScroll { .. }) {
+                    let overlay_changed = self.font.as_ref().is_some_and(|font| {
+                        self.model
+                            .update_textarea_scrollbar_overlays(font as &dyn TextMeasurer)
+                    });
+                    if let (true, Some(renderer)) = (overlay_changed, self.renderer.as_ref()) {
+                        renderer.request_redraw();
+                    }
+                }
             }
             Some(submission.outcome)
         }
@@ -6913,6 +7080,208 @@ mod demo {
                 RenderInstallOptions::default(),
             );
             model
+        }
+
+        #[test]
+        fn textarea_scrollbar_overlay_appears_on_hover_and_uses_css_appearance() {
+            let mut model = rendered_model_with_html(
+                "<style>textarea:hover{color:green}</style><textarea id='scroll-target' style='width:200px;height:36px;scrollbar-width:thin;scrollbar-color:#112233 #445566'>one\ntwo\nthree\nfour\nfive\nsix</textarea>",
+                400.0,
+            );
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "scroll-target",
+            )
+            .expect("the textarea fixture is present");
+            assert_eq!(
+                model
+                    .scene
+                    .resource_stats()
+                    .textarea_scrollbar_overlay_count,
+                0
+            );
+
+            let target_rect = model
+                .scene
+                .hit_test_items()
+                .iter()
+                .find_map(|item| match *item {
+                    HitTestItem::Box { node, rect, .. } if node == target => Some(rect),
+                    _ => None,
+                })
+                .expect("the textarea has a scene box");
+            let sample = Point::new(
+                target_rect.origin.x + target_rect.size.width * 0.5,
+                target_rect.origin.y + target_rect.size.height * 0.5,
+            );
+            let region = *model
+                .scene
+                .hit_test_textarea_scroll_region(sample, Point::default())
+                .expect("textarea scroll metadata is hit-testable");
+            assert!(region.total_visual_line_count > region.visible_line_count);
+            let page_position = Point::new(
+                region.content_rect.origin.x + region.content_rect.size.width - 2.0,
+                region.content_rect.origin.y + region.content_rect.size.height * 0.5,
+            );
+            let viewport = model.content_viewport(model.metrics.unwrap());
+            let window_position = Point::new(
+                viewport.content_rect.origin.x
+                    + (page_position.x - viewport.scroll_offset.x) * viewport.page_scale,
+                viewport.content_rect.origin.y
+                    + (page_position.y - viewport.scroll_offset.y) * viewport.page_scale,
+            );
+            assert_eq!(
+                model
+                    .scene
+                    .hit_test_textarea_scroll_region(page_position, Point::default())
+                    .map(|region| region.node),
+                Some(target)
+            );
+            assert_eq!(model.element_hover_target(window_position), Some(target));
+            let generation_before_hover = model.scene.generation();
+            let effects = model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: page_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let overlays = model
+                .scene
+                .textarea_scrollbar_overlays()
+                .collect::<Vec<_>>();
+            assert_eq!(overlays.len(), 2);
+            assert!(model.scene.generation() > generation_before_hover);
+            assert!(effects.redraw);
+            assert_eq!(overlays[0].color, Color::rgb(0x44, 0x55, 0x66));
+            assert_eq!(overlays[1].color, Color::rgb(0x11, 0x22, 0x33));
+            assert_eq!(overlays[0].clip_context_id, overlays[1].clip_context_id);
+            assert_eq!(
+                overlays[0].clip_context_id,
+                model.scene.clip_context_id_for_node(target).unwrap()
+            );
+            assert_eq!(overlays[0].rect.size.width, SCROLLBAR_THIN_THICKNESS);
+            assert!(overlays[1].rect.size.height < overlays[0].rect.size.height);
+            let thumb_before_scroll = overlays[1].rect;
+            let scroll = model
+                .textarea_scroll_task(window_position, 16.0, &TestMeasurer)
+                .expect("the overflowing textarea accepts a visual-row scroll");
+            model.apply_accepted_textarea_scroll(scroll);
+            assert!(model.update_textarea_scrollbar_overlays(&TestMeasurer));
+            let thumb_after_scroll = model
+                .scene
+                .textarea_scrollbar_overlays()
+                .nth(1)
+                .expect("the scrollbar thumb remains present")
+                .rect;
+            assert!(thumb_after_scroll.origin.y > thumb_before_scroll.origin.y);
+
+            model
+                .event(
+                    PlatformEvent::PointerLeft {
+                        window: WindowId::new(1),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                model
+                    .scene
+                    .resource_stats()
+                    .textarea_scrollbar_overlay_count,
+                0
+            );
+        }
+
+        #[test]
+        fn textarea_scrollbar_overlay_respects_scrollbar_width_none() {
+            let mut model = rendered_model_with_html(
+                "<textarea id='scroll-target' rows='1' cols='8' style='scrollbar-width:none'>one\ntwo\nthree</textarea>",
+                400.0,
+            );
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "scroll-target",
+            )
+            .expect("the textarea fixture is present");
+            let rect = model
+                .scene
+                .hit_test_items()
+                .iter()
+                .find_map(|item| match *item {
+                    HitTestItem::Box { node, rect, .. } if node == target => Some(rect),
+                    _ => None,
+                })
+                .expect("the textarea has a scene box");
+            let page_position = Point::new(
+                rect.origin.x + rect.size.width * 0.5,
+                rect.origin.y + rect.size.height * 0.5,
+            );
+
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: page_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(
+                model
+                    .scene
+                    .resource_stats()
+                    .textarea_scrollbar_overlay_count,
+                0
+            );
+        }
+
+        #[test]
+        fn textarea_auto_scrollbar_stays_hidden_without_vertical_overflow() {
+            let mut model = rendered_model_with_html(
+                "<textarea id='scroll-target' rows='3' cols='8'>one\ntwo</textarea>",
+                400.0,
+            );
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "scroll-target",
+            )
+            .expect("the textarea fixture is present");
+            let rect = model
+                .scene
+                .hit_test_items()
+                .iter()
+                .find_map(|item| match *item {
+                    HitTestItem::Box { node, rect, .. } if node == target => Some(rect),
+                    _ => None,
+                })
+                .expect("the textarea has a scene box");
+            let page_position = Point::new(
+                rect.origin.x + rect.size.width * 0.5,
+                rect.origin.y + rect.size.height * 0.5,
+            );
+
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: page_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(
+                model
+                    .scene
+                    .resource_stats()
+                    .textarea_scrollbar_overlay_count,
+                0
+            );
         }
 
         #[test]

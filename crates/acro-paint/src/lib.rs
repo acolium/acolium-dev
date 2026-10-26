@@ -1401,6 +1401,8 @@ mod tests {
     fn display_list_carries_and_accounts_compact_textarea_scroll_regions() {
         let region = TextareaScrollHitRegion {
             node: acro_foundation::NodeId::from_index(3).unwrap(),
+            box_index: 0,
+            content_rect: acro_geometry::Rect::new(0.0, 0.0, 200.0, 48.0),
             visible_line_count: 2,
             total_visual_line_count: 8,
             total_visual_line_count_is_exact: true,

@@ -249,6 +249,10 @@ pub struct TextInputHitFragment {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextareaScrollHitRegion {
     pub node: NodeId,
+    /// Index of the finalized control box used to resolve the content rect origin.
+    pub box_index: usize,
+    /// Content scrollport in document coordinates after inline baseline alignment.
+    pub content_rect: Rect,
     pub visible_line_count: usize,
     pub total_visual_line_count: usize,
     pub total_visual_line_count_is_exact: bool,
@@ -879,23 +883,6 @@ fn layout_document_with_tab_refinement_limit(
                                 measurer,
                                 &mut text_scratch,
                             )?;
-                            let line_height = measurement.text_metrics.line_height;
-                            if line_height.is_finite() && line_height > 0.0 {
-                                output
-                                    .textarea_scroll_hit_regions
-                                    .push(TextareaScrollHitRegion {
-                                        node: node_id,
-                                        visible_line_count: measurement.visible_line_count,
-                                        total_visual_line_count: text_scratch
-                                            .textarea_visual_rows
-                                            .len(),
-                                        total_visual_line_count_is_exact: measurement
-                                            .visual_plan_value_len
-                                            == measurement.rendered_value_len,
-                                        content_width: measurement.content_width,
-                                        line_height,
-                                    });
-                            }
                         }
                         let textarea_caret_offset = focused
                             .then(|| document.text_input_caret_offset(node_id))
@@ -1104,6 +1091,32 @@ fn layout_document_with_tab_refinement_limit(
                             },
                             pointer_events: style.pointer_events,
                         });
+                        if multiline {
+                            let line_height = measurement.text_metrics.line_height;
+                            if line_height.is_finite() && line_height > 0.0 {
+                                output
+                                    .textarea_scroll_hit_regions
+                                    .push(TextareaScrollHitRegion {
+                                        node: node_id,
+                                        box_index,
+                                        content_rect: Rect::new(
+                                            border_left + style.padding_left,
+                                            content_top_inset,
+                                            measurement.content_width,
+                                            measurement.content_height,
+                                        ),
+                                        visible_line_count: measurement.visible_line_count,
+                                        total_visual_line_count: text_scratch
+                                            .textarea_visual_rows
+                                            .len(),
+                                        total_visual_line_count_is_exact: measurement
+                                            .visual_plan_value_len
+                                            == measurement.rendered_value_len,
+                                        content_width: measurement.content_width,
+                                        line_height,
+                                    });
+                            }
+                        }
                         if let Some(caret_advance) = caret_advance {
                             text_input_caret_seed = Some(TextInputCaretSeed {
                                 node: node_id,
@@ -2408,6 +2421,13 @@ fn layout_document_with_tab_refinement_limit(
         .textarea_visual_rows
         .capacity()
         .saturating_mul(std::mem::size_of::<TextareaVisualRow>());
+    for region in &mut output.textarea_scroll_hit_regions {
+        let Some(box_fragment) = output.boxes.get(region.box_index) else {
+            return Err(LayoutError::TooManyBoxFragments);
+        };
+        region.content_rect.origin.x += box_fragment.rect.origin.x;
+        region.content_rect.origin.y += box_fragment.rect.origin.y;
+    }
     output
         .textarea_scroll_hit_regions
         .sort_unstable_by_key(|region| region.node);
@@ -13112,6 +13132,11 @@ mod tests {
         assert!(layout.textarea_scroll_hit_regions.iter().all(|region| {
             region.visible_line_count == 1
                 && region.total_visual_line_count > region.visible_line_count
+                && region.content_rect.origin.x.is_finite()
+                && region.content_rect.origin.y.is_finite()
+                && region.content_rect.size.width == region.content_width
+                && region.content_rect.size.height.is_finite()
+                && region.content_rect.size.height > 0.0
                 && region.line_height.is_finite()
                 && region.line_height > 0.0
         }));
@@ -13126,6 +13151,36 @@ mod tests {
                 .saturating_mul(std::mem::size_of::<super::TextareaScrollHitRegion>())
         );
         assert!(stats.retained_bytes() >= stats.textarea_scroll_hit_region_capacity_bytes);
+    }
+
+    #[test]
+    fn textarea_scrollport_tracks_final_inline_baseline_aligned_box() {
+        let document = parse(
+            "<span style='font-size:32px'>tall</span><textarea id='field' rows='1' cols='6' style='width:120px;height:30px'>one\ntwo\nthree</textarea>",
+        )
+        .unwrap();
+        let textarea = node_with_id(&document, "field");
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(300.0, 120.0), &FixedMeasurer).unwrap();
+        let region = layout
+            .textarea_scroll_hit_regions
+            .iter()
+            .find(|region| region.node == textarea)
+            .unwrap();
+        let box_fragment = &layout.boxes[region.box_index];
+        let [border_top, _, _, border_left] = styles.get(textarea).border.used_widths();
+
+        assert_eq!(box_fragment.node, textarea);
+        assert_eq!(
+            region.content_rect.origin.x,
+            box_fragment.rect.origin.x + border_left + styles.get(textarea).padding_left
+        );
+        assert_eq!(
+            region.content_rect.origin.y,
+            box_fragment.rect.origin.y + border_top + styles.get(textarea).padding_top
+        );
+        assert!(region.content_rect.origin.y > 0.0);
     }
 
     #[test]

@@ -886,6 +886,23 @@ impl WgpuRenderer {
             }
             self.append_selection_draw_batch(vertex_start, clip_instance)?;
         }
+        for overlay in scene.textarea_scrollbar_overlays() {
+            let clip_instance =
+                selection_clip_instance(overlay.clip_context_id, scene.clip_contexts().len())
+                    .ok_or(WgpuRendererError::InvalidClipContext)?;
+            let vertex_start = self.selection_vertices.len();
+            if !append_quad(
+                &mut self.selection_vertices,
+                overlay.rect,
+                [0.0; 4],
+                overlay.color,
+                0.0,
+                frame.logical_viewport,
+            ) {
+                return Err(WgpuRendererError::SceneTooLarge);
+            }
+            self.append_selection_draw_batch(vertex_start, clip_instance)?;
+        }
         self.selection_vertex_count = u32::try_from(self.selection_vertices.len())
             .map_err(|_| WgpuRendererError::SceneTooLarge)?;
         let used_bytes =
