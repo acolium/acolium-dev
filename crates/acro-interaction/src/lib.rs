@@ -5516,8 +5516,8 @@ mod tests {
         let restyled_scene = scene_with_wrapped_text(
             text,
             &[
-                (0, 10, Rect::new(100.0, 100.0, 100.0, 10.0)),
                 (10, 10, Rect::new(100.0, 110.0, 100.0, 10.0)),
+                (0, 10, Rect::new(100.0, 100.0, 100.0, 10.0)),
                 (20, 10, Rect::new(100.0, 120.0, 100.0, 10.0)),
             ],
         );
