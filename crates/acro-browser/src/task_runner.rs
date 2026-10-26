@@ -1246,7 +1246,7 @@ impl PageTaskRunner {
                 let reset_form = reset_activation_target.and_then(|target| {
                     runtime
                         .with_document(|document| {
-                            document.reset_button_form_owner_for_activation(target)
+                            document.reset_control_form_owner_for_activation(target)
                         })
                         .ok()
                         .flatten()
@@ -1773,6 +1773,45 @@ mod tests {
         document.append_child(document.root(), status).unwrap();
         document.append_child(status, status_text).unwrap();
         (document, owner, input, button, child, status_text)
+    }
+
+    fn document_with_reset_input() -> (Document, NodeId, NodeId, NodeId, NodeId) {
+        let mut document = Document::new();
+        let owner = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .expect("owner form fits default document limits");
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "field"),
+                    Attribute::new("type", "text"),
+                    Attribute::new("value", "seed"),
+                ],
+            )
+            .expect("text input fits default document limits");
+        let reset = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "reset"),
+                    Attribute::new("type", "reset"),
+                    Attribute::new("form", "owner"),
+                ],
+            )
+            .expect("reset input fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document
+            .create_text("Ready")
+            .expect("status text fits default document limits");
+        document.append_child(document.root(), owner).unwrap();
+        document.append_child(owner, input).unwrap();
+        document.append_child(document.root(), reset).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        (document, input, reset, status_text, owner)
     }
 
     fn dispatch_page_click(
@@ -5178,6 +5217,78 @@ mod tests {
     }
 
     #[test]
+    fn reset_input_pointer_and_keyboard_activation_reset_the_current_owner() {
+        let generation = generation();
+        let (mut document, input, reset, status_text, _owner) = document_with_reset_input();
+        document
+            .set_text_input_value(input, "pointer-edit")
+            .expect("the test input accepts a dirty value");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let pointer_task = click(generation, reset.index());
+        let keyboard_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyboardActivate {
+                target: reset,
+                key: KeyboardActivationKey::Enter,
+            },
+        );
+        enqueue(&mut runner, pointer_task);
+        enqueue(&mut runner, keyboard_task);
+        let mut listeners_registered = false;
+
+        assert_eq!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                if !listeners_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "const field = document.getElementById('field'); const reset = document.getElementById('reset'); const status = document.getElementById('status').firstChild; status.data = ''; reset.addEventListener('click', () => { status.data += 'click:' + field.value; }); document.getElementById('owner').addEventListener('reset', () => { status.data += '|reset:' + field.value; });"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                    listeners_registered = true;
+                }
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: pointer_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "document.getElementById('field').value = 'keyboard-edit'; void 0;"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: keyboard_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("seed".to_owned()),
+                Some(
+                    "click:pointer-edit|reset:pointer-editclick:keyboard-edit|reset:keyboard-edit"
+                        .to_owned()
+                ),
+            ))
+        );
+    }
+
+    #[test]
     fn reset_button_honors_click_and_reset_cancellation_and_listener_errors() {
         let generation = generation();
         let (mut document, _owner, input, button, _child, status_text) =
@@ -5256,7 +5367,7 @@ mod tests {
     }
 
     #[test]
-    fn label_activation_forwards_to_a_reset_button() {
+    fn label_activation_forwards_to_a_reset_input() {
         let generation = generation();
         let mut document = Document::new();
         let form = document
@@ -5281,9 +5392,9 @@ mod tests {
                 ],
             )
             .unwrap();
-        let button = document
+        let reset_input = document
             .create_element(
-                "button",
+                "input",
                 vec![
                     Attribute::new("id", "reset"),
                     Attribute::new("type", "reset"),
@@ -5297,7 +5408,7 @@ mod tests {
         document.append_child(document.root(), form).unwrap();
         document.append_child(form, input).unwrap();
         document.append_child(form, label).unwrap();
-        document.append_child(form, button).unwrap();
+        document.append_child(form, reset_input).unwrap();
         document.append_child(document.root(), status).unwrap();
         document.append_child(status, status_text).unwrap();
         document.set_text_input_value(input, "dirty").unwrap();
@@ -5311,7 +5422,7 @@ mod tests {
                 if !listeners_registered {
                     assert_eq!(
                         runtime.evaluate(
-                            "const form = document.getElementById('form'); const label = document.getElementById('label'); const button = document.getElementById('reset'); const status = document.getElementById('status').firstChild; status.data = ''; label.addEventListener('click', () => { status.data += 'label'; }); button.addEventListener('click', () => { status.data += '|button'; }); form.addEventListener('reset', () => { status.data += '|reset'; });"
+                            "const form = document.getElementById('form'); const label = document.getElementById('label'); const reset = document.getElementById('reset'); const status = document.getElementById('status').firstChild; status.data = ''; label.addEventListener('click', () => { status.data += 'label'; }); reset.addEventListener('click', () => { status.data += '|reset-input'; }); form.addEventListener('reset', () => { status.data += '|reset'; });"
                         ),
                         Ok(ScriptValue::Undefined),
                         "script exception: {:?}",
@@ -5336,13 +5447,13 @@ mod tests {
             )),
             Ok((
                 Some("seed".to_owned()),
-                Some("label|button|reset".to_owned())
+                Some("label|reset-input|reset".to_owned())
             ))
         );
     }
 
     #[test]
-    fn disabled_fieldset_suppresses_reset_button_activation() {
+    fn disabled_fieldset_suppresses_reset_input_activation() {
         let generation = generation();
         let mut document = Document::new();
         let form = document.create_element("form", vec![]).unwrap();
@@ -5358,17 +5469,17 @@ mod tests {
         let fieldset = document
             .create_element("fieldset", vec![Attribute::new("disabled", "")])
             .unwrap();
-        let button = document
-            .create_element("button", vec![Attribute::new("type", "reset")])
+        let reset_input = document
+            .create_element("input", vec![Attribute::new("type", "reset")])
             .unwrap();
         document.append_child(document.root(), form).unwrap();
         document.append_child(form, input).unwrap();
         document.append_child(form, fieldset).unwrap();
-        document.append_child(fieldset, button).unwrap();
+        document.append_child(fieldset, reset_input).unwrap();
         document.set_text_input_value(input, "dirty").unwrap();
         let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
             .expect("page task runner starts");
-        let task = click(generation, button.index());
+        let task = click(generation, reset_input.index());
         enqueue(&mut runner, task);
 
         assert_eq!(

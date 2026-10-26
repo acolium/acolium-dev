@@ -2807,9 +2807,9 @@ impl Document {
 
     /// Returns whether a supported button or input is disabled by itself or an ancestor fieldset.
     ///
-    /// Supported inputs are checkbox, radio and text-state controls. The first legend element
-    /// child of each disabled fieldset exempts its descendants from that fieldset's disabled
-    /// state. Returns `None` for other nodes and unsupported controls.
+    /// Supported inputs are checkbox, radio, reset and text-state controls. The first legend
+    /// element child of each disabled fieldset exempts its descendants from that fieldset's
+    /// disabled state. Returns `None` for other nodes and unsupported controls.
     #[must_use]
     pub fn supported_form_control_is_disabled(&self, id: NodeId) -> Option<bool> {
         let node = self.node(id)?;
@@ -2818,6 +2818,7 @@ impl Document {
         };
         if !(is_checkbox_input(element)
             || is_radio_input(element)
+            || is_reset_input(element)
             || is_text_input(element)
             || is_textarea(element)
             || element.tag_name.eq_ignore_ascii_case("button"))
@@ -2853,15 +2854,15 @@ impl Document {
         Some(false)
     }
 
-    /// Resolves the reset-form owner for a trusted click targeting a reset button or its content.
+    /// Resolves the reset-form owner for a trusted click targeting a reset button or input.
     ///
-    /// The nearest button decides activation. Its current `type` and `form` attributes are read
-    /// when called, after click listeners may have changed them. Connected explicit `form` IDs
-    /// use the first same-tree element in tree order; a missing, empty or non-form first match
-    /// blocks ancestor fallback. Detached buttons retain the bounded ancestor-form behavior used
-    /// by resettable controls.
+    /// The nearest button or reset input decides activation. Its current `type` and `form`
+    /// attributes are read when called, after click listeners may have changed them. Connected
+    /// explicit `form` IDs use the first same-tree element in tree order; a missing, empty or
+    /// non-form first match blocks ancestor fallback. Detached controls retain the bounded
+    /// ancestor-form behavior used by resettable controls.
     #[must_use]
-    pub fn reset_button_form_owner_for_activation(&self, target: NodeId) -> Option<NodeId> {
+    pub fn reset_control_form_owner_for_activation(&self, target: NodeId) -> Option<NodeId> {
         let mut current = Some(target);
         while let Some(node_id) = current {
             let node = self.node(node_id)?;
@@ -2872,22 +2873,10 @@ impl Document {
                     {
                         return None;
                     }
-                    let tree_root = self.tree_root(node_id)?;
-                    if tree_root != self.root() {
-                        return self.nearest_ancestor_form(node_id);
-                    }
-                    let Some(reference) = element_attribute_value(element, "form") else {
-                        return self.nearest_ancestor_form(node_id);
-                    };
-                    if reference.is_empty() {
-                        return None;
-                    }
-                    let owner = self.first_element_with_id(reference)?;
-                    return self.node(owner).and_then(|node| {
-                        matches!(node.kind(), NodeKind::Element(element)
-                            if element.tag_name.eq_ignore_ascii_case("form"))
-                        .then_some(owner)
-                    });
+                    return self.reset_control_form_owner(node_id);
+                }
+                if is_reset_input(element) {
+                    return self.reset_control_form_owner(node_id);
                 }
             }
             current = node.parent();
@@ -2922,7 +2911,7 @@ impl Document {
     /// Resolves an explicit `<label for>` reference to a supported control in the same tree.
     ///
     /// The first element with the referenced ID in tree order decides the result. This bounded
-    /// helper supports buttons, checkable inputs and the fixture's text-input state.
+    /// helper supports buttons, reset/checkable inputs and the fixture's text-input state.
     #[must_use]
     pub fn explicit_supported_label_control(&self, label_id: NodeId) -> Option<NodeId> {
         let NodeKind::Element(label) = self.node(label_id)?.kind() else {
@@ -3773,6 +3762,28 @@ impl Document {
         None
     }
 
+    fn reset_control_form_owner(&self, control: NodeId) -> Option<NodeId> {
+        let tree_root = self.tree_root(control)?;
+        if tree_root != self.root() {
+            return self.nearest_ancestor_form(control);
+        }
+        let NodeKind::Element(element) = self.node(control)?.kind() else {
+            return None;
+        };
+        let Some(reference) = element_attribute_value(element, "form") else {
+            return self.nearest_ancestor_form(control);
+        };
+        if reference.is_empty() {
+            return None;
+        }
+        let owner = self.first_element_with_id(reference)?;
+        self.node(owner).and_then(|node| {
+            matches!(node.kind(), NodeKind::Element(element)
+                if element.tag_name.eq_ignore_ascii_case("form"))
+            .then_some(owner)
+        })
+    }
+
     #[inline]
     fn radio_form_owner(&self, id: NodeId, tree_root: NodeId) -> Option<NodeId> {
         if tree_root != self.root() {
@@ -4365,6 +4376,7 @@ fn is_checkable_input(element: &ElementData) -> bool {
 
 fn is_supported_label_control(element: &ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("button")
+        || is_reset_input(element)
         || is_checkbox_input(element)
         || is_radio_input(element)
         || is_text_input(element)
@@ -4374,6 +4386,11 @@ fn is_supported_label_control(element: &ElementData) -> bool {
 fn is_checkbox_input(element: &ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("input")
         && input_type(element).is_some_and(|input_type| input_type.eq_ignore_ascii_case("checkbox"))
+}
+
+fn is_reset_input(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        && input_type(element).is_some_and(|input_type| input_type.eq_ignore_ascii_case("reset"))
 }
 
 fn is_radio_input(element: &ElementData) -> bool {
@@ -5747,6 +5764,48 @@ mod tests {
             .unwrap();
         assert_eq!(rendered.as_ref(), "typed");
         assert!(!is_placeholder);
+    }
+
+    #[test]
+    fn reset_input_render_label_uses_value_or_default_with_a_render_bound() {
+        let mut document = Document::new();
+        let default_label = document
+            .create_element("input", vec![Attribute::new("type", "reset")])
+            .unwrap();
+        let value_label = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "reset"),
+                    Attribute::new("value", "Clear form"),
+                ],
+            )
+            .unwrap();
+        let empty_label = document
+            .create_element(
+                "input",
+                vec![Attribute::new("type", "reset"), Attribute::new("value", "")],
+            )
+            .unwrap();
+
+        assert_eq!(
+            document
+                .reset_input_render_value_cow(default_label, 16)
+                .as_deref(),
+            Some("Reset")
+        );
+        assert_eq!(
+            document
+                .reset_input_render_value_cow(value_label, 6)
+                .as_deref(),
+            Some("Clear ")
+        );
+        assert_eq!(
+            document
+                .reset_input_render_value_cow(empty_label, 16)
+                .as_deref(),
+            Some("")
+        );
     }
 
     #[test]
@@ -7906,6 +7965,18 @@ mod tests {
         let choice_label = document
             .create_element("label", vec![Attribute::new("FOR", "choice")])
             .unwrap();
+        let reset_label = document
+            .create_element("label", vec![Attribute::new("for", "reset-control")])
+            .unwrap();
+        let reset_control = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "reset-control"),
+                    Attribute::new("type", "RESET"),
+                ],
+            )
+            .unwrap();
         let later_choice = document
             .create_element(
                 "input",
@@ -7961,6 +8032,8 @@ mod tests {
 
         for node in [
             choice_label,
+            reset_label,
+            reset_control,
             first_choice,
             later_choice,
             blocked_label,
@@ -7980,6 +8053,11 @@ mod tests {
             document.explicit_supported_label_control(choice_label),
             Some(first_choice),
             "tree order, not arena allocation order, chooses among duplicate IDs"
+        );
+        assert_eq!(
+            document.explicit_supported_label_control(reset_label),
+            Some(reset_control),
+            "reset inputs are explicit label controls"
         );
         assert_eq!(
             document.explicit_supported_label_control(blocked_label),
@@ -8320,7 +8398,7 @@ mod tests {
     }
 
     #[test]
-    fn reset_button_activation_uses_nearest_button_and_current_form_owner() {
+    fn reset_control_activation_uses_nearest_control_and_current_form_owner() {
         let mut document = Document::new();
         let owner = document
             .create_element("form", vec![Attribute::new("id", "owner")])
@@ -8355,8 +8433,34 @@ mod tests {
                 ],
             )
             .unwrap();
+        let reset_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "RESET"),
+                    Attribute::new("form", "owner"),
+                ],
+            )
+            .unwrap();
+        let blocked_reset_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "reset"),
+                    Attribute::new("form", "shadowed"),
+                ],
+            )
+            .unwrap();
 
-        for node in [owner, ancestor, shadowing_id, shadowed_form, blocked_button] {
+        for node in [
+            owner,
+            ancestor,
+            shadowing_id,
+            shadowed_form,
+            blocked_button,
+            reset_input,
+            blocked_reset_input,
+        ] {
             document.append_child(document.root(), node).unwrap();
         }
         document.append_child(ancestor, button).unwrap();
@@ -8365,26 +8469,44 @@ mod tests {
         document.append_child(inner_button, inner_content).unwrap();
 
         assert_eq!(
-            document.reset_button_form_owner_for_activation(content),
+            document.reset_control_form_owner_for_activation(content),
             Some(owner),
             "the nearest reset button resolves its explicit connected owner"
         );
         assert_eq!(
-            document.reset_button_form_owner_for_activation(inner_content),
+            document.reset_control_form_owner_for_activation(inner_content),
             None,
             "the nearest non-reset button blocks an outer reset button"
         );
         assert_eq!(
-            document.reset_button_form_owner_for_activation(blocked_button),
+            document.reset_control_form_owner_for_activation(blocked_button),
             None,
             "the first same-tree ID match blocks ancestor fallback when it is not a form"
+        );
+        assert_eq!(
+            document.reset_control_form_owner_for_activation(reset_input),
+            Some(owner),
+            "reset inputs resolve their explicit connected owner"
+        );
+        assert_eq!(
+            document.reset_control_form_owner_for_activation(blocked_reset_input),
+            None,
+            "a non-form first ID match blocks the reset input's ancestor fallback"
+        );
+        document
+            .set_element_attribute(reset_input, "type", "text")
+            .unwrap();
+        assert_eq!(
+            document.reset_control_form_owner_for_activation(reset_input),
+            None,
+            "activation reads the current input type"
         );
 
         document
             .set_element_attribute(button, "type", "submit")
             .unwrap();
         assert_eq!(
-            document.reset_button_form_owner_for_activation(content),
+            document.reset_control_form_owner_for_activation(content),
             None,
             "activation reads the current type attribute"
         );
@@ -8395,7 +8517,7 @@ mod tests {
             .set_element_attribute(button, "form", "missing")
             .unwrap();
         assert_eq!(
-            document.reset_button_form_owner_for_activation(content),
+            document.reset_control_form_owner_for_activation(content),
             None,
             "an unresolved explicit owner does not fall back to the ancestor form"
         );

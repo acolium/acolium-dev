@@ -2,9 +2,38 @@ use std::borrow::Cow;
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::{DEFAULT_MAX_DOCUMENT_STRING_BYTES, Document, NodeId, NodeKind, is_text_input};
+use super::{
+    DEFAULT_MAX_DOCUMENT_STRING_BYTES, Document, NodeId, NodeKind, is_reset_input, is_text_input,
+};
 
 impl Document {
+    /// Returns a reset input's bounded button label for layout rendering.
+    ///
+    /// The `value` attribute supplies the label when present; otherwise the fixture uses `Reset`.
+    #[must_use]
+    pub fn reset_input_render_value_cow(
+        &self,
+        id: NodeId,
+        maximum_bytes: usize,
+    ) -> Option<Cow<'_, str>> {
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        if !is_reset_input(element) {
+            return None;
+        }
+        let value = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("value"))
+            .map_or("Reset", |attribute| attribute.value.as_ref());
+        Some(cap_rendered_text_cow(
+            render_text_input_source_cow(value, maximum_bytes),
+            maximum_bytes,
+        ))
+    }
+
     /// Returns a text input value suitable for bounded layout rendering.
     ///
     /// Dirty values and clean defaults without CR/LF in the requested prefix are borrowed. When
@@ -159,4 +188,24 @@ fn render_text_input_source_cow(value: &str, maximum_bytes: usize) -> Cow<'_, st
         rendered.truncate(complete_grapheme_end);
     }
     Cow::Owned(rendered)
+}
+
+fn cap_rendered_text_cow(rendered: Cow<'_, str>, maximum_bytes: usize) -> Cow<'_, str> {
+    let maximum_bytes = maximum_bytes.min(DEFAULT_MAX_DOCUMENT_STRING_BYTES);
+    if rendered.len() <= maximum_bytes {
+        return rendered;
+    }
+    let prefix_end = rendered
+        .grapheme_indices(true)
+        .take_while(|(start, grapheme)| start.saturating_add(grapheme.len()) <= maximum_bytes)
+        .map(|(start, grapheme)| start + grapheme.len())
+        .last()
+        .unwrap_or(0);
+    match rendered {
+        Cow::Borrowed(value) => Cow::Borrowed(&value[..prefix_end]),
+        Cow::Owned(mut value) => {
+            value.truncate(prefix_end);
+            Cow::Owned(value)
+        }
+    }
 }

@@ -49,7 +49,7 @@ mod demo {
         <p><input id=\"fixture-checkbox\" type=\"checkbox\"><label id=\"fixture-checkbox-label\" for=\"fixture-checkbox\">Toggle the fixture checkbox with a click or Space.</label></p>\
         <p><input id=\"fixture-radio-one\" type=\"radio\" name=\"fixture-choice\" value=\"one\" checked><label id=\"fixture-radio-one-label\" for=\"fixture-radio-one\">Choose the first fixture option with a click, Space, or an arrow key.</label></p>\
         <p><input id=\"fixture-radio-two\" type=\"radio\" name=\"fixture-choice\" value=\"two\"><label id=\"fixture-radio-two-label\" for=\"fixture-radio-two\">Choose the second fixture option with a click, Space, or an arrow key.</label></p>\
-        <p><label id=\"fixture-text-input-label\" for=\"fixture-text-input\">Text input:</label> <input id=\"fixture-text-input\" type=\"text\" value=\"Acrolium input\" size=\"20\"></p>\
+        <form id=\"fixture-reset-form\"><p><label id=\"fixture-text-input-label\" for=\"fixture-text-input\">Text input:</label> <input id=\"fixture-text-input\" type=\"text\" value=\"Acrolium input\" size=\"20\"></p><p><input id=\"fixture-reset-input\" type=\"reset\" value=\"Reset text input\"></p></form>\
         <p id=\"script-status\">The trusted JavaScript fixture has not run.</p>\
         <h2 id=\"script-action\">Trusted JavaScript fixture</h2>\
         <p><a id=\"stable-hover\" href=\"#top\" style=\"color: #cc0000\">Scroll with the pointer over this link</a></p>\
@@ -3980,6 +3980,7 @@ mod demo {
     fn is_fixture_keyboard_control(document: &Document, node_id: acro_foundation::NodeId) -> bool {
         matches!(document.node(node_id).map(|node| node.kind()),
         Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("button")
+                || is_reset_input_element(element)
                 || is_checkbox_element(element)
                 || is_radio_element(element)
                 || is_text_control_element(element))
@@ -4037,6 +4038,15 @@ mod demo {
                 .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("checkbox"))
     }
 
+    fn is_reset_input_element(element: &ElementData) -> bool {
+        element.tag_name.eq_ignore_ascii_case("input")
+            && element
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+                .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("reset"))
+    }
+
     fn is_radio_element(element: &ElementData) -> bool {
         element.tag_name.eq_ignore_ascii_case("input")
             && element
@@ -4061,7 +4071,7 @@ mod demo {
         {
             return Some(PageFocusKind::Link);
         }
-        if element.tag_name.eq_ignore_ascii_case("button") {
+        if element.tag_name.eq_ignore_ascii_case("button") || is_reset_input_element(element) {
             return Some(PageFocusKind::Button);
         }
         if is_checkbox_element(element) {
@@ -9464,6 +9474,11 @@ mod demo {
             let radio_two = model.fixture_keyboard_radio("fixture-radio-two").unwrap();
             let radio_tab_targets = model.fixture_radio_tab_targets();
             let text_input = model.fixture_keyboard_text_input().unwrap();
+            let reset_input = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-reset-input",
+            )
+            .unwrap();
             let textarea = model.fixture_keyboard_textarea().unwrap();
             let mut expected = model
                 .scene
@@ -9474,6 +9489,7 @@ mod demo {
                 .chain(Some(checkbox))
                 .chain(radio_tab_targets.iter().flatten().copied())
                 .chain(Some(text_input))
+                .chain(Some(reset_input))
                 .chain(Some(textarea))
                 .collect::<Vec<_>>();
             expected.sort_unstable();
@@ -9528,12 +9544,14 @@ mod demo {
                     <input id="explicit-radio-two" type="radio" name="explicit" form="external-owner">
                     <input type="text">
                     <textarea id="readonly-textarea" readonly></textarea>
+                    <input id="reset-input" type="reset">
                     <button id="hidden-display" style="display:none">Hidden display</button>
                     <div style="display:none"><div><button id="hidden-ancestor">Hidden ancestor</button></div></div>
                     <button id="hidden-visibility" style="visibility:hidden">Hidden visibility</button>
                     <fieldset disabled>
                         <legend><button id="legend-exempt">Legend exempt</button></legend>
                         <button id="disabled-control">Disabled</button>
+                        <input id="disabled-reset-input" type="reset">
                         <textarea id="disabled-textarea"></textarea>
                     </fieldset>
                     <a href="#destination" style="pointer-events:none">Link</a><span id="destination"></span>
@@ -9561,6 +9579,7 @@ mod demo {
                     PageFocusKind::Radio,
                     PageFocusKind::TextInput,
                     PageFocusKind::TextInput,
+                    PageFocusKind::Button,
                     PageFocusKind::Button,
                     PageFocusKind::Link,
                 ]
@@ -9663,6 +9682,7 @@ mod demo {
         fn semantic_control_kinds_route_activation_and_radio_arrow_defaults() {
             let mut model = rendered_model_with_html(
                 r#"<button>Action</button>
+                    <input id="reset-control" type="reset">
                     <input type="checkbox">
                     <form>
                         <input type="radio" name="choices">
@@ -9696,6 +9716,25 @@ mod demo {
                 Some(BrowserTaskEvent::KeyboardActivate {
                     target: button,
                     key: KeyboardActivationKey::Enter,
+                })
+            );
+            let reset_control = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "reset-control",
+            )
+            .unwrap();
+            assert_eq!(
+                model.fixture_keyboard_activation_task(reset_control, KeyboardActivationKey::Enter),
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target: reset_control,
+                    key: KeyboardActivationKey::Enter,
+                })
+            );
+            assert_eq!(
+                model.fixture_keyboard_activation_task(reset_control, KeyboardActivationKey::Space),
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target: reset_control,
+                    key: KeyboardActivationKey::Space,
                 })
             );
             assert_eq!(

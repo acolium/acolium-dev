@@ -1165,7 +1165,9 @@ fn compute_styles_with_resolver(
                             .iter()
                             .any(|attribute| &*attribute.name == "href"),
                 );
-                if is_text_input_element(element)
+                if is_reset_input_element(element) {
+                    apply_reset_input_user_agent_style(&mut computed);
+                } else if is_text_input_element(element)
                     || element.tag_name.eq_ignore_ascii_case("textarea")
                 {
                     apply_text_input_user_agent_style(&mut computed);
@@ -1896,6 +1898,15 @@ fn is_text_input_element(element: &acro_dom::ElementData) -> bool {
     .all(|known_type| !input_type.eq_ignore_ascii_case(known_type))
 }
 
+fn is_reset_input_element(element: &acro_dom::ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        && element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+            .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("reset"))
+}
+
 fn is_placeholder_input(element: &acro_dom::ElementData) -> bool {
     is_text_input_element(element)
         && element
@@ -1905,6 +1916,16 @@ fn is_placeholder_input(element: &acro_dom::ElementData) -> bool {
 }
 
 fn apply_text_input_user_agent_style(style: &mut ComputedStyle) {
+    apply_input_control_user_agent_style(style);
+    style.cursor = Cursor::Text;
+}
+
+fn apply_reset_input_user_agent_style(style: &mut ComputedStyle) {
+    apply_input_control_user_agent_style(style);
+    style.cursor = Cursor::Pointer;
+}
+
+fn apply_input_control_user_agent_style(style: &mut ComputedStyle) {
     style.background = Color::rgb(255, 255, 255);
     style.border.widths = [1.0; 4];
     style.border.styles = [BorderStyle::Solid; 4];
@@ -1915,7 +1936,6 @@ fn apply_text_input_user_agent_style(style: &mut ComputedStyle) {
     style.padding_right = 2.0;
     style.padding_bottom = 2.0;
     style.padding_left = 2.0;
-    style.cursor = Cursor::Text;
 }
 
 #[cfg(test)]
@@ -3165,7 +3185,7 @@ mod tests {
     #[test]
     fn text_control_user_agent_style_is_limited_and_author_overridable() {
         let document = parse(
-            "<input id='default'><input id='invalid' type='unknown'><input id='search' type='SEARCH'><input id='styled' style='background-color:transparent;border-style:none;padding:0;cursor:default'><textarea id='textarea-default'></textarea><textarea id='textarea-styled' style='background-color:transparent;border-style:none;padding:0;cursor:default'></textarea>",
+            "<input id='default'><input id='invalid' type='unknown'><input id='search' type='SEARCH'><input id='styled' style='background-color:transparent;border-style:none;padding:0;cursor:default'><input id='reset' type='reset'><input id='reset-styled' type='reset' style='background-color:transparent;border-style:none;padding:0;cursor:default'><textarea id='textarea-default'></textarea><textarea id='textarea-styled' style='background-color:transparent;border-style:none;padding:0;cursor:default'></textarea>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -3179,6 +3199,12 @@ mod tests {
             assert_eq!(style.padding_left, 2.0);
             assert_eq!(style.cursor, Cursor::Text);
         }
+        let reset = style_for("reset");
+        assert_eq!(reset.background, Color::rgb(255, 255, 255));
+        assert_eq!(reset.border.styles, [BorderStyle::Solid; 4]);
+        assert_eq!(reset.border.used_widths(), [1.0; 4]);
+        assert_eq!(reset.padding_left, 2.0);
+        assert_eq!(reset.cursor, Cursor::Pointer);
         let search = style_for("search");
         assert_eq!(search.background, Color::TRANSPARENT);
         assert_eq!(search.border.styles, [BorderStyle::None; 4]);
@@ -3189,6 +3215,12 @@ mod tests {
         assert_eq!(styled.border.styles, [BorderStyle::None; 4]);
         assert_eq!(styled.padding_left, 0.0);
         assert_eq!(styled.cursor, Cursor::Default);
+
+        let reset_styled = style_for("reset-styled");
+        assert_eq!(reset_styled.background, Color::TRANSPARENT);
+        assert_eq!(reset_styled.border.styles, [BorderStyle::None; 4]);
+        assert_eq!(reset_styled.padding_left, 0.0);
+        assert_eq!(reset_styled.cursor, Cursor::Default);
 
         let textarea_styled = style_for("textarea-styled");
         assert_eq!(textarea_styled.background, Color::TRANSPARENT);

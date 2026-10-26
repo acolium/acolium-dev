@@ -769,15 +769,22 @@ fn layout_document_with_tab_refinement_limit(
                         NodeKind::Element(element)
                             if element.tag_name.eq_ignore_ascii_case("input") =>
                         {
-                            document
-                                .text_input_render_value_or_placeholder_cow(
+                            if is_reset_input_element(element) {
+                                document.reset_input_render_value_cow(
                                     node_id,
                                     MAX_TEXT_INPUT_RENDER_BYTES,
                                 )
-                                .map(|(value, is_placeholder)| {
-                                    text_control_is_placeholder = is_placeholder;
-                                    value
-                                })
+                            } else {
+                                document
+                                    .text_input_render_value_or_placeholder_cow(
+                                        node_id,
+                                        MAX_TEXT_INPUT_RENDER_BYTES,
+                                    )
+                                    .map(|(value, is_placeholder)| {
+                                        text_control_is_placeholder = is_placeholder;
+                                        value
+                                    })
+                            }
                         }
                         NodeKind::Element(element)
                             if element.tag_name.eq_ignore_ascii_case("textarea") =>
@@ -817,7 +824,8 @@ fn layout_document_with_tab_refinement_limit(
                         let Some(value) = text_control_value.take() else {
                             continue;
                         };
-                        let focused = styles.focus_target() == Some(node_id);
+                        let focused = styles.focus_target() == Some(node_id)
+                            && !is_reset_input_element(element);
                         let value = value.as_ref();
                         let mut measurement = measure_text_input(
                             element,
@@ -1037,7 +1045,11 @@ fn layout_document_with_tab_refinement_limit(
                             border_radii: used_border_radii(style, outer_rect),
                             border_radius_corners: CornerMask::ALL,
                             cursor: if style.cursor == Cursor::Auto {
-                                Cursor::Text
+                                if is_reset_input_element(element) {
+                                    Cursor::Pointer
+                                } else {
+                                    Cursor::Text
+                                }
                             } else {
                                 style.cursor
                             },
@@ -2792,6 +2804,11 @@ fn measure_text_input(
     }
     let columns = if multiline {
         textarea_columns(element)
+    } else if is_reset_input_element(element) {
+        value
+            .graphemes(true)
+            .count()
+            .clamp(1, MAX_TEXT_INPUT_COLUMNS)
     } else {
         text_input_columns(element)
     };
@@ -3281,6 +3298,12 @@ fn text_input_columns(element: &acro_dom::ElementData) -> usize {
     image_attribute(element, "size")
         .and_then(parse_text_input_columns)
         .unwrap_or(DEFAULT_TEXT_INPUT_COLUMNS)
+}
+
+fn is_reset_input_element(element: &acro_dom::ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        && image_attribute(element, "type")
+            .is_some_and(|input_type| input_type.eq_ignore_ascii_case("reset"))
 }
 
 fn textarea_columns(element: &acro_dom::ElementData) -> usize {
@@ -12532,7 +12555,7 @@ mod tests {
     #[test]
     fn inline_text_inputs_render_clean_and_dirty_values_inside_bounded_boxes() {
         let mut document = parse(
-            "<input id='clean' size='4' value='clean'><input id='dirty' size='4' value='default'><input id='styled' size='4' value='wide' style='width:50px;height:24px;padding:3px;border-style:solid;border-width:2px'><input id='default-size' value='x'><input id='capped-size' size='999999' value='x'><input id='auto-cursor' value='x' style='cursor:auto'>",
+            "<input id='clean' size='4' value='clean'><input id='dirty' size='4' value='default'><input id='styled' size='4' value='wide' style='width:50px;height:24px;padding:3px;border-style:solid;border-width:2px'><input id='default-size' value='x'><input id='capped-size' size='999999' value='x'><input id='auto-cursor' value='x' style='cursor:auto'><input id='reset-default' type='reset'><input id='reset-value' type='reset' value='Clear'><input id='reset-auto-cursor' type='reset' style='cursor:auto'>",
         )
         .unwrap();
         let dirty = node_with_id(&document, "dirty");
@@ -12568,10 +12591,22 @@ mod tests {
 
         assert_eq!(box_for("clean").rect.size, Size::new(38.0, 22.0));
         assert_eq!(box_for("dirty").rect.size, Size::new(38.0, 22.0));
+        assert_eq!(box_for("reset-default").rect.size, Size::new(46.0, 22.0));
+        assert_eq!(
+            layout
+                .text_sources
+                .source(value_for("reset-default").source),
+            Some("Reset")
+        );
+        assert_eq!(
+            layout.text_sources.source(value_for("reset-value").source),
+            Some("Clear")
+        );
         assert_eq!(box_for("styled").rect.size, Size::new(60.0, 34.0));
         assert_eq!(box_for("default-size").rect.size, Size::new(166.0, 22.0));
         assert_eq!(box_for("capped-size").rect.size, Size::new(2054.0, 22.0));
         assert_eq!(box_for("auto-cursor").cursor, super::Cursor::Text);
+        assert_eq!(box_for("reset-auto-cursor").cursor, super::Cursor::Pointer);
         assert_eq!(
             layout.text_sources.source(value_for("clean").source),
             Some("clean")
