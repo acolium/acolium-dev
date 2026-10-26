@@ -147,7 +147,7 @@ struct BlitVertex {
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 struct SceneTransform {
     offset: [f32; 2],
-    padding: [f32; 2],
+    scale: [f32; 2],
 }
 
 #[repr(C)]
@@ -1075,7 +1075,7 @@ impl WgpuRenderer {
                 atlas_upload_bytes as u64 + vertex_upload_bytes + viewport_overlay_upload_bytes;
             self.cached_scene_generation = Some(frame.scene_generation);
             self.cached_viewport = Some(frame.logical_viewport);
-            self.cached_scale_factor = frame.scale_factor;
+            self.cached_scale_factor = frame.scale_factor * frame.normalized_page_zoom();
             self.cached_viewport_overlay_revision = Some(scene.viewport_overlay_revision());
             self.cached_viewport_overlay_viewport = Some(frame.logical_viewport);
             self.cached_viewport_overlay_scale_factor = frame.scale_factor;
@@ -1333,7 +1333,7 @@ impl WgpuRenderer {
         pending_image_textures: &mut HashSet<ImageResourceId>,
     ) -> Result<TextProcessingMetrics, WgpuRendererError> {
         let viewport = frame.logical_viewport;
-        let scale_factor = frame.scale_factor;
+        let scale_factor = frame.scale_factor * frame.normalized_page_zoom();
         viewport_overlay_start(scene.commands())
             .map_err(WgpuRendererError::InvalidViewportOverlay)?;
         let mut text_metrics = TextProcessingMetrics::default();
@@ -1962,7 +1962,7 @@ impl GpuRenderer for WgpuRenderer {
         };
         if self.cached_scene_generation != Some(frame.scene_generation)
             || self.cached_viewport != Some(frame.logical_viewport)
-            || self.cached_scale_factor != frame.scale_factor
+            || self.cached_scale_factor != frame.scale_factor * frame.normalized_page_zoom()
         {
             let started = Instant::now();
             let text_metrics = self.rebuild_scene(scene, frame)?;
@@ -3023,26 +3023,31 @@ fn clip_scissor(
     );
     let scale_x = f64::from(frame.physical_size.width) / f64::from(viewport_width);
     let scale_y = f64::from(frame.physical_size.height) / f64::from(viewport_height);
+    let page_zoom = f64::from(frame.normalized_page_zoom());
     let left = (base_left
-        + (f64::from(clip.origin.x) + f64::from(origin_x) - f64::from(scroll_x)) * scale_x
+        + (f64::from(origin_x) + (f64::from(clip.origin.x) - f64::from(scroll_x)) * page_zoom)
+            * scale_x
         - 0.5)
         .ceil()
         .clamp(base_left, base_right);
     let top = (base_top
-        + (f64::from(clip.origin.y) + f64::from(origin_y) - f64::from(scroll_y)) * scale_y
+        + (f64::from(origin_y) + (f64::from(clip.origin.y) - f64::from(scroll_y)) * page_zoom)
+            * scale_y
         - 0.5)
         .ceil()
         .clamp(base_top, base_bottom);
     let right = (base_left
-        + (f64::from(clip.origin.x) + f64::from(clip.size.width) + f64::from(origin_x)
-            - f64::from(scroll_x))
+        + (f64::from(origin_x)
+            + (f64::from(clip.origin.x) + f64::from(clip.size.width) - f64::from(scroll_x))
+                * page_zoom)
             * scale_x
         - 0.5)
         .ceil()
         .clamp(base_left, base_right);
     let bottom = (base_top
-        + (f64::from(clip.origin.y) + f64::from(clip.size.height) + f64::from(origin_y)
-            - f64::from(scroll_y))
+        + (f64::from(origin_y)
+            + (f64::from(clip.origin.y) + f64::from(clip.size.height) - f64::from(scroll_y))
+                * page_zoom)
             * scale_y
         - 0.5)
         .ceil()
@@ -3148,19 +3153,20 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
     } else {
         0.0
     };
+    let page_zoom = frame.normalized_page_zoom();
     let x = if width.is_finite() && width > 0.0 {
-        2.0 * (origin_x - scroll_x) / width
+        2.0 * (origin_x - scroll_x * page_zoom) / width + page_zoom - 1.0
     } else {
         0.0
     };
     let y = if height.is_finite() && height > 0.0 {
-        2.0 * (scroll_y - origin_y) / height
+        2.0 * (scroll_y * page_zoom - origin_y) / height + 1.0 - page_zoom
     } else {
         0.0
     };
     SceneTransform {
         offset: [x, y],
-        padding: [0.0; 2],
+        scale: [page_zoom; 2],
     }
 }
 
@@ -3458,6 +3464,7 @@ mod tests {
                 height: 100,
             },
             scale_factor: 2.0,
+            page_zoom: 1.0,
             scroll_offset: Point::new(5.0, 10.0),
             document_origin: Point::new(3.0, 8.0),
             clear_color: Color::WHITE,
@@ -3507,6 +3514,7 @@ mod tests {
                 height: 13,
             },
             scale_factor: 1.5,
+            page_zoom: 1.0,
             scroll_offset: Point::default(),
             document_origin: Point::default(),
             clear_color: Color::WHITE,
@@ -3534,6 +3542,7 @@ mod tests {
                 height: 200,
             },
             scale_factor: 2.0,
+            page_zoom: 1.0,
             scroll_offset: Point::new(4.0, 20.0),
             document_origin: Point::new(10.0, 48.0),
             clear_color: Color::WHITE,
@@ -3546,7 +3555,46 @@ mod tests {
             },
         };
 
-        assert_eq!(scene_transform(frame).offset, [0.06, -0.56]);
+        let transform = scene_transform(frame);
+        assert!((transform.offset[0] - 0.06).abs() < 0.000_001);
+        assert!((transform.offset[1] + 0.56).abs() < 0.000_001);
+        assert_eq!(transform.scale, [1.0, 1.0]);
+    }
+
+    #[test]
+    fn page_zoom_scales_document_geometry_around_the_scroll_origin() {
+        let frame = FrameDescriptor {
+            logical_viewport: Size::new(200.0, 100.0),
+            physical_size: acro_platform::PhysicalSize {
+                width: 400,
+                height: 200,
+            },
+            scale_factor: 2.0,
+            page_zoom: 2.0,
+            scroll_offset: Point::new(4.0, 20.0),
+            document_origin: Point::new(10.0, 48.0),
+            clear_color: Color::WHITE,
+            scene_generation: 0,
+            scissor: ScissorRect {
+                x: 0,
+                y: 0,
+                width: 400,
+                height: 200,
+            },
+        };
+
+        let transform = scene_transform(frame);
+        assert_eq!(transform.offset, [1.02, -1.16]);
+        assert_eq!(transform.scale, [2.0, 2.0]);
+        assert_eq!(
+            clip_scissor(frame, frame.scissor, Rect::new(10.0, 20.0, 30.0, 15.0)),
+            Some(ScissorRect {
+                x: 44,
+                y: 96,
+                width: 120,
+                height: 60,
+            })
+        );
     }
 
     #[test]

@@ -20,7 +20,7 @@ struct VertexOutput {
 
 struct SceneTransform {
     offset: vec2<f32>,
-    padding: vec2<f32>,
+    scale: vec2<f32>,
 };
 
 @group(1) @binding(0) var<uniform> scene_transform: SceneTransform;
@@ -74,7 +74,7 @@ fn inside_rounded_clip(clip: RoundedClipContext, point: vec2<f32>) -> bool {
 @vertex
 fn vs_main(input: VertexInput) -> VertexOutput {
     var output: VertexOutput;
-    output.position = vec4<f32>(input.position + scene_transform.offset, 0.0, 1.0);
+    output.position = vec4<f32>(input.position * scene_transform.scale + scene_transform.offset, 0.0, 1.0);
     output.base_position = input.position;
     output.uv = input.uv;
     output.color = input.color;
