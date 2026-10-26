@@ -11,7 +11,8 @@ use acro_image::ImageResourcesBuilder;
 #[cfg(target_os = "macos")]
 use acro_interaction::{
     ContentViewport, ImageSelectionController, LinkInteractionController, NavigationRequest,
-    TextNavigationKey, TextSelectionController,
+    ScrollbarPlacement, ScrollbarPolicy, ScrollbarTrackClickBehavior, ScrollbarVisibility,
+    TextNavigationKey, TextSelectionController, compute_scrollbar_layout_with_visibility,
 };
 #[cfg(target_os = "macos")]
 use acro_paint::DisplayCommand;
@@ -20,9 +21,9 @@ use acro_platform::{ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent,
 #[cfg(target_os = "macos")]
 use acro_platform_macos::{MacApplication, MacWindow, MacWindowHandler};
 #[cfg(target_os = "macos")]
-use acro_scene::{Scene, SceneResourceStats};
+use acro_scene::{Scene, SceneResourceStats, ScrollbarOverlayRect};
 #[cfg(target_os = "macos")]
-use acro_style::Color;
+use acro_style::{Color, Overflow, ScrollbarColor, ScrollbarStyle, ScrollbarWidth};
 #[cfg(target_os = "macos")]
 use std::sync::Arc;
 #[cfg(target_os = "macos")]
@@ -37,6 +38,12 @@ const GPU_CLIP_CONTEXT_BYTES: u64 = 64;
 const GPU_BLOCK_SCROLL_OFFSET_BYTES: u64 = 16;
 #[cfg(target_os = "macos")]
 const GPU_RETAINED_BASE_BYTES: u64 = 2048 * 2048 + 2 * 16 + GPU_BLOCK_SCROLL_OFFSET_BYTES;
+#[cfg(target_os = "macos")]
+const SCROLLBAR_THICKNESS: f32 = 12.0;
+#[cfg(target_os = "macos")]
+const SCROLLBAR_THIN_THICKNESS: f32 = 6.0;
+#[cfg(target_os = "macos")]
+const SCROLLBAR_MINIMUM_THUMB: f32 = 20.0;
 
 #[cfg(target_os = "macos")]
 struct RenderApplication {
@@ -60,6 +67,7 @@ struct RenderApplication {
     block_scroll_page: bool,
     block_scroll_probe_phase: u8,
     block_scroll_probe_metrics: Option<WgpuFrameMetrics>,
+    block_scrollbar_style: Option<(ScrollbarStyle, ScrollbarVisibility)>,
     capture_count: u8,
     warm_redraw_pending: bool,
     image_redraw_pending: bool,
@@ -187,6 +195,22 @@ impl RenderApplication {
             viewport.height - if tall_fixture_active { 48.0 } else { 0.0 },
         );
         self.scene.replace(&output.display_list);
+        self.block_scrollbar_style = if self.block_scroll_page {
+            self.scene.block_scroll_ports().first().map(|port| {
+                let overflow = output.styles.get(port.node).overflow_y;
+                (
+                    output.styles.scrollbar_style(&output.document, port.node),
+                    match overflow {
+                        Overflow::Visible | Overflow::Auto => ScrollbarVisibility::Auto,
+                        Overflow::Scroll => ScrollbarVisibility::Always,
+                        Overflow::Hidden | Overflow::Clip => ScrollbarVisibility::Never,
+                    },
+                )
+            })
+        } else {
+            None
+        };
+        Self::update_block_scrollbar_overlays(&mut self.scene, self.block_scrollbar_style);
         if tall_fixture_active {
             self.scene.set_viewport_feedback_rects(&[(
                 Rect::new(8.0, 8.0, 48.0, 32.0),
@@ -241,6 +265,68 @@ impl RenderApplication {
     fn set_selection_binding_probe(&mut self) -> bool {
         self.scene
             .set_selection_rects(&[Rect::new(200.0, -28.0, 24.0, 24.0)])
+    }
+
+    fn update_block_scrollbar_overlays(
+        scene: &mut Scene,
+        scrollbar_style: Option<(ScrollbarStyle, ScrollbarVisibility)>,
+    ) {
+        let (Some(port), Some((style, visibility))) =
+            (scene.block_scroll_ports().first().copied(), scrollbar_style)
+        else {
+            scene.set_scrollbar_overlays(std::iter::empty());
+            return;
+        };
+        if style.width == ScrollbarWidth::None || visibility == ScrollbarVisibility::Never {
+            scene.set_scrollbar_overlays(std::iter::empty());
+            return;
+        }
+        let policy = ScrollbarPolicy::new(
+            ScrollbarPlacement::Overlay,
+            ScrollbarTrackClickBehavior::JumpToPosition,
+            SCROLLBAR_THICKNESS,
+            SCROLLBAR_THIN_THICKNESS,
+            SCROLLBAR_MINIMUM_THUMB,
+        )
+        .expect("native scrollbar policy uses valid dimensions");
+        let content_extent = Size::new(
+            port.viewport_rect.size.width,
+            port.viewport_rect.size.height + port.max_scroll_y,
+        );
+        let Some(geometry) = compute_scrollbar_layout_with_visibility(
+            port.viewport_rect,
+            content_extent,
+            Point::new(0.0, port.scroll_offset_y),
+            style.width,
+            policy,
+            ScrollbarVisibility::Never,
+            visibility,
+        )
+        .and_then(|layout| layout.vertical) else {
+            scene.set_scrollbar_overlays(std::iter::empty());
+            return;
+        };
+        let (thumb_color, track_color) = match style.color {
+            ScrollbarColor::Auto => (Color::rgba(72, 82, 96, 176), Color::rgba(72, 82, 96, 32)),
+            ScrollbarColor::Explicit { thumb, track } => (thumb, track),
+        };
+        scene.set_scrollbar_overlays(
+            [
+                ScrollbarOverlayRect {
+                    rect: geometry.track(),
+                    color: track_color,
+                    clip_context_id: port.clip_context_id,
+                    scroll_port_index: None,
+                },
+                ScrollbarOverlayRect {
+                    rect: geometry.thumb(),
+                    color: thumb_color,
+                    clip_context_id: port.clip_context_id,
+                    scroll_port_index: None,
+                },
+            ]
+            .into_iter(),
+        );
     }
 
     fn update_selection_overlay(&mut self) {
@@ -772,7 +858,7 @@ impl ApplicationHandler for RenderApplication {
                                                     return;
                                                 };
                                                 if !self.scene.set_block_scroll_offset(
-                                                    generation, port_index, 20.0,
+                                                    generation, port_index, 40.0,
                                                 ) {
                                                     self.error = Some(
                                                         "block-scroll fixture rejected its probe offset"
@@ -780,6 +866,10 @@ impl ApplicationHandler for RenderApplication {
                                                     );
                                                     return;
                                                 }
+                                                Self::update_block_scrollbar_overlays(
+                                                    &mut self.scene,
+                                                    self.block_scrollbar_style,
+                                                );
                                                 self.block_scroll_probe_phase = 1;
                                                 renderer.request_capture_next_frame();
                                                 renderer.request_redraw();
@@ -788,7 +878,8 @@ impl ApplicationHandler for RenderApplication {
                                             1 => {
                                                 let metrics = renderer.frame_metrics();
                                                 self.block_scroll_probe_metrics = Some(metrics);
-                                                if stats.uploaded_bytes != 16
+                                                if stats.uploaded_bytes <= 16
+                                                    || stats.uploaded_bytes > 4096
                                                     || metrics.block_scroll_offset_upload_bytes
                                                         != 16
                                                     || metrics.scene_rebuilt
@@ -1416,6 +1507,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         block_scroll_page: false,
         block_scroll_probe_phase: 0,
         block_scroll_probe_metrics: None,
+        block_scrollbar_style: None,
         capture_count: 0,
         warm_redraw_pending: false,
         image_redraw_pending: false,

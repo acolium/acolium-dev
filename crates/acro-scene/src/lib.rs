@@ -43,6 +43,7 @@ pub struct ScrollbarOverlayRect {
     pub rect: Rect,
     pub color: Color,
     pub clip_context_id: u32,
+    pub scroll_port_index: Option<u32>,
 }
 
 /// Generation-scoped block scroll metadata carried from layout through paint.
@@ -99,8 +100,8 @@ pub struct SceneResourceStats {
     pub copy_text_node_capacity: usize,
     pub selection_rect_count: usize,
     pub selection_rect_capacity: usize,
-    pub textarea_scrollbar_overlay_count: usize,
-    pub textarea_scrollbar_overlay_capacity: usize,
+    pub scrollbar_overlay_count: usize,
+    pub scrollbar_overlay_capacity: usize,
     pub viewport_feedback_rect_count: usize,
     pub viewport_feedback_rect_capacity: usize,
     pub text_resource_count: usize,
@@ -133,8 +134,8 @@ pub struct Scene {
     copy_text_nodes: Vec<CopyTextNode>,
     selection_rects: Vec<acro_geometry::Rect>,
     selection_clip_context_ids: Vec<u32>,
-    textarea_scrollbar_overlays: [Option<ScrollbarOverlayRect>; MAX_TEXTAREA_SCROLLBAR_OVERLAYS],
-    textarea_scrollbar_overlay_count: usize,
+    scrollbar_overlays: [Option<ScrollbarOverlayRect>; MAX_SCROLLBAR_OVERLAYS],
+    scrollbar_overlay_count: usize,
     selection_overlay_revision: u64,
     viewport_overlay_revision: u64,
     viewport_feedback_rects: Vec<(Rect, Color)>,
@@ -142,7 +143,7 @@ pub struct Scene {
 }
 
 pub const MAX_VIEWPORT_FEEDBACK_RECTS: usize = 16;
-pub const MAX_TEXTAREA_SCROLLBAR_OVERLAYS: usize = 2;
+pub const MAX_SCROLLBAR_OVERLAYS: usize = 2;
 
 impl Scene {
     #[must_use]
@@ -324,12 +325,10 @@ impl Scene {
             })
     }
 
-    pub fn textarea_scrollbar_overlays(
-        &self,
-    ) -> impl Iterator<Item = ScrollbarOverlayRect> + Clone + '_ {
-        self.textarea_scrollbar_overlays
+    pub fn scrollbar_overlays(&self) -> impl Iterator<Item = ScrollbarOverlayRect> + Clone + '_ {
+        self.scrollbar_overlays
             .iter()
-            .take(self.textarea_scrollbar_overlay_count)
+            .take(self.scrollbar_overlay_count)
             .flatten()
             .copied()
     }
@@ -506,8 +505,8 @@ impl Scene {
         true
     }
 
-    /// Replaces the fixed-capacity textarea scrollbar overlay without rebuilding page content.
-    pub fn set_textarea_scrollbar_overlays<I>(&mut self, overlays: I) -> bool
+    /// Replaces the fixed-capacity scrollbar overlay without rebuilding page content.
+    pub fn set_scrollbar_overlays<I>(&mut self, overlays: I) -> bool
     where
         I: Iterator<Item = ScrollbarOverlayRect>,
     {
@@ -519,20 +518,17 @@ impl Scene {
                 && overlay.rect.size.width > 0.0
                 && overlay.rect.size.height > 0.0
         };
-        let mut next_overlays = [None; MAX_TEXTAREA_SCROLLBAR_OVERLAYS];
+        let mut next_overlays = [None; MAX_SCROLLBAR_OVERLAYS];
         let mut next_count = 0;
-        for overlay in overlays
-            .filter(is_drawable)
-            .take(MAX_TEXTAREA_SCROLLBAR_OVERLAYS)
-        {
+        for overlay in overlays.filter(is_drawable).take(MAX_SCROLLBAR_OVERLAYS) {
             next_overlays[next_count] = Some(overlay);
             next_count += 1;
         }
-        if self.textarea_scrollbar_overlays == next_overlays {
+        if self.scrollbar_overlays == next_overlays {
             return false;
         }
-        self.textarea_scrollbar_overlays = next_overlays;
-        self.textarea_scrollbar_overlay_count = next_count;
+        self.scrollbar_overlays = next_overlays;
+        self.scrollbar_overlay_count = next_count;
         self.selection_overlay_revision = self.selection_overlay_revision.wrapping_add(1);
         true
     }
@@ -995,8 +991,8 @@ impl Scene {
             copy_text_node_capacity: self.copy_text_nodes.capacity(),
             selection_rect_count: self.selection_rects.len(),
             selection_rect_capacity: self.selection_rects.capacity(),
-            textarea_scrollbar_overlay_count: self.textarea_scrollbar_overlay_count,
-            textarea_scrollbar_overlay_capacity: MAX_TEXTAREA_SCROLLBAR_OVERLAYS,
+            scrollbar_overlay_count: self.scrollbar_overlay_count,
+            scrollbar_overlay_capacity: MAX_SCROLLBAR_OVERLAYS,
             viewport_feedback_rect_count: self.viewport_feedback_rects.len(),
             viewport_feedback_rect_capacity: self.viewport_feedback_rects.capacity(),
             text_resource_count: text.resource_count,
@@ -1173,9 +1169,9 @@ impl Scene {
             self.selection_clip_context_ids.clear();
             selection_overlay_changed = true;
         }
-        if self.textarea_scrollbar_overlay_count != 0 {
-            self.textarea_scrollbar_overlays = [None; MAX_TEXTAREA_SCROLLBAR_OVERLAYS];
-            self.textarea_scrollbar_overlay_count = 0;
+        if self.scrollbar_overlay_count != 0 {
+            self.scrollbar_overlays = [None; MAX_SCROLLBAR_OVERLAYS];
+            self.scrollbar_overlay_count = 0;
             selection_overlay_changed = true;
         }
         if selection_overlay_changed {
@@ -1337,7 +1333,7 @@ mod tests {
     };
 
     use super::{
-        MAX_TEXTAREA_SCROLLBAR_OVERLAYS, MAX_VIEWPORT_FEEDBACK_RECTS, OverlayRect, Scene,
+        MAX_SCROLLBAR_OVERLAYS, MAX_VIEWPORT_FEEDBACK_RECTS, OverlayRect, Scene,
         SceneBlockScrollPort, SceneHit, ScrollbarOverlayRect,
     };
 
@@ -2490,7 +2486,7 @@ mod tests {
     }
 
     #[test]
-    fn textarea_scrollbar_overlay_is_fixed_capacity_and_revisions_are_stable() {
+    fn scrollbar_overlay_is_fixed_capacity_and_revisions_are_stable() {
         let mut scene = Scene::default();
         scene.replace(&DisplayList::default());
         let generation = scene.generation();
@@ -2500,42 +2496,43 @@ mod tests {
                 rect: Rect::new(90.0, 10.0, 10.0, 100.0),
                 color: Color::rgba(1, 2, 3, 4),
                 clip_context_id: 7,
+                scroll_port_index: None,
             },
             ScrollbarOverlayRect {
                 rect: Rect::new(90.0, 12.0, 10.0, 30.0),
                 color: Color::rgba(5, 6, 7, 8),
                 clip_context_id: 7,
+                scroll_port_index: Some(3),
             },
             ScrollbarOverlayRect {
                 rect: Rect::new(0.0, 0.0, 0.0, 10.0),
                 color: Color::BLACK,
                 clip_context_id: 0,
+                scroll_port_index: None,
             },
         ];
 
-        assert!(scene.set_textarea_scrollbar_overlays(overlays.into_iter()));
+        assert!(scene.set_scrollbar_overlays(overlays.into_iter()));
         assert_eq!(scene.generation(), generation);
         assert_eq!(scene.selection_overlay_revision(), revision + 1);
         assert_eq!(
-            scene.textarea_scrollbar_overlays().collect::<Vec<_>>(),
-            overlays[..MAX_TEXTAREA_SCROLLBAR_OVERLAYS]
+            scene.scrollbar_overlays().collect::<Vec<_>>(),
+            overlays[..MAX_SCROLLBAR_OVERLAYS]
         );
         assert_eq!(
-            scene.resource_stats().textarea_scrollbar_overlay_count,
-            MAX_TEXTAREA_SCROLLBAR_OVERLAYS
+            scene.resource_stats().scrollbar_overlay_count,
+            MAX_SCROLLBAR_OVERLAYS
         );
         assert_eq!(
-            scene.resource_stats().textarea_scrollbar_overlay_capacity,
-            MAX_TEXTAREA_SCROLLBAR_OVERLAYS
+            scene.resource_stats().scrollbar_overlay_capacity,
+            MAX_SCROLLBAR_OVERLAYS
         );
-        assert!(!scene.set_textarea_scrollbar_overlays(
-            overlays[..MAX_TEXTAREA_SCROLLBAR_OVERLAYS].iter().copied()
-        ));
+        assert!(!scene.set_scrollbar_overlays(overlays[..MAX_SCROLLBAR_OVERLAYS].iter().copied()));
 
         scene.replace(&DisplayList::default());
         assert_eq!(scene.generation().get(), generation.get() + 1);
         assert_eq!(scene.selection_overlay_revision(), revision + 2);
-        assert!(scene.textarea_scrollbar_overlays().next().is_none());
+        assert!(scene.scrollbar_overlays().next().is_none());
     }
 
     #[test]

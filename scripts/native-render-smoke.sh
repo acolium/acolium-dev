@@ -332,10 +332,28 @@ assert sample_logical_pixel("block-scroll-before", 5, 5) == (255, 0, 0), (
 assert sample_logical_pixel("block-scroll-after", 5, 5) == (0, 255, 0), (
     "block-scroll offset did not move the next child into the scrollport"
 )
-assert sample_logical_pixel("block-scroll-after", 5, 25) == (255, 255, 255), (
+assert sample_logical_pixel("block-scroll-before", 34, 5) == (17, 34, 51), (
+    "block-scroll thumb did not use its computed CSS color"
+)
+assert sample_logical_pixel("block-scroll-before", 34, 30) == (68, 85, 102), (
+    "block-scroll track did not use its computed CSS color"
+)
+assert sample_logical_pixel("block-scroll-after", 34, 5) == (68, 85, 102), (
+    "block-scroll track moved with its scroll offset instead of staying pinned"
+)
+assert sample_logical_pixel("block-scroll-after", 34, 15) == (17, 34, 51), (
+    "block-scroll thumb did not move with its scroll offset"
+)
+assert sample_logical_pixel("block-scroll-after", 34, 30) == (68, 85, 102), (
+    "block-scroll track geometry changed while the thumb moved"
+)
+assert sample_logical_pixel("block-scroll-after", 5, 45) == (255, 255, 255), (
     "block-scroll content escaped its fixed scrollport clip"
 )
-print("block-scroll pixels passed: child moved and the scrollport clip stayed fixed")
+assert sample_logical_pixel("block-scroll-after", 34, 45) == (255, 255, 255), (
+    "block-scroll overlay escaped its fixed scrollport clip"
+)
+print("block-scroll pixels passed: content and thumb moved, track and clip stayed fixed")
 
 author_width, author_height, author_pixels = ppm_pixels("author-css-500x520")
 

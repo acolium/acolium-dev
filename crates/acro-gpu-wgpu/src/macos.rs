@@ -980,7 +980,7 @@ impl WgpuRenderer {
             }
             self.append_selection_draw_batch(vertex_start, clip_instance)?;
         }
-        for overlay in scene.textarea_scrollbar_overlays() {
+        for overlay in scene.scrollbar_overlays() {
             let clip_instance =
                 selection_clip_instance(overlay.clip_context_id, scene.clip_contexts().len())
                     .ok_or(WgpuRendererError::InvalidClipContext)?;
@@ -995,9 +995,7 @@ impl WgpuRenderer {
             ) {
                 return Err(WgpuRendererError::SceneTooLarge);
             }
-            let scroll_port_index = scene
-                .block_scroll_port_for_clip_context(overlay.clip_context_id)
-                .unwrap_or(NO_BLOCK_SCROLL_PORT);
+            let scroll_port_index = overlay.scroll_port_index.unwrap_or(NO_BLOCK_SCROLL_PORT);
             for vertex in &mut self.selection_vertices[vertex_start..] {
                 vertex.scroll_port_index = scroll_port_index;
             }
