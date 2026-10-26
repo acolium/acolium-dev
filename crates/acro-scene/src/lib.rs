@@ -177,15 +177,55 @@ impl Scene {
             .and_then(|index| index.checked_add(overlay_index))
             .ok_or(ViewportOverlayError::UnsupportedCommand)?;
         let Some(DisplayCommand::DrawViewportText {
+            clip_rect,
+            baseline_y,
+            ..
+        }) = self.commands.get(command_index)
+        else {
+            return Err(ViewportOverlayError::UnsupportedCommand);
+        };
+        self.update_viewport_overlay_text_layout(
+            overlay_index,
+            text,
+            origin,
+            *clip_rect,
+            *baseline_y,
+        )
+    }
+
+    /// Updates bounded viewport text and its position without rebuilding page content.
+    /// The index counts commands after `BeginViewportOverlay`.
+    pub fn update_viewport_overlay_text_layout(
+        &mut self,
+        overlay_index: usize,
+        text: std::sync::Arc<str>,
+        origin: Point,
+        clip_rect: Option<Rect>,
+        baseline_y: f32,
+    ) -> Result<bool, ViewportOverlayError> {
+        let Some(overlay_start) = viewport_overlay_start(&self.commands)? else {
+            return Err(ViewportOverlayError::TextOutsideSection);
+        };
+        let command_index = overlay_start
+            .checked_add(1)
+            .and_then(|index| index.checked_add(overlay_index))
+            .ok_or(ViewportOverlayError::UnsupportedCommand)?;
+        let Some(DisplayCommand::DrawViewportText {
             text: current_text,
             origin: current_origin,
+            clip_rect: current_clip_rect,
+            baseline_y: current_baseline_y,
             ..
         }) = self.commands.get(command_index)
         else {
             return Err(ViewportOverlayError::UnsupportedCommand);
         };
         let current_len = current_text.len();
-        if current_text == &text && *current_origin == origin {
+        if current_text == &text
+            && *current_origin == origin
+            && *current_clip_rect == clip_rect
+            && *current_baseline_y == baseline_y
+        {
             return Ok(false);
         }
         let text_bytes = self.commands[overlay_start + 1..]
@@ -203,6 +243,8 @@ impl Scene {
         let Some(DisplayCommand::DrawViewportText {
             text: current_text,
             origin: current_origin,
+            clip_rect: current_clip_rect,
+            baseline_y: current_baseline_y,
             ..
         }) = self.commands.get_mut(command_index)
         else {
@@ -210,6 +252,8 @@ impl Scene {
         };
         *current_text = text;
         *current_origin = origin;
+        *current_clip_rect = clip_rect;
+        *current_baseline_y = baseline_y;
         self.viewport_overlay_revision = self.viewport_overlay_revision.wrapping_add(1);
         Ok(true)
     }
@@ -2739,6 +2783,32 @@ mod tests {
                 .unwrap()
         );
         assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 2);
+        let updated_clip = Some(Rect::new(197.0, 11.0, 240.0, 20.0));
+        assert!(
+            scene
+                .update_viewport_overlay_text_layout(
+                    1,
+                    Arc::from("fixture://local/details.html"),
+                    Point::new(197.0, 11.0),
+                    updated_clip,
+                    27.0,
+                )
+                .unwrap()
+        );
+        assert!(matches!(
+            &scene.commands()[3],
+            DisplayCommand::DrawViewportText {
+                text,
+                origin,
+                clip_rect,
+                baseline_y,
+                ..
+            } if text.as_ref() == "fixture://local/details.html"
+                && *origin == Point::new(197.0, 11.0)
+                && *clip_rect == updated_clip
+                && *baseline_y == 27.0
+        ));
+        assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 3);
 
         let too_long =
             Arc::<str>::from("x".repeat(acro_paint::MAX_VIEWPORT_OVERLAY_TEXT_BYTES + 1));
@@ -2748,7 +2818,7 @@ mod tests {
         );
         assert_eq!(scene.commands()[0], page_command);
         assert_eq!(scene.generation(), generation);
-        assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 2);
+        assert_eq!(scene.viewport_overlay_revision(), overlay_revision + 3);
     }
 
     #[test]
