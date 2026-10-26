@@ -1105,6 +1105,14 @@ mod demo {
         StaleRevision,
     }
 
+    #[derive(Clone, Copy, Default)]
+    struct RenderInstallOptions {
+        seek_fragment: bool,
+        preserve_interactions: bool,
+        preserve_pressed_gesture: bool,
+        preserve_page_zoom_anchor: bool,
+    }
+
     struct DemoModel {
         scene: Scene,
         links: LinkInteractionController,
@@ -1128,6 +1136,7 @@ mod demo {
         address: FixtureAddressEditor,
         metrics: Option<SurfaceMetrics>,
         document_generation: Option<NavigationGeneration>,
+        content_width: f32,
         content_height: f32,
         scroll_offset: Point,
         scrollbar_drag: Option<ScrollbarDrag>,
@@ -1180,6 +1189,7 @@ mod demo {
                 address: FixtureAddressEditor::default(),
                 metrics: None,
                 document_generation: None,
+                content_width: 0.0,
                 content_height: 0.0,
                 scroll_offset: Point::default(),
                 scrollbar_drag: None,
@@ -2106,7 +2116,7 @@ mod demo {
             .expect("demo scrollbar policy uses valid dimensions");
             compute_scrollbar_layout(
                 Rect::new(0.0, 0.0, page_viewport.width, page_viewport.height),
-                Size::new(page_viewport.width, self.content_height),
+                Size::new(self.content_width, self.content_height),
                 self.scroll_offset,
                 style.width,
                 policy,
@@ -2373,7 +2383,7 @@ mod demo {
                 next_zoom,
             );
             self.page_zoom = next_zoom;
-            self.rebuild_scene_with_options(viewport, font, false, true)?;
+            self.rebuild_scene_with_options(viewport, font, false, true, true)?;
             Ok(true)
         }
 
@@ -2384,6 +2394,10 @@ mod demo {
 
         fn content_page_viewport_height(&self, viewport_height: f32) -> f32 {
             content_viewport_height(viewport_height) / self.page_zoom_policy.clamp(self.page_zoom)
+        }
+
+        fn content_page_viewport_width(&self, viewport_width: f32) -> f32 {
+            viewport_width / self.page_zoom_policy.clamp(self.page_zoom)
         }
 
         fn textarea_scroll_task(
@@ -2481,15 +2495,23 @@ mod demo {
                 return Ok(false);
             };
             let viewport = metrics.logical_viewport();
-            let previous = self.scroll_offset.y;
+            let previous = self.scroll_offset;
             let page_scale = self.page_zoom_policy.clamp(self.page_zoom);
-            self.scroll_offset.y = bounded_scroll_y(
-                previous,
+            if delta.x.is_finite() && delta.x != 0.0 {
+                self.scroll_offset.x = bounded_scroll_offset(
+                    previous.x,
+                    delta.x / page_scale,
+                    self.content_width,
+                    self.content_page_viewport_width(viewport.width),
+                );
+            }
+            self.scroll_offset.y = bounded_scroll_offset(
+                previous.y,
                 delta.y / page_scale,
                 self.content_height,
                 self.content_page_viewport_height(viewport.height),
             );
-            if self.scroll_offset.y == previous {
+            if self.scroll_offset == previous {
                 return Ok(false);
             }
             if let Some(position) = self.hover_position {
@@ -3909,9 +3931,11 @@ mod demo {
                 output,
                 viewport,
                 generation,
-                false,
-                true,
-                preserve_pressed_gesture,
+                RenderInstallOptions {
+                    preserve_interactions: true,
+                    preserve_pressed_gesture,
+                    ..RenderInstallOptions::default()
+                },
             );
             let current_focus_target = self.focus_target();
             self.rendered_focus_target = focus_target;
@@ -4076,7 +4100,7 @@ mod demo {
                 .as_deref()
                 .and_then(|fragment| self.anchor_offsets.get(fragment).copied())
                 .map_or(0.0, |top| {
-                    bounded_scroll_y(0.0, top, self.content_height, viewport_height)
+                    bounded_scroll_offset(0.0, top, self.content_height, viewport_height)
                 });
         }
 
@@ -4156,9 +4180,11 @@ mod demo {
                 output,
                 viewport,
                 generation,
-                false,
-                true,
-                preserve_pressed_gesture,
+                RenderInstallOptions {
+                    preserve_interactions: true,
+                    preserve_pressed_gesture,
+                    ..RenderInstallOptions::default()
+                },
             );
             let current_focus_target = self.focus_target();
             self.rendered_focus_target = focus_target;
@@ -4179,7 +4205,7 @@ mod demo {
             font: &dyn TextMeasurer,
             seek_fragment: bool,
         ) -> Result<(), DemoError> {
-            self.rebuild_scene_with_options(viewport, font, seek_fragment, false)
+            self.rebuild_scene_with_options(viewport, font, seek_fragment, false, false)
         }
 
         fn rebuild_scene_with_options(
@@ -4188,6 +4214,7 @@ mod demo {
             font: &dyn TextMeasurer,
             seek_fragment: bool,
             preserve_interactions: bool,
+            preserve_page_zoom_anchor: bool,
         ) -> Result<(), DemoError> {
             let layout_viewport = self.layout_viewport(viewport);
             let page = self.navigation.location().page;
@@ -4243,9 +4270,12 @@ mod demo {
                 output,
                 viewport,
                 generation,
-                seek_fragment,
-                preserve_interactions,
-                false,
+                RenderInstallOptions {
+                    seek_fragment,
+                    preserve_interactions,
+                    preserve_page_zoom_anchor,
+                    ..RenderInstallOptions::default()
+                },
             );
             self.rendered_target_target = target_target;
             self.refresh_address_chrome(font)?;
@@ -4257,10 +4287,14 @@ mod demo {
             mut output: RenderOutput,
             viewport: Size,
             generation: NavigationGeneration,
-            seek_fragment: bool,
-            preserve_interactions: bool,
-            preserve_pressed_gesture: bool,
+            options: RenderInstallOptions,
         ) {
+            let RenderInstallOptions {
+                seek_fragment,
+                preserve_interactions,
+                preserve_pressed_gesture,
+                preserve_page_zoom_anchor,
+            } = options;
             self.textarea_scroll_projection
                 .retain(|target, (projection_generation, _)| {
                     *projection_generation == generation
@@ -4281,6 +4315,7 @@ mod demo {
             }
             let revision = output.document.mutation_revision();
             let keyboard_focus_target = self.keyboard.focused_target();
+            self.content_width = output.layout.content_size.width;
             self.content_height = output.layout.content_size.height;
             self.anchor_offsets = collect_anchor_offsets(&output);
             self.pipeline_metrics = output.metrics;
@@ -4366,10 +4401,18 @@ mod demo {
                 self.pipeline_metrics.text_fragments,
                 self.pipeline_metrics.image_fragments,
             );
+            if !preserve_page_zoom_anchor {
+                self.scroll_offset.x = bounded_scroll_offset(
+                    self.scroll_offset.x,
+                    0.0,
+                    self.content_width,
+                    self.content_page_viewport_width(viewport.width),
+                );
+            }
             if seek_fragment {
                 self.set_fragment_scroll_offset(self.content_page_viewport_height(viewport.height));
             } else {
-                self.scroll_offset.y = bounded_scroll_y(
+                self.scroll_offset.y = bounded_scroll_offset(
                     self.scroll_offset.y,
                     0.0,
                     self.content_height,
@@ -5026,13 +5069,13 @@ mod demo {
         anchors
     }
 
-    fn bounded_scroll_y(
+    fn bounded_scroll_offset(
         current: f32,
         delta: f32,
-        content_height: f32,
-        viewport_height: f32,
+        content_extent: f32,
+        viewport_extent: f32,
     ) -> f32 {
-        let maximum = (content_height - viewport_height).max(0.0);
+        let maximum = (content_extent - viewport_extent).max(0.0);
         let current = if current.is_finite() { current } else { 0.0 };
         let delta = if delta.is_finite() { delta } else { 0.0 };
         (current + delta).clamp(0.0, maximum)
@@ -6518,30 +6561,34 @@ mod demo {
         }
 
         fn print_verification_targets(&self) {
-            let scroll_y = self.model.scroll_offset.y;
+            let scroll_offset = self.model.scroll_offset;
             eprintln!(
-                "verify targets are logical window points; current scroll offset is {scroll_y:.1}"
+                "verify targets are logical window points; current scroll offset is ({:.1}, {:.1})",
+                scroll_offset.x, scroll_offset.y
             );
             for (index, region) in self.model.scene.link_hit_regions().iter().enumerate() {
                 eprintln!(
                     "verify target link[{index}] href={:?} x={:.1} y={:.1}",
                     region.target,
-                    region.rect.origin.x + region.rect.size.width * 0.5,
-                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y + CHROME_HEIGHT,
+                    region.rect.origin.x + region.rect.size.width * 0.5 - scroll_offset.x,
+                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_offset.y
+                        + CHROME_HEIGHT,
                 );
             }
             if let Some(region) = self.model.scene.image_hit_regions().first() {
                 eprintln!(
                     "verify target image x={:.1} y={:.1}",
-                    region.rect.origin.x + region.rect.size.width * 0.5,
-                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y + CHROME_HEIGHT,
+                    region.rect.origin.x + region.rect.size.width * 0.5 - scroll_offset.x,
+                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_offset.y
+                        + CHROME_HEIGHT,
                 );
             }
             if let Some(region) = self.model.scene.text_hit_regions().first() {
                 eprintln!(
                     "verify target text x={:.1} y={:.1}",
-                    region.rect.origin.x + region.rect.size.width * 0.5,
-                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_y + CHROME_HEIGHT,
+                    region.rect.origin.x + region.rect.size.width * 0.5 - scroll_offset.x,
+                    region.rect.origin.y + region.rect.size.height * 0.5 - scroll_offset.y
+                        + CHROME_HEIGHT,
                 );
             }
         }
@@ -6568,6 +6615,7 @@ mod demo {
 
     #[cfg(test)]
     mod tests {
+        use super::RenderInstallOptions;
         use acro_browser::{
             BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
             KeyboardActivationKey, PageDispatchDiagnostics, PageTaskDispatchOutcome, PageWorker,
@@ -6725,7 +6773,12 @@ mod demo {
                 &fixture_image_resources().unwrap(),
             )
             .unwrap();
-            model.install_render_output(output, viewport, generation, false, false, false);
+            model.install_render_output(
+                output,
+                viewport,
+                generation,
+                RenderInstallOptions::default(),
+            );
             model
         }
 
@@ -6866,6 +6919,253 @@ mod demo {
                 )
                 .unwrap();
             assert!(model.scrollbar_drag.is_none());
+        }
+
+        #[test]
+        fn horizontal_page_scroll_clamps_after_resize_and_preserves_zoom_anchor() {
+            let mut model = rendered_model_with_html(
+                "<!doctype html><html><body><div style='width:1200px;height:80px'></div></body></html>",
+                800.0,
+            );
+            let initial_viewport = model.metrics.unwrap();
+            assert!(model.content_width > initial_viewport.logical_viewport().width);
+            let initial_layout = model.viewport_scrollbar_layout(initial_viewport).unwrap();
+            let horizontal = initial_layout.horizontal.unwrap();
+            let rebuilds = model.pipeline_rebuild_count;
+
+            let scrolled = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(10_000.0, 0.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(scrolled.redraw);
+            assert_eq!(model.scroll_offset.x, horizontal.max_scroll_offset());
+            assert_eq!(model.scroll_offset.y, 0.0);
+            assert_eq!(model.pipeline_rebuild_count, rebuilds);
+
+            let resized = metrics_with_width(700.0, 800.0);
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window: WindowId::new(1),
+                        metrics: resized,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let resized_viewport = resized.logical_viewport();
+            let resized_maximum = (model.content_width - resized_viewport.width).max(0.0);
+            assert_eq!(model.scroll_offset.x, resized_maximum);
+
+            let zoom_anchor = Point::new(350.0, CHROME_HEIGHT + 100.0);
+            let before_zoom = model
+                .content_viewport(resized)
+                .page_position(zoom_anchor)
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PageZoom {
+                        window: WindowId::new(1),
+                        factor: 2.0,
+                        anchor: zoom_anchor,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let after_zoom = model
+                .content_viewport(resized)
+                .page_position(zoom_anchor)
+                .unwrap();
+            let zoomed_page_width =
+                resized_viewport.width / model.page_zoom_policy.clamp(model.page_zoom);
+            let zoomed_maximum = (model.content_width - zoomed_page_width).max(0.0);
+            assert!(model.scroll_offset.x.is_finite());
+            assert!(model.scroll_offset.x <= zoomed_maximum);
+            assert!((after_zoom.x - before_zoom.x).abs() < 0.000_1);
+        }
+
+        #[test]
+        fn fragment_navigation_clamps_horizontal_offset_to_the_new_page() {
+            let mut model = rendered_model_with_html(
+                "<!doctype html><html><body><div style='width:1200px;height:80px'></div></body></html>",
+                800.0,
+            );
+            let metrics = model.metrics.unwrap();
+            let viewport = metrics.logical_viewport();
+            model.scroll_offset.x = 500.0;
+
+            let output = render_html_with_images(
+                "<!doctype html><html><body><div style='height:80px'></div></body></html>",
+                viewport,
+                &TestMeasurer,
+                &fixture_image_resources().unwrap(),
+            )
+            .unwrap();
+            model.install_render_output(
+                output,
+                viewport,
+                model.navigation.generation(),
+                RenderInstallOptions {
+                    seek_fragment: true,
+                    ..RenderInstallOptions::default()
+                },
+            );
+
+            assert_eq!(model.scroll_offset.x, 0.0);
+        }
+
+        #[test]
+        fn horizontal_viewport_scrollbar_supports_track_click_and_thumb_drag() {
+            let text = "x".repeat(120);
+            let html = format!(
+                "<!doctype html><html><body><a href='/wide' style='white-space:nowrap'>{text}</a></body></html>"
+            );
+            let mut model = rendered_model_with_html(&html, 800.0);
+            model.test_page_coordinates = false;
+            let metrics = model.metrics.unwrap();
+            let geometry = model
+                .viewport_scrollbar_layout(metrics)
+                .unwrap()
+                .horizontal
+                .unwrap();
+            let track_click = Point::new(
+                geometry.thumb().origin.x + geometry.thumb().size.width + 10.0,
+                CHROME_HEIGHT + geometry.track().origin.y + geometry.track().size.height * 0.5,
+            );
+            let content_position = model
+                .scrollbar_content_position(metrics, track_click)
+                .unwrap();
+            assert!(
+                model
+                    .content_viewport(metrics)
+                    .content_rect
+                    .contains(track_click)
+            );
+            assert!(geometry.track().contains(content_position));
+            let rebuilds = model.pipeline_rebuild_count;
+            let down = model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: track_click,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(down.page_pointer_task.is_none());
+            assert!(model.scrollbar_pointer_captured);
+            assert_eq!(model.scroll_offset.x, geometry.page_extent());
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: track_click,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            model.scroll_offset.x = 0.0;
+            let geometry = model
+                .viewport_scrollbar_layout(metrics)
+                .unwrap()
+                .horizontal
+                .unwrap();
+            let thumb_center = Point::new(
+                geometry.thumb().origin.x + geometry.thumb().size.width * 0.5,
+                CHROME_HEIGHT + geometry.thumb().origin.y + geometry.thumb().size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: thumb_center,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: Point::new(thumb_center.x + 40.0, thumb_center.y),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.scroll_offset.x > 0.0);
+            assert_eq!(model.pipeline_rebuild_count, rebuilds);
+
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "/wide")
+                .unwrap();
+            let document_center = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            let viewport_position = Point::new(
+                document_center.x - model.scroll_offset.x,
+                document_center.y - model.scroll_offset.y,
+            );
+            assert!(
+                model
+                    .scene
+                    .hit_test_link_region(viewport_position, model.scroll_offset)
+                    .is_some_and(|region| region.target.as_ref() == "/wide")
+            );
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: Point::new(thumb_center.x + 40.0, thumb_center.y),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!model.scrollbar_pointer_captured);
+        }
+
+        #[test]
+        fn horizontal_page_remains_scrollable_when_root_scrollbars_are_hidden() {
+            let mut model = rendered_model_with_html(
+                "<!doctype html><html style='scrollbar-width:none'><body><div style='width:1200px;height:80px'></div></body></html>",
+                800.0,
+            );
+            let metrics = model.metrics.unwrap();
+            assert!(
+                model
+                    .viewport_scrollbar_layout(metrics)
+                    .unwrap()
+                    .horizontal
+                    .is_none()
+            );
+
+            let effects = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(120.0, 0.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(effects.redraw);
+            assert_eq!(model.scroll_offset.x, 120.0);
         }
 
         #[test]
@@ -16595,7 +16895,12 @@ mod demo {
                 &images,
             )
             .unwrap();
-            model.install_render_output(output, viewport, generation, false, false, false);
+            model.install_render_output(
+                output,
+                viewport,
+                generation,
+                RenderInstallOptions::default(),
+            );
             let target = model.scene.link_hit_regions()[0].target_node;
             assert!(model.links.focus_next_link(&model.scene, false));
 
