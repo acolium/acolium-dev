@@ -1631,8 +1631,15 @@ fn layout_document_with_tab_refinement_limit(
                     {
                         let clips_overflow = element.tag_name.as_ref() != "table"
                             && matches!(style.display, Display::Block | Display::Flex)
-                            && matches!(style.overflow, Overflow::Hidden | Overflow::Clip);
-                        let contains_child_margins = style.overflow == Overflow::Hidden;
+                            && matches!(
+                                (style.overflow_x, style.overflow_y),
+                                (
+                                    Overflow::Hidden | Overflow::Clip,
+                                    Overflow::Hidden | Overflow::Clip
+                                )
+                            );
+                        let contains_child_margins = style.overflow_x == Overflow::Hidden
+                            && style.overflow_y == Overflow::Hidden;
                         let border_widths = style.border.used_widths();
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;

@@ -72,7 +72,12 @@ pub(super) enum Property {
     Visibility(Visibility),
     PointerEvents(PointerEvents),
     UserSelect(UserSelect),
-    Overflow(Overflow),
+    Overflow {
+        x: Overflow,
+        y: Overflow,
+    },
+    OverflowX(Overflow),
+    OverflowY(Overflow),
     ScrollbarWidth(ScrollbarWidthValue),
     ScrollbarColor(ScrollbarColorValue),
     JustifyContent(JustifyContent),
@@ -3050,6 +3055,40 @@ fn is_ident_continue(byte: u8) -> bool {
     is_ident_start(byte) || byte.is_ascii_digit()
 }
 
+fn parse_overflow_value(value: &str) -> Option<Overflow> {
+    match value.to_ascii_lowercase().as_str() {
+        "visible" => Some(Overflow::Visible),
+        "hidden" => Some(Overflow::Hidden),
+        "clip" => Some(Overflow::Clip),
+        "auto" | "overlay" => Some(Overflow::Auto),
+        "scroll" => Some(Overflow::Scroll),
+        _ => None,
+    }
+}
+
+fn parse_overflow_shorthand(value: &str) -> Option<(Overflow, Overflow)> {
+    let mut values = value
+        .split([' ', '\t', '\n', '\r', '\x0c'])
+        .filter(|value| !value.is_empty());
+    let overflow_x = parse_overflow_value(values.next()?)?;
+    let overflow_y = match values.next() {
+        Some(value) => parse_overflow_value(value)?,
+        None => overflow_x,
+    };
+    if values.next().is_some() {
+        return None;
+    }
+    Some((overflow_x, overflow_y))
+}
+
+fn parse_single_overflow_value(value: &str) -> Option<Overflow> {
+    let mut values = value
+        .split([' ', '\t', '\n', '\r', '\x0c'])
+        .filter(|value| !value.is_empty());
+    let overflow = parse_overflow_value(values.next()?)?;
+    values.next().is_none().then_some(overflow)
+}
+
 fn consume_identifier(bytes: &[u8], start: usize) -> Option<usize> {
     if !bytes.get(start).copied().is_some_and(is_ident_start) {
         return None;
@@ -3272,14 +3311,17 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
-            "overflow" => match value.to_ascii_lowercase().as_str() {
-                "visible" => Some(Property::Overflow(Overflow::Visible)),
-                "hidden" => Some(Property::Overflow(Overflow::Hidden)),
-                "clip" => Some(Property::Overflow(Overflow::Clip)),
-                _ => None,
-            }
-            .into_iter()
-            .collect(),
+            "overflow" => parse_overflow_shorthand(value)
+                .map(|(x, y)| vec![Property::Overflow { x, y }])
+                .unwrap_or_default(),
+            "overflow-x" => parse_single_overflow_value(value)
+                .map(Property::OverflowX)
+                .into_iter()
+                .collect(),
+            "overflow-y" => parse_single_overflow_value(value)
+                .map(Property::OverflowY)
+                .into_iter()
+                .collect(),
             "scrollbar-width" => parse_scrollbar_width(value)
                 .map(Property::ScrollbarWidth)
                 .into_iter()
@@ -5634,15 +5676,49 @@ mod tests {
     }
 
     #[test]
-    fn parses_visible_hidden_and_clip_overflow_and_ignores_scroll_values() {
+    fn parses_overflow_shorthand_values_and_ignores_invalid_forms() {
         assert_eq!(
             parse_declarations(
-                "overflow: HIDDEN; overflow: visible; overflow: auto; overflow: scroll; overflow: clip;"
+                "overflow: HIDDEN; overflow: visible clip; overflow: auto; overflow: scroll hidden; overflow: overlay; overflow: clip visible; overflow: hidden scroll clip;"
             ),
             [
-                Property::Overflow(Overflow::Hidden),
-                Property::Overflow(Overflow::Visible),
-                Property::Overflow(Overflow::Clip),
+                Property::Overflow {
+                    x: Overflow::Hidden,
+                    y: Overflow::Hidden,
+                },
+                Property::Overflow {
+                    x: Overflow::Visible,
+                    y: Overflow::Clip,
+                },
+                Property::Overflow {
+                    x: Overflow::Auto,
+                    y: Overflow::Auto,
+                },
+                Property::Overflow {
+                    x: Overflow::Scroll,
+                    y: Overflow::Hidden,
+                },
+                Property::Overflow {
+                    x: Overflow::Auto,
+                    y: Overflow::Auto,
+                },
+                Property::Overflow {
+                    x: Overflow::Clip,
+                    y: Overflow::Visible,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_single_overflow_axis_longhands() {
+        assert_eq!(
+            parse_declarations(
+                "overflow-x: clip; overflow-y: scroll; overflow-x: auto hidden; overflow-y: unknown;"
+            ),
+            [
+                Property::OverflowX(Overflow::Clip),
+                Property::OverflowY(Overflow::Scroll),
             ]
         );
     }

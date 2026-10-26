@@ -416,6 +416,8 @@ pub enum Overflow {
     Visible,
     Hidden,
     Clip,
+    Auto,
+    Scroll,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -739,7 +741,8 @@ pub struct ComputedStyle {
     pub visibility: Visibility,
     pub pointer_events: PointerEvents,
     pub user_select: UserSelect,
-    pub overflow: Overflow,
+    pub overflow_x: Overflow,
+    pub overflow_y: Overflow,
     pub justify_content: JustifyContent,
     pub align_content: AlignContent,
     pub align_items: AlignItems,
@@ -804,7 +807,8 @@ impl Default for ComputedStyle {
             visibility: Visibility::Visible,
             pointer_events: PointerEvents::Auto,
             user_select: UserSelect::Auto,
-            overflow: Overflow::Visible,
+            overflow_x: Overflow::Visible,
+            overflow_y: Overflow::Visible,
             justify_content: JustifyContent::FlexStart,
             align_content: AlignContent::Stretch,
             align_items: AlignItems::Stretch,
@@ -1346,6 +1350,7 @@ fn compute_styles_with_resolver(
                     &mut text_decoration_color,
                     &mut scrollbar_style,
                 );
+                computed.resolve_overflow_axes();
                 if let Some(scrollbar_override) = scrollbar_style.into_override(node_id) {
                     scrollbar_overrides.push(scrollbar_override);
                 }
@@ -1850,7 +1855,12 @@ fn apply_property(
         Property::Visibility(value) => style.visibility = value,
         Property::PointerEvents(value) => style.pointer_events = value,
         Property::UserSelect(value) => style.user_select = value,
-        Property::Overflow(value) => style.overflow = value,
+        Property::Overflow { x, y } => {
+            style.overflow_x = x;
+            style.overflow_y = y;
+        }
+        Property::OverflowX(value) => style.overflow_x = value,
+        Property::OverflowY(value) => style.overflow_y = value,
         Property::ScrollbarWidth(value) => scrollbar_style.width = Some(value),
         Property::ScrollbarColor(value) => scrollbar_style.color = Some(value),
         Property::JustifyContent(value) => style.justify_content = value,
@@ -1939,6 +1949,13 @@ impl ScrollbarStyleScratch {
 }
 
 impl ComputedStyle {
+    fn resolve_overflow_axes(&mut self) {
+        let overflow_x = self.overflow_x;
+        let overflow_y = self.overflow_y;
+        self.overflow_x = computed_overflow_axis(overflow_x, overflow_y);
+        self.overflow_y = computed_overflow_axis(overflow_y, overflow_x);
+    }
+
     fn resolve_position_offsets(&mut self, offsets: PositionOffsetScratch) {
         if self.position == Position::Relative {
             // Direction is not implemented yet, so relative horizontal offsets use LTR precedence.
@@ -1951,6 +1968,18 @@ impl ComputedStyle {
         } else {
             self.relative_offset_x = 0.0;
             self.relative_offset_y = 0.0;
+        }
+    }
+}
+
+fn computed_overflow_axis(value: Overflow, other: Overflow) -> Overflow {
+    if matches!(other, Overflow::Visible | Overflow::Clip) {
+        value
+    } else {
+        match value {
+            Overflow::Visible => Overflow::Auto,
+            Overflow::Clip => Overflow::Hidden,
+            Overflow::Hidden | Overflow::Auto | Overflow::Scroll => value,
         }
     }
 }
@@ -3553,13 +3582,94 @@ mod tests {
             styles.get(node)
         };
 
-        assert_eq!(style_for("hidden").overflow, Overflow::Hidden);
-        assert_eq!(style_for("child").overflow, Overflow::Visible);
-        assert_eq!(style_for("clip").overflow, Overflow::Clip);
-        assert_eq!(style_for("clip-child").overflow, Overflow::Visible);
-        assert_eq!(style_for("visible").overflow, Overflow::Visible);
-        assert_eq!(style_for("visible-child").overflow, Overflow::Visible);
-        assert_eq!(ComputedStyle::default().overflow, Overflow::Visible);
+        assert_eq!(style_for("hidden").overflow_x, Overflow::Hidden);
+        assert_eq!(style_for("hidden").overflow_y, Overflow::Hidden);
+        assert_eq!(style_for("child").overflow_x, Overflow::Visible);
+        assert_eq!(style_for("child").overflow_y, Overflow::Visible);
+        assert_eq!(style_for("clip").overflow_x, Overflow::Clip);
+        assert_eq!(style_for("clip").overflow_y, Overflow::Clip);
+        assert_eq!(style_for("clip-child").overflow_x, Overflow::Visible);
+        assert_eq!(style_for("clip-child").overflow_y, Overflow::Visible);
+        assert_eq!(style_for("visible").overflow_x, Overflow::Visible);
+        assert_eq!(style_for("visible").overflow_y, Overflow::Visible);
+        assert_eq!(style_for("visible-child").overflow_x, Overflow::Visible);
+        assert_eq!(style_for("visible-child").overflow_y, Overflow::Visible);
+        assert_eq!(ComputedStyle::default().overflow_x, Overflow::Visible);
+        assert_eq!(ComputedStyle::default().overflow_y, Overflow::Visible);
+    }
+
+    #[test]
+    fn overflow_axis_cascade_and_cross_axis_computed_values_match_css_rules() {
+        let document = parse(
+            "<div id='auto' style='overflow:auto'></div><div id='two' style='overflow:hidden clip'></div><div id='x-visible' style='overflow-x:visible;overflow-y:scroll'></div><div id='x-clip' style='overflow-x:clip;overflow-y:auto'></div><div id='y-clip' style='overflow-x:visible;overflow-y:clip'></div><div id='override-x' style='overflow:hidden;overflow-x:auto'></div><div id='override-y' style='overflow-x:scroll;overflow-y:visible'></div><div id='shorthand-wins' style='overflow-x:clip;overflow:scroll'></div><div id='child-parent' style='overflow:scroll'><span id='child'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(
+            (style_for("auto").overflow_x, style_for("auto").overflow_y),
+            (Overflow::Auto, Overflow::Auto)
+        );
+        assert_eq!(
+            (style_for("two").overflow_x, style_for("two").overflow_y),
+            (Overflow::Hidden, Overflow::Hidden)
+        );
+        assert_eq!(
+            (
+                style_for("x-visible").overflow_x,
+                style_for("x-visible").overflow_y,
+            ),
+            (Overflow::Auto, Overflow::Scroll)
+        );
+        assert_eq!(
+            (
+                style_for("x-clip").overflow_x,
+                style_for("x-clip").overflow_y
+            ),
+            (Overflow::Hidden, Overflow::Auto)
+        );
+        assert_eq!(
+            (
+                style_for("y-clip").overflow_x,
+                style_for("y-clip").overflow_y
+            ),
+            (Overflow::Visible, Overflow::Clip)
+        );
+        assert_eq!(
+            (
+                style_for("override-x").overflow_x,
+                style_for("override-x").overflow_y,
+            ),
+            (Overflow::Auto, Overflow::Hidden)
+        );
+        assert_eq!(
+            (
+                style_for("override-y").overflow_x,
+                style_for("override-y").overflow_y,
+            ),
+            (Overflow::Scroll, Overflow::Auto)
+        );
+        assert_eq!(
+            (
+                style_for("shorthand-wins").overflow_x,
+                style_for("shorthand-wins").overflow_y,
+            ),
+            (Overflow::Scroll, Overflow::Scroll)
+        );
+        assert_eq!(
+            (style_for("child").overflow_x, style_for("child").overflow_y),
+            (Overflow::Visible, Overflow::Visible)
+        );
     }
 
     #[test]
