@@ -3429,6 +3429,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             .collect(),
             "word-break" => match value.to_ascii_lowercase().as_str() {
                 "normal" => Some(Property::WordBreak(WordBreak::Normal)),
+                "keep-all" => Some(Property::WordBreak(WordBreak::KeepAll)),
                 "break-all" => Some(Property::WordBreak(WordBreak::BreakAll)),
                 _ => None,
             }
@@ -6164,6 +6165,7 @@ mod tests {
             [
                 Property::WordBreak(WordBreak::BreakAll),
                 Property::WordBreak(WordBreak::Normal),
+                Property::WordBreak(WordBreak::KeepAll),
             ]
         );
     }

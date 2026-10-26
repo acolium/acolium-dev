@@ -4987,6 +4987,7 @@ fn layout_text(
     };
     let word_break_mode = match word_break {
         WordBreak::Normal => WordBreakMode::Normal,
+        WordBreak::KeepAll => WordBreakMode::KeepAll,
         WordBreak::BreakAll => WordBreakMode::BreakAll,
     };
     let mut planner_line_advance = initial_line_advance;
@@ -10874,6 +10875,90 @@ mod tests {
                 TextRange { start: 3, len: 2 }
             ]
         );
+    }
+
+    #[test]
+    fn word_break_keep_all_keeps_cjk_together_when_another_break_fits() {
+        let document = parse(
+            "<div id='normal' style='width:40px;word-break:normal'>ABC 日本語</div><div id='keep-all' style='width:40px;word-break:KEEP-ALL'>ABC 日本語</div><div id='inherited' style='width:40px;word-break:keep-all'><span id='child'>ABC 日本語</span></div><div id='nowrap' style='width:16px;white-space:nowrap;word-break:keep-all'>日本語</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 200.0), &FixedMeasurer).unwrap();
+        let ranges_for = |element_id: &str, content: &str| {
+            let parent = node_with_id(&document, element_id);
+            let node = document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing word-break fixture text");
+            layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == node)
+                .map(|fragment| fragment.range)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            ranges_for("normal", "ABC 日本語"),
+            [
+                TextRange { start: 0, len: 3 },
+                TextRange { start: 4, len: 3 },
+                TextRange { start: 7, len: 6 }
+            ]
+        );
+        let keep_all_ranges = [
+            TextRange { start: 0, len: 3 },
+            TextRange { start: 4, len: 9 },
+        ];
+        assert_eq!(ranges_for("keep-all", "ABC 日本語"), keep_all_ranges);
+        assert_eq!(ranges_for("child", "ABC 日本語"), keep_all_ranges);
+        assert_eq!(
+            ranges_for("nowrap", "日本語"),
+            [TextRange { start: 0, len: 9 }]
+        );
+
+        let normal_node = document
+            .node_ids()
+            .find(|&node| {
+                document.node(node).is_some_and(|node| {
+                    node.parent() == Some(node_with_id(&document, "normal"))
+                        && matches!(node.kind(), NodeKind::Text(text) if &**text == "ABC 日本語")
+                })
+            })
+            .expect("missing normal word-break fixture text");
+        let normal_fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == normal_node)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            normal_fragments[0].rect.origin.y,
+            normal_fragments[1].rect.origin.y
+        );
+        assert!(normal_fragments[2].rect.origin.y > normal_fragments[1].rect.origin.y);
+
+        let keep_all_node = document
+            .node_ids()
+            .find(|&node| {
+                document.node(node).is_some_and(|node| {
+                    node.parent() == Some(node_with_id(&document, "keep-all"))
+                        && matches!(node.kind(), NodeKind::Text(text) if &**text == "ABC 日本語")
+                })
+            })
+            .expect("missing keep-all fixture text");
+        let keep_all_fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == keep_all_node)
+            .collect::<Vec<_>>();
+        assert!(keep_all_fragments[1].rect.origin.y > keep_all_fragments[0].rect.origin.y);
     }
 
     #[test]

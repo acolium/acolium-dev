@@ -270,83 +270,95 @@ fn print_overflow_wrap_measurement(target_bytes: usize) {
 }
 
 fn print_word_break_measurement(target_bytes: usize) {
-    let fixture = scalar_fixture("unbreakable-latin", "x", target_bytes, |_| 1.0);
+    let fixtures = [
+        scalar_fixture("unbreakable-latin", "x", target_bytes, |_| 1.0),
+        scalar_fixture(
+            "mixed-cjk-hangul",
+            "日本語の文章でHangul한글mixedLatin ",
+            target_bytes,
+            |_| 1.0,
+        ),
+    ];
     let iterations = if target_bytes < 8 * 1024 { 24 } else { 2 };
-    let workspace_capacity_lower_bound_bytes = fixture.clusters.len()
-        * (size_of::<ShapedClusterMetric>() + size_of::<(u32, f32)>() + size_of::<u32>());
 
-    for (name, word_break_mode) in [
-        ("normal", WordBreakMode::Normal),
-        ("break-all", WordBreakMode::BreakAll),
-    ] {
-        let opportunities = if word_break_mode == WordBreakMode::BreakAll {
-            fixture.source.chars().count()
-        } else {
-            line_break_opportunities(&fixture.source).count()
-        };
-        let mut output_scratch = TextLinePlanScratch::default();
-        let line_count = plan_text_lines_with_edge_widths_and_modes(
-            &fixture.source,
-            &fixture.clusters,
-            None,
-            None,
-            None,
-            MAX_WIDTH,
-            TextWrapMode::Wrap,
-            word_break_mode,
-            &mut output_scratch,
-        )
-        .expect("synthetic clusters cover the source")
-        .len();
-        let mut scratch = TextLinePlanScratch::default();
-        plan_text_lines_with_edge_widths_and_modes(
-            &fixture.source,
-            &fixture.clusters,
-            None,
-            None,
-            None,
-            MAX_WIDTH,
-            TextWrapMode::Wrap,
-            word_break_mode,
-            &mut scratch,
-        )
-        .expect("synthetic clusters cover the source");
+    for fixture in fixtures {
+        let workspace_capacity_lower_bound_bytes = fixture.clusters.len()
+            * (size_of::<ShapedClusterMetric>() + size_of::<(u32, f32)>() + size_of::<u32>());
 
-        let mut samples = Vec::with_capacity(SAMPLE_COUNT);
-        for _ in 0..SAMPLE_COUNT {
-            let started = Instant::now();
-            for _ in 0..iterations {
-                black_box(
-                    plan_text_lines_with_edge_widths_and_modes(
-                        black_box(&fixture.source),
-                        black_box(&fixture.clusters),
-                        None,
-                        None,
-                        None,
-                        black_box(MAX_WIDTH),
-                        TextWrapMode::Wrap,
-                        word_break_mode,
-                        black_box(&mut scratch),
-                    )
-                    .expect("synthetic clusters cover the source"),
-                );
+        for (name, word_break_mode) in [
+            ("normal", WordBreakMode::Normal),
+            ("keep-all", WordBreakMode::KeepAll),
+            ("break-all", WordBreakMode::BreakAll),
+        ] {
+            let opportunities = if word_break_mode == WordBreakMode::BreakAll {
+                fixture.source.chars().count()
+            } else {
+                line_break_opportunities(&fixture.source).count()
+            };
+            let mut output_scratch = TextLinePlanScratch::default();
+            let line_count = plan_text_lines_with_edge_widths_and_modes(
+                &fixture.source,
+                &fixture.clusters,
+                None,
+                None,
+                None,
+                MAX_WIDTH,
+                TextWrapMode::Wrap,
+                word_break_mode,
+                &mut output_scratch,
+            )
+            .expect("synthetic clusters cover the source")
+            .len();
+            let mut scratch = TextLinePlanScratch::default();
+            plan_text_lines_with_edge_widths_and_modes(
+                &fixture.source,
+                &fixture.clusters,
+                None,
+                None,
+                None,
+                MAX_WIDTH,
+                TextWrapMode::Wrap,
+                word_break_mode,
+                &mut scratch,
+            )
+            .expect("synthetic clusters cover the source");
+
+            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            for _ in 0..SAMPLE_COUNT {
+                let started = Instant::now();
+                for _ in 0..iterations {
+                    black_box(
+                        plan_text_lines_with_edge_widths_and_modes(
+                            black_box(&fixture.source),
+                            black_box(&fixture.clusters),
+                            None,
+                            None,
+                            None,
+                            black_box(MAX_WIDTH),
+                            TextWrapMode::Wrap,
+                            word_break_mode,
+                            black_box(&mut scratch),
+                        )
+                        .expect("synthetic clusters cover the source"),
+                    );
+                }
+                samples.push(started.elapsed().as_nanos() as f64 / iterations as f64);
             }
-            samples.push(started.elapsed().as_nanos() as f64 / iterations as f64);
+            samples.sort_by(f64::total_cmp);
+            let mode = format!("reused-scratch-word-break-{name}");
+            print_row(
+                &mode,
+                &fixture,
+                opportunities,
+                line_count,
+                iterations,
+                samples[SAMPLE_COUNT / 2] / 1_000.0,
+                (
+                    workspace_capacity_lower_bound_bytes,
+                    scratch.retained_capacity_bytes(),
+                ),
+            );
         }
-        samples.sort_by(f64::total_cmp);
-        let mode = format!("reused-scratch-word-break-{name}");
-        print_row(
-            &mode,
-            &fixture,
-            opportunities,
-            line_count,
-            iterations,
-            samples[SAMPLE_COUNT / 2] / 1_000.0,
-            (
-                workspace_capacity_lower_bound_bytes,
-                scratch.retained_capacity_bytes(),
-            ),
-        );
     }
 }
 

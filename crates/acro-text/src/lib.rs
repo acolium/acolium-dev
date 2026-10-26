@@ -4,6 +4,7 @@
 use core::num::NonZeroU32;
 use std::collections::HashSet;
 use std::sync::Arc;
+use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// A source string slot scoped to one immutable `TextResources` collection.
@@ -66,6 +67,10 @@ impl TextWrapMode {
         )
     }
 
+    fn allows_keep_all_relaxation(self) -> bool {
+        self != Self::NoWrap && !self.allows_anywhere()
+    }
+
     fn groups_preserved_whitespace(self) -> bool {
         matches!(
             self,
@@ -78,11 +83,12 @@ impl TextWrapMode {
     }
 }
 
-/// Whether line breaking may add soft-wrap opportunities between letter units.
+/// Whether line breaking adds or suppresses soft-wrap opportunities between letter units.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum WordBreakMode {
     #[default]
     Normal,
+    KeepAll,
     BreakAll,
 }
 
@@ -315,9 +321,10 @@ pub fn plan_text_lines_with_edge_widths_and_wrap_mode<'a>(
 
 /// Plan line ranges with independent soft-wrapping and word-breaking modes.
 ///
-/// `BreakAll` adds opportunities between adjacent grapheme-based letter units while keeping
-/// normal Unicode punctuation and mandatory opportunities. Selected boundaries still must not
-/// cross a supplied shaped cluster.
+/// `BreakAll` adds opportunities between adjacent grapheme-based letter units. `KeepAll`
+/// suppresses eligible ordinary opportunities and can restore them under normal overflow when
+/// no other acceptable break fits. Both retain Unicode punctuation and mandatory opportunities.
+/// Selected boundaries still must not cross a supplied shaped cluster.
 #[allow(clippy::too_many_arguments)]
 pub fn plan_text_lines_with_edge_widths_and_modes<'a>(
     text: &str,
@@ -590,6 +597,23 @@ fn plan_text_lines_in_scratch(
                         break;
                     }
                 }
+                let fitting_keep_all_candidate = if fitting_candidate.is_none() {
+                    keep_all_fallback_opportunities(text, wrap_mode, word_break_mode).find_map(
+                        |opportunity| {
+                            let candidate = opportunity.byte_offset;
+                            if candidate < final_line_floor
+                                || candidate >= text.len()
+                                || !is_cluster_boundary(candidate)
+                            {
+                                return None;
+                            }
+                            let (width, has_content) = line_fit_width(candidate, text.len());
+                            (has_content && width <= last_width).then_some(candidate)
+                        },
+                    )
+                } else {
+                    None
+                };
                 if let Some(candidate) = fitting_candidate {
                     candidate
                 } else if wrap_mode.allows_anywhere() {
@@ -614,13 +638,16 @@ fn plan_text_lines_in_scratch(
                         .or(latest_anywhere_candidate)
                         .unwrap_or(latest_candidate)
                 } else {
-                    latest_candidate
+                    fitting_keep_all_candidate.unwrap_or(latest_candidate)
                 }
             }
         })
     };
     let mut opportunities = line_break_opportunities_for_mode(text, wrap_mode, word_break_mode);
     let mut next_opportunity = opportunities.next();
+    let mut keep_all_opportunities =
+        keep_all_fallback_opportunities(text, wrap_mode, word_break_mode);
+    let mut next_keep_all_opportunity = keep_all_opportunities.next();
     let lines = &mut scratch.lines;
     let mut line_start = 0usize;
     let mut break_all_cluster_index = 0usize;
@@ -645,13 +672,31 @@ fn plan_text_lines_in_scratch(
         while next_opportunity.is_some_and(|opportunity| opportunity.byte_offset <= line_start) {
             next_opportunity = opportunities.next();
         }
+        while next_keep_all_opportunity
+            .is_some_and(|opportunity| opportunity.byte_offset <= line_start)
+        {
+            next_keep_all_opportunity = keep_all_opportunities.next();
+        }
 
         let mut last_fitting_allowed = None;
         let mut chosen = None;
         while let Some(opportunity) = next_opportunity {
             let offset = opportunity.byte_offset;
             if offset > prefix_end {
-                chosen = last_fitting_allowed.or_else(|| {
+                let fallback = if last_fitting_allowed.is_none() {
+                    choose_keep_all_fallback(
+                        line_start,
+                        prefix_end,
+                        line_max_width,
+                        &mut next_keep_all_opportunity,
+                        &mut keep_all_opportunities,
+                        &line_fit_width,
+                        &is_cluster_boundary,
+                    )
+                } else {
+                    None
+                };
+                chosen = last_fitting_allowed.or(fallback).or_else(|| {
                     if wrap_mode.allows_anywhere() {
                         find_anywhere_break(line_start, prefix_end, line_max_width)
                             .map(|(end, overflows)| (end, overflows, false))
@@ -722,6 +767,16 @@ fn plan_text_lines_in_scratch(
                 LineBreakKind::Allowed => {
                     if let Some(last_fitting_allowed) = last_fitting_allowed {
                         chosen = Some(last_fitting_allowed);
+                    } else if let Some(fallback) = choose_keep_all_fallback(
+                        line_start,
+                        offset,
+                        line_max_width,
+                        &mut next_keep_all_opportunity,
+                        &mut keep_all_opportunities,
+                        &line_fit_width,
+                        &is_cluster_boundary,
+                    ) {
+                        chosen = Some(fallback);
                     } else {
                         let anywhere_break = if wrap_mode.allows_anywhere() {
                             find_anywhere_break(line_start, offset, line_max_width)
@@ -745,6 +800,16 @@ fn plan_text_lines_in_scratch(
                 LineBreakKind::Mandatory => {
                     if let Some(last_fitting_allowed) = last_fitting_allowed {
                         chosen = Some(last_fitting_allowed);
+                    } else if let Some(fallback) = choose_keep_all_fallback(
+                        line_start,
+                        offset,
+                        line_max_width,
+                        &mut next_keep_all_opportunity,
+                        &mut keep_all_opportunities,
+                        &line_fit_width,
+                        &is_cluster_boundary,
+                    ) {
+                        chosen = Some(fallback);
                     } else {
                         let anywhere_break = if wrap_mode.allows_anywhere() {
                             find_anywhere_break(line_start, offset, line_max_width)
@@ -815,6 +880,49 @@ fn plan_text_lines_in_scratch(
     Ok(())
 }
 
+fn choose_keep_all_fallback<I, F, B>(
+    line_start: usize,
+    before_offset: usize,
+    width_limit: f32,
+    next_opportunity: &mut Option<LineBreakOpportunity>,
+    opportunities: &mut I,
+    mut line_fit_width: F,
+    mut is_cluster_boundary: B,
+) -> Option<(usize, bool, bool)>
+where
+    I: Iterator<Item = LineBreakOpportunity>,
+    F: FnMut(usize, usize) -> (f32, bool),
+    B: FnMut(usize) -> bool,
+{
+    let mut last_fitting = None;
+    while let Some(opportunity) = *next_opportunity {
+        let offset = opportunity.byte_offset;
+        if offset <= line_start {
+            *next_opportunity = opportunities.next();
+            continue;
+        }
+        if offset > before_offset {
+            break;
+        }
+        if !is_cluster_boundary(offset) {
+            *next_opportunity = opportunities.next();
+            continue;
+        }
+        let (width, has_content) = line_fit_width(line_start, offset);
+        if !has_content {
+            *next_opportunity = opportunities.next();
+            continue;
+        }
+        if width <= width_limit {
+            last_fitting = Some((offset, false, false));
+            *next_opportunity = opportunities.next();
+        } else {
+            return last_fitting.or(Some((offset, true, false)));
+        }
+    }
+    last_fitting
+}
+
 /// Return Unicode line-break opportunities without splitting or reshaping text.
 ///
 /// Offsets refer to the original UTF-8 source and remain independent from shaped-run
@@ -835,7 +943,21 @@ fn line_break_opportunities_for_mode(
     wrap_mode: TextWrapMode,
     word_break_mode: WordBreakMode,
 ) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
+    let mut boundary_graphemes = text.grapheme_indices(true).peekable();
+    let mut previous_keep_all_unit = false;
     let ordinary = line_break_opportunities(text).filter(move |opportunity| {
+        let suppressed_by_keep_all = word_break_mode == WordBreakMode::KeepAll
+            && wrap_mode != TextWrapMode::NoWrap
+            && opportunity.kind == LineBreakKind::Allowed
+            && is_keep_all_boundary(
+                text,
+                opportunity.byte_offset,
+                &mut boundary_graphemes,
+                &mut previous_keep_all_unit,
+            );
+        if suppressed_by_keep_all {
+            return false;
+        }
         if !wrap_mode.groups_preserved_whitespace() || opportunity.kind != LineBreakKind::Allowed {
             return true;
         }
@@ -850,7 +972,7 @@ fn line_break_opportunities_for_mode(
     let mut previous_is_letter_unit = false;
     let mut previous_is_break_space = false;
     let mut added = std::iter::from_fn(move || {
-        if (wrap_mode == TextWrapMode::NoWrap || word_break_mode == WordBreakMode::Normal)
+        if (wrap_mode == TextWrapMode::NoWrap || word_break_mode != WordBreakMode::BreakAll)
             && !wrap_mode.preserves_break_spaces()
         {
             return None;
@@ -880,13 +1002,13 @@ fn line_break_opportunities_for_mode(
 
     std::iter::from_fn(move || {
         let normal = ordinary.peek().copied();
-        let break_all = added.peek().copied();
-        match (normal, break_all) {
-            (Some(normal), Some(break_all)) if normal.byte_offset < break_all.byte_offset => {
+        let additional = added.peek().copied();
+        match (normal, additional) {
+            (Some(normal), Some(additional)) if normal.byte_offset < additional.byte_offset => {
                 ordinary.next()
             }
-            (Some(normal), Some(break_all)) if normal.byte_offset == break_all.byte_offset => {
-                added.next();
+            (Some(normal), Some(additional)) if normal.byte_offset == additional.byte_offset => {
+                let _ = added.next();
                 ordinary.next()
             }
             (Some(_), Some(_)) => added.next(),
@@ -895,6 +1017,111 @@ fn line_break_opportunities_for_mode(
             (None, None) => None,
         }
     })
+}
+
+fn keep_all_fallback_opportunities(
+    text: &str,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
+    let mut boundary_graphemes = text.grapheme_indices(true).peekable();
+    let mut previous_keep_all_unit = false;
+    line_break_opportunities(text).filter(move |opportunity| {
+        word_break_mode == WordBreakMode::KeepAll
+            && wrap_mode.allows_keep_all_relaxation()
+            && opportunity.kind == LineBreakKind::Allowed
+            && is_keep_all_boundary(
+                text,
+                opportunity.byte_offset,
+                &mut boundary_graphemes,
+                &mut previous_keep_all_unit,
+            )
+    })
+}
+
+fn is_keep_all_boundary(
+    text: &str,
+    byte_offset: usize,
+    graphemes: &mut std::iter::Peekable<unicode_segmentation::GraphemeIndices<'_>>,
+    previous_is_keep_all_unit: &mut bool,
+) -> bool {
+    if byte_offset == 0 || byte_offset >= text.len() {
+        return false;
+    }
+    let previous = text[..byte_offset].chars().next_back();
+    let next = text[byte_offset..].chars().next();
+    if !previous.is_some_and(is_keep_all_candidate_character)
+        || !next.is_some_and(is_keep_all_candidate_character)
+    {
+        return false;
+    }
+    while graphemes
+        .peek()
+        .is_some_and(|(start, _)| *start < byte_offset)
+    {
+        let (_, grapheme) = graphemes.next().expect("peeked grapheme");
+        *previous_is_keep_all_unit = is_keep_all_unit(grapheme);
+    }
+    *previous_is_keep_all_unit
+        && graphemes
+            .peek()
+            .is_some_and(|(start, grapheme)| *start == byte_offset && is_keep_all_unit(grapheme))
+}
+
+fn is_keep_all_candidate_character(character: char) -> bool {
+    matches!(
+        get_general_category(character),
+        GeneralCategory::UppercaseLetter
+            | GeneralCategory::LowercaseLetter
+            | GeneralCategory::TitlecaseLetter
+            | GeneralCategory::ModifierLetter
+            | GeneralCategory::OtherLetter
+            | GeneralCategory::LetterNumber
+            | GeneralCategory::DecimalNumber
+            | GeneralCategory::OtherNumber
+            | GeneralCategory::NonspacingMark
+            | GeneralCategory::SpacingMark
+            | GeneralCategory::EnclosingMark
+            | GeneralCategory::Format
+    ) || matches!(
+        unicode_linebreak::break_property(character as u32),
+        unicode_linebreak::BreakClass::Numeric
+            | unicode_linebreak::BreakClass::Alphabetic
+            | unicode_linebreak::BreakClass::Ambiguous
+            | unicode_linebreak::BreakClass::Ideographic
+    )
+}
+
+fn is_keep_all_unit(grapheme: &str) -> bool {
+    let Some(base) = grapheme.chars().find(|character| {
+        !matches!(
+            get_general_category(*character),
+            GeneralCategory::NonspacingMark
+                | GeneralCategory::SpacingMark
+                | GeneralCategory::EnclosingMark
+                | GeneralCategory::Format
+        )
+    }) else {
+        return false;
+    };
+    let category = get_general_category(base);
+    matches!(
+        category,
+        GeneralCategory::UppercaseLetter
+            | GeneralCategory::LowercaseLetter
+            | GeneralCategory::TitlecaseLetter
+            | GeneralCategory::ModifierLetter
+            | GeneralCategory::OtherLetter
+            | GeneralCategory::LetterNumber
+            | GeneralCategory::DecimalNumber
+            | GeneralCategory::OtherNumber
+    ) || matches!(
+        unicode_linebreak::break_property(base as u32),
+        unicode_linebreak::BreakClass::Numeric
+            | unicode_linebreak::BreakClass::Alphabetic
+            | unicode_linebreak::BreakClass::Ambiguous
+            | unicode_linebreak::BreakClass::Ideographic
+    )
 }
 
 fn is_break_all_letter_unit(character: char) -> bool {
@@ -1216,7 +1443,8 @@ mod tests {
         FontFaceId, LineBreakKind, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric,
         ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextLinePlanScratch, TextRange,
         TextResourceMemoryStats, TextResourcesBuilder, TextSource, TextWrapMode, WordBreakMode,
-        is_break_spaces_separator, line_break_opportunities, plan_text_lines,
+        is_break_spaces_separator, is_keep_all_unit, keep_all_fallback_opportunities,
+        line_break_opportunities, line_break_opportunities_for_mode, plan_text_lines,
         plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_modes,
         plan_text_lines_with_edge_widths_and_wrap_mode, plan_text_lines_with_first_line_width,
         plan_text_lines_with_scratch,
@@ -1980,6 +2208,269 @@ mod tests {
             ]
         );
         assert!(lines.iter().all(|line| line.overflows));
+    }
+
+    #[test]
+    fn keep_all_suppresses_fitting_cjk_breaks_and_relaxes_when_needed() {
+        let text = "ABC 日本語";
+        let clusters = one_cluster_per_character(text);
+        let mut normal_scratch = TextLinePlanScratch::default();
+        let normal = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            5.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::Normal,
+            &mut normal_scratch,
+        )
+        .unwrap();
+        let mut keep_all_scratch = TextLinePlanScratch::default();
+        let keep_all = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            5.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::KeepAll,
+            &mut keep_all_scratch,
+        )
+        .unwrap();
+
+        assert_eq!(
+            normal.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 7 },
+                TextRange { start: 7, len: 6 }
+            ]
+        );
+        assert_eq!(
+            keep_all.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 4 },
+                TextRange { start: 4, len: 9 }
+            ]
+        );
+        assert_lines_cover_source(text, keep_all);
+
+        let text = "日本語韓国語";
+        let mut relaxed_scratch = TextLinePlanScratch::default();
+        let relaxed = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &one_cluster_per_character(text),
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::KeepAll,
+            &mut relaxed_scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            relaxed.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 6 },
+                TextRange { start: 6, len: 6 },
+                TextRange { start: 12, len: 6 },
+            ]
+        );
+        assert!(relaxed.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, relaxed);
+
+        let text = "日本語韓国語日本語";
+        let mut terminal_scratch = TextLinePlanScratch::default();
+        let terminal = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &one_cluster_per_character(text),
+            Some(4.0),
+            Some(2.0),
+            None,
+            4.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::KeepAll,
+            &mut terminal_scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            terminal.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 12 },
+                TextRange { start: 12, len: 9 },
+                TextRange { start: 21, len: 6 },
+            ]
+        );
+        assert!(terminal.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, terminal);
+    }
+
+    #[test]
+    fn keep_all_preserves_punctuation_forced_breaks_and_wrap_mode_limits() {
+        let text = "日、語";
+        let punctuation_boundary = "日、".len();
+        let opportunities =
+            line_break_opportunities_for_mode(text, TextWrapMode::Wrap, WordBreakMode::KeepAll)
+                .collect::<Vec<_>>();
+        assert!(opportunities.iter().any(|opportunity| {
+            opportunity.byte_offset == punctuation_boundary
+                && opportunity.kind == LineBreakKind::Allowed
+        }));
+        assert!(
+            keep_all_fallback_opportunities(text, TextWrapMode::Wrap, WordBreakMode::KeepAll)
+                .next()
+                .is_none()
+        );
+
+        let text = "日本語韓国語";
+        let clusters = one_cluster_per_character(text);
+        let mut no_wrap_scratch = TextLinePlanScratch::default();
+        let no_wrap = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::NoWrap,
+            WordBreakMode::KeepAll,
+            &mut no_wrap_scratch,
+        )
+        .unwrap();
+        assert_eq!(no_wrap.len(), 1);
+        assert!(no_wrap[0].overflows);
+
+        let mut anywhere_scratch = TextLinePlanScratch::default();
+        let anywhere = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::Anywhere,
+            WordBreakMode::KeepAll,
+            &mut anywhere_scratch,
+        )
+        .unwrap();
+        assert_eq!(anywhere.len(), 3);
+        assert!(anywhere.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, anywhere);
+
+        let forced = "日本\n語";
+        let mut forced_scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_edge_widths_and_modes(
+            forced,
+            &one_cluster_per_character(forced),
+            None,
+            None,
+            None,
+            1.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::KeepAll,
+            &mut forced_scratch,
+        )
+        .unwrap();
+        assert!(lines.iter().any(|line| line.ends_with_mandatory_break));
+        assert_lines_cover_source(forced, lines);
+    }
+
+    #[test]
+    fn keep_all_does_not_split_a_supplied_shaping_cluster() {
+        let text = "日本語";
+        let clusters = [
+            ShapedClusterMetric {
+                range: TextRange { start: 0, len: 6 },
+                advance: 2.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 6, len: 3 },
+                advance: 1.0,
+            },
+        ];
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            1.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::KeepAll,
+            &mut scratch,
+        )
+        .unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 6 },
+                TextRange { start: 6, len: 3 }
+            ]
+        );
+        assert!(lines[0].overflows);
+        assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
+    fn keep_all_classifies_hangul_letters_numbers_marks_and_punctuation() {
+        assert!(is_keep_all_unit("A"));
+        assert!(is_keep_all_unit("1"));
+        assert!(is_keep_all_unit("日"));
+        assert!(is_keep_all_unit("한"));
+        assert!(is_keep_all_unit("A\u{301}"));
+        assert!(!is_keep_all_unit("\u{301}"));
+        assert!(!is_keep_all_unit("、"));
+        assert!(!is_keep_all_unit(" "));
+
+        let text = "ABC 한글";
+        let clusters = one_cluster_per_character(text);
+        let mut normal_scratch = TextLinePlanScratch::default();
+        let normal = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            5.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::Normal,
+            &mut normal_scratch,
+        )
+        .unwrap();
+        let mut keep_all_scratch = TextLinePlanScratch::default();
+        let keep_all = plan_text_lines_with_edge_widths_and_modes(
+            text,
+            &clusters,
+            None,
+            None,
+            None,
+            5.0,
+            TextWrapMode::Wrap,
+            WordBreakMode::KeepAll,
+            &mut keep_all_scratch,
+        )
+        .unwrap();
+
+        assert_eq!(
+            normal.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 7 },
+                TextRange { start: 7, len: 3 }
+            ]
+        );
+        assert_eq!(
+            keep_all.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 4 },
+                TextRange { start: 4, len: 6 }
+            ]
+        );
+        assert_lines_cover_source(text, keep_all);
     }
 
     #[test]

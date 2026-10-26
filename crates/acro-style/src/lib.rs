@@ -584,6 +584,7 @@ pub enum OverflowWrap {
 pub enum WordBreak {
     #[default]
     Normal,
+    KeepAll,
     BreakAll,
 }
 
@@ -4265,9 +4266,9 @@ mod tests {
     }
 
     #[test]
-    fn word_break_inherits_break_all_and_ignores_unsupported_values() {
+    fn word_break_inherits_supported_values_and_ignores_unsupported_values() {
         let document = parse(
-            "<div id='outer' style='word-break:BREAK-ALL'><span id='inherited'>letters</span><span id='reset' style='word-break:normal'><b id='deep'>letters</b></span><span id='unsupported' style='word-break:keep-all'>letters</span></div><p id='initial'>letters</p>",
+            "<div id='outer' style='word-break:BREAK-ALL'><span id='inherited'>letters</span><span id='reset' style='word-break:normal'><b id='deep'>letters</b></span><span id='keep-all' style='word-break:KEEP-ALL'><b id='keep-all-inherited'>letters</b></span><span id='unsupported' style='word-break:unsupported'>letters</span></div><p id='initial'>letters</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -4276,6 +4277,8 @@ mod tests {
         assert_eq!(style_for("outer"), WordBreak::BreakAll);
         assert_eq!(style_for("inherited"), WordBreak::BreakAll);
         assert_eq!(style_for("deep"), WordBreak::Normal);
+        assert_eq!(style_for("keep-all"), WordBreak::KeepAll);
+        assert_eq!(style_for("keep-all-inherited"), WordBreak::KeepAll);
         assert_eq!(style_for("unsupported"), WordBreak::BreakAll);
         assert_eq!(style_for("initial"), WordBreak::Normal);
     }
