@@ -26,9 +26,10 @@ mod demo {
     use acro_interaction::{
         AltSelectionPolicy, ContentViewport, ElementClickController, ElementKeyboardController,
         ImageSelectionController, LinkInteractionController, NavigationRequest,
-        PageZoomAnchorPolicy, PageZoomPolicy, TextNavigationKey, TextSelectionController,
-        clipped_outline_rects, hit_text_input_caret, pointer_drag_threshold_exceeded,
-        text_input_visual_vertical_target,
+        PageZoomAnchorPolicy, PageZoomPolicy, ScrollbarAxis, ScrollbarGeometry, ScrollbarPlacement,
+        ScrollbarPolicy, ScrollbarTrackClickBehavior, TextNavigationKey, TextSelectionController,
+        clipped_outline_rects, compute_scrollbar_layout, hit_text_input_caret,
+        pointer_drag_threshold_exceeded, text_input_visual_vertical_target,
     };
     use acro_paint::{DisplayCommand, HitTestItem};
     use acro_platform::{
@@ -37,7 +38,7 @@ mod demo {
     use acro_platform_macos::{MacApplication, MacPointerSample, MacWindow, MacWindowHandler};
     use acro_scene::{OverlayRect, Scene, SceneHit};
     use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
-    use acro_style::{Color, Display, Visibility};
+    use acro_style::{Color, Display, ScrollbarColor, ScrollbarStyle, Visibility};
     use unicode_segmentation::UnicodeSegmentation;
 
     const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover, #fixture-action-input:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus, #fixture-action-input:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active, #fixture-action-input:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #fixture-textarea { width: 200px; height: 72px; } #fixture-listbox { display: block; border: 1px solid #6b7280; width: 200px; cursor: pointer; } #fixture-listbox:focus { background-color: #fef3c7; } #fixture-listbox option { display: block; } #fixture-listbox option:checked { background-color: #bfdbfe; } #fixture-listbox option:disabled { color: #6b7280; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
@@ -92,6 +93,9 @@ mod demo {
     const ADDRESS_CARET_WIDTH: f32 = 1.5;
     const ADDRESS_TEXT_OVERLAY_INDEX: usize = 8;
     const ADDRESS_STATUS_OVERLAY_INDEX: usize = 9;
+    const SCROLLBAR_THICKNESS: f32 = 12.0;
+    const SCROLLBAR_THIN_THICKNESS: f32 = 6.0;
+    const SCROLLBAR_MINIMUM_THUMB: f32 = 20.0;
     const PENDING_DEFAULT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_TAB_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_RADIO_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
@@ -118,6 +122,13 @@ mod demo {
         target: acro_foundation::NodeId,
         pressed_at: Instant,
         completes_double_click: bool,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct ScrollbarDrag {
+        geometry: ScrollbarGeometry,
+        pointer_start: Point,
+        scroll_offset_start: f32,
     }
 
     fn primary_double_click_matches(
@@ -1119,6 +1130,8 @@ mod demo {
         document_generation: Option<NavigationGeneration>,
         content_height: f32,
         scroll_offset: Point,
+        scrollbar_drag: Option<ScrollbarDrag>,
+        scrollbar_pointer_captured: bool,
         page_zoom: f32,
         page_zoom_policy: PageZoomPolicy,
         chrome_hover: Option<ChromeControl>,
@@ -1169,6 +1182,8 @@ mod demo {
                 document_generation: None,
                 content_height: 0.0,
                 scroll_offset: Point::default(),
+                scrollbar_drag: None,
+                scrollbar_pointer_captured: false,
                 page_zoom: 1.0,
                 page_zoom_policy: PageZoomPolicy::default(),
                 chrome_hover: None,
@@ -1231,6 +1246,8 @@ mod demo {
                     if self.metrics == Some(metrics) {
                         return Ok(effects);
                     }
+                    self.scrollbar_drag = None;
+                    self.scrollbar_pointer_captured = false;
                     self.metrics = Some(metrics);
                     let seek_fragment = self.rendered_page != Some(self.navigation.location().page);
                     self.rebuild_scene(metrics.logical_viewport(), font, seek_fragment)?;
@@ -1273,6 +1290,16 @@ mod demo {
                 }
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {}
                 PlatformEvent::PointerMoved { position, .. } => {
+                    if let Some(redraw) = self.scrollbar_pointer_moved(position, font)? {
+                        effects.redraw = redraw;
+                        return Ok(effects);
+                    }
+                    if self.pointer_over_viewport_scrollbar(position) {
+                        self.chrome_pointer_over = false;
+                        self.chrome_hover = None;
+                        effects.redraw = self.clear_page_pointer_state(font)?;
+                        return Ok(effects);
+                    }
                     if is_chrome_position(position) {
                         self.chrome_pointer_over = true;
                         self.chrome_hover = self
@@ -1342,6 +1369,10 @@ mod demo {
                     let click_time = Instant::now();
                     if button == PointerButton::Primary {
                         self.primary_pointer_pressed = true;
+                    }
+                    if let Some(redraw) = self.scrollbar_pointer_down(button, position, font)? {
+                        effects.redraw = redraw;
+                        return Ok(effects);
                     }
                     if is_chrome_position(position) {
                         self.recent_primary_click = None;
@@ -1550,6 +1581,12 @@ mod demo {
                     if button == PointerButton::Primary {
                         self.primary_pointer_pressed = false;
                     }
+                    if button == PointerButton::Primary && self.scrollbar_pointer_captured {
+                        self.scrollbar_pointer_captured = false;
+                        self.scrollbar_drag = None;
+                        effects.redraw = self.update_chrome_feedback();
+                        return Ok(effects);
+                    }
                     if is_chrome_position(position) {
                         effects.redraw = self.chrome_pointer_up(button, position, font)?;
                         return Ok(effects);
@@ -1733,6 +1770,8 @@ mod demo {
                     }
                 }
                 PlatformEvent::PointerLeft { .. } => {
+                    self.scrollbar_drag = None;
+                    self.scrollbar_pointer_captured = false;
                     self.chrome_pointer_over = false;
                     self.chrome_hover = None;
                     self.chrome_pressed_pointer = None;
@@ -1766,6 +1805,8 @@ mod demo {
                         }
                     }
                     if !focused {
+                        self.scrollbar_drag = None;
+                        self.scrollbar_pointer_captured = false;
                         self.primary_pointer_pressed = false;
                         self.text_input_pointer_gesture = None;
                         self.recent_primary_click = None;
@@ -1797,6 +1838,8 @@ mod demo {
                     }
                 }
                 PlatformEvent::PageZoom { factor, anchor, .. } => {
+                    self.scrollbar_drag = None;
+                    self.scrollbar_pointer_captured = false;
                     effects.redraw = self.apply_page_zoom(Some(factor), Some(anchor), font)?;
                 }
                 PlatformEvent::KeyDown { key, shift, .. } => match key {
@@ -2035,6 +2078,221 @@ mod demo {
             )
         }
 
+        fn viewport_scrollbar_layout(
+            &self,
+            metrics: SurfaceMetrics,
+        ) -> Option<acro_interaction::ScrollbarLayout> {
+            let viewport = metrics.logical_viewport();
+            let zoom = self.page_zoom_policy.clamp(self.page_zoom);
+            let page_viewport = Size::new(
+                viewport.width / zoom,
+                content_viewport_height(viewport.height) / zoom,
+            );
+            let style = self.viewport_scrollbar_style();
+            let policy = ScrollbarPolicy::new(
+                ScrollbarPlacement::Overlay,
+                ScrollbarTrackClickBehavior::Page,
+                SCROLLBAR_THICKNESS,
+                SCROLLBAR_THIN_THICKNESS,
+                SCROLLBAR_MINIMUM_THUMB,
+            )
+            .expect("demo scrollbar policy uses valid dimensions");
+            compute_scrollbar_layout(
+                Rect::new(0.0, 0.0, page_viewport.width, page_viewport.height),
+                Size::new(page_viewport.width, self.content_height),
+                self.scroll_offset,
+                style.width,
+                policy,
+            )
+        }
+
+        fn viewport_scrollbar_style(&self) -> ScrollbarStyle {
+            let Some(styles) = self.styles.as_ref() else {
+                return ScrollbarStyle::default();
+            };
+            let Some((generation, document)) = self.retained_document.as_ref() else {
+                return ScrollbarStyle::default();
+            };
+            if self.document_generation != Some(*generation) {
+                return ScrollbarStyle::default();
+            }
+            let mut node = document
+                .node(document.root())
+                .and_then(|document_node| document_node.first_child());
+            while let Some(node_id) = node {
+                let Some(document_node) = document.node(node_id) else {
+                    break;
+                };
+                if matches!(document_node.kind(), NodeKind::Element(_)) {
+                    return styles.scrollbar_style(document, node_id);
+                }
+                node = document_node.next_sibling();
+            }
+            ScrollbarStyle::default()
+        }
+
+        fn scrollbar_content_position(
+            &self,
+            metrics: SurfaceMetrics,
+            window_position: Point,
+        ) -> Option<Point> {
+            if !window_position.x.is_finite() || !window_position.y.is_finite() {
+                return None;
+            }
+            let content = self.content_viewport(metrics).content_rect;
+            let zoom = self.page_zoom_policy.clamp(self.page_zoom);
+            Some(Point::new(
+                (window_position.x - content.origin.x) / zoom,
+                (window_position.y - content.origin.y) / zoom,
+            ))
+        }
+
+        fn pointer_over_viewport_scrollbar(&self, window_position: Point) -> bool {
+            let Some(metrics) = self.metrics else {
+                return false;
+            };
+            if !self
+                .content_viewport(metrics)
+                .content_rect
+                .contains(window_position)
+            {
+                return false;
+            }
+            let Some(position) = self.scrollbar_content_position(metrics, window_position) else {
+                return false;
+            };
+            self.viewport_scrollbar_layout(metrics)
+                .is_some_and(|layout| {
+                    [layout.horizontal, layout.vertical]
+                        .into_iter()
+                        .flatten()
+                        .any(|geometry| geometry.track().contains(position))
+                })
+        }
+
+        fn viewport_feedback_rect(&self, rect: Rect, zoom: f32) -> Rect {
+            Rect::new(
+                rect.origin.x * zoom,
+                CHROME_HEIGHT + rect.origin.y * zoom,
+                rect.size.width * zoom,
+                rect.size.height * zoom,
+            )
+        }
+
+        fn scrollbar_pointer_down(
+            &mut self,
+            button: PointerButton,
+            window_position: Point,
+            font: &dyn TextMeasurer,
+        ) -> Result<Option<bool>, DemoError> {
+            if button != PointerButton::Primary {
+                return Ok(None);
+            }
+            let Some(metrics) = self.metrics else {
+                return Ok(None);
+            };
+            let content_rect = self.content_viewport(metrics).content_rect;
+            if !content_rect.contains(window_position) {
+                return Ok(None);
+            }
+            let Some(position) = self.scrollbar_content_position(metrics, window_position) else {
+                return Ok(None);
+            };
+            let Some(layout) = self.viewport_scrollbar_layout(metrics) else {
+                return Ok(None);
+            };
+            for geometry in [layout.vertical, layout.horizontal].into_iter().flatten() {
+                if !geometry.track().contains(position) {
+                    continue;
+                }
+                self.recent_primary_click = None;
+                self.primary_click_candidate = None;
+                let cleared_page_state = self.clear_page_pointer_state(font)?;
+                let axis = geometry.axis();
+                let scroll_offset = match axis {
+                    ScrollbarAxis::Horizontal => self.scroll_offset.x,
+                    ScrollbarAxis::Vertical => self.scroll_offset.y,
+                };
+                if geometry.thumb().contains(position) {
+                    self.scrollbar_drag = Some(ScrollbarDrag {
+                        geometry,
+                        pointer_start: position,
+                        scroll_offset_start: scroll_offset,
+                    });
+                    self.scrollbar_pointer_captured = true;
+                    return Ok(Some(cleared_page_state));
+                }
+                self.scrollbar_pointer_captured = true;
+                let Some(next_offset) =
+                    geometry.scroll_offset_for_track_click(position, scroll_offset)
+                else {
+                    return Ok(Some(cleared_page_state));
+                };
+                return self
+                    .set_scrollbar_offset(axis, next_offset, font)
+                    .map(|redraw| Some(redraw || cleared_page_state));
+            }
+            Ok(None)
+        }
+
+        fn scrollbar_pointer_moved(
+            &mut self,
+            window_position: Point,
+            font: &dyn TextMeasurer,
+        ) -> Result<Option<bool>, DemoError> {
+            let Some(drag) = self.scrollbar_drag else {
+                return Ok(None);
+            };
+            let Some(metrics) = self.metrics else {
+                return Ok(Some(false));
+            };
+            let Some(position) = self.scrollbar_content_position(metrics, window_position) else {
+                return Ok(Some(false));
+            };
+            let scroll_offset = match drag.geometry.axis() {
+                ScrollbarAxis::Horizontal => self.scroll_offset.x,
+                ScrollbarAxis::Vertical => self.scroll_offset.y,
+            };
+            let Some(next_offset) = drag.geometry.scroll_offset_for_thumb_drag(
+                drag.pointer_start,
+                position,
+                drag.scroll_offset_start,
+            ) else {
+                return Ok(Some(false));
+            };
+            if next_offset == scroll_offset {
+                return Ok(Some(false));
+            }
+            self.set_scrollbar_offset(drag.geometry.axis(), next_offset, font)
+                .map(Some)
+        }
+
+        fn set_scrollbar_offset(
+            &mut self,
+            axis: ScrollbarAxis,
+            next_offset: f32,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            let current = match axis {
+                ScrollbarAxis::Horizontal => &mut self.scroll_offset.x,
+                ScrollbarAxis::Vertical => &mut self.scroll_offset.y,
+            };
+            if *current == next_offset {
+                return Ok(false);
+            }
+            *current = next_offset;
+            if let Some(position) = self.hover_position {
+                self.update_hover_at(position, font)?;
+            }
+            if let Some(metrics) = self.metrics {
+                self.links
+                    .refresh_hover(&self.scene, self.content_viewport(metrics));
+            }
+            self.update_selection_overlay();
+            self.update_chrome_feedback();
+            Ok(true)
+        }
+
         fn reset_page_zoom(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
             self.apply_page_zoom(None, None, font)
         }
@@ -2214,6 +2472,7 @@ mod demo {
             self.links
                 .refresh_hover(&self.scene, self.content_viewport(metrics));
             self.update_selection_overlay();
+            self.update_chrome_feedback();
             Ok(true)
         }
 
@@ -3009,7 +3268,7 @@ mod demo {
         }
 
         fn update_chrome_feedback(&mut self) -> bool {
-            let mut rects = [(Rect::default(), Color::WHITE); CHROME_CONTROLS.len() + 1];
+            let mut rects = [(Rect::default(), Color::WHITE); CHROME_CONTROLS.len() + 5];
             let mut len = 0;
             let width = self.chrome_width();
             for control in CHROME_CONTROLS {
@@ -3061,6 +3320,28 @@ mod demo {
                         Color::rgb(248, 250, 252),
                     );
                     len += 1;
+                }
+            }
+            let scrollbar_style = self.viewport_scrollbar_style();
+            let (thumb_color, track_color) = match scrollbar_style.color {
+                ScrollbarColor::Auto => (Color::rgba(72, 82, 96, 176), Color::rgba(72, 82, 96, 32)),
+                ScrollbarColor::Explicit { thumb, track } => (thumb, track),
+            };
+            if let Some(metrics) = self.metrics {
+                let zoom = self.page_zoom_policy.clamp(self.page_zoom);
+                if let Some(layout) = self.viewport_scrollbar_layout(metrics) {
+                    for geometry in [layout.horizontal, layout.vertical].into_iter().flatten() {
+                        rects[len] = (
+                            self.viewport_feedback_rect(geometry.track(), zoom),
+                            track_color,
+                        );
+                        len += 1;
+                        rects[len] = (
+                            self.viewport_feedback_rect(geometry.thumb(), zoom),
+                            thumb_color,
+                        );
+                        len += 1;
+                    }
                 }
             }
             self.scene.set_viewport_feedback_rects(&rects[..len])
@@ -6291,8 +6572,8 @@ mod demo {
             MAX_ADDRESS_INPUT_BYTES, MacWindowHandler, PRIMARY_DOUBLE_CLICK_THRESHOLDS,
             PageFocusCandidate, PageFocusKind, PendingLabelDefault, PendingLinkDefault,
             PendingRadioDefault, PendingTabDefault, PendingTextareaNavigation,
-            PrimaryDoubleClickThresholds, RecentPrimaryClick, SnapshotApplyOutcome,
-            VerificationCounters, browser_key, element_with_id, event_kind,
+            PrimaryDoubleClickThresholds, RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS,
+            SnapshotApplyOutcome, VerificationCounters, browser_key, element_with_id, event_kind,
             fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
             primary_double_click_matches, resolve_fixture_href, take_completed_label_default,
             take_completed_radio_default, take_completed_tab_default,
@@ -6418,6 +6699,145 @@ mod demo {
             .unwrap();
             model.install_render_output(output, viewport, generation, false, false, false);
             model
+        }
+
+        #[test]
+        fn viewport_scrollbar_feedback_uses_root_css_width_and_colors() {
+            let mut model = rendered_model_with_html(
+                "<!doctype html><html><head><style>html { scrollbar-width: thin; scrollbar-color: #112233 #445566; }</style></head><body><div style='height: 1000px'></div></body></html>",
+                400.0,
+            );
+            model.update_chrome_feedback();
+
+            let feedback = model.scene.viewport_feedback_rects();
+            let track = feedback
+                .iter()
+                .find(|(rect, color)| {
+                    rect.origin == Point::new(414.0, CHROME_HEIGHT)
+                        && rect.size.width == SCROLLBAR_THIN_THICKNESS
+                        && *color == Color::rgb(68, 85, 102)
+                })
+                .expect("root CSS styles the viewport scrollbar track");
+            assert!(track.0.size.height > 0.0);
+            assert!(feedback.iter().any(|(rect, color)| {
+                rect.size.width == SCROLLBAR_THIN_THICKNESS && *color == Color::rgb(17, 34, 51)
+            }));
+
+            let mut hidden = rendered_model_with_html(
+                "<!doctype html><html style='scrollbar-width: none'><body><div style='height: 1000px'></div></body></html>",
+                400.0,
+            );
+            assert!(
+                hidden
+                    .scene
+                    .viewport_feedback_rects()
+                    .iter()
+                    .all(|(rect, _)| rect.origin.y < CHROME_HEIGHT)
+            );
+            hidden
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 40.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(hidden.scroll_offset.y > 0.0);
+        }
+
+        #[test]
+        fn viewport_scrollbar_track_click_and_thumb_drag_scroll_without_page_rebuild() {
+            let mut model = DemoModel {
+                metrics: Some(metrics(480.0)),
+                content_height: 1200.0,
+                test_page_coordinates: false,
+                ..DemoModel::default()
+            };
+            let viewport = model.metrics.unwrap();
+            let geometry = model
+                .viewport_scrollbar_layout(viewport)
+                .unwrap()
+                .vertical
+                .unwrap();
+            let track_click = Point::new(
+                geometry.track().origin.x + geometry.track().size.width * 0.5,
+                CHROME_HEIGHT + geometry.thumb().origin.y + geometry.thumb().size.height + 10.0,
+            );
+            let rebuilds = model.pipeline_rebuild_count;
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: track_click,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.scroll_offset.y, geometry.page_extent());
+            assert_eq!(model.pipeline_rebuild_count, rebuilds);
+            assert!(model.scrollbar_pointer_captured);
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: track_click,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(release.page_pointer_task.is_none());
+            assert!(!model.scrollbar_pointer_captured);
+
+            model.scroll_offset.y = 0.0;
+            let geometry = model
+                .viewport_scrollbar_layout(viewport)
+                .unwrap()
+                .vertical
+                .unwrap();
+            let thumb_center = Point::new(
+                geometry.thumb().origin.x + geometry.thumb().size.width * 0.5,
+                CHROME_HEIGHT + geometry.thumb().origin.y + geometry.thumb().size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: thumb_center,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.scrollbar_drag.is_some());
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: Point::new(thumb_center.x, thumb_center.y + 50.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.scroll_offset.y > 0.0);
+            assert_eq!(model.pipeline_rebuild_count, rebuilds);
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: Point::new(thumb_center.x, thumb_center.y + 50.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.scrollbar_drag.is_none());
         }
 
         fn seed_recent_primary_click(model: &mut DemoModel, target: NodeId, position: Point) {
@@ -15833,7 +16253,12 @@ mod demo {
                         3
                     };
                     assert_eq!(
-                        model.scene.viewport_feedback_rects().len(),
+                        model
+                            .scene
+                            .viewport_feedback_rects()
+                            .iter()
+                            .filter(|(rect, _)| rect.origin.y < CHROME_HEIGHT)
+                            .count(),
                         expected_feedback
                     );
                 }
