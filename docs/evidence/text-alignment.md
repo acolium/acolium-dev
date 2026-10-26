@@ -19,8 +19,16 @@ Center/right/end alignment scans the current line's text and image fragment rang
 storage. When a line has no positive free width, layout leaves its fragments at the content start so
 visible overflow remains left-anchored.
 
-`ComputedStyle` remains 100 bytes on the measured arm64 target: the enum occupies existing padding.
-This is a target observation, not a cross-platform Rust layout guarantee.
+The inherited `text-align-last` subset accepts `auto`, `left`, `center`, `right`, `start` and `end`.
+`auto` uses the block's supported `text-align` value. Explicit values affect a block's final line and
+the line immediately before a mandatory break; earlier soft-wrapped lines keep `text-align`. Layout
+classifies mandatory breaks in reusable line-planner records, then shifts the selected text, image and
+inline-box fragments in place. Hit geometry follows those fragments; source ranges, wrapping, widths
+and line metrics remain unchanged. The mandatory-break field uses existing padding, so
+`PlannedTextLine` remains 12 bytes in this build. Flex-container text continues to use `text-align`.
+
+The current `ComputedStyle` record size was not measured for this addition; Rust layout sizes remain
+target-specific and are not cross-platform guarantees.
 
 An optimized `acro-layout` benchmark used the same synthetic Latin source, 320-pixel content width,
 fixed measurer and iteration/sample policy for each alignment. Styles are computed before timing, so
@@ -42,9 +50,11 @@ retained capacity, RSS or native GPU rendering. The original benchmark printer c
 to milliseconds while labeling the output microseconds; values in this table are corrected to
 microseconds, and the benchmark now performs the correct conversion.
 
-Supported values are limited to `left`, `center`, `right`, `start` and `end` under the current horizontal
-LTR model. `justify`, CSS `direction`, vertical writing modes, text-align-last and full inline formatting
-remain unsupported. Invalid values are ignored atomically and do not replace a valid inherited or cascaded value.
+Supported values for `text-align` remain limited to `left`, `center`, `right`, `start` and `end`; the
+current horizontal LTR model maps `start` and `end` to the left and right edges. `text-align-last`
+supports `auto|left|center|right|start|end` on block flow and table cells. `justify`, `match-parent`,
+CSS `direction`, vertical writing modes and full inline formatting remain unsupported. Invalid values
+are ignored atomically and do not replace a valid inherited or cascaded value.
 
 ## Fixtures and correctness evidence
 
@@ -58,6 +68,10 @@ remain unsupported. Invalid values are ignored atomically and do not replace a v
 - Style tests cover case-insensitive `start`/`end` parsing, rejection of `justify`, inherited logical and
   physical computed values, and an inline declaration overriding a stylesheet declaration. Layout tests verify
   that `start` and `end` place fragments at the current LTR line edges.
+- `text-align-last` tests cover inherited values, invalid-value fallback, `auto`, final soft-wrapped lines,
+  mandatory `<br>`/LF breaks, nested block boundaries, table cells, flex-container text, and
+  text/image/inline-box fragment alignment. The line planner labels mandatory line endings without
+  increasing its 12-byte planned-line record.
 
 Verification performed:
 
@@ -76,3 +90,27 @@ and were unchanged. The benchmark completed with the values above. The fixture p
 coordinates; native pixel capture was not produced in this run and no native image baseline was
 changed. The prior native smoke attempt in this work session failed before capture because
 LaunchServices returned `NSOSStatusErrorDomain -10822`.
+
+## `text-align-last` addition
+
+The CSS parser tests cover all six supported values, case-insensitivity and ignored unsupported
+keywords. Cascade tests cover inherited values, overrides and invalid declaration fallback. Layout
+tests pin normal alignment on earlier soft wraps, explicit last alignment at block end and before
+`<br>`/preserved LF breaks, nested blocks, table cells, flex-container exclusion and `auto`. They also
+verify that a decorated inline image and its box move with the selected text line. A planner regression
+checks mandatory-break classification and confirms `PlannedTextLine` remains 12 bytes.
+
+Verification on the current revision:
+
+```sh
+RUSTUP_TOOLCHAIN=1.87.0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh
+CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
+CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-text -p acro-style -p acro-layout --locked --quiet
+```
+
+The focused packages passed 36 text-planner, 215 style and 189 layout tests. The full local gate passed
+workspace, example, documentation and Clippy checks with the no-hosted-CI guard. Render smoke initially
+reported the new default `text_align_last: Auto` field in its computed-style debug traces; after updating
+the three expected traces, smoke passed. Before updating them, normalization that removed only that new
+field showed that all other deterministic trace output was identical. No native pixel capture or native
+input acceptance was performed for this property.

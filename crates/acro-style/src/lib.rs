@@ -483,6 +483,17 @@ pub enum TextAlign {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextAlignLast {
+    #[default]
+    Auto,
+    Left,
+    Center,
+    Right,
+    Start,
+    End,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WhiteSpace {
     #[default]
     Normal,
@@ -695,6 +706,7 @@ pub struct ComputedStyle {
     pub cursor: Cursor,
     pub box_sizing: BoxSizing,
     pub text_align: TextAlign,
+    pub text_align_last: TextAlignLast,
     pub text_indent: LengthPercentage,
     pub white_space: WhiteSpace,
     pub tab_size: TabSize,
@@ -759,6 +771,7 @@ impl Default for ComputedStyle {
             cursor: Cursor::Auto,
             box_sizing: BoxSizing::ContentBox,
             text_align: TextAlign::Left,
+            text_align_last: TextAlignLast::Auto,
             text_indent: LengthPercentage::Length(0.0),
             white_space: WhiteSpace::Normal,
             tab_size: TabSize::default(),
@@ -1702,6 +1715,7 @@ fn apply_property(
         Property::Cursor(value) => style.cursor = value,
         Property::BoxSizing(value) => style.box_sizing = value,
         Property::TextAlign(value) => style.text_align = value,
+        Property::TextAlignLast(value) => style.text_align_last = value,
         Property::TextIndent(value) => style.text_indent = value,
         Property::WhiteSpace(value) => style.white_space = value,
         Property::TabSize(value) => style.tab_size = value,
@@ -1777,6 +1791,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
             inherited.cursor
         },
         text_align: inherited.text_align,
+        text_align_last: inherited.text_align_last,
         text_indent: inherited.text_indent,
         white_space: inherited.white_space,
         tab_size: inherited.tab_size,
@@ -1905,10 +1920,10 @@ mod tests {
         FlexWrap, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
         MediaViewport, OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair,
-        StyleInteractionState, TabSize, TextAlign, TextDecorationLine, TextDecorationStyle,
-        UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles,
-        compute_styles, compute_styles_with_hover_target, compute_styles_with_interaction_state,
-        compute_styles_with_linked_stylesheets,
+        StyleInteractionState, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        author_styles, compute_styles, compute_styles_with_hover_target,
+        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -4003,6 +4018,38 @@ mod tests {
         assert_eq!(style_for("right").text_align, TextAlign::Start);
         assert_eq!(style_for("end").text_align, TextAlign::End);
         assert_eq!(style_for("invalid").text_align, TextAlign::Center);
+    }
+
+    #[test]
+    fn text_align_last_inherits_and_ignores_unsupported_values() {
+        let document = parse(
+            "<style>#parent { text-align-last: center; } #override { text-align-last: RIGHT; } #reset { text-align-last: auto; }</style><div id='parent'><span id='inherited'></span><span id='override'></span><span id='invalid' style='text-align-last:justify'></span><span id='reset'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("parent").text_align_last, TextAlignLast::Center);
+        assert_eq!(
+            style_for("inherited").text_align_last,
+            TextAlignLast::Center
+        );
+        assert_eq!(style_for("override").text_align_last, TextAlignLast::Right);
+        assert_eq!(style_for("invalid").text_align_last, TextAlignLast::Center);
+        assert_eq!(style_for("reset").text_align_last, TextAlignLast::Auto);
+        assert_eq!(
+            ComputedStyle::default().text_align_last,
+            TextAlignLast::Auto
+        );
     }
 
     #[test]

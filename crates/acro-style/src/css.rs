@@ -8,8 +8,9 @@ use crate::{
     AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
     MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, OutlineStyle, Overflow,
-    OverflowWrap, PointerEvents, Position, RadiusPair, TabSize, TextAlign, TextDecorationLine,
-    TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    OverflowWrap, PointerEvents, Position, RadiusPair, TabSize, TextAlign, TextAlignLast,
+    TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace,
+    WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -81,6 +82,7 @@ pub(super) enum Property {
     Cursor(Cursor),
     BoxSizing(BoxSizing),
     TextAlign(TextAlign),
+    TextAlignLast(TextAlignLast),
     TextIndent(LengthPercentage),
     WhiteSpace(WhiteSpace),
     TabSize(TabSize),
@@ -3383,6 +3385,17 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "text-align-last" => match value.to_ascii_lowercase().as_str() {
+                "auto" => Some(Property::TextAlignLast(TextAlignLast::Auto)),
+                "left" => Some(Property::TextAlignLast(TextAlignLast::Left)),
+                "center" => Some(Property::TextAlignLast(TextAlignLast::Center)),
+                "right" => Some(Property::TextAlignLast(TextAlignLast::Right)),
+                "start" => Some(Property::TextAlignLast(TextAlignLast::Start)),
+                "end" => Some(Property::TextAlignLast(TextAlignLast::End)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "text-indent" => parse_length_percentage(value, true)
                 .map(Property::TextIndent)
                 .into_iter()
@@ -4764,8 +4777,8 @@ mod tests {
         BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
         FlexDirection, FlexWrap, LengthPercentage, LineHeight, MediaViewport, OutlineStyle,
         Overflow, OverflowWrap, PointerEvents, Position, RadiusPair, TabSize, TextAlign,
-        TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace,
-        WordBreak,
+        TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
+        Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -5969,6 +5982,23 @@ mod tests {
                 Property::TextAlign(TextAlign::Right),
                 Property::TextAlign(TextAlign::Start),
                 Property::TextAlign(TextAlign::End),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_text_align_last_values_and_ignores_unsupported_values() {
+        assert_eq!(
+            parse_declarations(
+                "text-align-last: auto; text-align-last: center; text-align-last: RIGHT; text-align-last: start; text-align-last: end; text-align-last: left; text-align-last: justify; text-align-last: match-parent;"
+            ),
+            [
+                Property::TextAlignLast(TextAlignLast::Auto),
+                Property::TextAlignLast(TextAlignLast::Center),
+                Property::TextAlignLast(TextAlignLast::Right),
+                Property::TextAlignLast(TextAlignLast::Start),
+                Property::TextAlignLast(TextAlignLast::End),
+                Property::TextAlignLast(TextAlignLast::Left),
             ]
         );
     }

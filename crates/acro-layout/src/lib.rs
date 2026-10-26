@@ -12,8 +12,8 @@ use acro_style::{
     AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
     Outline, Overflow, OverflowWrap, PointerEvents, Position, StyleTree, TabSize, TextAlign,
-    TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace,
-    WordBreak,
+    TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility,
+    WhiteSpace, WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
@@ -629,6 +629,12 @@ struct FlexLine {
     size: Size,
 }
 
+#[derive(Clone, Copy)]
+enum LineAlignment {
+    Normal,
+    Last,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct ActiveLink {
     node: NodeId,
@@ -896,6 +902,7 @@ fn layout_document_with_tab_refinement_limit(
                                 &mut output.text,
                                 &mut output.images,
                                 &mut output.boxes,
+                                LineAlignment::Normal,
                             );
                         }
                         if flow.pending_space && flow.x > flow.line_start_x {
@@ -1240,7 +1247,12 @@ fn layout_document_with_tab_refinement_limit(
                             && nearest_table(document, node_id)
                                 == flow.tables.last().map(|table| table.node) =>
                     {
-                        flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        flow.break_line(
+                            &mut output.text,
+                            &mut output.images,
+                            &mut output.boxes,
+                            LineAlignment::Last,
+                        );
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
                         flow.flush_pending_margin();
@@ -1263,7 +1275,12 @@ fn layout_document_with_tab_refinement_limit(
                             + style.padding_bottom
                             + border_widths[0]
                             + border_widths[2];
-                        flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        flow.break_line(
+                            &mut output.text,
+                            &mut output.images,
+                            &mut output.boxes,
+                            LineAlignment::Last,
+                        );
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
                         flow.flush_pending_margin();
@@ -1271,6 +1288,7 @@ fn layout_document_with_tab_refinement_limit(
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
+                        let previous_text_align_last = flow.text_align_last;
                         let previous_tab_stop_font = flow.tab_stop_font;
                         let previous_output_offset = flow.enter_position(
                             style.position,
@@ -1320,6 +1338,7 @@ fn layout_document_with_tab_refinement_limit(
                             previous_line_start_x,
                             previous_width,
                             previous_text_align,
+                            previous_text_align_last,
                             previous_tab_stop_font,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
@@ -1340,6 +1359,7 @@ fn layout_document_with_tab_refinement_limit(
                         flow.x = flow.line_start_x;
                         flow.width = cell_x + cell_width - border_widths[1] - style.padding_right;
                         flow.text_align = style.text_align;
+                        flow.text_align_last = style.text_align_last;
                         let cell_content_width = (flow.width - flow.line_start_x).max(0.0);
                         let indent = style
                             .text_indent
@@ -1365,7 +1385,12 @@ fn layout_document_with_tab_refinement_limit(
                             style.font_size,
                             measured_height,
                         ));
-                        flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        flow.break_line(
+                            &mut output.text,
+                            &mut output.images,
+                            &mut output.boxes,
+                            LineAlignment::Last,
+                        );
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.saturating_add(1);
                     }
@@ -1389,7 +1414,13 @@ fn layout_document_with_tab_refinement_limit(
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
-                        flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        let previous_text_align_last = flow.text_align_last;
+                        flow.break_line(
+                            &mut output.text,
+                            &mut output.images,
+                            &mut output.boxes,
+                            LineAlignment::Last,
+                        );
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
@@ -1493,6 +1524,7 @@ fn layout_document_with_tab_refinement_limit(
                             previous_line_start_x,
                             previous_width,
                             previous_text_align,
+                            previous_text_align_last,
                             previous_tab_stop_font: flow.tab_stop_font,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
@@ -1581,8 +1613,14 @@ fn layout_document_with_tab_refinement_limit(
                         let previous_line_start_x = flow.line_start_x;
                         let previous_width = flow.width;
                         let previous_text_align = flow.text_align;
+                        let previous_text_align_last = flow.text_align_last;
                         let previous_tab_stop_font = flow.tab_stop_font;
-                        flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                        flow.break_line(
+                            &mut output.text,
+                            &mut output.images,
+                            &mut output.boxes,
+                            LineAlignment::Last,
+                        );
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
                         let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
@@ -1698,6 +1736,7 @@ fn layout_document_with_tab_refinement_limit(
                             previous_line_start_x,
                             previous_width,
                             previous_text_align,
+                            previous_text_align_last,
                             previous_tab_stop_font,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
@@ -1723,6 +1762,11 @@ fn layout_document_with_tab_refinement_limit(
                         flow.x = flow.line_start_x;
                         flow.width = flow.line_start_x + content_width;
                         flow.text_align = style.text_align;
+                        flow.text_align_last = if style.display == Display::Flex {
+                            TextAlignLast::Auto
+                        } else {
+                            style.text_align_last
+                        };
                         if style.display == Display::Flex && !flow.in_table() {
                             if let Some(flex_context) = build_flex_context(
                                 document,
@@ -1980,7 +2024,12 @@ fn layout_document_with_tab_refinement_limit(
                 flow.finish_inline(&mut output.boxes);
             }
             Event::ExitTableRow => {
-                flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+                flow.break_line(
+                    &mut output.text,
+                    &mut output.images,
+                    &mut output.boxes,
+                    LineAlignment::Last,
+                );
                 copy_hard_breaks_before_next_text = copy_hard_breaks_before_next_text.max(1);
                 flow.flush_pending_margin();
                 flow.finish_table_row(&mut output.boxes);
@@ -1997,7 +2046,12 @@ fn layout_document_with_tab_refinement_limit(
     }
 
     flow.flush_pending_margin();
-    flow.break_line(&mut output.text, &mut output.images, &mut output.boxes);
+    flow.break_line(
+        &mut output.text,
+        &mut output.images,
+        &mut output.boxes,
+        LineAlignment::Last,
+    );
     if flow.invalid_text_metrics {
         return Err(LayoutError::InvalidTextMetrics);
     }
@@ -4582,7 +4636,12 @@ fn place_inline_image(
         && flow.x + space_width + left_advance + width + right_advance + closing_edge_width
             > flow.width
     {
-        flow.break_line(text_fragments, image_fragments, boxes);
+        flow.break_line(
+            text_fragments,
+            image_fragments,
+            boxes,
+            LineAlignment::Normal,
+        );
     }
     if flow.pending_space && flow.x > flow.line_start_x {
         flow.x += space_width;
@@ -4930,7 +4989,7 @@ fn layout_text(
         && starts_midline
         && planned_lines.first().is_some_and(|line| line.overflows)
     {
-        flow.break_line(fragments, images, boxes);
+        flow.break_line(fragments, images, boxes, LineAlignment::Normal);
         planner_line_advance = 0.0;
         midline_line_break = true;
         first_line_width = Some((flow.width - flow.x).max(0.0));
@@ -4978,7 +5037,7 @@ fn layout_text(
                 && starts_midline
                 && planned_lines.first().is_some_and(|line| line.overflows)
             {
-                flow.break_line(fragments, images, boxes);
+                flow.break_line(fragments, images, boxes, LineAlignment::Normal);
                 planner_line_advance = 0.0;
                 midline_line_break = true;
                 first_line_width = Some((flow.width - flow.x).max(0.0));
@@ -5016,7 +5075,7 @@ fn layout_text(
                 && starts_midline
                 && planned_lines.first().is_some_and(|line| line.overflows)
             {
-                flow.break_line(fragments, images, boxes);
+                flow.break_line(fragments, images, boxes, LineAlignment::Normal);
                 planner_line_advance = 0.0;
                 first_line_width = Some((flow.width - flow.x).max(0.0));
                 first_and_last_line_width = last_line_width
@@ -5107,7 +5166,16 @@ fn layout_text(
                     .height;
                 flow.line_height = used_line_height(line_height, font_size, measured_height);
             }
-            flow.break_line(fragments, images, boxes);
+            flow.break_line(
+                fragments,
+                images,
+                boxes,
+                if line.ends_with_mandatory_break {
+                    LineAlignment::Last
+                } else {
+                    LineAlignment::Normal
+                },
+            );
         }
     }
     if !preserves_whitespace && text.chars().last().is_some_and(is_collapsible_whitespace) {
@@ -5124,7 +5192,7 @@ fn layout_text(
                 .height;
             flow.line_height = used_line_height(line_height, font_size, measured_height);
         }
-        flow.break_line(fragments, images, boxes);
+        flow.break_line(fragments, images, boxes, LineAlignment::Last);
     }
     Ok(())
 }
@@ -5979,7 +6047,7 @@ fn emit_directional_word(
         && flow.line_box.is_some()
         && flow.x + space_width + word_width > flow.width
     {
-        flow.break_line(fragments, images, boxes);
+        flow.break_line(fragments, images, boxes, LineAlignment::Normal);
     }
     if flow.pending_space && flow.x > flow.line_start_x {
         flow.x += space_width;
@@ -6115,6 +6183,7 @@ struct BlockContext {
     previous_line_start_x: f32,
     previous_width: f32,
     previous_text_align: TextAlign,
+    previous_text_align_last: TextAlignLast,
     previous_tab_stop_font: TabStopFont,
     previous_output_offset_x: f32,
     previous_output_offset_y: f32,
@@ -6250,6 +6319,7 @@ struct Flow {
     line_start_x: f32,
     first_line_unindented_start_x: Option<f32>,
     text_align: TextAlign,
+    text_align_last: TextAlignLast,
     tab_stop_font: TabStopFont,
     y: f32,
     line_height: f32,
@@ -6496,6 +6566,7 @@ impl Flow {
             line_start_x: 0.0,
             first_line_unindented_start_x: None,
             text_align: TextAlign::Left,
+            text_align_last: TextAlignLast::Auto,
             tab_stop_font: TabStopFont {
                 font_size: 16.0,
                 font_weight: 400,
@@ -6760,6 +6831,7 @@ impl Flow {
         text_fragments: &mut [TextFragment],
         image_fragments: &mut [ImageFragment],
         boxes: &mut Vec<BoxFragment>,
+        line_alignment: LineAlignment,
     ) {
         let available_width = self.width - self.line_start_x;
         let line_width = self.x - self.line_start_x;
@@ -6769,7 +6841,18 @@ impl Flow {
             && line_width > 0.0
             && line_width <= available_width
         {
-            alignment_offset = match self.text_align {
+            let alignment = match line_alignment {
+                LineAlignment::Normal => self.text_align,
+                LineAlignment::Last => match self.text_align_last {
+                    TextAlignLast::Auto => self.text_align,
+                    TextAlignLast::Left => TextAlign::Left,
+                    TextAlignLast::Center => TextAlign::Center,
+                    TextAlignLast::Right => TextAlign::Right,
+                    TextAlignLast::Start => TextAlign::Start,
+                    TextAlignLast::End => TextAlign::End,
+                },
+            };
+            alignment_offset = match alignment {
                 TextAlign::Left | TextAlign::Start => 0.0,
                 TextAlign::Center => (available_width - line_width) * 0.5,
                 TextAlign::Right | TextAlign::End => available_width - line_width,
@@ -7093,7 +7176,7 @@ impl Flow {
         let [_, _, _, border_left] = style.border.used_widths();
         let left_advance = style.margin_left + border_left + style.padding_left;
         if self.x > self.line_start_x && self.x + left_advance > self.width {
-            self.break_line(text, images, boxes);
+            self.break_line(text, images, boxes, LineAlignment::Normal);
         }
 
         let fragment_origin_x = self.x + style.margin_left;
@@ -7250,7 +7333,7 @@ impl Flow {
         text: &mut [TextFragment],
         images: &mut [ImageFragment],
     ) {
-        self.break_line(text, images, boxes);
+        self.break_line(text, images, boxes, LineAlignment::Last);
         let context = *self
             .blocks
             .last()
@@ -7361,6 +7444,7 @@ impl Flow {
         self.width = context.previous_width;
         self.line_start_x = context.previous_line_start_x;
         self.text_align = context.previous_text_align;
+        self.text_align_last = context.previous_text_align_last;
         self.tab_stop_font = context.previous_tab_stop_font;
         self.output_offset_x = context.previous_output_offset_x;
         self.output_offset_y = context.previous_output_offset_y;
@@ -7526,8 +7610,8 @@ mod tests {
     use acro_geometry::{CornerMask, CornerRadius, Point, Rect, Size};
     use acro_html::parse;
     use acro_style::{
-        Color, Display, StyleInteractionState, TextAlign, TextDecorationLine, WhiteSpace,
-        compute_styles, compute_styles_with_interaction_state,
+        Color, Display, StyleInteractionState, TextAlign, TextAlignLast, TextDecorationLine,
+        WhiteSpace, compute_styles, compute_styles_with_interaction_state,
     };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
     use unicode_bidi::BidiInfo;
@@ -9279,6 +9363,91 @@ mod tests {
         assert_eq!(text_x("xy"), 24.0);
         assert_eq!(text_x("st"), 0.0);
         assert_eq!(text_x("en"), 24.0);
+    }
+
+    #[test]
+    fn text_align_last_affects_only_final_and_forced_break_lines() {
+        let document = parse(
+            "<div id='wrapped' style='width:32px;text-align:center;text-align-last:right'>aa bb cc</div><div id='forced' style='width:32px;text-align:left;text-align-last:right'>aa<br>bb cc</div><div id='newline' style='width:32px;white-space:pre-wrap;text-align:center;text-align-last:right'>aa\nbb cc</div><div id='nested' style='width:32px;text-align:left;text-align-last:right'>aa<div>bb</div>cc</div><div id='auto' style='width:32px;text-align:center;text-align-last:auto'>aa</div><div id='flex' style='display:flex;width:32px;text-align:center;text-align-last:right'>aa</div><div id='decorated' style='width:32px;text-align:left;text-align-last:right'>a<img id='aligned-image' width='8' height='8' style='padding:1px;border-style:solid;border-width:1px;background-color:#fedcba'></div><table style='width:32px'><tr><td id='cell' style='text-align:left;text-align-last:right'>aa</td></tr></table>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 200.0), &FixedMeasurer).unwrap();
+        let text_x = |container: &str, value: &str| {
+            let container_node = node_with_id(&document, container);
+            output
+                .text
+                .iter()
+                .find(|fragment| {
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    let mut inside_container = false;
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            inside_container = true;
+                            break;
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    if !inside_container {
+                        return false;
+                    }
+                    let source = output.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    source.get(start..end) == Some(value)
+                })
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+
+        assert_eq!(text_x("wrapped", "aa"), 8.0);
+        assert_eq!(text_x("wrapped", "bb"), 8.0);
+        assert_eq!(text_x("wrapped", "cc"), 16.0);
+        assert_eq!(text_x("forced", "aa"), 16.0);
+        assert_eq!(text_x("forced", "bb"), 0.0);
+        assert_eq!(text_x("forced", "cc"), 16.0);
+        assert_eq!(text_x("newline", "aa"), 16.0);
+        assert_eq!(text_x("newline", "bb"), 4.0);
+        assert_eq!(text_x("newline", "cc"), 16.0);
+        assert_eq!(text_x("nested", "aa"), 16.0);
+        assert_eq!(text_x("nested", "bb"), 16.0);
+        assert_eq!(text_x("nested", "cc"), 16.0);
+        assert_eq!(text_x("auto", "aa"), 8.0);
+        assert_eq!(text_x("flex", "aa"), 8.0);
+        assert_eq!(
+            styles.get(node_with_id(&document, "auto")).text_align_last,
+            TextAlignLast::Auto
+        );
+        let image_node = node_with_id(&document, "aligned-image");
+        let image = output
+            .images
+            .iter()
+            .find(|fragment| fragment.node == image_node)
+            .unwrap();
+        let image_box = output
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == image_node)
+            .unwrap();
+        assert_eq!(image_box.rect.origin.x, 20.0);
+        assert_eq!(image.rect.origin.x, 22.0);
+        let cell_node = node_with_id(&document, "cell");
+        let cell_box = output
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == cell_node)
+            .unwrap();
+        let cell_text = output
+            .text
+            .iter()
+            .find(|fragment| {
+                fragment.node == document.node(cell_node).unwrap().first_child().unwrap()
+            })
+            .unwrap();
+        assert_eq!(cell_text.rect.origin.x, cell_box.rect.origin.x + 16.0);
     }
 
     #[test]

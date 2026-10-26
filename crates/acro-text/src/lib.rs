@@ -110,6 +110,8 @@ pub struct PlannedTextLine {
     pub range: TextRange,
     /// True when this line exceeds the requested width because no fitting legal break exists.
     pub overflows: bool,
+    /// True when this line ends at a mandatory Unicode line-break opportunity.
+    pub ends_with_mandatory_break: bool,
 }
 
 /// Reusable working storage for line planning.
@@ -652,13 +654,14 @@ fn plan_text_lines_in_scratch(
                 chosen = last_fitting_allowed.or_else(|| {
                     if wrap_mode.allows_anywhere() {
                         find_anywhere_break(line_start, prefix_end, line_max_width)
+                            .map(|(end, overflows)| (end, overflows, false))
                     } else {
                         None
                     }
                 });
                 if chosen.is_none() {
                     let (width, has_content) = line_fit_width(line_start, prefix_end);
-                    chosen = Some((prefix_end, has_content && width > line_max_width));
+                    chosen = Some((prefix_end, has_content && width > line_max_width, false));
                 }
                 break;
             }
@@ -713,7 +716,7 @@ fn plan_text_lines_in_scratch(
             }
             match opportunity.kind {
                 LineBreakKind::Allowed if width <= line_max_width => {
-                    last_fitting_allowed = Some((offset, false));
+                    last_fitting_allowed = Some((offset, false, false));
                     next_opportunity = opportunities.next();
                 }
                 LineBreakKind::Allowed => {
@@ -726,16 +729,16 @@ fn plan_text_lines_in_scratch(
                             None
                         };
                         if let Some(anywhere_break) = anywhere_break {
-                            chosen = Some(anywhere_break);
+                            chosen = Some((anywhere_break.0, anywhere_break.1, false));
                         } else {
-                            chosen = Some((offset, true));
+                            chosen = Some((offset, true, false));
                             next_opportunity = opportunities.next();
                         }
                     }
                     break;
                 }
                 LineBreakKind::Mandatory if width <= line_max_width => {
-                    chosen = Some((offset, false));
+                    chosen = Some((offset, false, true));
                     next_opportunity = opportunities.next();
                     break;
                 }
@@ -749,9 +752,9 @@ fn plan_text_lines_in_scratch(
                             None
                         };
                         if let Some(anywhere_break) = anywhere_break {
-                            chosen = Some(anywhere_break);
+                            chosen = Some((anywhere_break.0, anywhere_break.1, false));
                         } else {
-                            chosen = Some((offset, true));
+                            chosen = Some((offset, true, false));
                             next_opportunity = opportunities.next();
                         }
                     }
@@ -760,12 +763,12 @@ fn plan_text_lines_in_scratch(
             }
         }
 
-        let (line_end, overflows) = chosen.unwrap_or_else(|| {
+        let (line_end, overflows, ends_with_mandatory_break) = chosen.unwrap_or_else(|| {
             if prefix_end < text.len() {
                 let (width, has_content) = line_fit_width(line_start, prefix_end);
-                (prefix_end, has_content && width > line_max_width)
+                (prefix_end, has_content && width > line_max_width, false)
             } else {
-                (text.len(), true)
+                (text.len(), true, false)
             }
         });
         if line_end <= line_start {
@@ -783,6 +786,7 @@ fn plan_text_lines_in_scratch(
                 len: end - start,
             },
             overflows,
+            ends_with_mandatory_break,
         });
         line_start = line_end;
     }
@@ -803,6 +807,7 @@ fn plan_text_lines_in_scratch(
                     len: source_len - start,
                 },
                 overflows: has_content && width > final_width,
+                ends_with_mandatory_break: false,
             });
         }
     }
@@ -1426,6 +1431,22 @@ mod tests {
         );
         assert!(lines.iter().all(|line| !line.overflows));
         assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_preserves_mandatory_break_classification_without_growing_line_records() {
+        let text = "first\nsecond third";
+        let lines = plan_text_lines(text, &one_cluster_per_character(text), 8.0).unwrap();
+
+        assert_eq!(lines.len(), 3);
+        assert!(lines[0].ends_with_mandatory_break);
+        assert!(!lines[1].ends_with_mandatory_break);
+        assert!(lines[2].ends_with_mandatory_break);
+        assert_eq!(
+            core::mem::size_of::<PlannedTextLine>(),
+            12,
+            "break metadata should fit in existing line-record padding"
+        );
     }
 
     #[test]
