@@ -53,6 +53,7 @@ const QUERY_SELECTOR_FOCUS: u32 = 1 << 16;
 const QUERY_SELECTOR_HOVER: u32 = 1 << 17;
 const QUERY_SELECTOR_ACTIVE: u32 = 1 << 18;
 const QUERY_SELECTOR_FOCUS_WITHIN: u32 = 1 << 19;
+const QUERY_SELECTOR_FOCUS_VISIBLE: u32 = 1 << 20;
 const QUERY_SELECTOR_NODE_STATE_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = QUERY_SELECTOR_NODE_STATE_BITS;
 const QUERY_SELECTOR_ONLY_CHILD: u32 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
@@ -115,6 +116,7 @@ struct QuerySelectorMatchTerms<'query, 'source> {
     negated_selectors:
         &'query [Option<QuerySelectorNegation<'source>>; MAX_QUERY_SELECTOR_NEGATIONS],
     focus_target: Option<NodeId>,
+    focus_visible_target: Option<NodeId>,
     target_target: Option<NodeId>,
     hovered_elements: &'query [u64],
     active_elements: &'query [u64],
@@ -1216,6 +1218,8 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_TARGET
                     } else if pseudo_class.eq_ignore_ascii_case("focus") {
                         QUERY_SELECTOR_FOCUS
+                    } else if pseudo_class.eq_ignore_ascii_case("focus-visible") {
+                        QUERY_SELECTOR_FOCUS_VISIBLE
                     } else if pseudo_class.eq_ignore_ascii_case("focus-within") {
                         QUERY_SELECTOR_FOCUS_WITHIN
                     } else if pseudo_class.eq_ignore_ascii_case("hover") {
@@ -1388,6 +1392,7 @@ impl<'a> SimpleQuerySelector<'a> {
             language_tags,
             negated_selectors,
             focus_target,
+            focus_visible_target,
             target_target,
             hovered_elements,
             active_elements,
@@ -1403,6 +1408,11 @@ impl<'a> SimpleQuerySelector<'a> {
             return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_FOCUS != 0 && focus_target != Some(node_id) {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_FOCUS_VISIBLE != 0
+            && focus_visible_target != Some(node_id)
+        {
             return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_FOCUS_WITHIN != 0
@@ -1731,12 +1741,14 @@ struct QuerySelectorList<'a> {
     has_root_pseudo_class: bool,
     has_target_pseudo_class: bool,
     has_focus_pseudo_class: bool,
+    has_focus_visible_pseudo_class: bool,
     has_hover_pseudo_class: bool,
     has_active_pseudo_class: bool,
     has_focus_within_pseudo_class: bool,
     document_element: Option<NodeId>,
     target_target: Option<NodeId>,
     focus_target: Option<NodeId>,
+    focus_visible_target: Option<NodeId>,
     hovered_elements: Vec<u64>,
     active_elements: Vec<u64>,
     focus_within_elements: Vec<u64>,
@@ -1876,12 +1888,14 @@ impl<'a> QuerySelectorList<'a> {
             has_root_pseudo_class: false,
             has_target_pseudo_class: false,
             has_focus_pseudo_class: false,
+            has_focus_visible_pseudo_class: false,
             has_hover_pseudo_class: false,
             has_active_pseudo_class: false,
             has_focus_within_pseudo_class: false,
             document_element: None,
             target_target: None,
             focus_target: None,
+            focus_visible_target: None,
             hovered_elements: Vec::new(),
             active_elements: Vec::new(),
             focus_within_elements: Vec::new(),
@@ -1972,6 +1986,8 @@ impl<'a> QuerySelectorList<'a> {
                     requirements.pseudo_class_flags & QUERY_SELECTOR_TARGET != 0;
                 list.has_focus_pseudo_class |=
                     requirements.pseudo_class_flags & QUERY_SELECTOR_FOCUS != 0;
+                list.has_focus_visible_pseudo_class |=
+                    requirements.pseudo_class_flags & QUERY_SELECTOR_FOCUS_VISIBLE != 0;
                 list.has_hover_pseudo_class |=
                     requirements.pseudo_class_flags & QUERY_SELECTOR_HOVER != 0;
                 list.has_active_pseudo_class |=
@@ -2034,11 +2050,20 @@ impl<'a> QuerySelectorList<'a> {
         document: &Document,
         target_target: Option<NodeId>,
         focus_target: Option<NodeId>,
+        focus_visible_target: Option<NodeId>,
         hover_target: Option<NodeId>,
         active_target: Option<NodeId>,
     ) {
         self.target_target = if self.has_target_pseudo_class {
             target_target.filter(|target| query_selector_node_is_connected(document, *target))
+        } else {
+            None
+        };
+        self.focus_visible_target = if self.has_focus_visible_pseudo_class {
+            focus_visible_target.filter(|visible| {
+                Some(*visible) == focus_target
+                    && query_selector_node_is_connected(document, *visible)
+            })
         } else {
             None
         };
@@ -2124,6 +2149,7 @@ impl<'a> QuerySelectorList<'a> {
             language_tags: &self.language_tags,
             negated_selectors: &self.negated_selectors,
             focus_target: self.focus_target,
+            focus_visible_target: self.focus_visible_target,
             target_target: self.target_target,
             hovered_elements: &self.hovered_elements,
             active_elements: &self.active_elements,
@@ -2601,6 +2627,7 @@ fn query_selector_mark_focus_within_elements(
 fn clear_disconnected_selector_targets(state: &mut BindingState) {
     let Some(document) = state.document.as_ref() else {
         state.focus_target = None;
+        state.focus_visible_target = None;
         state.hover_target = None;
         state.active_target = None;
         return;
@@ -2612,6 +2639,17 @@ fn clear_disconnected_selector_targets(state: &mut BindingState) {
         ) || !query_selector_node_is_connected(document, target)
     }) {
         state.focus_target = None;
+        state.focus_visible_target = None;
+    }
+    if state.focus_visible_target.is_some_and(|target| {
+        state.focus_target != Some(target)
+            || !matches!(
+                document.node(target).map(Node::kind),
+                Some(NodeKind::Element(_))
+            )
+            || !query_selector_node_is_connected(document, target)
+    }) {
+        state.focus_visible_target = None;
     }
     if state.hover_target.is_some_and(|target| {
         !matches!(
@@ -4803,6 +4841,7 @@ struct BindingState {
     document: Option<Document>,
     target_target: Option<NodeId>,
     focus_target: Option<NodeId>,
+    focus_visible_target: Option<NodeId>,
     hover_target: Option<NodeId>,
     active_target: Option<NodeId>,
     pending_select_events: PendingSelectEvents,
@@ -4878,6 +4917,7 @@ impl DomBinding {
                 document: None,
                 target_target: None,
                 focus_target: None,
+                focus_visible_target: None,
                 hover_target: None,
                 active_target: None,
                 pending_select_events: PendingSelectEvents::new(),
@@ -4896,6 +4936,7 @@ impl DomBinding {
         state.document = Some(document);
         state.target_target = None;
         state.focus_target = None;
+        state.focus_visible_target = None;
         state.hover_target = None;
         state.active_target = None;
         state.pending_select_events.clear();
@@ -4949,6 +4990,7 @@ impl DomBinding {
     ) -> Result<(), DocumentBindingError> {
         let mut state = self.state.borrow_mut();
         state.focus_target = None;
+        state.focus_visible_target = None;
         let document = bound_document(&state)?;
         if let Some(focus_target) = focus_target {
             let node = document
@@ -4962,6 +5004,31 @@ impl DomBinding {
             }
         }
         state.focus_target = focus_target;
+        Ok(())
+    }
+
+    pub(crate) fn set_document_focus_visible_target(
+        &mut self,
+        focus_visible_target: Option<NodeId>,
+    ) -> Result<(), DocumentBindingError> {
+        let mut state = self.state.borrow_mut();
+        state.focus_visible_target = None;
+        let document = bound_document(&state)?;
+        if let Some(focus_visible_target) = focus_visible_target {
+            if state.focus_target != Some(focus_visible_target) {
+                return Err(DocumentBindingError::InvalidNode);
+            }
+            let node = document
+                .node(focus_visible_target)
+                .ok_or(DocumentBindingError::InvalidNode)?;
+            if !matches!(node.kind(), NodeKind::Element(_)) {
+                return Err(DocumentBindingError::WrongNodeKind);
+            }
+            if !query_selector_node_is_connected(document, focus_visible_target) {
+                return Err(DocumentBindingError::InvalidNode);
+            }
+        }
+        state.focus_visible_target = focus_visible_target;
         Ok(())
     }
 
@@ -5027,6 +5094,7 @@ impl DomBinding {
         state.generation = None;
         state.target_target = None;
         state.focus_target = None;
+        state.focus_visible_target = None;
         state.hover_target = None;
         state.active_target = None;
         state.pending_select_events.clear();
@@ -6434,6 +6502,7 @@ fn query_elements_by_selector_within(
         document,
         state.target_target,
         state.focus_target,
+        state.focus_visible_target,
         state.hover_target,
         state.active_target,
     );
@@ -6503,6 +6572,7 @@ fn matches_element_by_selector(
         document,
         state.target_target,
         state.focus_target,
+        state.focus_visible_target,
         state.hover_target,
         state.active_target,
     );
@@ -6542,6 +6612,7 @@ fn lookup_closest_element_by_selector(
         document,
         state.target_target,
         state.focus_target,
+        state.focus_visible_target,
         state.hover_target,
         state.active_target,
     );
@@ -6605,6 +6676,7 @@ fn lookup_element_by_selector_within(
         document,
         state.target_target,
         state.focus_target,
+        state.focus_visible_target,
         state.hover_target,
         state.active_target,
     );
@@ -8149,9 +8221,10 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
 mod tests {
     use super::{
         DocumentBindingError, DomBinding, MAX_QUERY_SELECTOR_LIST_TERMS, NodeHandle,
-        QUERY_SELECTOR_FOCUS, QUERY_SELECTOR_FOCUS_WITHIN, QUERY_SELECTOR_LINK,
-        QUERY_SELECTOR_OPTIONAL, QUERY_SELECTOR_READ_ONLY, QUERY_SELECTOR_READ_WRITE,
-        QUERY_SELECTOR_REQUIRED, QUERY_SELECTOR_VISITED, QuerySelectorList, query_selector_link,
+        QUERY_SELECTOR_FOCUS, QUERY_SELECTOR_FOCUS_VISIBLE, QUERY_SELECTOR_FOCUS_WITHIN,
+        QUERY_SELECTOR_LINK, QUERY_SELECTOR_OPTIONAL, QUERY_SELECTOR_READ_ONLY,
+        QUERY_SELECTOR_READ_WRITE, QUERY_SELECTOR_REQUIRED, QUERY_SELECTOR_VISITED,
+        QuerySelectorList, query_selector_link,
     };
     use acro_dom::{Attribute, Document, DocumentLimits, DomError, ElementData};
 
@@ -8226,6 +8299,16 @@ mod tests {
                 .pseudo_class_flags
                 & QUERY_SELECTOR_FOCUS,
             QUERY_SELECTOR_FOCUS
+        );
+        let focus_visible = QuerySelectorList::parse(":FoCuS-ViSiBlE")
+            .expect(":focus-visible is accepted case-insensitively");
+        assert!(focus_visible.has_focus_visible_pseudo_class);
+        assert_eq!(
+            focus_visible.compounds[0]
+                .expect("focus-visible selector has one compound")
+                .pseudo_class_flags
+                & QUERY_SELECTOR_FOCUS_VISIBLE,
+            QUERY_SELECTOR_FOCUS_VISIBLE
         );
         let focus_within = QuerySelectorList::parse(":FoCuS-WiThIn")
             .expect(":focus-within is accepted case-insensitively");
@@ -8312,7 +8395,6 @@ mod tests {
             ":root()",
             ":rooting",
             ":focus()",
-            ":focus-visible",
             ":required()",
             ":optional(value)",
             ":requireding",

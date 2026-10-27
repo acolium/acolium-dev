@@ -1696,6 +1696,21 @@ impl PageTaskRunner {
         }
     }
 
+    pub(crate) fn set_document_focus_visible_target(
+        &mut self,
+        focus_visible_target: Option<NodeId>,
+    ) {
+        let Some(runtime) = self.runtime.as_mut() else {
+            return;
+        };
+        if runtime
+            .set_document_focus_visible_target(focus_visible_target)
+            .is_err()
+        {
+            let _ = runtime.set_document_focus_visible_target(None);
+        }
+    }
+
     pub(crate) fn set_document_hover_target(&mut self, hover_target: Option<NodeId>) {
         let Some(runtime) = self.runtime.as_mut() else {
             return;

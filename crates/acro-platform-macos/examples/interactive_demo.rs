@@ -8101,6 +8101,7 @@ mod demo {
             };
             let document_target = self.model.current_target_target();
             let document_focus_target = self.model.focus_target();
+            let document_focus_visible_target = self.model.focus_visible_target();
             let document_hover_target = self.model.hover_target;
             let document_active_target = self.model.active_style_target();
             if let Some(worker) = self
@@ -8128,6 +8129,9 @@ mod demo {
                     worker
                         .worker
                         .set_document_focus_target(document_focus_target);
+                    worker
+                        .worker
+                        .set_document_focus_visible_target(document_focus_visible_target);
                     worker
                         .worker
                         .set_document_hover_target(document_hover_target);
@@ -8163,6 +8167,7 @@ mod demo {
             let worker = spawn_fixture_worker(generation, document, event_loop_waker)?;
             worker.set_document_target(document_target);
             worker.set_document_focus_target(document_focus_target);
+            worker.set_document_focus_visible_target(document_focus_visible_target);
             worker.set_document_hover_target(document_hover_target);
             worker.set_document_active_target(document_active_target);
             self.page_worker = Some(LivePageWorker { generation, worker });
@@ -24528,14 +24533,32 @@ mod demo {
                     .requested_document_focus_target(),
                 None
             );
+            assert_eq!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .requested_document_focus_visible_target(),
+                None
+            );
 
             let keyboard_target = focus_fixture_keyboard_text_input(&mut application.model);
             assert_eq!(application.model.focus_target(), Some(keyboard_target));
+            assert_eq!(
+                application.model.focus_visible_target(),
+                Some(keyboard_target),
+                "keyboard focus enables the fixture's visible-focus heuristic"
+            );
             application.sync_page_worker().unwrap();
             let live_worker = application.page_worker.as_ref().unwrap();
             assert_eq!(live_worker.generation, generation);
             assert_eq!(
                 live_worker.worker.requested_document_focus_target(),
+                Some(keyboard_target)
+            );
+            assert_eq!(
+                live_worker.worker.requested_document_focus_visible_target(),
                 Some(keyboard_target)
             );
 
@@ -24546,12 +24569,21 @@ mod demo {
                 .focused_link()
                 .expect("pointer activation focuses the link");
             assert_ne!(pointer_target, keyboard_target);
+            assert_eq!(
+                application.model.focus_visible_target(),
+                None,
+                "pointer focus suppresses visible indication for a non-text link"
+            );
             application.sync_page_worker().unwrap();
             let live_worker = application.page_worker.as_ref().unwrap();
             assert_eq!(live_worker.generation, generation);
             assert_eq!(
                 live_worker.worker.requested_document_focus_target(),
                 Some(pointer_target)
+            );
+            assert_eq!(
+                live_worker.worker.requested_document_focus_visible_target(),
+                None
             );
 
             application
@@ -24565,6 +24597,7 @@ mod demo {
                 )
                 .unwrap();
             assert_eq!(application.model.focus_target(), None);
+            assert_eq!(application.model.focus_visible_target(), None);
             application.sync_page_worker().unwrap();
             assert_eq!(
                 application
@@ -24573,6 +24606,15 @@ mod demo {
                     .unwrap()
                     .worker
                     .requested_document_focus_target(),
+                None
+            );
+            assert_eq!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .requested_document_focus_visible_target(),
                 None
             );
 
@@ -24589,6 +24631,10 @@ mod demo {
             let live_worker = application.page_worker.as_ref().unwrap();
             assert_ne!(live_worker.generation, generation);
             assert_eq!(live_worker.worker.requested_document_focus_target(), None);
+            assert_eq!(
+                live_worker.worker.requested_document_focus_visible_target(),
+                None
+            );
 
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),

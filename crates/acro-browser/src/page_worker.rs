@@ -41,6 +41,7 @@ struct PageWorkerIngress {
     worker_thread: OnceLock<thread::Thread>,
     document_target: AtomicU32,
     document_focus_target: AtomicU32,
+    document_focus_visible_target: AtomicU32,
     document_hover_target: AtomicU32,
     document_active_target: AtomicU32,
     retry_requested: AtomicBool,
@@ -64,6 +65,7 @@ impl PageWorkerIngress {
             worker_thread: OnceLock::new(),
             document_target: AtomicU32::new(0),
             document_focus_target: AtomicU32::new(0),
+            document_focus_visible_target: AtomicU32::new(0),
             document_hover_target: AtomicU32::new(0),
             document_active_target: AtomicU32::new(0),
             retry_requested: AtomicBool::new(false),
@@ -347,6 +349,24 @@ impl PageWorker {
     #[must_use]
     pub fn requested_document_focus_target(&self) -> Option<NodeId> {
         decode_document_target(self.ingress.document_focus_target.load(Ordering::Acquire))
+    }
+
+    /// Publishes the latest owner-resolved focused element eligible for visible focus indication.
+    pub fn set_document_focus_visible_target(&self, focus_visible_target: Option<NodeId>) {
+        self.ingress.document_focus_visible_target.store(
+            encode_document_target(focus_visible_target),
+            Ordering::Release,
+        );
+    }
+
+    /// Returns the latest visible focus element requested by the document owner.
+    #[must_use]
+    pub fn requested_document_focus_visible_target(&self) -> Option<NodeId> {
+        decode_document_target(
+            self.ingress
+                .document_focus_visible_target
+                .load(Ordering::Acquire),
+        )
     }
 
     /// Publishes the latest owner-resolved hovered element for the worker's document.
@@ -870,6 +890,11 @@ where
         runner.set_document_focus_target(decode_document_target(
             ingress.document_focus_target.load(Ordering::Acquire),
         ));
+        runner.set_document_focus_visible_target(decode_document_target(
+            ingress
+                .document_focus_visible_target
+                .load(Ordering::Acquire),
+        ));
         runner.set_document_hover_target(decode_document_target(
             ingress.document_hover_target.load(Ordering::Acquire),
         ));
@@ -1351,25 +1376,63 @@ mod tests {
                 let focused_within = runtime.evaluate(
                     "document.querySelector('body').matches(':focus-within')",
                 );
+                let focused_visible = runtime.evaluate(
+                    "var visible = document.querySelector(':focus-visible'); visible === null ? null : visible.getAttribute('id')",
+                );
                 observed_sender
-                    .send((focused, focused_within))
+                    .send((focused, focused_within, focused_visible))
                     .expect("the test observes each dispatched task");
             },
         )
         .expect("worker runtime starts");
 
-        for (focus_target, expected, expected_within) in [
-            (Some(first), ScriptValue::String("first".into()), true),
-            (Some(second), ScriptValue::String("second".into()), true),
-            (None, ScriptValue::Null, false),
-            (Some(document_root), ScriptValue::Null, false),
+        for (focus_target, visible_target, expected, expected_within, expected_visible) in [
             (
-                Some(NodeId::from_index(65_535).expect("invalid focus ID fits")),
+                Some(first),
+                Some(first),
+                ScriptValue::String("first".into()),
+                true,
+                ScriptValue::String("first".into()),
+            ),
+            (
+                Some(second),
+                Some(second),
+                ScriptValue::String("second".into()),
+                true,
+                ScriptValue::String("second".into()),
+            ),
+            (
+                Some(first),
+                Some(second),
+                ScriptValue::String("first".into()),
+                true,
+                ScriptValue::Null,
+            ),
+            (
+                Some(second),
+                None,
+                ScriptValue::String("second".into()),
+                true,
+                ScriptValue::Null,
+            ),
+            (None, None, ScriptValue::Null, false, ScriptValue::Null),
+            (
+                Some(document_root),
+                Some(document_root),
                 ScriptValue::Null,
                 false,
+                ScriptValue::Null,
+            ),
+            (
+                Some(NodeId::from_index(65_535).expect("invalid focus ID fits")),
+                Some(NodeId::from_index(65_535).expect("invalid visible focus ID fits")),
+                ScriptValue::Null,
+                false,
+                ScriptValue::Null,
             ),
         ] {
             worker.set_document_focus_target(focus_target);
+            worker.set_document_focus_visible_target(visible_target);
             assert_eq!(
                 submit_after_transient_contention(
                     &worker,
@@ -1381,7 +1444,11 @@ mod tests {
                 observed_receiver
                     .recv_timeout(Duration::from_secs(5))
                     .expect("task observes the latest focus target"),
-                (Ok(expected), Ok(ScriptValue::Boolean(expected_within)))
+                (
+                    Ok(expected),
+                    Ok(ScriptValue::Boolean(expected_within)),
+                    Ok(expected_visible)
+                )
             );
         }
 

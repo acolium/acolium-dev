@@ -647,6 +647,18 @@ impl ScriptRuntime {
         self.dom_binding.set_document_focus_target(focus_target)
     }
 
+    /// Supplies the owner-resolved focused element when the focus-indication heuristic applies.
+    ///
+    /// A visible focus target must equal the current connected focus target. Invalid or mismatched
+    /// values clear the previous visible target.
+    pub fn set_document_focus_visible_target(
+        &mut self,
+        focus_visible_target: Option<NodeId>,
+    ) -> Result<(), DocumentBindingError> {
+        self.dom_binding
+            .set_document_focus_visible_target(focus_visible_target)
+    }
+
     /// Supplies the owner-resolved hovered element for the active document.
     ///
     /// The query selector subset also treats its connected element ancestors as hovered. Invalid
@@ -4785,6 +4797,186 @@ mod tests {
             Ok(ScriptValue::Boolean(true)),
             "document extraction and rebinding clear focus; exception: {:?}",
             runtime.last_exception_details()
+        );
+    }
+
+    #[test]
+    fn focus_visible_selectors_follow_the_owner_target_across_dom_methods() {
+        let mut document = document_with_query_targets();
+        let detached = document
+            .create_element(
+                "aside",
+                vec![Attribute::new("id", "detached-visible-focus")],
+            )
+            .expect("detached element fits the fixture");
+        let targets: Vec<_> = document
+            .node_ids()
+            .filter(|node_id| {
+                matches!(
+                    document.node(*node_id).map(Node::kind),
+                    Some(NodeKind::Element(element)) if element.tag_name.as_ref() == "button"
+                )
+            })
+            .collect();
+        assert_eq!(targets.len(), 2, "the fixture has two focus candidates");
+        let first_focus = targets[0];
+        let second_focus = targets[1];
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const first = document.querySelector('button');
+                  return document.querySelector(':FoCuS-ViSiBlE') === null &&
+                    document.querySelectorAll(':focus-visible').length === 0 &&
+                    first.matches(':focus-visible') === false &&
+                    first.closest(':focus-visible') === null &&
+                    document.querySelectorAll(':not(:focus-visible)').length === 3;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":focus-visible is hidden without an owner target; exception: {:?}",
+            runtime.last_exception_details()
+        );
+        for selector in [
+            ":focus-visible()",
+            ":focus-visible-ring",
+            "button, :focus-visible()",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+
+        runtime
+            .set_document_focus_target(Some(first_focus))
+            .expect("the owner supplies ordinary focus");
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll(':focus-visible').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "ordinary focus remains hidden until the owner heuristic enables it"
+        );
+        runtime
+            .set_document_focus_visible_target(Some(first_focus))
+            .expect("the owner marks the focused element visible");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const buttons = document.querySelectorAll('button');
+                  const first = buttons[0];
+                  const second = buttons[1];
+                  globalThis.focusVisibleSnapshot = document.querySelectorAll(':FoCuS-ViSiBlE');
+                  const selectorList = document.querySelectorAll(':focus-visible, button#shared');
+                  return document.querySelector(':focus-visible') === first &&
+                    focusVisibleSnapshot.length === 1 && focusVisibleSnapshot[0] === first &&
+                    main.querySelector(':focus-visible') === first &&
+                    main.querySelectorAll(':focus-visible').length === 1 &&
+                    first.matches(':focus-visible') && first.closest(':focus-visible') === first &&
+                    !second.matches(':focus-visible') && second.closest(':focus-visible') === null &&
+                    document.querySelectorAll(':not(:focus-visible)').length === 2 &&
+                    main.querySelectorAll(':not(:focus-visible)').length === 1 &&
+                    selectorList.length === 2 && selectorList[0] === first &&
+                    selectorList[1] === second;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":focus-visible matches only the owner target across all six selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_focus_target(Some(second_focus))
+            .expect("the owner can update ordinary focus");
+        assert_eq!(
+            runtime.evaluate(
+                "document.querySelectorAll(':focus-visible').length === 0 && document.querySelectorAll(':not(:focus-visible)').length === 3 && focusVisibleSnapshot.length === 1"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "changing ordinary focus clears the prior visible target"
+        );
+        runtime
+            .set_document_focus_visible_target(Some(second_focus))
+            .expect("the heuristic enables visible indication for the new focus");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const buttons = document.querySelectorAll('button');
+                  return document.querySelector(':focus-visible') === buttons[1] &&
+                    buttons[0].matches(':not(:focus-visible)') &&
+                    buttons[1].matches(':focus-visible') &&
+                    focusVisibleSnapshot[0] === buttons[0];
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "visible focus changes live while querySelectorAll results stay static"
+        );
+
+        assert_eq!(
+            runtime.set_document_focus_visible_target(Some(first_focus)),
+            Err(DocumentBindingError::InvalidNode),
+            "a visible target must equal ordinary focus"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "document.querySelectorAll(':focus-visible').length === 0 && document.querySelectorAll(':not(:focus-visible)').length === 3"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "a mismatched visible focus update clears prior visible state"
+        );
+        runtime
+            .set_document_focus_visible_target(Some(second_focus))
+            .expect("the current focus can become visible again");
+        assert_eq!(
+            runtime.set_document_focus_visible_target(Some(detached)),
+            Err(DocumentBindingError::InvalidNode)
+        );
+        assert_eq!(
+            runtime.set_document_focus_visible_target(Some(NodeId::from_index(65_535).unwrap())),
+            Err(DocumentBindingError::InvalidNode)
+        );
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll(':focus-visible').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "invalid visible targets fail closed"
+        );
+
+        runtime
+            .set_document_focus_target(Some(first_focus))
+            .expect("focus is restored before tree mutation");
+        runtime
+            .set_document_focus_visible_target(Some(first_focus))
+            .expect("visible focus is restored before tree mutation");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const first = document.querySelector('button');
+                  main.removeChild(first);
+                  const cleared = document.querySelectorAll(':focus-visible').length === 0;
+                  main.appendChild(first);
+                  return cleared && document.querySelectorAll(':focus-visible').length === 0;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "removing the focused subtree clears owner visible state"
+        );
+
+        runtime
+            .set_document_focus_target(Some(second_focus))
+            .expect("focus is set before document extraction");
+        runtime
+            .set_document_focus_visible_target(Some(second_focus))
+            .expect("visible focus is set before document extraction");
+        let document = runtime.take_document().expect("document is returned");
+        runtime.bind_document(document).expect("document rebinds");
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll(':focus-visible').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "document extraction and rebinding clear visible focus"
         );
     }
 
