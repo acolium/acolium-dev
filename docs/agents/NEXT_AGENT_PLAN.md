@@ -5,78 +5,72 @@ Date: 2026-10-27
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`
-- Existing PR (if any): none known or attached
-- Head commit at this handover checkpoint: `e23ac38708f203e6fb3492eaa4dab244fd4b897c` (`script: complete bounded textContent support`), parent `ecded375a682d00fc18568f7045da2d77ee6c076`
+- Head at this checkpoint: `c58f0ff4c3ff80b67ff7e18b1b493da6641f4e65` (`style: resolve relative font sizes`), parent `7c673f36ecbe0da5f7aa3b7c09abcf484aa55b40`
+- No pull request is known or attached. Do not push or create one without explicit authorization.
+- `.github/workflows/` remains absent; preserve the local-only CI policy.
 
-## Target pursued
+## Target completed
 
-Complete bounded DOM `Node.textContent` behavior for the trusted-fixture `Document`, `Element` and `Text` subset, then leave a verified handover for the next product-readiness slice.
+Add parent-relative percentage and `em` values to the existing CSS `font-size` subset. Resolve them to finite absolute `f32` values in the existing parent-first cascade without adding retained computed-style state.
 
-## Completed
+## Changes and commits
 
-- The base `Node` prototype exposes `textContent`. Document reads null and ignores setter writes after nullable DOMString conversion. Text reads and writes its data; Element reads descendant Text data in tree order and replaces children with one Text node for nonempty content or no children for empty content. Replacement preserves detached node IDs, subtree links/data and wrapper identity while enforcing node, payload and revision limits atomically. See [Node.textContent evidence](../evidence/dom-node-text-content.md).
-- The setter validates its receiver before converting its value, following Web IDL setter ordering. Tests cover descriptors, tree-order aggregation, Document/Text/Element behavior, nullish and object conversion, Symbols and surrogate values, detached subtrees, revisions and no-ops, budget failures, wrong receivers and stale generations.
-
-## Commits created
-
-- `ecded375a682d00fc18568f7045da2d77ee6c076` — `dom: add bounded text replacement primitive`; fresh GPT-6 Luna High review found no actionable findings.
-- `e23ac38708f203e6fb3492eaa4dab244fd4b897c` — `script: complete bounded textContent support`; amended after review found receiver conversion ordering. The corrected exact commit received a fresh GPT-6 Luna High review with no actionable findings. The reviewer independently passed all six focused `text_content` tests.
-- The handover commit's own hash and exact review outcome must be recorded in the next checkpoint before another commit.
+- `c58f0ff4c3ff80b67ff7e18b1b493da6641f4e65` (`style: resolve relative font sizes`) adds parsing and parent-relative resolution for non-negative percentages and `em`, preserves pixel and unitless-zero behavior, and skips values whose results exceed finite `f32` range. Style tests cover nested resolution, rejection, overflow fallback and `!important`; layout confirms a 150% child of a 20px parent measures at 30px. Architecture, testing, performance, roadmap and evidence docs record the subset and its limits.
+- The exact feature commit received a fresh GPT-6 Luna High review with no actionable findings. The reviewer confirmed the parent binding and clean worktree, independently passed both focused tests, and verified `git show --check`.
+- Its parent `7c673f36ecbe0da5f7aa3b7c09abcf484aa55b40` records the completed `Node.textContent` slice and received a fresh GPT-6 Luna High review with no actionable findings. The preceding `e23ac38708f203e6fb3492eaa4dab244fd4b897c` script feature commit and `ecded375a682d00fc18568f7045da2d77ee6c076` DOM primitive commit were also reviewed as recorded in earlier handovers.
 
 ## Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script text_content_uses_nullable_dom_string_conversion_and_storage_limits -- --nocapture` passed after the receiver-order correction.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0 after the correction. It passed workspace tests/checks, all 206 interactive-demo tests, strict Clippy, formatting and local policy gates.
-- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the final feature diff. The exact-commit reviewer verified the feature commit and parent.
-- `.github/workflows/` is absent.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-style font_size -- --nocapture` passed both focused style tests.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-layout relative_font_size_reaches_text_layout_metrics -- --nocapture` passed the layout test.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0: workspace checks and tests, all example tests including 206 interactive-demo tests, strict Clippy, formatting and the no-hosted-CI guard passed.
+- `./scripts/render-smoke.sh` exited 0 and matched all three trace fixtures.
+- `cargo fmt --all -- --check` and `git diff --check` passed before commit. `.github/workflows/` is absent.
 
 ## Verification not performed
 
-- Render smoke, native pixel capture, browser interoperability, allocation/RSS profiling, standalone latency benchmarking, physical-input acceptance and complete CSS Level 3 / ES2026 conformance were not performed for this runtime/DOM slice.
-- The current UI-acceptance retry found a running `Acrolium Preview` bundle in the app inventory, but name-based binding was invalid and bundle-ID binding timed out after 30 seconds. No native interaction was observed. Earlier packaged-demo automation and its limits are recorded below.
+- `./scripts/native-render-smoke.sh` exited 1 because macOS LaunchServices could not open the test app (`NSOSStatusErrorDomain -10822`, server unavailable). Running `target/debug/examples/native_render` directly produced `com.apple.hiservices-xpcservice` connection errors and no fresh capture; that process was stopped. Native visual output for this slice is unverified.
+- No parser/style latency benchmark, allocator/RSS measurement, external-browser comparison or physical-input acceptance was performed. This is a bounded CSS Fonts slice, not complete CSS Level 3, ES2026 or browser conformance.
 
 ## Before/after observations
 
-- Before this slice, the base getter returned the wrong Document value and Element replacement was unsupported. After it, the supported node kinds follow the bounded `textContent` contract, and rejected element replacements preserve the original tree and revision.
+Before this slice, `font-size` accepted pixel lengths and unitless zero only. It now accepts non-negative percentages and `em`, resolving against the already-computed parent size. The resolved value remains in the existing scalar; style records gain no fields, cache or scratch capacity. Layout tests show the resolved size affects text measurement and fragment width.
 
-## Known limitations / risks
+## Known limitations and risks
 
-- The bridge has no cross-realm platform wrappers and supports only the fixture's Document, Element and Text kinds; this does not establish general DOM/Web IDL conformance. UTF-8 text storage rejects unpaired UTF-16 on stored Text/Element writes with `NotSupportedError`.
-- External-page scripts remain disabled. Physical native input and broad CSS/ES2026 conformance remain unverified.
+- `rem`, other relative units, font-size keywords, CSS-wide keywords and broader CSS Fonts behavior remain unsupported.
+- The renderer smoke fixtures do not exercise relative font sizes. Native app capture was blocked by the local LaunchServices failure.
+- External-page JavaScript remains disabled; neither this slice nor its tests establish ES2026 conformance or complete user interaction.
 
-## Why this agent stopped
+## Why work stops at this checkpoint
 
-- The bounded `textContent` target is implemented, locally green and cleanly reviewed. This checkpoint records it and the next target; continue the same product-readiness goal after reviewing this handover commit.
+The bounded `font-size` target is implemented, locally verified, committed and reviewed. Continue the active product-readiness goal at the next bounded target below.
 
 ## Next bounded target
 
-Support CSS font-size percentages and `em` lengths in addition to the existing pixel and unitless-zero forms. Resolve relative values against the inherited parent's computed font size during the existing parent-first style pass. Use checked finite arithmetic and keep computed style records free of new retained state. Preserve cascade and `!important` behavior; leave `rem`, other relative units, font-size keywords, and broader CSS Fonts conformance outside this slice.
+Extend `line-height` to accept non-negative percentage and `em` values alongside `normal`, unitless non-negative numbers and pixel lengths. Resolve percentages and `em` against the element's final computed font size, then store them as absolute finite lengths so descendants inherit those lengths; preserve unitless numbers as inherited multipliers. Keep the existing `LineHeight` representation and computed-style record size unchanged. Ignore negative, non-finite and unrepresentable results. Other length units and broader CSS Inline/Layout conformance remain out of scope.
 
-Read the style architecture, CSS testing strategy and relevant source before editing; consult the current CSS Fonts specification. Add deterministic tests for inherited/overridden percentages and `em`, zero and negative/overflow cases, cascade priority, and a layout/render observation proving the resolved size affects geometry. Update the style architecture, testing, evidence, performance and roadmap summaries. Run focused style tests, the full local gate, render smoke and native render smoke; record actual results and do not claim broad CSS conformance or performance gains.
+Read the CSS style architecture, parser and cascade, existing line-height tests, and layout consumers before editing. Consult [CSS Inline Layout Level 3, line-height](https://www.w3.org/TR/css-inline-3/). Add tests for same-element font-size declaration order, percent/em resolution, absolute-length inheritance across a changed child font size, source order and `!important`, invalid/overflow values, and a layout metric effect. Update architecture, testing, evidence, performance and roadmap records. Run focused tests, the full local gate and render smoke; retry native render smoke, recording any LaunchServices limitation precisely.
 
-Commit plan: make one coherent implementation/tests/evidence commit named `style: resolve relative font sizes`, review that exact commit with a fresh GPT-6 Luna High subagent, then write and commit the mandatory handover update and review that exact docs commit before any further commit. Amend the local unpushed implementation commit if review identifies a defect; rerun affected checks and obtain a fresh exact-commit review before continuing.
+Commit plan: make one coherent implementation/tests/evidence commit named `style: resolve relative line heights`; obtain a fresh GPT-6 Luna High review of that exact commit before any next commit. Then update and commit this mandatory handover as a separate docs commit, and obtain a fresh exact-commit review before further commits. Amend only the local feature commit if review finds a defect, rerun affected checks, and review the corrected exact commit.
 
 ## Invariants to preserve
 
-- Keep `ComputedStyle.font_size` as a resolved finite value and compute relative values from the parent's already-computed size. Use an `f64` intermediate and ignore declarations whose result is negative, non-finite or outside the representable finite `f32` range.
-- Preserve existing pixel/unitless-zero behavior, inheritance, declaration order and `!important` precedence. Do not add per-node sidecars, unsafe Rust, unbounded parsing or claims of complete CSS Fonts support.
+- Compute `%` and `em` from the element's final computed `font_size`, independent of declaration order. Relative lengths become absolute computed lengths and therefore inherit without being recomputed from a descendant's font size; unitless values remain multipliers.
+- Keep arithmetic finite and non-negative within representable `f32` range, with no computed-style record growth, new per-node sidecar or unbounded scratch.
+- Preserve existing `normal`, pixel-length and unitless-number semantics, source/declaration order and `!important` precedence. Do not add unsafe Rust, hosted CI, a PR or a push.
 
 ## Recommended first actions
 
-1. Verify this checkpoint's handover diff and obtain its fresh GPT-6 Luna High exact-commit review before implementation work.
-2. Read `docs/architecture/03-render-pipeline.md`, `docs/testing/00-testing-strategy.md`, the font-size cascade and existing `parse_length` tests, then check the current CSS Fonts specification.
-3. Add tests for parent-relative percentage and `em` resolution before changing parser/cascade behavior; inspect computed-style size and finite-value handling for regressions.
+1. Verify this handover commit and obtain its fresh GPT-6 Luna High exact-commit review before starting the next code commit.
+2. Inspect `parse_line_height`, `LineHeight`, `apply_sorted_candidates`, `user_agent_style`, line-height consumers in `acro-layout`, and nearby tests; establish baseline behavior before edits.
+3. Add parser, cascade, inheritance and layout tests before changing parser or style resolution.
 
 ## Do not assume
 
-- CSS `outline` and its retained paint path are already implemented; do not spend this slice duplicating them.
-- Do not expand `font-size` scope to `rem`, viewport units, other relative units, font-size keywords or unrelated length properties without a separate evidence-based target.
-- Do not equate this fixture subset with complete DOM, CSS Level 3, ES2026 or browser conformance.
-
-## PR / CI constraints
-
-- Do not create a new PR or push without explicit human authorization.
-- Do not add hosted CI without explicit human authorization; keep `.github/workflows/` absent.
+- Do not assume native rendering passed: LaunchServices was unavailable and no new native capture was produced.
+- Do not claim full CSS Level 3, ES2026, WebIDL or browser compatibility from this slice.
+- Do not push, publish, create a PR or add `.github/workflows/` without explicit authorization.
 
 ## Previous handover — 2026-10-27 (bounded attribute value operators)
 
