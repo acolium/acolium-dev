@@ -1985,9 +1985,16 @@ mod tests {
             submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
-        wake_receiver
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .expect("an interrupted dispatch wakes the owner");
+        wait_for_diagnostic_update_without_snapshot(
+            &worker,
+            generation,
+            &wake_receiver,
+            PageDispatchDiagnostics {
+                click_dispatch_errors: 1,
+                interrupted_dispatches: 1,
+                ..PageDispatchDiagnostics::default()
+            },
+        );
         assert_eq!(
             worker.dispatch_diagnostics(),
             PageDispatchDiagnostics {
