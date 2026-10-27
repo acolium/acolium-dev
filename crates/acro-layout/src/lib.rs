@@ -11,9 +11,9 @@ use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
-    Outline, Overflow, OverflowWrap, PointerEvents, Position, StyleTree, TabSize, TextAlign,
-    TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility,
-    WhiteSpace, WordBreak,
+    ObjectFit, Outline, Overflow, OverflowWrap, PointerEvents, Position, StyleTree, TabSize,
+    TextAlign, TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
+    Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
@@ -124,6 +124,9 @@ pub struct ImageFragment {
     pub node: NodeId,
     pub resource: Option<ImageResourceId>,
     pub alt_text: Option<TextResourceId>,
+    /// Concrete size of the replaced object inside `rect`, centered using the initial
+    /// `object-position` value. Hit testing and the element's layout continue to use `rect`.
+    pub object_size: Size,
     pub rect: Rect,
     pub cursor: Cursor,
     pub pointer_events: PointerEvents,
@@ -1593,6 +1596,7 @@ fn layout_document_with_tab_refinement_limit(
                             node: node_id,
                             resource: image_info.map(|info| info.id),
                             alt_text,
+                            object_size: image_object_size(rect, style.object_fit, image_info),
                             rect,
                             cursor: style.cursor,
                             pointer_events: style.pointer_events,
@@ -1687,6 +1691,7 @@ fn layout_document_with_tab_refinement_limit(
                             node: node_id,
                             resource: image_info.map(|info| info.id),
                             alt_text,
+                            object_size: image_object_size(rect, style.object_fit, image_info),
                             rect,
                             cursor: style.cursor,
                             pointer_events: style.pointer_events,
@@ -2861,6 +2866,35 @@ fn image_size(
             constrain_dimension(size.0, min_width, max_width),
             constrain_dimension(size.1, min_height, max_height),
         ),
+    }
+}
+
+fn image_object_size(rect: Rect, object_fit: ObjectFit, image_info: Option<ImageInfo>) -> Size {
+    if object_fit == ObjectFit::Fill {
+        return rect.size;
+    }
+    let Some(image_info) = image_info.filter(|info| info.width > 0 && info.height > 0) else {
+        return rect.size;
+    };
+    if !rect.size.width.is_finite()
+        || !rect.size.height.is_finite()
+        || rect.size.width < 0.0
+        || rect.size.height < 0.0
+    {
+        return rect.size;
+    }
+
+    let intrinsic_width = f64::from(image_info.width);
+    let intrinsic_height = f64::from(image_info.height);
+    let box_width = f64::from(rect.size.width);
+    let box_height = f64::from(rect.size.height);
+    let scale = (box_width / intrinsic_width).min(box_height / intrinsic_height);
+    let width = (intrinsic_width * scale).min(box_width) as f32;
+    let height = (intrinsic_height * scale).min(box_height) as f32;
+    if width.is_finite() && height.is_finite() {
+        Size::new(width, height)
+    } else {
+        rect.size
     }
 }
 
@@ -15843,7 +15877,42 @@ mod tests {
         assert_eq!(layout.images[0].rect.size, Size::new(32.0, 16.0));
         assert_eq!(layout.images[1].rect.size, Size::new(64.0, 32.0));
         assert_eq!(layout.images[2].rect.size, Size::new(80.0, 36.0));
+        assert!(
+            layout
+                .images
+                .iter()
+                .all(|image| image.object_size == image.rect.size)
+        );
         assert!(layout.images.iter().all(|image| image.resource.is_some()));
+    }
+
+    #[test]
+    fn object_fit_contain_centers_decoded_image_without_changing_element_box() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:contained.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<img id='picture' src='memory:contained.png' style='width:80px;height:36px;object-fit:contain'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+
+        assert_eq!(layout.images.len(), 1);
+        assert_eq!(layout.images[0].rect.size, Size::new(80.0, 36.0));
+        assert_eq!(layout.images[0].object_size, Size::new(72.0, 36.0));
     }
 
     #[test]

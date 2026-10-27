@@ -7,7 +7,7 @@ use acro_foundation::{Cursor, NodeId};
 use crate::{
     AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
-    MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, OutlineStyle, Overflow,
+    MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, ObjectFit, OutlineStyle, Overflow,
     OverflowWrap, PointerEvents, Position, RadiusPair, ScrollbarColorValue, ScrollbarWidth,
     ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
     TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
@@ -88,6 +88,7 @@ pub(super) enum Property {
     ColumnGap(LengthPercentage),
     Cursor(Cursor),
     BoxSizing(BoxSizing),
+    ObjectFit(ObjectFit),
     TextAlign(TextAlign),
     TextAlignJustifyAll,
     TextAlignLast(TextAlignLast),
@@ -3442,6 +3443,13 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "object-fit" => match value.to_ascii_lowercase().as_str() {
+                "fill" => Some(Property::ObjectFit(ObjectFit::Fill)),
+                "contain" => Some(Property::ObjectFit(ObjectFit::Contain)),
+                _ => None,
+            }
+            .into_iter()
+            .collect(),
             "text-decoration" => parse_text_decoration_shorthand(value),
             "text-decoration-line" => parse_text_decoration_line_list(value)
                 .map(Property::TextDecorationLine)
@@ -4899,10 +4907,11 @@ mod tests {
     };
     use crate::{
         BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
-        FlexDirection, FlexWrap, LengthPercentage, LineHeight, MediaViewport, OutlineStyle,
-        Overflow, OverflowWrap, PointerEvents, Position, RadiusPair, ScrollbarColorValue,
-        ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
-        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        FlexDirection, FlexWrap, LengthPercentage, LineHeight, MediaViewport, ObjectFit,
+        OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair,
+        ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign,
+        TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
+        Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -5671,6 +5680,19 @@ mod tests {
             [
                 Property::BoxSizing(BoxSizing::BorderBox),
                 Property::BoxSizing(BoxSizing::ContentBox),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_object_fit_fill_and_contain_and_ignores_other_values() {
+        assert_eq!(
+            parse_declarations(
+                "object-fit: CONTAIN; object-fit: fill; object-fit: cover; object-fit: none; object-fit: scale-down;"
+            ),
+            [
+                Property::ObjectFit(ObjectFit::Contain),
+                Property::ObjectFit(ObjectFit::Fill),
             ]
         );
     }

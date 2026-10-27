@@ -515,6 +515,13 @@ pub enum BoxSizing {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ObjectFit {
+    #[default]
+    Fill,
+    Contain,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TextAlign {
     #[default]
     Left,
@@ -751,6 +758,7 @@ pub struct ComputedStyle {
     pub column_gap: LengthPercentage,
     pub cursor: Cursor,
     pub box_sizing: BoxSizing,
+    pub object_fit: ObjectFit,
     pub text_align: TextAlign,
     pub text_align_last: TextAlignLast,
     pub text_indent: LengthPercentage,
@@ -817,6 +825,7 @@ impl Default for ComputedStyle {
             column_gap: LengthPercentage::Length(0.0),
             cursor: Cursor::Auto,
             box_sizing: BoxSizing::ContentBox,
+            object_fit: ObjectFit::Fill,
             text_align: TextAlign::Left,
             text_align_last: TextAlignLast::Auto,
             text_indent: LengthPercentage::Length(0.0),
@@ -1948,6 +1957,7 @@ fn apply_property(
         Property::ColumnGap(value) => style.column_gap = value,
         Property::Cursor(value) => style.cursor = value,
         Property::BoxSizing(value) => style.box_sizing = value,
+        Property::ObjectFit(value) => style.object_fit = value,
         Property::TextAlign(value) => {
             style.text_align = value;
             style.text_align_last = TextAlignLast::Auto;
@@ -2222,10 +2232,10 @@ mod tests {
         CanvasBackground, CaretColor, Color, ComputedStyle, Display, FlexBasis, FlexDirection,
         FlexWrap, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
-        MediaViewport, OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair,
-        ScrollbarColor, ScrollbarStyle, ScrollbarWidth, StyleInteractionState, TabSize, TextAlign,
-        TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
-        Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
+        MediaViewport, ObjectFit, OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position,
+        RadiusPair, ScrollbarColor, ScrollbarStyle, ScrollbarWidth, StyleInteractionState, TabSize,
+        TextAlign, TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect,
+        VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
         compute_styles_with_hover_target, compute_styles_with_interaction_state,
         compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
@@ -6008,5 +6018,35 @@ mod tests {
             BoxSizing::ContentBox
         );
         assert_eq!(styles.get(child.unwrap()).box_sizing, BoxSizing::ContentBox);
+    }
+
+    #[test]
+    fn object_fit_is_non_inherited_and_author_cascade_wins() {
+        let document = parse(
+            "<style>#parent { object-fit: contain; } #author { object-fit: contain; } #important { object-fit: contain !important; } #important { object-fit: fill; }</style><div id='parent'><img id='child'></div><img id='author'><img id='inline' style='object-fit: contain'><img id='important' style='object-fit: fill'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "parent")).object_fit,
+            ObjectFit::Contain
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "child")).object_fit,
+            ObjectFit::Fill
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "author")).object_fit,
+            ObjectFit::Contain
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "inline")).object_fit,
+            ObjectFit::Contain
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "important")).object_fit,
+            ObjectFit::Contain
+        );
     }
 }

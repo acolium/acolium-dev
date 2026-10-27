@@ -662,7 +662,7 @@ pub fn build_display_list_with_images(
                 {
                     commands.push(DisplayCommand::DrawImage {
                         resource,
-                        rect: fragment.rect,
+                        rect: centered_object_rect(fragment.rect, fragment.object_size),
                     });
                 } else {
                     commands.push(DisplayCommand::FillRect {
@@ -1277,6 +1277,15 @@ fn push_box_commands(
     );
 }
 
+fn centered_object_rect(element_rect: Rect, object_size: acro_geometry::Size) -> Rect {
+    Rect::new(
+        element_rect.origin.x + (element_rect.size.width - object_size.width) * 0.5,
+        element_rect.origin.y + (element_rect.size.height - object_size.height) * 0.5,
+        object_size.width,
+        object_size.height,
+    )
+}
+
 fn is_hittable_rect(rect: Rect) -> bool {
     rect.origin.x.is_finite()
         && rect.origin.y.is_finite()
@@ -1496,7 +1505,7 @@ fn push_border_rect(commands: &mut Vec<DisplayCommand>, rect: Rect, color: Color
 #[cfg(test)]
 mod tests {
     use acro_dom::{NodeKind, TextInputCaretMove};
-    use acro_geometry::{ClipAxes, Size};
+    use acro_geometry::{ClipAxes, Rect, Size};
     use acro_html::parse;
     use acro_image::ImageResourcesBuilder;
     use acro_layout::{
@@ -2555,6 +2564,41 @@ mod tests {
             display.text_sources.source(image_hit.alt_text.unwrap()),
             Some("image label")
         );
+    }
+
+    #[test]
+    fn contained_image_paints_inside_element_while_hits_keep_element_bounds() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:contained.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<a href='/image'><img src='memory:contained.png' style='width:80px;height:36px;object-fit:contain'></a>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let image = &layout.images[0];
+        let display = build_display_list_with_images(&layout, &images);
+        let object_rect = Rect::new(image.rect.origin.x + 4.0, image.rect.origin.y, 72.0, 36.0);
+
+        assert!(display.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawImage { rect, .. } if *rect == object_rect
+        )));
+        assert_eq!(display.image_hit_regions[0].rect, image.rect);
+        assert_eq!(display.link_hit_regions[0].rect, image.rect);
     }
 
     #[test]
