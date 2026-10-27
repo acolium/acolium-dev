@@ -105,6 +105,11 @@ mod demo {
     const SINGLE_SELECT_ARROW_OVERLAY_INDEX: usize = 17;
     const SINGLE_SELECT_FACE_FONT_SIZE: f32 = 13.0;
     const SINGLE_SELECT_LABEL_MAX_BYTES: usize = 128;
+    const SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX: usize = 18;
+    const SINGLE_SELECT_MENU_VISIBLE_ROWS: usize = 8;
+    const SINGLE_SELECT_MENU_ROW_HEIGHT: f32 = 24.0;
+    const SINGLE_SELECT_MENU_MINIMUM_WIDTH: f32 = 180.0;
+    const SINGLE_SELECT_MENU_ROW_LABEL_MAX_BYTES: usize = 128;
     const SCROLLBAR_THICKNESS: f32 = 12.0;
     const SCROLLBAR_THIN_THICKNESS: f32 = 6.0;
     const SCROLLBAR_MINIMUM_THUMB: f32 = 20.0;
@@ -113,6 +118,7 @@ mod demo {
     const PENDING_RADIO_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_TEXTAREA_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_LABEL_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
+    const PENDING_SINGLE_SELECT_MENU_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     struct PrimaryDoubleClickThresholds {
@@ -143,6 +149,14 @@ mod demo {
         label: Arc<str>,
         arrow: Arc<str>,
         empty_text: Arc<str>,
+    }
+
+    #[derive(Clone, Debug, PartialEq)]
+    struct SingleSelectMenu {
+        select: acro_foundation::NodeId,
+        options: Vec<acro_foundation::NodeId>,
+        first_visible: usize,
+        hovered_option: Option<acro_foundation::NodeId>,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -868,6 +882,79 @@ mod demo {
         ]
     }
 
+    fn single_select_menu_overlay_commands() -> Vec<DisplayCommand> {
+        let mut commands = Vec::with_capacity(SINGLE_SELECT_MENU_VISIBLE_ROWS * 2);
+        for _ in 0..SINGLE_SELECT_MENU_VISIBLE_ROWS {
+            for color in [Color::rgb(31, 41, 55), Color::rgb(107, 114, 128)] {
+                commands.push(DisplayCommand::DrawViewportText {
+                    text: Arc::from(""),
+                    origin: Point::default(),
+                    clip_rect: Some(Rect::new(0.0, CHROME_HEIGHT, 0.0, 0.0)),
+                    baseline_y: CHROME_HEIGHT,
+                    color,
+                    font_size: SINGLE_SELECT_FACE_FONT_SIZE,
+                    font_weight: 400,
+                    italic: false,
+                });
+            }
+        }
+        commands
+    }
+
+    fn single_select_menu_rect(
+        face: Rect,
+        viewport: Size,
+        option_count: usize,
+        zoom: f32,
+    ) -> Option<Rect> {
+        let content_bottom = viewport.height;
+        let row_height = SINGLE_SELECT_MENU_ROW_HEIGHT * zoom;
+        if !viewport.width.is_finite()
+            || !viewport.height.is_finite()
+            || !face.origin.x.is_finite()
+            || !face.origin.y.is_finite()
+            || !face.size.width.is_finite()
+            || !face.size.height.is_finite()
+            || !row_height.is_finite()
+            || row_height <= 0.0
+            || option_count == 0
+        {
+            return None;
+        }
+        if face.origin.y + face.size.height <= CHROME_HEIGHT || face.origin.y >= content_bottom {
+            return None;
+        }
+        let face_top = face.origin.y.max(CHROME_HEIGHT);
+        let face_bottom = (face.origin.y + face.size.height).min(content_bottom);
+        let below = (content_bottom - face_bottom).max(0.0);
+        let above = (face_top - CHROME_HEIGHT).max(0.0);
+        let desired_rows = option_count.min(SINGLE_SELECT_MENU_VISIBLE_ROWS);
+        let below_rows = (below / row_height).floor() as usize;
+        let above_rows = (above / row_height).floor() as usize;
+        let show_below = below_rows >= desired_rows || below_rows >= above_rows;
+        let visible_rows = desired_rows.min(if show_below { below_rows } else { above_rows });
+        if visible_rows == 0 {
+            return None;
+        }
+        let width = face
+            .size
+            .width
+            .max(SINGLE_SELECT_MENU_MINIMUM_WIDTH * zoom)
+            .min(viewport.width);
+        if !width.is_finite() || width <= 0.0 {
+            return None;
+        }
+        let x = face.origin.x.clamp(0.0, (viewport.width - width).max(0.0));
+        let height = row_height * visible_rows as f32;
+        let y = if show_below {
+            (face_bottom).min(content_bottom - height)
+        } else {
+            (face_top - height).max(CHROME_HEIGHT)
+        };
+        (x.is_finite() && y.is_finite() && height.is_finite() && height > 0.0)
+            .then_some(Rect::new(x, y, width, height))
+    }
+
     fn address_text_advance(font: &dyn TextMeasurer, text: &str) -> f32 {
         let advance = font
             .measure_unshaped_styled(text, ADDRESS_TEXT_FONT_SIZE, 400, false)
@@ -1096,6 +1183,40 @@ mod demo {
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum SingleSelectMenuDefaultAction {
+        Toggle {
+            select: acro_foundation::NodeId,
+        },
+        Pick {
+            select: acro_foundation::NodeId,
+            option: acro_foundation::NodeId,
+        },
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct PendingSingleSelectMenuDefault {
+        dispatch_result_id: u64,
+        generation: NavigationGeneration,
+        event_target: acro_foundation::NodeId,
+        action: SingleSelectMenuDefaultAction,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct CompletedSingleSelectMenuDefault {
+        pending: PendingSingleSelectMenuDefault,
+        event_matches: bool,
+        allowed: bool,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct DeferredSingleSelectMenuActivation {
+        generation: NavigationGeneration,
+        event: BrowserTaskEvent,
+        event_target: acro_foundation::NodeId,
+        action: SingleSelectMenuDefaultAction,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct PageTaskSubmission {
         outcome: PageWorkerSubmitOutcome,
         accepted: bool,
@@ -1262,6 +1383,39 @@ mod demo {
         })
     }
 
+    fn take_completed_single_select_menu_default(
+        pending_defaults: &mut VecDeque<PendingSingleSelectMenuDefault>,
+        generation: NavigationGeneration,
+        result: PageWorkerDispatchResult,
+    ) -> Option<CompletedSingleSelectMenuDefault> {
+        let dispatch_result_id = result.task.dispatch_result_id()?;
+        let index = pending_defaults
+            .iter()
+            .position(|pending| pending.dispatch_result_id == dispatch_result_id)?;
+        let pending = pending_defaults.remove(index)?;
+        let event_matches = pending.generation == generation
+            && result.task.generation() == pending.generation
+            && matches!(
+                result.task.event(),
+                BrowserTaskEvent::Click { target }
+                    | BrowserTaskEvent::ClickWithPosition { target, .. }
+                    | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
+                    | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. }
+                    if target == pending.event_target
+            );
+        let allowed = event_matches
+            && result.outcome.script_error.is_none()
+            && result
+                .outcome
+                .click
+                .is_some_and(|click| !click.default_prevented);
+        Some(CompletedSingleSelectMenuDefault {
+            pending,
+            event_matches,
+            allowed,
+        })
+    }
+
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
     struct DemoInputOutcome {
         link_hover_changed: bool,
@@ -1355,6 +1509,7 @@ mod demo {
         navigation: FixtureNavigator,
         address: FixtureAddressEditor,
         single_select_face: Option<SingleSelectFace>,
+        single_select_menu: Option<SingleSelectMenu>,
         metrics: Option<SurfaceMetrics>,
         document_generation: Option<NavigationGeneration>,
         block_scroll_projection_generation: Option<NavigationGeneration>,
@@ -1417,6 +1572,7 @@ mod demo {
                 navigation: FixtureNavigator::new(),
                 address: FixtureAddressEditor::default(),
                 single_select_face: None,
+                single_select_menu: None,
                 metrics: None,
                 document_generation: None,
                 block_scroll_projection_generation: None,
@@ -1574,6 +1730,27 @@ mod demo {
                         effects.redraw = page_changed || feedback_changed;
                         return Ok(effects);
                     }
+                    if self.single_select_menu_contains(position) {
+                        self.chrome_pointer_over = false;
+                        self.chrome_hover = None;
+                        let chrome_changed = self.update_chrome_feedback();
+                        let style_changed = self.update_hover_at(position, font)?;
+                        effects.page_pointer_task =
+                            self.fixture_pointer_move_task(position, self.primary_pointer_pressed);
+                        let drag_started = self.element_clicks.pointer_moved(&self.scene, position);
+                        let links_changed = self.links.pointer_left().hover_changed;
+                        self.images.pointer_left();
+                        self.text.pointer_left();
+                        let overlay_changed =
+                            (style_changed || links_changed) && self.update_selection_overlay();
+                        effects.input_outcome = Some(DemoInputOutcome {
+                            element_click_drag_started: drag_started,
+                            link_hover_changed: links_changed,
+                            ..DemoInputOutcome::default()
+                        });
+                        effects.redraw = chrome_changed || style_changed || overlay_changed;
+                        return Ok(effects);
+                    }
                     self.chrome_pointer_over = false;
                     self.chrome_hover = None;
                     let chrome_changed = self.update_chrome_feedback();
@@ -1663,10 +1840,55 @@ mod demo {
                         self.update_chrome_feedback()
                     };
                     if let Some(metrics) = self.metrics {
+                        let mut menu_changed = false;
+                        if button == PointerButton::Primary
+                            && self.single_select_menu.is_some()
+                            && !self.single_select_menu_contains(position)
+                            && !self.single_select_face_contains(position)
+                        {
+                            menu_changed =
+                                self.close_single_select_menu(metrics.logical_viewport());
+                        }
                         let mut style_changed = self.update_hover_at(position, font)?;
                         let focused_before = self.focus_target();
                         let viewport = self.content_viewport(metrics);
                         let click_target = self.element_click_target(position);
+                        if self.single_select_menu_contains(position) {
+                            if button == PointerButton::Primary {
+                                let menu_select =
+                                    self.single_select_menu.as_ref().map(|menu| menu.select);
+                                self.keyboard.set_focused_target(&self.scene, menu_select);
+                                self.links.set_focused_link(&self.scene, None);
+                                self.primary_click_candidate = None;
+                                self.recent_primary_click = None;
+                            }
+                            self.text_input_pointer_gesture = None;
+                            self.links.pointer_left();
+                            self.images.pointer_left();
+                            self.text.pointer_left();
+                            self.element_clicks.pointer_down(
+                                &self.scene,
+                                button,
+                                position,
+                                click_target,
+                            );
+                            effects.page_pointer_task = if button == PointerButton::Primary {
+                                self.fixture_pointer_task(position, true)
+                            } else {
+                                None
+                            };
+                            let focus_changed = self.focus_target() != focused_before;
+                            if button == PointerButton::Primary {
+                                style_changed |=
+                                    self.apply_pending_interaction_restyle_preserving_press(font)?;
+                            }
+                            let overlay_changed =
+                                (style_changed || focus_changed) && self.update_selection_overlay();
+                            effects.input_outcome = Some(DemoInputOutcome::default());
+                            effects.redraw =
+                                menu_changed || chrome_changed || style_changed || overlay_changed;
+                            return Ok(effects);
+                        }
                         let text_input_target = if button == PointerButton::Primary {
                             click_target.filter(|target| {
                                 self.focusable_control_kind(*target)
@@ -1837,7 +2059,8 @@ mod demo {
                             || image.changed
                             || text_changed)
                             && self.update_selection_overlay();
-                        effects.redraw = chrome_changed || style_changed || overlay_changed;
+                        effects.redraw =
+                            menu_changed || chrome_changed || style_changed || overlay_changed;
                     } else {
                         effects.redraw = chrome_changed;
                     }
@@ -2116,23 +2339,30 @@ mod demo {
                 }
                 PlatformEvent::Scroll { delta, .. } => {
                     if !self.chrome_pointer_over {
-                        effects.page_task = self.hover_position.and_then(|position| {
-                            self.textarea_scroll_task(position, delta.y, font)
-                        });
-                        if effects.page_task.is_some() {
-                            effects.redraw = self.scroll_by(Point::new(delta.x, 0.0), font)?;
+                        let over_select_menu = self
+                            .hover_position
+                            .is_some_and(|position| self.single_select_menu_contains(position));
+                        if over_select_menu {
+                            effects.redraw = self.scroll_single_select_menu(delta.y);
                         } else {
-                            let block_scroll = self
-                                .hover_position
-                                .map(|position| self.scroll_block_by(position, delta.y, font))
-                                .transpose()?
-                                .flatten();
-                            if let Some(changed) = block_scroll {
-                                let page_changed =
-                                    self.scroll_by(Point::new(delta.x, 0.0), font)?;
-                                effects.redraw = changed || page_changed;
+                            effects.page_task = self.hover_position.and_then(|position| {
+                                self.textarea_scroll_task(position, delta.y, font)
+                            });
+                            if effects.page_task.is_some() {
+                                effects.redraw = self.scroll_by(Point::new(delta.x, 0.0), font)?;
                             } else {
-                                effects.redraw = self.scroll_by(delta, font)?;
+                                let block_scroll = self
+                                    .hover_position
+                                    .map(|position| self.scroll_block_by(position, delta.y, font))
+                                    .transpose()?
+                                    .flatten();
+                                if let Some(changed) = block_scroll {
+                                    let page_changed =
+                                        self.scroll_by(Point::new(delta.x, 0.0), font)?;
+                                    effects.redraw = changed || page_changed;
+                                } else {
+                                    effects.redraw = self.scroll_by(delta, font)?;
+                                }
                             }
                         }
                     }
@@ -2525,25 +2755,64 @@ mod demo {
         }
 
         fn refresh_single_select_face_overlay(&mut self, viewport: Size) -> bool {
-            let Some(face) = self.single_select_face.as_ref() else {
-                return false;
+            let zoom = self.page_zoom_policy.clamp(self.page_zoom);
+            let face_layout = self.single_select_face.as_ref().and_then(|face| {
+                self.viewport_document_rect(face.document_rect, viewport)
+                    .map(|rect| {
+                        (
+                            Arc::clone(&face.label),
+                            Arc::clone(&face.arrow),
+                            Arc::clone(&face.empty_text),
+                            rect,
+                        )
+                    })
+            });
+            let Some((label, arrow, empty_text, rect)) = face_layout else {
+                let empty_text: Arc<str> = Arc::from("");
+                let hidden = ViewportTextLayout {
+                    origin: Point::default(),
+                    clip_rect: Some(Rect::new(0.0, CHROME_HEIGHT, 0.0, 0.0)),
+                    baseline_y: CHROME_HEIGHT,
+                    font_size: SINGLE_SELECT_FACE_FONT_SIZE * zoom,
+                    visible: false,
+                };
+                let face_changed = self.update_single_select_face_text(
+                    &empty_text,
+                    &empty_text,
+                    &empty_text,
+                    hidden,
+                    hidden,
+                );
+                return face_changed | self.refresh_single_select_menu_overlay(viewport);
             };
-            let Some(rect) = self.viewport_document_rect(face.document_rect, viewport) else {
-                return false;
-            };
-            let (label_layout, arrow_layout) = single_select_face_text_layouts(
-                rect,
-                self.page_zoom_policy.clamp(self.page_zoom),
-                viewport,
+            let (label_layout, arrow_layout) =
+                single_select_face_text_layouts(rect, zoom, viewport);
+            let face_changed = self.update_single_select_face_text(
+                &label,
+                &arrow,
+                &empty_text,
+                label_layout,
+                arrow_layout,
             );
+            face_changed | self.refresh_single_select_menu_overlay(viewport)
+        }
+
+        fn update_single_select_face_text(
+            &mut self,
+            label: &Arc<str>,
+            arrow: &Arc<str>,
+            empty_text: &Arc<str>,
+            label_layout: ViewportTextLayout,
+            arrow_layout: ViewportTextLayout,
+        ) -> bool {
             let label_changed = self
                 .scene
                 .update_viewport_overlay_text_layout(
                     SINGLE_SELECT_LABEL_OVERLAY_INDEX,
                     Arc::clone(if label_layout.visible {
-                        &face.label
+                        label
                     } else {
-                        &face.empty_text
+                        empty_text
                     }),
                     label_layout.origin,
                     label_layout.clip_rect,
@@ -2556,9 +2825,9 @@ mod demo {
                 .update_viewport_overlay_text_layout(
                     SINGLE_SELECT_ARROW_OVERLAY_INDEX,
                     Arc::clone(if arrow_layout.visible {
-                        &face.arrow
+                        arrow
                     } else {
-                        &face.empty_text
+                        empty_text
                     }),
                     arrow_layout.origin,
                     arrow_layout.clip_rect,
@@ -2567,6 +2836,365 @@ mod demo {
                 )
                 .expect("select face arrow uses valid viewport text geometry");
             label_changed || arrow_changed
+        }
+
+        fn reconcile_single_select_menu(
+            &mut self,
+            document: &Document,
+            select: Option<acro_foundation::NodeId>,
+        ) {
+            let Some(menu) = self.single_select_menu.as_mut() else {
+                return;
+            };
+            let Some(select) = select.filter(|select| {
+                *select == menu.select
+                    && document.select_is_display_size_one(*select) == Some(true)
+                    && !document.is_within_disabled_supported_form_control(*select)
+            }) else {
+                self.single_select_menu = None;
+                return;
+            };
+            menu.options.clear();
+            let Some(options) = document.single_select_options(select) else {
+                self.single_select_menu = None;
+                return;
+            };
+            for option in options {
+                if menu.options.try_reserve(1).is_err() {
+                    self.single_select_menu = None;
+                    return;
+                }
+                menu.options.push(option);
+            }
+            if menu.options.is_empty() {
+                self.single_select_menu = None;
+                return;
+            }
+            if menu
+                .hovered_option
+                .is_some_and(|option| !menu.options.contains(&option))
+            {
+                menu.hovered_option = None;
+            }
+            menu.first_visible = menu.first_visible.min(menu.options.len() - 1);
+        }
+
+        fn single_select_menu_layout(&self, viewport: Size) -> Option<(Rect, f32, usize)> {
+            let face = self.single_select_face.as_ref()?;
+            let menu = self.single_select_menu.as_ref()?;
+            if face.select != menu.select {
+                return None;
+            }
+            let face_rect = self.viewport_document_rect(face.document_rect, viewport)?;
+            let zoom = self.page_zoom_policy.clamp(self.page_zoom);
+            let rect = single_select_menu_rect(face_rect, viewport, menu.options.len(), zoom)?;
+            let row_height = SINGLE_SELECT_MENU_ROW_HEIGHT * zoom;
+            let visible_rows = ((rect.size.height / row_height).floor() as usize)
+                .min(SINGLE_SELECT_MENU_VISIBLE_ROWS);
+            (visible_rows > 0).then_some((rect, row_height, visible_rows))
+        }
+
+        fn single_select_menu_row_at(
+            &self,
+            position: Point,
+        ) -> Option<(usize, acro_foundation::NodeId)> {
+            let menu = self.single_select_menu.as_ref()?;
+            let viewport = self.metrics?.logical_viewport();
+            let (rect, row_height, visible_rows) = self.single_select_menu_layout(viewport)?;
+            if !rect.contains(position) {
+                return None;
+            }
+            let row = ((position.y - rect.origin.y) / row_height).floor() as usize;
+            if row >= visible_rows {
+                return None;
+            }
+            let option_index = menu.first_visible.checked_add(row)?;
+            menu.options
+                .get(option_index)
+                .copied()
+                .map(|option| (row, option))
+        }
+
+        fn single_select_menu_contains(&self, position: Point) -> bool {
+            self.metrics
+                .map(|metrics| metrics.logical_viewport())
+                .and_then(|viewport| self.single_select_menu_layout(viewport))
+                .is_some_and(|(rect, _, _)| rect.contains(position))
+        }
+
+        fn scroll_single_select_menu(&mut self, delta_y: f32) -> bool {
+            if !delta_y.is_finite() || delta_y == 0.0 {
+                return false;
+            }
+            let Some(viewport) = self.metrics.map(SurfaceMetrics::logical_viewport) else {
+                return false;
+            };
+            let Some((_, row_height, visible_rows)) = self.single_select_menu_layout(viewport)
+            else {
+                return false;
+            };
+            let Some(menu) = self.single_select_menu.as_mut() else {
+                return false;
+            };
+            let maximum_first = menu.options.len().saturating_sub(visible_rows);
+            let steps = ((delta_y.abs() / row_height).round() as usize).max(1);
+            let next = if delta_y > 0.0 {
+                menu.first_visible.saturating_add(steps).min(maximum_first)
+            } else {
+                menu.first_visible.saturating_sub(steps)
+            };
+            if next == menu.first_visible {
+                return false;
+            }
+            menu.first_visible = next;
+            if menu
+                .hovered_option
+                .is_some_and(|option| !menu.options[next..next + visible_rows].contains(&option))
+            {
+                menu.hovered_option = None;
+            }
+            self.refresh_single_select_menu_overlay(viewport)
+        }
+
+        fn single_select_face_contains(&self, position: Point) -> bool {
+            let (Some(face), Some(metrics)) = (&self.single_select_face, self.metrics) else {
+                return false;
+            };
+            self.viewport_document_rect(face.document_rect, metrics.logical_viewport())
+                .is_some_and(|rect| rect.contains(position))
+        }
+
+        fn refresh_single_select_menu_overlay(&mut self, viewport: Size) -> bool {
+            let zoom = self.page_zoom_policy.clamp(self.page_zoom);
+            if let Some((_, _, visible_rows)) = self.single_select_menu_layout(viewport) {
+                if let Some(menu) = self.single_select_menu.as_mut() {
+                    menu.first_visible = menu
+                        .first_visible
+                        .min(menu.options.len().saturating_sub(visible_rows));
+                    if menu.hovered_option.is_some_and(|option| {
+                        !menu.options[menu.first_visible..menu.first_visible + visible_rows]
+                            .contains(&option)
+                    }) {
+                        menu.hovered_option = None;
+                    }
+                }
+            } else if self.single_select_menu.is_some() {
+                self.single_select_menu = None;
+            }
+            let layout = self.single_select_menu_layout(viewport);
+            let menu_geometry = layout.map(|(rect, row_height, visible_rows)| {
+                let menu = self
+                    .single_select_menu
+                    .as_ref()
+                    .expect("menu layout has state");
+                (
+                    rect,
+                    row_height,
+                    visible_rows,
+                    menu.first_visible,
+                    menu.hovered_option,
+                )
+            });
+            let mut changed = false;
+
+            let empty_text: Arc<str> = Arc::from("");
+            let font_size = SINGLE_SELECT_FACE_FONT_SIZE * zoom;
+            for row in 0..SINGLE_SELECT_MENU_VISIBLE_ROWS {
+                let option_data =
+                    menu_geometry.and_then(|(rect, row_height, visible_rows, first_visible, _)| {
+                        if row >= visible_rows {
+                            return None;
+                        }
+                        let option = *self
+                            .single_select_menu
+                            .as_ref()?
+                            .options
+                            .get(first_visible + row)?;
+                        let document = &self.retained_document.as_ref()?.1;
+                        let label = document.option_label_with_max_bytes(
+                            option,
+                            SINGLE_SELECT_MENU_ROW_LABEL_MAX_BYTES,
+                        )?;
+                        Some((
+                            option,
+                            Arc::<str>::from(label),
+                            document.option_is_disabled(option).unwrap_or(true),
+                            Point::new(rect.origin.x + 8.0 * zoom, 0.0),
+                            Some(Rect::new(
+                                rect.origin.x + 6.0 * zoom,
+                                rect.origin.y + row_height * row as f32,
+                                (rect.size.width - 12.0 * zoom).max(0.0),
+                                row_height,
+                            )),
+                            rect.origin.y + row_height * (row as f32 + 0.75),
+                        ))
+                    });
+                for disabled in [false, true] {
+                    let overlay_index =
+                        SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX + row * 2 + usize::from(disabled);
+                    let text = option_data
+                        .as_ref()
+                        .filter(|(_, _, is_disabled, _, _, _)| *is_disabled == disabled)
+                        .map_or_else(
+                            || Arc::clone(&empty_text),
+                            |(_, label, _, _, _, _)| Arc::clone(label),
+                        );
+                    let origin = option_data
+                        .as_ref()
+                        .map_or(Point::default(), |(_, _, _, origin, _, _)| *origin);
+                    let clip_rect = option_data.as_ref().map_or(
+                        Some(Rect::new(0.0, CHROME_HEIGHT, 0.0, 0.0)),
+                        |(_, _, _, _, clip_rect, _)| *clip_rect,
+                    );
+                    let baseline_y = option_data
+                        .as_ref()
+                        .map_or(CHROME_HEIGHT, |(_, _, _, _, _, baseline_y)| *baseline_y);
+                    changed |= self
+                        .scene
+                        .update_viewport_overlay_text_layout(
+                            overlay_index,
+                            text,
+                            origin,
+                            clip_rect,
+                            baseline_y,
+                            font_size,
+                        )
+                        .expect("select menu row uses bounded viewport text geometry");
+                }
+            }
+            changed | self.update_chrome_feedback()
+        }
+
+        fn open_single_select_menu(
+            &mut self,
+            select: acro_foundation::NodeId,
+            viewport: Size,
+        ) -> bool {
+            let Some((generation, document)) = self.retained_document.as_ref() else {
+                return false;
+            };
+            if self.document_generation != Some(*generation)
+                || self.navigation.location().page != FixturePage::Index
+                || self.single_select_face.as_ref().map(|face| face.select) != Some(select)
+                || document.select_is_display_size_one(select) != Some(true)
+                || document.is_within_disabled_supported_form_control(select)
+            {
+                return false;
+            }
+            let Some(options) = document.single_select_options(select) else {
+                return false;
+            };
+            let mut option_nodes = Vec::new();
+            for option in options {
+                if option_nodes.try_reserve(1).is_err() {
+                    return false;
+                }
+                option_nodes.push(option);
+            }
+            if option_nodes.is_empty() {
+                return false;
+            }
+            let selected_index = document
+                .select_selected_option(select)
+                .and_then(|selected| option_nodes.iter().position(|option| *option == selected))
+                .unwrap_or(0);
+            self.single_select_menu = Some(SingleSelectMenu {
+                select,
+                options: option_nodes,
+                first_visible: 0,
+                hovered_option: None,
+            });
+            if let Some((_, _, visible_rows)) = self.single_select_menu_layout(viewport) {
+                let menu = self
+                    .single_select_menu
+                    .as_mut()
+                    .expect("menu was installed");
+                menu.first_visible = selected_index.saturating_sub(visible_rows.saturating_sub(1));
+                menu.hovered_option = menu.options.get(selected_index).copied();
+            } else {
+                self.single_select_menu = None;
+                return false;
+            }
+            self.refresh_single_select_menu_overlay(viewport)
+        }
+
+        fn close_single_select_menu(&mut self, viewport: Size) -> bool {
+            if self.single_select_menu.take().is_none() {
+                return false;
+            }
+            self.refresh_single_select_menu_overlay(viewport)
+        }
+
+        fn apply_single_select_menu_default(
+            &mut self,
+            generation: NavigationGeneration,
+            action: SingleSelectMenuDefaultAction,
+        ) -> bool {
+            if self.document_generation() != Some(generation) {
+                return false;
+            }
+            let Some(metrics) = self.metrics else {
+                return false;
+            };
+            let viewport = metrics.logical_viewport();
+            let changed = match action {
+                SingleSelectMenuDefaultAction::Toggle { select } => {
+                    if self
+                        .single_select_menu
+                        .as_ref()
+                        .is_some_and(|menu| menu.select == select)
+                    {
+                        self.close_single_select_menu(viewport)
+                    } else {
+                        self.open_single_select_menu(select, viewport)
+                    }
+                }
+                SingleSelectMenuDefaultAction::Pick { select, option } => {
+                    let current = self.single_select_menu.as_ref().is_some_and(|menu| {
+                        menu.select == select && menu.options.contains(&option)
+                    }) && self.retained_document.as_ref().is_some_and(
+                        |(_, document)| {
+                            !document.is_within_disabled_supported_form_control(select)
+                                && document.option_is_disabled(option) == Some(false)
+                        },
+                    );
+                    current && self.close_single_select_menu(viewport)
+                }
+            };
+            if changed {
+                self.refresh_single_select_face_overlay(viewport);
+            }
+            changed
+        }
+
+        fn single_select_menu_default_for_click(
+            &self,
+            event: BrowserTaskEvent,
+        ) -> Option<(acro_foundation::NodeId, SingleSelectMenuDefaultAction)> {
+            let event_target = match event {
+                BrowserTaskEvent::Click { target }
+                | BrowserTaskEvent::ClickWithPosition { target, .. }
+                | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
+                | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. } => target,
+                _ => return None,
+            };
+            if let Some(menu) = self.single_select_menu.as_ref() {
+                if menu.options.contains(&event_target) {
+                    return Some((
+                        event_target,
+                        SingleSelectMenuDefaultAction::Pick {
+                            select: menu.select,
+                            option: event_target,
+                        },
+                    ));
+                }
+            }
+            (self.single_select_face.as_ref()?.select == event_target).then_some((
+                event_target,
+                SingleSelectMenuDefaultAction::Toggle {
+                    select: event_target,
+                },
+            ))
         }
 
         fn scrollbar_pointer_down(
@@ -3303,13 +3931,31 @@ mod demo {
             font: &dyn TextMeasurer,
         ) -> Result<bool, DemoError> {
             self.hover_position = Some(position);
+            let menu_changed = self.update_single_select_menu_hover(position);
             let target = self.element_hover_target(position);
             if self.hover_target == target {
-                return Ok(self.update_scrollbar_overlays(font));
+                return Ok(menu_changed || self.update_scrollbar_overlays(font));
             }
             self.hover_target = target;
             let restyled = self.apply_pending_interaction_restyle(font)?;
-            Ok(self.update_scrollbar_overlays(font) || restyled)
+            Ok(menu_changed || self.update_scrollbar_overlays(font) || restyled)
+        }
+
+        fn update_single_select_menu_hover(&mut self, position: Point) -> bool {
+            let hovered_option = self
+                .single_select_menu_row_at(position)
+                .map(|(_, option)| option);
+            let Some(menu) = self.single_select_menu.as_mut() else {
+                return false;
+            };
+            if menu.hovered_option == hovered_option {
+                return false;
+            }
+            menu.hovered_option = hovered_option;
+            let viewport = self
+                .metrics
+                .map_or(Size::default(), SurfaceMetrics::logical_viewport);
+            self.refresh_single_select_menu_overlay(viewport)
         }
 
         fn update_scrollbar_overlays(&mut self, font: &dyn TextMeasurer) -> bool {
@@ -3602,6 +4248,9 @@ mod demo {
         }
 
         fn element_hover_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
+            if self.single_select_menu_contains(position) {
+                return None;
+            }
             let metrics = self.metrics?;
             let page_position = self.content_pointer_position(metrics, position)?;
             if let Some(label) = self.label_at_page_position(page_position) {
@@ -3880,7 +4529,11 @@ mod demo {
             } else {
                 return None;
             };
-            (document.select_is_listbox(select) == Some(true)
+            ((document.select_is_listbox(select) == Some(true)
+                || self
+                    .single_select_menu
+                    .as_ref()
+                    .is_some_and(|menu| menu.select == select && menu.options.contains(&target)))
                 && document
                     .single_select_options(select)?
                     .any(|option_id| option_id == target))
@@ -4479,7 +5132,7 @@ mod demo {
         }
 
         fn update_chrome_feedback(&mut self) -> bool {
-            let mut rects = [(Rect::default(), Color::WHITE); CHROME_CONTROLS.len() + 5];
+            let mut rects = [(Rect::default(), Color::WHITE); CHROME_CONTROLS.len() + 7];
             let mut len = 0;
             let width = self.chrome_width();
             for control in CHROME_CONTROLS {
@@ -4531,6 +5184,34 @@ mod demo {
                         Color::rgb(248, 250, 252),
                     );
                     len += 1;
+                }
+            }
+            if let Some(metrics) = self.metrics {
+                if let Some((rect, row_height, visible_rows)) =
+                    self.single_select_menu_layout(metrics.logical_viewport())
+                {
+                    rects[len] = (rect, Color::rgb(250, 250, 252));
+                    len += 1;
+                    if let Some(menu) = self.single_select_menu.as_ref() {
+                        if let Some(row) = menu
+                            .options
+                            .iter()
+                            .skip(menu.first_visible)
+                            .take(visible_rows)
+                            .position(|option| Some(*option) == menu.hovered_option)
+                        {
+                            rects[len] = (
+                                Rect::new(
+                                    rect.origin.x,
+                                    rect.origin.y + row_height * row as f32,
+                                    rect.size.width,
+                                    row_height,
+                                ),
+                                Color::rgb(191, 219, 254),
+                            );
+                            len += 1;
+                        }
+                    }
                 }
             }
             let scrollbar_style = self.viewport_scrollbar_style();
@@ -4777,7 +5458,10 @@ mod demo {
                 return None;
             }
             let client_position = self.content_pointer_position(self.metrics?, position)?;
-            let target = self.element_hover_target(position)?;
+            let target = self
+                .single_select_menu_row_at(position)
+                .map(|(_, option)| option)
+                .or_else(|| self.element_hover_target(position))?;
             let (_, document) = self.retained_document.as_ref()?;
             matches!(document.node(target)?.kind(), NodeKind::Element(_))
                 .then_some(target)
@@ -4966,10 +5650,18 @@ mod demo {
             let page_position = self.content_pointer_position(self.metrics?, position)?;
             if self.navigation.location().page != FixturePage::Index
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
-                || self
-                    .scene
-                    .hit_test_link_region(page_position, self.scroll_offset)
-                    .is_some()
+            {
+                return None;
+            }
+            if let Some((_, option)) = self.single_select_menu_row_at(position) {
+                return self.retained_document.as_ref().and_then(|(_, document)| {
+                    (!document.is_within_disabled_supported_form_control(option)).then_some(option)
+                });
+            }
+            if self
+                .scene
+                .hit_test_link_region(page_position, self.scroll_offset)
+                .is_some()
             {
                 return None;
             }
@@ -5506,6 +6198,10 @@ mod demo {
                         .map(|rect| (face, rect))
                 });
             self.single_select_face = select_face.as_ref().map(|(face, _)| face.clone());
+            self.reconcile_single_select_menu(
+                &output.document,
+                select_face.as_ref().map(|(face, _)| face.select),
+            );
             let mut chrome = fixture_chrome_commands(viewport.width, &self.address, self.page_zoom);
             if let Some((face, rect)) = select_face.as_ref() {
                 chrome.extend(single_select_face_text_commands(
@@ -5516,7 +6212,18 @@ mod demo {
                     self.page_zoom_policy.clamp(self.page_zoom),
                     viewport,
                 ));
+            } else {
+                let empty_text: Arc<str> = Arc::from("");
+                chrome.extend(single_select_face_text_commands(
+                    &empty_text,
+                    &empty_text,
+                    &empty_text,
+                    Rect::new(0.0, CHROME_HEIGHT, 0.0, 0.0),
+                    self.page_zoom_policy.clamp(self.page_zoom),
+                    viewport,
+                ));
             }
+            chrome.extend(single_select_menu_overlay_commands());
             output
                 .display_list
                 .append_viewport_overlay(&chrome)
@@ -5536,7 +6243,13 @@ mod demo {
                     let click_target = self.element_clicks.pressed_target();
                     self.element_clicks.scene_restyled_preserving_press(
                         &self.scene,
-                        click_target.is_some_and(|target| self.scene_has_element_hit(target)),
+                        click_target.is_some_and(|target| {
+                            self.scene_has_element_hit(target)
+                                || self
+                                    .single_select_menu
+                                    .as_ref()
+                                    .is_some_and(|menu| menu.options.contains(&target))
+                        }),
                     );
                     self.images.scene_restyled_preserving_press(&self.scene);
                     self.text.scene_restyled_preserving_press(&self.scene);
@@ -6535,6 +7248,9 @@ mod demo {
         pending_label_defaults: VecDeque<PendingLabelDefault>,
         deferred_label_activation: Option<DeferredLabelActivation>,
         deferred_label_events: VecDeque<PlatformEvent>,
+        pending_single_select_menu_defaults: VecDeque<PendingSingleSelectMenuDefault>,
+        deferred_single_select_menu_activation: Option<DeferredSingleSelectMenuActivation>,
+        deferred_single_select_menu_events: VecDeque<PlatformEvent>,
     }
 
     impl ApplicationHandler for InteractiveDemo {
@@ -6598,6 +7314,18 @@ mod demo {
                     self.deferred_textarea_events.push_back(event);
                 } else {
                     eprintln!("interactive demo: dropping excess input during textarea navigation");
+                }
+                return;
+            }
+            if !self.pending_single_select_menu_defaults.is_empty()
+                || self.deferred_single_select_menu_activation.is_some()
+            {
+                if self.deferred_single_select_menu_events.len()
+                    < PENDING_SINGLE_SELECT_MENU_EVENT_CAPACITY
+                {
+                    self.deferred_single_select_menu_events.push_back(event);
+                } else {
+                    eprintln!("interactive demo: dropping excess input during select menu action");
                 }
                 return;
             }
@@ -6816,6 +7544,9 @@ mod demo {
                 self.pending_label_defaults.clear();
                 self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
+                self.pending_single_select_menu_defaults.clear();
+                self.deferred_single_select_menu_activation = None;
+                self.deferred_single_select_menu_events.clear();
                 self.next_dispatch_result_id = None;
                 self.page_worker.take();
                 self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
@@ -6838,6 +7569,9 @@ mod demo {
                     self.pending_label_defaults.clear();
                     self.deferred_label_activation = None;
                     self.deferred_label_events.clear();
+                    self.pending_single_select_menu_defaults.clear();
+                    self.deferred_single_select_menu_activation = None;
+                    self.deferred_single_select_menu_events.clear();
                 }
                 return Ok(());
             }
@@ -6852,6 +7586,9 @@ mod demo {
             self.pending_label_defaults.clear();
             self.deferred_label_activation = None;
             self.deferred_label_events.clear();
+            self.pending_single_select_menu_defaults.clear();
+            self.deferred_single_select_menu_activation = None;
+            self.deferred_single_select_menu_events.clear();
             self.next_dispatch_result_id = None;
             self.page_worker.take();
             self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
@@ -7005,6 +7742,7 @@ mod demo {
                     + self.pending_radio_defaults.len()
                     + self.pending_textarea_navigations.len()
                     + self.pending_label_defaults.len()
+                    + self.pending_single_select_menu_defaults.len()
                     < PENDING_DEFAULT_CAPACITY;
                 let result_id = if (is_matching_enter
                     || tracks_tab_default
@@ -7083,6 +7821,7 @@ mod demo {
                 let _ = self.submit_page_task_for_generation(generation, event);
             }
             if let Some(event) = page_task {
+                let single_select_menu = self.model.single_select_menu_default_for_click(event);
                 let label = match event {
                     BrowserTaskEvent::Click { target }
                     | BrowserTaskEvent::ClickWithPosition { target, .. } => {
@@ -7095,7 +7834,19 @@ mod demo {
                     _ => None,
                 }
                 .filter(|(target, _, _)| self.model.fixture_label_element(*target));
-                if let Some((label, double_click, client_position)) = label {
+                if let Some((event_target, action)) = single_select_menu {
+                    let Some(generation) =
+                        input_generation.or_else(|| self.model.document_generation())
+                    else {
+                        return;
+                    };
+                    self.submit_single_select_menu_activation(DeferredSingleSelectMenuActivation {
+                        generation,
+                        event,
+                        event_target,
+                        action,
+                    });
+                } else if let Some((label, double_click, client_position)) = label {
                     let Some(generation) =
                         input_generation.or_else(|| self.model.document_generation())
                     else {
@@ -7149,6 +7900,7 @@ mod demo {
                     + self.pending_radio_defaults.len()
                     + self.pending_textarea_navigations.len()
                     + self.pending_label_defaults.len()
+                    + self.pending_single_select_menu_defaults.len()
                     >= PENDING_DEFAULT_CAPACITY
             {
                 self.deferred_label_activation = Some(activation);
@@ -7190,6 +7942,68 @@ mod demo {
             self.deferred_label_activation = None;
         }
 
+        fn submit_single_select_menu_activation(
+            &mut self,
+            activation: DeferredSingleSelectMenuActivation,
+        ) {
+            if !self.pending_single_select_menu_defaults.is_empty()
+                || self.pending_link_defaults.len()
+                    + self.pending_tab_defaults.len()
+                    + self.pending_radio_defaults.len()
+                    + self.pending_textarea_navigations.len()
+                    + self.pending_label_defaults.len()
+                    + self.pending_single_select_menu_defaults.len()
+                    >= PENDING_DEFAULT_CAPACITY
+            {
+                self.deferred_single_select_menu_activation = Some(activation);
+                return;
+            }
+            let Some(dispatch_result_id) = self.reserve_dispatch_result_id() else {
+                self.deferred_single_select_menu_activation = Some(activation);
+                return;
+            };
+            let task = BrowserTask::new(activation.generation, activation.event)
+                .with_dispatch_result_id(dispatch_result_id);
+            let Some(submission) = self.submit_browser_task(task) else {
+                self.deferred_single_select_menu_activation = Some(activation);
+                return;
+            };
+            if !submission.accepted {
+                self.deferred_single_select_menu_activation = Some(activation);
+                return;
+            }
+            self.pending_single_select_menu_defaults
+                .push_back(PendingSingleSelectMenuDefault {
+                    dispatch_result_id,
+                    generation: activation.generation,
+                    event_target: activation.event_target,
+                    action: activation.action,
+                });
+            self.deferred_single_select_menu_activation = None;
+        }
+
+        fn submit_deferred_single_select_menu_activation_if_ready(&mut self) {
+            let Some(activation) = self.deferred_single_select_menu_activation else {
+                return;
+            };
+            if self.model.document_generation() != Some(activation.generation) {
+                self.deferred_single_select_menu_activation = None;
+                self.deferred_single_select_menu_events.clear();
+                return;
+            }
+            if self.pending_single_select_menu_defaults.is_empty()
+                && self.pending_link_defaults.len()
+                    + self.pending_tab_defaults.len()
+                    + self.pending_radio_defaults.len()
+                    + self.pending_textarea_navigations.len()
+                    + self.pending_label_defaults.len()
+                    + self.pending_single_select_menu_defaults.len()
+                    < PENDING_DEFAULT_CAPACITY
+            {
+                self.submit_single_select_menu_activation(activation);
+            }
+        }
+
         fn submit_deferred_label_activation_if_ready(&mut self) {
             let Some(activation) = self.deferred_label_activation else {
                 return;
@@ -7205,6 +8019,7 @@ mod demo {
                     + self.pending_radio_defaults.len()
                     + self.pending_textarea_navigations.len()
                     + self.pending_label_defaults.len()
+                    + self.pending_single_select_menu_defaults.len()
                     < PENDING_DEFAULT_CAPACITY
             {
                 self.submit_label_activation(activation);
@@ -7368,6 +8183,9 @@ mod demo {
                 self.pending_label_defaults.clear();
                 self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
+                self.pending_single_select_menu_defaults.clear();
+                self.deferred_single_select_menu_activation = None;
+                self.deferred_single_select_menu_events.clear();
                 return;
             };
             let Some(worker) = self
@@ -7385,6 +8203,9 @@ mod demo {
                 self.pending_label_defaults.clear();
                 self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
+                self.pending_single_select_menu_defaults.clear();
+                self.deferred_single_select_menu_activation = None;
+                self.deferred_single_select_menu_events.clear();
                 return;
             };
 
@@ -7393,12 +8214,14 @@ mod demo {
             let mut completed_radio_default = None;
             let mut completed_textarea_navigation = None;
             let mut completed_label_default = None;
+            let mut completed_single_select_menu_default = None;
             let model = &self.model;
             let pending_link_defaults = &mut self.pending_link_defaults;
             let pending_tab_defaults = &mut self.pending_tab_defaults;
             let pending_radio_defaults = &mut self.pending_radio_defaults;
             let pending_textarea_navigations = &mut self.pending_textarea_navigations;
             let pending_label_defaults = &mut self.pending_label_defaults;
+            let pending_single_select_menu_defaults = &mut self.pending_single_select_menu_defaults;
             let update = worker.worker.take_updates(generation, |result| {
                 if let Some(pending) =
                     take_ready_link_default(model, pending_link_defaults, generation, result)
@@ -7437,6 +8260,15 @@ mod demo {
                         completed_label_default = Some(completed);
                     }
                 }
+                if let Some(completed) = take_completed_single_select_menu_default(
+                    pending_single_select_menu_defaults,
+                    generation,
+                    result,
+                ) {
+                    if completed_single_select_menu_default.is_none() {
+                        completed_single_select_menu_default = Some(completed);
+                    }
+                }
             });
             let worker_exited = worker.worker.exit_reason().is_some();
             if worker_exited {
@@ -7450,11 +8282,15 @@ mod demo {
                 self.pending_label_defaults.clear();
                 self.deferred_label_activation = None;
                 self.deferred_label_events.clear();
+                self.pending_single_select_menu_defaults.clear();
+                self.deferred_single_select_menu_activation = None;
+                self.deferred_single_select_menu_events.clear();
                 ready_default = None;
                 completed_tab_default = None;
                 completed_radio_default = None;
                 completed_textarea_navigation = None;
                 completed_label_default = None;
+                completed_single_select_menu_default = None;
             }
 
             let snapshot = match update {
@@ -7470,6 +8306,7 @@ mod demo {
                     || completed_radio_default.is_some()
                     || completed_textarea_navigation.is_some()
                     || completed_label_default.is_some()
+                    || completed_single_select_menu_default.is_some()
                 {
                     self.error = Some("page update arrived before the demo font was ready".into());
                 }
@@ -7585,6 +8422,20 @@ mod demo {
                     self.deferred_label_events.clear();
                 }
             }
+            let mut replay_single_select_menu_events = false;
+            if let Some(completed) = completed_single_select_menu_default {
+                if completed.event_matches {
+                    if completed.allowed {
+                        redraw |= self
+                            .model
+                            .apply_single_select_menu_default(generation, completed.pending.action);
+                    }
+                    replay_single_select_menu_events = true;
+                } else {
+                    self.deferred_single_select_menu_events.clear();
+                    self.deferred_single_select_menu_activation = None;
+                }
+            }
             if let Some(pending) = ready_default {
                 if let Some(request) = self
                     .model
@@ -7616,6 +8467,13 @@ mod demo {
             self.submit_deferred_label_activation_if_ready();
             if replay_label_events {
                 self.replay_deferred_label_events(font);
+            }
+            self.submit_deferred_single_select_menu_activation_if_ready();
+            if replay_single_select_menu_events
+                && self.pending_single_select_menu_defaults.is_empty()
+                && self.deferred_single_select_menu_activation.is_none()
+            {
+                self.replay_deferred_single_select_menu_events(font);
             }
             self.refresh_page_dispatch_diagnostics();
             self.flush_pending_page_tasks();
@@ -7803,6 +8661,46 @@ mod demo {
             }
         }
 
+        fn replay_deferred_single_select_menu_events(&mut self, font: &dyn TextMeasurer) {
+            while self.pending_single_select_menu_defaults.is_empty()
+                && self.deferred_single_select_menu_activation.is_none()
+            {
+                let Some(event) = self.deferred_single_select_menu_events.pop_front() else {
+                    return;
+                };
+                let input_generation = self.model.document_generation();
+                let effects = match self.model.event(event, font) {
+                    Ok(effects) => effects,
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        self.deferred_single_select_menu_events.clear();
+                        return;
+                    }
+                };
+                if let Err(error) = self.sync_page_worker() {
+                    self.error = Some(error.to_string());
+                    self.deferred_single_select_menu_events.clear();
+                    return;
+                }
+                self.submit_page_pointer_effect(input_generation, effects.page_pointer_task);
+                self.submit_page_effects(
+                    input_generation,
+                    effects.page_keydown_task,
+                    effects.page_keyup_task,
+                    effects.page_task,
+                    effects.pending_link_default,
+                );
+                if self.verify_interactions {
+                    self.verification_counters.observe(event);
+                }
+                if effects.redraw {
+                    if let Some(renderer) = self.renderer.as_ref() {
+                        renderer.request_redraw();
+                    }
+                }
+            }
+        }
+
         fn refresh_page_dispatch_diagnostics(&mut self) {
             let Some(generation) = self.model.document_generation() else {
                 return;
@@ -7952,14 +8850,17 @@ mod demo {
             FixtureNavigator, FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker,
             MAX_ADDRESS_INPUT_BYTES, MacWindowHandler, PRIMARY_DOUBLE_CLICK_THRESHOLDS,
             PageFocusCandidate, PageFocusKind, PendingLabelDefault, PendingLinkDefault,
-            PendingRadioDefault, PendingTabDefault, PendingTextareaNavigation,
-            PrimaryDoubleClickThresholds, RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS,
-            SnapshotApplyOutcome, VerificationCounters, ZOOM_GROUP_RIGHT_INSET, browser_key,
-            element_with_id, event_kind, fixture_image_resources, hit_text_input_caret,
-            interactive_demo_window_title, primary_double_click_matches, resolve_fixture_href,
-            take_completed_label_default, take_completed_radio_default, take_completed_tab_default,
-            take_completed_textarea_navigation, take_ready_link_default, unicode_word_range_at,
-            verification_pointer_details, verification_targets_changed,
+            PendingRadioDefault, PendingSingleSelectMenuDefault, PendingTabDefault,
+            PendingTextareaNavigation, PrimaryDoubleClickThresholds, RecentPrimaryClick,
+            SCROLLBAR_THIN_THICKNESS, SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX,
+            SINGLE_SELECT_MENU_VISIBLE_ROWS, SingleSelectMenuDefaultAction, SnapshotApplyOutcome,
+            VerificationCounters, ZOOM_GROUP_RIGHT_INSET, browser_key, element_with_id, event_kind,
+            fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
+            primary_double_click_matches, resolve_fixture_href, take_completed_label_default,
+            take_completed_radio_default, take_completed_single_select_menu_default,
+            take_completed_tab_default, take_completed_textarea_navigation,
+            take_ready_link_default, unicode_word_range_at, verification_pointer_details,
+            verification_targets_changed,
         };
 
         struct TestMeasurer;
@@ -8022,6 +8923,67 @@ mod demo {
                 )
                 .unwrap();
             model
+        }
+
+        fn dispatch_demo_model_event(application: &mut InteractiveDemo, event: PlatformEvent) {
+            let input_generation = application.model.document_generation();
+            let effects = application
+                .model
+                .event(event, &TestMeasurer)
+                .expect("fixture event is handled");
+            application.submit_page_pointer_effect(input_generation, effects.page_pointer_task);
+            application.submit_page_effects(
+                input_generation,
+                effects.page_keydown_task,
+                effects.page_keyup_task,
+                effects.page_task,
+                effects.pending_link_default,
+            );
+        }
+
+        fn pump_demo_page_updates_until(
+            application: &mut InteractiveDemo,
+            wake_receiver: &std::sync::mpsc::Receiver<()>,
+            done: impl Fn(&InteractiveDemo) -> bool,
+        ) {
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while !done(application) {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                assert!(
+                    !remaining.is_zero(),
+                    "page worker completes the select action"
+                );
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("page worker wakes the select interaction");
+                application.consume_page_updates(Some(&TestMeasurer));
+            }
+        }
+
+        fn reveal_single_select_face(model: &mut DemoModel) -> (NodeId, Rect) {
+            let select = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select",
+            )
+            .expect("the collapsed select fixture exists");
+            let document_rect = model
+                .single_select_face
+                .as_ref()
+                .expect("the closed select face is installed")
+                .document_rect;
+            let desired_scroll = (document_rect.origin.y - 200.0).max(0.0);
+            let delta = (desired_scroll - model.scroll_offset.y).max(0.0);
+            model
+                .scroll_by(Point::new(0.0, delta), &TestMeasurer)
+                .expect("the select face can be scrolled into view");
+            let face = model.single_select_face.as_ref().unwrap();
+            let rect = model
+                .viewport_document_rect(
+                    face.document_rect,
+                    model.metrics.unwrap().logical_viewport(),
+                )
+                .expect("the select face intersects the viewport");
+            (select, rect)
         }
 
         fn rendered_model_at(location: FixtureLocation, height: f32) -> DemoModel {
@@ -16593,6 +17555,250 @@ mod demo {
 
             assert_eq!(face.label.as_ref(), "界".repeat(42));
             assert!(face.label.len() <= SINGLE_SELECT_LABEL_MAX_BYTES);
+        }
+
+        #[test]
+        fn collapsed_select_pointer_opens_menu_and_picks_enabled_option() {
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut model = rendered_model(800.0);
+            let (select, face_rect) = reveal_single_select_face(&mut model);
+            model.test_page_coordinates = false;
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let window = WindowId::new(1);
+            let face_position = Point::new(
+                face_rect.origin.x + face_rect.size.width * 0.5,
+                face_rect.origin.y + face_rect.size.height * 0.5,
+            );
+            for event in [
+                PlatformEvent::PointerDown {
+                    window,
+                    button: PointerButton::Primary,
+                    position: face_position,
+                    shift: false,
+                    alt: false,
+                },
+                PlatformEvent::PointerUp {
+                    window,
+                    button: PointerButton::Primary,
+                    position: face_position,
+                },
+            ] {
+                dispatch_demo_model_event(&mut application, event);
+            }
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_some()
+                    && application.pending_single_select_menu_defaults.is_empty()
+            });
+
+            let menu = application.model.single_select_menu.as_ref().unwrap();
+            assert_eq!(menu.select, select);
+            assert_eq!(menu.options.len(), 4);
+            let (menu_rect, row_height, _) = application
+                .model
+                .single_select_menu_layout(application.model.metrics.unwrap().logical_viewport())
+                .expect("opening the select shows its bounded option menu");
+            let overlay_start = application
+                .model
+                .scene
+                .commands()
+                .iter()
+                .position(|command| matches!(command, DisplayCommand::BeginViewportOverlay))
+                .unwrap();
+            assert!(matches!(
+                &application.model.scene.commands()[overlay_start
+                    + 1
+                    + SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX],
+                DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "English"
+            ));
+            let disabled_overlay_index = SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX + 2 * 2 + 1;
+            assert!(matches!(
+                &application.model.scene.commands()[overlay_start + 1 + disabled_overlay_index],
+                DisplayCommand::DrawViewportText { text, color, .. }
+                    if text.as_ref() == "Unavailable" && *color == Color::rgb(107, 114, 128)
+            ));
+            assert!(
+                application
+                    .model
+                    .scene
+                    .viewport_feedback_rects()
+                    .iter()
+                    .any(|(rect, color)| *rect == menu_rect && *color == Color::rgb(250, 250, 252))
+            );
+            let disabled_position = Point::new(
+                menu_rect.origin.x + menu_rect.size.width * 0.5,
+                menu_rect.origin.y + row_height * 2.5,
+            );
+            assert_eq!(
+                application.model.element_click_target(disabled_position),
+                None
+            );
+            let option_position = Point::new(
+                menu_rect.origin.x + menu_rect.size.width * 0.5,
+                menu_rect.origin.y + row_height * 1.5,
+            );
+            let expected_option = menu.options[1];
+            for event in [
+                PlatformEvent::PointerDown {
+                    window,
+                    button: PointerButton::Primary,
+                    position: option_position,
+                    shift: false,
+                    alt: false,
+                },
+                PlatformEvent::PointerUp {
+                    window,
+                    button: PointerButton::Primary,
+                    position: option_position,
+                },
+            ] {
+                dispatch_demo_model_event(&mut application, event);
+            }
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_none()
+                    && application.pending_single_select_menu_defaults.is_empty()
+                    && application
+                        .model
+                        .retained_document
+                        .as_ref()
+                        .and_then(|(_, document)| document.select_selected_option(select))
+                        == Some(expected_option)
+            });
+            let face = application.model.single_select_face.as_ref().unwrap();
+            assert_eq!(face.label.as_ref(), "日本語");
+            assert_eq!(application.model.focus_target(), Some(select));
+        }
+
+        #[test]
+        fn collapsed_select_menu_open_requires_a_matching_uncanceled_click() {
+            let model = rendered_model(800.0);
+            let select = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select",
+            )
+            .unwrap();
+            let generation = model.document_generation().unwrap();
+            let pending = PendingSingleSelectMenuDefault {
+                dispatch_result_id: 41,
+                generation,
+                event_target: select,
+                action: SingleSelectMenuDefaultAction::Toggle { select },
+            };
+            let prevented = PageWorkerDispatchResult {
+                task: BrowserTask::new(generation, BrowserTaskEvent::Click { target: select })
+                    .with_dispatch_result_id(41),
+                outcome: PageTaskDispatchOutcome {
+                    click: Some(acro_script::ScriptClickDispatchOutcome {
+                        default_prevented: true,
+                        ..acro_script::ScriptClickDispatchOutcome::default()
+                    }),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            };
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed = take_completed_single_select_menu_default(
+                &mut pending_defaults,
+                generation,
+                prevented,
+            )
+            .expect("the correlated click resolves the menu default");
+            assert!(completed.event_matches);
+            assert!(!completed.allowed);
+            assert!(pending_defaults.is_empty());
+        }
+
+        #[test]
+        fn collapsed_select_menu_wheel_scrolls_bounded_rows_and_outside_press_dismisses() {
+            let options = (0..12)
+                .map(|index| {
+                    format!(
+                        "<option{}>Item {index}</option>",
+                        if index == 0 { " selected" } else { "" }
+                    )
+                })
+                .collect::<String>();
+            let html = format!(
+                "<!doctype html><html><head><style>#fixture-single-select option {{ display:none; }}</style></head><body><select id='fixture-single-select' style='display:block;width:200px;height:30px'>{options}</select></body></html>"
+            );
+            let mut model = rendered_model_with_html(&html, 800.0);
+            let select = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select",
+            )
+            .unwrap();
+            let (_, face_rect) = reveal_single_select_face(&mut model);
+            let viewport = model.metrics.unwrap().logical_viewport();
+            assert!(model.open_single_select_menu(select, viewport));
+            let (menu_rect, row_height, visible_rows) =
+                model.single_select_menu_layout(viewport).unwrap();
+            assert_eq!(visible_rows, SINGLE_SELECT_MENU_VISIBLE_ROWS);
+            assert!(menu_rect.origin.x >= 0.0);
+            assert!(menu_rect.origin.y >= CHROME_HEIGHT);
+            assert!(menu_rect.origin.x + menu_rect.size.width <= viewport.width);
+            assert!(menu_rect.origin.y + menu_rect.size.height <= viewport.height);
+            let first_option = model.single_select_menu.as_ref().unwrap().options[0];
+            let second_option = model.single_select_menu.as_ref().unwrap().options[1];
+            assert_eq!(
+                model.single_select_menu_row_at(Point::new(
+                    menu_rect.origin.x + 2.0,
+                    menu_rect.origin.y + row_height * 0.5,
+                )),
+                Some((0, first_option))
+            );
+
+            model.hover_position = Some(Point::new(
+                menu_rect.origin.x + menu_rect.size.width * 0.5,
+                menu_rect.origin.y + row_height * 0.5,
+            ));
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, row_height),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let menu = model.single_select_menu.as_ref().unwrap();
+            assert_eq!(menu.first_visible, 1);
+            assert_eq!(menu.options[menu.first_visible], second_option);
+
+            let menu_rect = model.single_select_menu_layout(viewport).unwrap().0;
+            let outside = if face_rect.origin.y > 80.0 {
+                Point::new(2.0, CHROME_HEIGHT + 8.0)
+            } else {
+                Point::new(viewport.width - 2.0, viewport.height - 2.0)
+            };
+            model.test_page_coordinates = false;
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: outside,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!menu_rect.contains(outside));
+            assert!(model.single_select_menu.is_none());
+            assert_eq!(
+                model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .select_selected_index(select),
+                Some(0)
+            );
         }
 
         #[test]
