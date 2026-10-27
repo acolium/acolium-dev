@@ -165,3 +165,7 @@ Style tests cover `normal`, numbers, pixel lengths, percentages and `em`; same-e
 ## Inherited-language DOM selector coverage
 
 `language_selectors_match_inherited_html_lang_across_dom_methods` verifies nearest-ancestor HTML `lang` inheritance, local overrides, empty-value inheritance stops, absent language, exact and hyphen-boundary matching, ASCII-insensitivity, live mutations, all six selector methods, lists and combinators, static snapshots, malformed/escaped arguments, term caps and `xml:lang` exclusion. The parser unit test also checks the 128-term boundary and rejection of term 129. This remains trusted-fixture coverage, not browser interoperability evidence.
+
+## Checked-control DOM selector coverage
+
+`checked_selectors_follow_live_input_and_single_select_state_across_dom_methods` verifies live checkedness and selectedness through all six DOM selector APIs, checkbox/radio changes and group normalization, the supported single-select default and property update, checkbox/radio form reset, static `NodeList` membership, malformed pseudo syntax and term bounds. Multiple-select selectedness and other input types remain outside this script DOM selector subset.

@@ -3736,6 +3736,98 @@ mod tests {
     }
 
     #[test]
+    fn checked_selectors_follow_live_input_and_single_select_state_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const form = document.createElement('form');
+                  const checkbox = document.createElement('input');
+                  checkbox.setAttribute('type', 'checkbox');
+                  checkbox.setAttribute('checked', '');
+                  const textInput = document.createElement('input');
+                  textInput.setAttribute('type', 'text');
+                  textInput.setAttribute('checked', '');
+                  const firstRadio = document.createElement('input');
+                  firstRadio.setAttribute('type', 'radio');
+                  firstRadio.setAttribute('name', 'choice');
+                  firstRadio.setAttribute('checked', '');
+                  const secondRadio = document.createElement('input');
+                  secondRadio.setAttribute('type', 'radio');
+                  secondRadio.setAttribute('name', 'choice');
+                  const select = document.createElement('select');
+                  const firstOption = document.createElement('option');
+                  const secondOption = document.createElement('option');
+                  firstOption.textContent = 'First';
+                  secondOption.textContent = 'Second';
+                  select.appendChild(firstOption);
+                  select.appendChild(secondOption);
+                  form.appendChild(checkbox);
+                  form.appendChild(textInput);
+                  form.appendChild(firstRadio);
+                  form.appendChild(secondRadio);
+                  form.appendChild(select);
+                  main.appendChild(form);
+
+                  const initial = checkbox.matches(':CHECKED') &&
+                    document.querySelector('input:checked') === checkbox &&
+                    document.querySelectorAll('input:checked').length === 2 &&
+                    main.querySelector('input:checked') === checkbox &&
+                    main.querySelectorAll('input:checked').length === 2 &&
+                    firstRadio.closest('form > input:checked') === firstRadio &&
+                    secondRadio.matches(':checked') === false &&
+                    firstOption.matches(':checked') && !secondOption.matches(':checked') &&
+                    firstOption.closest('select > option:checked') === firstOption &&
+                    !textInput.matches(':checked') &&
+                    !document.querySelector('button').matches(':checked');
+                  const snapshot = document.querySelectorAll(':checked');
+                  const initialSnapshot = snapshot.length === 3 &&
+                    snapshot[0] === checkbox && snapshot[1] === firstRadio &&
+                    snapshot[2] === firstOption;
+
+                  checkbox.checked = false;
+                  secondRadio.checked = true;
+                  secondOption.selected = true;
+                  const live = !checkbox.matches(':checked') &&
+                    !firstRadio.matches(':checked') && secondRadio.matches(':checked') &&
+                    secondRadio.closest('form > input:checked') === secondRadio &&
+                    !firstOption.matches(':checked') && secondOption.matches(':checked') &&
+                    document.querySelectorAll('input:checked').length === 1 &&
+                    document.querySelectorAll(':checked').length === 2 &&
+                    snapshot.length === 3 && snapshot[0] === checkbox &&
+                    snapshot[1] === firstRadio && snapshot[2] === firstOption;
+
+                  form.reset();
+                  const reset = checkbox.matches(':checked') &&
+                    firstRadio.matches(':checked') && !secondRadio.matches(':checked');
+                  return initial && initialSnapshot && live && reset;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":checked reads live supported input and single-select state across all six DOM selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [":checked()", ":checked(value)", "input:checked, :checked()"] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':checked'.repeat(129))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn empty_selectors_match_live_child_content_across_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

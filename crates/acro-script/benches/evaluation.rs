@@ -137,6 +137,7 @@ fn benchmark_query_selector() {
     benchmark_query_selector_comb();
     benchmark_query_selector_position();
     benchmark_query_selector_language();
+    benchmark_query_selector_checked_options();
 }
 
 fn benchmark_query_selector_language() {
@@ -178,6 +179,72 @@ fn benchmark_query_selector_language() {
             &name,
         );
     }
+}
+
+fn benchmark_query_selector_checked_options() {
+    let option_count = QUERY_DOCUMENT_BUTTONS;
+    let mut document = Document::new();
+    let root = document
+        .create_element("main", Vec::new())
+        .expect("checked-option benchmark root fits document limits");
+    let select = document
+        .create_element("select", vec![Attribute::new("size", "2")])
+        .expect("checked-option benchmark select fits document limits");
+    document
+        .append_child(document.root(), root)
+        .expect("checked-option benchmark root is detached");
+    document
+        .append_child(root, select)
+        .expect("checked-option benchmark select is detached");
+    for index in 0..option_count {
+        let attributes = if index == option_count / 2 {
+            vec![Attribute::new("selected", "")]
+        } else {
+            Vec::new()
+        };
+        let option = document
+            .create_element("option", attributes)
+            .expect("checked-option benchmark option fits document limits");
+        document
+            .append_child(select, option)
+            .expect("checked-option benchmark option is detached");
+    }
+
+    let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+    runtime.bind_document(document).expect("document binds");
+    let query_fixture = format!(
+        "(() => {{ for (let i = 0; i < {QUERY_ALL_PER_EVALUATION}; i++) globalThis.checkedOptionsResult = document.querySelectorAll('option:checked'); return checkedOptionsResult.length === 1; }})()"
+    );
+    for _ in 0..QUERY_ALL_WARMUP_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("checked-option querySelectorAll benchmark evaluates"),
+        );
+    }
+    assert_eq!(
+        runtime
+            .evaluate(black_box(&query_fixture))
+            .expect("checked-option querySelectorAll benchmark evaluates"),
+        ScriptValue::Boolean(true),
+        "checked-option benchmark returns the selected single-select option"
+    );
+
+    let start = Instant::now();
+    for _ in 0..QUERY_ALL_MEASURED_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("checked-option querySelectorAll benchmark evaluates"),
+        );
+    }
+    let elapsed = start.elapsed();
+    let queries = QUERY_ALL_MEASURED_EVALUATIONS * QUERY_ALL_PER_EVALUATION;
+    let nanos_per_query = elapsed.as_nanos() / queries as u128;
+    println!(
+        "query_selector_all_options={option_count} case=single-select checked match queries={queries} elapsed_ns={} ns_per_query={nanos_per_query}",
+        elapsed.as_nanos()
+    );
 }
 
 fn benchmark_query_selector_position() {

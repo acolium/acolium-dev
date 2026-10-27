@@ -38,6 +38,8 @@ const QUERY_SELECTOR_EMPTY: u8 = 1 << 2;
 const QUERY_SELECTOR_ROOT: u8 = 1 << 3;
 const QUERY_SELECTOR_FIRST_OF_TYPE: u8 = 1 << 4;
 const QUERY_SELECTOR_LAST_OF_TYPE: u8 = 1 << 5;
+const QUERY_SELECTOR_CHECKED: u8 = 1 << 6;
+const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_ONLY_CHILD: u8 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
 const QUERY_SELECTOR_ONLY_OF_TYPE: u8 = QUERY_SELECTOR_FIRST_OF_TYPE | QUERY_SELECTOR_LAST_OF_TYPE;
 
@@ -96,6 +98,7 @@ struct QuerySelectorMatchTerms<'query, 'source> {
     attributes: &'query [Option<AttributeQueryTerm<'source>>; MAX_QUERY_SELECTOR_LIST_TERMS],
     language_tags: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
     language_source_cache: &'query RefCell<QuerySelectorLanguageSourceCache>,
+    checked_option_cache: &'query RefCell<QuerySelectorCheckedOptionCache>,
 }
 
 #[derive(Default)]
@@ -188,6 +191,45 @@ impl QuerySelectorLanguageSourceCache {
         {
             *bits |= 1_u64 << (node_index % QUERY_SELECTOR_LANGUAGE_SOURCE_READY_BITS);
         }
+    }
+}
+
+#[derive(Default)]
+struct QuerySelectorCheckedOptionCache {
+    selected_options: Vec<u64>,
+    ready: bool,
+}
+
+impl QuerySelectorCheckedOptionCache {
+    fn contains(&mut self, document: &Document, option_id: NodeId) -> bool {
+        if !self.ready {
+            self.selected_options.clear();
+            self.selected_options.resize(
+                document
+                    .len()
+                    .div_ceil(QUERY_SELECTOR_CHECKED_OPTION_READY_BITS),
+                0,
+            );
+            for select_id in document.node_ids() {
+                if let Some(selected_option) = document.select_selected_option(select_id) {
+                    let index = selected_option.index();
+                    if let Some(bits) = self
+                        .selected_options
+                        .get_mut(index / QUERY_SELECTOR_CHECKED_OPTION_READY_BITS)
+                    {
+                        *bits |= 1_u64 << (index % QUERY_SELECTOR_CHECKED_OPTION_READY_BITS);
+                    }
+                }
+            }
+            self.ready = true;
+        }
+
+        let index = option_id.index();
+        self.selected_options
+            .get(index / QUERY_SELECTOR_CHECKED_OPTION_READY_BITS)
+            .is_some_and(|bits| {
+                bits & (1_u64 << (index % QUERY_SELECTOR_CHECKED_OPTION_READY_BITS)) != 0
+            })
     }
 }
 
@@ -899,6 +941,8 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_EMPTY
                     } else if pseudo_class.eq_ignore_ascii_case("root") {
                         QUERY_SELECTOR_ROOT
+                    } else if pseudo_class.eq_ignore_ascii_case("checked") {
+                        QUERY_SELECTOR_CHECKED
                     } else if pseudo_class.eq_ignore_ascii_case("first-child") {
                         QUERY_SELECTOR_FIRST_CHILD
                     } else if pseudo_class.eq_ignore_ascii_case("last-child") {
@@ -954,11 +998,17 @@ impl<'a> SimpleQuerySelector<'a> {
             attributes,
             language_tags,
             language_source_cache,
+            checked_option_cache,
         } = terms;
         if self.pseudo_class_flags & QUERY_SELECTOR_EMPTY != 0 && !element_state.is_empty {
             return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_ROOT != 0 && !element_state.is_root {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_CHECKED != 0
+            && !query_selector_checked(document, node_id, element, checked_option_cache)
+        {
             return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_FIRST_OF_TYPE != 0
@@ -1131,6 +1181,7 @@ struct QuerySelectorList<'a> {
     language_tags: [Option<&'a str>; MAX_QUERY_SELECTOR_LIST_TERMS],
     language_tag_count: usize,
     language_source_cache: RefCell<QuerySelectorLanguageSourceCache>,
+    checked_option_cache: RefCell<QuerySelectorCheckedOptionCache>,
 }
 
 const _: () = assert!(MAX_QUERY_SELECTOR_LIST_COMPOUNDS <= u16::BITS as usize);
@@ -1261,6 +1312,7 @@ impl<'a> QuerySelectorList<'a> {
             language_tags: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
             language_tag_count: 0,
             language_source_cache: RefCell::new(QuerySelectorLanguageSourceCache::default()),
+            checked_option_cache: RefCell::new(QuerySelectorCheckedOptionCache::default()),
         };
         let mut branch_start = 0;
         let mut total_terms = 0_usize;
@@ -1378,6 +1430,7 @@ impl<'a> QuerySelectorList<'a> {
             attributes: &self.attributes,
             language_tags: &self.language_tags,
             language_source_cache: &self.language_source_cache,
+            checked_option_cache: &self.checked_option_cache,
         }
     }
 
@@ -1740,6 +1793,21 @@ fn element_is_empty(document: &Document, node_id: NodeId) -> Result<bool, Docume
         child = child_node.next_sibling();
     }
     Ok(true)
+}
+
+fn query_selector_checked(
+    document: &Document,
+    node_id: NodeId,
+    element: &ElementData,
+    checked_option_cache: &RefCell<QuerySelectorCheckedOptionCache>,
+) -> bool {
+    if element.tag_name.eq_ignore_ascii_case("input") {
+        return document.input_checkedness(node_id) == Some(true);
+    }
+    element.tag_name.eq_ignore_ascii_case("option")
+        && checked_option_cache
+            .borrow_mut()
+            .contains(document, node_id)
 }
 
 fn query_selector_language_matches(
