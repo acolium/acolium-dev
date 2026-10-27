@@ -46,7 +46,7 @@ mod demo {
     };
     use unicode_segmentation::UnicodeSegmentation;
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover, #fixture-action-input:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus, #fixture-action-input:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active, #fixture-action-input:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #fixture-textarea { width: 200px; height: 72px; } #fixture-listbox { display: block; border: 1px solid #6b7280; width: 200px; cursor: pointer; } #fixture-listbox:focus { background-color: #fef3c7; } #fixture-listbox option { display: block; } #fixture-listbox option:checked { background-color: #bfdbfe; } #fixture-listbox option:disabled { color: #6b7280; } #fixture-single-select { display: block; width: 200px; height: 30px; border: 1px solid #6b7280; background-color: #f9fafb; cursor: pointer; } #fixture-single-select:focus { background-color: #fef3c7; } #fixture-single-select option { display: none; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover, #fixture-action-input:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus, #fixture-action-input:focus { background-color: #ffff00; } #fixture-button:focus-visible, #fixture-action-input:focus-visible, #fixture-text-input:focus-visible { color: #cc0000; } #fixture-button { cursor: pointer; } #fixture-button:active, #fixture-action-input:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #fixture-textarea { width: 200px; height: 72px; } #fixture-listbox { display: block; border: 1px solid #6b7280; width: 200px; cursor: pointer; } #fixture-listbox:focus { background-color: #fef3c7; } #fixture-listbox option { display: block; } #fixture-listbox option:checked { background-color: #bfdbfe; } #fixture-listbox option:disabled { color: #6b7280; } #fixture-single-select { display: block; width: 200px; height: 30px; border: 1px solid #6b7280; background-color: #f9fafb; cursor: pointer; } #fixture-single-select:focus { background-color: #fef3c7; } #fixture-single-select option { display: none; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, drag across an image, or drag within the text input to select its value.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -1540,6 +1540,8 @@ mod demo {
         hover_target: Option<acro_foundation::NodeId>,
         rendered_hover_target: Option<acro_foundation::NodeId>,
         rendered_focus_target: Option<acro_foundation::NodeId>,
+        rendered_focus_visible_target: Option<acro_foundation::NodeId>,
+        keyboard_focus_modality: bool,
         active_target: Option<acro_foundation::NodeId>,
         rendered_active_target: Option<acro_foundation::NodeId>,
         rendered_target_target: Option<acro_foundation::NodeId>,
@@ -1603,6 +1605,8 @@ mod demo {
                 hover_target: None,
                 rendered_hover_target: None,
                 rendered_focus_target: None,
+                rendered_focus_visible_target: None,
+                keyboard_focus_modality: false,
                 active_target: None,
                 rendered_active_target: None,
                 rendered_target_target: None,
@@ -1663,6 +1667,13 @@ mod demo {
                 event
             };
             let mut effects = DemoEffects::default();
+            let previous_focus_visible_target = self.focus_visible_target();
+            if matches!(event, PlatformEvent::KeyDown { .. }) {
+                self.keyboard_focus_modality = true;
+                if self.focus_visible_target() != previous_focus_visible_target {
+                    effects.redraw = self.apply_pending_interaction_restyle(font)?;
+                }
+            }
             if let PlatformEvent::KeyDown { key, shift, .. } = event {
                 if let Some(target) = self.focus_target() {
                     effects.page_keydown_task = self.fixture_keydown_task(target, key, shift);
@@ -1875,6 +1886,9 @@ mod demo {
                     }
                     self.chrome_pointer_over = false;
                     self.chrome_hover = None;
+                    if button == PointerButton::Primary {
+                        self.keyboard_focus_modality = false;
+                    }
                     let address_was_focused = self.chrome_focus == Some(ChromeControl::Address);
                     if button == PointerButton::Primary {
                         self.chrome_pressed_pointer = None;
@@ -4730,6 +4744,13 @@ mod demo {
                 .or_else(|| self.links.focused_link())
         }
 
+        fn focus_visible_target(&self) -> Option<acro_foundation::NodeId> {
+            let target = self.focus_target()?;
+            (self.keyboard_focus_modality
+                || self.focusable_control_kind(target) == Some(PageFocusKind::TextInput))
+            .then_some(target)
+        }
+
         fn refresh_page_focus_candidates(&mut self) {
             self.page_focus_candidates.clear();
             self.page_focus_order_indices.clear();
@@ -6212,10 +6233,12 @@ mod demo {
             preserve_pressed_gesture: bool,
         ) -> Result<bool, DemoError> {
             let focus_target = self.focus_target();
+            let focus_visible_target = self.focus_visible_target();
             let active_style_target = self.active_style_target();
             let target_target = self.current_target_target();
             if (self.hover_target == self.rendered_hover_target
                 && focus_target == self.rendered_focus_target
+                && focus_visible_target == self.rendered_focus_visible_target
                 && active_style_target == self.rendered_active_target
                 && target_target == self.rendered_target_target)
                 || (!preserve_pressed_gesture && self.has_pending_interaction_gesture())
@@ -6249,6 +6272,7 @@ mod demo {
                 acro_style::StyleInteractionState {
                     hover_target: self.hover_target,
                     focus_target,
+                    focus_visible_target,
                     active_target: active_style_target,
                     target_target,
                 },
@@ -6258,6 +6282,7 @@ mod demo {
             let Some(output) = output else {
                 self.rendered_hover_target = self.hover_target;
                 self.rendered_focus_target = focus_target;
+                self.rendered_focus_visible_target = focus_visible_target;
                 self.rendered_active_target = active_style_target;
                 self.rendered_target_target = target_target;
                 return Ok(false);
@@ -6275,6 +6300,7 @@ mod demo {
             self.update_scrollbar_overlays(font);
             let current_focus_target = self.focus_target();
             self.rendered_focus_target = focus_target;
+            self.rendered_focus_visible_target = focus_visible_target;
             self.rendered_target_target = target_target;
             if current_focus_target != focus_target {
                 self.apply_pending_interaction_restyle(font)?;
@@ -6497,6 +6523,7 @@ mod demo {
             let images = fixture_image_resources()?;
             let target_target = target_for_location(&document, self.navigation.location());
             let focus_target = self.focus_target();
+            let focus_visible_target = self.focus_visible_target();
             self.active_target = None;
             let output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
                 document,
@@ -6507,6 +6534,7 @@ mod demo {
                 acro_style::StyleInteractionState {
                     hover_target: self.hover_target,
                     focus_target,
+                    focus_visible_target,
                     target_target,
                     ..acro_style::StyleInteractionState::default()
                 },
@@ -6526,6 +6554,7 @@ mod demo {
             self.update_scrollbar_overlays(font);
             let current_focus_target = self.focus_target();
             self.rendered_focus_target = focus_target;
+            self.rendered_focus_visible_target = focus_visible_target;
             self.rendered_target_target = target_target;
             if self.navigation.location().fragment.is_some() {
                 self.set_fragment_scroll_offset(self.content_page_viewport_height(viewport.height));
@@ -6580,6 +6609,8 @@ mod demo {
             let images = fixture_image_resources()?;
             let (output, target_target) = if let Some(document) = cached_document {
                 let target_target = target_for_location(&document, self.navigation.location());
+                let focus_target = self.focus_target();
+                let focus_visible_target = self.focus_visible_target();
                 let output =
                     render_document_with_linked_stylesheets_and_images_with_interaction_state(
                         document,
@@ -6589,6 +6620,8 @@ mod demo {
                         &images,
                         acro_style::StyleInteractionState {
                             target_target,
+                            focus_target,
+                            focus_visible_target,
                             ..acro_style::StyleInteractionState::default()
                         },
                     )
@@ -6615,7 +6648,9 @@ mod demo {
                 },
             );
             self.update_scrollbar_overlays(font);
+            self.rendered_focus_target = self.focus_target();
             self.rendered_target_target = target_target;
+            self.rendered_focus_visible_target = self.focus_visible_target();
             self.refresh_address_chrome(font)?;
             Ok(())
         }
@@ -6755,6 +6790,7 @@ mod demo {
                 self.hover_target = None;
                 self.rendered_hover_target = None;
                 self.rendered_focus_target = None;
+                self.rendered_focus_visible_target = None;
                 self.active_target = None;
                 self.rendered_active_target = None;
                 self.rendered_target_target = None;
@@ -9745,6 +9781,7 @@ mod demo {
                     acro_style::StyleInteractionState {
                         hover_target: model.hover_target,
                         focus_target: model.focus_target(),
+                        focus_visible_target: model.focus_visible_target(),
                         active_target: model.active_style_target(),
                         target_target: model.rendered_target_target,
                     },
@@ -15681,6 +15718,7 @@ mod demo {
                 )
                 .unwrap();
             assert_eq!(model.keyboard.focused_target(), Some(target));
+            assert_eq!(model.focus_visible_target(), Some(target));
             let metrics = model.metrics.expect("fixture model has surface metrics");
             let pointer_window_position = Point::new(position.x, position.y + CHROME_HEIGHT);
             let expected_caret = hit_text_input_caret(
@@ -15702,6 +15740,7 @@ mod demo {
                 .unwrap();
 
             assert_eq!(model.keyboard.focused_target(), Some(target));
+            assert_eq!(model.rendered_focus_visible_target, Some(target));
             assert_eq!(model.rendered_focus_target, Some(target));
             assert_eq!(
                 model.styles.as_ref().unwrap().get(target).background,
@@ -15736,6 +15775,8 @@ mod demo {
                 .unwrap();
             assert!(blur.redraw);
             assert_eq!(model.keyboard.focused_target(), None);
+            assert_eq!(model.focus_visible_target(), None);
+            assert_eq!(model.rendered_focus_visible_target, None);
             assert_eq!(model.rendered_focus_target, None);
             assert_eq!(
                 model.styles.as_ref().unwrap().get(target).background,
@@ -19563,6 +19604,11 @@ mod demo {
             assert!(release.redraw);
             assert_eq!(model.keyboard.focused_target(), Some(target));
             assert_eq!(model.rendered_focus_target, Some(target));
+            assert_eq!(model.rendered_focus_visible_target, None);
+            assert_ne!(
+                model.styles.as_ref().unwrap().get(target).color,
+                acro_style::Color::rgb(204, 0, 0)
+            );
             assert_eq!(
                 model.styles.as_ref().unwrap().get(target).background,
                 acro_style::Color::rgb(255, 255, 0)
@@ -19798,9 +19844,14 @@ mod demo {
                 press_tab(&mut model, false);
             }
             assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(model.focus_visible_target(), Some(target));
             assert_eq!(
                 model.styles.as_ref().unwrap().get(target).background,
                 acro_style::Color::rgb(255, 255, 0)
+            );
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).color,
+                acro_style::Color::rgb(204, 0, 0)
             );
         }
 

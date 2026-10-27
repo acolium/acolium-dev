@@ -39,11 +39,14 @@ impl MediaViewport {
 }
 
 /// Current pointer, keyboard, press, and URL-fragment targets for one style computation.
-/// Hover and active state also apply to the target's element ancestors; focus and target state do not.
+/// Hover and active state also apply to the target's element ancestors; focus, focus-visible, and
+/// target state do not. `focus_visible_target` must be the focused element when the user agent's
+/// focus-indication heuristic says to show an indicator.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StyleInteractionState {
     pub hover_target: Option<NodeId>,
     pub focus_target: Option<NodeId>,
+    pub focus_visible_target: Option<NodeId>,
     pub active_target: Option<NodeId>,
     pub target_target: Option<NodeId>,
 }
@@ -5869,6 +5872,72 @@ mod tests {
             },
         );
         assert_eq!(other_focused.get(other).color, super::Color::BLACK);
+    }
+
+    #[test]
+    fn focus_visible_matches_only_the_current_focus_target() {
+        let document = parse(
+            "<style>#target { color: blue; } #target:focus { background-color: yellow; } #target:focus-visible { color: red; } #target:not(:focus-visible) { font-weight: 700; } #ancestor:focus-visible { background-color: green; } #other:focus-visible { font-weight: 700; }</style><main id='ancestor'><span id='target'>text</span></main><button id='other'>other</button>",
+        )
+        .unwrap();
+        let target = node_with_id(&document, "target");
+        let ancestor = node_with_id(&document, "ancestor");
+        let other = node_with_id(&document, "other");
+
+        let keyboard_focused = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(target),
+                focus_visible_target: Some(target),
+                ..StyleInteractionState::default()
+            },
+        );
+        assert_eq!(
+            keyboard_focused.get(target).color,
+            super::Color::rgb(255, 0, 0)
+        );
+        assert_eq!(
+            keyboard_focused.get(target).background,
+            super::Color::rgb(255, 255, 0)
+        );
+        assert_ne!(
+            keyboard_focused.get(ancestor).background,
+            super::Color::rgb(0, 128, 0)
+        );
+        assert_eq!(keyboard_focused.get(other).font_weight, 400);
+
+        let pointer_focused = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(target),
+                ..StyleInteractionState::default()
+            },
+        );
+        assert_eq!(
+            pointer_focused.get(target).color,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(
+            pointer_focused.get(target).background,
+            super::Color::rgb(255, 255, 0)
+        );
+        assert_eq!(pointer_focused.get(target).font_weight, 700);
+        assert_eq!(pointer_focused.get(other).font_weight, 400);
+
+        let mismatched_focus_visible = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(target),
+                focus_visible_target: Some(other),
+                ..StyleInteractionState::default()
+            },
+        );
+        assert_eq!(
+            mismatched_focus_visible.get(target).color,
+            super::Color::rgb(0, 0, 255)
+        );
+        assert_eq!(mismatched_focus_visible.get(target).font_weight, 700);
+        assert_eq!(mismatched_focus_visible.get(other).font_weight, 400);
     }
 
     #[test]

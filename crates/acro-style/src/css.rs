@@ -163,6 +163,7 @@ struct CompoundSelector {
     empty_count: u16,
     hover_count: u16,
     focus_count: u16,
+    focus_visible_count: u16,
     focus_within_count: u16,
     active_count: u16,
     target_count: u16,
@@ -201,6 +202,7 @@ enum SimpleSelector {
     Lang(Box<str>),
     Hover,
     Focus,
+    FocusVisible,
     FocusWithin,
     Active,
     Target,
@@ -388,6 +390,7 @@ pub(super) struct SelectorMatchScratch {
     language_source_ready: Vec<u64>,
     hovered_elements: Vec<u64>,
     focus_target: Option<NodeId>,
+    focus_visible_target: Option<NodeId>,
     focus_within_elements: Vec<u64>,
     focus_within_elements_ready: bool,
     disabled_fieldset_ancestors: Vec<u64>,
@@ -430,6 +433,12 @@ impl SelectorMatchScratch {
     ) {
         self.set_hover_target(document, targets.hover_target);
         self.set_focus_target(document, targets.focus_target);
+        self.focus_visible_target = targets.focus_visible_target.filter(|node_id| {
+            self.focus_target == Some(*node_id)
+                && document
+                    .node(*node_id)
+                    .is_some_and(|node| matches!(node.kind(), NodeKind::Element(_)))
+        });
         self.active_target = targets.active_target.filter(|node_id| {
             document
                 .node(*node_id)
@@ -486,6 +495,10 @@ impl SelectorMatchScratch {
 
     fn is_focused(&self, node_id: NodeId) -> bool {
         self.focus_target == Some(node_id)
+    }
+
+    fn is_focus_visible(&self, node_id: NodeId) -> bool {
+        self.focus_visible_target == Some(node_id)
     }
 
     fn is_focus_within(&mut self, document: &Document, node_id: NodeId) -> bool {
@@ -1357,6 +1370,7 @@ impl CompoundSelector {
                 .saturating_add(self.empty_count)
                 .saturating_add(self.hover_count)
                 .saturating_add(self.focus_count)
+                .saturating_add(self.focus_visible_count)
                 .saturating_add(self.focus_within_count)
                 .saturating_add(self.active_count)
                 .saturating_add(self.target_count)
@@ -1397,6 +1411,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.empty_count))
             .saturating_add(usize::from(self.hover_count))
             .saturating_add(usize::from(self.focus_count))
+            .saturating_add(usize::from(self.focus_visible_count))
             .saturating_add(usize::from(self.focus_within_count))
             .saturating_add(usize::from(self.active_count))
             .saturating_add(usize::from(self.target_count))
@@ -1466,6 +1481,7 @@ impl CompoundSelector {
             && (self.root_count == 0 || is_document_element(document, node_id))
             && (self.hover_count == 0 || scratch.is_hovered(node_id))
             && (self.focus_count == 0 || scratch.is_focused(node_id))
+            && (self.focus_visible_count == 0 || scratch.is_focus_visible(node_id))
             && (self.focus_within_count == 0 || scratch.is_focus_within(document, node_id))
             && (self.active_count == 0 || scratch.is_active(document, node_id))
             && (self.target_count == 0 || scratch.is_target(node_id))
@@ -1695,6 +1711,7 @@ impl SimpleSelector {
             | Self::Lang(_)
             | Self::Hover
             | Self::Focus
+            | Self::FocusVisible
             | Self::FocusWithin
             | Self::Active
             | Self::Target
@@ -1758,6 +1775,7 @@ impl SimpleSelector {
             Self::Lang(language) => scratch.matches_language(document, node_id, language),
             Self::Hover => scratch.is_hovered(node_id),
             Self::Focus => scratch.is_focused(node_id),
+            Self::FocusVisible => scratch.is_focus_visible(node_id),
             Self::FocusWithin => scratch.is_focus_within(document, node_id),
             Self::Active => scratch.is_active(document, node_id),
             Self::Target => scratch.is_target(node_id),
@@ -2451,6 +2469,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut empty_count = 0_u16;
     let mut hover_count = 0_u16;
     let mut focus_count = 0_u16;
+    let mut focus_visible_count = 0_u16;
     let mut focus_within_count = 0_u16;
     let mut active_count = 0_u16;
     let mut target_count = 0_u16;
@@ -2504,6 +2523,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 hover_count = hover_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("focus") {
                 focus_count = focus_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("focus-visible") {
+                focus_visible_count = focus_visible_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("focus-within") {
                 focus_within_count = focus_within_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("active") {
@@ -2622,6 +2643,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && empty_count == 0
         && hover_count == 0
         && focus_count == 0
+        && focus_visible_count == 0
         && focus_within_count == 0
         && active_count == 0
         && target_count == 0
@@ -2657,6 +2679,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         empty_count,
         hover_count,
         focus_count,
+        focus_visible_count,
         focus_within_count,
         active_count,
         target_count,
@@ -2730,6 +2753,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.focus_count == 1 {
         return Some(SimpleSelector::Focus);
+    }
+    if compound.focus_visible_count == 1 {
+        return Some(SimpleSelector::FocusVisible);
     }
     if compound.focus_within_count == 1 {
         return Some(SimpleSelector::FocusWithin);
@@ -7292,6 +7318,27 @@ mod tests {
         }
         assert!(parse_selector(":focus-within()").is_none());
         assert!(parse_selector(":focus-within-parent").is_none());
+    }
+
+    #[test]
+    fn focus_visible_selector_parser_preserves_specificity_and_negation() {
+        for (source, specificity) in [
+            (":focus-visible", super::Specificity(0, 1, 0)),
+            ("button:FOCUS-VISIBLE", super::Specificity(0, 1, 1)),
+            (
+                ".target:focus-visible:focus-visible",
+                super::Specificity(0, 3, 0),
+            ),
+            (":not(:focus-visible)", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        assert!(parse_selector(":focus-visible()").is_none());
+        assert!(parse_selector(":focus-visible-parent").is_none());
     }
 
     #[test]

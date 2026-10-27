@@ -97,6 +97,22 @@ an ancestor selector still matches after rightmost-compound indexing. An engine 
 ancestor's inherited text color reaches a full draw-text command. These CPU tests do not establish
 native focus delivery or flat-tree conformance.
 
+## Focus-visible pseudo-class evidence
+
+Selectors Level 4 defines `:focus-visible` from the user agent's focus-indication heuristic
+([Selectors Level 4, §9.4](https://www.w3.org/TR/selectors/#the-focus-visible-pseudo)). Acrolium
+supplies it as a separate exact-element target that must equal `focus_target`; it never propagates
+to ancestors. The case-insensitive parser accepts it in compounds and as the supported single
+`:not()` argument, with one pseudo-class specificity point per occurrence.
+
+The macOS fixture uses a bounded modality heuristic: keyboard input enables the pseudo-class for
+the focused page element, primary pointer input suppresses it for non-text controls, and focused
+text-entry controls remain eligible after pointer input. The selector does not change focus
+arbitration or tab order. Tests cover keyboard versus pointer focus, text-input focus, mismatch
+rejection, exact-target matching, case handling, specificity and negation. These model tests do not
+establish physical-device behavior or the complete heuristic of any browser user agent. An engine
+test verifies the selected focus-visible color reaches a draw-text command.
+
 ## Correctness evidence
 
 The original descendant/child slice passed 27 `acro-style` unit tests. Current coverage checks
