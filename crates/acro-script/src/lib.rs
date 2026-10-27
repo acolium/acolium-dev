@@ -2646,13 +2646,28 @@ mod tests {
     #[test]
     fn element_matches_tests_only_the_current_receiver_element() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
-        runtime
-            .bind_document(document_with_query_targets())
-            .expect("document binds");
+        let mut document = document_with_query_targets();
+        let main = document
+            .node(document.root())
+            .and_then(|node| node.first_child())
+            .expect("query fixture has a main element");
+        let select = document
+            .create_element("select", vec![Attribute::new("id", "match-select")])
+            .expect("select fits document limits");
+        let option = document
+            .create_element("option", vec![Attribute::new("id", "match-option")])
+            .expect("option fits document limits");
+        document
+            .append_child(select, option)
+            .expect("option is detached");
+        document
+            .append_child(main, select)
+            .expect("select is detached");
+        runtime.bind_document(document).expect("document binds");
 
         assert_eq!(
             runtime.evaluate(
-                "(() => { const main = document.querySelector('#main'); const button = document.querySelector('#shared'); const generic = document.createElement('x-widget'); generic.setAttribute('id', 'generic'); generic.className = 'custom token'; const select = document.createElement('select'); const option = document.createElement('option'); select.appendChild(option); main.appendChild(select); const text = document.createTextNode('text'); button.appendChild(generic); globalThis.matchMain = main; globalThis.matchButton = button; globalThis.matchGeneric = generic; globalThis.matchSelect = select; globalThis.matchOption = option; globalThis.matchText = text; return main.matches('MAIN') && main.matches('*') && main.matches('.page.shell#main') && !main.matches('section') && button.matches('BUTTON.action#shared') && !button.matches('.page') && !button.matches('x-widget') && generic.matches('X-WIDGET#generic.custom') && generic.matches('*') && !generic.matches('button') && select.matches('SELECT') && option.matches('option') && typeof text.matches === 'undefined'; })()"
+                "(() => { const main = document.querySelector('#main'); const button = document.querySelector('#shared'); const generic = document.createElement('x-widget'); generic.setAttribute('id', 'generic'); generic.className = 'custom token'; const select = document.querySelector('#match-select'); const option = document.querySelector('#match-option'); const text = document.createTextNode('text'); button.appendChild(generic); globalThis.matchMain = main; globalThis.matchButton = button; globalThis.matchGeneric = generic; globalThis.matchSelect = select; globalThis.matchOption = option; globalThis.matchText = text; return main.matches('MAIN') && main.matches('*') && main.matches('.page.shell#main') && !main.matches('section') && button.matches('BUTTON.action#shared') && !button.matches('.page') && !button.matches('x-widget') && generic.matches('X-WIDGET#generic.custom') && generic.matches('*') && !generic.matches('button') && select.matches('SELECT') && option.matches('option') && typeof text.matches === 'undefined'; })()"
             ),
             Ok(ScriptValue::Boolean(true)),
             "matches checks generic, name-reflecting, select and option element wrappers"
