@@ -57,6 +57,8 @@ The trusted-fixture `name` property adds no retained DOM sidecar. The wrapper se
 
 The optimized `acro-script` evaluation benchmark runs one querySelector case over a `main` root with 4,096 buttons and divides the time for 64 repeated queries per evaluation by the query count. Across three arm64 macOS runs, a last-button `button.item.active#query-target` match measured 45.639–45.991 µs/query, and a no-match `button.item.missing` measured 94.446–94.977 µs/query. These figures include JavaScript evaluation and loop overhead, are synthetic, and have no matched pre-change baseline; allocator calls, RSS and real-page latency are not measured. `Element.querySelector()` reuses the same fixed-state descendant cursor and adds no per-query Rust scratch or result collection. No separate element-query benchmark or allocator/RSS measurement was run, so the document-query timings do not establish element-query latency.
 
+`Element.matches()` reuses the bounded selector parser and fixed term arrays, then checks one receiver element. It performs no descendant traversal and creates no result wrapper or result collection. No standalone `matches()` benchmark was run; the `querySelector()` measurements above do not establish its throughput, allocator/RSS behavior or real-page latency.
+
 ## Baseline rules
 `flex-direction:row-reverse` adds no per-item storage; `ComputedStyle` measured 284 bytes before and after on the tested macOS arm64/Rust 1.87.0 target, and retained flex-item capacities stayed 32 bytes per item. Two matched nowrap-row benchmark runs show only small mixed timing differences against normal rows, so no broad latency claim is supported. See [Flexbox layout evidence](../evidence/flex-layout.md).
 

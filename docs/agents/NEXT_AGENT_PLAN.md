@@ -2,7 +2,52 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (trusted-fixture `Element.querySelector()`)
+## Latest handover — 2026-10-27 (trusted-fixture `Element.matches()`)
+
+### Repository state and exact-commit reviews
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Latest implementation/test commit: `2cc96b41838da29de9b4467f8fe678a43c1f28bd` (`test: initialize specialized matches fixture`), parent `d1d35da13e770312bc9d256dc45d91b470c1ef4c`.
+- Source commit `80ffef23aa082d8294fd5f2de6edb4eb6313f563` (`feat: add bounded element matches`), parent `1d90cd77f29e6f9ee6b1180a818ab1ac0cb8cf27`, received a fresh GPT-6 Luna High review. The reviewer found a P2 test-coverage gap: specialized wrappers were not exercised.
+- Test commit `d1d35da13e770312bc9d256dc45d91b470c1ef4c` (`test: cover matches on specialized elements`), parent `80ffef23aa082d8294fd5f2de6edb4eb6313f563`, received a fresh review that found the option wrapper was created before attachment and kept its cached generic prototype.
+- Corrective test commit `2cc96b41838da29de9b4467f8fe678a43c1f28bd` initializes the select/option relationship before binding and obtains wrappers after binding. A fresh GPT-6 Luna High review of that exact commit against its parent found no actionable findings and confirmed the specialized select/option paths are exercised.
+- This handover commit's hash cannot be recorded within itself; the next handover must record it and its exact review outcome. Review every commit with a fresh GPT-6 Luna High subagent before creating the following commit.
+- No pull request is attached or otherwise known. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
+
+### Target pursued and completed
+
+- Added trusted-fixture `Element.matches()` on the shared element prototype. It reuses the bounded simple-compound parser, argument conversion, selector length limits and error mapping used by the query methods.
+- Matching reads only the receiver's current type, ID and class values, returns a Boolean, and does not traverse descendants or create a result wrapper/collection. Generic, name-reflecting, select and option wrappers inherit the method; text wrappers do not expose it, wrong-kind calls throw `TypeError`, and stale generations are rejected.
+- Added deterministic positive/negative type, ID and class checks; current attribute mutation; receiver-only behavior; generic and specialized wrapper paths; malformed/out-of-subset selectors; term/input bounds; Symbol conversion; wrong-kind and stale-generation coverage.
+
+### Verification actually performed
+
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script element_matches_tests_only_the_current_receiver_element -- --nocapture` passed after the final fixture correction.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed after the final correction, including workspace and example tests, strict Clippy and local policy checks; all 206 interactive-demo tests passed.
+- An earlier full-gate attempt had one timing timeout in `demo::tests::listbox_tab_keyboard_and_pointer_updates_reach_checked_paint`. The exact test passed when rerun with the repository's default toolchain, and subsequent complete gate runs passed.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `.github/workflows/` remains absent.
+
+### Verification not performed
+
+- No standalone `Element.matches()` benchmark, allocator/RSS measurement or real-page latency measurement was run. Existing `querySelector()` timings do not establish `matches()` throughput.
+- Render smoke, native pixel, physical-input and browser-interoperability checks were not run because this binding change does not alter rendering or native input routing.
+
+### Before/after, limits and stop point
+
+- Before this slice, trusted-fixture elements had bounded `Document.querySelector()` and `Element.querySelector()` but no `Element.matches()` method. Elements can now test their own current type/ID/class terms with a Boolean result.
+- Selector lists, combinators, attribute selectors, pseudo-selectors, namespaces, escaped identifiers, `closest()`, `querySelectorAll`, `NodeList`, CSSOM and external-page scripts remain unsupported. Full CSS Level 3 / ES2026 conformance, browser interoperability, physical native input, allocator/RSS and real-page latency remain unproven.
+- The bounded target is complete and the final test-correction commit passed review. The documentation/handover commit must receive its own fresh exact-commit review before further implementation.
+
+### Next bounded target — attribute presence and exact-value selectors
+
+Extend the shared simple-compound parser with bounded `[attribute]` presence and `[attribute="value"]` exact-value terms, then exercise the same grammar through `Document.querySelector()`, `Element.querySelector()` and `Element.matches()`. Keep values case-sensitive, attribute-name handling ASCII-case-insensitive for the HTML fixture, and escapes, flags, selector lists, combinators, pseudo-selectors and CSSOM out of scope. Use fixed-capacity parser storage; add deterministic positive/negative and combined-selector tests, attribute-name casing, live mutation, malformed quoting, term/input limits, and preserve receiver-only `matches()` behavior. Update architecture, DOM evidence, testing, performance, roadmap and handover only for this subset.
+
+### Invariants and PR / CI constraints
+
+- Preserve the Acrolium-owned parser, bounded source conversion, fixed term arrays, exact ID/class matching, ASCII-insensitive type matching, owner-thread execution, runtime/document generation checks and no query-result retention. `matches()` must inspect only its receiver and include only element candidates.
+- Re-read the current handover and relevant architecture/evidence/tests before editing. Run focused tests, `./scripts/check-local.sh`, formatting, `git diff --check` and `scripts/assert-no-ci.sh`; run render smoke if rendering behavior changes. Inspect the complete diff and have a fresh GPT-6 Luna High subagent review every exact commit before creating the next commit.
+- Keep `.github/workflows/` absent. Do not push or create a pull request without explicit human authorization.
+
+## Historical handover — 2026-10-27 (trusted-fixture `Element.querySelector()`)
 
 ### Repository state and review gate
 
