@@ -2092,7 +2092,12 @@ fn apply_sorted_candidates(
             candidate.declaration_order,
         )
     });
-    for candidate in candidates {
+    let mut last_line_height_candidate = None;
+    for (index, candidate) in candidates.iter().enumerate() {
+        if matches!(candidate.property, css::Property::LineHeight(_)) {
+            last_line_height_candidate = Some(index);
+            continue;
+        }
         apply_property(
             style,
             font_size_basis,
@@ -2102,6 +2107,16 @@ fn apply_sorted_candidates(
             scrollbar_style,
             overscroll_behavior,
         );
+    }
+    if let Some(index) = last_line_height_candidate {
+        if let Some(value) = candidates[..=index].iter().rev().find_map(|candidate| {
+            let css::Property::LineHeight(value) = candidate.property else {
+                return None;
+            };
+            resolve_line_height(value, style.font_size)
+        }) {
+            style.line_height = value;
+        }
     }
 }
 
@@ -2115,6 +2130,25 @@ fn resolve_font_size(value: css::FontSizeValue, font_size_basis: f32) -> Option<
     };
     (resolved.is_finite() && (0.0..=f64::from(f32::MAX)).contains(&resolved))
         .then_some(resolved as f32)
+}
+
+fn resolve_line_height(value: css::LineHeightValue, font_size: f32) -> Option<LineHeight> {
+    match value {
+        css::LineHeightValue::Normal => Some(LineHeight::Normal),
+        css::LineHeightValue::Number(value) => Some(LineHeight::Number(value)),
+        css::LineHeightValue::Length(value) => Some(LineHeight::Length(value)),
+        css::LineHeightValue::Percentage(value) => {
+            resolve_relative_line_height(f64::from(font_size) * f64::from(value) / 100.0)
+        }
+        css::LineHeightValue::Em(value) => {
+            resolve_relative_line_height(f64::from(font_size) * f64::from(value))
+        }
+    }
+}
+
+fn resolve_relative_line_height(value: f64) -> Option<LineHeight> {
+    (value.is_finite() && (0.0..=f64::from(f32::MAX)).contains(&value))
+        .then_some(LineHeight::Length(value as f32))
 }
 
 fn append_matching_rule_candidates(
@@ -2271,7 +2305,7 @@ fn apply_property(
                 style.font_size = value;
             }
         }
-        Property::LineHeight(value) => style.line_height = value,
+        Property::LineHeight(_) => unreachable!("line-height resolves after font-size candidates"),
         Property::FontWeight(value) => style.font_weight = value,
         Property::Italic(value) => style.italic = value,
         Property::Width(value) => {
@@ -4878,6 +4912,42 @@ mod tests {
         assert_eq!(styles.get(span).font_size, 20.0);
         assert_eq!(styles.get(span).line_height, LineHeight::Number(1.5));
         assert_eq!(styles.get(fixed).line_height, LineHeight::Length(24.0));
+    }
+
+    #[test]
+    fn relative_line_heights_resolve_after_font_size_and_inherit_as_lengths() {
+        let document = parse(
+            "<div id='percent-first' style='line-height:150%;font-size:20px'></div><div id='em-first' style='line-height:1.5EM;font-size:20px'></div><div id='em-last' style='font-size:20px;line-height:1.5em'></div><div id='percent-parent' style='font-size:20px;line-height:150%'><span id='length-child' style='font-size:40px'></span></div><div id='number-parent' style='font-size:20px;line-height:1.5'><span id='number-child' style='font-size:40px'></span></div><div id='ordered' style='font-size:20px;line-height:1.5em;line-height:24px'></div><div id='important' style='line-height:3'></div><div id='inline-important' style='line-height:3 !important'></div><div id='overflow' style='font-size:3e38px;line-height:17px;line-height:2em'></div><div id='overflow-inherited' style='font-size:20px;line-height:16px'><span id='overflow-child' style='font-size:3e38px;line-height:2em'></span></div><style>#important, #inline-important { font-size:20px; line-height:2em !important; line-height:24px; }</style>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(
+            style_for("percent-first").line_height,
+            LineHeight::Length(30.0)
+        );
+        assert_eq!(style_for("em-first").line_height, LineHeight::Length(30.0));
+        assert_eq!(style_for("em-last").line_height, LineHeight::Length(30.0));
+        assert_eq!(
+            style_for("length-child").line_height,
+            LineHeight::Length(30.0)
+        );
+        assert_eq!(
+            style_for("number-child").line_height,
+            LineHeight::Number(1.5)
+        );
+        assert_eq!(style_for("ordered").line_height, LineHeight::Length(24.0));
+        assert_eq!(style_for("important").line_height, LineHeight::Length(40.0));
+        assert_eq!(
+            style_for("inline-important").line_height,
+            LineHeight::Number(3.0)
+        );
+        assert_eq!(style_for("overflow").line_height, LineHeight::Length(17.0));
+        assert_eq!(
+            style_for("overflow-child").line_height,
+            LineHeight::Length(16.0)
+        );
     }
 
     #[test]

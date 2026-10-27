@@ -6,7 +6,7 @@ use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color,
-    Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
+    Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
     MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, ObjectFit, ObjectPosition,
     OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorValue,
     PointerEvents, Position, RadiusPair, ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue,
@@ -112,7 +112,7 @@ pub(super) enum Property {
     Top(Option<f32>),
     Bottom(Option<f32>),
     FontSize(FontSizeValue),
-    LineHeight(LineHeight),
+    LineHeight(LineHeightValue),
     FontWeight(u16),
     Italic(bool),
     Width(Option<LengthPercentage>),
@@ -133,6 +133,15 @@ pub(super) enum Property {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum FontSizeValue {
+    Length(f32),
+    Percentage(f32),
+    Em(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum LineHeightValue {
+    Normal,
+    Number(f32),
     Length(f32),
     Percentage(f32),
     Em(f32),
@@ -4640,19 +4649,30 @@ fn parse_font_weight(source: &str) -> Option<u16> {
     }
 }
 
-fn parse_line_height(source: &str) -> Option<LineHeight> {
+fn parse_line_height(source: &str) -> Option<LineHeightValue> {
     let source = trim_css_whitespace(source);
     if source.eq_ignore_ascii_case("normal") {
-        return Some(LineHeight::Normal);
+        return Some(LineHeightValue::Normal);
     }
     if source
         .get(source.len().saturating_sub(2)..)
         .is_some_and(|unit| unit.eq_ignore_ascii_case("px"))
     {
-        return parse_length(source, false).map(LineHeight::Length);
+        return parse_length(source, false).map(LineHeightValue::Length);
     }
-    let value = source.parse::<f32>().ok()?;
-    (value.is_finite() && value >= 0.0).then_some(LineHeight::Number(value))
+    if let Some(value) = source.strip_suffix('%') {
+        return parse_non_negative_finite_number(value).map(LineHeightValue::Percentage);
+    }
+    if source
+        .get(source.len().saturating_sub(2)..)
+        .is_some_and(|unit| unit.eq_ignore_ascii_case("em"))
+    {
+        return source
+            .get(..source.len().saturating_sub(2))
+            .and_then(parse_non_negative_finite_number)
+            .map(LineHeightValue::Em);
+    }
+    parse_non_negative_finite_number(source).map(LineHeightValue::Number)
 }
 
 fn parse_color(source: &str) -> Option<Color> {
@@ -5193,17 +5213,17 @@ fn hex_digit(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue, NthChild, Property,
-        RuleIndex, SelectorMatchScratch, parse_color, parse_declarations,
+        CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue, LineHeightValue,
+        NthChild, Property, RuleIndex, SelectorMatchScratch, parse_color, parse_declarations,
         parse_declarations_with_importance, parse_length, parse_selector, parse_stylesheet,
         parse_stylesheet_for_viewport,
     };
     use crate::{
         BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
-        FlexDirection, FlexWrap, LengthPercentage, LineHeight, MediaViewport, ObjectFit,
-        ObjectPosition, OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior,
-        OverscrollBehaviorValue, PointerEvents, Position, RadiusPair, ScrollbarColorValue,
-        ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+        FlexDirection, FlexWrap, LengthPercentage, MediaViewport, ObjectFit, ObjectPosition,
+        OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorValue,
+        PointerEvents, Position, RadiusPair, ScrollbarColorValue, ScrollbarWidth,
+        ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
         TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
@@ -5535,7 +5555,7 @@ mod tests {
             [
                 Property::Color(Color::rgb(0, 0, 255)),
                 Property::Width(Some(LengthPercentage::Length(20.0))),
-                Property::LineHeight(LineHeight::Number(2.0)),
+                Property::LineHeight(LineHeightValue::Number(2.0)),
             ]
         );
     }
@@ -6663,15 +6683,17 @@ mod tests {
     }
 
     #[test]
-    fn parses_supported_line_height_values_and_rejects_negative_or_relative_values() {
+    fn parses_supported_line_height_values_and_rejects_negative_or_invalid_values() {
         assert_eq!(
             parse_declarations(
-                "line-height: normal; line-height: 1.5; line-height: 24px; line-height: -1; line-height: 120%; line-height: -2px;"
+                "line-height: normal; line-height: 1.5; line-height: 24px; line-height: 120%; line-height: 1.25em; line-height: -1; line-height: -2px; line-height: -10%; line-height: -1em; line-height: NaN; line-height: inf; line-height: 2rem;"
             ),
             [
-                Property::LineHeight(LineHeight::Normal),
-                Property::LineHeight(LineHeight::Number(1.5)),
-                Property::LineHeight(LineHeight::Length(24.0)),
+                Property::LineHeight(LineHeightValue::Normal),
+                Property::LineHeight(LineHeightValue::Number(1.5)),
+                Property::LineHeight(LineHeightValue::Length(24.0)),
+                Property::LineHeight(LineHeightValue::Percentage(120.0)),
+                Property::LineHeight(LineHeightValue::Em(1.25)),
             ]
         );
     }

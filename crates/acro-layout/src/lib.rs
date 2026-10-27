@@ -12654,6 +12654,21 @@ mod tests {
     }
 
     #[test]
+    fn relative_line_height_reaches_text_line_spacing() {
+        let document = parse("<p style='font-size:20px;line-height:150%'>one<br>two</p>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 120.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(layout.text[0].font_size, 20.0);
+        assert_eq!(
+            layout.text[1].rect.origin.y - layout.text[0].rect.origin.y,
+            30.0
+        );
+    }
+
+    #[test]
     fn inline_descendants_share_the_line_flow_and_wrap_at_container_width() {
         let document = parse("<p style='line-height: 30px'>aa <span>bb</span> cc</p>").unwrap();
         let styles = compute_styles(&document);

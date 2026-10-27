@@ -150,3 +150,7 @@ Browser task tests preserve the target and finite Enter/Space activation key. Ru
 ## CSS relative font-size coverage
 
 Style tests cover pixel, zero, percentage and `em` parsing; nested parent-relative resolution; invalid negative, non-finite and overflowing values; and cascade importance. Layout verifies the computed relative size reaches text measurement and fragment width. See [relative font-size evidence](../evidence/css-relative-font-size.md).
+
+## CSS relative line-height coverage
+
+Style tests cover `normal`, numbers, pixel lengths, percentages and `em`; same-element declaration-order independence from `font-size`; percentage/em conversion to absolute inherited lengths; unitless multiplier inheritance; source-order and `!important` precedence; and finite overflow fallback. Layout verifies a 150% line-height on 20px text produces 30px line spacing. See [relative line-height evidence](../evidence/css-relative-line-height.md).

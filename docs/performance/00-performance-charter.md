@@ -77,6 +77,8 @@ The optimized `acro-script` evaluation benchmark runs one querySelector case ove
 
 The CSS relative font-size subset resolves percentages and `em` during the existing parent-first style pass and stores results in the existing `ComputedStyle::font_size` scalar. It adds no per-node fields, cache or scratch buffer. Parsing and resolution latency were not benchmarked, so no performance claim is made. See [relative font-size evidence](../evidence/css-relative-font-size.md).
 
+The CSS relative line-height subset delays line-height resolution until same-element font-size candidates have been applied, then stores the result in the existing `ComputedStyle::line_height` field. It adds no retained fields, cache or scratch buffer; elements with a line-height declaration incur a bounded reverse scan of the existing cascade candidates to select the last representable value and fall back when a relative result overflows. Parsing and resolution latency, allocator calls and RSS were not benchmarked, so no performance claim is made. See [relative line-height evidence](../evidence/css-relative-line-height.md).
+
 ## Baseline rules
 `flex-direction:row-reverse` adds no per-item storage; `ComputedStyle` measured 284 bytes before and after on the tested macOS arm64/Rust 1.87.0 target, and retained flex-item capacities stayed 32 bytes per item. Two matched nowrap-row benchmark runs show only small mixed timing differences against normal rows, so no broad latency claim is supported. See [Flexbox layout evidence](../evidence/flex-layout.md).
 
