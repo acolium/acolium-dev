@@ -161,3 +161,7 @@ Style tests cover case-insensitive `bolder`/`lighter` parsing, all nine inherite
 ## CSS relative line-height coverage
 
 Style tests cover `normal`, numbers, pixel lengths, percentages and `em`; same-element declaration-order independence from `font-size`; percentage/em conversion to absolute inherited lengths; unitless multiplier inheritance; source-order and `!important` precedence; and finite overflow fallback. Layout verifies a 150% line-height on 20px text produces 30px line spacing. See [relative line-height evidence](../evidence/css-relative-line-height.md).
+
+## Inherited-language DOM selector coverage
+
+`language_selectors_match_inherited_html_lang_across_dom_methods` verifies nearest-ancestor HTML `lang` inheritance, local overrides, empty-value inheritance stops, absent language, exact and hyphen-boundary matching, ASCII-insensitivity, live mutations, all six selector methods, lists and combinators, static snapshots, malformed/escaped arguments, term caps and `xml:lang` exclusion. The parser unit test also checks the 128-term boundary and rejection of term 129. This remains trusted-fixture coverage, not browser interoperability evidence.
