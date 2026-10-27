@@ -2859,6 +2859,13 @@ mod tests {
         );
         assert_eq!(
             runtime.evaluate(
+                "(() => { const list = document.querySelectorAll('button'); const first = list[0]; const descriptor = Object.getOwnPropertyDescriptor(list, '0'); list.expando = 'available'; return Object.isExtensible(list) && list.expando === 'available' && descriptor.writable === false && descriptor.enumerable === true && descriptor.configurable === true && Reflect.set(list, '0', null) === false && list[0] === first && Reflect.defineProperty(list, '0', { value: null }) === false && Reflect.deleteProperty(list, '0') === false && Reflect.preventExtensions(list) === false && Object.isExtensible(list); })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "NodeList snapshots allow expandos while preserving their indexed membership"
+        );
+        assert_eq!(
+            runtime.evaluate(
                 "(() => { const snapshot = document.querySelectorAll('button'); const main = document.querySelector('main'); const first = snapshot[0]; const second = snapshot[1]; first.className = 'inactive'; main.removeChild(second); const added = document.createElement('button'); added.className = 'action'; main.appendChild(added); const current = document.querySelectorAll('button.action'); return snapshot.length === 2 && snapshot[0] === first && snapshot.item(1) === second && current.length === 1 && current[0] === added; })()"
             ),
             Ok(ScriptValue::Boolean(true)),

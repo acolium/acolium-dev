@@ -403,7 +403,9 @@ const DOM_BOOTSTRAP: &str = r#"
   const arraySplice = Array.prototype.splice;
   const arrayJoin = Array.prototype.join;
   const apply = Reflect.apply;
+  const reflectObject = Reflect;
   const reflectDefineProperty = Reflect.defineProperty;
+  const reflectDeleteProperty = Reflect.deleteProperty;
   const reflectGet = Reflect.get;
   const reflectHas = Reflect.has;
   const reflectSet = Reflect.set;
@@ -1060,6 +1062,14 @@ const DOM_BOOTSTRAP: &str = r#"
   objectDefineProperties(nodeListPrototype, nodeListProperties);
   freeze(nodeListPrototype);
 
+  const isSupportedNodeListIndex = (property, length) => {
+    if (typeof property !== "string") {
+      return false;
+    }
+    const index = property >>> 0;
+    return `${index}` === property && index < length;
+  };
+
   const querySelectorAllResult = result => {
     if (result === false) {
       throw namedError("SyntaxError", "selector is invalid or outside the supported subset");
@@ -1068,18 +1078,36 @@ const DOM_BOOTSTRAP: &str = r#"
       throw namedError("RangeError", "selector exceeds the supported byte limit");
     }
 
-    const collection = objectCreate(nodeListPrototype);
+    const collectionTarget = objectCreate(nodeListPrototype);
     const nodeIds = result.nodeIds;
     const length = nodeIds.length;
-    apply(weakMapSet, nodeListLengths, [collection, length]);
+    const collectionHandler = objectCreate(null);
+    collectionHandler.defineProperty = (target, property, descriptor) =>
+      isSupportedNodeListIndex(property, length)
+        ? false
+        : apply(reflectDefineProperty, reflectObject, [target, property, descriptor]);
+    collectionHandler.deleteProperty = (target, property) =>
+      isSupportedNodeListIndex(property, length)
+        ? false
+        : apply(reflectDeleteProperty, reflectObject, [target, property]);
+    collectionHandler.preventExtensions = () => false;
+    const indexedDescriptor = {
+      value: undefined,
+      writable: false,
+      enumerable: true,
+      configurable: true
+    };
     for (let index = 0; index < length; index++) {
-      collection[index] = wrap({
+      indexedDescriptor.value = wrap({
         runtime: result.runtime,
         generation: result.generation,
         node: nodeIds[index]
       });
+      reflectDefineProperty(collectionTarget, `${index}`, indexedDescriptor);
     }
-    return freeze(collection);
+    const collection = new ProxyCtor(collectionTarget, collectionHandler);
+    apply(weakMapSet, nodeListLengths, [collection, length]);
+    return collection;
   };
 
   const querySelectorArgument = selectors => {
