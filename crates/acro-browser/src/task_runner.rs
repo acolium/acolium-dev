@@ -346,6 +346,16 @@ fn clicked_select_option(document: &Document, target: NodeId) -> Option<(NodeId,
     Some((select, i32::try_from(index).ok()?))
 }
 
+fn select_option_key_index(document: &Document, select: NodeId, option: NodeId) -> Option<i32> {
+    if document.select_is_display_size_one(select) != Some(true)
+        || document.is_within_disabled_supported_form_control(select)
+    {
+        return None;
+    }
+    let (option_select, index) = clicked_select_option(document, option)?;
+    (option_select == select).then_some(index)
+}
+
 fn select_key_option_index(document: &Document, select: NodeId, key: BrowserKey) -> Option<i32> {
     if document.select_is_listbox(select) != Some(true)
         && document.select_is_display_size_one(select) != Some(true)
@@ -1488,13 +1498,31 @@ impl PageTaskRunner {
                         .flatten()
                 } else if keydown_default_allowed {
                     match task.event() {
-                        BrowserTaskEvent::KeyDown { target, key, .. } => runtime
-                            .with_document(|document| {
-                                select_key_option_index(document, target, key)
-                                    .map(|index| (target, index))
-                            })
-                            .ok()
-                            .flatten(),
+                        BrowserTaskEvent::KeyDown { target, key, .. } => {
+                            if let Some(option) = task.select_option_key_default() {
+                                if matches!(key, BrowserKey::Enter | BrowserKey::Space) {
+                                    runtime
+                                        .with_document(|document| {
+                                            select_option_key_index(document, target, option)
+                                                .map(|index| (target, index))
+                                        })
+                                        .ok()
+                                        .flatten()
+                                } else {
+                                    None
+                                }
+                            } else if task.suppresses_select_key_default() {
+                                None
+                            } else {
+                                runtime
+                                    .with_document(|document| {
+                                        select_key_option_index(document, target, key)
+                                            .map(|index| (target, index))
+                                    })
+                                    .ok()
+                                    .flatten()
+                            }
+                        }
                         BrowserTaskEvent::SelectTypeahead { .. } => select_typeahead_change,
                         _ => None,
                     }
@@ -7313,6 +7341,157 @@ mod tests {
                 Ok((Some(expected_index), Some(expected_status.to_owned())))
             );
         }
+    }
+
+    #[test]
+    fn suppressed_size_one_select_default_still_dispatches_keydown() {
+        let generation = generation();
+        let (mut document, select, _first, _disabled, _third, status_text) =
+            document_with_listbox_and_status();
+        document
+            .set_element_attribute_value(select, "size", "1")
+            .unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const select = document.getElementById('choices'); const status = document.getElementById('status'); select.addEventListener('keydown', event => { status.firstChild.data += '|key:' + event.key; }); select.addEventListener('input', () => { status.firstChild.data += '|input'; }); select.addEventListener('change', () => { status.firstChild.data += '|change'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            let BrowserTaskEvent::KeyDown { target, key, shift } = task.event() else {
+                panic!("the suppressed-default test dispatches keydown")
+            };
+            PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                target,
+                key.script_key(),
+                shift,
+            ))
+        };
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::ArrowDown,
+                shift: false,
+            },
+        )
+        .with_suppressed_select_key_default();
+        enqueue(&mut runner, task);
+
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(0), Some("Ready|key:ArrowDown".to_owned())))
+        );
+    }
+
+    #[test]
+    fn keydown_option_default_uses_worker_selection_events() {
+        let generation = generation();
+        let (mut document, select, _first, _disabled, third, status_text) =
+            document_with_listbox_and_status();
+        document
+            .set_element_attribute_value(select, "size", "1")
+            .unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const select = document.getElementById('choices'); const status = document.getElementById('status'); globalThis.preventNextSelectKey = true; select.addEventListener('keydown', event => { status.firstChild.data += '|key:' + event.key; if (globalThis.preventNextSelectKey) { globalThis.preventNextSelectKey = false; event.preventDefault(); } }); select.addEventListener('input', () => { status.firstChild.data += '|input:' + select.selectedIndex; }); select.addEventListener('change', () => { status.firstChild.data += '|change:' + select.selectedIndex; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            let BrowserTaskEvent::KeyDown { target, key, shift } = task.event() else {
+                panic!("the option selection test dispatches keydown")
+            };
+            PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                target,
+                key.script_key(),
+                shift,
+            ))
+        };
+        let cancelled_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::Enter,
+                shift: false,
+            },
+        )
+        .with_select_option_key_default(third);
+        enqueue(&mut runner, cancelled_task);
+
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: cancelled_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(0), Some("Ready|key:Enter".to_owned())))
+        );
+
+        let allowed_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::Enter,
+                shift: false,
+            },
+        )
+        .with_select_option_key_default(third);
+        enqueue(&mut runner, allowed_task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: allowed_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((
+                Some(2),
+                Some("Ready|key:Enter|key:Enter|input:2|change:2".to_owned())
+            ))
+        );
     }
 
     #[test]

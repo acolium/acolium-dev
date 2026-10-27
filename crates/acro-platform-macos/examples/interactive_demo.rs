@@ -156,7 +156,8 @@ mod demo {
         select: acro_foundation::NodeId,
         options: Vec<acro_foundation::NodeId>,
         first_visible: usize,
-        hovered_option: Option<acro_foundation::NodeId>,
+        selected_option: Option<acro_foundation::NodeId>,
+        active_option: Option<acro_foundation::NodeId>,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1190,10 +1191,24 @@ mod demo {
         Close {
             select: acro_foundation::NodeId,
         },
+        MoveActive {
+            select: acro_foundation::NodeId,
+            key: BrowserKey,
+        },
+        CommitActive {
+            select: acro_foundation::NodeId,
+            option: acro_foundation::NodeId,
+        },
         Pick {
             select: acro_foundation::NodeId,
             option: acro_foundation::NodeId,
         },
+    }
+
+    impl SingleSelectMenuDefaultAction {
+        const fn suppresses_select_key_default(self) -> bool {
+            matches!(self, Self::MoveActive { .. })
+        }
     }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2894,11 +2909,25 @@ mod demo {
                 self.single_select_menu = None;
                 return;
             }
+            let selected_option = document
+                .select_selected_option(select)
+                .filter(|option| menu.options.contains(option));
+            if selected_option != menu.selected_option {
+                menu.selected_option = selected_option;
+                menu.active_option = selected_option;
+                if let Some(index) = selected_option.and_then(|option| {
+                    menu.options
+                        .iter()
+                        .position(|candidate| *candidate == option)
+                }) {
+                    menu.first_visible = index;
+                }
+            }
             if menu
-                .hovered_option
+                .active_option
                 .is_some_and(|option| !menu.options.contains(&option))
             {
-                menu.hovered_option = None;
+                menu.active_option = None;
             }
             menu.first_visible = menu.first_visible.min(menu.options.len() - 1);
         }
@@ -2972,10 +3001,10 @@ mod demo {
             }
             menu.first_visible = next;
             if menu
-                .hovered_option
+                .active_option
                 .is_some_and(|option| !menu.options[next..next + visible_rows].contains(&option))
             {
-                menu.hovered_option = None;
+                menu.active_option = None;
             }
             self.refresh_single_select_menu_overlay(viewport)
         }
@@ -2995,11 +3024,11 @@ mod demo {
                     menu.first_visible = menu
                         .first_visible
                         .min(menu.options.len().saturating_sub(visible_rows));
-                    if menu.hovered_option.is_some_and(|option| {
+                    if menu.active_option.is_some_and(|option| {
                         !menu.options[menu.first_visible..menu.first_visible + visible_rows]
                             .contains(&option)
                     }) {
-                        menu.hovered_option = None;
+                        menu.active_option = None;
                     }
                 }
             } else if self.single_select_menu.is_some() {
@@ -3016,7 +3045,7 @@ mod demo {
                     row_height,
                     visible_rows,
                     menu.first_visible,
-                    menu.hovered_option,
+                    menu.active_option,
                 )
             });
             let mut changed = false;
@@ -3126,7 +3155,8 @@ mod demo {
                 select,
                 options: option_nodes,
                 first_visible: 0,
-                hovered_option: None,
+                selected_option: document.select_selected_option(select),
+                active_option: document.select_selected_option(select),
             });
             if let Some((_, _, visible_rows)) = self.single_select_menu_layout(viewport) {
                 let menu = self
@@ -3134,7 +3164,7 @@ mod demo {
                     .as_mut()
                     .expect("menu was installed");
                 menu.first_visible = selected_index.saturating_sub(visible_rows.saturating_sub(1));
-                menu.hovered_option = menu.options.get(selected_index).copied();
+                menu.active_option = menu.options.get(selected_index).copied();
             } else {
                 self.single_select_menu = None;
                 return false;
@@ -3146,6 +3176,130 @@ mod demo {
             if self.single_select_menu.take().is_none() {
                 return false;
             }
+            self.refresh_single_select_menu_overlay(viewport)
+        }
+
+        fn single_select_menu_navigation_target(
+            &self,
+            select: acro_foundation::NodeId,
+            key: BrowserKey,
+        ) -> Option<(usize, acro_foundation::NodeId)> {
+            let menu = self
+                .single_select_menu
+                .as_ref()
+                .filter(|menu| menu.select == select)?;
+            let (_, document) = self.retained_document.as_ref()?;
+            let anchor = menu
+                .active_option
+                .and_then(|option| {
+                    menu.options
+                        .iter()
+                        .position(|candidate| *candidate == option)
+                })
+                .or_else(|| {
+                    document.select_selected_option(select).and_then(|option| {
+                        menu.options
+                            .iter()
+                            .position(|candidate| *candidate == option)
+                    })
+                });
+            let is_enabled = |index: &usize| {
+                menu.options
+                    .get(*index)
+                    .is_some_and(|option| document.option_is_disabled(*option) == Some(false))
+            };
+            let index = match key {
+                BrowserKey::Home => (0..menu.options.len()).find(is_enabled),
+                BrowserKey::End => (0..menu.options.len()).rev().find(is_enabled),
+                BrowserKey::ArrowDown => match anchor {
+                    Some(anchor) => (anchor.saturating_add(1)..menu.options.len()).find(is_enabled),
+                    None => (0..menu.options.len()).find(is_enabled),
+                },
+                BrowserKey::ArrowUp => match anchor {
+                    Some(anchor) => (0..anchor).rev().find(is_enabled),
+                    None => (0..menu.options.len()).rev().find(is_enabled),
+                },
+                _ => None,
+            }?;
+            Some((index, *menu.options.get(index)?))
+        }
+
+        fn single_select_menu_active_option(
+            &self,
+            select: acro_foundation::NodeId,
+        ) -> Option<acro_foundation::NodeId> {
+            let menu = self
+                .single_select_menu
+                .as_ref()
+                .filter(|menu| menu.select == select)?;
+            let (_, document) = self.retained_document.as_ref()?;
+            let option = menu
+                .active_option
+                .or_else(|| document.select_selected_option(select))?;
+            (menu.options.contains(&option) && document.option_is_disabled(option) == Some(false))
+                .then_some(option)
+        }
+
+        fn single_select_menu_commit_is_current(
+            &self,
+            generation: NavigationGeneration,
+            select: acro_foundation::NodeId,
+            option: acro_foundation::NodeId,
+        ) -> bool {
+            self.document_generation() == Some(generation)
+                && self
+                    .single_select_menu
+                    .as_ref()
+                    .is_some_and(|menu| menu.select == select && menu.options.contains(&option))
+                && self
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.select_is_display_size_one(select) == Some(true)
+                            && !document.is_within_disabled_supported_form_control(select)
+                            && document.option_is_disabled(option) == Some(false)
+                            && document
+                                .single_select_options(select)
+                                .is_some_and(|mut options| {
+                                    options.any(|candidate| candidate == option)
+                                })
+                    })
+        }
+
+        fn move_single_select_menu_active(
+            &mut self,
+            select: acro_foundation::NodeId,
+            key: BrowserKey,
+        ) -> bool {
+            let Some((index, option)) = self.single_select_menu_navigation_target(select, key)
+            else {
+                return false;
+            };
+            let Some(viewport) = self.metrics.map(SurfaceMetrics::logical_viewport) else {
+                return false;
+            };
+            let Some((_, _, visible_rows)) = self.single_select_menu_layout(viewport) else {
+                return false;
+            };
+            let Some(menu) = self
+                .single_select_menu
+                .as_mut()
+                .filter(|menu| menu.select == select)
+            else {
+                return false;
+            };
+            if menu.active_option == Some(option)
+                && index >= menu.first_visible
+                && index < menu.first_visible.saturating_add(visible_rows)
+            {
+                return false;
+            }
+            if index < menu.first_visible {
+                menu.first_visible = index;
+            } else if index >= menu.first_visible.saturating_add(visible_rows) {
+                menu.first_visible = index.saturating_add(1).saturating_sub(visible_rows);
+            }
+            menu.active_option = Some(option);
             self.refresh_single_select_menu_overlay(viewport)
         }
 
@@ -3204,6 +3358,13 @@ mod demo {
                     self.single_select_menu
                         .as_ref()
                         .is_some_and(|menu| menu.select == select)
+                        && self.close_single_select_menu(viewport)
+                }
+                SingleSelectMenuDefaultAction::MoveActive { select, key } => {
+                    self.move_single_select_menu_active(select, key)
+                }
+                SingleSelectMenuDefaultAction::CommitActive { select, option } => {
+                    self.single_select_menu_commit_is_current(generation, select, option)
                         && self.close_single_select_menu(viewport)
                 }
                 SingleSelectMenuDefaultAction::Pick { select, option } => {
@@ -3270,8 +3431,26 @@ mod demo {
                 .as_ref()
                 .is_some_and(|menu| menu.select == select)
             {
-                (key == BrowserKey::Escape)
-                    .then_some((target, SingleSelectMenuDefaultAction::Close { select }))
+                match key {
+                    BrowserKey::Escape => {
+                        Some((target, SingleSelectMenuDefaultAction::Close { select }))
+                    }
+                    BrowserKey::ArrowUp
+                    | BrowserKey::ArrowDown
+                    | BrowserKey::Home
+                    | BrowserKey::End => Some((
+                        target,
+                        SingleSelectMenuDefaultAction::MoveActive { select, key },
+                    )),
+                    BrowserKey::Enter | BrowserKey::Space => {
+                        let option = self.single_select_menu_active_option(select)?;
+                        Some((
+                            target,
+                            SingleSelectMenuDefaultAction::CommitActive { select, option },
+                        ))
+                    }
+                    _ => None,
+                }
             } else {
                 matches!(key, BrowserKey::Enter | BrowserKey::Space)
                     .then_some((target, SingleSelectMenuDefaultAction::Toggle { select }))
@@ -4023,16 +4202,16 @@ mod demo {
         }
 
         fn update_single_select_menu_hover(&mut self, position: Point) -> bool {
-            let hovered_option = self
+            let active_option = self
                 .single_select_menu_row_at(position)
                 .map(|(_, option)| option);
             let Some(menu) = self.single_select_menu.as_mut() else {
                 return false;
             };
-            if menu.hovered_option == hovered_option {
+            if menu.active_option == active_option {
                 return false;
             }
-            menu.hovered_option = hovered_option;
+            menu.active_option = active_option;
             let viewport = self
                 .metrics
                 .map_or(Size::default(), SurfaceMetrics::logical_viewport);
@@ -5279,7 +5458,7 @@ mod demo {
                             .iter()
                             .skip(menu.first_visible)
                             .take(visible_rows)
-                            .position(|option| Some(*option) == menu.hovered_option)
+                            .position(|option| Some(*option) == menu.active_option)
                         {
                             rects[len] = (
                                 Rect::new(
@@ -7852,6 +8031,17 @@ mod demo {
                             task = task.with_textarea_visual_caret_target(caret_target);
                         }
                     }
+                }
+                if let Some((_, action)) = matching_single_select_menu {
+                    task = match action {
+                        SingleSelectMenuDefaultAction::CommitActive { option, .. } => {
+                            task.with_select_option_key_default(option)
+                        }
+                        action if action.suppresses_select_key_default() => {
+                            task.with_suppressed_select_key_default()
+                        }
+                        _ => task,
+                    };
                 }
                 if let Some(submission) = self.submit_browser_task(task) {
                     if submission.accepted {
@@ -17858,6 +18048,78 @@ mod demo {
             assert!(completed.event_matches);
             assert!(!completed.allowed);
             assert!(pending_defaults.is_empty());
+
+            let arrow_down = BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::ArrowDown,
+                shift: false,
+            };
+            let pending = PendingSingleSelectMenuDefault {
+                dispatch_result_id: 43,
+                generation,
+                event_target: select,
+                event: arrow_down,
+                action: SingleSelectMenuDefaultAction::MoveActive {
+                    select,
+                    key: BrowserKey::ArrowDown,
+                },
+            };
+            let prevented = PageWorkerDispatchResult {
+                task: BrowserTask::new(generation, arrow_down).with_dispatch_result_id(43),
+                outcome: PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome {
+                        default_prevented: true,
+                        ..acro_script::ScriptKeyDownDispatchOutcome::default()
+                    }),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            };
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed = take_completed_single_select_menu_default(
+                &mut pending_defaults,
+                generation,
+                prevented,
+            )
+            .expect("the correlated popup navigation resolves");
+            assert!(completed.event_matches);
+            assert!(!completed.allowed);
+
+            let option = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select-option-ja",
+            )
+            .unwrap();
+            let commit = BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::Enter,
+                shift: false,
+            };
+            let pending = PendingSingleSelectMenuDefault {
+                dispatch_result_id: 44,
+                generation,
+                event_target: select,
+                event: commit,
+                action: SingleSelectMenuDefaultAction::CommitActive { select, option },
+            };
+            let prevented = PageWorkerDispatchResult {
+                task: BrowserTask::new(generation, commit).with_dispatch_result_id(44),
+                outcome: PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome {
+                        default_prevented: true,
+                        ..acro_script::ScriptKeyDownDispatchOutcome::default()
+                    }),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            };
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed = take_completed_single_select_menu_default(
+                &mut pending_defaults,
+                generation,
+                prevented,
+            )
+            .expect("the correlated keyboard commit resolves");
+            assert!(completed.event_matches);
+            assert!(!completed.allowed);
         }
 
         #[test]
@@ -17867,6 +18129,21 @@ mod demo {
             let select = element_with_id(
                 &model.retained_document.as_ref().unwrap().1,
                 "fixture-single-select",
+            )
+            .unwrap();
+            let japanese = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select-option-ja",
+            )
+            .unwrap();
+            let french = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select-option-fr",
+            )
+            .unwrap();
+            let english = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select-option-en",
             )
             .unwrap();
             tab_to_keyboard_control(&mut model, select);
@@ -17879,11 +18156,28 @@ mod demo {
                 ..InteractiveDemo::default()
             };
             application.sync_page_worker().unwrap();
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Enter,
+                    shift: false,
+                },
+            );
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_some()
+                    && application.pending_single_select_menu_defaults.is_empty()
+            });
+            assert!(application.model.scroll_offset.y > scroll_before_open);
 
-            for (key, expected_open) in [
-                (KeyboardKey::Enter, true),
-                (KeyboardKey::Escape, false),
-                (KeyboardKey::Space, true),
+            for (key, active_option) in [
+                (KeyboardKey::ArrowDown, japanese),
+                (KeyboardKey::ArrowDown, french),
+                (KeyboardKey::Home, english),
+                (KeyboardKey::ArrowUp, english),
+                (KeyboardKey::End, french),
+                (KeyboardKey::ArrowDown, french),
+                (KeyboardKey::ArrowUp, japanese),
             ] {
                 dispatch_demo_model_event(
                     &mut application,
@@ -17896,10 +18190,14 @@ mod demo {
                 assert_eq!(
                     application.pending_single_select_menu_defaults.len(),
                     1,
-                    "{key:?} queues a cancelable menu default"
+                    "{key:?} queues a cancelable popup default"
                 );
                 pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
-                    application.model.single_select_menu.is_some() == expected_open
+                    application
+                        .model
+                        .single_select_menu
+                        .as_ref()
+                        .is_some_and(|menu| menu.active_option == Some(active_option))
                         && application.pending_single_select_menu_defaults.is_empty()
                 });
                 assert_eq!(
@@ -17910,12 +18208,94 @@ mod demo {
                         .unwrap()
                         .1
                         .select_selected_index(select),
-                    Some(0)
+                    Some(0),
+                    "popup navigation must not change selectedness before commit"
                 );
-                if key == KeyboardKey::Enter {
-                    assert!(application.model.scroll_offset.y > scroll_before_open);
-                }
             }
+
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Escape,
+                    shift: false,
+                },
+            );
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_none()
+                    && application.pending_single_select_menu_defaults.is_empty()
+            });
+            assert_eq!(
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .select_selected_index(select),
+                Some(0),
+                "Escape cancels the active row without changing selection"
+            );
+
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Space,
+                    shift: false,
+                },
+            );
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_some()
+                    && application.pending_single_select_menu_defaults.is_empty()
+            });
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::ArrowDown,
+                    shift: false,
+                },
+            );
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .single_select_menu
+                    .as_ref()
+                    .is_some_and(|menu| menu.active_option == Some(japanese))
+                    && application.pending_single_select_menu_defaults.is_empty()
+            });
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Enter,
+                    shift: false,
+                },
+            );
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_none()
+                    && application.pending_single_select_menu_defaults.is_empty()
+                    && application
+                        .model
+                        .retained_document
+                        .as_ref()
+                        .unwrap()
+                        .1
+                        .select_selected_index(select)
+                        == Some(1)
+            });
+            assert_eq!(
+                application
+                    .model
+                    .single_select_face
+                    .as_ref()
+                    .unwrap()
+                    .label
+                    .as_ref(),
+                "日本語"
+            );
+            assert_eq!(application.model.focus_target(), Some(select));
         }
 
         #[test]
@@ -17946,6 +18326,65 @@ mod demo {
                     .1
                     .select_selected_index(select),
                 Some(0)
+            );
+        }
+
+        #[test]
+        fn collapsed_select_menu_keyboard_navigation_scrolls_and_highlights_active_row() {
+            let options = (0..12)
+                .map(|index| {
+                    format!(
+                        "<option{}>Item {index}</option>",
+                        if index == 0 { " selected" } else { "" }
+                    )
+                })
+                .collect::<String>();
+            let html = format!(
+                "<!doctype html><html><head><style>#fixture-single-select option {{ display:none; }}</style></head><body><select id='fixture-single-select' style='display:block;width:200px;height:30px'>{options}</select></body></html>"
+            );
+            let mut model = rendered_model_with_html(&html, 800.0);
+            let select = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select",
+            )
+            .unwrap();
+            let viewport = model.metrics.unwrap().logical_viewport();
+            assert!(model.open_single_select_menu(select, viewport));
+            let last_option = *model
+                .single_select_menu
+                .as_ref()
+                .unwrap()
+                .options
+                .last()
+                .unwrap();
+
+            assert!(model.move_single_select_menu_active(select, BrowserKey::End));
+            let menu = model.single_select_menu.as_ref().unwrap();
+            assert_eq!(menu.first_visible, 4);
+            assert_eq!(menu.active_option, Some(last_option));
+            assert_eq!(
+                model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .select_selected_index(select),
+                Some(0)
+            );
+            let (menu_rect, row_height, visible_rows) =
+                model.single_select_menu_layout(viewport).unwrap();
+            assert_eq!(visible_rows, SINGLE_SELECT_MENU_VISIBLE_ROWS);
+            let active_rect = Rect::new(
+                menu_rect.origin.x,
+                menu_rect.origin.y + row_height * (visible_rows - 1) as f32,
+                menu_rect.size.width,
+                row_height,
+            );
+            assert!(
+                model
+                    .scene
+                    .viewport_feedback_rects()
+                    .contains(&(active_rect, Color::rgb(191, 219, 254)))
             );
         }
 

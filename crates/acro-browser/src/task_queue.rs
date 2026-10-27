@@ -317,6 +317,8 @@ pub struct BrowserTask {
     event: BrowserTaskEvent,
     dispatch_result_id: Option<u64>,
     textarea_visual_caret_target: Option<TextareaVisualCaretTarget>,
+    suppress_select_key_default: bool,
+    select_option_key_default: Option<NodeId>,
 }
 
 impl BrowserTask {
@@ -328,6 +330,8 @@ impl BrowserTask {
             event,
             dispatch_result_id: None,
             textarea_visual_caret_target: None,
+            suppress_select_key_default: false,
+            select_option_key_default: None,
         }
     }
 
@@ -337,6 +341,8 @@ impl BrowserTask {
             event: BrowserTaskEvent::Timer { timer },
             dispatch_result_id: None,
             textarea_visual_caret_target: None,
+            suppress_select_key_default: false,
+            select_option_key_default: None,
         }
     }
 
@@ -360,6 +366,23 @@ impl BrowserTask {
         self
     }
 
+    /// Suppresses the built-in select selectedness default for this key-down task.
+    ///
+    /// The key-down event is still dispatched to page listeners. This is for a host-owned
+    /// select popup that keeps its active option out of the worker's ordinary key default.
+    #[must_use]
+    pub const fn with_suppressed_select_key_default(mut self) -> Self {
+        self.suppress_select_key_default = true;
+        self
+    }
+
+    /// Picks this enabled option after the task's uncanceled select key-down event.
+    #[must_use]
+    pub const fn with_select_option_key_default(mut self, option: NodeId) -> Self {
+        self.select_option_key_default = Some(option);
+        self
+    }
+
     /// Returns the optional identifier for a requested host dispatch result.
     #[must_use]
     pub const fn dispatch_result_id(self) -> Option<u64> {
@@ -370,6 +393,18 @@ impl BrowserTask {
     #[must_use]
     pub const fn textarea_visual_caret_target(self) -> Option<TextareaVisualCaretTarget> {
         self.textarea_visual_caret_target
+    }
+
+    /// Returns whether this key-down task skips the built-in select selectedness default.
+    #[must_use]
+    pub const fn suppresses_select_key_default(self) -> bool {
+        self.suppress_select_key_default
+    }
+
+    /// Returns the option selected by this key-down task, when it has an explicit picker default.
+    #[must_use]
+    pub const fn select_option_key_default(self) -> Option<NodeId> {
+        self.select_option_key_default
     }
 
     /// Returns the generation that owns this task.
