@@ -5,53 +5,47 @@ Date: 2026-10-27
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head: `026c80eca958fae6201114492ce5c45cd6d01908` (`style: support relative font-weight keywords`), parent `0561cdfa24eba59540c1c13e0eb2d0a2f04bf48b`.
-- The source commit has a fresh exact-SHA GPT-6 Luna High review with no actionable findings. The reviewer confirmed that the bounded `::placeholder` target retains its color/text-decoration-only behavior and that font-weight overrides are explicitly excluded in the architecture, roadmap, testing and evidence docs. The reviewer reran the focused style and layout tests; both passed.
-- This handover commit’s identity and exact review result must be recorded by the next handover.
+- Source head: `f8a956875054eca61265bc45bb614d827372662c` (`script: preserve static NodeList properties`), parent `53711f503451fed305b448bec736375a4ec3729d`.
+- The source commit received a fresh exact-SHA GPT-6 Luna High review with no actionable findings. The reviewer confirmed Web IDL indexed-property descriptors, rejected assignment/redefinition/deletion, expando behavior, extensibility and snapshot membership; its focused QuickJS tests passed.
+- The earlier `53711f503451fed305b448bec736375a4ec3729d` source commit (`script: add static querySelectorAll results`) received a fresh exact-SHA review that found an actionable compatibility issue: freezing each `NodeList` prevented expandos. Commit `f8a956875054eca61265bc45bb614d827372662c` corrects the behavior. This handover commit’s identity and exact review result must be recorded by the next handover.
 - No pull request is known or attached. Do not push or create one without explicit authorization. `.github/workflows/` remains absent; preserve the local-only CI policy.
 
-## Target completed — relative font-weight keywords
+## Target completed — static `querySelectorAll()` results and NodeList property behavior
 
-Implemented CSS Fonts Level 3 `bolder` and `lighter` on element style targets using the inherited computed weight and the specification’s nine-row mapping. Numeric weights, `normal`, `bold`, existing font-weight scale and layout inputs remain unchanged. Relative declarations resolve from the inherited parent basis regardless of declaration order. The bounded `::placeholder` target still supports only color and text-decoration; its font metrics do not receive font-weight overrides.
+`Document.querySelectorAll()` and `Element.querySelectorAll()` use the bounded simple-compound selector parser and return static, tree-ordered element snapshots. Element queries search descendants and exclude the receiver. The bounded `NodeList` surface exposes indexed reads, read-only `length`, `item()` and `Symbol.iterator`; supported indices are enumerable, configurable, read-only and cannot be assigned, redefined or deleted. Collections remain extensible for expando properties, and attempts to prevent extensions fail. Existing wrapper identity and generation checks are preserved.
 
 ### Changes and commits
 
-- `026c80eca958fae6201114492ce5c45cd6d01908` (`style: support relative font-weight keywords`), parent `0561cdfa24eba59540c1c13e0eb2d0a2f04bf48b`, updates `crates/acro-style/src/css.rs`, `crates/acro-style/src/lib.rs`, `crates/acro-layout/src/lib.rs` and the architecture, evidence, performance, roadmap and testing docs.
-- The initial exact-commit review identified that `::placeholder` computes style declarations but its font-weight is not retained by layout. The feature scope was clarified in the four user-facing CSS support docs without changing runtime behavior; the amended commit then received a fresh exact-SHA review with no actionable findings.
+- `53711f503451fed305b448bec736375a4ec3729d` (`script: add static querySelectorAll results`), parent `7a15a6d8eb049c07932f0805ea0f8f940b522cb4`, added document and element snapshots, bounded NodeList basics, tests, benchmark and documentation. The exact-commit reviewer identified that freezing results also blocked ordinary expandos and made `Object.isExtensible(list)` false.
+- `f8a956875054eca61265bc45bb614d827372662c` (`script: preserve static NodeList properties`) fixes the review finding with indexed-property descriptors and proxy traps, adds coverage for expandos, mutation rejection and extensibility, and updates the evidence page. A fresh review of that exact commit against its parent found no actionable findings.
 
 ### Verification actually performed
 
-- Before implementation, `CARGO_NET_OFFLINE=true cargo test -p acro-style` passed 248 tests, and the existing focused layout font-weight test passed.
-- New style/parser/cascade tests were first run red, demonstrating the unsupported keywords and missing resolution. The final focused style selection `CARGO_NET_OFFLINE=true cargo test -p acro-style relative_font_weight_keywords -- --nocapture` passed 3 tests. The focused layout selection `CARGO_NET_OFFLINE=true cargo test -p acro-layout relative_font_weight_keywords_reach_text_measurement_and_fragments -- --nocapture` passed.
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed the workspace and example tests, 214 layout tests, 206 interactive-demo tests, strict Clippy and local policy gates. It passed after the final runtime-code refactor; the subsequent change only clarified documentation scope.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 check --workspace --all-targets` passed.
-- `./scripts/render-smoke.sh` passed with render traces matching fixtures. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed; diff and no-CI checks were repeated after the documentation clarification.
-- The exact-commit reviewer independently reran both focused feature test selections successfully.
-- `./scripts/native-render-smoke.sh` could not launch because macOS Launch Services reported `kLSServerCommunicationErr`. A direct app launch also produced HIServices connection errors and was interrupted; no native capture was produced.
+- Before the initial feature change, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-script` passed all 156 tests. The feature added two tests; the package suite then passed all 158.
+- After the proxy correction, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` completed the workspace and example suites and strict Clippy without reported failures. All 206 interactive-demo tests passed. The focused selector tests passed again after the final helper-order adjustment.
+- The optimized evaluation benchmark was run after the correction. For a synthetic document with 4,096 sibling buttons and 128 queries, all-match queries measured 15.08 ms/query and no-match queries 68.26 μs/query. The all-match result falls within the earlier 14.90–15.37 ms range; the no-match result is 2.2% above the earlier range's 66.80 μs upper end. This single rerun does not establish a performance change.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The exact-commit reviewer independently ran the focused `query_selector_all` selection; 2 tests passed.
 
 ### Before/after, limitations and risks
 
-- Before this slice, `bolder` and `lighter` were rejected. They now resolve to the specified 100–900 weight values and the layout test observes 700 and 100 at measurement/fragment boundaries. The implementation adds no retained style field, per-node sidecar or cache.
-- The placeholder font-weight exclusion is documented and intentionally outside this slice because the existing placeholder layout path carries color and text-decoration only. No placeholder font-metric change is claimed.
-- No keyword-specific native pixel capture, browser comparison, parser/style latency benchmark, allocator/RSS measurement or physical-input acceptance was performed. Native smoke was blocked by Launch Services. Full CSS 3.0, ES2026, WebIDL, cross-platform runtime and browser readiness are not established; external-page JavaScript remains disabled.
+- The initial frozen result has been corrected to match indexed-property and expando behavior. A collection stores one wrapper reference per match and a proxy target with property traps; it retains no Rust query-result cache or second JavaScript backing list.
+- Selector lists, combinators, escapes, live collections, a global `NodeList` constructor, the other iterable methods, general DOM/Web IDL conformance and external-page scripts remain unsupported. Full CSS 3.0, ES2026, cross-platform runtime and browser readiness are not established.
+- No browser-interoperability run, allocator/RSS measurement or real-page latency measurement was performed. The benchmark covers only the trusted QuickJS fixture path.
 
 ## Why work stops at this checkpoint
 
-The bounded relative-weight target is implemented, locally verified, committed and freshly reviewed. The only change after full runtime validation was documentation that makes the reviewed placeholder boundary explicit. The next target below is the next planned source slice; do not begin it until this handover commit receives a fresh exact-commit review.
+The static query target and its review correction are locally verified, committed and freshly reviewed. This handover records the corrected source head and the next bounded slice. Review this handover commit before creating the following source commit.
 
-## Next bounded target — static `querySelectorAll()` results
+## Next bounded target — complete the bounded NodeList iterable methods
 
-Extend the trusted-fixture DOM selector surface with `Document.querySelectorAll()` and `Element.querySelectorAll()` over the existing bounded simple-compound selector grammar. Return a static, array-like `NodeList` snapshot in tree order; expose the bounded collection contract deliberately (indexed reads, `length`, `item()` and iteration), while preserving existing wrapper identity and generation checks. An element query searches descendants and excludes its receiver, like the existing `Element.querySelector()` boundary. A result stays unchanged after later DOM mutations. Reuse the existing selector parser/matcher and document node limit; do not introduce an unbounded result cache or duplicate DOM storage.
+Add `keys()`, `values()`, `entries()` and `forEach(callback, thisArg)` to the existing bounded `NodeList` prototype. Preserve static membership, iteration order, indexed wrapper identity, receiver validation and the existing iterator behavior. Confirm the current DOM and Web IDL iterable contracts before editing. Keep this limited to the result collections already returned by the trusted-fixture query APIs; do not add a global `NodeList` constructor, broaden selector grammar, add live lists, or claim complete Web IDL conformance.
 
-Before source edits, read this plan and `/docs/agents/MASTER_AGENT_PLAN.md` in full, then inspect `crates/acro-script/src/dom_binding.rs`, its query-selector tests in `crates/acro-script/src/lib.rs`, `docs/architecture/02-dom-and-html.md`, `docs/architecture/03-render-pipeline.md`, `docs/performance/00-performance-charter.md`, `docs/testing/00-testing-strategy.md` and `docs/roadmap/00-roadmap.md`. Confirm the exact static `NodeList` contract against the current DOM Standard and document the intentionally bounded subset. Establish a baseline with the focused existing `querySelector` tests and the `acro-script` test suite before editing.
-
-Add deterministic tests for empty/single/multiple results in tree order, Document versus Element subtree boundaries, selector conversion/syntax and parser caps, static results after attribute and tree mutations, stable element wrapper identity, `length`, `item()` out-of-range behavior, indexed reads and iteration, and stale-generation wrapper behavior. Keep selectors, wrapper objects and result count within existing byte/term/document bounds; account for any new retained storage. Update architecture, evidence, testing, performance and roadmap docs with the actual supported API and limits. Run focused tests, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh`; add further checks only when the changed path warrants them.
+Before source edits, reread this handover and `/docs/agents/MASTER_AGENT_PLAN.md`, then inspect the NodeList prototype and current tests in `crates/acro-script/src/dom_binding.rs` and `crates/acro-script/src/lib.rs`, plus the DOM architecture, testing and evidence docs. Add deterministic tests for each iterator method, callback argument order and `thisArg`, non-callable callbacks, empty and populated lists, and static results after DOM mutation. Reuse the existing bounded list and avoid new retained storage. Update architecture, evidence, testing, performance and roadmap only where the new methods change the documented subset. Run focused tests and `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, then formatting, diff and no-CI checks.
 
 ## Invariants and PR / CI constraints
 
-- Preserve the Rust 1.87 floor, bounded selector bytes/terms, simple-compound selector semantics, element subtree boundaries, weak wrapper cache identity, document-generation validation and owner-thread access.
-- Keep query results static and ordered by tree traversal. Do not claim live collection semantics, selector lists/combinators, full NodeList/WebIDL behavior or general DOM conformance unless separately implemented and verified.
-- Do not add unsafe Rust, hosted CI, a PR or a push. Keep `.github/workflows/` absent.
+- Preserve the Rust 1.87 floor, bounded selector bytes/terms, simple-compound selector semantics, static result order, indexed-property traps, expando extensibility, weak wrapper cache identity, document-generation validation and owner-thread access.
+- Keep `.github/workflows/` absent. Do not add unsafe Rust, push or create a pull request without explicit authorization.
 - Inspect each complete diff and have a fresh GPT-6 Luna High subagent review every exact commit before creating the following commit. Record each exact hash, review outcome, verification and limitations in the next handover.
 
 ## Previous handover — 2026-10-27 (bounded attribute value operators)
