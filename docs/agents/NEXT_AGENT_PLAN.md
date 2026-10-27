@@ -8,8 +8,9 @@ Date: 2026-10-27
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`. Attribute-selector implementation commit: `54d1eae0fd62a5477baee98bc8f57217a54b7751` (`feat: support bounded attribute query selectors`), parent `62cdcd73d2e4532b228b3925b7bee18db33cfdfa`.
 - A fresh GPT-6 Luna High review of exact commit `54d1eae0fd62a5477baee98bc8f57217a54b7751` against its parent found no actionable findings. The reviewer confirmed malformed/unsupported syntax rejection, fixed term and source bounds, UTF-8-safe slices, common matching across all three APIs and passed the focused test. The reviewer noted that Unicode selector and byte-limit edge coverage could be broader; this was not an exposed correctness issue and no change was requested.
+- Docs commit `f803092aa57573a66b7d03173b482e492547bbc2` (`docs: record attribute selector support`), parent `54d1eae0fd62a5477baee98bc8f57217a54b7751`, received a fresh GPT-6 Luna High review. It found one low-severity stale summary in `docs/testing/00-testing-strategy.md`: the DOM/script boundary bullet still described only type/ID/class selectors. This corrective commit updates that summary to include bounded attribute presence and exact-value terms; the reviewer found no other issue and independently passed the focused selector test.
 - Previous handover commit `62cdcd73d2e4532b228b3925b7bee18db33cfdfa` (`docs: hand over element matches support`) received a fresh exact-commit review with no actionable findings. The implementation sequence and two earlier specialized-wrapper test gaps are recorded below.
-- This handover's own commit identity cannot be recorded within itself; the next handover must record its hash and exact review result. Review every commit with a fresh GPT-6 Luna High subagent before creating the following commit.
+- This corrective handover commit's own identity cannot be recorded within itself; the next handover must record its hash and exact review result. Review every commit with a fresh GPT-6 Luna High subagent before creating the following commit.
 - No pull request is attached or otherwise known. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
 ### Target completed
@@ -35,7 +36,7 @@ Date: 2026-10-27
 
 - Before this slice, the three trusted-fixture selector APIs matched type/ID/class terms only. They now also match attribute presence and quoted exact values while observing current attribute mutations.
 - Other attribute operators, flags, string escapes, selector lists, combinators, pseudo-selectors, namespaces, CSSOM, external-page scripts and full DOM/WebIDL conformance remain unsupported. This is not general CSS or browser conformance.
-- The implementation and current docs changes are prepared. The docs/handover commit must receive its own fresh exact-commit review before any further implementation commit.
+- The source implementation and first docs commit are reviewed. The first docs review's stale-summary finding is corrected here; this corrective docs/handover commit must receive a fresh exact-commit review before any further implementation commit.
 
 ### Next bounded target — remaining attribute value operators
 
