@@ -4,8 +4,8 @@
 
 ### Repository state and review gate
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Parent source commit: `c7d774de5045a9d42990a9e8099e36985866af22` (`test: verify generic keyboard worker dispatch`). A fresh GPT-6 Luna High review of that exact commit found no actionable findings.
-- This handover is being committed with the bounded `word-spacing` implementation, tests, render traces and supporting docs. Its commit hash cannot be recorded in itself; the next handover must record the exact hash and fresh review result before another implementation commit.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Feature commit `38a5174a0624a3f14574085255f2fa065cda6205` (`style: support bounded collapsed word spacing`), parent `c7d774de5045a9d42990a9e8099e36985866af22`, received a fresh GPT-6 Luna High review with no actionable findings. The reviewer inspected parsing/inheritance, collapsed-gap ownership, inline placement, link hit testing, tests, traces and evidence claims.
+- This docs-only follow-up records the feature commit's exact review. Its own hash cannot be recorded in itself; the next handover must record its exact hash and fresh review result before another implementation commit.
 - The branch is local. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the following commit.
 
 ### Target completed — inherited collapsed `word-spacing`
