@@ -41,7 +41,8 @@ mod demo {
     };
     use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
     use acro_style::{
-        Color, Display, Overflow, ScrollbarColor, ScrollbarStyle, ViewportOverflow, Visibility,
+        Color, Display, Overflow, OverscrollBehavior, ScrollbarColor, ScrollbarStyle,
+        ViewportOverflow, Visibility,
     };
     use unicode_segmentation::UnicodeSegmentation;
 
@@ -4141,14 +4142,17 @@ mod demo {
                     .find(|port| port.node == node_id)
                     .copied();
                 if let Some(port) = port {
-                    let (scrolls_x, scrolls_y) =
-                        self.styles.as_ref().map_or((false, false), |styles| {
+                    let (scrolls_x, scrolls_y, overscroll) = self.styles.as_ref().map_or(
+                        (false, false, acro_style::OverscrollBehaviorAxes::default()),
+                        |styles| {
                             let style = styles.get(port.node);
                             (
                                 matches!(style.overflow_x, Overflow::Auto | Overflow::Scroll),
                                 matches!(style.overflow_y, Overflow::Auto | Overflow::Scroll),
+                                styles.overscroll_behavior(document, port.node),
                             )
-                        });
+                        },
+                    );
                     let consumes_x = requested_x && scrolls_x && port.max_scroll_x > 0.0;
                     let consumes_y = requested_y && scrolls_y;
                     if self
@@ -4159,8 +4163,8 @@ mod demo {
                         return Ok(Some(BlockScrollOutcome {
                             changed: false,
                             page_delta: Point::new(
-                                if consumes_x { 0.0 } else { delta.x },
-                                if consumes_y { 0.0 } else { delta.y },
+                                block_scroll_page_fallback(delta.x, overscroll.x, consumes_x),
+                                block_scroll_page_fallback(delta.y, overscroll.y, consumes_y),
                             ),
                         }));
                     }
@@ -4173,8 +4177,8 @@ mod demo {
                         return Ok(Some(BlockScrollOutcome {
                             changed: false,
                             page_delta: Point::new(
-                                if consumes_x { 0.0 } else { delta.x },
-                                if consumes_y { 0.0 } else { delta.y },
+                                block_scroll_page_fallback(delta.x, overscroll.x, consumes_x),
+                                block_scroll_page_fallback(delta.y, overscroll.y, consumes_y),
                             ),
                         }));
                     }
@@ -4209,7 +4213,9 @@ mod demo {
                         port.scroll_offset_y
                     };
                     let page_delta = Point::new(
-                        if consumes_x {
+                        if overscroll.x != OverscrollBehavior::Auto {
+                            0.0
+                        } else if consumes_x {
                             remaining_block_scroll_delta(
                                 delta.x,
                                 scaled_delta_x,
@@ -4220,7 +4226,9 @@ mod demo {
                         } else {
                             delta.x
                         },
-                        if consumes_y {
+                        if overscroll.y != OverscrollBehavior::Auto {
+                            0.0
+                        } else if consumes_y {
                             remaining_block_scroll_delta(
                                 delta.y,
                                 scaled_delta_y,
@@ -7538,6 +7546,14 @@ mod demo {
         let current = if current.is_finite() { current } else { 0.0 };
         let delta = if delta.is_finite() { delta } else { 0.0 };
         (current + delta).clamp(0.0, maximum)
+    }
+
+    fn block_scroll_page_fallback(delta: f32, behavior: OverscrollBehavior, consumes: bool) -> f32 {
+        if behavior != OverscrollBehavior::Auto || consumes {
+            0.0
+        } else {
+            delta
+        }
     }
 
     fn remaining_block_scroll_delta(
@@ -22075,6 +22091,123 @@ mod demo {
                     .scroll_offset_y,
                 0.0
             );
+        }
+
+        #[test]
+        fn overscroll_behavior_controls_block_scroll_page_fallback_per_axis() {
+            let html = "<div id='port' style='width:120px;height:48px;overflow:auto;overscroll-behavior-x:contain'><div style='width:420px;height:144px'>wide and tall content</div></div><div style='height:600px'>page overflow</div><div style='width:1200px;height:20px'></div>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let port_node = element_with_id(document, "port").expect("the port exists");
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .copied()
+                .expect("the two-axis scrollport is retained");
+            assert!(port.max_scroll_x > 14.0);
+            assert!(port.max_scroll_y > 20.0);
+            let maximum_x = port.max_scroll_x;
+            let maximum_y = port.max_scroll_y;
+            model.hover_position = Some(test_window_position_for_page_point(
+                &model,
+                Point::new(
+                    port.viewport_rect.origin.x + 8.0,
+                    port.viewport_rect.origin.y + 10.0,
+                ),
+            ));
+
+            let inside = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(maximum_x + 14.0, 20.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(inside.redraw);
+            assert_eq!(model.scroll_offset, Point::default());
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .unwrap();
+            assert_eq!(port.scroll_offset_x, maximum_x);
+            assert_eq!(port.scroll_offset_y, 20.0);
+
+            let y_overshoot = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(12.0, maximum_y - 20.0 + 14.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(y_overshoot.redraw);
+            assert_eq!(model.scroll_offset.x, 0.0);
+            assert!((model.scroll_offset.y - 14.0).abs() < 0.001);
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .unwrap();
+            assert_eq!(port.scroll_offset_x, maximum_x);
+            assert_eq!(port.scroll_offset_y, maximum_y);
+
+            let boundary = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(12.0, 12.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(boundary.redraw);
+            assert_eq!(model.scroll_offset.x, 0.0);
+            assert!((model.scroll_offset.y - 26.0).abs() < 0.001);
+        }
+
+        #[test]
+        fn overscroll_behavior_none_blocks_page_handoff_at_empty_boundary() {
+            let html = "<div id='port' style='width:180px;height:48px;overflow-y:auto;overscroll-behavior-y:none'><div style='height:24px'>fits</div></div><div style='height:600px'>page overflow</div>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let port_node = element_with_id(document, "port").expect("the port exists");
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .copied()
+                .expect("the no-overflow scrollport is retained");
+            assert_eq!(port.max_scroll_y, 0.0);
+            model.hover_position = Some(test_window_position_for_page_point(
+                &model,
+                Point::new(
+                    port.viewport_rect.origin.x + 8.0,
+                    port.viewport_rect.origin.y + 10.0,
+                ),
+            ));
+            let page_scroll = model.scroll_offset;
+
+            let boundary = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 24.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(!boundary.redraw);
+            assert_eq!(model.scroll_offset, page_scroll);
         }
 
         #[test]

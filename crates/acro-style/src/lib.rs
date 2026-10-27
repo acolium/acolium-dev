@@ -421,6 +421,26 @@ pub enum Overflow {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OverscrollBehavior {
+    #[default]
+    Auto,
+    Contain,
+    None,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OverscrollBehaviorAxes {
+    pub x: OverscrollBehavior,
+    pub y: OverscrollBehavior,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OverscrollBehaviorValue {
+    Value(OverscrollBehavior),
+    Inherit,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScrollbarWidth {
     #[default]
     Auto,
@@ -1084,6 +1104,7 @@ pub struct StyleTree {
     placeholder_colors: Vec<(NodeId, Color)>,
     placeholder_decorations: Vec<(NodeId, TextDecorationLine, TextDecorationStyle, Color)>,
     scrollbar_overrides: Vec<ScrollbarStyleOverride>,
+    overscroll_overrides: Vec<OverscrollBehaviorOverride>,
     focus_target: Option<NodeId>,
 }
 
@@ -1092,6 +1113,13 @@ struct ScrollbarStyleOverride {
     node: NodeId,
     width: Option<ScrollbarWidthValue>,
     color: Option<ScrollbarColorValue>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct OverscrollBehaviorOverride {
+    node: NodeId,
+    x: Option<OverscrollBehaviorValue>,
+    y: Option<OverscrollBehaviorValue>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1104,6 +1132,8 @@ pub struct StyleMemoryStats {
     pub placeholder_decoration_buffer_capacity_bytes: usize,
     pub scrollbar_override_count: usize,
     pub scrollbar_override_buffer_capacity_bytes: usize,
+    pub overscroll_override_count: usize,
+    pub overscroll_override_buffer_capacity_bytes: usize,
 }
 
 impl StyleMemoryStats {
@@ -1113,6 +1143,7 @@ impl StyleMemoryStats {
             .saturating_add(self.placeholder_color_buffer_capacity_bytes)
             .saturating_add(self.placeholder_decoration_buffer_capacity_bytes)
             .saturating_add(self.scrollbar_override_buffer_capacity_bytes)
+            .saturating_add(self.overscroll_override_buffer_capacity_bytes)
     }
 }
 
@@ -1155,6 +1186,11 @@ impl StyleTree {
                 .scrollbar_overrides
                 .capacity()
                 .saturating_mul(std::mem::size_of::<ScrollbarStyleOverride>()),
+            overscroll_override_count: self.overscroll_overrides.len(),
+            overscroll_override_buffer_capacity_bytes: self
+                .overscroll_overrides
+                .capacity()
+                .saturating_mul(std::mem::size_of::<OverscrollBehaviorOverride>()),
         }
     }
 
@@ -1233,6 +1269,44 @@ impl StyleTree {
             .binary_search_by_key(&node.index(), |style| style.node.index())
             .ok()
             .and_then(|index| self.scrollbar_overrides.get(index).copied())
+    }
+
+    /// Returns the physical overscroll behavior axes for an element.
+    ///
+    /// The property is not inherited. Explicit `inherit` values walk the DOM ancestor chain;
+    /// absent values use `auto`.
+    #[must_use]
+    pub fn overscroll_behavior(&self, document: &Document, node: NodeId) -> OverscrollBehaviorAxes {
+        if document.node(node).is_none() {
+            return OverscrollBehaviorAxes::default();
+        }
+        let override_for = |node: NodeId| {
+            self.overscroll_overrides
+                .binary_search_by_key(&node.index(), |style| style.node.index())
+                .ok()
+                .and_then(|index| self.overscroll_overrides.get(index).copied())
+        };
+        let resolve_axis = |x_axis: bool| {
+            let mut current = Some(node);
+            while let Some(node) = current {
+                let Some(document_node) = document.node(node) else {
+                    break;
+                };
+                let value =
+                    override_for(node).and_then(|style| if x_axis { style.x } else { style.y });
+                match value {
+                    Some(OverscrollBehaviorValue::Value(value)) => return value,
+                    Some(OverscrollBehaviorValue::Inherit) => current = document_node.parent(),
+                    None => return OverscrollBehavior::Auto,
+                }
+            }
+            OverscrollBehavior::Auto
+        };
+
+        OverscrollBehaviorAxes {
+            x: resolve_axis(true),
+            y: resolve_axis(false),
+        }
     }
 
     #[must_use]
@@ -1531,6 +1605,7 @@ fn compute_styles_with_resolver(
     let mut placeholder_colors = Vec::new();
     let mut placeholder_decorations = Vec::new();
     let mut scrollbar_overrides = Vec::new();
+    let mut overscroll_overrides = Vec::new();
     let mut candidates = Vec::new();
     let mut selector_scratch = css::SelectorMatchScratch::default();
     selector_scratch.set_interaction_targets(resolver_document, interaction);
@@ -1568,6 +1643,7 @@ fn compute_styles_with_resolver(
                 // The outer option marks a winning declaration; inner None means currentColor.
                 let mut text_decoration_color = None;
                 let mut scrollbar_style = ScrollbarStyleScratch::default();
+                let mut overscroll_behavior = OverscrollBehaviorScratch::default();
                 candidates.clear();
                 resolver.append_candidates(
                     resolver_document,
@@ -1608,10 +1684,14 @@ fn compute_styles_with_resolver(
                     &mut position_offsets,
                     &mut text_decoration_color,
                     &mut scrollbar_style,
+                    &mut overscroll_behavior,
                 );
                 computed.resolve_overflow_axes();
                 if let Some(scrollbar_override) = scrollbar_style.into_override(node_id) {
                     scrollbar_overrides.push(scrollbar_override);
+                }
+                if let Some(overscroll_override) = overscroll_behavior.into_override(node_id) {
+                    overscroll_overrides.push(overscroll_override);
                 }
                 computed.user_select = match computed.user_select {
                     UserSelect::Auto if inherited.user_select == UserSelect::None => {
@@ -1654,6 +1734,7 @@ fn compute_styles_with_resolver(
                             &mut placeholder_position_offsets,
                             &mut placeholder_text_decoration_color,
                             &mut ScrollbarStyleScratch::default(),
+                            &mut OverscrollBehaviorScratch::default(),
                         );
                         if let Some(color) = placeholder_text_decoration_color {
                             placeholder.text_decoration_color = color.unwrap_or(placeholder.color);
@@ -1695,11 +1776,13 @@ fn compute_styles_with_resolver(
     placeholder_colors.sort_unstable_by_key(|(node_id, _)| node_id.index());
     placeholder_decorations.sort_unstable_by_key(|(node_id, ..)| node_id.index());
     scrollbar_overrides.sort_unstable_by_key(|style| style.node.index());
+    overscroll_overrides.sort_unstable_by_key(|style| style.node.index());
     StyleTree {
         styles,
         placeholder_colors,
         placeholder_decorations,
         scrollbar_overrides,
+        overscroll_overrides,
         focus_target: interaction.focus_target,
     }
 }
@@ -1990,6 +2073,7 @@ fn apply_sorted_candidates(
     position_offsets: &mut PositionOffsetScratch,
     text_decoration_color: &mut Option<Option<Color>>,
     scrollbar_style: &mut ScrollbarStyleScratch,
+    overscroll_behavior: &mut OverscrollBehaviorScratch,
 ) {
     candidates.sort_by_key(|candidate| {
         (
@@ -2007,6 +2091,7 @@ fn apply_sorted_candidates(
             position_offsets,
             text_decoration_color,
             scrollbar_style,
+            overscroll_behavior,
         );
     }
 }
@@ -2057,6 +2142,7 @@ fn apply_property(
     position_offsets: &mut PositionOffsetScratch,
     text_decoration_color: &mut Option<Option<Color>>,
     scrollbar_style: &mut ScrollbarStyleScratch,
+    overscroll_behavior: &mut OverscrollBehaviorScratch,
 ) {
     use css::Property;
     match property {
@@ -2120,6 +2206,12 @@ fn apply_property(
         }
         Property::OverflowX(value) => style.overflow_x = value,
         Property::OverflowY(value) => style.overflow_y = value,
+        Property::OverscrollBehavior { x, y } => {
+            overscroll_behavior.x = Some(x);
+            overscroll_behavior.y = Some(y);
+        }
+        Property::OverscrollBehaviorX(value) => overscroll_behavior.x = Some(value),
+        Property::OverscrollBehaviorY(value) => overscroll_behavior.y = Some(value),
         Property::ScrollbarWidth(value) => scrollbar_style.width = Some(value),
         Property::ScrollbarColor(value) => scrollbar_style.color = Some(value),
         Property::JustifyContent(value) => style.justify_content = value,
@@ -2191,6 +2283,30 @@ struct PositionOffsetScratch {
 struct ScrollbarStyleScratch {
     width: Option<ScrollbarWidthValue>,
     color: Option<ScrollbarColorValue>,
+}
+
+#[derive(Default)]
+struct OverscrollBehaviorScratch {
+    x: Option<OverscrollBehaviorValue>,
+    y: Option<OverscrollBehaviorValue>,
+}
+
+impl OverscrollBehaviorScratch {
+    fn into_override(self, node: NodeId) -> Option<OverscrollBehaviorOverride> {
+        let x = self.x.filter(|value| {
+            !matches!(
+                value,
+                OverscrollBehaviorValue::Value(OverscrollBehavior::Auto)
+            )
+        });
+        let y = self.y.filter(|value| {
+            !matches!(
+                value,
+                OverscrollBehaviorValue::Value(OverscrollBehavior::Auto)
+            )
+        });
+        (x.is_some() || y.is_some()).then_some(OverscrollBehaviorOverride { node, x, y })
+    }
 }
 
 impl ScrollbarStyleScratch {
@@ -2407,11 +2523,12 @@ mod tests {
         FlexWrap, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
         MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
-        PointerEvents, Position, RadiusPair, ScrollbarColor, ScrollbarStyle, ScrollbarWidth,
-        StyleInteractionState, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
-        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
-        author_styles, compute_styles, compute_styles_with_hover_target,
-        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
+        OverscrollBehavior, OverscrollBehaviorAxes, PointerEvents, Position, RadiusPair,
+        ScrollbarColor, ScrollbarStyle, ScrollbarWidth, StyleInteractionState, TabSize, TextAlign,
+        TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
+        Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
+        compute_styles_with_hover_target, compute_styles_with_interaction_state,
+        compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -3763,6 +3880,85 @@ mod tests {
             default_styles
                 .scrollbar_style(&default_document, node_with_id(&default_document, "plain")),
             ScrollbarStyle::default()
+        );
+    }
+
+    #[test]
+    fn overscroll_behavior_is_non_inherited_cascaded_and_sparse() {
+        let document = parse(
+            r#"<html id="root" style="overscroll-behavior:contain none"><body><style>#important{overscroll-behavior:none!important}</style><section id="parent" style="overscroll-behavior-x:none;overscroll-behavior:contain auto"><span id="default"></span><span id="inherit" style="overscroll-behavior:inherit"></span><span id="axis-inherit" style="overscroll-behavior-x:inherit;overscroll-behavior-y:initial"></span><span id="ordered" style="overscroll-behavior:contain none;overscroll-behavior-x:auto"></span><span id="invalid" style="overscroll-behavior:none;overscroll-behavior:auto none contain"></span><span id="revert-layer" style="overscroll-behavior:none;overscroll-behavior:contain;overscroll-behavior:revert-layer"></span><span id="important" style="overscroll-behavior:auto"></span><span id="reset" style="overscroll-behavior:none;overscroll-behavior:unset"></span></section></body></html>"#,
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style = |id: &str| styles.overscroll_behavior(&document, node_with_id(&document, id));
+
+        assert_eq!(
+            style("root"),
+            OverscrollBehaviorAxes {
+                x: OverscrollBehavior::Contain,
+                y: OverscrollBehavior::None,
+            }
+        );
+        assert_eq!(
+            style("parent"),
+            OverscrollBehaviorAxes {
+                x: OverscrollBehavior::Contain,
+                y: OverscrollBehavior::Auto,
+            }
+        );
+        assert_eq!(style("default"), OverscrollBehaviorAxes::default());
+        assert_eq!(style("inherit"), style("parent"));
+        assert_eq!(style("axis-inherit"), style("parent"));
+        assert_eq!(
+            style("ordered"),
+            OverscrollBehaviorAxes {
+                x: OverscrollBehavior::Auto,
+                y: OverscrollBehavior::None,
+            }
+        );
+        assert_eq!(
+            style("invalid"),
+            OverscrollBehaviorAxes {
+                x: OverscrollBehavior::None,
+                y: OverscrollBehavior::None,
+            }
+        );
+        assert_eq!(
+            style("revert-layer"),
+            OverscrollBehaviorAxes {
+                x: OverscrollBehavior::Contain,
+                y: OverscrollBehavior::Contain,
+            }
+        );
+        assert_eq!(
+            style("important"),
+            OverscrollBehaviorAxes {
+                x: OverscrollBehavior::None,
+                y: OverscrollBehavior::None,
+            }
+        );
+        assert_eq!(style("reset"), OverscrollBehaviorAxes::default());
+
+        let memory = styles.memory_stats();
+        assert_eq!(memory.overscroll_override_count, 8);
+        assert_eq!(
+            memory.overscroll_override_buffer_capacity_bytes,
+            styles.overscroll_overrides.capacity()
+                * std::mem::size_of::<super::OverscrollBehaviorOverride>()
+        );
+
+        let default_document = parse("<p id='plain'>plain</p>").unwrap();
+        let default_styles = compute_styles(&default_document);
+        assert_eq!(
+            default_styles
+                .memory_stats()
+                .overscroll_override_buffer_capacity_bytes,
+            0
+        );
+        assert_eq!(
+            default_styles
+                .overscroll_behavior(&default_document, node_with_id(&default_document, "plain")),
+            OverscrollBehaviorAxes::default()
         );
     }
 

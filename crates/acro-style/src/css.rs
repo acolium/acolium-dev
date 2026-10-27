@@ -8,9 +8,10 @@ use crate::{
     AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
     MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, ObjectFit, ObjectPosition,
-    OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair, ScrollbarColorValue,
-    ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
-    TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorValue,
+    PointerEvents, Position, RadiusPair, ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue,
+    TabSize, TextAlign, TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect,
+    VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -78,6 +79,12 @@ pub(super) enum Property {
     },
     OverflowX(Overflow),
     OverflowY(Overflow),
+    OverscrollBehavior {
+        x: OverscrollBehaviorValue,
+        y: OverscrollBehaviorValue,
+    },
+    OverscrollBehaviorX(OverscrollBehaviorValue),
+    OverscrollBehaviorY(OverscrollBehaviorValue),
     ScrollbarWidth(ScrollbarWidthValue),
     ScrollbarColor(ScrollbarColorValue),
     JustifyContent(JustifyContent),
@@ -3091,6 +3098,43 @@ fn parse_single_overflow_value(value: &str) -> Option<Overflow> {
     values.next().is_none().then_some(overflow)
 }
 
+fn parse_overscroll_behavior(
+    source: &str,
+) -> Option<(OverscrollBehaviorValue, OverscrollBehaviorValue)> {
+    let mut components = [""; 2];
+    let count = split_top_level_components(source, &mut components)?;
+    if !(1..=2).contains(&count) {
+        return None;
+    }
+    let x = parse_single_overscroll_behavior_value(components[0])?;
+    let y = if count == 2 {
+        parse_single_overscroll_behavior_value(components[1])?
+    } else {
+        x
+    };
+    Some((x, y))
+}
+
+fn parse_single_overscroll_behavior_value(source: &str) -> Option<OverscrollBehaviorValue> {
+    let source = trim_css_whitespace(source);
+    if source.eq_ignore_ascii_case("inherit") {
+        return Some(OverscrollBehaviorValue::Inherit);
+    }
+    let value = if ["auto", "initial", "unset", "revert"]
+        .iter()
+        .any(|keyword| source.eq_ignore_ascii_case(keyword))
+    {
+        OverscrollBehavior::Auto
+    } else if source.eq_ignore_ascii_case("contain") {
+        OverscrollBehavior::Contain
+    } else if source.eq_ignore_ascii_case("none") {
+        OverscrollBehavior::None
+    } else {
+        return None;
+    };
+    Some(OverscrollBehaviorValue::Value(value))
+}
+
 fn consume_identifier(bytes: &[u8], start: usize) -> Option<usize> {
     if !bytes.get(start).copied().is_some_and(is_ident_start) {
         return None;
@@ -3322,6 +3366,17 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .collect(),
             "overflow-y" => parse_single_overflow_value(value)
                 .map(Property::OverflowY)
+                .into_iter()
+                .collect(),
+            "overscroll-behavior" => parse_overscroll_behavior(value)
+                .map(|(x, y)| vec![Property::OverscrollBehavior { x, y }])
+                .unwrap_or_default(),
+            "overscroll-behavior-x" => parse_single_overscroll_behavior_value(value)
+                .map(Property::OverscrollBehaviorX)
+                .into_iter()
+                .collect(),
+            "overscroll-behavior-y" => parse_single_overscroll_behavior_value(value)
+                .map(Property::OverscrollBehaviorY)
                 .into_iter()
                 .collect(),
             "scrollbar-width" => parse_scrollbar_width(value)
@@ -5072,10 +5127,10 @@ mod tests {
     use crate::{
         BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
         FlexDirection, FlexWrap, LengthPercentage, LineHeight, MediaViewport, ObjectFit,
-        ObjectPosition, OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair,
-        ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign,
-        TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
-        Visibility, WhiteSpace, WordBreak,
+        ObjectPosition, OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior,
+        OverscrollBehaviorValue, PointerEvents, Position, RadiusPair, ScrollbarColorValue,
+        ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -6042,6 +6097,45 @@ mod tests {
             [
                 Property::OverflowX(Overflow::Clip),
                 Property::OverflowY(Overflow::Scroll),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_overscroll_behavior_shorthand_and_physical_longhands() {
+        assert_eq!(
+            parse_declarations(
+                "overscroll-behavior: CONTAIN; overscroll-behavior: auto none; overscroll-behavior: inherit; overscroll-behavior: initial; overscroll-behavior: unset; overscroll-behavior: revert; overscroll-behavior: auto contain none; overscroll-behavior-x: none; overscroll-behavior-y: inherit; overscroll-behavior-x: contain auto; overscroll-behavior-inline: contain;"
+            ),
+            [
+                Property::OverscrollBehavior {
+                    x: OverscrollBehaviorValue::Value(OverscrollBehavior::Contain),
+                    y: OverscrollBehaviorValue::Value(OverscrollBehavior::Contain),
+                },
+                Property::OverscrollBehavior {
+                    x: OverscrollBehaviorValue::Value(OverscrollBehavior::Auto),
+                    y: OverscrollBehaviorValue::Value(OverscrollBehavior::None),
+                },
+                Property::OverscrollBehavior {
+                    x: OverscrollBehaviorValue::Inherit,
+                    y: OverscrollBehaviorValue::Inherit,
+                },
+                Property::OverscrollBehavior {
+                    x: OverscrollBehaviorValue::Value(OverscrollBehavior::Auto),
+                    y: OverscrollBehaviorValue::Value(OverscrollBehavior::Auto),
+                },
+                Property::OverscrollBehavior {
+                    x: OverscrollBehaviorValue::Value(OverscrollBehavior::Auto),
+                    y: OverscrollBehaviorValue::Value(OverscrollBehavior::Auto),
+                },
+                Property::OverscrollBehavior {
+                    x: OverscrollBehaviorValue::Value(OverscrollBehavior::Auto),
+                    y: OverscrollBehaviorValue::Value(OverscrollBehavior::Auto),
+                },
+                Property::OverscrollBehaviorX(OverscrollBehaviorValue::Value(
+                    OverscrollBehavior::None
+                )),
+                Property::OverscrollBehaviorY(OverscrollBehaviorValue::Inherit),
             ]
         );
     }
