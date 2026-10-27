@@ -2882,6 +2882,42 @@ mod tests {
     }
 
     #[test]
+    fn aspect_ratio_media_controls_linked_sheets_style_attributes_and_groups() {
+        let document = parse(
+            "<head><link id='ratio-link' rel='stylesheet' href='ratio.css' media='screen and (aspect-ratio: 16/9)'><style media='screen and (max-aspect-ratio: 4/3)'>#style-target { color: green; }</style><style>@media (min-aspect-ratio: 16/9) { #style-target { color: red; } }</style></head><body><p id='link-target'>linked</p><p id='style-target'>embedded</p></body>",
+        )
+        .unwrap();
+        let linked_source = LinkedStylesheetSource {
+            link_node: node_with_id(&document, "ratio-link"),
+            source: "#link-target { color: blue; }",
+        };
+        let link_target = node_with_id(&document, "link-target");
+        let style_target = node_with_id(&document, "style-target");
+
+        let wide = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &[linked_source],
+            MediaViewport::new(1920.0, 1080.0),
+        )
+        .unwrap();
+        assert_eq!(wide.get(link_target).color, Color::rgb(0, 0, 255));
+        assert_eq!(wide.get(style_target).color, Color::rgb(255, 0, 0));
+
+        let four_by_three = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &[linked_source],
+            MediaViewport::new(1600.0, 1200.0),
+        )
+        .unwrap();
+        assert_eq!(four_by_three.get(link_target).color, Color::BLACK);
+        assert_eq!(four_by_three.get(style_target).color, Color::rgb(0, 128, 0));
+
+        let without_viewport = compute_styles(&document);
+        assert_eq!(without_viewport.get(link_target).color, Color::BLACK);
+        assert_eq!(without_viewport.get(style_target).color, Color::BLACK);
+    }
+
+    #[test]
     fn style_element_media_uses_viewport_and_keeps_active_sheet_order() {
         let document = parse(
             "<head><style>#target { color: black; }</style><style media='screen'>#target { color: red; }</style><style media='screen and (min-width: 300px)'>#target { color: blue; }</style><style media='screen and (min-width: 320px)'>#target { color: green; }</style><style media='screen and (max-width: 319px)'>#target { color: yellow; }</style><style media=''>#target { color: white; }</style></head><body><p id='target'>viewport</p></body>",

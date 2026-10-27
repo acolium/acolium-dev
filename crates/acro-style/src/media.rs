@@ -206,9 +206,43 @@ impl<'a> QueryParser<'a> {
 }
 
 fn evaluate_feature(feature: &str, viewport: Option<MediaViewport>) -> Result<bool, ()> {
-    let (name, value) = feature.split_once(':').ok_or(())?;
-    let viewport = viewport.ok_or(())?;
+    let (name, value) = feature
+        .split_once(':')
+        .map_or((feature, None), |(name, value)| (name, Some(value)));
     let name = trim_css_whitespace(name);
+    if name.eq_ignore_ascii_case("aspect-ratio")
+        || name.eq_ignore_ascii_case("min-aspect-ratio")
+        || name.eq_ignore_ascii_case("max-aspect-ratio")
+    {
+        let viewport = viewport.ok_or(())?;
+        let actual = viewport_aspect_ratio(viewport)?;
+        let Some(value) = value else {
+            return if name.eq_ignore_ascii_case("aspect-ratio") {
+                Ok(actual != 0.0 && !actual.is_nan())
+            } else {
+                Err(())
+            };
+        };
+        let expected = parse_ratio(value)?;
+        if actual.is_nan() || expected.is_nan() {
+            return Ok(false);
+        }
+        let comparison = if name.eq_ignore_ascii_case("min-aspect-ratio") {
+            Comparison::Minimum
+        } else if name.eq_ignore_ascii_case("max-aspect-ratio") {
+            Comparison::Maximum
+        } else {
+            Comparison::Equal
+        };
+        return Ok(match comparison {
+            Comparison::Equal => actual == expected,
+            Comparison::Minimum => actual >= expected,
+            Comparison::Maximum => actual <= expected,
+        });
+    }
+
+    let value = value.ok_or(())?;
+    let viewport = viewport.ok_or(())?;
     if name.eq_ignore_ascii_case("orientation") {
         if !viewport.width_px.is_finite()
             || viewport.width_px < 0.0
@@ -257,6 +291,41 @@ fn evaluate_feature(feature: &str, viewport: Option<MediaViewport>) -> Result<bo
         Comparison::Minimum => actual >= expected,
         Comparison::Maximum => actual <= expected,
     })
+}
+
+fn viewport_aspect_ratio(viewport: MediaViewport) -> Result<f64, ()> {
+    if !viewport.width_px.is_finite()
+        || viewport.width_px < 0.0
+        || !viewport.height_px.is_finite()
+        || viewport.height_px < 0.0
+    {
+        return Err(());
+    }
+    Ok(f64::from(viewport.width_px) / f64::from(viewport.height_px))
+}
+
+fn parse_ratio(value: &str) -> Result<f64, ()> {
+    let value = trim_css_whitespace(value);
+    let (numerator, denominator) = value.split_once('/').map_or((value, "1"), |(n, d)| (n, d));
+    let numerator = parse_nonnegative_number(numerator)?;
+    let denominator = parse_nonnegative_number(denominator)?;
+    if denominator == 0.0 {
+        return Ok(if numerator == 0.0 {
+            f64::NAN
+        } else {
+            f64::INFINITY
+        });
+    }
+    Ok(numerator / denominator)
+}
+
+fn parse_nonnegative_number(value: &str) -> Result<f64, ()> {
+    let number = trim_css_whitespace(value).parse::<f64>().map_err(|_| ())?;
+    if number.is_finite() && number >= 0.0 {
+        Ok(number)
+    } else {
+        Err(())
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -382,6 +451,102 @@ mod tests {
             Some("screen and (max-width: 319px)"),
             viewport
         ));
+    }
+
+    #[test]
+    fn aspect_ratio_features_match_exact_and_inclusive_ratio_ranges() {
+        let landscape = viewport(1920.0, 1080.0);
+        assert!(matches_link_media(
+            Some("screen and (aspect-ratio: 16 / 9)"),
+            landscape
+        ));
+        assert!(matches_link_media(Some("(aspect-ratio: 32/18)"), landscape));
+        assert!(matches_link_media(
+            Some("(min-aspect-ratio: 16/9)"),
+            landscape
+        ));
+        assert!(matches_link_media(
+            Some("(max-aspect-ratio: 16/9)"),
+            landscape
+        ));
+        assert!(matches_link_media(
+            Some("(min-aspect-ratio: 1.6)"),
+            landscape
+        ));
+        assert!(!matches_link_media(
+            Some("(max-aspect-ratio: 1.6)"),
+            landscape
+        ));
+        assert!(matches_link_media(
+            Some("(aspect-ratio: 16)"),
+            viewport(1600.0, 100.0)
+        ));
+        assert!(matches_link_media(
+            Some("(aspect-ratio: 1.6e1 / 1e0)"),
+            viewport(1600.0, 100.0)
+        ));
+    }
+
+    #[test]
+    fn aspect_ratio_presence_and_degenerate_ratios_are_bounded() {
+        assert!(matches_link_media(
+            Some("(aspect-ratio)"),
+            viewport(320.0, 200.0)
+        ));
+        assert!(!matches_link_media(
+            Some("(aspect-ratio)"),
+            viewport(0.0, 200.0)
+        ));
+        assert!(matches_link_media(
+            Some("(aspect-ratio)"),
+            viewport(320.0, 0.0)
+        ));
+        assert!(!matches_link_media(
+            Some("(aspect-ratio)"),
+            viewport(0.0, 0.0)
+        ));
+        assert!(matches_link_media(
+            Some("(aspect-ratio: 3/0)"),
+            viewport(320.0, 0.0)
+        ));
+        assert!(!matches_media_query_list("(aspect-ratio)", None));
+        assert!(matches_link_media(
+            Some("(max-aspect-ratio: 0/1)"),
+            viewport(0.0, 200.0)
+        ));
+        assert!(matches_link_media(
+            Some("(max-aspect-ratio: 3/0)"),
+            viewport(320.0, 200.0)
+        ));
+        assert!(!matches_link_media(
+            Some("(min-aspect-ratio: 3/0)"),
+            viewport(320.0, 200.0)
+        ));
+        for query in [
+            "(min-aspect-ratio)",
+            "(max-aspect-ratio)",
+            "(aspect-ratio: 0/0)",
+        ] {
+            assert!(!matches_link_media(Some(query), viewport(320.0, 200.0)));
+        }
+    }
+
+    #[test]
+    fn aspect_ratio_rejects_negative_and_malformed_values() {
+        let viewport = viewport(320.0, 200.0);
+        for query in [
+            "(aspect-ratio: -1/2)",
+            "(aspect-ratio: 1/-2)",
+            "(aspect-ratio: 1/)",
+            "(aspect-ratio: /2)",
+            "(aspect-ratio: 1/2/3)",
+            "(aspect-ratio: NaN/2)",
+            "(aspect-ratio: Infinity/1)",
+            "(aspect-ratio: 2/1.2px)",
+            "(min-aspect-ratio: 1/2/3)",
+        ] {
+            assert!(!matches_link_media(Some(query), viewport), "{query}");
+        }
     }
 
     #[test]
