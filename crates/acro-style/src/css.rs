@@ -111,7 +111,7 @@ pub(super) enum Property {
     Right(Option<f32>),
     Top(Option<f32>),
     Bottom(Option<f32>),
-    FontSize(f32),
+    FontSize(FontSizeValue),
     LineHeight(LineHeight),
     FontWeight(u16),
     Italic(bool),
@@ -129,6 +129,13 @@ pub(super) enum Property {
     PaddingRight(f32),
     PaddingBottom(f32),
     PaddingLeft(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum FontSizeValue {
+    Length(f32),
+    Percentage(f32),
+    Em(f32),
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
@@ -3659,7 +3666,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::Bottom)
                 .into_iter()
                 .collect(),
-            "font-size" => parse_length(value, false)
+            "font-size" => parse_font_size(value)
                 .map(Property::FontSize)
                 .into_iter()
                 .collect(),
@@ -4594,6 +4601,26 @@ fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
         .then_some(value)
 }
 
+fn parse_font_size(source: &str) -> Option<FontSizeValue> {
+    let source = trim_css_whitespace(source);
+    if let Some(number) = source.strip_suffix('%') {
+        return parse_non_negative_finite_number(number).map(FontSizeValue::Percentage);
+    }
+    if let Some(unit_start) = source.len().checked_sub(2)
+        && source
+            .get(unit_start..)
+            .is_some_and(|unit| unit.eq_ignore_ascii_case("em"))
+    {
+        return parse_non_negative_finite_number(source.get(..unit_start)?).map(FontSizeValue::Em);
+    }
+    parse_length(source, false).map(FontSizeValue::Length)
+}
+
+fn parse_non_negative_finite_number(source: &str) -> Option<f32> {
+    let value = source.parse::<f32>().ok()?;
+    (value.is_finite() && value >= 0.0).then_some(value)
+}
+
 fn parse_tab_size(source: &str) -> Option<TabSize> {
     let source = trim_css_whitespace(source);
     if let Ok(value) = source.parse::<f32>() {
@@ -5166,9 +5193,10 @@ fn hex_digit(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, NthChild, Property, RuleIndex,
-        SelectorMatchScratch, parse_color, parse_declarations, parse_declarations_with_importance,
-        parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
+        CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue, NthChild, Property,
+        RuleIndex, SelectorMatchScratch, parse_color, parse_declarations,
+        parse_declarations_with_importance, parse_length, parse_selector, parse_stylesheet,
+        parse_stylesheet_for_viewport,
     };
     use crate::{
         BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
@@ -5589,6 +5617,20 @@ mod tests {
         assert_eq!(parse_length("-1px", false), None);
         assert_eq!(parse_length("-1PX", true), Some(-1.0));
         assert_eq!(parse_length("NaNpx", true), None);
+    }
+
+    #[test]
+    fn parses_font_size_pixels_percentages_and_em_without_negative_or_non_finite_values() {
+        assert_eq!(
+            parse_declarations("font-size: 12px; font-size: 125%; font-size: 1.5EM; font-size: 0"),
+            [
+                Property::FontSize(FontSizeValue::Length(12.0)),
+                Property::FontSize(FontSizeValue::Percentage(125.0)),
+                Property::FontSize(FontSizeValue::Em(1.5)),
+                Property::FontSize(FontSizeValue::Length(0.0)),
+            ]
+        );
+        assert!(parse_declarations("font-size: -1px; font-size: -1%; font-size: -1em; font-size: NaN%; font-size: 1e100em").is_empty());
     }
 
     #[test]

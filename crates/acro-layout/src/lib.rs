@@ -8286,6 +8286,32 @@ mod tests {
         assert_eq!(layout.text_input_hit_fragment.unwrap().node, input);
     }
 
+    #[test]
+    fn relative_font_size_reaches_text_layout_metrics() {
+        let document = parse(
+            "<style>#parent { font-size: 20px; } #child { font-size: 150%; }</style><div id='parent'><span id='child'>relative</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let text_node = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Text(text)) if &**text == "relative")
+            })
+            .unwrap();
+
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == text_node)
+            .unwrap();
+
+        assert_eq!(fragment.font_size, 30.0);
+        assert_eq!(fragment.rect.size.width, 120.0);
+    }
+
     fn circular_radii(
         [top_left, top_right, bottom_right, bottom_left]: [f32; 4],
     ) -> [CornerRadius; 4] {

@@ -1685,6 +1685,7 @@ fn compute_styles_with_resolver(
                 }
                 apply_sorted_candidates(
                     &mut computed,
+                    inherited.font_size,
                     &mut candidates,
                     &mut position_offsets,
                     &mut text_decoration_color,
@@ -1735,6 +1736,7 @@ fn compute_styles_with_resolver(
                         let mut placeholder_text_decoration_color = None;
                         apply_sorted_candidates(
                             &mut placeholder,
+                            computed.font_size,
                             &mut candidates,
                             &mut placeholder_position_offsets,
                             &mut placeholder_text_decoration_color,
@@ -2074,6 +2076,7 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
 
 fn apply_sorted_candidates(
     style: &mut ComputedStyle,
+    font_size_basis: f32,
     candidates: &mut [CascadeCandidate],
     position_offsets: &mut PositionOffsetScratch,
     text_decoration_color: &mut Option<Option<Color>>,
@@ -2092,6 +2095,7 @@ fn apply_sorted_candidates(
     for candidate in candidates {
         apply_property(
             style,
+            font_size_basis,
             candidate.property,
             position_offsets,
             text_decoration_color,
@@ -2099,6 +2103,18 @@ fn apply_sorted_candidates(
             overscroll_behavior,
         );
     }
+}
+
+fn resolve_font_size(value: css::FontSizeValue, font_size_basis: f32) -> Option<f32> {
+    let resolved = match value {
+        css::FontSizeValue::Length(value) => f64::from(value),
+        css::FontSizeValue::Percentage(value) => {
+            f64::from(font_size_basis) * f64::from(value) / 100.0
+        }
+        css::FontSizeValue::Em(value) => f64::from(font_size_basis) * f64::from(value),
+    };
+    (resolved.is_finite() && (0.0..=f64::from(f32::MAX)).contains(&resolved))
+        .then_some(resolved as f32)
 }
 
 fn append_matching_rule_candidates(
@@ -2143,6 +2159,7 @@ fn append_matching_rule_candidates(
 
 fn apply_property(
     style: &mut ComputedStyle,
+    font_size_basis: f32,
     property: css::Property,
     position_offsets: &mut PositionOffsetScratch,
     text_decoration_color: &mut Option<Option<Color>>,
@@ -2249,7 +2266,11 @@ fn apply_property(
         Property::Right(value) => position_offsets.right = value,
         Property::Top(value) => position_offsets.top = value,
         Property::Bottom(value) => position_offsets.bottom = value,
-        Property::FontSize(value) => style.font_size = value,
+        Property::FontSize(value) => {
+            if let Some(value) = resolve_font_size(value, font_size_basis) {
+                style.font_size = value;
+            }
+        }
         Property::LineHeight(value) => style.line_height = value,
         Property::FontWeight(value) => style.font_weight = value,
         Property::Italic(value) => style.italic = value,
@@ -4241,6 +4262,49 @@ mod tests {
         assert_eq!(text.font_size, paragraph.font_size);
         assert_eq!(text.font_weight, paragraph.font_weight);
         assert!(text.italic);
+    }
+
+    #[test]
+    fn font_size_percentages_and_em_resolve_against_the_inherited_parent_size() {
+        let document = parse(
+            "<style>#root { font-size: 20px; } #percentage { font-size: 150%; } #percentage-child { font-size: 50%; } #em { font-size: 1.25em; } #em-child { font-size: 2em; } #invalid { font-size: -1em; } #priority { font-size: 50% !important; font-size: 2em; } #huge { font-size: 1e38px; } #overflow-em { font-size: 4em; } #overflow-percent { font-size: 1e38%; }</style><div id='root'><span id='percentage'><i id='percentage-child'></i></span><span id='em'><i id='em-child'></i></span><span id='invalid'></span><span id='priority' style='font-size: 200%'></span></div><div id='huge'><span id='overflow-em'></span><span id='overflow-percent'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "percentage")).font_size,
+            30.0
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "percentage-child"))
+                .font_size,
+            15.0
+        );
+        assert_eq!(styles.get(node_with_id(&document, "em")).font_size, 25.0);
+        assert_eq!(
+            styles.get(node_with_id(&document, "em-child")).font_size,
+            50.0
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "invalid")).font_size,
+            20.0
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "priority")).font_size,
+            10.0
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "overflow-em")).font_size,
+            1e38
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "overflow-percent"))
+                .font_size,
+            1e38
+        );
     }
 
     #[test]

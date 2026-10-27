@@ -75,6 +75,8 @@ The optimized `acro-script` evaluation benchmark runs one querySelector case ove
 
 `Element.closest()` reuses the bounded parser and fixed term arrays, then tests the receiver and each element ancestor until the first match or document root. The walk is bounded by the document node cap and creates no result collection or per-call Rust scratch allocation. No standalone `closest()` benchmark was run; existing query measurements do not establish its latency, allocator/RSS behavior or real-page cost.
 
+The CSS relative font-size subset resolves percentages and `em` during the existing parent-first style pass and stores results in the existing `ComputedStyle::font_size` scalar. It adds no per-node fields, cache or scratch buffer. Parsing and resolution latency were not benchmarked, so no performance claim is made. See [relative font-size evidence](../evidence/css-relative-font-size.md).
+
 ## Baseline rules
 `flex-direction:row-reverse` adds no per-item storage; `ComputedStyle` measured 284 bytes before and after on the tested macOS arm64/Rust 1.87.0 target, and retained flex-item capacities stayed 32 bytes per item. Two matched nowrap-row benchmark runs show only small mixed timing differences against normal rows, so no broad latency claim is supported. See [Flexbox layout evidence](../evidence/flex-layout.md).
 
