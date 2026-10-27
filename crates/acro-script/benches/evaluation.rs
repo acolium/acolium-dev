@@ -240,6 +240,35 @@ fn benchmark_query_selector_position() {
             0,
             "nth-last-child querySelectorAll no match",
         );
+        let nth_of_type_last = format!("button:nth-of-type({button_count})");
+        benchmark_query_selector_position_case(
+            &mut runtime,
+            button_count,
+            &nth_of_type_last,
+            "expectedPositionLast",
+            "nth-of-type querySelector last match",
+        );
+        benchmark_query_selector_position_all_case(
+            &mut runtime,
+            button_count,
+            "button:nth-of-type(0n)",
+            0,
+            "nth-of-type querySelectorAll no match",
+        );
+        benchmark_query_selector_position_case(
+            &mut runtime,
+            button_count,
+            "button:nth-last-of-type(1)",
+            "expectedPositionLast",
+            "nth-last-of-type querySelector last match",
+        );
+        benchmark_query_selector_position_all_case(
+            &mut runtime,
+            button_count,
+            "button:nth-last-of-type(0n)",
+            0,
+            "nth-last-of-type querySelectorAll no match",
+        );
         benchmark_query_selector_position_case(
             &mut runtime,
             button_count,

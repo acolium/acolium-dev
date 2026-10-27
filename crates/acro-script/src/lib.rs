@@ -3442,6 +3442,107 @@ mod tests {
     }
 
     #[test]
+    fn nth_of_type_selectors_match_bounded_an_plus_b_formulas_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  main.textContent = '';
+                  const first = document.createElement('P');
+                  const other = document.createElement('span');
+                  const second = document.createElement('p');
+                  const third = document.createElement('P');
+                  main.appendChild(first);
+                  main.appendChild(document.createTextNode('interleaved'));
+                  main.appendChild(other);
+                  main.appendChild(second);
+                  main.appendChild(third);
+                  const oddSnapshot = main.querySelectorAll('p:nth-of-type(odd)');
+                  const initial = [
+                    document.querySelector('p:nth-of-type(2)') === second,
+                    document.querySelectorAll('P:nth-of-type(odd)').length === 2 &&
+                      document.querySelectorAll('p:nth-of-type(odd)')[0] === first &&
+                      document.querySelectorAll('p:nth-of-type(odd)')[1] === third,
+                    main.querySelectorAll(':nth-of-type(odd)').length === 3 &&
+                      main.querySelectorAll(':nth-last-of-type(1)').length === 2,
+                    main.querySelector('P:NTH-OF-TYPE(2)') === second,
+                    main.querySelectorAll('p:nth-of-type(-2n + 3)').length === 2,
+                    main.querySelectorAll('p:nth-of-type(0n)').length === 0,
+                    main.querySelectorAll('p:nth-last-of-type(2)').length === 1 &&
+                      main.querySelector('p:nth-last-of-type(2)') === second,
+                    main.querySelectorAll('p:nth-last-of-type(-n + 2)').length === 2,
+                    main.querySelector('p:nth-of-type(2) + p:nth-last-of-type(1)') === third,
+                    main.querySelector('p:nth-of-type(1) ~ p:nth-last-of-type(1)') === third,
+                    main.querySelectorAll(
+                      'p:nth-of-type(1), p:nth-last-of-type(1), p:nth-of-type(1)'
+                    ).length === 2,
+                    document.querySelectorAll(
+                      'p:nth-of-type(1), span:nth-of-type(1)'
+                    ).length === 2,
+                    second.matches('p:nth-of-type(2)') &&
+                      second.matches('p:nth-last-of-type(2)') &&
+                      !first.matches('p:nth-of-type(2)'),
+                    third.closest('main > p:nth-of-type(3)') === third,
+                    third.closest('main:nth-of-type(1)') === main,
+                    oddSnapshot.length === 2 && oddSnapshot[0] === first && oddSnapshot[1] === third
+                  ];
+                  const detached = document.createElement('aside');
+                  const detachedMatches = detached.matches(':nth-of-type(1)') &&
+                    detached.matches(':nth-last-of-type(1)') &&
+                    !detached.matches(':nth-of-type(2)') &&
+                    detached.closest('aside:nth-last-of-type(1)') === detached;
+                  const inserted = document.createElement('p');
+                  main.insertBefore(inserted, second);
+                  const liveInsertion = second.matches('p:nth-of-type(3)') &&
+                    third.matches('p:nth-of-type(4)') &&
+                    third.matches('p:nth-last-of-type(1)') &&
+                    oddSnapshot.length === 2 && oddSnapshot[1] === third;
+                  main.removeChild(inserted);
+                  const liveRemoval = second.matches('p:nth-of-type(2)') &&
+                    third.matches('p:nth-of-type(3)') &&
+                    second.matches('p:nth-last-of-type(2)');
+                  return initial.every(Boolean) && detachedMatches && liveInsertion && liveRemoval;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "same-type ordinal selectors match across DOM methods and current tree mutations; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":nth-of-type",
+            ":nth-of-type()",
+            ":nth-of-type(n+-1)",
+            ":nth-of-type(3 n)",
+            ":nth-of-type(+ 2n)",
+            ":nth-of-type(1,2)",
+            ":nth-of-type((2))",
+            ":nth-last-of-type(n)tail",
+            ":nth-last-of-type(1",
+            ":nth-last-of-type(1))",
+            ":nth-last-of-type(-9223372036854775809n)",
+            ":nth-last-of-type(1n-9223372036854775809)",
+            "p:nth-of-type(odd), :nth-last-of-type(1,2)",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':nth-of-type(1)'.repeat(80))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn empty_selectors_match_live_child_content_across_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
