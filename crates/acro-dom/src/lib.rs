@@ -4756,7 +4756,21 @@ impl Document {
         }
     }
 
-    fn recompute_textarea_ancestor_state_for_subtree(&mut self, subtree_root: NodeId) {
+    fn recompute_subtree_state_after_removal(
+        &mut self,
+        subtree_root: NodeId,
+        was_connected: bool,
+    ) -> bool {
+        let mut rebuild_radio_groups = was_connected
+            && self.radio_index.as_ref().is_some_and(|index| {
+                !index.form_owner_index_valid && !index.explicit_form_radios.is_empty()
+            });
+        let track_referenced_ids = was_connected
+            && self
+                .radio_index
+                .as_ref()
+                .is_some_and(|index| !index.form_owner_references.is_empty());
+        let mut checked_groups: HashMap<RadioGroupScope, HashSet<Box<str>>> = HashMap::new();
         let mut current = Some(subtree_root);
         while let Some(id) = current {
             let has_textarea_ancestor = self.nodes[id.index()].parent.is_some_and(|parent_id| {
@@ -4765,59 +4779,43 @@ impl Document {
                     || matches!(&parent.kind, NodeKind::Element(element) if is_textarea(element))
             });
             self.nodes[id.index()].has_textarea_ancestor = has_textarea_ancestor;
-            current = self.next_node_within_subtree(id, subtree_root);
-        }
-    }
-
-    fn normalize_radio_subtree_after_tree_removal(&mut self, subtree_root: NodeId) {
-        let mut checked_groups: HashMap<RadioGroupScope, HashSet<Box<str>>> = HashMap::new();
-        let mut current = Some(subtree_root);
-        while let Some(id) = current {
-            if self.input_checkedness(id) == Some(true) {
-                if let Some((tree_root, form_owner, name)) = self.radio_group_key(id) {
-                    let scope = RadioGroupScope {
-                        tree_root,
-                        form_owner,
-                    };
-                    if !checked_groups.entry(scope).or_default().insert(name.into()) {
-                        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
-                        self.checkedness_states.resize(state_bytes, 0);
-                        set_checkedness_state(
-                            &mut self.checkedness_states,
-                            id.index(),
-                            CHECKEDNESS_DIRTY_UNCHECKED,
-                        );
+            if let Some(NodeKind::Element(element)) = self.node(id).map(Node::kind) {
+                let is_radio = is_radio_input(element);
+                if was_connected && is_radio {
+                    rebuild_radio_groups = true;
+                }
+                if was_connected
+                    && track_referenced_ids
+                    && element_attribute_value(element, "id").is_some_and(|value| {
+                        self.radio_index
+                            .as_ref()
+                            .is_some_and(|index| index.form_owner_references.contains_key(value))
+                    })
+                {
+                    rebuild_radio_groups = true;
+                }
+                if is_radio && self.input_checkedness(id) == Some(true) {
+                    if let Some((tree_root, form_owner, name)) = self.radio_group_key(id) {
+                        let scope = RadioGroupScope {
+                            tree_root,
+                            form_owner,
+                        };
+                        if !checked_groups.entry(scope).or_default().insert(name.into()) {
+                            let state_bytes =
+                                self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+                            self.checkedness_states.resize(state_bytes, 0);
+                            set_checkedness_state(
+                                &mut self.checkedness_states,
+                                id.index(),
+                                CHECKEDNESS_DIRTY_UNCHECKED,
+                            );
+                        }
                     }
                 }
             }
             current = self.next_node_within_subtree(id, subtree_root);
         }
-    }
-
-    fn subtree_affects_connected_radio_groups(&self, subtree_root: NodeId) -> bool {
-        let Some(index) = self.radio_index.as_ref() else {
-            return false;
-        };
-        if !index.form_owner_index_valid && !index.explicit_form_radios.is_empty() {
-            return true;
-        }
-        let track_referenced_ids = !index.form_owner_references.is_empty();
-        let mut current = Some(subtree_root);
-        while let Some(id) = current {
-            if let Some(NodeKind::Element(element)) = self.node(id).map(Node::kind) {
-                if is_radio_input(element) {
-                    return true;
-                }
-                if track_referenced_ids
-                    && element_attribute_value(element, "id")
-                        .is_some_and(|value| index.form_owner_references.contains_key(value))
-                {
-                    return true;
-                }
-            }
-            current = self.next_node_within_subtree(id, subtree_root);
-        }
-        false
+        rebuild_radio_groups
     }
 
     /// Detaches a direct child while preserving its node IDs and internal subtree links.
@@ -4828,8 +4826,7 @@ impl Document {
         if self.nodes[child.index()].parent != Some(parent) {
             return Err(DomError::NotFoundChild);
         }
-        let rebuild_radio_groups = self.tree_root(parent) == Some(self.root())
-            && self.subtree_affects_connected_radio_groups(child);
+        let was_connected = self.tree_root(parent) == Some(self.root());
 
         let mut previous = None;
         let mut current = self.nodes[parent.index()].first_child;
@@ -4857,11 +4854,10 @@ impl Document {
 
         self.invalidate_textarea_value_revisions_for_ancestors(Some(parent), next_revision);
         self.reset_clean_textarea_carets_for_ancestors(Some(parent));
-        self.recompute_textarea_ancestor_state_for_subtree(child);
+        let rebuild_radio_groups = self.recompute_subtree_state_after_removal(child, was_connected);
         if rebuild_radio_groups {
             self.rebuild_connected_radio_groups();
         }
-        self.normalize_radio_subtree_after_tree_removal(child);
         Ok(())
     }
 
