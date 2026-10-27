@@ -8,7 +8,8 @@ Date: 2026-10-27
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source commit `6eb0fc3` (`style: support centered object-fit cover`) follows `b8b2f71` (`style: support centered object-fit contain`). A fresh GPT-6 Luna High exact-commit review accepted `6eb0fc3` with no actionable findings and confirmed `git diff --check` plus the focused style, layout, paint/hit-bounds and WGPU UV tests.
-- This handover replaces stale instructions that still named the completed select-popup target. The handover documentation commit itself must be reviewed before any subsequent commit.
+- Handover commit `77bfd62` was reviewed by a fresh GPT-6 Luna High agent. It found one P2 gap in the planned `none` geometry: reuse of the current cover UV path could stretch the non-overflowing axis. This correction requires centered destination intersection, corresponding UVs and mixed-axis regressions. The source commit remains accepted.
+- This handover replaces stale instructions that still named the completed select-popup target. Review this correction commit before any subsequent commit.
 - No pull request exists; do not push or create one without explicit authorization.
 
 ### Target pursued and completed
@@ -47,12 +48,12 @@ Date: 2026-10-27
 
 ### Next bounded target
 
-Implement CSS Images Level 3 `object-fit:none` for decoded raster `<img>` only. Use decoded intrinsic pixel dimensions as the concrete object size at the current CSS pixel scale, and preserve the initial centered `object-position`. Let the existing paint geometry draw a smaller intrinsic object centered in the element box, or crop a larger one using the existing normalized source-UV path. Keep element sizing, layout contribution, image/link hit regions, fill/contain/cover and unresolved-image placeholders unchanged.
+Implement CSS Images Level 3 `object-fit:none` for decoded raster `<img>` only. Use decoded intrinsic pixel dimensions as the concrete object size at the current CSS pixel scale, and preserve the initial centered `object-position`. Paint the intrinsic-sized object centered in the element box, intersect its destination rectangle with the content box, and derive source UVs from that same intersection. This must preserve intrinsic scale when only one axis overflows; the current cover helper instead maps an overflowing-axis crop across the full element rectangle and would stretch the other axis. Keep element sizing, layout contribution, image/link hit regions, fill/contain/cover and unresolved-image placeholders unchanged.
 
 ### Invariants and planned sequence
 
 - First inspect the master plan and this handover, then the object-fit evidence, rendering architecture, CSS Images Level 3 definitions, style enum/parser/cascade, `image_object_size`, image fragment creation, paint geometry and WGPU UV tests. Confirm existing `ImageInfo` units and the fallback behavior before editing.
-- Add parser and non-inheritance/cascade coverage for `none`, plus deterministic layout and paint cases where intrinsic dimensions are smaller than and larger than the content box. Assert the centered destination or centered source crop and full element hit bounds. Reuse the renderer UV path without adding a per-frame allocation or per-image retained field.
+- Add parser and non-inheritance/cascade coverage for `none`, plus deterministic layout and paint cases where intrinsic dimensions are smaller than and larger than the content box. Include both mixed-axis cases (for example, 200×50 in 100×100 and 50×200 in 100×100), asserting the centered clipped destination and matching source UVs without stretching the non-overflowing axis. Also assert fully contained and both-axes-overflow geometry and full element hit bounds. Reuse the renderer UV path without adding a per-frame allocation or per-image retained field.
 - Preserve non-inherited `object-fit`, default `fill`, current centered contain/cover behavior, zero/invalid geometry guards and full-box unresolved placeholders. Do not add `scale-down`, CSS-wide values or non-default `object-position` in this slice.
 - Update object-fit evidence, architecture, roadmap and testing docs to describe `none` and its evidence limits. Assess the command-memory effect; do not claim a performance improvement without a relevant benchmark.
 - Run focused tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` if rendering output changes, formatting, `git diff --check` and `scripts/assert-no-ci.sh`. Inspect the complete diff and commit only a green, coherent concern.
