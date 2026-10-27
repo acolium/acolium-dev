@@ -1,13 +1,14 @@
 use std::{hint::black_box, time::Instant};
 
 use acro_dom::{Attribute, Document};
-use acro_script::{ScriptLimits, ScriptRuntime};
+use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
 
 const FIXTURE: &str =
     "(() => { let sum = 0; for (let i = 0; i < 64; i++) sum += i; return sum; })()";
 const WARMUP_ITERATIONS: usize = 256;
 const MEASURED_ITERATIONS: usize = 4096;
 const QUERY_DOCUMENT_BUTTONS: usize = 4_096;
+const QUERY_COMB_DEPTH: usize = 1_024;
 const QUERIES_PER_EVALUATION: usize = 64;
 const QUERY_WARMUP_EVALUATIONS: usize = 16;
 const QUERY_MEASURED_EVALUATIONS: usize = 128;
@@ -78,6 +79,52 @@ fn benchmark_query_selector() {
         "last-node match",
     );
     benchmark_query_selector_case(&mut runtime, "button.item.missing", "null", "no match");
+    benchmark_query_selector_comb();
+}
+
+fn benchmark_query_selector_comb() {
+    let mut document = Document::new();
+    let root = document
+        .create_element("main", Vec::new())
+        .expect("query comb root fits document limits");
+    document
+        .append_child(document.root(), root)
+        .expect("query comb root is detached");
+
+    let mut branch = root;
+    for index in 0..QUERY_COMB_DEPTH {
+        let nested = document
+            .create_element("div", Vec::new())
+            .expect("query comb branch fits document limits");
+        document
+            .append_child(branch, nested)
+            .expect("query comb branch is detached");
+        let tooth_attributes = if index == 0 {
+            vec![Attribute::new("id", "comb-target")]
+        } else {
+            Vec::new()
+        };
+        let tooth = document
+            .create_element("span", tooth_attributes)
+            .expect("query comb tooth fits document limits");
+        document
+            .append_child(branch, tooth)
+            .expect("query comb tooth is detached");
+        branch = nested;
+    }
+
+    let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+    runtime.bind_document(document).expect("document binds");
+    runtime
+        .evaluate("globalThis.expectedCombTarget = document.getElementById('comb-target'); true")
+        .expect("query comb target is stored");
+    benchmark_query_selector_case(
+        &mut runtime,
+        "span#comb-target",
+        "expectedCombTarget",
+        "deep-comb last-node match",
+    );
+    benchmark_query_selector_case(&mut runtime, "button.missing", "null", "deep-comb no match");
 }
 
 fn benchmark_query_selector_case(
@@ -96,6 +143,13 @@ fn benchmark_query_selector_case(
                 .expect("query benchmark fixture evaluates"),
         );
     }
+    assert_eq!(
+        runtime
+            .evaluate(black_box(&query_fixture))
+            .expect("query benchmark fixture evaluates"),
+        ScriptValue::Boolean(true),
+        "query benchmark result matches its expected node or null value"
+    );
 
     let start = Instant::now();
     for _ in 0..QUERY_MEASURED_EVALUATIONS {

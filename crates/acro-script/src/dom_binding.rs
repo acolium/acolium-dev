@@ -160,6 +160,54 @@ enum QuerySelectorLookup {
     Match(Option<NodeHandle>),
 }
 
+struct DescendantCursor {
+    boundary: NodeId,
+    previous: Option<NodeId>,
+    current: NodeId,
+}
+
+impl DescendantCursor {
+    fn new(boundary: NodeId) -> Self {
+        Self {
+            boundary,
+            previous: None,
+            current: boundary,
+        }
+    }
+
+    fn next(&mut self, document: &Document) -> Option<NodeId> {
+        if self.previous.is_none() {
+            let first = document.node(self.boundary)?.first_child()?;
+            self.previous = Some(self.boundary);
+            self.current = first;
+            return Some(first);
+        }
+
+        loop {
+            let previous = self.previous?;
+            let current = self.current;
+            let node = document.node(current)?;
+            let next = if node.parent() == Some(previous) {
+                node.first_child().or_else(|| node.next_sibling())
+            } else {
+                document.node(previous)?.next_sibling()
+            };
+
+            if let Some(next) = next {
+                self.previous = document.node(next)?.parent();
+                self.current = next;
+                return Some(next);
+            }
+            if current == self.boundary {
+                return None;
+            }
+
+            self.previous = Some(current);
+            self.current = node.parent()?;
+        }
+    }
+}
+
 const DOM_BOOTSTRAP: &str = r#"
 (() => {
   const bridge = globalThis.__acrolium_dom_bridge;
@@ -2391,8 +2439,8 @@ fn lookup_element_by_selector(
     let document = bound_document(&state)?;
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
     let root = document.root();
-    let mut cursor = preorder_next(document, root, root);
-    while let Some(node_id) = cursor {
+    let mut cursor = DescendantCursor::new(root);
+    while let Some(node_id) = cursor.next(document) {
         if let Some(NodeKind::Element(element)) = document.node(node_id).map(Node::kind) {
             if selector.matches(element) {
                 return Ok(QuerySelectorLookup::Match(Some(NodeHandle {
@@ -2402,7 +2450,6 @@ fn lookup_element_by_selector(
                 })));
             }
         }
-        cursor = preorder_next(document, node_id, root);
     }
     Ok(QuerySelectorLookup::Match(None))
 }
