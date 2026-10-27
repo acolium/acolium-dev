@@ -5,68 +5,52 @@ Date: 2026-10-27
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Current source head: `a407d222fdf691f08bd487aaa0c93aee7bb4bf02` (`build: preserve Rust 1.87 compatibility`), parent `a991c4e759ab0636f1623572604adc62418609b4`.
-- The handover commit itself must be recorded and reviewed in the next handover.
-- No pull request is known or attached. Do not push or create one without explicit authorization.
-- `.github/workflows/` remains absent; preserve the local-only CI policy.
+- Source head: `0028a590450d099034dcb932909a0da51eedbb9f` (`style: resolve relative font-size keywords`), parent `54a0fd12ce0533498cba031630691be0238a6917`.
+- The source commit has a fresh exact-SHA review with no actionable findings. The reviewer rechecked an initial documentation concern and confirmed it was a misread caused by truncated output; the committed architecture text correctly describes support for `larger` and `smaller`.
+- This handover commit’s identity and exact review result must be recorded by the next handover.
+- No pull request is known or attached. Do not push or create one without explicit authorization. `.github/workflows/` remains absent; preserve the local-only CI policy.
 
-## Target completed
+## Target completed — relative font-size keywords
 
-Restore compilation at the declared Rust 1.87 floor without changing runtime behavior. Replace the two existing let-chain expressions in style parsing and scene clipping with equivalent nested conditionals. Preserve the font-size parser and value resolution, scene clipping and bounded storage.
+Implemented CSS Fonts Level 3 `larger` and `smaller` in the existing trusted style path. The computed value uses the inherited parent size, the existing seven-entry absolute-size table, a documented nearest-entry rule with lower-entry tie breaking, and endpoint extrapolation. The bounded layout slice verifies that computed sizes reach text measurement and fragments.
 
-## Changes and commits
+### Changes and commits
 
-- `a407d222fdf691f08bd487aaa0c93aee7bb4bf02` (`build: preserve Rust 1.87 compatibility`), parent `a991c4e759ab0636f1623572604adc62418609b4`, updates `crates/acro-style/src/css.rs` and `crates/acro-scene/src/lib.rs`. No public API or runtime behavior changes.
-- A fresh GPT-6 Luna High review of that exact commit found no actionable findings. The reviewer confirmed the two rewrites preserve control flow and independently passed the Rust 1.87 workspace check, six font-size tests, 46 scene tests, formatting, diff-check and no-CI guard.
-- `a991c4e759ab0636f1623572604adc62418609b4` (`docs: hand over font size keywords`), parent `a6b4f23248d86dcc6aa38f9e0bd6485ca8bfa380`, received a fresh exact-commit review with no actionable findings. That reviewer confirmed the Rust 1.87 failure existed in the parent before the absolute-size feature.
-- `a6b4f23248d86dcc6aa38f9e0bd6485ca8bfa380` (`style: support absolute font size keywords`), parent `8a05ceb81fcc70d054cb1dfb87c04a011c5d98cf`, supports seven CSS Fonts Level 3 absolute-size keywords using the existing computed scalar. Its fresh exact-commit review found no actionable findings.
+- `0028a590450d099034dcb932909a0da51eedbb9f` (`style: resolve relative font-size keywords`), parent `54a0fd12ce0533498cba031630691be0238a6917`, updates `crates/acro-style/src/css.rs`, `crates/acro-style/src/lib.rs`, `crates/acro-layout/src/lib.rs` and the architecture, evidence, performance, roadmap and testing docs.
+- Fresh GPT-6 Luna High review of that exact SHA found no actionable issues. The reviewer checked parser/resolution, inheritance, cascade order, finite overflow behavior, bounded storage and layout propagation. Its focused tests, diff check and no-CI check passed.
 
-## Verification actually performed
+### Verification actually performed
 
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 check --workspace --all-targets` passed.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style font_size -- --nocapture` passed all six matching tests; `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-scene` passed all 46 scene tests.
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0, including workspace/example tests, all 206 interactive-demo tests, strict Clippy, formatting and the no-hosted-CI guard.
-- `./scripts/render-smoke.sh` exited 0; all three CPU trace fixtures matched.
-- `./scripts/native-render-smoke.sh` exited 0; nine visual baselines, zoomed overlay, block-scroll and single-axis clip pixel probes matched, and tracked evidence remained unchanged.
-- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
-- The fresh source-commit reviewer independently reran the Rust 1.87 workspace check, the focused style and scene tests, formatting, diff-check and no-CI guard.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-style font_size -- --nocapture`: 7 passed.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-layout relative_font_size_keywords_reach_text_layout_metrics -- --nocapture`: passed.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`: passed workspace and example tests, all 206 interactive-demo tests, strict Clippy and local policy gates.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 check --workspace --all-targets`: passed; Rust 1.87 focused style and layout tests also passed.
+- `./scripts/render-smoke.sh`: passed; render traces matched fixtures.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh`: passed.
+- Native smoke was attempted but could not launch because macOS Launch Services reported that its server process was unavailable. Direct application launch then produced HIServices connection errors and was interrupted; no new native capture was produced.
 
-## Verification not performed
+### Before/after, limitations and risks
 
-- No keyword-specific native pixel fixture, external-browser comparison, parser/style latency benchmark, allocator/RSS measurement or physical-input acceptance was performed.
-- This bounded work is not full CSS Fonts Level 3, CSS 3.0, ES2026 or browser-conformance evidence.
-
-## Before/after observations
-
-Before the compatibility commit, the declared Rust 1.87 compiler rejected the let-chain in `acro-style`; after replacing both old let chains, every workspace target compiles at Rust 1.87. Style parsing and scene clipping retain their prior runtime behavior. The absolute font-size feature resolves through the existing finite `ComputedStyle::font_size` scalar; the style record, per-node storage, cache and scratch capacity did not grow.
-
-## Known limitations and risks
-
-- Relative-size keywords `larger` and `smaller`, `xxx-large`, `rem`, other relative units, font families and broader Fonts behavior remain unsupported.
-- The CSS Fonts Level 3 ratios are UA guidance. The 16px `medium` baseline and fixed ratios are Acrolium's policy; the W3C specification permits tuning.
-- Native smoke fixtures do not specifically exercise absolute font-size keywords. Parser/style latency has not been benchmarked.
-- External-page JavaScript remains disabled. Full CSS, ES2026 and user-interactivity readiness remain open.
+- Before this slice, `larger` and `smaller` were rejected; they now resolve through the existing finite computed font-size scalar and pass through text layout metrics. No style record, per-node storage, cache or scratch capacity was added.
+- No keyword-specific native pixel capture, browser comparison, parser/style latency benchmark, allocator/RSS measurement or physical-input acceptance was performed. The native failure above prevents a rendering claim for these keywords.
+- `xxx-large`, `rem` and other relative units, font families and broader Fonts behavior remain unsupported. The seven-size factors and relative rounding/boundary decisions are documented Acrolium policy within CSS Fonts Level 3 guidance.
+- This work does not establish full CSS 3.0, ES2026, WebIDL or browser readiness. External-page JavaScript remains disabled.
 
 ## Why work stops at this checkpoint
 
-The compatibility target is implemented, verified at the declared compiler floor, committed and freshly reviewed. The next bounded target is recorded below; its source change must wait until this handover commit receives its own fresh exact-commit review.
+The bounded relative-size target is implemented, verified with the available local checks, committed and freshly reviewed. The next target is documented below. Do not start its source changes until this handover commit receives its own fresh exact-commit review.
 
-## Next bounded target — relative font-size keywords
+## Next bounded target — relative font-weight keywords
 
-Implement CSS Fonts Level 3 `larger` and `smaller` for the existing trusted style path. First read `/docs/agents/MASTER_AGENT_PLAN.md` in full, then inspect `crates/acro-style/src/css.rs`, `crates/acro-style/src/lib.rs`, `crates/acro-layout/src/lib.rs`, `docs/architecture/03-render-pipeline.md`, `docs/testing/00-testing-strategy.md`, `docs/performance/00-performance-charter.md`, `docs/evidence/css-relative-font-size.md` and `docs/roadmap/00-roadmap.md`; confirm the contract in the [W3C CSS Fonts Level 3 specification](https://www.w3.org/TR/css-fonts-3/#font-size-prop). Begin with `CARGO_NET_OFFLINE=true cargo test -p acro-style font_size -- --nocapture` and `CARGO_NET_OFFLINE=true cargo test -p acro-layout absolute_font_size_keyword_reaches_text_layout_metrics -- --nocapture`, then trace the parser, cascade candidate resolution and inherited font-size basis before editing. Resolve against the parent's computed font size using the existing seven-entry Acrolium size table and a documented deterministic nearest-entry/tie policy; select the adjacent table entry for the requested direction, and define the behavior at both table bounds. Treat those interpolation, tie and boundary choices as Acrolium policy where the specification leaves user-agent flexibility. Preserve parent inheritance, cascade and `!important`, finite fallback, existing computed-style storage and allocation bounds. Add parser, cascade, inheritance and layout metric regressions. Update only the relevant architecture, testing, performance, evidence, roadmap and handover documentation. Run focused tests, the Rust 1.87 workspace check, `./scripts/check-local.sh`, formatting, diff-check and no-CI guard; run rendering smokes if output behavior requires it. Commit this slice separately and obtain a fresh GPT-6 Luna High review of that exact commit before creating any further commit.
+Implement CSS Fonts Level 3 `bolder` and `lighter` for the existing trusted style path. First read `/docs/agents/MASTER_AGENT_PLAN.md` in full and this handover, then inspect `crates/acro-style/src/css.rs`, `crates/acro-style/src/lib.rs`, `crates/acro-layout/src/lib.rs`, `docs/architecture/03-render-pipeline.md`, `docs/testing/00-testing-strategy.md`, `docs/performance/00-performance-charter.md` and `docs/roadmap/00-roadmap.md`. Check for an existing font-weight evidence file before adding `docs/evidence/css-relative-font-weight.md`. Confirm the mapping against the [W3C CSS Fonts Level 3 font-weight property](https://www.w3.org/TR/css-fonts-3/#font-weight-prop). Establish the before state with `CARGO_NET_OFFLINE=true cargo test -p acro-style` and `CARGO_NET_OFFLINE=true cargo test -p acro-layout bold_and_italic_styles_reach_text_measurement_and_fragments -- --nocapture`, then trace parsing, declaration candidates, inherited computed weight and the existing layout measurement/fragment path.
 
-## Invariants to preserve
+The specified parent-to-result mapping is: 100 → `bolder` 400 / `lighter` 100; 200 → 400 / 100; 300 → 400 / 100; 400 → 700 / 100; 500 → 700 / 100; 600 → 900 / 400; 700 → 900 / 400; 800 → 900 / 700; 900 → 900 / 700. Keep this slice to the existing 100–900 numeric scale and the two relative keywords. Add deterministic parser, every-row mapping, inheritance, cascade/source-order/`!important`, and layout propagation coverage. Update architecture, evidence, testing, performance and roadmap notes to state only the implemented subset. Run focused tests, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh`; use rendering/native checks only if the change affects their behavior.
 
-- Keep the declared Rust 1.87 floor and compile all workspace targets there; do not silently raise the floor or bypass `rust-version` checks.
-- Preserve CSS parsing, cascade, finite-value fallback, the 16px `medium` baseline and scene clipping semantics; keep storage and scratch capacity bounded.
-- Do not add unsafe Rust, hosted CI, a PR or a push. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit.
+## Invariants and PR / CI constraints
 
-## Do not assume
-
-- The fixed seven-value scale table is Acrolium policy based on CSS Fonts Level 3 user-agent guidance, not a mandated universal mapping.
-- Native smoke passed, but it has no font-keyword-specific pixel coverage.
-- Do not claim full CSS 3.0, ES2026, WebIDL or browser compatibility from these bounded slices.
-- Do not push, publish, create a PR or add `.github/workflows/` without explicit authorization.
+- Preserve the Rust 1.87 floor, existing numeric/`normal`/`bold` behavior, inherited weight semantics, cascade ordering, finite/bounded storage and the `ComputedStyle::font_weight` scale consumed by layout.
+- Do not add unsafe Rust, hosted CI, a PR or a push. Keep `.github/workflows/` absent.
+- Inspect the complete diff and have a fresh GPT-6 Luna High subagent review every exact commit before creating the next commit. Record each commit’s exact hash, review outcome, verification and limitations in the following handover.
 
 ## Previous handover — 2026-10-27 (bounded attribute value operators)
 
