@@ -45,7 +45,7 @@ mod demo {
     };
     use unicode_segmentation::UnicodeSegmentation;
 
-    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover, #fixture-action-input:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus, #fixture-action-input:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active, #fixture-action-input:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #fixture-textarea { width: 200px; height: 72px; } #fixture-listbox { display: block; border: 1px solid #6b7280; width: 200px; cursor: pointer; } #fixture-listbox:focus { background-color: #fef3c7; } #fixture-listbox option { display: block; } #fixture-listbox option:checked { background-color: #bfdbfe; } #fixture-listbox option:disabled { color: #6b7280; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
+    const INDEX_HTML: &str = "<!doctype html><html><head><style>.script-ran { color: green; } .button-hidden { display: none; } a:hover { color: #cc0000; } #fixture-button:hover, #fixture-action-input:hover { background-color: #eef2ff; } a:focus, #fixture-button:focus, #fixture-action-input:focus { background-color: #ffff00; } #fixture-button { cursor: pointer; } #fixture-button:active, #fixture-action-input:active { background-color: #dbeafe; } #fixture-checkbox { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-checkbox:checked { background-color: #16a34a; } #fixture-checkbox:focus { background-color: #facc15; } #fixture-checkbox:checked:focus { background-color: #16a34a; } #fixture-checkbox:active { background-color: #2563eb; } #fixture-radio-one, #fixture-radio-two { display: block; width: 18px; height: 18px; background-color: #e5e7eb; cursor: pointer; } #fixture-radio-one:checked, #fixture-radio-two:checked { background-color: #16a34a; } #fixture-radio-one:focus, #fixture-radio-two:focus { background-color: #facc15; } #fixture-radio-one:checked:focus, #fixture-radio-two:checked:focus { background-color: #16a34a; } #fixture-radio-one:active, #fixture-radio-two:active { background-color: #2563eb; } #fixture-text-input:focus { background-color: #ffedd5; } #fixture-textarea { width: 200px; height: 72px; } #fixture-listbox { display: block; border: 1px solid #6b7280; width: 200px; cursor: pointer; } #fixture-listbox:focus { background-color: #fef3c7; } #fixture-listbox option { display: block; } #fixture-listbox option:checked { background-color: #bfdbfe; } #fixture-listbox option:disabled { color: #6b7280; } #fixture-single-select { display: block; width: 200px; height: 30px; border: 1px solid #6b7280; background-color: #f9fafb; cursor: pointer; } #fixture-single-select:focus { background-color: #fef3c7; } #fixture-single-select option { display: none; } #script-status:active { background-color: #ffe0e0; } #script-status:hover { color: blue; } #hide-before-selection:hover { display: none; } #script-action:target, #picture:target { background-color: #e8f0ff; } label[for] { cursor: pointer; }</style></head><body id=\"fixture-page\">\
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, drag across an image, or drag within the text input to select its value.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
@@ -67,7 +67,7 @@ mod demo {
         <h2 id=\"picture\">Image selection</h2>\
         <p><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"specimen\"> <a href=\"details.html#destination\"><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"linked specimen\"></a></p>\
         <p><label id=\"fixture-textarea-label\" for=\"fixture-textarea\">Multiline text area:</label><br><textarea id=\"fixture-textarea\" cols=\"24\" rows=\"3\">First row wraps across the small textarea width.&#10;Short row&#10;Last row.</textarea></p>\
-        <p><a href=\"#top\">Return to the top</a></p><p><label id=\"fixture-action-input-label\" for=\"fixture-action-input\">Run the input button:</label> <input id=\"fixture-action-input\" type=\"button\" value=\"Run action\"></p><p><label id=\"fixture-listbox-label\" for=\"fixture-listbox\">Delivery window:</label><br><select id=\"fixture-listbox\" size=\"2\"><option id=\"fixture-listbox-option-morning\" value=\"morning\" selected>Morning</option><optgroup label=\"Unavailable\" disabled><option value=\"closed\">Closed</option></optgroup><optgroup label=\"Available\"><option id=\"fixture-listbox-option-evening\" value=\"evening\">Evening</option></optgroup></select></p></body></html>";
+        <p><a href=\"#top\">Return to the top</a></p><p><label id=\"fixture-action-input-label\" for=\"fixture-action-input\">Run the input button:</label> <input id=\"fixture-action-input\" type=\"button\" value=\"Run action\"></p><p><label id=\"fixture-listbox-label\" for=\"fixture-listbox\">Delivery window:</label><br><select id=\"fixture-listbox\" size=\"2\"><option id=\"fixture-listbox-option-morning\" value=\"morning\" selected>Morning</option><optgroup label=\"Unavailable\" disabled><option value=\"closed\">Closed</option></optgroup><optgroup label=\"Available\"><option id=\"fixture-listbox-option-evening\" value=\"evening\">Evening</option></optgroup></select></p><p><label id=\"fixture-single-select-label\" for=\"fixture-single-select\">Primary language:</label> <select id=\"fixture-single-select\"><option id=\"fixture-single-select-option-en\" value=\"en\" selected>English</option><option id=\"fixture-single-select-option-ja\" value=\"ja\">日本語</option><option disabled>Unavailable</option><option id=\"fixture-single-select-option-fr\" value=\"fr\">Français</option></select></p></body></html>";
 
     const DETAILS_HTML: &str = "<!doctype html><html><body>\
         <h1 id=\"top\">Local details</h1>\
@@ -101,6 +101,9 @@ mod demo {
     const ADDRESS_CARET_WIDTH: f32 = 1.5;
     const ADDRESS_TEXT_OVERLAY_INDEX: usize = 14;
     const ADDRESS_STATUS_OVERLAY_INDEX: usize = 15;
+    const SINGLE_SELECT_LABEL_OVERLAY_INDEX: usize = 16;
+    const SINGLE_SELECT_ARROW_OVERLAY_INDEX: usize = 17;
+    const SINGLE_SELECT_FACE_FONT_SIZE: f32 = 13.0;
     const SCROLLBAR_THICKNESS: f32 = 12.0;
     const SCROLLBAR_THIN_THICKNESS: f32 = 6.0;
     const SCROLLBAR_MINIMUM_THUMB: f32 = 20.0;
@@ -130,6 +133,22 @@ mod demo {
         target: acro_foundation::NodeId,
         pressed_at: Instant,
         completes_double_click: bool,
+    }
+
+    #[derive(Clone, Debug, PartialEq)]
+    struct SingleSelectFace {
+        select: acro_foundation::NodeId,
+        document_rect: Rect,
+        label: Arc<str>,
+        arrow: Arc<str>,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct ViewportTextLayout {
+        origin: Point,
+        clip_rect: Option<Rect>,
+        baseline_y: f32,
+        font_size: f32,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -752,6 +771,71 @@ mod demo {
         )
     }
 
+    fn single_select_face_text_layouts(
+        rect: Rect,
+        zoom: f32,
+    ) -> (ViewportTextLayout, ViewportTextLayout) {
+        let font_size = SINGLE_SELECT_FACE_FONT_SIZE * zoom;
+        let baseline_y = rect.origin.y + (rect.size.height - font_size) * 0.5 + font_size * 0.8;
+        let label_clip_width = (rect.size.width - 36.0 * zoom).max(1.0);
+        let arrow_clip_width = (16.0 * zoom).max(1.0);
+        (
+            ViewportTextLayout {
+                origin: Point::new(rect.origin.x + 8.0 * zoom, 0.0),
+                clip_rect: Some(Rect::new(
+                    rect.origin.x + 8.0 * zoom,
+                    rect.origin.y,
+                    label_clip_width,
+                    rect.size.height,
+                )),
+                baseline_y,
+                font_size,
+            },
+            ViewportTextLayout {
+                origin: Point::new(rect.origin.x + rect.size.width - 20.0 * zoom, 0.0),
+                clip_rect: Some(Rect::new(
+                    rect.origin.x + rect.size.width - 22.0 * zoom,
+                    rect.origin.y,
+                    arrow_clip_width,
+                    rect.size.height,
+                )),
+                baseline_y,
+                font_size,
+            },
+        )
+    }
+
+    fn single_select_face_text_commands(
+        label: &Arc<str>,
+        arrow: &Arc<str>,
+        rect: Rect,
+        zoom: f32,
+    ) -> [DisplayCommand; 2] {
+        let (label_layout, arrow_layout) = single_select_face_text_layouts(rect, zoom);
+        [
+            DisplayCommand::DrawViewportText {
+                text: Arc::clone(label),
+                origin: label_layout.origin,
+                clip_rect: label_layout.clip_rect,
+                baseline_y: label_layout.baseline_y,
+                color: Color::rgb(31, 41, 55),
+                font_size: label_layout.font_size,
+                font_weight: 400,
+                italic: false,
+            },
+            DisplayCommand::DrawViewportText {
+                text: Arc::clone(arrow),
+                origin: arrow_layout.origin,
+                clip_rect: arrow_layout.clip_rect,
+                baseline_y: arrow_layout.baseline_y,
+                color: Color::rgb(31, 41, 55),
+                font_size: arrow_layout.font_size,
+                font_weight: 400,
+                italic: false,
+            },
+        ]
+    }
+
     fn address_text_advance(font: &dyn TextMeasurer, text: &str) -> f32 {
         let advance = font
             .measure_unshaped_styled(text, ADDRESS_TEXT_FONT_SIZE, 400, false)
@@ -1238,6 +1322,7 @@ mod demo {
         styles: Option<acro_style::StyleTree>,
         navigation: FixtureNavigator,
         address: FixtureAddressEditor,
+        single_select_face: Option<SingleSelectFace>,
         metrics: Option<SurfaceMetrics>,
         document_generation: Option<NavigationGeneration>,
         block_scroll_projection_generation: Option<NavigationGeneration>,
@@ -1299,6 +1384,7 @@ mod demo {
                 styles: None,
                 navigation: FixtureNavigator::new(),
                 address: FixtureAddressEditor::default(),
+                single_select_face: None,
                 metrics: None,
                 document_generation: None,
                 block_scroll_projection_generation: None,
@@ -2383,6 +2469,63 @@ mod demo {
             )
         }
 
+        fn viewport_document_rect(&self, rect: Rect, viewport: Size) -> Option<Rect> {
+            let zoom = self.page_zoom_policy.clamp(self.page_zoom);
+            let rect = Rect::new(
+                (rect.origin.x - self.scroll_offset.x) * zoom,
+                CHROME_HEIGHT + (rect.origin.y - self.scroll_offset.y) * zoom,
+                rect.size.width * zoom,
+                rect.size.height * zoom,
+            );
+            let right = rect.origin.x + rect.size.width;
+            let bottom = rect.origin.y + rect.size.height;
+            (viewport.width.is_finite()
+                && viewport.height.is_finite()
+                && rect.origin.x.is_finite()
+                && rect.origin.y.is_finite()
+                && rect.size.width.is_finite()
+                && rect.size.height.is_finite()
+                && rect.size.width > 0.0
+                && rect.size.height > 0.0
+                && right.is_finite()
+                && bottom.is_finite())
+            .then_some(rect)
+        }
+
+        fn refresh_single_select_face_overlay(&mut self, viewport: Size) -> bool {
+            let Some(face) = self.single_select_face.as_ref() else {
+                return false;
+            };
+            let Some(rect) = self.viewport_document_rect(face.document_rect, viewport) else {
+                return false;
+            };
+            let (label_layout, arrow_layout) =
+                single_select_face_text_layouts(rect, self.page_zoom_policy.clamp(self.page_zoom));
+            let label_changed = self
+                .scene
+                .update_viewport_overlay_text_layout(
+                    SINGLE_SELECT_LABEL_OVERLAY_INDEX,
+                    Arc::clone(&face.label),
+                    label_layout.origin,
+                    label_layout.clip_rect,
+                    label_layout.baseline_y,
+                    label_layout.font_size,
+                )
+                .expect("select face label uses valid viewport text geometry");
+            let arrow_changed = self
+                .scene
+                .update_viewport_overlay_text_layout(
+                    SINGLE_SELECT_ARROW_OVERLAY_INDEX,
+                    Arc::clone(&face.arrow),
+                    arrow_layout.origin,
+                    arrow_layout.clip_rect,
+                    arrow_layout.baseline_y,
+                    arrow_layout.font_size,
+                )
+                .expect("select face arrow uses valid viewport text geometry");
+            label_changed || arrow_changed
+        }
+
         fn scrollbar_pointer_down(
             &mut self,
             button: PointerButton,
@@ -3107,6 +3250,7 @@ mod demo {
                 .refresh_hover(&self.scene, self.content_viewport(metrics));
             self.update_selection_overlay();
             self.update_chrome_feedback();
+            self.refresh_single_select_face_overlay(viewport);
             Ok(true)
         }
 
@@ -5311,7 +5455,23 @@ mod demo {
             self.content_height = output.layout.content_size.height;
             self.anchor_offsets = collect_anchor_offsets(&output);
             self.pipeline_metrics = output.metrics;
-            let chrome = fixture_chrome_commands(viewport.width, &self.address, self.page_zoom);
+            let select_face = (self.navigation.location().page == FixturePage::Index)
+                .then(|| single_select_face_for_output(&output))
+                .flatten()
+                .and_then(|face| {
+                    self.viewport_document_rect(face.document_rect, viewport)
+                        .map(|rect| (face, rect))
+                });
+            self.single_select_face = select_face.as_ref().map(|(face, _)| face.clone());
+            let mut chrome = fixture_chrome_commands(viewport.width, &self.address, self.page_zoom);
+            if let Some((face, rect)) = select_face.as_ref() {
+                chrome.extend(single_select_face_text_commands(
+                    &face.label,
+                    &face.arrow,
+                    *rect,
+                    self.page_zoom_policy.clamp(self.page_zoom),
+                ));
+            }
             output
                 .display_list
                 .append_viewport_overlay(&chrome)
@@ -5415,6 +5575,7 @@ mod demo {
                 .refresh_hover(&self.scene, self.content_viewport_for_size(viewport));
             self.update_selection_overlay();
             self.update_chrome_feedback();
+            self.refresh_single_select_face_overlay(viewport);
         }
 
         fn worker_document(&self) -> Option<Document> {
@@ -5918,6 +6079,30 @@ mod demo {
             Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| {
                 attribute.name.as_ref() == "id" && attribute.value.as_ref() == expected_id
             }))
+        })
+    }
+
+    fn single_select_face_for_output(output: &RenderOutput) -> Option<SingleSelectFace> {
+        let select = element_with_id(&output.document, "fixture-single-select")?;
+        if output.document.select_is_display_size_one(select) != Some(true) {
+            return None;
+        }
+        let document_rect = output
+            .layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == select)
+            .map(|fragment| fragment.rect)?;
+        let label = output
+            .document
+            .select_selected_option(select)
+            .and_then(|option| output.document.option_label(option))
+            .unwrap_or_default();
+        Some(SingleSelectFace {
+            select,
+            document_rect,
+            label: Arc::from(label),
+            arrow: Arc::from("▾"),
         })
     }
 
@@ -7680,7 +7865,10 @@ mod demo {
 
     #[cfg(test)]
     mod tests {
-        use super::RenderInstallOptions;
+        use super::{
+            RenderInstallOptions, SINGLE_SELECT_ARROW_OVERLAY_INDEX, SINGLE_SELECT_FACE_FONT_SIZE,
+            SINGLE_SELECT_LABEL_OVERLAY_INDEX,
+        };
         use acro_browser::{
             BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
             KeyboardActivationKey, PageDispatchDiagnostics, PageTaskDispatchOutcome, PageWorker,
@@ -13015,6 +13203,11 @@ mod demo {
                 "fixture-listbox",
             )
             .unwrap();
+            let single_select = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select",
+            )
+            .unwrap();
             assert_eq!(
                 model.page_focus_kind_for_target(listbox),
                 Some(PageFocusKind::Select)
@@ -13032,6 +13225,7 @@ mod demo {
                 .chain(Some(action_input))
                 .chain(Some(listbox))
                 .chain(Some(textarea))
+                .chain(Some(single_select))
                 .collect::<Vec<_>>();
             expected.sort_unstable();
             assert!(expected.contains(&text_input));
@@ -16207,6 +16401,103 @@ mod demo {
                     discarded_queued_tasks: 0,
                     discarded_active_task: false,
                 })
+            ));
+        }
+
+        #[test]
+        fn collapsed_select_face_uses_selected_label_and_tracks_page_view() {
+            let mut model = rendered_model(180.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let select = element_with_id(document, "fixture-single-select")
+                .expect("the collapsed select fixture exists");
+            let hidden_option = element_with_id(document, "fixture-single-select-option-ja")
+                .expect("the collapsed select option exists");
+            let face = model
+                .single_select_face
+                .as_ref()
+                .expect("the rendered fixture has a closed select face");
+            assert_eq!(face.select, select);
+            assert_eq!(face.label.as_ref(), "English");
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(hidden_option).display,
+                acro_style::Display::None
+            );
+            assert!(face.document_rect.size.width >= 200.0);
+            assert!(face.document_rect.size.height >= 30.0);
+            let face_rect = face.document_rect;
+
+            let overlay_start = model
+                .scene
+                .commands()
+                .iter()
+                .position(|command| matches!(command, DisplayCommand::BeginViewportOverlay))
+                .expect("the scene has a viewport overlay");
+            assert!(matches!(
+                &model.scene.commands()[overlay_start + 1 + SINGLE_SELECT_LABEL_OVERLAY_INDEX],
+                DisplayCommand::DrawViewportText { text, font_size, .. }
+                    if text.as_ref() == "English" && *font_size == SINGLE_SELECT_FACE_FONT_SIZE
+            ));
+            assert!(matches!(
+                &model.scene.commands()[overlay_start + 1 + SINGLE_SELECT_ARROW_OVERLAY_INDEX],
+                DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "▾"
+            ));
+            let generation = model.scene.generation();
+            let rebuild_count = model.pipeline_rebuild_count;
+            let scroll_offset_before = model.scroll_offset;
+            assert!(
+                model
+                    .scroll_by(Point::new(0.0, 10_000.0), &TestMeasurer)
+                    .unwrap()
+            );
+            assert!(model.scroll_offset.y > scroll_offset_before.y);
+            assert_eq!(model.scene.generation(), generation);
+            assert_eq!(model.pipeline_rebuild_count, rebuild_count);
+            let expected_baseline = CHROME_HEIGHT
+                + (face_rect.origin.y - model.scroll_offset.y) * model.page_zoom
+                + (face_rect.size.height * model.page_zoom
+                    - SINGLE_SELECT_FACE_FONT_SIZE * model.page_zoom)
+                    * 0.5
+                + SINGLE_SELECT_FACE_FONT_SIZE * model.page_zoom * 0.8;
+            assert!(matches!(
+                &model.scene.commands()[overlay_start + 1 + SINGLE_SELECT_LABEL_OVERLAY_INDEX],
+                DisplayCommand::DrawViewportText { origin, baseline_y, .. }
+                    if origin.y == 0.0 && *baseline_y == expected_baseline
+            ));
+
+            assert!(
+                model
+                    .apply_page_zoom(Some(2.0), None, &TestMeasurer)
+                    .unwrap()
+            );
+            assert_eq!(model.page_zoom, 2.0);
+            let face = model
+                .single_select_face
+                .as_ref()
+                .expect("the closed face remains installed after zoom reflow");
+            let overlay_start = model
+                .scene
+                .commands()
+                .iter()
+                .position(|command| matches!(command, DisplayCommand::BeginViewportOverlay))
+                .unwrap();
+            let font_size = SINGLE_SELECT_FACE_FONT_SIZE * model.page_zoom;
+            let expected_baseline = CHROME_HEIGHT
+                + (face.document_rect.origin.y - model.scroll_offset.y) * model.page_zoom
+                + (face.document_rect.size.height * model.page_zoom - font_size) * 0.5
+                + font_size * 0.8;
+            assert!(matches!(
+                &model.scene.commands()[overlay_start + 1 + SINGLE_SELECT_LABEL_OVERLAY_INDEX],
+                DisplayCommand::DrawViewportText {
+                    text,
+                    font_size: actual_font_size,
+                    origin,
+                    baseline_y,
+                    ..
+                }
+                    if text.as_ref() == "English"
+                        && *actual_font_size == font_size
+                        && origin.y == 0.0
+                        && *baseline_y == expected_baseline
             ));
         }
 
