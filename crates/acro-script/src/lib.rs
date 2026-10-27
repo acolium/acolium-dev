@@ -649,8 +649,22 @@ impl ScriptRuntime {
     }
 
     /// Copies text content from a live element or text-node handle.
-    pub fn read_text_content(&self, handle: NodeHandle) -> Result<String, DocumentBindingError> {
+    ///
+    /// Returns `None` for the document node, whose `textContent` value is null.
+    pub fn read_text_content(
+        &self,
+        handle: NodeHandle,
+    ) -> Result<Option<String>, DocumentBindingError> {
         self.dom_binding.read_text_content(handle)
+    }
+
+    /// Replaces text content on a live document, element or text-node handle.
+    pub fn set_text_content(
+        &mut self,
+        handle: NodeHandle,
+        text: &str,
+    ) -> Result<(), DocumentBindingError> {
+        self.dom_binding.set_text_content(handle, text)
     }
 
     /// Replaces the data of a live text-node handle under the document's shared limits.
@@ -2522,6 +2536,180 @@ mod tests {
         assert_eq!(
             runtime.with_document(|document| document.mutation_revision()),
             Ok(changed_revision)
+        );
+    }
+
+    #[test]
+    fn text_content_aggregates_descendants_and_replaces_children_with_stable_detached_nodes() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  globalThis.status = document.getElementById('status');
+                  globalThis.root = status.parentNode;
+                  globalThis.oldText = status.firstChild;
+                  globalThis.nested = document.createElement('span');
+                  globalThis.nestedText = document.createTextNode('nested');
+                  nested.appendChild(nestedText);
+                  status.appendChild(nested);
+                  return root.nodeType === 9
+                    && root.textContent === null
+                    && status.textContent === 'Readynested';
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  let conversions = 0;
+                  globalThis.String = () => { throw new Error('replaceable String was used'); };
+                  status.textContent = { toString() { conversions++; return 'Replacement'; } };
+                  globalThis.newText = status.firstChild;
+                  return conversions === 1
+                    && status.textContent === 'Replacement'
+                    && newText.nodeType === 3
+                    && newText !== oldText
+                    && oldText.parentNode === null
+                    && oldText.data === 'Ready'
+                    && nested.parentNode === null
+                    && nested.firstChild === nestedText
+                    && nestedText.parentNode === nested;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision + 3),
+            "the replacement Text node is created, the old children are detached, then the new node is attached"
+        );
+
+        let revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(
+            runtime.evaluate("status.textContent = ''; status.firstChild === null"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision + 1),
+            "empty replacement detaches children without allocating a Text node"
+        );
+    }
+
+    #[test]
+    fn text_content_uses_nullable_dom_string_conversion_and_storage_limits() {
+        let limits = ScriptLimits::new(
+            16 * 1024 * 1024,
+            256 * 1024,
+            256 * 1024,
+            64 * 1024,
+            1_000_000,
+        )
+        .expect("limits are supported");
+        let mut runtime = ScriptRuntime::new(limits).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  globalThis.status = document.getElementById('status');
+                  globalThis.text = status.firstChild;
+                  globalThis.root = status.parentNode;
+                  let conversions = 0;
+                  root.textContent = { toString() { conversions++; return '\uD800'; } };
+                  return root.textContent === null && conversions === 1;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_throws_named(
+            &mut runtime,
+            "root.textContent = Symbol('text')",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(status)), 'textContent').get.call({})",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.evaluate("globalThis.conversions = 0"),
+            Ok(ScriptValue::Number(0.0))
+        );
+        assert_throws_named(
+            &mut runtime,
+            "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(status)), 'textContent').set.call({}, { toString() { conversions++; return 'ignored'; } })",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.evaluate("conversions"),
+            Ok(ScriptValue::Number(0.0))
+        );
+        assert_throws_named(
+            &mut runtime,
+            "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(status)), 'textContent').set.call({}, { toString() { conversions++; throw new Error('conversion should not run'); } })",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.evaluate("conversions"),
+            Ok(ScriptValue::Number(0.0))
+        );
+        assert_throws_named(
+            &mut runtime,
+            "status.textContent = '\\uD800'",
+            "NotSupportedError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "text.textContent = '\\uD800'",
+            "NotSupportedError",
+        );
+        assert_eq!(
+            runtime
+                .evaluate("root.textContent = 'x'.repeat(1048577); status.textContent === 'Ready'"),
+            Ok(ScriptValue::Boolean(true)),
+            "document textContent ignores writes after conversion, regardless of storage bounds"
+        );
+        let revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_throws_named(
+            &mut runtime,
+            "status.textContent = 'x'.repeat(1048577)",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.evaluate("status.textContent === 'Ready' && text.data === 'Ready'"),
+            Ok(ScriptValue::Boolean(true)),
+            "oversized Element replacement leaves existing children intact"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision)
+        );
+
+        assert_eq!(
+            runtime.evaluate(
+                "status.textContent = null; status.textContent === '' && status.firstChild === null"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.evaluate("text.textContent = undefined; text.textContent === ''"),
+            Ok(ScriptValue::Boolean(true)),
+            "Text textContent maps undefined to empty data"
         );
     }
 
@@ -8600,6 +8788,10 @@ mod tests {
             .expect("replacement document binds");
         assert_eq!(
             runtime.evaluate("retainedNode.data"),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert_eq!(
+            runtime.evaluate("retainedNode.textContent"),
             Err(ScriptError::EvaluationFailed)
         );
         assert_eq!(

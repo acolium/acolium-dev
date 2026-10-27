@@ -1063,6 +1063,20 @@ const DOM_BOOTSTRAP: &str = r#"
         bridge.setNodeValue(handle, text);
       }
     },
+    textContent: {
+      get() {
+        const value = bridge.textContent(handleFor(this));
+        return value === undefined ? null : value;
+      },
+      set(value) {
+        const handle = handleFor(this);
+        const text = value == null ? "" : toDOMString(value);
+        const nodeType = bridge.nodeType(handle);
+        if (nodeType === 9) return;
+        requireUtf8DomString(text);
+        bridge.setTextContent(handle, text);
+      }
+    },
     isConnected: { get() { return bridge.isConnected(handleFor(this)); } },
     ownerDocument: {
       get() { return wrap(bridge.ownerDocument(handleFor(this))); },
@@ -1274,10 +1288,6 @@ const DOM_BOOTSTRAP: &str = r#"
     readOnly: {
       get() { return bridge.readOnly(handleFor(this)); },
       set(value) { bridge.setReadOnly(handleFor(this), !!value); }
-    },
-    textContent: {
-      get() { return bridge.textContent(handleFor(this)); },
-      set(value) { bridge.setData(handleFor(this), String(value)); }
     },
     data: {
       get() { return bridge.data(handleFor(this)); },
@@ -1888,8 +1898,16 @@ impl DomBinding {
     pub(crate) fn read_text_content(
         &self,
         handle: NodeHandle,
-    ) -> Result<String, DocumentBindingError> {
+    ) -> Result<Option<String>, DocumentBindingError> {
         read_text_content(&self.state, handle)
+    }
+
+    pub(crate) fn set_text_content(
+        &mut self,
+        handle: NodeHandle,
+        text: &str,
+    ) -> Result<(), DocumentBindingError> {
+        set_text_content(&self.state, handle, text)
     }
 
     pub(crate) fn set_text_node_data(
@@ -2947,6 +2965,21 @@ impl DomBinding {
                     parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
                 read_text_content(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
             })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setTextContent",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, text: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let text = text.to_string()?;
+                    set_text_content(&state, handle, &text)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
         )?;
 
         let state = Rc::clone(&self.state);
@@ -4319,7 +4352,7 @@ fn node_name(
 fn read_text_content(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
-) -> Result<String, DocumentBindingError> {
+) -> Result<Option<String>, DocumentBindingError> {
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
     copy_text_content(document, handle.node_id)
@@ -4388,12 +4421,47 @@ fn set_text_node_data(
         })
 }
 
-fn copy_text_content(document: &Document, root: NodeId) -> Result<String, DocumentBindingError> {
+fn set_text_content(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    text: &str,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    let is_document = matches!(
+        document.node(handle.node_id).map(Node::kind),
+        Some(NodeKind::Document)
+    );
+    if is_document {
+        return Ok(());
+    }
+
+    let is_text = matches!(
+        document.node(handle.node_id).map(Node::kind),
+        Some(NodeKind::Text(_))
+    );
+    let result = if is_text {
+        document.set_text_node_data(handle.node_id, text)
+    } else {
+        document.replace_children_with_text(handle.node_id, text)
+    };
+    result.map_err(|error| match error {
+        DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
+        other => DocumentBindingError::Dom(other),
+    })
+}
+
+fn copy_text_content(
+    document: &Document,
+    root: NodeId,
+) -> Result<Option<String>, DocumentBindingError> {
     let node = document
         .node(root)
         .ok_or(DocumentBindingError::InvalidNode)?;
-    if let NodeKind::Text(text) = node.kind() {
-        return Ok(text.to_string());
+    match node.kind() {
+        NodeKind::Document => return Ok(None),
+        NodeKind::Text(text) => return Ok(Some(text.to_string())),
+        NodeKind::Element(_) => {}
     }
 
     let mut output = String::new();
@@ -4407,7 +4475,7 @@ fn copy_text_content(document: &Document, root: NodeId) -> Result<String, Docume
         }
         cursor = preorder_next(document, node_id, root);
     }
-    Ok(output)
+    Ok(Some(output))
 }
 
 fn preorder_next(document: &Document, current: NodeId, boundary: NodeId) -> Option<NodeId> {
@@ -4564,15 +4632,108 @@ mod tests {
         (binding, element_handle, child)
     }
 
+    fn root_handle(binding: &DomBinding) -> NodeHandle {
+        NodeHandle {
+            generation: binding.generation().expect("document is bound"),
+            node_id: binding
+                .with_document(Document::root)
+                .expect("document is bound"),
+            _owner_thread_bound: std::marker::PhantomData,
+        }
+    }
+
     #[test]
     fn tree_reads_are_copied_and_text_updates_use_document_limits() {
         let (mut binding, element, text) = document_with_text("Ready");
-        assert_eq!(binding.read_text_content(element), Ok("Ready".into()));
-        assert_eq!(binding.read_text_content(text), Ok("Ready".into()));
+        assert_eq!(binding.read_text_content(element), Ok(Some("Ready".into())));
+        assert_eq!(binding.read_text_content(text), Ok(Some("Ready".into())));
         assert_eq!(binding.set_text_node_data(text, "Working"), Ok(()));
-        assert_eq!(binding.read_text_content(element), Ok("Working".into()));
+        assert_eq!(
+            binding.read_text_content(element),
+            Ok(Some("Working".into()))
+        );
         assert_eq!(binding.set_text_node_data(text, "Working"), Ok(()));
         assert_eq!(binding.with_document(|doc| doc.mutation_revision()), Ok(5));
+    }
+
+    #[test]
+    fn document_text_content_is_null_and_ignores_writes() {
+        let (mut binding, _, _) = document_with_text("Ready");
+        let root = root_handle(&binding);
+        let revision = binding
+            .with_document(|document| document.mutation_revision())
+            .unwrap();
+
+        assert_eq!(binding.read_text_content(root), Ok(None));
+        assert_eq!(binding.set_text_content(root, "ignored"), Ok(()));
+        assert_eq!(binding.read_text_content(root), Ok(None));
+        assert_eq!(
+            binding.with_document(|document| document.mutation_revision()),
+            Ok(revision)
+        );
+    }
+
+    #[test]
+    fn element_text_content_replaces_children_and_preserves_detached_subtrees() {
+        let (mut binding, element, old_text) = document_with_text("Ready");
+        let old_nested = binding
+            .with_document_mut(|document| {
+                let nested = document.create_element("span", Vec::new())?;
+                let nested_text = document.create_text("nested")?;
+                document.append_child(nested, nested_text)?;
+                document.append_child(element.node_id, nested)?;
+                Ok::<_, DomError>(nested)
+            })
+            .unwrap()
+            .unwrap();
+        let revision = binding
+            .with_document(|document| document.mutation_revision())
+            .unwrap();
+
+        assert_eq!(binding.set_text_content(element, "Replacement"), Ok(()));
+        let replacement = binding.first_child(element).unwrap().unwrap();
+        assert_ne!(replacement.node_id, old_text.node_id);
+        assert_eq!(
+            binding.read_text_content(element),
+            Ok(Some("Replacement".into()))
+        );
+        assert_eq!(
+            binding.read_text_content(old_text),
+            Ok(Some("Ready".into()))
+        );
+        assert_eq!(
+            binding.with_document(|document| {
+                let old_text_node = document.node(old_text.node_id).unwrap();
+                let old_nested_node = document.node(old_nested).unwrap();
+                (
+                    old_text_node.parent(),
+                    old_nested_node.parent(),
+                    old_nested_node.first_child().is_some(),
+                )
+            }),
+            Ok((None, None, true))
+        );
+        assert_eq!(
+            binding.with_document(|document| document.mutation_revision()),
+            Ok(revision + 3),
+            "replacement creates one Text node, detaches existing children, then attaches it"
+        );
+
+        let revision = binding
+            .with_document(|document| document.mutation_revision())
+            .unwrap();
+        assert_eq!(binding.set_text_content(element, ""), Ok(()));
+        assert_eq!(binding.first_child(element), Ok(None));
+        assert_eq!(
+            binding.with_document(|document| document.mutation_revision()),
+            Ok(revision + 1)
+        );
+        assert_eq!(binding.set_text_content(element, ""), Ok(()));
+        assert_eq!(
+            binding.with_document(|document| document.mutation_revision()),
+            Ok(revision + 1),
+            "replacing empty content with empty content is a no-op"
+        );
     }
 
     #[test]
@@ -4598,10 +4759,10 @@ mod tests {
         let first_text = binding.first_child(inner).unwrap().unwrap();
         let second_text = binding.next_sibling(inner).unwrap().unwrap();
 
-        assert_eq!(binding.read_text_content(outer), Ok("AB".into()));
-        assert_eq!(binding.read_text_content(inner), Ok("A".into()));
-        assert_eq!(binding.read_text_content(first_text), Ok("A".into()));
-        assert_eq!(binding.read_text_content(second_text), Ok("B".into()));
+        assert_eq!(binding.read_text_content(outer), Ok(Some("AB".into())));
+        assert_eq!(binding.read_text_content(inner), Ok(Some("A".into())));
+        assert_eq!(binding.read_text_content(first_text), Ok(Some("A".into())));
+        assert_eq!(binding.read_text_content(second_text), Ok(Some("B".into())));
     }
 
     #[test]
@@ -4688,9 +4849,54 @@ mod tests {
             binding.set_text_node_data(handle, &"x".repeat(1024 * 1024 + 1)),
             Err(DocumentBindingError::Dom(DomError::TextDataTooLarge))
         );
-        assert_eq!(binding.read_text_content(handle), Ok("abc".into()));
+        let element = binding
+            .lookup_element_by_id("x")
+            .unwrap()
+            .expect("element exists");
+        assert_eq!(
+            binding.set_text_content(element, "replacement"),
+            Err(DocumentBindingError::Dom(DomError::NodeLimitExceeded)),
+            "replacement allocates one new text node while the detached subtree remains in the arena"
+        );
+        assert_eq!(binding.read_text_content(handle), Ok(Some("abc".into())));
         assert_eq!(
             binding.with_document(|doc| doc.mutation_revision()),
+            Ok(revision)
+        );
+    }
+
+    #[test]
+    fn text_content_replacement_respects_aggregate_payload_budget_atomically() {
+        let limits = DocumentLimits {
+            max_nodes: 4,
+            max_attributes: 1,
+            max_string_payload_bytes: 11,
+        };
+        let mut document = Document::with_limits(limits).expect("limits fit maxima");
+        let element = document
+            .create_element("div", vec![Attribute::new("id", "x")])
+            .expect("element uses six bytes");
+        let text = document.create_text("abc").expect("payload totals nine");
+        document.append_child(document.root(), element).unwrap();
+        document.append_child(element, text).unwrap();
+        let mut binding = DomBinding::new().unwrap();
+        binding.bind_document(document).unwrap();
+        let element = binding.lookup_element_by_id("x").unwrap().unwrap();
+        let text = binding.first_child(element).unwrap().unwrap();
+        let revision = binding
+            .with_document(|document| document.mutation_revision())
+            .unwrap();
+
+        assert_eq!(
+            binding.set_text_content(element, "new"),
+            Err(DocumentBindingError::Dom(
+                DomError::StringPayloadLimitExceeded
+            ))
+        );
+        assert_eq!(binding.read_text_content(element), Ok(Some("abc".into())));
+        assert_eq!(binding.read_text_content(text), Ok(Some("abc".into())));
+        assert_eq!(
+            binding.with_document(|document| document.mutation_revision()),
             Ok(revision)
         );
     }
