@@ -137,6 +137,7 @@ pub(super) enum FontSizeValue {
     Percentage(f32),
     Em(f32),
     AbsoluteKeyword(AbsoluteFontSizeKeyword),
+    RelativeKeyword(RelativeFontSizeKeyword),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -148,6 +149,12 @@ pub(super) enum AbsoluteFontSizeKeyword {
     Large,
     XLarge,
     XxLarge,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum RelativeFontSizeKeyword {
+    Larger,
+    Smaller,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -4624,6 +4631,16 @@ fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
 
 fn parse_font_size(source: &str) -> Option<FontSizeValue> {
     let source = trim_css_whitespace(source);
+    let relative_keyword = if source.eq_ignore_ascii_case("larger") {
+        Some(RelativeFontSizeKeyword::Larger)
+    } else if source.eq_ignore_ascii_case("smaller") {
+        Some(RelativeFontSizeKeyword::Smaller)
+    } else {
+        None
+    };
+    if let Some(keyword) = relative_keyword {
+        return Some(FontSizeValue::RelativeKeyword(keyword));
+    }
     let keyword = if source.eq_ignore_ascii_case("xx-small") {
         Some(AbsoluteFontSizeKeyword::XxSmall)
     } else if source.eq_ignore_ascii_case("x-small") {
@@ -5248,9 +5265,9 @@ fn hex_digit(byte: u8) -> Option<u8> {
 mod tests {
     use super::{
         AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
-        LineHeightValue, NthChild, Property, RuleIndex, SelectorMatchScratch, parse_color,
-        parse_declarations, parse_declarations_with_importance, parse_length, parse_selector,
-        parse_stylesheet, parse_stylesheet_for_viewport,
+        LineHeightValue, NthChild, Property, RelativeFontSizeKeyword, RuleIndex,
+        SelectorMatchScratch, parse_color, parse_declarations, parse_declarations_with_importance,
+        parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
         BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
@@ -5717,9 +5734,17 @@ mod tests {
                 )),
             ]
         );
-        assert!(
-            parse_declarations("font-size: larger; font-size: smaller; font-size: xxx-large")
-                .is_empty()
+        assert!(parse_declarations("font-size: xxx-large").is_empty());
+        assert_eq!(
+            parse_declarations("font-size: LARGER; font-size: Smaller"),
+            [
+                Property::FontSize(FontSizeValue::RelativeKeyword(
+                    RelativeFontSizeKeyword::Larger
+                )),
+                Property::FontSize(FontSizeValue::RelativeKeyword(
+                    RelativeFontSizeKeyword::Smaller
+                )),
+            ]
         );
     }
 

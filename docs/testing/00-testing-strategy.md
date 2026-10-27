@@ -149,7 +149,7 @@ Browser task tests preserve the target and finite Enter/Space activation key. Ru
 
 ## CSS font-size coverage
 
-Style tests cover pixel, zero, percentage and `em` parsing; case-insensitive parsing and scaling of all seven absolute-size keywords; absolute keyword inheritance independent of the parent size; invalid negative, non-finite and overflowing values; and source-order and `!important` cascade precedence. Layout verifies relative sizing and an absolute keyword reach text measurement and fragment width. See [font-size evidence](../evidence/css-relative-font-size.md).
+Style tests cover pixel, zero, percentage and `em` parsing; case-insensitive parsing and scaling of all seven absolute-size keywords plus `larger` and `smaller`; absolute keyword inheritance independent of the parent size; nearest-table rounding and lower-entry tie resolution for relative keywords; table-bound extrapolation; invalid negative, non-finite and overflowing values; and source-order and `!important` cascade precedence. Layout verifies relative sizing, absolute keywords and relative keywords reach text measurement and fragment width. See [font-size evidence](../evidence/css-relative-font-size.md).
 
 ## CSS relative line-height coverage
 

@@ -998,6 +998,15 @@ pub struct ComputedStyle {
 }
 
 const MEDIUM_FONT_SIZE_PX: f32 = 16.0;
+const ABSOLUTE_FONT_SIZE_SCALES: [f64; 7] = [
+    3.0 / 5.0,
+    3.0 / 4.0,
+    8.0 / 9.0,
+    1.0,
+    6.0 / 5.0,
+    3.0 / 2.0,
+    2.0,
+];
 
 impl Default for ComputedStyle {
     fn default() -> Self {
@@ -2130,20 +2139,82 @@ fn resolve_font_size(value: css::FontSizeValue, font_size_basis: f32) -> Option<
         }
         css::FontSizeValue::Em(value) => f64::from(font_size_basis) * f64::from(value),
         css::FontSizeValue::AbsoluteKeyword(keyword) => {
-            let scale = match keyword {
-                css::AbsoluteFontSizeKeyword::XxSmall => 3.0 / 5.0,
-                css::AbsoluteFontSizeKeyword::XSmall => 3.0 / 4.0,
-                css::AbsoluteFontSizeKeyword::Small => 8.0 / 9.0,
-                css::AbsoluteFontSizeKeyword::Medium => 1.0,
-                css::AbsoluteFontSizeKeyword::Large => 6.0 / 5.0,
-                css::AbsoluteFontSizeKeyword::XLarge => 3.0 / 2.0,
-                css::AbsoluteFontSizeKeyword::XxLarge => 2.0,
-            };
-            f64::from(MEDIUM_FONT_SIZE_PX) * scale
+            f64::from(MEDIUM_FONT_SIZE_PX)
+                * ABSOLUTE_FONT_SIZE_SCALES[absolute_font_size_keyword_index(keyword)]
+        }
+        css::FontSizeValue::RelativeKeyword(keyword) => {
+            resolve_relative_font_size(keyword, font_size_basis)?
         }
     };
     (resolved.is_finite() && (0.0..=f64::from(f32::MAX)).contains(&resolved))
         .then_some(resolved as f32)
+}
+
+fn absolute_font_size_keyword_index(keyword: css::AbsoluteFontSizeKeyword) -> usize {
+    match keyword {
+        css::AbsoluteFontSizeKeyword::XxSmall => 0,
+        css::AbsoluteFontSizeKeyword::XSmall => 1,
+        css::AbsoluteFontSizeKeyword::Small => 2,
+        css::AbsoluteFontSizeKeyword::Medium => 3,
+        css::AbsoluteFontSizeKeyword::Large => 4,
+        css::AbsoluteFontSizeKeyword::XLarge => 5,
+        css::AbsoluteFontSizeKeyword::XxLarge => 6,
+    }
+}
+
+fn resolve_relative_font_size(
+    keyword: css::RelativeFontSizeKeyword,
+    font_size_basis: f32,
+) -> Option<f64> {
+    let parent_size = f64::from(font_size_basis);
+    let first_index = 0;
+    let last_index = ABSOLUTE_FONT_SIZE_SCALES.len() - 1;
+    let first_size = f64::from(MEDIUM_FONT_SIZE_PX) * ABSOLUTE_FONT_SIZE_SCALES[first_index];
+    let last_size = f64::from(MEDIUM_FONT_SIZE_PX) * ABSOLUTE_FONT_SIZE_SCALES[last_index];
+    let closest_index = if parent_size <= first_size {
+        first_index
+    } else if parent_size >= last_size {
+        last_index
+    } else {
+        let mut closest_index = first_index;
+        let mut closest_distance = (parent_size - first_size).abs();
+
+        for (index, scale) in ABSOLUTE_FONT_SIZE_SCALES
+            .iter()
+            .copied()
+            .enumerate()
+            .skip(1)
+        {
+            let size = f64::from(MEDIUM_FONT_SIZE_PX) * scale;
+            let distance = (parent_size - size).abs();
+            if distance < closest_distance {
+                closest_index = index;
+                closest_distance = distance;
+            }
+        }
+        closest_index
+    };
+
+    let base_size = f64::from(MEDIUM_FONT_SIZE_PX);
+    match keyword {
+        css::RelativeFontSizeKeyword::Larger
+            if closest_index + 1 < ABSOLUTE_FONT_SIZE_SCALES.len() =>
+        {
+            Some(base_size * ABSOLUTE_FONT_SIZE_SCALES[closest_index + 1])
+        }
+        css::RelativeFontSizeKeyword::Larger => {
+            let last = ABSOLUTE_FONT_SIZE_SCALES.len() - 1;
+            Some(
+                parent_size * ABSOLUTE_FONT_SIZE_SCALES[last] / ABSOLUTE_FONT_SIZE_SCALES[last - 1],
+            )
+        }
+        css::RelativeFontSizeKeyword::Smaller if closest_index > 0 => {
+            Some(base_size * ABSOLUTE_FONT_SIZE_SCALES[closest_index - 1])
+        }
+        css::RelativeFontSizeKeyword::Smaller => {
+            Some(parent_size * ABSOLUTE_FONT_SIZE_SCALES[0] / ABSOLUTE_FONT_SIZE_SCALES[1])
+        }
+    }
 }
 
 fn resolve_line_height(value: css::LineHeightValue, font_size: f32) -> Option<LineHeight> {
@@ -4381,9 +4452,51 @@ mod tests {
     }
 
     #[test]
+    fn relative_font_size_keywords_round_to_the_nearest_entry_and_extrapolate_at_bounds() {
+        let document = parse(
+            "<div style='font-size:16px'><span id='medium-larger' style='font-size:larger'><i id='medium-larger-child'></i></span><span id='medium-smaller' style='font-size:smaller'></span></div><div style='font-size:18px'><span id='near-large-larger' style='font-size:larger'></span><span id='near-large-smaller' style='font-size:smaller'></span></div><div style='font-size:28px'><span id='tie-larger' style='font-size:larger'></span><span id='tie-smaller' style='font-size:smaller'></span></div><div style='font-size:32px'><span id='upper-larger' style='font-size:larger'></span><span id='upper-smaller' style='font-size:smaller'></span></div><div style='font-size:100px'><span id='beyond-upper-larger' style='font-size:larger'></span><span id='beyond-upper-smaller' style='font-size:smaller'></span></div><div style='font-size:9.6px'><span id='lower-larger' style='font-size:larger'></span><span id='lower-smaller' style='font-size:smaller'></span></div><div style='font-size:0px'><span id='zero-larger' style='font-size:larger'></span><span id='zero-smaller' style='font-size:smaller'></span></div><div style='font-size:3.4028235e38px'><span id='overflow-larger' style='font-size:larger'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let expected = [
+            ("medium-larger", 19.2),
+            ("medium-smaller", 128.0 / 9.0),
+            ("near-large-larger", 24.0),
+            ("near-large-smaller", 16.0),
+            ("tie-larger", 32.0),
+            ("tie-smaller", 19.2),
+            ("upper-larger", 32.0 * (4.0 / 3.0)),
+            ("upper-smaller", 24.0),
+            ("beyond-upper-larger", 100.0 * (4.0 / 3.0)),
+            ("beyond-upper-smaller", 24.0),
+            ("lower-larger", 12.0),
+            ("lower-smaller", 9.6 * (4.0 / 5.0)),
+            ("zero-larger", 12.0),
+            ("zero-smaller", 0.0),
+        ];
+
+        for (id, expected_size) in expected {
+            let size = styles.get(node_with_id(&document, id)).font_size;
+            assert!((size - expected_size).abs() < 0.0001, "{id}: {size}");
+        }
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "medium-larger-child"))
+                .font_size,
+            19.2
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "overflow-larger"))
+                .font_size,
+            f32::MAX
+        );
+    }
+
+    #[test]
     fn font_size_keywords_follow_cascade_order_and_ignore_unsupported_values() {
         let document = parse(
-            "<style>#sheet-important { font-size:small !important; } #inline-important { font-size:small !important; }</style><div style='font-size:24px'><span id='source-order' style='font-size:xx-small;font-size:large'></span><span id='important' style='font-size:small !important;font-size:large'></span><span id='sheet-important' style='font-size:xx-large'></span><span id='inline-important' style='font-size:large !important'></span><span id='unsupported' style='font-size:smaller'></span></div>",
+            "<style>#sheet-important { font-size:small !important; } #relative-sheet-important { font-size:smaller !important; } #inline-important { font-size:small !important; }</style><div style='font-size:24px'><span id='source-order' style='font-size:xx-small;font-size:large'></span><span id='important' style='font-size:small !important;font-size:large'></span><span id='sheet-important' style='font-size:xx-large'></span><span id='inline-important' style='font-size:large !important'></span><span id='unsupported' style='font-size:xxx-large'></span></div><div style='font-size:20px'><span id='relative-source-order' style='font-size:smaller;font-size:larger'></span><span id='relative-important' style='font-size:larger !important;font-size:smaller'></span><span id='relative-sheet-important' style='font-size:larger'></span></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -4419,6 +4532,24 @@ mod tests {
         assert_eq!(
             styles.get(node_with_id(&document, "unsupported")).font_size,
             24.0
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "relative-source-order"))
+                .font_size,
+            24.0
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "relative-important"))
+                .font_size,
+            24.0
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "relative-sheet-important"))
+                .font_size,
+            16.0
         );
     }
 
