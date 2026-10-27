@@ -2974,7 +2974,7 @@ mod tests {
                     && middleLeaf.parentNode === middle
                     && middleTail.previousSibling === middleLeaf;
                   return initial && insertedOrder && removedOrder && replacedOrder;
-                })()"###
+                })()"###,
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -3000,6 +3000,113 @@ mod tests {
         assert_throws_named(&mut runtime, "retainedText.parentNode", "TypeError");
         assert_throws_named(&mut runtime, "retainedText.lastChild", "TypeError");
         assert_throws_named(&mut runtime, "retainedText.previousSibling", "TypeError");
+    }
+
+    #[test]
+    fn trusted_node_contains_is_inclusive_and_covers_detached_trees() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        let result = runtime.evaluate(
+            r###"(() => {
+                  const status = document.getElementById('status');
+                  const root = status.parentNode;
+                  const text = status.firstChild;
+                  const detached = document.createElement('section');
+                  const leaf = document.createTextNode('leaf');
+                  detached.appendChild(leaf);
+                  return root.contains(root)
+                    && root.contains(status)
+                    && status.contains(status)
+                    && status.contains(text)
+                    && !text.contains(status)
+                    && !root.contains(detached)
+                    && detached.contains(detached)
+                    && detached.contains(leaf)
+                    && !root.contains(null)
+                    && !root.contains(undefined);
+                })()"###,
+        );
+        assert_eq!(
+            result,
+            Ok(ScriptValue::Boolean(true)),
+            "exception details: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
+    fn trusted_node_contains_tracks_live_tree_changes_and_deep_chains() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const parent = document.createElement('main');
+                  const other = document.createElement('aside');
+                  const child = document.createElement('section');
+                  const leaf = document.createTextNode('leaf');
+                  const inserted = document.createElement('i');
+                  const replacement = document.createElement('b');
+                  child.appendChild(leaf);
+                  parent.appendChild(child);
+                  const initial = parent.contains(leaf) && !other.contains(leaf);
+                  parent.insertBefore(inserted, child);
+                  const insertedState = parent.contains(inserted) && parent.contains(leaf);
+                  parent.removeChild(child);
+                  const removedState = !parent.contains(child) && !parent.contains(leaf)
+                    && child.contains(leaf);
+                  other.appendChild(child);
+                  const attachedState = other.contains(child) && other.contains(leaf);
+                  parent.replaceChild(replacement, inserted);
+                  const replacedState = parent.contains(replacement) && !parent.contains(inserted);
+
+                  const deepRoot = document.createElement('span');
+                  let deepLeaf = deepRoot;
+                  for (let index = 0; index < 2048; index++) {
+                    const next = document.createElement('span');
+                    deepLeaf.appendChild(next);
+                    deepLeaf = next;
+                  }
+                  return initial && insertedState && removedState && attachedState
+                    && replacedState && deepRoot.contains(deepLeaf)
+                    && deepLeaf.contains(deepLeaf) && !deepLeaf.contains(deepRoot);
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn trusted_node_contains_checks_arguments_receivers_and_generation() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.containsNode = document.getElementById('status'); globalThis.containsMethod = containsNode.contains; true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_throws_named(&mut runtime, "containsNode.contains()", "TypeError");
+        assert_throws_named(&mut runtime, "containsNode.contains({})", "TypeError");
+        assert_throws_named(
+            &mut runtime,
+            "containsNode.contains(Symbol('node'))",
+            "TypeError",
+        );
+        assert_throws_named(&mut runtime, "containsMethod.call({}, null)", "TypeError");
+
+        runtime
+            .bind_document(document_with_status("Replacement"))
+            .expect("replacement document binds");
+        assert_throws_named(&mut runtime, "containsNode.contains(null)", "TypeError");
     }
 
     #[test]

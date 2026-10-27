@@ -1045,6 +1045,10 @@ const DOM_BOOTSTRAP: &str = r#"
     lastChild: { get() { return wrap(bridge.lastChild(handleFor(this))); } },
     previousSibling: { get() { return wrap(bridge.previousSibling(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
+    contains: { value(other) {
+      if (arguments.length === 0) throw new TypeErrorCtor("contains requires a node or null argument");
+      return bridge.contains(handleFor(this), other == null ? null : handleFor(other));
+    } },
     appendChild: { value(child) {
       if (arguments.length === 0) throw new TypeErrorCtor("appendChild requires a node argument");
       bridge.appendChild(handleFor(this), handleFor(child));
@@ -2248,6 +2252,25 @@ impl DomBinding {
                     .map(|handle| make_token(ctx.clone(), handle))
                     .transpose()
             })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "contains",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, container: Object<'js>, other: Option<Object<'js>>| {
+                    let container = parse_token(&container)
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    let other = other
+                        .as_ref()
+                        .map(parse_token)
+                        .transpose()
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    node_contains(&state, container, other)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
         )?;
 
         let state = Rc::clone(&self.state);
@@ -4034,6 +4057,36 @@ fn previous_sibling(
             node_id,
             _owner_thread_bound: PhantomData,
         }))
+}
+
+fn node_contains(
+    state: &Rc<RefCell<BindingState>>,
+    container: NodeHandle,
+    other: Option<NodeHandle>,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, container)?;
+    let Some(other) = other else {
+        return Ok(false);
+    };
+    checked_document(&state, other)?;
+
+    let mut current = Some(other.node_id);
+    let mut remaining = document.node_ids().len();
+    while let Some(node_id) = current {
+        if node_id == container.node_id {
+            return Ok(true);
+        }
+        if remaining == 0 {
+            return Err(DocumentBindingError::InvalidNode);
+        }
+        remaining -= 1;
+        current = document
+            .node(node_id)
+            .ok_or(DocumentBindingError::InvalidNode)?
+            .parent();
+    }
+    Ok(false)
 }
 
 fn node_type(
