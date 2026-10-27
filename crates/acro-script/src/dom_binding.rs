@@ -48,6 +48,7 @@ enum QuerySelectorCombinator {
     Descendant,
     Child,
     AdjacentSibling,
+    GeneralSibling,
 }
 
 #[derive(Clone, Copy)]
@@ -55,6 +56,7 @@ struct QuerySelectorBranch {
     compound_start: usize,
     compound_count: usize,
     has_adjacent_sibling: bool,
+    has_general_sibling: bool,
 }
 
 struct QuerySelectorTermPool<'storage, 'source> {
@@ -80,9 +82,11 @@ struct QuerySelectorMatchFrame {
     node_id: NodeId,
     matching_prefixes: u16,
     ancestor_prefixes: u16,
+    previous_element_prefixes: u16,
+    preceding_element_prefixes: u16,
 }
 
-const _: () = assert!(std::mem::size_of::<QuerySelectorMatchFrame>() <= 8);
+const _: () = assert!(std::mem::size_of::<QuerySelectorMatchFrame>() <= 12);
 
 #[derive(Clone, Copy)]
 struct QuerySelectorBacktrackFrame {
@@ -115,6 +119,8 @@ impl QuerySelectorMatchFrame {
                 element,
                 parent.map_or(0, |frame| frame.matching_prefixes),
                 ancestor_prefixes,
+                parent.map_or(0, |frame| frame.previous_element_prefixes),
+                parent.map_or(0, |frame| frame.preceding_element_prefixes),
             ),
             NodeKind::Document | NodeKind::Text(_) => 0,
         };
@@ -123,7 +129,14 @@ impl QuerySelectorMatchFrame {
             node_id,
             matching_prefixes,
             ancestor_prefixes,
+            previous_element_prefixes: 0,
+            preceding_element_prefixes: 0,
         })
+    }
+
+    fn record_element_child(&mut self, matching_prefixes: u16) {
+        self.previous_element_prefixes = matching_prefixes;
+        self.preceding_element_prefixes |= matching_prefixes;
     }
 }
 
@@ -372,7 +385,7 @@ impl<'a> ParsedQuerySelectorBranch<'a> {
                 } else {
                     match byte {
                         b'[' => in_attribute = true,
-                        b'>' | b'+' => break,
+                        b'>' | b'+' | b'~' => break,
                         byte if query_selector_whitespace(byte) => break,
                         _ => {}
                     }
@@ -394,11 +407,12 @@ impl<'a> ParsedQuerySelectorBranch<'a> {
                 break;
             }
 
-            let (combinator, next_compound) = if matches!(bytes[next], b'>' | b'+') {
-                let combinator = if bytes[next] == b'>' {
-                    QuerySelectorCombinator::Child
-                } else {
-                    QuerySelectorCombinator::AdjacentSibling
+            let (combinator, next_compound) = if matches!(bytes[next], b'>' | b'+' | b'~') {
+                let combinator = match bytes[next] {
+                    b'>' => QuerySelectorCombinator::Child,
+                    b'+' => QuerySelectorCombinator::AdjacentSibling,
+                    b'~' => QuerySelectorCombinator::GeneralSibling,
+                    _ => unreachable!("selector combinator byte was checked"),
                 };
                 (
                     combinator,
@@ -471,20 +485,23 @@ impl<'a> QuerySelectorList<'a> {
                     list.combinators[compound_start + index] = parsed_branch.combinators[index];
                 }
             }
+            let has_adjacent_sibling = parsed_branch.combinators
+                [..parsed_branch.compound_count.saturating_sub(1)]
+                .iter()
+                .flatten()
+                .any(|combinator| matches!(combinator, QuerySelectorCombinator::AdjacentSibling));
+            let has_general_sibling = parsed_branch.combinators
+                [..parsed_branch.compound_count.saturating_sub(1)]
+                .iter()
+                .flatten()
+                .any(|combinator| matches!(combinator, QuerySelectorCombinator::GeneralSibling));
             *list.branches.get_mut(list.branch_count)? = Some(QuerySelectorBranch {
                 compound_start,
                 compound_count: parsed_branch.compound_count,
-                has_adjacent_sibling: parsed_branch.combinators
-                    [..parsed_branch.compound_count.saturating_sub(1)]
-                    .iter()
-                    .flatten()
-                    .any(|combinator| {
-                        matches!(combinator, QuerySelectorCombinator::AdjacentSibling)
-                    }),
+                has_adjacent_sibling,
+                has_general_sibling,
             });
-            list.has_adjacent_sibling_branches |= list.branches[list.branch_count]
-                .expect("parsed branch is stored")
-                .has_adjacent_sibling;
+            list.has_adjacent_sibling_branches |= has_adjacent_sibling && !has_general_sibling;
             list.branch_count += 1;
             list.compound_count = next_compound_count;
 
@@ -501,7 +518,10 @@ impl<'a> QuerySelectorList<'a> {
         self.branches[..self.branch_count]
             .iter()
             .flatten()
-            .any(|branch| branch.compound_count > 1 && !branch.has_adjacent_sibling)
+            .any(|branch| {
+                branch.compound_count > 1
+                    && (!branch.has_adjacent_sibling || branch.has_general_sibling)
+            })
     }
 
     fn matches_single_compounds(&self, element: &ElementData) -> bool {
@@ -521,10 +541,12 @@ impl<'a> QuerySelectorList<'a> {
         element: &ElementData,
         parent_prefixes: u16,
         ancestor_prefixes: u16,
+        previous_element_prefixes: u16,
+        preceding_element_prefixes: u16,
     ) -> u16 {
         let mut matching_prefixes = 0;
         for branch in self.branches[..self.branch_count].iter().flatten() {
-            if branch.has_adjacent_sibling {
+            if branch.has_adjacent_sibling && !branch.has_general_sibling {
                 continue;
             }
             for compound_index in 0..branch.compound_count {
@@ -545,7 +567,12 @@ impl<'a> QuerySelectorList<'a> {
                             ancestor_prefixes & previous_prefix != 0
                         }
                         QuerySelectorCombinator::Child => parent_prefixes & previous_prefix != 0,
-                        QuerySelectorCombinator::AdjacentSibling => false,
+                        QuerySelectorCombinator::AdjacentSibling => {
+                            previous_element_prefixes & previous_prefix != 0
+                        }
+                        QuerySelectorCombinator::GeneralSibling => {
+                            preceding_element_prefixes & previous_prefix != 0
+                        }
                     }
                 };
                 if relation_matches {
@@ -561,7 +588,7 @@ impl<'a> QuerySelectorList<'a> {
             .iter()
             .flatten()
             .any(|branch| {
-                if branch.has_adjacent_sibling {
+                if branch.has_adjacent_sibling && !branch.has_general_sibling {
                     return false;
                 }
                 let last_prefix = 1_u16 << (branch.compound_start + branch.compound_count - 1);
@@ -576,6 +603,7 @@ impl<'a> QuerySelectorList<'a> {
     ) -> Result<bool, DocumentBindingError> {
         for branch in self.branches[..self.branch_count].iter().flatten() {
             if branch.has_adjacent_sibling
+                && !branch.has_general_sibling
                 && self.matches_adjacent_sibling_branch(document, *branch, subject)?
             {
                 return Ok(true);
@@ -634,6 +662,9 @@ impl<'a> QuerySelectorList<'a> {
                                 continue;
                             }
                         }
+                    }
+                    QuerySelectorCombinator::GeneralSibling => {
+                        unreachable!("general sibling branches use the streaming matcher");
                     }
                     QuerySelectorCombinator::Descendant => {
                         let previous_compound = self.compounds
@@ -3851,18 +3882,47 @@ fn seed_query_selector_match_frames(
             node_id: current_id,
             matching_prefixes: 0,
             ancestor_prefixes: 0,
+            previous_element_prefixes: 0,
+            preceding_element_prefixes: 0,
         });
         current = node.parent();
     }
     frames.reverse();
 
-    for index in 0..frames.len() {
-        let frame = frames[index];
-        let parent = index
-            .checked_sub(1)
-            .map(|parent_index| frames[parent_index]);
-        frames[index] =
-            QuerySelectorMatchFrame::for_node(document, selector, frame.node_id, parent)?;
+    let Some(root) = frames.first_mut() else {
+        return Err(DocumentBindingError::InvalidNode);
+    };
+    *root = QuerySelectorMatchFrame::for_node(document, selector, root.node_id, None)?;
+
+    for index in 1..frames.len() {
+        let child_on_path = frames[index].node_id;
+        let mut parent_frame = frames[index - 1];
+        let mut child = document
+            .node(parent_frame.node_id)
+            .ok_or(DocumentBindingError::InvalidNode)?
+            .first_child();
+        let mut path_child_frame = None;
+        while let Some(child_id) = child {
+            let child_node = document
+                .node(child_id)
+                .ok_or(DocumentBindingError::InvalidNode)?;
+            let child_frame = QuerySelectorMatchFrame::for_node(
+                document,
+                selector,
+                child_id,
+                Some(parent_frame),
+            )?;
+            if matches!(child_node.kind(), NodeKind::Element(_)) {
+                parent_frame.record_element_child(child_frame.matching_prefixes);
+            }
+            if child_id == child_on_path {
+                path_child_frame = Some(child_frame);
+                break;
+            }
+            child = child_node.next_sibling();
+        }
+        frames[index - 1] = parent_frame;
+        frames[index] = path_child_frame.ok_or(DocumentBindingError::InvalidNode)?;
     }
     Ok(())
 }
@@ -3885,6 +3945,14 @@ fn append_query_selector_match_frame(
     }
     let parent = frames.last().copied();
     let frame = QuerySelectorMatchFrame::for_node(document, selector, node_id, parent)?;
+    if matches!(
+        document.node(node_id).map(Node::kind),
+        Some(NodeKind::Element(_))
+    ) {
+        if let Some(parent_frame) = frames.last_mut() {
+            parent_frame.record_element_child(frame.matching_prefixes);
+        }
+    }
     frames.push(frame);
     Ok(frame)
 }
@@ -5610,14 +5678,26 @@ mod tests {
         assert!(QuerySelectorList::parse("button ++ span").is_none());
         assert!(QuerySelectorList::parse("button + + span").is_none());
         assert!(QuerySelectorList::parse("button > + span").is_none());
+        assert!(QuerySelectorList::parse("button ~").is_none());
+        assert!(QuerySelectorList::parse("~ button").is_none());
+        assert!(QuerySelectorList::parse("button ~~ span").is_none());
+        assert!(QuerySelectorList::parse("button ~ ~ span").is_none());
+        assert!(QuerySelectorList::parse("button > ~ span").is_none());
         let quoted_combinators = QuerySelectorList::parse(
-            r#"[data-label="red > blue + green, yellow"] > button[data-note='a + b']"#,
+            r#"[data-label="red > blue + green ~ yellow, orange"] > button[data-note='a + b ~ c']"#,
         )
         .expect("combinator characters, spaces and commas inside quoted values remain data");
         assert_eq!(quoted_combinators.compound_count, 2);
         let adjacent_combinator = QuerySelectorList::parse("main > .before + span")
             .expect("adjacent sibling can compose with a child prefix");
         assert_eq!(adjacent_combinator.compound_count, 3);
+        let general_combinator = QuerySelectorList::parse("main > .before ~ span")
+            .expect("general sibling can compose with a child prefix");
+        assert_eq!(general_combinator.compound_count, 3);
+        assert!(
+            QuerySelectorList::parse(r#"[data~="token"]"#)
+                .is_some_and(|selector| selector.compound_count == 1)
+        );
 
         let four_compounds = QuerySelectorList::parse("a b > c d")
             .expect("four compounds are accepted in one branch");

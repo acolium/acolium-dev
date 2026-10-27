@@ -1692,6 +1692,9 @@ mod tests {
         let body = document
             .create_element("body", Vec::new())
             .expect("body fits default document limits");
+        let body_before = document
+            .create_element("header", vec![Attribute::new("class", "body-before")])
+            .expect("body sibling predecessor fits default document limits");
         let main = document
             .create_element("main", vec![Attribute::new("id", "query-root")])
             .expect("main fits default document limits");
@@ -1711,7 +1714,7 @@ mod tests {
             .create_element("aside", vec![Attribute::new("id", "adjacent-target")])
             .expect("adjacent target fits default document limits");
         let adjacent_gap = document
-            .create_element("aside", Vec::new())
+            .create_element("aside", vec![Attribute::new("id", "adjacent-gap")])
             .expect("adjacent gap fits default document limits");
         let adjacent_far = document
             .create_element("aside", vec![Attribute::new("id", "adjacent-far")])
@@ -1768,6 +1771,9 @@ mod tests {
         document
             .append_child(document.root(), body)
             .expect("body is detached");
+        document
+            .append_child(body, body_before)
+            .expect("body sibling predecessor is detached");
         document.append_child(body, main).expect("main is detached");
         document
             .append_child(main, direct_button)
@@ -2874,10 +2880,12 @@ mod tests {
         );
         assert_throws_named(&mut runtime, "document.querySelector('')", "SyntaxError");
         assert_throws_named(&mut runtime, "document.querySelector('#')", "SyntaxError");
-        assert_throws_named(
-            &mut runtime,
-            "document.querySelector('button ~ span')",
-            "SyntaxError",
+        assert_eq!(
+            runtime.evaluate(
+                "document.querySelector('button ~ span') === document.querySelector('span.dynamic')"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "general sibling queries include dynamically appended following elements"
         );
         assert_throws_named(
             &mut runtime,
@@ -2945,10 +2953,10 @@ mod tests {
             "element queries return null when no descendant matches"
         );
         assert_throws_named(&mut runtime, "queryFirst.querySelector('')", "SyntaxError");
-        assert_throws_named(
-            &mut runtime,
-            "queryFirst.querySelector('button ~ span')",
-            "SyntaxError",
+        assert_eq!(
+            runtime.evaluate("queryFirst.querySelector('button ~ span')"),
+            Ok(ScriptValue::Null),
+            "a scoped query accepts general sibling syntax without a matching descendant"
         );
         assert_throws_named(
             &mut runtime,
@@ -3011,10 +3019,10 @@ mod tests {
             "Object.getPrototypeOf(document.querySelectorAll('button')).item.call({}, 0)",
             "TypeError",
         );
-        assert_throws_named(
-            &mut runtime,
-            "document.querySelectorAll('button ~ span')",
-            "SyntaxError",
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll('button ~ span').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "querySelectorAll accepts general sibling syntax without matches"
         );
         assert_throws_named(
             &mut runtime,
@@ -3213,6 +3221,12 @@ mod tests {
             "document.querySelector('main').querySelectorAll('button > > span')",
             "document.querySelector('button').matches('button > > span')",
             "document.querySelector('button').closest('button > > span')",
+            "document.querySelector('button ~~ span')",
+            "document.querySelectorAll('button ~~ span')",
+            "document.querySelector('main').querySelector('button ~~ span')",
+            "document.querySelector('main').querySelectorAll('button ~~ span')",
+            "document.querySelector('button').matches('button ~~ span')",
+            "document.querySelector('button').closest('button ~~ span')",
             "document.querySelector('button a b c d')",
             "document.querySelectorAll('button a b c d')",
             "document.querySelector('main').querySelector('button a b c d')",
@@ -3251,6 +3265,7 @@ mod tests {
                   const strictDescendants = main.querySelectorAll('main, button');
                   const overlapping = document.querySelectorAll('button, body main > button');
                   const mixedDepth = document.querySelectorAll('div > section span, body main > button');
+                  const generalSiblings = main.querySelectorAll('#adjacent-before ~ aside');
                   const checks = [
                     ['document descendant and child', document.querySelector('body main > button') === direct],
                     ['ancestor above query root', main.querySelector('body main > button') === direct],
@@ -3273,6 +3288,16 @@ mod tests {
                     ['element query excludes first child without a preceding element', main.querySelector('.adjacent-before + #direct') === null],
                     ['adjacent selector rejects a non-adjacent preceding element', main.querySelector('#adjacent-before + #adjacent-far') === null],
                     ['adjacent selector rejects a match under another parent', main.querySelector('#outside + #adjacent-target') === null],
+                    ['general sibling skips text and matches a later element', document.querySelector('#adjacent-before ~ #adjacent-target') === document.querySelector('#adjacent-target')],
+                    ['general sibling matches multiple preceding candidates', document.querySelector('aside ~ #adjacent-far') === document.querySelector('#adjacent-far')],
+                    ['general sibling composes with child and descendant prefixes', document.querySelector('main > .adjacent-before ~ section #sibling-backtrack-target') === document.querySelector('#sibling-backtrack-target')],
+                    ['general sibling rejects a later predecessor', main.querySelector('#adjacent-far ~ #adjacent-target') === null],
+                    ['general sibling rejects a different parent', main.querySelector('#outside ~ #adjacent-target') === null],
+                    ['query root uses preceding sibling context outside its scope', main.querySelector('.body-before ~ main > #direct') === direct],
+                    ['general sibling matches receiver subject for matches and closest', document.querySelector('#adjacent-far').matches('main > #adjacent-before ~ #adjacent-far') && document.querySelector('#adjacent-far').closest('main > #adjacent-before ~ #adjacent-far') === document.querySelector('#adjacent-far')],
+                    ['general sibling query all returns every later aside in tree order', generalSiblings.length === 3 && generalSiblings[0] === document.querySelector('#adjacent-target') && generalSiblings[1] === document.querySelector('#adjacent-gap') && generalSiblings[2] === document.querySelector('#adjacent-far')],
+                    ['general sibling query all removes overlapping branch matches', main.querySelectorAll('#adjacent-before ~ aside, main > #adjacent-before ~ #adjacent-far').length === 3],
+                    ['general sibling branches preserve query one branch independence', document.querySelector('#adjacent-far, #adjacent-before ~ #adjacent-far') === document.querySelector('#adjacent-far')],
                     ['query all deduplicates overlapping adjacent branches', document.querySelectorAll('#adjacent-before + #adjacent-target, body main > .adjacent-before + #adjacent-target').length === 1],
                     ['scoped query all keeps adjacent result in tree order', main.querySelectorAll('body main > .adjacent-before + #adjacent-target, #adjacent-before + #adjacent-target').length === 1],
                     ['matches evaluates the receiver in sibling context', document.querySelector('#adjacent-target').matches('body main > .adjacent-before + #adjacent-target')],
@@ -3438,10 +3463,10 @@ mod tests {
             "closest observes current receiver and ancestor attributes"
         );
         assert_throws_named(&mut runtime, "closestChild.closest('')", "SyntaxError");
-        assert_throws_named(
-            &mut runtime,
-            "closestChild.closest('span ~ button')",
-            "SyntaxError",
+        assert_eq!(
+            runtime.evaluate("closestChild.closest('span ~ button')"),
+            Ok(ScriptValue::Null),
+            "closest accepts general sibling syntax when no ancestor subject matches"
         );
         assert_throws_named(
             &mut runtime,
@@ -3513,10 +3538,10 @@ mod tests {
             "TypeError",
         );
         assert_throws_named(&mut runtime, "matchButton.matches('')", "SyntaxError");
-        assert_throws_named(
-            &mut runtime,
-            "matchButton.matches('button ~ span')",
-            "SyntaxError",
+        assert_eq!(
+            runtime.evaluate("matchButton.matches('button ~ span')"),
+            Ok(ScriptValue::Boolean(false)),
+            "matches accepts general sibling syntax when the receiver does not match"
         );
         assert_throws_named(
             &mut runtime,

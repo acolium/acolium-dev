@@ -110,6 +110,12 @@ fn benchmark_query_selector() {
     );
     benchmark_query_selector_case(
         &mut runtime,
+        ".near-sibling-before ~ #query-target",
+        "expectedQueryTarget",
+        "long-list general-sibling match",
+    );
+    benchmark_query_selector_case(
+        &mut runtime,
         "button.item.active#query-target",
         "expectedQueryTarget",
         "last-node match",
@@ -120,6 +126,12 @@ fn benchmark_query_selector() {
         "button",
         QUERY_DOCUMENT_BUTTONS,
         "all matches",
+    );
+    benchmark_query_selector_all_case(
+        &mut runtime,
+        ".item ~ button.item",
+        QUERY_DOCUMENT_BUTTONS - 1,
+        "long-list general-sibling matches",
     );
     benchmark_query_selector_all_case(&mut runtime, "button.missing", 0, "no match");
     benchmark_query_selector_comb();
@@ -190,6 +202,12 @@ fn benchmark_query_selector_comb() {
         "main div #deep-sibling-before + #deep-sibling-target",
         "expectedDeepSiblingTarget",
         "deep adjacent-sibling match",
+    );
+    benchmark_query_selector_case(
+        &mut runtime,
+        "main div #deep-sibling-before ~ #deep-sibling-target",
+        "expectedDeepSiblingTarget",
+        "deep general-sibling match",
     );
     benchmark_query_selector_case(
         &mut runtime,
