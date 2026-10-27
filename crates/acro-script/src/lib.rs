@@ -2644,6 +2644,65 @@ mod tests {
     }
 
     #[test]
+    fn element_matches_tests_only_the_current_receiver_element() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const main = document.querySelector('#main'); const button = document.querySelector('#shared'); const generic = document.createElement('x-widget'); generic.setAttribute('id', 'generic'); generic.className = 'custom token'; const text = document.createTextNode('text'); button.appendChild(generic); globalThis.matchMain = main; globalThis.matchButton = button; globalThis.matchGeneric = generic; globalThis.matchText = text; return main.matches('MAIN') && main.matches('*') && main.matches('.page.shell#main') && !main.matches('section') && button.matches('BUTTON.action#shared') && !button.matches('.page') && !button.matches('x-widget') && generic.matches('X-WIDGET#generic.custom') && generic.matches('*') && !generic.matches('button') && typeof text.matches === 'undefined'; })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "matches checks type, ID and class terms on generic and specialized element receivers"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "matchButton.className = 'changed'; matchButton.setAttribute('id', 'fresh'); matchButton.matches('button.changed#fresh') && !matchButton.matches('.action') && !matchButton.matches('#shared') && matchMain.matches('.page')"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "matches observes current receiver attributes without changing the receiver"
+        );
+        assert_throws_named(
+            &mut runtime,
+            "Object.getPrototypeOf(matchButton).matches.call(matchText, '*')",
+            "TypeError",
+        );
+        assert_throws_named(&mut runtime, "matchButton.matches('')", "SyntaxError");
+        assert_throws_named(
+            &mut runtime,
+            "matchButton.matches('button > span')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "matchButton.matches('button, span')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "matchButton.matches('.item'.repeat(33))",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "matchButton.matches('a'.repeat(1025))",
+            "RangeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "matchButton.matches(Symbol('selector'))",
+            "TypeError",
+        );
+
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("replacement document binds");
+        assert_throws_named(&mut runtime, "matchButton.matches('*')", "TypeError");
+    }
+
+    #[test]
     fn trusted_scripts_create_nodes_and_append_with_stable_wrapper_identity() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         let document = document_with_status("Ready");

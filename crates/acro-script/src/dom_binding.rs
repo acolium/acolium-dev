@@ -160,6 +160,12 @@ enum QuerySelectorLookup {
     Match(Option<NodeHandle>),
 }
 
+enum QuerySelectorTest {
+    Invalid,
+    TooLong,
+    Match(bool),
+}
+
 struct DescendantCursor {
     boundary: NodeId,
     previous: Option<NodeId>,
@@ -870,6 +876,15 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     return wrap(result);
   };
+  const querySelectorTestResult = result => {
+    if (result === 2) {
+      throw namedError("SyntaxError", "selector is invalid or outside the supported subset");
+    }
+    if (result === 3) {
+      throw namedError("RangeError", "selector exceeds the supported byte limit");
+    }
+    return result === 1;
+  };
 
   Object.defineProperties(nodePrototype, {
     nodeType: { get() { return bridge.nodeType(handleFor(this)); } },
@@ -1049,6 +1064,13 @@ const DOM_BOOTSTRAP: &str = r#"
 
   const elementPrototype = objectCreate(nodePrototype);
   Object.defineProperties(elementPrototype, {
+    matches: { value(selectors) {
+      const handle = handleFor(this);
+      if (bridge.nodeType(handle) !== 1) {
+        throw new TypeErrorCtor("matches requires an element receiver");
+      }
+      return querySelectorTestResult(bridge.matches(handle, querySelectorArgument(selectors)));
+    } },
     querySelector: { value(selectors) {
       const handle = handleFor(this);
       if (bridge.nodeType(handle) !== 1) {
@@ -1723,6 +1745,32 @@ impl DomBinding {
                         QuerySelectorLookup::Match(Some(handle)) => {
                             Ok(make_token(ctx, handle)?.into_value())
                         }
+                    }
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "matches",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      token: Object<'js>,
+                      selectors: JsString<'js>|
+                      -> JsResult<u32> {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let selectors = selectors.to_cstring()?;
+                    if selectors.len() > MAX_QUERY_SELECTOR_BYTES {
+                        return Ok(3_u32);
+                    }
+                    match matches_element_by_selector(&state, handle, selectors.as_str())
+                        .map_err(|error| throw_binding_error(&ctx, error))?
+                    {
+                        QuerySelectorTest::Invalid => Ok(2_u32),
+                        QuerySelectorTest::TooLong => Ok(3_u32),
+                        QuerySelectorTest::Match(matches) => Ok(u32::from(matches)),
                     }
                 },
             )?,
@@ -2486,6 +2534,26 @@ fn lookup_element_by_selector_from(
     source: &str,
 ) -> Result<QuerySelectorLookup, DocumentBindingError> {
     lookup_element_by_selector_within(state, Some(boundary), source)
+}
+
+fn matches_element_by_selector(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    source: &str,
+) -> Result<QuerySelectorTest, DocumentBindingError> {
+    if source.len() > MAX_QUERY_SELECTOR_BYTES {
+        return Ok(QuerySelectorTest::TooLong);
+    }
+    let Some(selector) = SimpleQuerySelector::parse(source) else {
+        return Ok(QuerySelectorTest::Invalid);
+    };
+
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    Ok(QuerySelectorTest::Match(selector.matches(element)))
 }
 
 fn lookup_element_by_selector_within(
