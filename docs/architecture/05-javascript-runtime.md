@@ -16,7 +16,7 @@ Existing element wrappers expose `value` for supported text-state inputs and tex
 
 ## Trusted-fixture node construction
 
-`document.createElement(localName)` performs required-argument and DOMString conversion, checks the DOM Standard valid-element-local-name predicate, lowercases ASCII for the HTML document and creates a detached element. Invalid names and unsupported non-`undefined` `ElementCreationOptions` throw Error instances named `InvalidCharacterError` and `NotSupportedError`; this runtime does not provide the `DOMException` interface. The UTF-8 DOM storage rejects DOMStrings containing unpaired UTF-16 surrogates with `NotSupportedError` before allocating a node; valid surrogate pairs remain supported. `document.createTextNode(data)` creates detached text after DOMString conversion and the same UTF-8 check. `Node.appendChild(child)` accepts only wrappers from the active runtime and document generation and only detached nodes; it returns the same JavaScript child wrapper. Text parents, stale/cross-generation handles and already-parented children fail without changing tree links or the mutation revision. Creation and insertion use the existing document node/string limits and mutation revision. Removal, reparenting, other selector APIs and external-page scripts remain unsupported.
+`document.createElement(localName)` performs required-argument and DOMString conversion, checks the DOM Standard valid-element-local-name predicate, lowercases ASCII for the HTML document and creates a detached element. Invalid names and unsupported non-`undefined` `ElementCreationOptions` throw Error instances named `InvalidCharacterError` and `NotSupportedError`; this runtime does not provide the `DOMException` interface. The UTF-8 DOM storage rejects DOMStrings containing unpaired UTF-16 surrogates with `NotSupportedError` before allocating a node; valid surrogate pairs remain supported. `document.createTextNode(data)` creates detached text after DOMString conversion and the same UTF-8 check. `Node.appendChild(child)` accepts only wrappers from the active runtime and document generation and only detached nodes; it returns the same JavaScript child wrapper. Text parents, stale/cross-generation handles and already-parented children fail without changing tree links or the mutation revision. Creation and insertion use the existing document node/string limits and mutation revision. `Node.removeChild(child)`, reparenting, other selector APIs and external-page scripts remain unsupported.
 
 ## Trusted-fixture `Document.querySelector()` subset
 
@@ -33,6 +33,12 @@ The search reuses the fixed-state descendant cursor and selector parser. It adds
 ## Trusted-fixture `Element.matches()` subset
 
 `Element.matches(selectors)` uses the same bounded simple-compound grammar, input limits and error mapping as the query methods, and tests only the receiver's current element type, ID, class and attribute values. It returns a Boolean without traversing the tree or creating a result wrapper. Generic and specialized element wrappers inherit the method from the shared element prototype; text nodes do not expose it, and a non-element receiver throws `TypeError`. Attribute changes are visible on the next call. This subset does not imply full Selectors Level 3 or DOM conformance.
+
+## Trusted-fixture `Element.closest()` subset
+
+`Element.closest(selectors)` uses the same bounded simple-compound grammar, selector conversion, input limits and error mapping as the query methods. It tests the receiver first, then walks parent links toward the document root, testing only element nodes and returning the nearest matching existing wrapper or `null`. It reads current type, ID, class and attribute values on each call; generic and specialized element wrappers inherit the method, text nodes do not expose it, and a non-element receiver throws `TypeError`. The inclusive-ancestor order follows the [DOM Standard `closest()` contract](https://dom.spec.whatwg.org/#dom-element-closest) for this selector subset.
+
+The selector is parsed once into fixed-capacity terms, and the parent walk uses no result collection or per-call Rust scratch allocation. Traversal is bounded by the existing document node limit. This does not add selector lists, combinators, pseudo-selectors or full DOM/CSS conformance.
 
 ## Trusted-fixture form reset
 

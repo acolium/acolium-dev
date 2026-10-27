@@ -2,7 +2,53 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (bounded attribute value operators)
+## Latest handover — 2026-10-27 (trusted-fixture `Element.closest()`)
+
+### Repository state and exact-commit reviews
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Source commit `2926fb2cfb20da9aaf32b57d72fad99e36428123` (`feat: add bounded element closest`), parent `cd2fc035b527696c658afe9ddaad85ae1f2650ff`, received a fresh GPT-6 Luna High review with no actionable findings. The reviewer traced inclusive-ancestor order, element-only matching, selector conversion/errors, generation checks and wrapper identity; it did not rerun tests.
+- Its preceding documentation commit `cd2fc035b527696c658afe9ddaad85ae1f2650ff` (`docs: record attribute value selector support`), parent `79ab3d7fe3bacb485a574900be3ac72f4f2bf92e`, received a fresh GPT-6 Luna High review with no actionable findings.
+- This documentation/handover commit's hash and exact review result must be recorded by the next handover. Review every commit with a fresh GPT-6 Luna High subagent before creating the following commit.
+- No pull request is attached or otherwise known. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
+
+### Target completed
+
+- Added `Element.closest(selectors)` to the shared trusted-fixture element prototype. It parses the supported simple compound once, tests the receiver first and walks parent links nearest-first, tests only elements, and returns the first existing matching wrapper or `null`.
+- It shares selector argument conversion, 1,024 UTF-16 code-unit and 4,096 UTF-8 byte caps, parser terms, error mapping, owner-thread and generation checks, live type/ID/class/attribute values and wrapper identity. Generic and specialized element wrappers inherit the method; text wrappers do not expose it and wrong-kind receivers throw `TypeError`.
+- The parent walk is bounded by the document node limit and adds no query-result collection or per-call Rust scratch allocation. The method does not add selector lists, combinators, pseudo-selectors or full DOM/CSS conformance.
+
+### Verification actually performed
+
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script element_closest_matches_the_receiver_then_nearest_element_ancestors` passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script` passed all 130 tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed the workspace and example tests, strict Clippy and local policy checks; the interactive-demo example passed all 206 tests.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `.github/workflows/` remains absent.
+- The fresh source reviewer independently traced the change and reported no findings but did not run tests.
+
+### Verification not performed
+
+- No standalone `Element.closest()` benchmark, allocator/RSS measurement or real-page latency measurement was run. Existing query timings do not establish ancestor-walk costs.
+- Render smoke, native pixel, physical-input and browser-interoperability checks were not run because this binding change does not alter rendering or native input routing. Full CSS Level 3 / ES2026 conformance remains unproven.
+
+### Before/after, limits and stop point
+
+- Before this slice, trusted-fixture elements could search current descendants or test themselves. They can now test the inclusive ancestor chain from the receiver toward the document root and return the nearest match.
+- Selector lists, combinators, pseudo-selectors, namespaces, CSSOM, query result collections, external-page scripts, node removal/reparenting and full DOM/WebIDL behavior remain unsupported. The runtime's selector parser remains a bounded trusted-fixture subset.
+- The architecture, DOM evidence, testing, performance, roadmap and this handover now describe the implemented subset. This docs commit still needs its own fresh exact-commit review before another implementation commit.
+
+### Next bounded target — trusted-fixture `Node.removeChild()`
+
+Add `Node.removeChild(child)` for a direct child of the current parent wrapper. Follow the [DOM Standard `removeChild()` contract](https://dom.spec.whatwg.org/#dom-node-removechild): reject a child that is not attached to this parent with an ordinary Error named `NotFoundError` (the runtime has no `DOMException` interface); otherwise detach it and return the same JavaScript child wrapper. Keep the node and descendants in the current document arena, preserve their handles and wrapper identity, and allow a later `appendChild()` to attach the now-detached subtree. This slice does not reclaim nodes or implement reparenting in one operation.
+
+Add deterministic coverage for removing the only, first, middle and last child; correct parent/first-child/next-sibling/last-child links; wrong-parent and detached children; document-root child removal; subtree and wrapper identity retention; queries and `closest()` observing the detached tree; `appendChild()` reattachment; live checked-radio grouping; textarea ancestor state; mutation-revision and revision-exhaustion atomicity; stale/cross-runtime wrappers and missing arguments. Update architecture, DOM evidence, testing, performance, roadmap and handover only for this bounded behavior.
+
+### Invariants and PR / CI constraints
+
+- Preserve stable `NodeId`s, generation-scoped wrapper identity, bounded arena/string budgets, owner-thread execution, atomic mutation revision and valid sibling/parent links. Detach the child root from its former siblings while preserving the internal subtree links. Recompute ancestor-dependent textarea state and radio-group normalization for both the former parent tree and detached subtree; inspect their existing invariants before implementation.
+- Read the current handover and relevant DOM architecture, binding evidence, testing/performance documents, tree-mutation code and tests before editing. Consult the current DOM Standard before implementation. Run focused tests and all local checks, format/diff checks and `scripts/assert-no-ci.sh`. Inspect the full diff and get a fresh GPT-6 Luna High exact-commit review before the next commit.
+- Keep `.github/workflows/` absent. Do not push or create a pull request without explicit human authorization.
+
+## Previous handover — 2026-10-27 (bounded attribute value operators)
 
 ### Repository state and exact-commit reviews
 
