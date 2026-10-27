@@ -144,6 +144,86 @@ impl Document {
             true,
         ))
     }
+
+    /// Returns a supported textarea's live value or placeholder for rendering.
+    ///
+    /// The second tuple item is true when the text is a placeholder. Placeholder text is not
+    /// exposed as the textarea's value. A zero-byte request checks the live value without building
+    /// a normalized copy of the textarea's default text.
+    #[must_use]
+    pub fn textarea_render_value_or_placeholder_cow(
+        &self,
+        id: NodeId,
+        maximum_bytes: usize,
+    ) -> Option<(Cow<'_, str>, bool)> {
+        let maximum_bytes = maximum_bytes.min(DEFAULT_MAX_DOCUMENT_STRING_BYTES);
+        let (value, live_value_is_empty) = if maximum_bytes == 0 {
+            (Cow::Borrowed(""), self.textarea_live_value_is_empty(id)?)
+        } else {
+            let value = self.textarea_render_value_cow(id, maximum_bytes)?;
+            let live_value_is_empty = value.is_empty();
+            (value, live_value_is_empty)
+        };
+        if !live_value_is_empty {
+            return Some((value, false));
+        }
+
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        let Some(placeholder) = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("placeholder"))
+        else {
+            return Some((value, false));
+        };
+        Some((
+            render_text_input_source_cow(placeholder.value.as_ref(), maximum_bytes),
+            true,
+        ))
+    }
+
+    /// Returns a supported text control's live value or placeholder for rendering.
+    #[must_use]
+    pub fn text_control_render_value_or_placeholder_cow(
+        &self,
+        id: NodeId,
+        maximum_bytes: usize,
+    ) -> Option<(Cow<'_, str>, bool)> {
+        self.text_input_render_value_or_placeholder_cow(id, maximum_bytes)
+            .or_else(|| self.textarea_render_value_or_placeholder_cow(id, maximum_bytes))
+    }
+
+    fn textarea_live_value_is_empty(&self, id: NodeId) -> Option<bool> {
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        if !element.tag_name.eq_ignore_ascii_case("textarea") {
+            return None;
+        }
+        if let Some(value) = self
+            .text_input_values
+            .get(id.index())
+            .and_then(Option::as_deref)
+        {
+            return Some(value.is_empty());
+        }
+
+        let mut current = node.first_child;
+        while let Some(node_id) = current {
+            if matches!(
+                self.nodes.get(node_id.index()).map(|node| &node.kind),
+                Some(NodeKind::Text(text)) if !text.is_empty()
+            ) {
+                return Some(false);
+            }
+            current = self.next_node_within_subtree(node_id, id);
+        }
+        Some(true)
+    }
 }
 
 fn render_text_input_source_cow(value: &str, maximum_bytes: usize) -> Cow<'_, str> {

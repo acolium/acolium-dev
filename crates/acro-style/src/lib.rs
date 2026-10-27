@@ -1716,7 +1716,7 @@ fn compute_styles_with_resolver(
                 computed.border.resolve_current_color(computed.color);
                 computed.outline.resolve_current_color(computed.color);
                 computed.resolve_position_offsets(position_offsets);
-                if is_placeholder_input(element) {
+                if is_placeholder_text_control(element) {
                     candidates.clear();
                     resolver.append_candidates(
                         resolver_document,
@@ -2485,8 +2485,8 @@ fn is_button_input_element(element: &acro_dom::ElementData) -> bool {
             })
 }
 
-fn is_placeholder_input(element: &acro_dom::ElementData) -> bool {
-    is_text_input_element(element)
+fn is_placeholder_text_control(element: &acro_dom::ElementData) -> bool {
+    (is_text_input_element(element) || element.tag_name.eq_ignore_ascii_case("textarea"))
         && element
             .attributes
             .iter()
@@ -5979,6 +5979,51 @@ mod tests {
         assert_eq!(
             compute_styles(&document).get(field).color,
             super::Color::rgb(255, 0, 0)
+        );
+    }
+
+    #[test]
+    fn textarea_placeholder_selectors_follow_live_value_and_attribute_changes() {
+        let mut document = parse(
+            "<style>textarea:placeholder-shown { color:red; } textarea:not(:placeholder-shown) { color:blue; } textarea::placeholder { color:#abcdef; }</style><textarea id='field' placeholder='Type here'></textarea>",
+        )
+        .unwrap();
+        let field = node_with_id(&document, "field");
+
+        let styles = compute_styles(&document);
+        assert_eq!(styles.get(field).color, Color::rgb(255, 0, 0));
+        assert_eq!(
+            styles.placeholder_color(field),
+            Some(Color::rgb(0xab, 0xcd, 0xef))
+        );
+        assert_eq!(document.textarea_value_cow(field).as_deref(), Some(""));
+
+        document.set_textarea_value(field, "entered").unwrap();
+        assert_eq!(
+            compute_styles(&document).get(field).color,
+            Color::rgb(0, 0, 255)
+        );
+        document.set_textarea_value(field, "").unwrap();
+        assert_eq!(
+            compute_styles(&document).get(field).color,
+            Color::rgb(255, 0, 0)
+        );
+
+        document
+            .remove_element_attribute(field, "placeholder")
+            .unwrap();
+        let styles = compute_styles(&document);
+        assert_eq!(styles.get(field).color, Color::rgb(0, 0, 255));
+        assert_eq!(styles.placeholder_color(field), None);
+
+        document
+            .set_element_attribute_value(field, "placeholder", "Type here")
+            .unwrap();
+        let styles = compute_styles(&document);
+        assert_eq!(styles.get(field).color, Color::rgb(255, 0, 0));
+        assert_eq!(
+            styles.placeholder_color(field),
+            Some(Color::rgb(0xab, 0xcd, 0xef))
         );
     }
 

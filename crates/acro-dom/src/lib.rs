@@ -7518,6 +7518,64 @@ mod tests {
     }
 
     #[test]
+    fn textarea_render_value_uses_placeholder_without_changing_the_live_value() {
+        let mut document = Document::new();
+        let textarea = document
+            .create_element(
+                "textarea",
+                vec![Attribute::new("placeholder", "hint\r\nline")],
+            )
+            .unwrap();
+        let empty_first = document.create_text("").unwrap();
+        let empty_second = document.create_text("").unwrap();
+        document.append_child(textarea, empty_first).unwrap();
+        document.append_child(textarea, empty_second).unwrap();
+
+        let revision = document.mutation_revision();
+        let (rendered, is_placeholder) = document
+            .textarea_render_value_or_placeholder_cow(textarea, 6)
+            .unwrap();
+        assert_eq!(rendered.as_ref(), "hintli");
+        assert!(is_placeholder);
+        assert_eq!(document.textarea_value_cow(textarea).as_deref(), Some(""));
+
+        let (rendered, is_placeholder) = document
+            .textarea_render_value_or_placeholder_cow(textarea, 0)
+            .unwrap();
+        assert!(matches!(rendered, Cow::Borrowed("")));
+        assert!(is_placeholder);
+        assert_eq!(document.mutation_revision(), revision);
+
+        assert_eq!(document.set_textarea_value(textarea, "entered"), Ok(true));
+        let (rendered, is_placeholder) = document
+            .textarea_render_value_or_placeholder_cow(textarea, 6)
+            .unwrap();
+        assert_eq!(rendered.as_ref(), "entered");
+        assert!(!is_placeholder);
+        assert_eq!(
+            document.textarea_value_cow(textarea).as_deref(),
+            Some("entered")
+        );
+
+        assert_eq!(document.set_textarea_value(textarea, ""), Ok(true));
+        let (rendered, is_placeholder) = document
+            .text_control_render_value_or_placeholder_cow(textarea, 6)
+            .unwrap();
+        assert_eq!(rendered.as_ref(), "hintli");
+        assert!(is_placeholder);
+        assert_eq!(document.textarea_value_cow(textarea).as_deref(), Some(""));
+
+        document
+            .remove_element_attribute(textarea, "placeholder")
+            .unwrap();
+        let (rendered, is_placeholder) = document
+            .textarea_render_value_or_placeholder_cow(textarea, 6)
+            .unwrap();
+        assert_eq!(rendered.as_ref(), "");
+        assert!(!is_placeholder);
+    }
+
+    #[test]
     fn textarea_caret_offsets_follow_clean_default_mutations() {
         let mut document = Document::new();
         let textarea = document.create_element("textarea", vec![]).unwrap();

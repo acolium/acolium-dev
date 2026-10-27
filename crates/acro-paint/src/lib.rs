@@ -3970,6 +3970,66 @@ mod tests {
     }
 
     #[test]
+    fn focused_empty_textarea_placeholder_is_painted_but_not_copied_or_hit_as_text() {
+        let document = parse(
+            "<style>#field::placeholder { color:#abcdef; background-color:#fedcba; }</style><textarea id='field' placeholder='Type here' style='width:120px;height:48px;color:rgb(20,30,40);caret-color:#28323c'></textarea>",
+        )
+        .unwrap();
+        let textarea = document
+            .node_ids()
+            .find(|&node| document.textarea_value_cow(node).is_some())
+            .unwrap();
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(textarea),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == textarea)
+            .unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(document.textarea_value_cow(textarea).as_deref(), Some(""));
+        assert_eq!(
+            display.text_sources.source(fragment.source),
+            Some("Type here")
+        );
+        assert_eq!(fragment.color, Color::rgb(0xab, 0xcd, 0xef));
+        assert!(display.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, range, color, .. }
+                if *source == fragment.source
+                    && range.len == "Type here".len() as u32
+                    && *color == Color::rgb(0xab, 0xcd, 0xef)
+        )));
+        assert!(
+            display
+                .copy_text_nodes
+                .iter()
+                .all(|node| { display.text_sources.source(node.source) != Some("Type here") })
+        );
+        assert!(
+            display
+                .text_hit_regions
+                .iter()
+                .all(|region| region.node != textarea)
+        );
+        let control_hit = display.text_input_hit_region.as_ref().unwrap();
+        assert_eq!(control_hit.node, textarea);
+        assert_eq!(control_hit.source, None);
+        assert_eq!(control_hit.range.start, 0);
+        assert_eq!(control_hit.range.len, 0);
+        assert!(layout.text_input_caret.is_some());
+        assert_eq!(document.text_input_caret_offset(textarea), Some(0));
+    }
+
+    #[test]
     fn focused_text_input_paints_a_clipped_caret_without_text_hit_regions() {
         let document = parse(
             "<style>#field:focus { caret-color:blue }</style><input id='field' value='ab' style='color:red'>",

@@ -115,21 +115,20 @@ test verifies the selected focus-visible color reaches a draw-text command.
 
 ## Placeholder-shown pseudo-class evidence
 
-Selectors Level 4 `:placeholder-shown` matches an input control currently showing placeholder
-text ([Selectors Level 4, §12.1.3](https://www.w3.org/TR/selectors/#placeholder)). The bounded
-matcher accepts it on the supported text-rendered `<input>` subset (missing, invalid or `text`
-`type`) when the live sanitized value is empty and a `placeholder` attribute is present. It reads
-the same DOM render-state helper used by the input renderer with a zero-byte text bound, so matching
-does not copy or retain placeholder text. The state follows the next full style pass after live
-value or placeholder-attribute changes; no selector scratch or retained DOM field is added.
+Selectors Level 4 `:placeholder-shown` matches a control currently showing placeholder text
+([Selectors Level 4, §12.1.3](https://www.w3.org/TR/selectors/#placeholder)). The bounded
+matcher supports rendered text `<input>` elements (missing, invalid or `text` `type`) and
+`<textarea>` when the live value is empty and a `placeholder` attribute is present. A zero-byte
+DOM render-state lookup borrows input state and checks a textarea's descendant text in place; it
+does not materialize normalized value text, retain placeholder text or add selector scratch or a DOM
+field. The state follows the next full style pass after live value or placeholder-attribute changes.
 
-The current renderer does not show textarea hints, so `textarea:placeholder-shown` is outside this
-subset and textarea elements do not match. UA-implied hints, other input states and the broader
-HTML placeholder model remain unsupported. Tests cover case-insensitive parsing, repeated and
-`:not()` specificity, empty and filled live values, absent/present (including empty) placeholder
-attributes, supported and unsupported controls, and updated computed color after script-style value
-and attribute changes. The WPT invalidation case also confirms that an empty placeholder attribute
-still matches while its input value is empty ([WPT](https://github.com/web-platform-tests/wpt/blob/master/css/selectors/invalidation/placeholder-shown.html)).
+UA-implied hints, other input states and the broader HTML placeholder model remain unsupported.
+Tests cover case-insensitive parsing, repeated and `:not()` specificity, empty and filled input and
+textarea values, absent/present (including empty) placeholder attributes, supported and unsupported
+controls, and updated computed color after value and attribute changes. The WPT invalidation case
+also confirms that an empty placeholder attribute still matches while its input value is empty
+([WPT](https://github.com/web-platform-tests/wpt/blob/master/css/selectors/invalidation/placeholder-shown.html)).
 
 ## Correctness evidence
 

@@ -1501,7 +1501,7 @@ impl CompoundSelector {
             && (self.optional_count == 0 || is_optional_control(element))
             && (self.placeholder_shown_count == 0
                 || document
-                    .text_input_render_value_or_placeholder_cow(node_id, 0)
+                    .text_control_render_value_or_placeholder_cow(node_id, 0)
                     .is_some_and(|(_, placeholder_shown)| placeholder_shown))
             && (self.read_only_count == 0 || !user_editable_text_input)
             && (self.read_write_count == 0 || user_editable_text_input)
@@ -1796,7 +1796,7 @@ impl SimpleSelector {
             Self::Required => is_required_control(element),
             Self::Optional => is_optional_control(element),
             Self::PlaceholderShown => document
-                .text_input_render_value_or_placeholder_cow(node_id, 0)
+                .text_control_render_value_or_placeholder_cow(node_id, 0)
                 .is_some_and(|(_, placeholder_shown)| placeholder_shown),
             Self::ReadOnly => !is_user_editable_text_input(document, node_id, element, scratch),
             Self::ReadWrite => is_user_editable_text_input(document, node_id, element, scratch),
@@ -7506,7 +7506,7 @@ mod tests {
     }
 
     #[test]
-    fn placeholder_shown_matches_rendered_text_input_hints_only() {
+    fn placeholder_shown_matches_rendered_text_control_hints_only() {
         fn find(document: &Document, id: &str) -> acro_foundation::NodeId {
             document
                 .node_ids()
@@ -7518,14 +7518,19 @@ mod tests {
         }
 
         let mut document = acro_html::parse(
-            "<input id='empty' placeholder='hint'><input id='empty-hint' placeholder=''><input id='filled' value='text' placeholder='hint'><input id='no-placeholder'><input id='checkbox' type='checkbox' placeholder='hint'><textarea id='textarea' placeholder='hint'></textarea>",
+            "<input id='empty' placeholder='hint'><input id='empty-hint' placeholder=''><input id='filled' value='text' placeholder='hint'><input id='no-placeholder'><input id='checkbox' type='checkbox' placeholder='hint'><textarea id='textarea' placeholder='hint'></textarea><textarea id='textarea-empty-placeholder' placeholder=''></textarea><textarea id='textarea-filled' placeholder='hint'>text</textarea><textarea id='textarea-no-placeholder'></textarea>",
         )
         .unwrap();
         let placeholder_shown = parse_selector(":placeholder-shown").unwrap();
         let not_placeholder_shown = parse_selector(":not(:placeholder-shown)").unwrap();
         let mut scratch = SelectorMatchScratch::default();
 
-        for id in ["empty", "empty-hint"] {
+        for id in [
+            "empty",
+            "empty-hint",
+            "textarea",
+            "textarea-empty-placeholder",
+        ] {
             let node_id = find(&document, id);
             assert!(
                 placeholder_shown.matches(&document, node_id, &mut scratch),
@@ -7536,7 +7541,13 @@ mod tests {
                 "{id}"
             );
         }
-        for id in ["filled", "no-placeholder", "checkbox", "textarea"] {
+        for id in [
+            "filled",
+            "no-placeholder",
+            "checkbox",
+            "textarea-filled",
+            "textarea-no-placeholder",
+        ] {
             let node_id = find(&document, id);
             assert!(
                 !placeholder_shown.matches(&document, node_id, &mut scratch),
@@ -7553,6 +7564,12 @@ mod tests {
         assert!(!placeholder_shown.matches(&document, empty, &mut scratch));
         document.set_text_input_value(empty, "").unwrap();
         assert!(placeholder_shown.matches(&document, empty, &mut scratch));
+
+        let textarea = find(&document, "textarea");
+        document.set_textarea_value(textarea, "typed").unwrap();
+        assert!(!placeholder_shown.matches(&document, textarea, &mut scratch));
+        document.set_textarea_value(textarea, "").unwrap();
+        assert!(placeholder_shown.matches(&document, textarea, &mut scratch));
         document
             .remove_element_attribute(empty, "placeholder")
             .unwrap();

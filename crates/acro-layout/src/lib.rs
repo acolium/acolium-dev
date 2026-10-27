@@ -839,21 +839,34 @@ fn layout_document_with_tab_refinement_limit(
                     });
                 }
                 let mut text_control_is_placeholder = false;
-                let mut text_control_value = if style.display == Display::Inline
-                    && flex_item.is_none()
-                {
-                    match node.kind() {
-                        NodeKind::Element(element)
-                            if element.tag_name.eq_ignore_ascii_case("input") =>
-                        {
-                            if is_button_input_element(element) {
-                                document.button_input_render_value_cow(
-                                    node_id,
-                                    MAX_TEXT_INPUT_RENDER_BYTES,
-                                )
-                            } else {
+                let mut text_control_value =
+                    if style.display == Display::Inline && flex_item.is_none() {
+                        match node.kind() {
+                            NodeKind::Element(element)
+                                if element.tag_name.eq_ignore_ascii_case("input") =>
+                            {
+                                if is_button_input_element(element) {
+                                    document.button_input_render_value_cow(
+                                        node_id,
+                                        MAX_TEXT_INPUT_RENDER_BYTES,
+                                    )
+                                } else {
+                                    document
+                                        .text_input_render_value_or_placeholder_cow(
+                                            node_id,
+                                            MAX_TEXT_INPUT_RENDER_BYTES,
+                                        )
+                                        .map(|(value, is_placeholder)| {
+                                            text_control_is_placeholder = is_placeholder;
+                                            value
+                                        })
+                                }
+                            }
+                            NodeKind::Element(element)
+                                if element.tag_name.eq_ignore_ascii_case("textarea") =>
+                            {
                                 document
-                                    .text_input_render_value_or_placeholder_cow(
+                                    .textarea_render_value_or_placeholder_cow(
                                         node_id,
                                         MAX_TEXT_INPUT_RENDER_BYTES,
                                     )
@@ -862,17 +875,11 @@ fn layout_document_with_tab_refinement_limit(
                                         value
                                     })
                             }
+                            _ => None,
                         }
-                        NodeKind::Element(element)
-                            if element.tag_name.eq_ignore_ascii_case("textarea") =>
-                        {
-                            document.textarea_render_value_cow(node_id, MAX_TEXT_INPUT_RENDER_BYTES)
-                        }
-                        _ => None,
-                    }
-                } else {
-                    None
-                };
+                    } else {
+                        None
+                    };
                 let link_target = match node.kind() {
                     NodeKind::Element(element) => {
                         link_target_for(node_id, element, link_target.as_ref())
@@ -13756,6 +13763,75 @@ mod tests {
         assert_eq!(hit.source, None);
         assert_eq!(hit.range.start, 0);
         assert_eq!(hit.range.len, 0);
+    }
+
+    #[test]
+    fn textarea_placeholder_preserves_control_geometry_and_empty_caret() {
+        let baseline = parse(
+            "<style>textarea { color:#112233; caret-color:#445566; }</style><textarea id='field' rows='2' cols='12' style='width:120px;height:48px'></textarea>",
+        )
+        .unwrap();
+        let hinted = parse(
+            "<style>textarea { color:#112233; caret-color:#445566; } textarea::placeholder { color:#abcdef; }</style><textarea id='field' rows='2' cols='12' placeholder='Type here' style='width:120px;height:48px'></textarea>",
+        )
+        .unwrap();
+        let baseline_textarea = node_with_id(&baseline, "field");
+        let hinted_textarea = node_with_id(&hinted, "field");
+        let focus = |node| StyleInteractionState {
+            focus_target: Some(node),
+            ..StyleInteractionState::default()
+        };
+        let baseline_styles =
+            compute_styles_with_interaction_state(&baseline, focus(baseline_textarea));
+        let hinted_styles = compute_styles_with_interaction_state(&hinted, focus(hinted_textarea));
+        let baseline_layout = layout_document(
+            &baseline,
+            &baseline_styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let hinted_layout = layout_document(
+            &hinted,
+            &hinted_styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+
+        let baseline_box = baseline_layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == baseline_textarea)
+            .unwrap();
+        let hinted_box = hinted_layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == hinted_textarea)
+            .unwrap();
+        assert_eq!(baseline_box.rect, hinted_box.rect);
+        assert_eq!(
+            baseline_layout.text_input_caret,
+            hinted_layout.text_input_caret
+        );
+        let baseline_hit = baseline_layout.text_input_hit_fragment.unwrap();
+        let hinted_hit = hinted_layout.text_input_hit_fragment.unwrap();
+        assert_eq!(baseline_hit.rect, hinted_hit.rect);
+        assert_eq!(hinted_hit.source, None);
+        assert_eq!(hinted_hit.range.start, 0);
+        assert_eq!(hinted_hit.range.len, 0);
+        assert_eq!(
+            baseline_layout.textarea_scroll_hit_regions[0].content_rect,
+            hinted_layout.textarea_scroll_hit_regions[0].content_rect
+        );
+        assert_eq!(
+            baseline.textarea_value_cow(baseline_textarea).as_deref(),
+            Some("")
+        );
+        assert_eq!(
+            hinted.textarea_value_cow(hinted_textarea).as_deref(),
+            Some("")
+        );
     }
 
     #[test]
