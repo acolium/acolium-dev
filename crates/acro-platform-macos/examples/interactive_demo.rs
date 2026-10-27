@@ -1484,6 +1484,7 @@ mod demo {
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     enum PageFocusKind {
+        Generic,
         Link,
         Button,
         Checkbox,
@@ -7040,7 +7041,8 @@ mod demo {
                 || is_radio_element(element)
                 || document.select_is_listbox(node_id) == Some(true)
                 || document.select_is_display_size_one(node_id) == Some(true)
-                || is_text_control_element(element))
+                || is_text_control_element(element)
+                || !matches!(parsed_tabindex(document, node_id), ParsedTabIndex::Invalid))
             && document.supported_form_control_is_disabled(node_id) != Some(true)
     }
 
@@ -7149,7 +7151,11 @@ mod demo {
         {
             return Some(PageFocusKind::Select);
         }
-        is_text_control_element(element).then_some(PageFocusKind::TextInput)
+        if is_text_control_element(element) {
+            return Some(PageFocusKind::TextInput);
+        }
+        (!matches!(parsed_tabindex(document, target), ParsedTabIndex::Invalid))
+            .then_some(PageFocusKind::Generic)
     }
 
     fn parsed_tabindex(document: &Document, target: acro_foundation::NodeId) -> ParsedTabIndex<'_> {
@@ -7210,14 +7216,18 @@ mod demo {
         if styles.get(target).visibility != Visibility::Visible {
             return false;
         }
+        let root = document.root();
         let mut current = Some(target);
         while let Some(node_id) = current {
             if styles.get(node_id).display == Display::None {
                 return false;
             }
+            if node_id == root {
+                return true;
+            }
             current = document.node(node_id).and_then(|node| node.parent());
         }
-        true
+        false
     }
 
     fn tree_ordered_focus_nodes<'a>(
@@ -15487,6 +15497,271 @@ mod demo {
                 assert!(model.focus_next_keyboard_target(true));
                 assert_eq!(model.focus_target(), Some(*expected_target));
             }
+        }
+
+        #[test]
+        fn explicit_tabindex_adds_only_rendered_generic_elements_to_focus_order() {
+            let mut model = rendered_model_with_html(
+                r#"<main id="main">
+                    <button id="default-before">Before</button>
+                    <div id="zero" tabindex="0">Zero</div>
+                    <div id="positive-first" tabindex="2">First</div>
+                    <div id="positive-tie" tabindex="02">Tie</div>
+                    <div id="script-focus">Script</div>
+                    <div id="positive-large" tabindex="2147483648">Large</div>
+                    <div id="negative" tabindex="-1">Negative</div>
+                    <div id="invalid" tabindex="not-an-integer">Invalid</div>
+                    <div id="missing">Missing</div>
+                    <div id="hidden-display" tabindex="0" style="display:none">Hidden</div>
+                    <div style="display:none"><div id="hidden-ancestor" tabindex="0">Hidden ancestor</div></div>
+                    <div id="hidden-visibility" tabindex="0" style="visibility:hidden">Hidden visibility</div>
+                    <div id="disconnected" tabindex="0">Disconnected</div>
+                    <button id="default-after">After</button>
+                </main>"#,
+                800.0,
+            );
+            let (main, disconnected) = {
+                let document = &model.retained_document.as_ref().unwrap().1;
+                (
+                    element_with_id(document, "main").unwrap(),
+                    element_with_id(document, "disconnected").unwrap(),
+                )
+            };
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .remove_child(main, disconnected)
+                .unwrap();
+            let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+            runtime
+                .bind_document(model.retained_document.as_ref().unwrap().1.clone())
+                .expect("document binds");
+            assert_eq!(
+                runtime.evaluate(
+                    r#"(() => {
+                      const target = document.querySelector('#script-focus');
+                      target.tabIndex = 3;
+                      return target.getAttribute('tabindex') === '3';
+                    })()"#
+                ),
+                Ok(ScriptValue::Boolean(true)),
+                "a script tabIndex write makes a generic element a focus target; exception: {:?}",
+                runtime.last_exception_details()
+            );
+            model.retained_document.as_mut().unwrap().1 = runtime
+                .take_document()
+                .expect("script document is returned");
+            model.refresh_page_focus_candidates();
+
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let target = |id| element_with_id(document, id).unwrap();
+            let candidate_targets = model
+                .page_focus_candidates
+                .iter()
+                .map(|candidate| candidate.target)
+                .collect::<Vec<_>>();
+            assert_eq!(
+                candidate_targets,
+                [
+                    "default-before",
+                    "zero",
+                    "positive-first",
+                    "positive-tie",
+                    "script-focus",
+                    "positive-large",
+                    "negative",
+                    "default-after",
+                ]
+                .map(target)
+            );
+            for id in [
+                "zero",
+                "positive-first",
+                "positive-tie",
+                "script-focus",
+                "positive-large",
+                "negative",
+            ] {
+                let candidate = model
+                    .page_focus_candidates
+                    .iter()
+                    .find(|candidate| candidate.target == target(id))
+                    .unwrap();
+                assert_eq!(candidate.kind, PageFocusKind::Generic);
+            }
+            assert_eq!(
+                model.page_focus_kind_for_target(target("disconnected")),
+                None
+            );
+            for id in [
+                "invalid",
+                "missing",
+                "hidden-display",
+                "hidden-ancestor",
+                "hidden-visibility",
+                "disconnected",
+            ] {
+                assert!(
+                    !candidate_targets.contains(&target(id)),
+                    "{id} is not focusable"
+                );
+            }
+
+            let expected_tab_order = [
+                "positive-first",
+                "positive-tie",
+                "script-focus",
+                "positive-large",
+                "default-before",
+                "zero",
+                "default-after",
+            ]
+            .map(target);
+            model.chrome_focus = Some(ChromeControl::Address);
+            for expected in expected_tab_order {
+                assert!(model.focus_next_keyboard_target(false));
+                assert_eq!(model.focus_target(), Some(expected));
+            }
+            assert!(model.focus_next_keyboard_target(false));
+            assert_eq!(model.focus_target(), None);
+
+            assert!(model.focus_next_keyboard_target(true));
+            assert_eq!(
+                model.focus_target(),
+                Some(*expected_tab_order.last().unwrap())
+            );
+            for expected in expected_tab_order.iter().rev().skip(1) {
+                assert!(model.focus_next_keyboard_target(true));
+                assert_eq!(model.focus_target(), Some(*expected));
+            }
+        }
+
+        #[test]
+        fn negative_generic_tabindex_accepts_pointer_focus_without_activation_defaults() {
+            let mut model = rendered_model_with_html(
+                r#"<main><div id="generic" tabindex="-1">Generic target</div></main>"#,
+                800.0,
+            );
+            model.refresh_page_focus_candidates();
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "generic").unwrap();
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.element_ancestor(region.node) == Some(target))
+                .copied()
+                .expect("generic target text has a hit region");
+            let position = Point::new(
+                region.rect.origin.x + region.rect.size.width * 0.5,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let release = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(release.redraw);
+            assert_eq!(model.keyboard.focused_target(), Some(target));
+            assert_eq!(model.focus_visible_target(), None);
+            assert!(matches!(
+                model.fixture_keydown_task(target, KeyboardKey::Enter, false),
+                Some(BrowserTaskEvent::KeyDown {
+                    target: event_target,
+                    key: BrowserKey::Enter,
+                    ..
+                }) if event_target == target
+            ));
+            assert!(matches!(
+                model.fixture_keydown_task(target, KeyboardKey::Space, false),
+                Some(BrowserTaskEvent::KeyDown {
+                    target: event_target,
+                    key: BrowserKey::Space,
+                    ..
+                }) if event_target == target
+            ));
+            for key in [KeyboardKey::Enter, KeyboardKey::Space] {
+                let effects = model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert!(matches!(
+                    effects.page_keydown_task,
+                    Some(BrowserTaskEvent::KeyDown { target: event_target, .. })
+                        if event_target == target
+                ));
+                assert_eq!(effects.page_task, None);
+            }
+            assert_eq!(
+                model.fixture_keyboard_activation_task(target, KeyboardActivationKey::Enter),
+                None
+            );
+            assert_eq!(
+                model.fixture_keyboard_activation_task(target, KeyboardActivationKey::Space),
+                None
+            );
+        }
+
+        #[test]
+        fn generic_tabindex_focus_updates_focus_pseudo_selectors() {
+            let mut model = rendered_model_with_html(
+                r##"<style>
+                    #parent:focus-within { background-color: #123456; }
+                    #generic:focus { background-color: #abcdef; }
+                    #generic:focus-visible { color: #cc0000; }
+                </style>
+                <main id="parent"><div id="generic" tabindex="0">Generic target</div></main>"##,
+                800.0,
+            );
+            model.refresh_page_focus_candidates();
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "generic").unwrap();
+            model.keyboard_focus_modality = true;
+            tab_to_keyboard_control(&mut model, target);
+
+            assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(model.focus_visible_target(), Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                acro_style::Color::rgb(171, 205, 239)
+            );
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).color,
+                acro_style::Color::rgb(204, 0, 0)
+            );
+            let parent =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "parent").unwrap();
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(parent).background,
+                acro_style::Color::rgb(18, 52, 86)
+            );
         }
 
         #[test]
