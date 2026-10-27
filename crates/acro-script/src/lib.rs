@@ -4305,6 +4305,16 @@ mod tests {
                     nested.closest(':link') === anchor &&
                     !noHrefAnchor.matches(':link') && !noHrefArea.matches(':link') &&
                     !unrelated.matches(':link');
+                  const privacy =
+                    document.querySelector(':ViSiTeD') === null &&
+                    document.querySelectorAll(':visited').length === 0 &&
+                    main.querySelector(':visited') === null &&
+                    main.querySelectorAll(':visited').length === 0 &&
+                    anchor.matches(':visited') === false &&
+                    anchor.closest(':visited') === null &&
+                    anchor.matches(':not(:visited)') &&
+                    document.querySelectorAll('a:link:visited').length === 0 &&
+                    document.querySelectorAll(':link, :visited').length === 2;
 
                   anchor.removeAttribute('href');
                   noHrefAnchor.setAttribute('href', '');
@@ -4319,7 +4329,7 @@ mod tests {
                   const removal = !area.matches(':link') &&
                     document.querySelectorAll(':link').length === 1 &&
                     document.querySelector(':link') === noHrefAnchor;
-                  return initial && live && removal;
+                  return initial && live && removal && privacy;
                 })()"#
             ),
             Ok(ScriptValue::Boolean(true)),
@@ -4330,9 +4340,9 @@ mod tests {
         for selector in [
             ":link()",
             ":linking",
-            ":visited",
+            ":visited()",
+            ":visiteding",
             ":any-link",
-            ":link, :visited",
         ] {
             assert_throws_named(
                 &mut runtime,

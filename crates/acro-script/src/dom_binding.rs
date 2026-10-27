@@ -47,6 +47,7 @@ const QUERY_SELECTOR_OPTIONAL: u16 = 1 << 10;
 const QUERY_SELECTOR_LINK: u16 = 1 << 11;
 const QUERY_SELECTOR_READ_ONLY: u16 = 1 << 12;
 const QUERY_SELECTOR_READ_WRITE: u16 = 1 << 13;
+const QUERY_SELECTOR_VISITED: u16 = 1 << 14;
 const QUERY_SELECTOR_NODE_STATE_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = QUERY_SELECTOR_NODE_STATE_BITS;
 const QUERY_SELECTOR_ONLY_CHILD: u16 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
@@ -1199,6 +1200,8 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_OPTIONAL
                     } else if pseudo_class.eq_ignore_ascii_case("link") {
                         QUERY_SELECTOR_LINK
+                    } else if pseudo_class.eq_ignore_ascii_case("visited") {
+                        QUERY_SELECTOR_VISITED
                     } else if pseudo_class.eq_ignore_ascii_case("read-only") {
                         QUERY_SELECTOR_READ_ONLY
                     } else if pseudo_class.eq_ignore_ascii_case("read-write") {
@@ -1368,6 +1371,9 @@ impl<'a> SimpleQuerySelector<'a> {
             checked_option_cache,
             disabled_state_cache,
         } = terms;
+        if self.pseudo_class_flags & QUERY_SELECTOR_VISITED != 0 {
+            return Ok(false);
+        }
         if self.pseudo_class_flags & QUERY_SELECTOR_EMPTY != 0 && !element_state.is_empty {
             return Ok(false);
         }
@@ -7683,7 +7689,8 @@ mod tests {
     use super::{
         DocumentBindingError, DomBinding, MAX_QUERY_SELECTOR_LIST_TERMS, NodeHandle,
         QUERY_SELECTOR_LINK, QUERY_SELECTOR_OPTIONAL, QUERY_SELECTOR_READ_ONLY,
-        QUERY_SELECTOR_READ_WRITE, QUERY_SELECTOR_REQUIRED, QuerySelectorList, query_selector_link,
+        QUERY_SELECTOR_READ_WRITE, QUERY_SELECTOR_REQUIRED, QUERY_SELECTOR_VISITED,
+        QuerySelectorList, query_selector_link,
     };
     use acro_dom::{Attribute, Document, DocumentLimits, DomError, ElementData};
 
@@ -7775,6 +7782,15 @@ mod tests {
                 & QUERY_SELECTOR_LINK,
             QUERY_SELECTOR_LINK
         );
+        let visited =
+            QuerySelectorList::parse(":ViSiTeD").expect(":visited is accepted case-insensitively");
+        assert_eq!(
+            visited.compounds[0]
+                .expect("visited selector has one compound")
+                .pseudo_class_flags
+                & QUERY_SELECTOR_VISITED,
+            QUERY_SELECTOR_VISITED
+        );
         let read_only =
             QuerySelectorList::parse(":READ-ONLY").expect(":read-only is case-insensitive");
         assert_eq!(
@@ -7819,10 +7835,11 @@ mod tests {
             ":requireding",
             ":link()",
             ":linking",
+            ":visited()",
+            ":visiteding",
             ":read-only()",
             ":read-write(value)",
             ":readwrite",
-            ":visited",
             ":any-link",
             ":nth-of-type",
             ":nth-of-type()",
