@@ -2,51 +2,54 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (trusted-fixture `Node.insertBefore()`)
+## Latest handover — 2026-10-27 (trusted-fixture `Node.replaceChild()`)
 
 ### Repository state and exact-commit reviews
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Source commit `00c6bad12e9da8682d3c5ba9907243710fcb31a2` (`feat: add bounded node insert before`) implements the trusted-fixture binding on the existing `Document::insert_before` and append paths. Its fresh GPT-6 Luna High exact-commit review found one P2 test gap: stale `newChild` and `referenceChild` handles lacked explicit regression cases. Correction commit `252ed2fd77ea7df5b15fdd0bf211dc0fcd241184` adds both cases and verifies the replacement document's revision and sibling links remain unchanged; its fresh exact-commit review found no actionable findings.
-- Previous docs commit `23ea1f955c44ccd62f8a487835e494f71be2862b` (`docs: record bounded node removal`) received a fresh GPT-6 Luna High review with no actionable findings. Source commit `08d2a6b` (`perf: fuse DOM removal state walks`) also received a fresh exact-commit review with no actionable findings.
-- This handover/docs commit's hash and exact review result must be recorded by the next handover. Review every commit with a fresh GPT-6 Luna High subagent before creating the following commit.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Source commit `ee04db80e88ddf9c431be1451fbb1376c7416624` (`feat: add bounded node replace child`) implements direct-child replacement for detached same-generation nodes. A fresh GPT-6 Luna High review of that exact commit against its parent found no actionable findings.
+- Its focused DOM and script tests passed, including link ordering, retained detached subtree identity, one-revision success, invalid-mutation atomicity, textarea/radio/form-owner/option state and stale wrappers. The full local gate passed after the source change.
+- The preceding insertion docs commit `c6b4079922e0313c881a730b5fad3bae43e2ecac` and stale-operand correction `252ed2fd77ea7df5b15fdd0bf211dc0fcd241184` each received fresh exact-commit reviews with no actionable findings. The initial `00c6bad12e9da8682d3c5ba9907243710fcb31a2` insertion review found the stale-operand test gap; the correction was reviewed clean. Removal history is recorded below.
+- This replacement docs/handover commit's hash and exact review result must be recorded by the next handover. Review every commit with a fresh GPT-6 Luna High subagent before creating the following commit.
 - No pull request is attached or otherwise known. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
 ### Target completed
 
-- Added `Node.insertBefore(newChild, referenceChild)` to the shared trusted-fixture Node prototype. It accepts only same-runtime/same-generation wrappers and detached new children; a direct child reference inserts at that position, while `null` and explicit `undefined` append. The method returns the same JavaScript child wrapper. Missing required arguments and non-node wrapper values throw `TypeError`; an invalid reference throws ordinary Error named `NotFoundError`; text parents, already-parented children and cycles throw ordinary Error named `HierarchyRequestError`.
-- The script bridge uses the existing `Document::insert_before` for non-null references and `append_child` for null references. It preserves sibling order, mutation revision and the established textarea/radio-state behavior. The direct reference is validated before mutation; mutation-revision exhaustion leaves links unchanged. One-step reparenting, fragments and node reclamation remain unsupported.
-- Added core regression coverage for revision-exhaustion atomicity and script tests for return identity, first/middle/last insertion order, null/undefined append, missing arguments, invalid references, stale/wrong-kind wrappers, text parents, already-parented children and ancestor cycles.
+- Added `Document::replace_child(parent, old_child, new_child)` and `Node.replaceChild(newChild, oldChild)` for one detached replacement of an existing direct child. The replacement occupies the old position, returns the old JavaScript wrapper, detaches the old root while preserving stable node IDs and retained subtree links, and publishes exactly one document revision.
+- Validation and revision availability checks precede link changes. Wrong-parent old children map to ordinary Error `NotFoundError`; text parents, already-parented replacement nodes and cycles map to `HierarchyRequestError`; missing arguments, wrong-kind values and stale handles map to `TypeError`. Same-node replacement, one-step reparenting, fragments, reclamation and general DOM/WebIDL behavior remain unsupported.
+- Existing textarea ancestry/value caches and radio, form-owner and selected-option paths are preserved. A connected radio index is rebuilt once when the removed subtree requires it; otherwise the replacement subtree uses the bounded existing radio-normalization path.
+- Tests cover only/first/middle/last replacement, stable old/new wrappers, retained detached subtree links, stale operands, invalid-parent and hierarchy cases, revision exhaustion without partial mutation, textarea cache/caret state, connected radios/form ownership and selected-option state.
 
 ### Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-dom -p acro-script insert_before -- --nocapture` passed: four DOM tests and two script tests.
-- After the stale-handle correction, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script insert_before_reports_invalid_reference_and_hierarchy_without_mutation -- --nocapture` passed.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script` passed all 134 tests before the final insertion-specific additions; the exact final insertion tests passed afterward.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace tests, strict Clippy, local policy checks and all 206 interactive-demo tests.
-- `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed. Hosted CI configuration remains absent.
-- The DOM Standard was checked at <https://dom.spec.whatwg.org/#dom-node-insertbefore> for the nullable reference, append-on-null behavior, return value and invalid-reference contract. The runtime implements a documented detached-node subset.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-dom replace_child -- --nocapture` passed (2 tests).
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script replace_child -- --nocapture` passed (2 tests).
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-dom replacing_ -- --nocapture` passed (3 tests).
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace/example tests, strict Clippy and local policy checks; the interactive-demo example passed all 206 tests.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `.github/workflows/` remains absent.
+- The [DOM Standard `replaceChild()` contract](https://dom.spec.whatwg.org/#dom-node-replacechild) was consulted. The fresh source reviewer independently inspected the exact source diff and reported no actionable findings.
 
 ### Verification not performed
 
-- No insertion benchmark, allocation profile, RSS measurement, native UI interaction run, browser interoperability check or screenshot comparison was performed.
-- Full CSS Level 3 and ES2026 conformance remain unproven; the trusted-fixture DOM and CSS/JS implementation is bounded.
+- No replacement benchmark, allocation profile, RSS measurement or real-page latency measurement was run. The single sibling scan and existing state-maintenance paths are bounded by document limits, but no timing or memory improvement is claimed.
+- No native UI interaction, physical input, screenshot/pixel, browser-interoperability, cross-platform runtime or full CSS Level 3 / ES2026 conformance check was performed. The source change does not establish those product-readiness goals.
 
 ### Before/after, limits and stop point
 
-- Before this slice, JavaScript could append detached nodes but could not place one before an existing sibling. It can now insert a detached node at a selected direct-child reference or append it through the same method while preserving wrapper identity.
-- Insertion predecessor lookup scans preceding siblings, bounded by the document node limit. Arena nodes remain allocated after removal. One-step reparenting, fragments and external-page scripts remain unsupported.
-- Runtime architecture, DOM evidence, testing, performance, roadmap and this handover now describe the inserted-node subset. This docs commit still needs its own fresh exact-commit review before another implementation commit.
+- Before this increment, trusted-fixture scripts could append, insert before and remove children, but had no atomic single-operation child replacement. They can now replace a direct child with a detached node, retaining identity and state invariants.
+- Sibling predecessor lookup is linear in the parent's child count, within the 65,536-node document cap. Detached nodes remain allocated and count toward existing node/string limits. Same-node replacement, one-step reparenting, fragments, general DOM/WebIDL behavior and external-page scripts remain unsupported.
+- Runtime architecture, DOM binding evidence, test strategy, performance charter, roadmap and this handover describe the implemented subset. This docs commit must receive its own fresh exact-commit review before another implementation commit.
 
-### Next bounded target — trusted-fixture `Node.replaceChild()`
+### Next bounded target — complete read-only Node sibling traversal
 
-Add `Node.replaceChild(newChild, oldChild)` for a direct existing child and a detached replacement from the active runtime/document generation. It must return the old-child wrapper, detach the replaced subtree while retaining its node IDs and internal descendants, and attach the new subtree at the old sibling position with one document mutation revision. A wrong-parent old child should throw an ordinary Error named `NotFoundError`; text parents, already-parented replacements and cycles should throw `HierarchyRequestError`. Keep same-node replacement, one-step reparenting, fragments, node reclamation and general DOM/WebIDL behavior out of scope. First design the core `Document::replace_child` mutation so all validation and revision availability checks precede link changes, and preserve textarea, radio-group, form-owner, select-option and sibling invariants.
+Add the missing `Node.parentNode`, `Node.lastChild` and `Node.previousSibling` getters to the trusted-fixture base Node prototype so scripts can navigate tree links in both directions. Return the existing generation-scoped wrapper for a present node and `null` for a missing parent/child/sibling. `parentNode` should reuse the existing validated parent-index bridge; expose the core's last-child link through a read-only accessor; compute `previousSibling` by scanning the parent’s bounded child list without allocation or persistent indexes. Keep detached-node behavior consistent with current retained subtree links, and preserve the weak wrapper identity cache.
 
-Add tests for replacing only/first/middle/last children; old/new wrapper identity and retained detached subtree links; wrong-parent and stale handles; missing arguments; text parents, already-parented replacement and cycles; revision exhaustion without partial mutation; textarea caches/ancestry; checked-radio groups and form owners; and selected-option state. Consult the current [DOM Standard `replaceChild()` contract](https://dom.spec.whatwg.org/#dom-node-replacechild), then update the runtime architecture, DOM evidence, testing, performance, roadmap and handover only for the implemented bounded behavior.
+Cover document/element/text nodes, roots, empty and singleton children, first/middle/last siblings, detached retained subtrees, live insert/remove/replace changes, stable wrapper identity, stale generation handles and wrong-kind receivers. Consult the current DOM Standard Node getter definitions before implementation. Update the runtime architecture, DOM binding evidence, testing, roadmap and handover for only these read-only traversal properties; record the linear sibling lookup and do not claim a performance result. Leave `childNodes`, live collections, `contains`, `compareDocumentPosition`, and broader WebIDL behavior out of scope.
 
 ### Invariants and PR / CI constraints
 
-- Preserve stable node IDs, sibling/parent/first/last links, generation-scoped wrapper identity, bounded arena/string budgets and owner-thread execution. A successful replacement should publish one revision and no observer/callback can inspect an intermediate detached state. Every rejection must preserve the original old child and replacement subtree and leave the revision unchanged.
-- Read the current handover, `remove_child`/`insert_before` code and tests, DOM binding code/evidence, and relevant architecture/testing/performance documents before editing. Add deterministic tests, run focused and all available local checks, format/diff checks and `scripts/assert-no-ci.sh`; inspect the complete diff and get a fresh GPT-6 Luna High exact-commit review before creating the following commit.
+- Preserve owner-thread checks, runtime/document generation checks, stable node IDs, nullable wrapper semantics, bounded arena storage and no per-node persistent allocation. `previousSibling` must return the immediate previous sibling and terminate within the parent's bounded child list.
+- Re-read this handover and the relevant DOM binding/runtime/tests before editing. Add deterministic tests; run focused tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, formatting, `git diff --check` and `scripts/assert-no-ci.sh`. Rendering smoke is not required unless rendering changes.
+- Inspect the complete diff and have a fresh GPT-6 Luna High subagent review each exact commit before creating the next commit. Record every commit identity and review outcome in the following handover.
 - Keep `.github/workflows/` absent. Do not push or create a pull request without explicit human authorization.
 
 ## Previous handover — 2026-10-27 (bounded attribute value operators)
