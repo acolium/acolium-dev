@@ -12105,6 +12105,194 @@ mod demo {
         }
 
         #[test]
+        fn focused_textarea_placeholder_tracks_worker_edit_snapshots() {
+            let mut model = rendered_model_with_html(
+                "<style>textarea { width:160px; height:48px; } textarea:placeholder-shown { color:#112233; } textarea:not(:placeholder-shown) { color:#445566; } textarea::placeholder { color:#abcdef; }</style><body id='fixture-page'><textarea id='fixture-textarea' placeholder='Type here'></textarea><div id='script-status'>Ready</div></body>",
+                800.0,
+            );
+            let target = focus_fixture_keyboard_textarea(&mut model);
+            let textarea = &model.retained_document.as_ref().unwrap().1;
+            assert_eq!(textarea.textarea_value_cow(target).as_deref(), Some(""));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).color,
+                Color::rgb(0x11, 0x22, 0x33)
+            );
+
+            let placeholder_scene = &model.scene;
+            assert!(placeholder_scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawText { source, color, .. }
+                    if placeholder_scene.text_source(*source) == Some("Type here")
+                        && *color == Color::rgb(0xab, 0xcd, 0xef)
+            )));
+            let placeholder_hit = placeholder_scene.text_input_hit_fragment().unwrap();
+            assert_eq!(placeholder_hit.node, target);
+            assert_eq!(placeholder_hit.source, None);
+            assert_eq!(placeholder_hit.range.len, 0);
+            assert!(
+                placeholder_scene
+                    .text_hit_regions()
+                    .iter()
+                    .all(|region| region.node != target)
+            );
+            assert!(
+                placeholder_scene.copy_text_nodes().iter().all(|copy| {
+                    placeholder_scene.text_source(copy.source) != Some("Type here")
+                })
+            );
+
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("X")
+                .expect("text fits the task payload");
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::TextInput {
+                        window: WindowId::new(1),
+                        text,
+                        commit_id: 1,
+                        chunk_index: 0,
+                        chunk_count: 1,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let task = effects
+                .page_task
+                .expect("focused textarea creates a committed-text task");
+            assert_eq!(
+                task,
+                BrowserTaskEvent::TextInput {
+                    target,
+                    text,
+                    commit_id: 1,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                }
+            );
+            application.submit_page_task(task);
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("the committed-text snapshot wakes the UI owner");
+            let snapshot = application
+                .take_page_snapshot()
+                .expect("the owner takes the committed-text snapshot");
+            application.apply_page_snapshot(snapshot, &TestMeasurer);
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.textarea_value_cow(target).as_deref(), Some("X"));
+            assert_eq!(document.text_input_caret_offset(target), Some(1));
+            assert_eq!(
+                application.model.styles.as_ref().unwrap().get(target).color,
+                Color::rgb(0x44, 0x55, 0x66)
+            );
+            let filled_scene = &application.model.scene;
+            assert!(filled_scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawText { source, color, .. }
+                    if filled_scene.text_source(*source) == Some("X")
+                        && *color == Color::rgb(0x44, 0x55, 0x66)
+            )));
+            assert!(!filled_scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawText { source, .. }
+                    if filled_scene.text_source(*source) == Some("Type here")
+            )));
+            let filled_hit = filled_scene.text_input_hit_fragment().unwrap();
+            assert_eq!(filled_hit.node, target);
+            assert_eq!(filled_hit.range.len, 1);
+            assert!(
+                filled_scene
+                    .text_hit_regions()
+                    .iter()
+                    .all(|region| region.node != target)
+            );
+            assert!(filled_scene.copy_text_nodes().iter().all(|copy| {
+                !matches!(
+                    filled_scene.text_source(copy.source),
+                    Some("Type here" | "X")
+                )
+            }));
+
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Backspace,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let task = effects
+                .page_keydown_task
+                .expect("focused textarea sends Backspace to its worker");
+            assert_eq!(
+                task,
+                BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Backspace,
+                    shift: false,
+                }
+            );
+            application.submit_page_task(task);
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("the deletion snapshot wakes the UI owner");
+            let snapshot = application
+                .take_page_snapshot()
+                .expect("the owner takes the deletion snapshot");
+            application.apply_page_snapshot(snapshot, &TestMeasurer);
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.textarea_value_cow(target).as_deref(), Some(""));
+            assert_eq!(document.text_input_caret_offset(target), Some(0));
+            assert_eq!(
+                application.model.styles.as_ref().unwrap().get(target).color,
+                Color::rgb(0x11, 0x22, 0x33)
+            );
+            let empty_scene = &application.model.scene;
+            assert!(empty_scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::DrawText { source, color, .. }
+                    if empty_scene.text_source(*source) == Some("Type here")
+                        && *color == Color::rgb(0xab, 0xcd, 0xef)
+            )));
+            let empty_hit = empty_scene.text_input_hit_fragment().unwrap();
+            assert_eq!(empty_hit.node, target);
+            assert_eq!(empty_hit.source, None);
+            assert_eq!(empty_hit.range.len, 0);
+            assert!(
+                empty_scene
+                    .text_hit_regions()
+                    .iter()
+                    .all(|region| region.node != target)
+            );
+            assert!(
+                empty_scene
+                    .copy_text_nodes()
+                    .iter()
+                    .all(|copy| { empty_scene.text_source(copy.source) != Some("Type here") })
+            );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
         fn focused_backspace_updates_the_worker_snapshot_and_input_listener() {
             let mut model = rendered_model(800.0);
             let keydown = PlatformEvent::KeyDown {
