@@ -1312,15 +1312,37 @@ fn image_draw_geometry(element_rect: Rect, object_size: acro_geometry::Size) -> 
         return (element_rect, full_uv_rect);
     }
 
-    let visible_width = (element_rect.size.width / object_size.width).clamp(0.0, 1.0);
-    let visible_height = (element_rect.size.height / object_size.height).clamp(0.0, 1.0);
+    let object_rect = centered_object_rect(element_rect, object_size);
+    let element_right = element_rect.origin.x + element_rect.size.width;
+    let element_bottom = element_rect.origin.y + element_rect.size.height;
+    let object_right = object_rect.origin.x + object_rect.size.width;
+    let object_bottom = object_rect.origin.y + object_rect.size.height;
+    if !element_right.is_finite()
+        || !element_bottom.is_finite()
+        || !object_rect.origin.x.is_finite()
+        || !object_rect.origin.y.is_finite()
+        || !object_right.is_finite()
+        || !object_bottom.is_finite()
+    {
+        return (element_rect, full_uv_rect);
+    }
+
+    let clipped_left = object_rect.origin.x.max(element_rect.origin.x);
+    let clipped_top = object_rect.origin.y.max(element_rect.origin.y);
+    let clipped_right = object_right.min(element_right);
+    let clipped_bottom = object_bottom.min(element_bottom);
+    let clipped_width = (clipped_right - clipped_left).clamp(0.0, object_size.width);
+    let clipped_height = (clipped_bottom - clipped_top).clamp(0.0, object_size.height);
     let uv_rect = Rect::new(
-        (1.0 - visible_width) * 0.5,
-        (1.0 - visible_height) * 0.5,
-        visible_width,
-        visible_height,
+        ((clipped_left - object_rect.origin.x) / object_size.width).clamp(0.0, 1.0),
+        ((clipped_top - object_rect.origin.y) / object_size.height).clamp(0.0, 1.0),
+        (clipped_width / object_size.width).clamp(0.0, 1.0),
+        (clipped_height / object_size.height).clamp(0.0, 1.0),
     );
-    (element_rect, uv_rect)
+    (
+        Rect::new(clipped_left, clipped_top, clipped_width, clipped_height),
+        uv_rect,
+    )
 }
 
 fn is_hittable_rect(rect: Rect) -> bool {
@@ -2678,6 +2700,65 @@ mod tests {
         assert!((uv_rect.size.height - expected_uv.size.height).abs() < 0.000_01);
         assert_eq!(display.image_hit_regions[0].rect, image.rect);
         assert_eq!(display.link_hit_regions[0].rect, image.rect);
+    }
+
+    #[test]
+    fn object_fit_none_clips_mixed_axis_overflow_without_stretching_and_keeps_hits() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:unscaled.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<p><a href='/wide'><img src='memory:unscaled.png' style='width:16px;height:24px;object-fit:none'></a></p><p><a href='/tall'><img src='memory:unscaled.png' style='width:64px;height:8px;object-fit:none'></a></p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let display = build_display_list_with_images(&layout, &images);
+        let mut draws = display.commands.iter().filter_map(|command| match command {
+            DisplayCommand::DrawImage { rect, uv_rect, .. } => Some((*rect, *uv_rect)),
+            _ => None,
+        });
+        let (wide_rect, wide_uv) = draws.next().expect("wide image emits a draw command");
+        let (tall_rect, tall_uv) = draws.next().expect("tall image emits a draw command");
+        let wide_image = &layout.images[0];
+        let tall_image = &layout.images[1];
+
+        assert_eq!(
+            wide_rect,
+            Rect::new(
+                wide_image.rect.origin.x,
+                wide_image.rect.origin.y + 4.0,
+                16.0,
+                16.0
+            )
+        );
+        assert_eq!(wide_uv, Rect::new(0.25, 0.0, 0.5, 1.0));
+        assert_eq!(
+            tall_rect,
+            Rect::new(
+                tall_image.rect.origin.x + 16.0,
+                tall_image.rect.origin.y,
+                32.0,
+                8.0
+            )
+        );
+        assert_eq!(tall_uv, Rect::new(0.0, 0.25, 1.0, 0.5));
+        assert_eq!(display.image_hit_regions[0].rect, wide_image.rect);
+        assert_eq!(display.image_hit_regions[1].rect, tall_image.rect);
+        assert_eq!(display.link_hit_regions[0].rect, wide_image.rect);
+        assert_eq!(display.link_hit_regions[1].rect, tall_image.rect);
     }
 
     #[test]

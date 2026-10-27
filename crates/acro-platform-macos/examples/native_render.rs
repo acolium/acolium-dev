@@ -690,7 +690,7 @@ impl ApplicationHandler for RenderApplication {
                                 || image_metrics.image_texture_count != 2
                                 || image_metrics.image_texture_bytes != 4096
                                 || image_metrics.image_texture_upload_bytes != 0
-                                || image_metrics.image_draw_call_count != 2
+                                || image_metrics.image_draw_call_count != 3
                                 || image_metrics.frame_target_bytes != 0
                             {
                                 self.error = Some(format!(
@@ -1577,7 +1577,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         || metrics.image_texture_count != 2
                         || metrics.image_texture_bytes != 4096
                         || metrics.image_texture_upload_bytes != 0
-                        || metrics.image_draw_call_count != 2
+                        || metrics.image_draw_call_count != 3
                 })
                 .then(|| "unchanged image redraw did not reuse retained textures".to_owned())
         })

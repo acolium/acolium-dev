@@ -95,7 +95,7 @@ assert status["image_redraw_scene_rebuilt"] is False, status
 assert status["image_redraw_texture_count"] == 2, status
 assert status["image_redraw_texture_bytes"] == 4096, status
 assert status["image_redraw_texture_upload_bytes"] == 0, status
-assert status["image_redraw_image_draw_call_count"] == 2, status
+assert status["image_redraw_image_draw_call_count"] == 3, status
 assert status["image_trim_gpu_capacity"] > 0, status
 assert status["image_trim_idempotent"] is True, status
 assert status["image_restore_uploaded_bytes"] > 0, status
@@ -251,7 +251,7 @@ for name in names:
     ), (name, metadata)
     assert metadata["submission_count"] == 1, (name, metadata)
     expected_draw_calls = (
-        6
+        8
         if name == "images-440x540"
         else 6
         if name == "author-css-500x520"
@@ -434,7 +434,7 @@ assert images["scene_image_decoded_bytes"] == 4096, images
 assert images["renderer_image_texture_count"] == 2, images
 assert images["renderer_image_texture_bytes"] == 4096, images
 assert images["renderer_image_texture_upload_bytes"] == 4096, images
-assert images["renderer_image_draw_call_count"] == 2, images
+assert images["renderer_image_draw_call_count"] == 3, images
 css = json.loads((directory / "author-css-500x520.json").read_text())
 assert css["logical_viewport"] == [500, 520], css
 assert css["physical_size"] == [1000, 1040], css

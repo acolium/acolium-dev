@@ -8,15 +8,15 @@ Reproduce the current baselines with `./scripts/native-render-smoke.sh`. The scr
 
 | Frame | Logical viewport | Physical capture | Scene generation | Recorded uploaded bytes | Recorded GPU capacity |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `basic-800x600` | 800×600 | 1600×1200 | 2 | 50,764 | 11,907,184 B |
-| `basic-320x480` | 320×480 | 640×960 | 3 | 22,032 | 6,684,784 B |
-| `basic-1000x600` | 1000×600 | 2000×1200 | 4 | 22,032 | 13,827,184 B |
-| `tall-top-320x480` | 320×480 | 640×960 | 5 | 288,262 | 6,914,160 B |
-| `tall-scrolled-320x480` | 320×480 | 640×960 | 5 | 16 | 6,914,160 B |
-| `lists-400x500` | 400×500 | 800×1000 | 6 | 22,064 | 7,656,560 B |
-| `links-420x520` | 420×520 | 840×1040 | 7 | 33,464 | 7,950,960 B |
-| `images-440x540` | 440×540 | 880×1080 | 8 | 30,540 | 8,262,256 B |
-| `author-css-500x520` | 500×520 | 1000×1040 | 9 | 100,640 | 8,485,824 B |
+| `basic-800x600` | 800×600 | 1600×1200 | 2 | 58,228 | 11,907,344 B |
+| `basic-320x480` | 320×480 | 640×960 | 3 | 29,040 | 6,684,944 B |
+| `basic-1000x600` | 1000×600 | 2000×1200 | 4 | 29,040 | 13,827,344 B |
+| `tall-top-320x480` | 320×480 | 640×960 | 5 | 324,914 | 7,181,008 B |
+| `tall-scrolled-320x480` | 320×480 | 640×960 | 5 | 16 | 7,181,008 B |
+| `lists-400x500` | 400×500 | 800×1000 | 6 | 23,888 | 7,923,408 B |
+| `links-420x520` | 420×520 | 840×1040 | 7 | 35,960 | 8,217,808 B |
+| `images-440x540` | 440×540 | 880×1080 | 8 | 41,100 | 8,529,104 B |
+| `author-css-500x520` | 500×520 | 1000×1040 | 9 | 109,112 | 8,485,840 B |
 
 These numbers belong to the recorded run that generated the evidence. They are observations, not benchmark thresholds. Later source changes require a new successful run before the same values or pixels can be claimed for that later head.
 

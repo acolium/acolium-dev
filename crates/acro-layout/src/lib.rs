@@ -124,7 +124,7 @@ pub struct ImageFragment {
     pub node: NodeId,
     pub resource: Option<ImageResourceId>,
     pub alt_text: Option<TextResourceId>,
-    /// Concrete object size for `object-fit`; cover may exceed `rect` and be cropped
+    /// Concrete object size for `object-fit`; it may exceed `rect` and is clipped
     /// by paint. Hit testing and the element's layout continue to use `rect`.
     pub object_size: Size,
     pub rect: Rect,
@@ -2890,6 +2890,7 @@ fn image_object_size(rect: Rect, object_fit: ObjectFit, image_info: Option<Image
     let box_height = f64::from(rect.size.height);
     let (scale, covers_box) = match object_fit {
         ObjectFit::Fill => return rect.size,
+        ObjectFit::None => return Size::new(intrinsic_width as f32, intrinsic_height as f32),
         ObjectFit::Contain => (
             (box_width / intrinsic_width).min(box_height / intrinsic_height),
             false,
@@ -15963,6 +15964,41 @@ mod tests {
         assert_eq!(layout.images.len(), 1);
         assert_eq!(layout.images[0].rect.size, Size::new(80.0, 36.0));
         assert_eq!(layout.images[0].object_size, Size::new(80.0, 40.0));
+    }
+
+    #[test]
+    fn object_fit_none_uses_intrinsic_object_size_without_changing_element_boxes() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:unscaled.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<img src='memory:unscaled.png' style='width:80px;height:36px;object-fit:none'><img src='memory:unscaled.png' style='width:16px;height:24px;object-fit:none'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+
+        assert_eq!(layout.images.len(), 2);
+        assert_eq!(layout.images[0].rect.size, Size::new(80.0, 36.0));
+        assert_eq!(layout.images[1].rect.size, Size::new(16.0, 24.0));
+        assert!(
+            layout
+                .images
+                .iter()
+                .all(|image| image.object_size == Size::new(32.0, 16.0))
+        );
     }
 
     #[test]
