@@ -2,46 +2,44 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (trusted-fixture `Node.ownerDocument` descriptor correction)
+## Latest handover — 2026-10-27 (trusted-fixture `Node.nodeValue`)
 
 ### Repository state and exact-commit reviews
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. The `Node.ownerDocument` implementation commit is `6af09a523b0f023e5bcc884aa32f0b067c8b3eff` (`script: expose node owner document`), parent `1165bfa2302710ce669e45ff966628cb3e8154e0`.
-- The preceding `script: expose node child presence` commit `1165bfa2302710ce669e45ff966628cb3e8154e0` received a fresh GPT-6 Luna High review with no actionable findings; focused tests, diff check, no-CI and ancestry passed.
-- A fresh GPT-6 Luna High reviewer checked exact commit `6af09a523b0f023e5bcc884aa32f0b067c8b3eff` against its parent and found one P2: the `ownerDocument` descriptor lacked explicit `enumerable` and `configurable` flags. It also passed the two focused ownerDocument tests, `git diff --check`, `scripts/assert-no-ci.sh` and ancestry verification. The implementation was correct, but its later `Object.freeze(nodePrototype)` also forced the descriptor back to non-configurable.
-- This correction applies the regular Web IDL attribute/method flags to the shared trusted-fixture node prototype and leaves that prototype extensible. Tests pin the read-only getter flags/no setter, a method's writable/enumerable/configurable flags and prototype extensibility. The exact correction commit hash and its fresh review outcome must be recorded in the next handover. Continue to review each exact commit with a fresh GPT-6 Luna High subagent before creating another commit. No pull request is attached or known; do not push or create one without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Completed implementation commit: `397d06b19cf8b5cab981f6f46c0d6f02808ac84d` (`script: expose node value`), parent `b11d30e59e40233bd62e84501fc992108107721b`.
+- A fresh GPT-6 Luna High reviewer checked exact commit `397d06b19cf8b5cab981f6f46c0d6f02808ac84d` against its parent and found no actionable findings. The reviewer independently passed the two focused `trusted_node_value` tests, `git diff --check`, `scripts/assert-no-ci.sh` and ancestry/clean-tree checks. Review completed before the next commit.
+- `397d06b` is the last feature commit. This handover update must be committed separately and reviewed by a fresh GPT-6 Luna High subagent before another implementation commit. Record this handover commit's exact hash and review outcome in the next handover. No pull request is attached or known; do not push or create one without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
 ### Target completed
 
-- The trusted-fixture base `Node` prototype exposes read-only `ownerDocument`. It returns null on the document node and the bound document-node wrapper for elements and text nodes, including detached nodes. The host validates wrapper/document-generation identity and uses the existing generation-scoped wrapper path; it adds no owner cache or tree storage. Regular Web IDL descriptor flags apply to current attributes and operations on the shared node prototype, which remains extensible. See [Node.ownerDocument evidence](../evidence/dom-node-owner-document.md).
-- Tests cover document-node null, connected element/text nodes, detached element/text nodes, document-wrapper identity, getter and method descriptor flags, prototype extensibility, wrong receivers and stale generations.
+- The trusted-fixture base `Node` prototype exposes `nodeValue` for Document, Element and Text. Text reads its copied data; Document and Element return null. Assignments convert with DOMString semantics (`null`/`undefined` become empty text); only Text stores the result. The existing bounded text mutation path enforces per-call and aggregate payload limits, equality/no-op revision behavior and document-generation checks. No node storage was added. See [Node.nodeValue evidence](../evidence/dom-node-node-value.md).
+- Tests cover Web IDL descriptor flags, reads and writes, one-time object conversion, nullish conversion, Symbol primitive/object rejection, UTF-16 surrogate handling, ignored non-text writes, payload-budget atomicity and revision invariance, wrong receivers and stale generations.
 
 ### Before and after
 
-- Before the descriptor correction, `ownerDocument`'s descriptor defaulted to non-enumerable/non-configurable and prototype freezing overrode the explicit configurable flag. It now follows the regular Web IDL descriptor contract, while scripts retain document-node null and wrapper identity for connected and detached nodes.
+- Before this slice, scripts could not read or update a Text node through the base Node API. The supported fixture subset now has a bounded `nodeValue` binding that routes Text changes through the existing host mutation path; non-Text values remain null and non-Text setters are no-ops.
 
 ### Verification actually performed
 
-- The first focused descriptor assertion failed because `Object.freeze(nodePrototype)` reset configurability. After removing that freeze and normalizing the shared prototype's descriptors, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script trusted_node_owner_document -- --nocapture` passed both tests.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0: workspace checks and tests, all 206 interactive-demo tests, strict Clippy, formatting and local policy gates passed. This correction's run had no demo timeout.
-- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the complete source and documentation diff. No rendering or native-input checks were needed for this binding contract correction.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script trusted_node_value -- --nocapture` passed both focused tests.
+- The first `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` run hit a timing/worker race in one `interactive_demo` test (205/206; observed `Contended` where the test expected `Queued`). The isolated test `worker_snapshot_preserves_only_interaction_state_whose_content_remains_valid` passed 1/1, then a complete rerun of `check-local.sh` exited 0: workspace checks/tests, all 206 interactive-demo tests, strict Clippy and policy gates passed.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed after the final changes. `.github/workflows/` remains absent.
 
 ### Verification not performed; limits and stop point
 
-- No render smoke, native UI or physical-input acceptance, browser interoperability, allocation/RSS profile, standalone latency benchmark, or complete CSS Level 3 / ES2026 conformance run was performed for this descriptor correction.
-- The bridge has no cross-realm platform wrappers. It supports only the fixture's `Document`, `Element` and text node kinds; this does not establish general DOM/WebIDL conformance.
-- The correction is locally green. Its fresh exact-commit review is the required gate before proceeding with the next target.
+- No render smoke, native UI or physical-input acceptance, browser interoperability, allocation/RSS profile, standalone latency benchmark, or complete CSS Level 3 / ES2026 conformance run was performed. This binding change does not alter rendering or native input routing.
+- The bridge has no cross-realm platform wrappers and supports only the fixture's Document, Element and Text kinds; this does not establish general DOM/WebIDL conformance. UTF-8 storage rejects unpaired UTF-16 on Text writes with `NotSupportedError`.
+- This bounded target is complete and locally green; continue the requested product-readiness goal with the next bounded DOM slice.
 
-### Next bounded target — trusted-fixture `Node.nodeValue`
+### Next bounded target — trusted-fixture `Node.textContent`
 
-Add the `nodeValue` getter and setter to the base `Node` prototype for the supported Document, Element and Text nodes. Read text-node data and return null for document and element nodes. Setting a text node to null replaces its data with the empty string; element and document assignments are no-ops. Preserve Web IDL conversion, document-generation checks, mutation revisions and existing text payload limits. Consult the current DOM Standard and Web IDL attribute contract before editing.
+First consult the current DOM Standard and Web IDL contracts and inspect current DOM arena/sidecar behavior. Add `textContent` for the supported Document, Element and Text subset: Document getter returns null and setter is a no-op after string conversion; Text getter/setter reads or replaces its data; Element getter concatenates descendant Text data and setter replaces its children with one Text child for nonempty content or empties them for empty content. Preserve the existing bounds, owner-thread/generation checks, stable wrapper identity and mutation revision rules.
 
-Cover text reads/writes, null-to-empty behavior, unchanged data and revision behavior, element/document null reads and ignored writes, payload-limit rejection, Symbol conversion, wrong receivers and stale generations. Reuse the existing text mutation path; do not add node storage. Update DOM/runtime architecture, DOM evidence, testing, performance, roadmap and handover. Run focused tests and the complete local gate; rendering smoke is unnecessary unless rendering changes. Obtain a fresh GPT-6 Luna High review of every exact commit before creating the following commit.
+Before coding, trace detached-child IDs/wrappers, parent/root links, form-control derived state and mutation invalidation. Prove that element replacement is atomic under node and string budgets, detaches old children without invalidating their wrappers, updates every derived DOM cache, and does not bypass arena ownership. Add deterministic coverage for descendant aggregation, empty/nonempty replacement, detached child behavior and stable wrappers, nullish/object/Symbol conversion, text/aggregate budgets, revision atomicity, wrong receivers and stale generations. If the atomic replacement cannot be proved from existing APIs, split the target into a smaller getter/Text setter slice rather than introducing a partially mutating path. Update runtime/DOM architecture, evidence, testing, performance, roadmap and handover for the implemented subset; run focused tests and the complete local gate. Every commit requires a fresh GPT-6 Luna High review before the next commit.
 
 ### Invariants and PR / CI constraints
 
-- Preserve owner-thread execution, runtime/document-generation validation, stable `NodeId` identity, current live-tree semantics, bounded arena storage and document ownership.
-- Do not add child collections, shadow-tree behavior, new DOM storage, page-worker behavior or broad WebIDL support in this slice.
+- Preserve owner-thread execution, runtime/document-generation validation, stable `NodeId` identity and existing live-tree semantics. Do not add unbounded child storage, query-result retention, shadow-tree behavior or broad WebIDL support.
 - Keep `.github/workflows/` absent. Do not push or create a pull request without explicit human authorization.
 
 ## Previous handover — 2026-10-27 (bounded attribute value operators)
