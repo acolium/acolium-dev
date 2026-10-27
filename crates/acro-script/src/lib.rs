@@ -3110,6 +3110,59 @@ mod tests {
     }
 
     #[test]
+    fn trusted_node_is_connected_tracks_live_document_ancestry() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const status = document.getElementById('status');
+                  const root = status.parentNode;
+                  const text = status.firstChild;
+                  const detached = document.createElement('section');
+                  const leaf = document.createTextNode('leaf');
+                  detached.appendChild(leaf);
+                  const initial = root.isConnected && status.isConnected && text.isConnected
+                    && !detached.isConnected && !leaf.isConnected;
+
+                  status.appendChild(detached);
+                  const attached = detached.isConnected && leaf.isConnected;
+                  const replacement = document.createElement('strong');
+                  status.replaceChild(replacement, detached);
+                  const replaced = replacement.isConnected && !detached.isConnected
+                    && !leaf.isConnected;
+                  status.removeChild(replacement);
+                  return initial && attached && replaced && !replacement.isConnected;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn trusted_node_is_connected_rejects_wrong_and_stale_receivers() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.connectedText = document.getElementById('status').firstChild; globalThis.isConnectedGetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(connectedText), 'isConnected').get; true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_throws_named(&mut runtime, "isConnectedGetter.call({})", "TypeError");
+
+        runtime
+            .bind_document(document_with_status("Replacement"))
+            .expect("replacement document binds");
+        assert_throws_named(&mut runtime, "connectedText.isConnected", "TypeError");
+    }
+
+    #[test]
     fn trusted_node_creation_uses_dom_string_conversion_and_checks_arguments() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

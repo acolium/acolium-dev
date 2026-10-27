@@ -1040,6 +1040,7 @@ const DOM_BOOTSTRAP: &str = r#"
   Object.defineProperties(nodePrototype, {
     nodeType: { get() { return bridge.nodeType(handleFor(this)); } },
     nodeName: { get() { return bridge.nodeName(handleFor(this)); } },
+    isConnected: { get() { return bridge.isConnected(handleFor(this)); } },
     parentNode: { get() { return wrap(bridge.parentNode(handleFor(this))); } },
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     lastChild: { get() { return wrap(bridge.lastChild(handleFor(this))); } },
@@ -2271,6 +2272,16 @@ impl DomBinding {
                         .map_err(|error| throw_binding_error(&ctx, error))
                 },
             )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "isConnected",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                node_is_connected(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
         )?;
 
         let state = Rc::clone(&self.state);
@@ -4075,6 +4086,30 @@ fn node_contains(
     let mut remaining = document.node_ids().len();
     while let Some(node_id) = current {
         if node_id == container.node_id {
+            return Ok(true);
+        }
+        if remaining == 0 {
+            return Err(DocumentBindingError::InvalidNode);
+        }
+        remaining -= 1;
+        current = document
+            .node(node_id)
+            .ok_or(DocumentBindingError::InvalidNode)?
+            .parent();
+    }
+    Ok(false)
+}
+
+fn node_is_connected(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let mut current = Some(handle.node_id);
+    let mut remaining = document.node_ids().len();
+    while let Some(node_id) = current {
+        if node_id == document.root() {
             return Ok(true);
         }
         if remaining == 0 {
