@@ -203,6 +203,11 @@ impl Node {
     }
 
     #[must_use]
+    pub const fn last_child(&self) -> Option<NodeId> {
+        self.last_child
+    }
+
+    #[must_use]
     pub const fn next_sibling(&self) -> Option<NodeId> {
         self.next_sibling
     }
@@ -5075,6 +5080,19 @@ impl Document {
     #[must_use]
     pub fn node(&self, id: NodeId) -> Option<&Node> {
         self.nodes.get(id.index())
+    }
+
+    #[must_use]
+    pub fn previous_sibling(&self, child: NodeId) -> Option<NodeId> {
+        let parent = self.node(child)?.parent()?;
+        let mut previous = None;
+        for sibling in self.children(parent) {
+            if sibling == child {
+                return previous;
+            }
+            previous = Some(sibling);
+        }
+        None
     }
 
     pub fn node_ids(&self) -> impl ExactSizeIterator<Item = NodeId> + '_ {
@@ -11471,6 +11489,39 @@ mod tests {
         assert_eq!(document.mutation_revision(), u64::MAX);
         assert_eq!(document.node(child).unwrap().parent(), Some(parent));
         assert_eq!(document.node(parent).unwrap().first_child(), Some(child));
+    }
+
+    #[test]
+    fn previous_sibling_and_last_child_follow_live_tree_links() {
+        let mut document = Document::new();
+        let parent = document.create_element("parent", vec![]).unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        assert_eq!(document.node(parent).unwrap().last_child(), None);
+
+        let first = document.create_element("first", vec![]).unwrap();
+        let middle = document.create_element("middle", vec![]).unwrap();
+        let last = document.create_element("last", vec![]).unwrap();
+        document.append_child(parent, first).unwrap();
+        document.append_child(parent, middle).unwrap();
+        document.append_child(parent, last).unwrap();
+
+        assert_eq!(document.node(parent).unwrap().last_child(), Some(last));
+        assert_eq!(document.previous_sibling(first), None);
+        assert_eq!(document.previous_sibling(middle), Some(first));
+        assert_eq!(document.previous_sibling(last), Some(middle));
+
+        document.remove_child(parent, middle).unwrap();
+        assert_eq!(document.previous_sibling(last), Some(first));
+        assert_eq!(document.previous_sibling(middle), None);
+
+        let replacement = document.create_element("replacement", vec![]).unwrap();
+        document.replace_child(parent, first, replacement).unwrap();
+        assert_eq!(document.previous_sibling(last), Some(replacement));
+        assert_eq!(document.node(parent).unwrap().last_child(), Some(last));
+        assert_eq!(
+            document.previous_sibling(NodeId::from_index(10_000).unwrap()),
+            None
+        );
     }
 
     #[test]

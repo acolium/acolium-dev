@@ -1040,7 +1040,10 @@ const DOM_BOOTSTRAP: &str = r#"
   Object.defineProperties(nodePrototype, {
     nodeType: { get() { return bridge.nodeType(handleFor(this)); } },
     nodeName: { get() { return bridge.nodeName(handleFor(this)); } },
+    parentNode: { get() { return wrap(bridge.parentNode(handleFor(this))); } },
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
+    lastChild: { get() { return wrap(bridge.lastChild(handleFor(this))); } },
+    previousSibling: { get() { return wrap(bridge.previousSibling(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
     appendChild: { value(child) {
       if (arguments.length === 0) throw new TypeErrorCtor("appendChild requires a node argument");
@@ -2179,6 +2182,20 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "parentNode",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                let parent = parent_node(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))?;
+                parent
+                    .map(|handle| make_token(ctx.clone(), handle))
+                    .transpose()
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "firstChild",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -2198,6 +2215,34 @@ impl DomBinding {
                 let handle =
                     parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
                 let sibling = next_sibling(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))?;
+                sibling
+                    .map(|handle| make_token(ctx.clone(), handle))
+                    .transpose()
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "lastChild",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                let child =
+                    last_child(&state, handle).map_err(|error| throw_binding_error(&ctx, error))?;
+                child
+                    .map(|handle| make_token(ctx.clone(), handle))
+                    .transpose()
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "previousSibling",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                let sibling = previous_sibling(&state, handle)
                     .map_err(|error| throw_binding_error(&ctx, error))?;
                 sibling
                     .map(|handle| make_token(ctx.clone(), handle))
@@ -3910,6 +3955,24 @@ fn dispatch_node_handle(
     })
 }
 
+fn parent_node(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let parent_index = parent_node_index_for(state, handle, handle.node_id.index())?;
+    let Ok(parent_index) = usize::try_from(parent_index) else {
+        return Ok(None);
+    };
+    let generation = handle.generation;
+    dispatch_node_handle(
+        state,
+        generation.runtime_id,
+        generation.sequence,
+        parent_index,
+    )
+    .map(Some)
+}
+
 fn first_child(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
@@ -3935,6 +3998,37 @@ fn next_sibling(
     Ok(document
         .node(handle.node_id)
         .and_then(Node::next_sibling)
+        .map(|node_id| NodeHandle {
+            generation: handle.generation,
+            node_id,
+            _owner_thread_bound: PhantomData,
+        }))
+}
+
+fn last_child(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(document
+        .node(handle.node_id)
+        .and_then(Node::last_child)
+        .map(|node_id| NodeHandle {
+            generation: handle.generation,
+            node_id,
+            _owner_thread_bound: PhantomData,
+        }))
+}
+
+fn previous_sibling(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(document
+        .previous_sibling(handle.node_id)
         .map(|node_id| NodeHandle {
             generation: handle.generation,
             node_id,

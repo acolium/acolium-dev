@@ -2912,6 +2912,94 @@ mod tests {
     }
 
     #[test]
+    fn trusted_node_reverse_traversal_getters_follow_live_tree_links() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const status = document.getElementById('status');
+                  const root = status.parentNode;
+                  const text = status.firstChild;
+                  const parent = document.createElement('section');
+                  const empty = document.createElement('aside');
+                  const single = document.createElement('p');
+                  const only = document.createTextNode('only');
+                  const first = document.createElement('i');
+                  const middle = document.createElement('div');
+                  const middleLeaf = document.createTextNode('leaf');
+                  const last = document.createElement('b');
+                  const inserted = document.createElement('u');
+                  const replacement = document.createElement('strong');
+                  single.appendChild(only);
+                  middle.appendChild(middleLeaf);
+                  parent.appendChild(first);
+                  parent.appendChild(middle);
+                  parent.appendChild(last);
+
+                  const initial = root.nodeType === 9
+                    && root.parentNode === null
+                    && root.lastChild === status
+                    && status.parentNode === root
+                    && status.lastChild === text
+                    && text.parentNode === status
+                    && text.previousSibling === null
+                    && parent.parentNode === null
+                    && empty.lastChild === null
+                    && single.lastChild === only
+                    && only.parentNode === single
+                    && first.previousSibling === null
+                    && middle.previousSibling === first
+                    && last.previousSibling === middle
+                    && parent.lastChild === last
+                    && parent.lastChild === parent.lastChild;
+
+                  parent.insertBefore(inserted, middle);
+                  const insertedOrder = middle.previousSibling === inserted
+                    && inserted.previousSibling === first;
+                  parent.removeChild(inserted);
+                  const removedOrder = middle.previousSibling === first;
+                  parent.replaceChild(replacement, middle);
+                  const replacedOrder = replacement.previousSibling === first
+                    && last.previousSibling === replacement
+                    && parent.lastChild === last
+                    && middle.parentNode === null
+                    && middle.previousSibling === null
+                    && middle.firstChild === middleLeaf
+                    && middleLeaf.parentNode === middle;
+                  return initial && insertedOrder && removedOrder && replacedOrder;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn trusted_node_reverse_traversal_rejects_wrong_and_stale_receivers() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.retainedText = document.getElementById('status').firstChild; globalThis.parentGetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(retainedText), 'parentNode').get; true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_throws_named(&mut runtime, "parentGetter.call({})", "TypeError");
+
+        runtime
+            .bind_document(document_with_status("Replacement"))
+            .expect("replacement document binds");
+        assert_throws_named(&mut runtime, "retainedText.parentNode", "TypeError");
+        assert_throws_named(&mut runtime, "retainedText.lastChild", "TypeError");
+        assert_throws_named(&mut runtime, "retainedText.previousSibling", "TypeError");
+    }
+
+    #[test]
     fn trusted_node_creation_uses_dom_string_conversion_and_checks_arguments() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
