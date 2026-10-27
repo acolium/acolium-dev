@@ -1625,6 +1625,47 @@ mod tests {
         document
     }
 
+    fn document_with_query_targets() -> Document {
+        let mut document = Document::new();
+        let main = document
+            .create_element(
+                "main",
+                vec![
+                    Attribute::new("id", "main"),
+                    Attribute::new("class", "page shell"),
+                ],
+            )
+            .expect("main fits default document limits");
+        let first = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "shared"),
+                    Attribute::new("class", "action primary"),
+                ],
+            )
+            .expect("first button fits default document limits");
+        let second = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "shared"),
+                    Attribute::new("class", "action"),
+                ],
+            )
+            .expect("second button fits default document limits");
+        document
+            .append_child(document.root(), main)
+            .expect("main is detached");
+        document
+            .append_child(main, first)
+            .expect("first button is detached");
+        document
+            .append_child(main, second)
+            .expect("second button is detached");
+        document
+    }
+
     fn assert_throws_named(runtime: &mut ScriptRuntime, source: &str, name: &str) {
         assert_eq!(runtime.evaluate(source), Err(ScriptError::EvaluationFailed));
         assert_eq!(
@@ -2475,6 +2516,70 @@ mod tests {
             runtime.with_document(|document| document.mutation_revision()),
             Ok(changed_revision)
         );
+    }
+
+    #[test]
+    fn document_query_selector_matches_bounded_simple_compounds_in_tree_order() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const main = document.querySelector('main.page'); const first = document.querySelector('button.action'); return main === document.getElementById('main') && first === document.getElementById('shared') && first === document.querySelector('#shared') && first === document.querySelector('.primary') && main === document.querySelector('*') && document.querySelector('article') === null; })()"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const first = document.querySelector('#shared'); const main = document.querySelector('.page'); first.className = 'inactive'; first.setAttribute('id', 'first'); const second = document.querySelector('BUTTON.action'); const added = document.createElement('span'); added.className = 'dynamic'; main.appendChild(added); return second === document.querySelector('#shared') && second === document.querySelector('button.action') && added === document.querySelector('span.dynamic') && document.querySelector('.primary') === null; })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "queries see attribute changes and appended nodes immediately"
+        );
+        assert_throws_named(&mut runtime, "document.querySelector('')", "SyntaxError");
+        assert_throws_named(&mut runtime, "document.querySelector('#')", "SyntaxError");
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('button > span')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('button, span')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('.item'.repeat(33))",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('a'.repeat(1025))",
+            "RangeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(Symbol('selector'))",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.evaluate("globalThis.oldQueryResult = document.querySelector('#shared'); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("replacement document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "document.querySelector('#shared') === document.getElementById('shared')"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "query results share the generation's stable node wrapper"
+        );
+        assert_throws_named(&mut runtime, "oldQueryResult.nodeName", "TypeError");
     }
 
     #[test]

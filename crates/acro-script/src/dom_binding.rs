@@ -13,7 +13,7 @@ use acro_dom::{
 use acro_foundation::NodeId;
 use rquickjs::{
     Context, Ctx, Exception, Function, Object, Persistent, Result as JsResult, String as JsString,
-    object::Property,
+    Value, object::Property,
 };
 
 const BRIDGE_GLOBAL: &str = "__acrolium_dom_bridge";
@@ -22,6 +22,143 @@ pub const MAX_EVENT_LISTENERS_PER_DOCUMENT: usize = 64;
 pub const MAX_CLICK_LISTENERS: usize = MAX_EVENT_LISTENERS_PER_DOCUMENT;
 /// Maximum selection-change events retained before the page task runner drains them.
 pub const MAX_PENDING_SELECT_EVENTS: usize = 64;
+const MAX_QUERY_SELECTOR_BYTES: usize = 4_096;
+const MAX_QUERY_SELECTOR_TERMS: usize = 32;
+
+#[derive(Clone, Copy)]
+struct SimpleQuerySelector<'a> {
+    tag_name: Option<&'a str>,
+    universal: bool,
+    ids: [Option<&'a str>; MAX_QUERY_SELECTOR_TERMS],
+    id_count: usize,
+    classes: [Option<&'a str>; MAX_QUERY_SELECTOR_TERMS],
+    class_count: usize,
+}
+
+impl<'a> SimpleQuerySelector<'a> {
+    fn parse(source: &'a str) -> Option<Self> {
+        let source = source
+            .trim_matches(|character| matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' '));
+        let bytes = source.as_bytes();
+        if bytes.is_empty() {
+            return None;
+        }
+
+        let mut selector = Self {
+            tag_name: None,
+            universal: false,
+            ids: [None; MAX_QUERY_SELECTOR_TERMS],
+            id_count: 0,
+            classes: [None; MAX_QUERY_SELECTOR_TERMS],
+            class_count: 0,
+        };
+        let mut cursor = 0;
+        if bytes[0] == b'*' {
+            selector.universal = true;
+            cursor = 1;
+        } else if query_selector_ident_start(bytes[0]) || bytes[0] == b'-' {
+            let end = consume_query_selector_identifier(bytes, 0)?;
+            selector.tag_name = Some(&source[..end]);
+            cursor = end;
+        }
+
+        while cursor < bytes.len() {
+            let marker = bytes[cursor];
+            if marker != b'#' && marker != b'.' {
+                return None;
+            }
+            let start = cursor.checked_add(1)?;
+            let end = consume_query_selector_identifier(bytes, start)?;
+            if marker == b'#' {
+                let slot = selector.ids.get_mut(selector.id_count)?;
+                *slot = Some(&source[start..end]);
+                selector.id_count += 1;
+            } else {
+                let slot = selector.classes.get_mut(selector.class_count)?;
+                *slot = Some(&source[start..end]);
+                selector.class_count += 1;
+            }
+            cursor = end;
+        }
+
+        (selector.tag_name.is_some()
+            || selector.universal
+            || selector.id_count != 0
+            || selector.class_count != 0)
+            .then_some(selector)
+    }
+
+    fn matches(&self, element: &ElementData) -> bool {
+        if self
+            .tag_name
+            .is_some_and(|tag| !element.tag_name.eq_ignore_ascii_case(tag))
+        {
+            return false;
+        }
+
+        if self.ids[..self.id_count]
+            .iter()
+            .flatten()
+            .copied()
+            .any(|expected| {
+                !element.attributes.iter().any(|attribute| {
+                    attribute.name.as_ref() == "id" && attribute.value.as_ref() == expected
+                })
+            })
+        {
+            return false;
+        }
+
+        self.classes[..self.class_count]
+            .iter()
+            .flatten()
+            .copied()
+            .all(|expected| {
+                element.attributes.iter().any(|attribute| {
+                    attribute.name.as_ref() == "class"
+                        && attribute
+                            .value
+                            .split_ascii_whitespace()
+                            .any(|token| token == expected)
+                })
+            })
+    }
+}
+
+fn query_selector_ident_start(byte: u8) -> bool {
+    byte.is_ascii_alphabetic() || byte == b'_' || byte >= 0x80
+}
+
+fn consume_query_selector_identifier(bytes: &[u8], start: usize) -> Option<usize> {
+    let first = *bytes.get(start)?;
+    let mut cursor = start;
+    if first == b'-' {
+        cursor += 1;
+        let next = *bytes.get(cursor)?;
+        if next == b'-' || query_selector_ident_start(next) {
+            cursor += 1;
+        } else {
+            return None;
+        }
+    } else if query_selector_ident_start(first) {
+        cursor += 1;
+    } else {
+        return None;
+    }
+
+    while bytes.get(cursor).is_some_and(|byte| {
+        query_selector_ident_start(*byte) || byte.is_ascii_digit() || *byte == b'-'
+    }) {
+        cursor += 1;
+    }
+    Some(cursor)
+}
+
+enum QuerySelectorLookup {
+    Invalid,
+    TooLong,
+    Match(Option<NodeHandle>),
+}
 
 const DOM_BOOTSTRAP: &str = r#"
 (() => {
@@ -73,6 +210,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const ErrorCtor = Error;
   const TypeErrorCtor = TypeError;
   const RangeErrorCtor = RangeError;
+  const maxQuerySelectorCodeUnits = 1024;
   const maxClassListArguments = 64;
   const maxClassListTokens = 4096;
   const asciiWhitespace = code =>
@@ -966,6 +1104,20 @@ const DOM_BOOTSTRAP: &str = r#"
 
   const document = Object.freeze({
     getElementById(id) { return wrap(bridge.getElementById(String(id))); },
+    querySelector(selectors) {
+      const selector = requireUtf8DomString(toDOMString(selectors));
+      if (selector.length > maxQuerySelectorCodeUnits) {
+        throw namedError("RangeError", "selector exceeds the supported code-unit limit");
+      }
+      const result = bridge.querySelector(selector);
+      if (result === false) {
+        throw namedError("SyntaxError", "selector is invalid or outside the supported subset");
+      }
+      if (result === true) {
+        throw namedError("RangeError", "selector exceeds the supported byte limit");
+      }
+      return wrap(result);
+    },
     createElement(localName, options) {
       if (arguments.length === 0) throw new TypeErrorCtor("createElement requires a local name");
       if (arguments.length > 1 && options !== undefined) {
@@ -1453,6 +1605,30 @@ impl DomBinding {
                     .map(|handle| make_token(ctx.clone(), handle))
                     .transpose()
             })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "querySelector",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, selectors: JsString<'js>| -> JsResult<Value<'js>> {
+                    let selectors = selectors.to_cstring()?;
+                    if selectors.len() > MAX_QUERY_SELECTOR_BYTES {
+                        return Ok(Value::new_bool(ctx, true));
+                    }
+                    match lookup_element_by_selector(&state, selectors.as_str())
+                        .map_err(|error| throw_binding_error(&ctx, error))?
+                    {
+                        QuerySelectorLookup::Invalid => Ok(Value::new_bool(ctx, false)),
+                        QuerySelectorLookup::TooLong => Ok(Value::new_bool(ctx, true)),
+                        QuerySelectorLookup::Match(None) => Ok(Value::new_null(ctx)),
+                        QuerySelectorLookup::Match(Some(handle)) => {
+                            Ok(make_token(ctx, handle)?.into_value())
+                        }
+                    }
+                },
+            )?,
         )?;
 
         let state = Rc::clone(&self.state);
@@ -2198,6 +2374,37 @@ fn lookup_element_by_id(
         cursor = preorder_next(document, node_id, document.root());
     }
     Ok(None)
+}
+
+fn lookup_element_by_selector(
+    state: &Rc<RefCell<BindingState>>,
+    source: &str,
+) -> Result<QuerySelectorLookup, DocumentBindingError> {
+    if source.len() > MAX_QUERY_SELECTOR_BYTES {
+        return Ok(QuerySelectorLookup::TooLong);
+    }
+    let Some(selector) = SimpleQuerySelector::parse(source) else {
+        return Ok(QuerySelectorLookup::Invalid);
+    };
+
+    let state = state.borrow();
+    let document = bound_document(&state)?;
+    let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
+    let root = document.root();
+    let mut cursor = preorder_next(document, root, root);
+    while let Some(node_id) = cursor {
+        if let Some(NodeKind::Element(element)) = document.node(node_id).map(Node::kind) {
+            if selector.matches(element) {
+                return Ok(QuerySelectorLookup::Match(Some(NodeHandle {
+                    generation,
+                    node_id,
+                    _owner_thread_bound: PhantomData,
+                })));
+            }
+        }
+        cursor = preorder_next(document, node_id, root);
+    }
+    Ok(QuerySelectorLookup::Match(None))
 }
 
 fn create_element(

@@ -1,11 +1,16 @@
 use std::{hint::black_box, time::Instant};
 
+use acro_dom::{Attribute, Document};
 use acro_script::{ScriptLimits, ScriptRuntime};
 
 const FIXTURE: &str =
     "(() => { let sum = 0; for (let i = 0; i < 64; i++) sum += i; return sum; })()";
 const WARMUP_ITERATIONS: usize = 256;
 const MEASURED_ITERATIONS: usize = 4096;
+const QUERY_DOCUMENT_BUTTONS: usize = 4_096;
+const QUERIES_PER_EVALUATION: usize = 64;
+const QUERY_WARMUP_EVALUATIONS: usize = 16;
+const QUERY_MEASURED_EVALUATIONS: usize = 128;
 
 fn main() {
     let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -30,6 +35,81 @@ fn main() {
 
     println!(
         "evaluations={MEASURED_ITERATIONS} elapsed_ns={} ns_per_evaluation={nanos_per_evaluation}",
+        elapsed.as_nanos()
+    );
+
+    benchmark_query_selector();
+}
+
+fn benchmark_query_selector() {
+    let mut document = Document::new();
+    let root = document
+        .create_element("main", Vec::new())
+        .expect("query benchmark root fits document limits");
+    document
+        .append_child(document.root(), root)
+        .expect("query benchmark root is detached");
+    for index in 0..QUERY_DOCUMENT_BUTTONS {
+        let is_target = index + 1 == QUERY_DOCUMENT_BUTTONS;
+        let mut attributes = vec![Attribute::new(
+            "class",
+            if is_target { "item active" } else { "item" },
+        )];
+        if is_target {
+            attributes.push(Attribute::new("id", "query-target"));
+        }
+        let button = document
+            .create_element("button", attributes)
+            .expect("query benchmark button fits document limits");
+        document
+            .append_child(root, button)
+            .expect("query benchmark button is detached");
+    }
+
+    let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+    runtime.bind_document(document).expect("document binds");
+    runtime
+        .evaluate("globalThis.expectedQueryTarget = document.getElementById('query-target'); true")
+        .expect("query benchmark target is stored");
+    benchmark_query_selector_case(
+        &mut runtime,
+        "button.item.active#query-target",
+        "expectedQueryTarget",
+        "last-node match",
+    );
+    benchmark_query_selector_case(&mut runtime, "button.item.missing", "null", "no match");
+}
+
+fn benchmark_query_selector_case(
+    runtime: &mut ScriptRuntime,
+    selector: &str,
+    expected: &str,
+    name: &str,
+) {
+    let query_fixture = format!(
+        "(() => {{ let found = false; for (let i = 0; i < {QUERIES_PER_EVALUATION}; i++) found = document.querySelector('{selector}') === {expected}; return found; }})()"
+    );
+    for _ in 0..QUERY_WARMUP_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("query benchmark fixture evaluates"),
+        );
+    }
+
+    let start = Instant::now();
+    for _ in 0..QUERY_MEASURED_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("query benchmark fixture evaluates"),
+        );
+    }
+    let elapsed = start.elapsed();
+    let queries = QUERY_MEASURED_EVALUATIONS * QUERIES_PER_EVALUATION;
+    let nanos_per_query = elapsed.as_nanos() / queries as u128;
+    println!(
+        "query_selector_buttons={QUERY_DOCUMENT_BUTTONS} case={name} queries={queries} elapsed_ns={} ns_per_query={nanos_per_query}",
         elapsed.as_nanos()
     );
 }
