@@ -21095,9 +21095,18 @@ mod demo {
             generation: acro_browser::NavigationGeneration,
             text: &str,
         ) -> DocumentSnapshot {
-            let document = acro_html::parse(INDEX_HTML).expect("fixture parses");
             let script =
                 format!("document.getElementById('selection').firstChild.data = '{text}'; void 0;");
+            worker_snapshot_with_script(generation, INDEX_HTML, &script)
+        }
+
+        fn worker_snapshot_with_script(
+            generation: acro_browser::NavigationGeneration,
+            html: &str,
+            script: &str,
+        ) -> DocumentSnapshot {
+            let document = acro_html::parse(html).expect("fixture parses");
+            let script = script.to_owned();
             let worker = PageWorker::spawn(
                 generation,
                 document,
@@ -21280,6 +21289,173 @@ mod demo {
                     .text_source(region.source)
                     .is_some_and(|source| source == updated_text)
             }));
+        }
+
+        #[test]
+        fn worker_snapshot_preserves_generic_tabindex_focus_and_key_dispatch() {
+            const HTML: &str = "<!doctype html><html><body><main><div id='generic' tabindex='0'>Generic target</div></main></body></html>";
+            let mut model = rendered_model_with_html(HTML, 800.0);
+            let generation = model.navigation.generation();
+            let target = element_with_id(&model.retained_document.as_ref().unwrap().1, "generic")
+                .expect("generic focus target exists");
+            model.refresh_page_focus_candidates();
+            assert!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .any(|candidate| candidate.target == target)
+            );
+            assert!(
+                model
+                    .keyboard
+                    .set_focused_target(&model.scene, Some(target))
+            );
+
+            let snapshot = worker_snapshot_with_script(
+                generation,
+                HTML,
+                "document.getElementById('generic').setAttribute('data-revision', 'two'); document.getElementById('generic').firstChild.data = 'Generic target after snapshot'; void 0;",
+            );
+            assert_eq!(
+                model.apply_snapshot(snapshot, &TestMeasurer).unwrap(),
+                SnapshotApplyOutcome::Applied
+            );
+            model.refresh_page_focus_candidates();
+            assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(model.rendered_focus_target, Some(target));
+            assert!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .any(|candidate| candidate.target == target)
+            );
+
+            let keydown = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                keydown.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown {
+                    target: event_target,
+                    key: BrowserKey::Enter,
+                    ..
+                }) if event_target == target
+            ));
+            assert_eq!(
+                keydown.page_task, None,
+                "generic Enter has no activation default"
+            );
+        }
+
+        #[test]
+        fn worker_snapshot_clears_generic_focus_when_target_becomes_hidden_or_invalid() {
+            const HTML: &str = "<!doctype html><html><body><main><div id='generic' tabindex='0'>Generic target</div></main></body></html>";
+            for snapshot_script in [
+                "document.getElementById('generic').setAttribute('data-revision', 'hidden'); document.getElementById('generic').setAttribute('style', 'display:none'); document.getElementById('generic').firstChild.data = 'Hidden target'; void 0;",
+                "document.getElementById('generic').setAttribute('data-revision', 'invalid'); document.getElementById('generic').setAttribute('data-extra', '1'); document.getElementById('generic').setAttribute('tabindex', 'invalid'); document.getElementById('generic').firstChild.data = 'Invalid target'; void 0;",
+            ] {
+                let mut model = rendered_model_with_html(HTML, 800.0);
+                let generation = model.navigation.generation();
+                let target =
+                    element_with_id(&model.retained_document.as_ref().unwrap().1, "generic")
+                        .expect("generic focus target exists");
+                model.refresh_page_focus_candidates();
+                assert!(
+                    model
+                        .keyboard
+                        .set_focused_target(&model.scene, Some(target))
+                );
+
+                let snapshot = worker_snapshot_with_script(generation, HTML, snapshot_script);
+                let previous_revision = model
+                    .rendered_document_revision
+                    .expect("model has a rendered document revision")
+                    .1;
+                assert!(snapshot.revision() > previous_revision);
+                assert_eq!(
+                    model.apply_snapshot(snapshot, &TestMeasurer).unwrap(),
+                    SnapshotApplyOutcome::Applied
+                );
+                model.refresh_page_focus_candidates();
+                assert_eq!(model.focus_target(), None);
+                assert!(
+                    !model
+                        .page_focus_candidates
+                        .iter()
+                        .any(|candidate| candidate.target == target)
+                );
+
+                let keydown = model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window: WindowId::new(1),
+                            key: KeyboardKey::Enter,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert_eq!(keydown.page_keydown_task, None);
+                assert_eq!(keydown.page_task, None);
+            }
+        }
+
+        #[test]
+        fn worker_snapshot_clears_generic_focus_when_target_is_removed() {
+            const HTML: &str = "<!doctype html><html><body><main><div id='generic' tabindex='0'>Generic target</div></main></body></html>";
+            let mut model = rendered_model_with_html(HTML, 800.0);
+            let generation = model.navigation.generation();
+            let target = element_with_id(&model.retained_document.as_ref().unwrap().1, "generic")
+                .expect("generic focus target exists");
+            model.refresh_page_focus_candidates();
+            assert!(
+                model
+                    .keyboard
+                    .set_focused_target(&model.scene, Some(target))
+            );
+
+            let snapshot = worker_snapshot_with_script(
+                generation,
+                HTML,
+                "document.getElementById('generic').setAttribute('data-revision', 'removed'); document.getElementById('generic').firstChild.data = 'Removed target'; document.querySelector('main').removeChild(document.getElementById('generic')); void 0;",
+            );
+            let previous_revision = model
+                .rendered_document_revision
+                .expect("model has a rendered document revision")
+                .1;
+            assert!(snapshot.revision() > previous_revision);
+            assert_eq!(
+                model.apply_snapshot(snapshot, &TestMeasurer).unwrap(),
+                SnapshotApplyOutcome::Applied
+            );
+            model.refresh_page_focus_candidates();
+            assert_eq!(model.focus_target(), None);
+            assert!(
+                !model
+                    .page_focus_candidates
+                    .iter()
+                    .any(|candidate| candidate.target == target)
+            );
+
+            let keydown = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(keydown.page_keydown_task, None);
+            assert_eq!(keydown.page_task, None);
         }
 
         #[test]
