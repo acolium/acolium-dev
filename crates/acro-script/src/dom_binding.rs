@@ -1047,6 +1047,7 @@ const DOM_BOOTSTRAP: &str = r#"
     lastChild: { get() { return wrap(bridge.lastChild(handleFor(this))); } },
     previousSibling: { get() { return wrap(bridge.previousSibling(handleFor(this))); } },
     nextSibling: { get() { return wrap(bridge.nextSibling(handleFor(this))); } },
+    hasChildNodes: { value() { return bridge.hasChildNodes(handleFor(this)); } },
     contains: { value(other) {
       if (arguments.length === 0) throw new TypeErrorCtor("contains requires a node or null argument");
       return bridge.contains(handleFor(this), other == null ? null : handleFor(other));
@@ -2211,6 +2212,17 @@ impl DomBinding {
                 parent
                     .map(|handle| make_token(ctx.clone(), handle))
                     .transpose()
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "hasChildNodes",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                node_has_child_nodes(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
             })?,
         )?;
 
@@ -4109,6 +4121,19 @@ fn previous_sibling(
             node_id,
             _owner_thread_bound: PhantomData,
         }))
+}
+
+fn node_has_child_nodes(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(document
+        .node(handle.node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?
+        .first_child()
+        .is_some())
 }
 
 fn node_contains(

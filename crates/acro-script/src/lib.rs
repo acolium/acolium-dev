@@ -3221,6 +3221,65 @@ mod tests {
     }
 
     #[test]
+    fn trusted_node_has_child_nodes_tracks_live_child_links() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const status = document.getElementById('status');
+                  const root = status.parentNode;
+                  const text = status.firstChild;
+                  const detached = document.createElement('section');
+                  const first = document.createTextNode('first');
+                  const replacement = document.createTextNode('replacement');
+                  const initial = root.hasChildNodes()
+                    && status.hasChildNodes()
+                    && !text.hasChildNodes()
+                    && !detached.hasChildNodes();
+
+                  detached.appendChild(first);
+                  const appended = detached.hasChildNodes() && !first.hasChildNodes();
+                  detached.replaceChild(replacement, first);
+                  const replaced = detached.hasChildNodes()
+                    && !first.hasChildNodes()
+                    && !replacement.hasChildNodes();
+                  detached.removeChild(replacement);
+                  return initial && appended && replaced && !detached.hasChildNodes();
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn trusted_node_has_child_nodes_rejects_wrong_and_stale_receivers() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.hasChildNodesText = document.getElementById('status').firstChild; globalThis.hasChildNodesMethod = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(hasChildNodesText), 'hasChildNodes').value; true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_throws_named(&mut runtime, "hasChildNodesMethod.call({})", "TypeError");
+
+        runtime
+            .bind_document(document_with_status("Replacement"))
+            .expect("replacement document binds");
+        assert_throws_named(
+            &mut runtime,
+            "hasChildNodesText.hasChildNodes()",
+            "TypeError",
+        );
+    }
+
+    #[test]
     fn trusted_node_creation_uses_dom_string_conversion_and_checks_arguments() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
