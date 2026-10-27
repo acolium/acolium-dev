@@ -1300,8 +1300,8 @@ fn positioned_object_rect(
             true,
         ) as f32
     } else {
-        horizontal_free_space * position_percent(object_position.horizontal()).unwrap_or(50.0)
-            / 100.0
+        horizontal_free_space
+            * (position_percent(object_position.horizontal()).unwrap_or(50.0) / 100.0)
     };
     let vertical_offset = if object_position.vertical_from_far_edge() {
         position_offset(
@@ -1310,7 +1310,7 @@ fn positioned_object_rect(
             true,
         ) as f32
     } else {
-        vertical_free_space * position_percent(object_position.vertical()).unwrap_or(50.0) / 100.0
+        vertical_free_space * (position_percent(object_position.vertical()).unwrap_or(50.0) / 100.0)
     };
     Rect::new(
         element_rect.origin.x + horizontal_offset,
@@ -3307,6 +3307,20 @@ mod tests {
         );
         assert_eq!(clipped_draw_rect, Rect::new(10.0, 20.0, 16.0, 10.0));
         assert_eq!(clipped_uv_rect, Rect::new(0.375, 0.1875, 0.5, 0.625));
+    }
+
+    #[test]
+    fn object_position_full_percentage_keeps_extreme_finite_free_space_finite() {
+        let (positioned, uv_rect) = image_draw_geometry(
+            Rect::new(0.0, 0.0, f32::MAX, 80.0),
+            Size::new(16.0, 16.0),
+            ObjectPosition::new(100.0, 50.0),
+        );
+
+        assert_eq!(positioned.origin.x, f32::MAX);
+        assert_eq!(positioned.origin.y, 32.0);
+        assert!(positioned.origin.x.is_finite());
+        assert_eq!(uv_rect, Rect::new(0.0, 0.0, 1.0, 1.0));
     }
 
     #[test]
