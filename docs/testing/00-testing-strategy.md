@@ -147,9 +147,9 @@ Browser task tests preserve the target and finite Enter/Space activation key. Ru
 
 - **Radio input interaction tests:** named group assignment, dirty checkedness and content-attribute independence, same-tree/resolved-form-owner matching, unnamed/different-name boundaries, first duplicate-ID resolution and wrong-kind blocking, empty and unresolved references, disconnected explicit controls, checked/name/form/type/ID mutation normalization, connected-subtree and insert-before normalization, connected-index snapshot/accounting, cancellation rollback after group changes, revision-exhaustion rollback, disabled suppression, `click` pre-activation visibility, `input`/`change` order and Space activation are covered. Interactive-demo tests prove one Tab stop for the fixture group, checked-member entry, wrapped arrow focus and selection across explicit ownership, cancellation-result correlation, Space and pointer routes to the worker, disabled-control exclusion, clipped focus outlines, and worker-snapshot `:checked` paint. Packaged-preview CUA used Tab and Right to move to the second radio, then Tab to the text input; physical keyboard acceptance and canonical pixel capture remain unverified.
 
-## CSS relative font-size coverage
+## CSS font-size coverage
 
-Style tests cover pixel, zero, percentage and `em` parsing; nested parent-relative resolution; invalid negative, non-finite and overflowing values; and cascade importance. Layout verifies the computed relative size reaches text measurement and fragment width. See [relative font-size evidence](../evidence/css-relative-font-size.md).
+Style tests cover pixel, zero, percentage and `em` parsing; case-insensitive parsing and scaling of all seven absolute-size keywords; absolute keyword inheritance independent of the parent size; invalid negative, non-finite and overflowing values; and source-order and `!important` cascade precedence. Layout verifies relative sizing and an absolute keyword reach text measurement and fragment width. See [font-size evidence](../evidence/css-relative-font-size.md).
 
 ## CSS relative line-height coverage
 

@@ -136,6 +136,18 @@ pub(super) enum FontSizeValue {
     Length(f32),
     Percentage(f32),
     Em(f32),
+    AbsoluteKeyword(AbsoluteFontSizeKeyword),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum AbsoluteFontSizeKeyword {
+    XxSmall,
+    XSmall,
+    Small,
+    Medium,
+    Large,
+    XLarge,
+    XxLarge,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -4612,6 +4624,26 @@ fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
 
 fn parse_font_size(source: &str) -> Option<FontSizeValue> {
     let source = trim_css_whitespace(source);
+    let keyword = if source.eq_ignore_ascii_case("xx-small") {
+        Some(AbsoluteFontSizeKeyword::XxSmall)
+    } else if source.eq_ignore_ascii_case("x-small") {
+        Some(AbsoluteFontSizeKeyword::XSmall)
+    } else if source.eq_ignore_ascii_case("small") {
+        Some(AbsoluteFontSizeKeyword::Small)
+    } else if source.eq_ignore_ascii_case("medium") {
+        Some(AbsoluteFontSizeKeyword::Medium)
+    } else if source.eq_ignore_ascii_case("large") {
+        Some(AbsoluteFontSizeKeyword::Large)
+    } else if source.eq_ignore_ascii_case("x-large") {
+        Some(AbsoluteFontSizeKeyword::XLarge)
+    } else if source.eq_ignore_ascii_case("xx-large") {
+        Some(AbsoluteFontSizeKeyword::XxLarge)
+    } else {
+        None
+    };
+    if let Some(keyword) = keyword {
+        return Some(FontSizeValue::AbsoluteKeyword(keyword));
+    }
     if let Some(number) = source.strip_suffix('%') {
         return parse_non_negative_finite_number(number).map(FontSizeValue::Percentage);
     }
@@ -5213,10 +5245,10 @@ fn hex_digit(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue, LineHeightValue,
-        NthChild, Property, RuleIndex, SelectorMatchScratch, parse_color, parse_declarations,
-        parse_declarations_with_importance, parse_length, parse_selector, parse_stylesheet,
-        parse_stylesheet_for_viewport,
+        AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
+        LineHeightValue, NthChild, Property, RuleIndex, SelectorMatchScratch, parse_color,
+        parse_declarations, parse_declarations_with_importance, parse_length, parse_selector,
+        parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
         BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
@@ -5651,6 +5683,42 @@ mod tests {
             ]
         );
         assert!(parse_declarations("font-size: -1px; font-size: -1%; font-size: -1em; font-size: NaN%; font-size: 1e100em").is_empty());
+    }
+
+    #[test]
+    fn parses_absolute_font_size_keywords_case_insensitively() {
+        assert_eq!(
+            parse_declarations(
+                "font-size: xx-small; font-size: X-SMALL; font-size: Small; font-size: MEDIUM; font-size: Large; font-size: x-large; font-size: XX-LARGE"
+            ),
+            [
+                Property::FontSize(FontSizeValue::AbsoluteKeyword(
+                    AbsoluteFontSizeKeyword::XxSmall
+                )),
+                Property::FontSize(FontSizeValue::AbsoluteKeyword(
+                    AbsoluteFontSizeKeyword::XSmall
+                )),
+                Property::FontSize(FontSizeValue::AbsoluteKeyword(
+                    AbsoluteFontSizeKeyword::Small
+                )),
+                Property::FontSize(FontSizeValue::AbsoluteKeyword(
+                    AbsoluteFontSizeKeyword::Medium
+                )),
+                Property::FontSize(FontSizeValue::AbsoluteKeyword(
+                    AbsoluteFontSizeKeyword::Large
+                )),
+                Property::FontSize(FontSizeValue::AbsoluteKeyword(
+                    AbsoluteFontSizeKeyword::XLarge
+                )),
+                Property::FontSize(FontSizeValue::AbsoluteKeyword(
+                    AbsoluteFontSizeKeyword::XxLarge
+                )),
+            ]
+        );
+        assert!(
+            parse_declarations("font-size: larger; font-size: smaller; font-size: xxx-large")
+                .is_empty()
+        );
     }
 
     #[test]

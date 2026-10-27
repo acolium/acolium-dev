@@ -997,6 +997,8 @@ pub struct ComputedStyle {
     pub padding_left: f32,
 }
 
+const MEDIUM_FONT_SIZE_PX: f32 = 16.0;
+
 impl Default for ComputedStyle {
     fn default() -> Self {
         Self {
@@ -1040,7 +1042,7 @@ impl Default for ComputedStyle {
             border: Border::default(),
             outline: Outline::default(),
             border_radii: [RadiusPair::ZERO; 4],
-            font_size: 16.0,
+            font_size: MEDIUM_FONT_SIZE_PX,
             line_height: LineHeight::Normal,
             font_weight: 400,
             italic: false,
@@ -2127,6 +2129,18 @@ fn resolve_font_size(value: css::FontSizeValue, font_size_basis: f32) -> Option<
             f64::from(font_size_basis) * f64::from(value) / 100.0
         }
         css::FontSizeValue::Em(value) => f64::from(font_size_basis) * f64::from(value),
+        css::FontSizeValue::AbsoluteKeyword(keyword) => {
+            let scale = match keyword {
+                css::AbsoluteFontSizeKeyword::XxSmall => 3.0 / 5.0,
+                css::AbsoluteFontSizeKeyword::XSmall => 3.0 / 4.0,
+                css::AbsoluteFontSizeKeyword::Small => 8.0 / 9.0,
+                css::AbsoluteFontSizeKeyword::Medium => 1.0,
+                css::AbsoluteFontSizeKeyword::Large => 6.0 / 5.0,
+                css::AbsoluteFontSizeKeyword::XLarge => 3.0 / 2.0,
+                css::AbsoluteFontSizeKeyword::XxLarge => 2.0,
+            };
+            f64::from(MEDIUM_FONT_SIZE_PX) * scale
+        }
     };
     (resolved.is_finite() && (0.0..=f64::from(f32::MAX)).contains(&resolved))
         .then_some(resolved as f32)
@@ -4338,6 +4352,73 @@ mod tests {
                 .get(node_with_id(&document, "overflow-percent"))
                 .font_size,
             1e38
+        );
+    }
+
+    #[test]
+    fn absolute_font_size_keywords_use_the_medium_scale_and_inherit_as_lengths() {
+        let document = parse(
+            "<div style='font-size:24px'><span id='xx-small' style='font-size:xx-small'><i id='xx-small-child'></i></span><span id='x-small' style='font-size:x-small'><i id='x-small-child'></i></span><span id='small' style='font-size:small'><i id='small-child'></i></span><span id='medium' style='font-size:medium'><i id='medium-child'></i></span><span id='large' style='font-size:large'><i id='large-child'></i></span><span id='x-large' style='font-size:x-large'><i id='x-large-child'></i></span><span id='xx-large' style='font-size:xx-large'><i id='xx-large-child'></i></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let expected = [
+            ("xx-small", "xx-small-child", 9.6),
+            ("x-small", "x-small-child", 12.0),
+            ("small", "small-child", 128.0 / 9.0),
+            ("medium", "medium-child", 16.0),
+            ("large", "large-child", 19.2),
+            ("x-large", "x-large-child", 24.0),
+            ("xx-large", "xx-large-child", 32.0),
+        ];
+
+        for (id, child_id, expected_size) in expected {
+            let size = styles.get(node_with_id(&document, id)).font_size;
+            let inherited_size = styles.get(node_with_id(&document, child_id)).font_size;
+            assert!((size - expected_size).abs() < 0.0001, "{id}: {size}");
+            assert_eq!(inherited_size, size, "{child_id}");
+        }
+    }
+
+    #[test]
+    fn font_size_keywords_follow_cascade_order_and_ignore_unsupported_values() {
+        let document = parse(
+            "<style>#sheet-important { font-size:small !important; } #inline-important { font-size:small !important; }</style><div style='font-size:24px'><span id='source-order' style='font-size:xx-small;font-size:large'></span><span id='important' style='font-size:small !important;font-size:large'></span><span id='sheet-important' style='font-size:xx-large'></span><span id='inline-important' style='font-size:large !important'></span><span id='unsupported' style='font-size:smaller'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert!(
+            (styles
+                .get(node_with_id(&document, "source-order"))
+                .font_size
+                - 19.2)
+                .abs()
+                < 0.0001
+        );
+        assert!(
+            (styles.get(node_with_id(&document, "important")).font_size - 128.0 / 9.0).abs()
+                < 0.0001
+        );
+        assert!(
+            (styles
+                .get(node_with_id(&document, "sheet-important"))
+                .font_size
+                - 128.0 / 9.0)
+                .abs()
+                < 0.0001
+        );
+        assert!(
+            (styles
+                .get(node_with_id(&document, "inline-important"))
+                .font_size
+                - 19.2)
+                .abs()
+                < 0.0001
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "unsupported")).font_size,
+            24.0
         );
     }
 

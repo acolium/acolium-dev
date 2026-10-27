@@ -8312,6 +8312,29 @@ mod tests {
         assert_eq!(fragment.rect.size.width, 120.0);
     }
 
+    #[test]
+    fn absolute_font_size_keyword_reaches_text_layout_metrics() {
+        let document = parse("<span style='font-size:x-large'>absolute</span>").unwrap();
+        let styles = compute_styles(&document);
+        let text_node = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Text(text)) if &**text == "absolute")
+            })
+            .unwrap();
+
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == text_node)
+            .unwrap();
+
+        assert_eq!(fragment.font_size, 24.0);
+        assert_eq!(fragment.rect.size.width, 96.0);
+    }
+
     fn circular_radii(
         [top_left, top_right, bottom_right, bottom_left]: [f32; 4],
     ) -> [CornerRadius; 4] {
