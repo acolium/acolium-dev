@@ -34,7 +34,10 @@ const QUERY_SELECTOR_FIRST_CHILD: u8 = 1 << 0;
 const QUERY_SELECTOR_LAST_CHILD: u8 = 1 << 1;
 const QUERY_SELECTOR_EMPTY: u8 = 1 << 2;
 const QUERY_SELECTOR_ROOT: u8 = 1 << 3;
+const QUERY_SELECTOR_FIRST_OF_TYPE: u8 = 1 << 4;
+const QUERY_SELECTOR_LAST_OF_TYPE: u8 = 1 << 5;
 const QUERY_SELECTOR_ONLY_CHILD: u8 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
+const QUERY_SELECTOR_ONLY_OF_TYPE: u8 = QUERY_SELECTOR_FIRST_OF_TYPE | QUERY_SELECTOR_LAST_OF_TYPE;
 
 #[derive(Clone, Copy)]
 struct QuerySelectorElementState {
@@ -183,8 +186,10 @@ impl QuerySelectorTypePositions {
         document: &Document,
         selector: &QuerySelectorList<'_>,
     ) -> Result<Self, DocumentBindingError> {
-        let from_start = selector.has_nth_of_type_pseudo_class;
-        let from_end = selector.has_nth_last_of_type_pseudo_class;
+        let from_start =
+            selector.has_nth_of_type_pseudo_class || selector.has_first_of_type_pseudo_class;
+        let from_end =
+            selector.has_nth_last_of_type_pseudo_class || selector.has_last_of_type_pseudo_class;
         if !from_start && !from_end {
             return Ok(Self {
                 from_start: None,
@@ -201,7 +206,12 @@ impl QuerySelectorTypePositions {
             .iter()
             .flatten()
         {
-            if compound.nth_of_type_count == 0 && compound.nth_last_of_type_count == 0 {
+            if compound.nth_of_type_count == 0
+                && compound.nth_last_of_type_count == 0
+                && compound.pseudo_class_flags
+                    & (QUERY_SELECTOR_FIRST_OF_TYPE | QUERY_SELECTOR_LAST_OF_TYPE)
+                    == 0
+            {
                 continue;
             }
             let Some(tag_name) = compound.tag_name else {
@@ -389,7 +399,7 @@ fn fill_query_selector_type_positions_for_all_names(
                 let mut child = document
                     .node(parent_id)
                     .ok_or(DocumentBindingError::InvalidNode)?
-                    .last_child();
+                    .first_child();
                 while let Some(child_id) = child {
                     let child_node = document
                         .node(child_id)
@@ -400,7 +410,7 @@ fn fill_query_selector_type_positions_for_all_names(
                             .checked_sub(1)
                             .ok_or(DocumentBindingError::InvalidNode)?;
                     }
-                    child = child_node.previous_sibling();
+                    child = child_node.next_sibling();
                 }
             }
             continue;
@@ -410,7 +420,7 @@ fn fill_query_selector_type_positions_for_all_names(
             let mut child = document
                 .node(parent_id)
                 .ok_or(DocumentBindingError::InvalidNode)?
-                .last_child();
+                .first_child();
             while let Some(child_id) = child {
                 let child_node = document
                     .node(child_id)
@@ -424,7 +434,7 @@ fn fill_query_selector_type_positions_for_all_names(
                         .checked_sub(1)
                         .ok_or(DocumentBindingError::InvalidNode)?;
                 }
-                child = child_node.previous_sibling();
+                child = child_node.next_sibling();
             }
         }
     }
@@ -485,7 +495,9 @@ impl QuerySelectorMatchFrame {
         let (element_type_index, element_type_index_from_end) =
             if matches!(node.kind(), NodeKind::Element(_))
                 && (selector.has_nth_of_type_pseudo_class
-                    || selector.has_nth_last_of_type_pseudo_class)
+                    || selector.has_nth_last_of_type_pseudo_class
+                    || selector.has_first_of_type_pseudo_class
+                    || selector.has_last_of_type_pseudo_class)
             {
                 if let Some(type_positions) = type_positions {
                     type_positions.positions(node_id)
@@ -493,8 +505,10 @@ impl QuerySelectorMatchFrame {
                     element_type_sibling_positions(
                         document,
                         node_id,
-                        selector.has_nth_of_type_pseudo_class,
-                        selector.has_nth_last_of_type_pseudo_class,
+                        selector.has_nth_of_type_pseudo_class
+                            || selector.has_first_of_type_pseudo_class,
+                        selector.has_nth_last_of_type_pseudo_class
+                            || selector.has_last_of_type_pseudo_class,
                     )?
                 }
             } else {
@@ -748,6 +762,12 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_LAST_CHILD
                     } else if pseudo_class.eq_ignore_ascii_case("only-child") {
                         QUERY_SELECTOR_ONLY_CHILD
+                    } else if pseudo_class.eq_ignore_ascii_case("first-of-type") {
+                        QUERY_SELECTOR_FIRST_OF_TYPE
+                    } else if pseudo_class.eq_ignore_ascii_case("last-of-type") {
+                        QUERY_SELECTOR_LAST_OF_TYPE
+                    } else if pseudo_class.eq_ignore_ascii_case("only-of-type") {
+                        QUERY_SELECTOR_ONLY_OF_TYPE
                     } else {
                         return None;
                     };
@@ -785,6 +805,16 @@ impl<'a> SimpleQuerySelector<'a> {
             return false;
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_ROOT != 0 && !element_state.is_root {
+            return false;
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_FIRST_OF_TYPE != 0
+            && element_state.element_type_index != 1
+        {
+            return false;
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_LAST_OF_TYPE != 0
+            && element_state.element_type_index_from_end != 1
+        {
             return false;
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_FIRST_CHILD != 0
@@ -883,7 +913,12 @@ impl<'a> SimpleQuerySelector<'a> {
     }
 
     fn has_position_pseudo_class(&self) -> bool {
-        self.pseudo_class_flags & (QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD) != 0
+        self.pseudo_class_flags
+            & (QUERY_SELECTOR_FIRST_CHILD
+                | QUERY_SELECTOR_LAST_CHILD
+                | QUERY_SELECTOR_FIRST_OF_TYPE
+                | QUERY_SELECTOR_LAST_OF_TYPE)
+            != 0
             || self.nth_child_count != 0
             || self.nth_last_child_count != 0
             || self.nth_of_type_count != 0
@@ -905,6 +940,8 @@ struct QuerySelectorList<'a> {
     has_nth_last_child_pseudo_class: bool,
     has_nth_of_type_pseudo_class: bool,
     has_nth_last_of_type_pseudo_class: bool,
+    has_first_of_type_pseudo_class: bool,
+    has_last_of_type_pseudo_class: bool,
     compounds: [Option<SimpleQuerySelector<'a>>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
     combinators: [Option<QuerySelectorCombinator>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
     compound_count: usize,
@@ -1030,6 +1067,8 @@ impl<'a> QuerySelectorList<'a> {
             has_nth_last_child_pseudo_class: false,
             has_nth_of_type_pseudo_class: false,
             has_nth_last_of_type_pseudo_class: false,
+            has_first_of_type_pseudo_class: false,
+            has_last_of_type_pseudo_class: false,
             compounds: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
             combinators: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
             compound_count: 0,
@@ -1099,6 +1138,10 @@ impl<'a> QuerySelectorList<'a> {
                 list.has_nth_last_child_pseudo_class |= compound.nth_last_child_count != 0;
                 list.has_nth_of_type_pseudo_class |= compound.nth_of_type_count != 0;
                 list.has_nth_last_of_type_pseudo_class |= compound.nth_last_of_type_count != 0;
+                list.has_first_of_type_pseudo_class |=
+                    compound.pseudo_class_flags & QUERY_SELECTOR_FIRST_OF_TYPE != 0;
+                list.has_last_of_type_pseudo_class |=
+                    compound.pseudo_class_flags & QUERY_SELECTOR_LAST_OF_TYPE != 0;
                 if index + 1 < parsed_branch.compound_count {
                     list.combinators[compound_start + index] = parsed_branch.combinators[index];
                 }
@@ -1455,17 +1498,16 @@ impl<'a> QuerySelectorList<'a> {
         } else {
             element_sibling_index_from_end(document, node_id)?
         };
-        let (element_type_index, element_type_index_from_end) =
-            if compound.nth_of_type_count != 0 || compound.nth_last_of_type_count != 0 {
-                element_type_sibling_positions(
-                    document,
-                    node_id,
-                    compound.nth_of_type_count != 0,
-                    compound.nth_last_of_type_count != 0,
-                )?
-            } else {
-                (0, 0)
-            };
+        let from_type_start = compound.nth_of_type_count != 0
+            || compound.pseudo_class_flags & QUERY_SELECTOR_FIRST_OF_TYPE != 0;
+        let from_type_end = compound.nth_last_of_type_count != 0
+            || compound.pseudo_class_flags & QUERY_SELECTOR_LAST_OF_TYPE != 0;
+        let (element_type_index, element_type_index_from_end) = if from_type_start || from_type_end
+        {
+            element_type_sibling_positions(document, node_id, from_type_start, from_type_end)?
+        } else {
+            (0, 0)
+        };
         let element_state = QuerySelectorElementState {
             is_first_child: compound.pseudo_class_flags & QUERY_SELECTOR_FIRST_CHILD == 0
                 || previous_element_sibling(document, node_id)?.is_none(),
@@ -6734,7 +6776,9 @@ mod tests {
             ":nth-of-type()",
             ":nth-last-of-type(1n+)",
             ":nth-last-of-type(9223372036854775808)",
-            ":first-of-type",
+            ":first-of-type()",
+            ":last-of-type()",
+            ":only-of-type()",
             ":last-childish",
             "button::only-child",
         ] {

@@ -3212,9 +3212,9 @@ mod tests {
             ":",
             "::first-child",
             ":first-child()",
-            ":first-of-type",
+            ":first-of-type()",
             ":last-childish",
-            "button:first-child, :only-of-type",
+            "button:first-child, :only-of-type()",
         ] {
             assert_throws_named(
                 &mut runtime,
@@ -3470,6 +3470,10 @@ mod tests {
                       document.querySelectorAll('p:nth-of-type(odd)')[1] === third,
                     main.querySelectorAll(':nth-of-type(odd)').length === 3 &&
                       main.querySelectorAll(':nth-last-of-type(1)').length === 2,
+                    main.querySelectorAll(':nth-last-of-type(1)')[0] === other &&
+                      main.querySelectorAll(':nth-last-of-type(1)')[1] === third,
+                    main.querySelectorAll(':nth-last-of-type(2)').length === 1 &&
+                      main.querySelectorAll(':nth-last-of-type(2)')[0] === second,
                     main.querySelector('P:NTH-OF-TYPE(2)') === second,
                     main.querySelectorAll('p:nth-of-type(-2n + 3)').length === 2,
                     main.querySelectorAll('p:nth-of-type(0n)').length === 0,
@@ -3540,6 +3544,104 @@ mod tests {
             "document.querySelector(':nth-of-type(1)'.repeat(80))",
             "RangeError",
         );
+    }
+
+    #[test]
+    fn first_last_and_only_of_type_match_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  main.textContent = '';
+                  const first = document.createElement('P');
+                  const onlySpan = document.createElement('span');
+                  const last = document.createElement('p');
+                  const onlyEm = document.createElement('em');
+                  main.appendChild(first);
+                  main.appendChild(document.createTextNode('interleaved'));
+                  main.appendChild(onlySpan);
+                  main.appendChild(last);
+                  main.appendChild(onlyEm);
+
+                  const firstTypes = main.querySelectorAll(':first-of-type');
+                  const initial = [
+                    document.querySelector('p:first-of-type') === first,
+                    document.querySelectorAll('p:first-of-type').length === 1 &&
+                      document.querySelectorAll('p:first-of-type')[0] === first,
+                    main.querySelector('p:last-of-type') === last,
+                    main.querySelectorAll(':last-of-type').length === 3 &&
+                      main.querySelectorAll(':last-of-type')[0] === onlySpan &&
+                      main.querySelectorAll(':last-of-type')[1] === last &&
+                      main.querySelectorAll(':last-of-type')[2] === onlyEm,
+                    main.querySelectorAll(':only-of-type').length === 2 &&
+                      main.querySelectorAll(':only-of-type')[0] === onlySpan &&
+                      main.querySelectorAll(':only-of-type')[1] === onlyEm,
+                    first.matches('p:first-of-type') && last.matches('P:last-of-type'),
+                    last.closest('main > p:last-of-type') === last,
+                    document.querySelector('p:first-of-type + span:last-of-type') === onlySpan,
+                    document.querySelectorAll(
+                      'p:first-of-type, p:only-of-type, p:first-of-type'
+                    ).length === 1,
+                    main.matches('main:only-of-type'),
+                    main.closest('main:only-of-type') === main,
+                    firstTypes.length === 3 && firstTypes[0] === first &&
+                      firstTypes[1] === onlySpan && firstTypes[2] === onlyEm
+                  ];
+
+                  const detached = document.createElement('aside');
+                  const uniform = document.createElement('section');
+                  const firstButton = document.createElement('button');
+                  const middleButton = document.createElement('button');
+                  const lastButton = document.createElement('button');
+                  uniform.appendChild(firstButton);
+                  uniform.appendChild(middleButton);
+                  uniform.appendChild(lastButton);
+                  const detachedMatch = detached.matches(
+                    ':first-of-type:last-of-type:only-of-type'
+                  ) && detached.closest('aside:only-of-type') === detached &&
+                    uniform.querySelectorAll(':last-of-type').length === 1 &&
+                    uniform.querySelector(':last-of-type') === lastButton;
+                  const inserted = document.createElement('p');
+                  main.insertBefore(inserted, first);
+                  const liveInsertion = inserted.matches('p:first-of-type') &&
+                    !first.matches('p:first-of-type') &&
+                    document.querySelector('p:first-of-type') === inserted &&
+                    firstTypes.length === 3 && firstTypes[0] === first;
+                  main.removeChild(inserted);
+                  const liveRemoval = first.matches('p:first-of-type') &&
+                    last.matches('p:last-of-type');
+                  const extraSpan = document.createElement('SPAN');
+                  main.appendChild(extraSpan);
+                  const liveAppend = onlySpan.matches('span:first-of-type') &&
+                    extraSpan.matches('span:last-of-type') &&
+                    main.querySelectorAll('span:only-of-type').length === 0;
+                  main.removeChild(extraSpan);
+                  return initial.every(Boolean) && detachedMatch && liveInsertion &&
+                    liveRemoval && liveAppend;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "same-type boundary pseudo-classes match across DOM methods and live mutations; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":first-of-type()",
+            ":last-of-type()",
+            ":only-of-type()",
+            "p:first-of-type, :only-of-type()",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
     }
 
     #[test]
