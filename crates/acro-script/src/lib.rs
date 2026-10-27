@@ -3358,6 +3358,234 @@ mod tests {
     }
 
     #[test]
+    fn trusted_node_value_follows_text_and_non_text_node_semantics() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const element = document.getElementById('status');
+                  const text = element.firstChild;
+                  const documentNode = element.parentNode;
+                  const descriptor = Object.getOwnPropertyDescriptor(
+                    Object.getPrototypeOf(text), 'nodeValue'
+                  );
+                  return text.nodeValue === 'Ready'
+                    && element.nodeValue === null
+                    && documentNode.nodeValue === null
+                    && descriptor.enumerable
+                    && descriptor.configurable
+                    && typeof descriptor.get === 'function'
+                    && typeof descriptor.set === 'function';
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.nodeValueConversions = 0; globalThis.status = document.getElementById('status'); status.firstChild.nodeValue = { toString() { nodeValueConversions++; return 'converted'; } }; status.firstChild.nodeValue === 'converted' && nodeValueConversions === 1"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let converted_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(converted_revision, initial_revision + 1);
+
+        assert_eq!(
+            runtime.evaluate(
+                "status.firstChild.nodeValue = 'converted'; status.firstChild.nodeValue === 'converted'"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(converted_revision)
+        );
+
+        assert_eq!(
+            runtime
+                .evaluate("status.firstChild.nodeValue = null; status.firstChild.nodeValue === ''"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let empty_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(empty_revision, converted_revision + 1);
+        assert_eq!(
+            runtime.evaluate(
+                "status.firstChild.nodeValue = undefined; status.firstChild.nodeValue === ''"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(empty_revision)
+        );
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const element = document.getElementById('status');
+                  const documentNode = element.parentNode;
+                  let conversions = 0;
+                  const value = { toString() { conversions++; return 'ignored'; } };
+                  element.nodeValue = value;
+                  documentNode.nodeValue = value;
+                  let large = 'x';
+                  while (large.length < 1_048_577) large += large;
+                  element.nodeValue = large;
+                  documentNode.nodeValue = large;
+                  return conversions === 2
+                    && element.nodeValue === null
+                    && documentNode.nodeValue === null;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(empty_revision)
+        );
+    }
+
+    #[test]
+    fn trusted_node_value_rejects_invalid_receivers_and_preserves_payload_limits() {
+        let limits = ScriptLimits::new(
+            16 * 1024 * 1024,
+            256 * 1024,
+            256 * 1024,
+            64 * 1024,
+            1_000_000,
+        )
+        .expect("test runtime limits are valid");
+        let mut runtime = ScriptRuntime::new(limits).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.nodeValueText = document.getElementById('status').firstChild; globalThis.nodeValueDescriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(nodeValueText), 'nodeValue'); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_throws_named(
+            &mut runtime,
+            "nodeValueText.nodeValue = Symbol('value')",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.getElementById('status').nodeValue = Symbol('value')",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "nodeValueText.nodeValue = { [Symbol.toPrimitive]() { return Symbol('value'); } }",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('status').nodeValue = '\\uD800'; true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_throws_named(
+            &mut runtime,
+            "nodeValueText.nodeValue = '\\uD800'",
+            "NotSupportedError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "nodeValueDescriptor.get.call({})",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "nodeValueDescriptor.set.call({}, 'value')",
+            "TypeError",
+        );
+
+        let before_per_call_failure = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate(
+                "let oversized = 'x'; while (oversized.length < 1_048_577) oversized += oversized; nodeValueText.nodeValue = oversized"
+            ),
+            Err(ScriptError::EvaluationFailed)
+        );
+        assert!(
+            runtime
+                .last_exception_details()
+                .and_then(|details| details.message())
+                .is_some_and(|message| message.contains("per-call byte limit"))
+        );
+        assert_eq!(
+            runtime.evaluate("nodeValueText.nodeValue"),
+            Ok(ScriptValue::String("Ready".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_per_call_failure)
+        );
+
+        let mut limited = Document::with_limits(DocumentLimits {
+            max_nodes: 3,
+            max_string_payload_bytes: 12,
+            ..DocumentLimits::default()
+        })
+        .expect("custom document limits are valid");
+        let element = limited
+            .create_element("div", vec![Attribute::new("id", "x")])
+            .expect("element fits the string payload limit");
+        let text = limited
+            .create_text("ab")
+            .expect("text fits the string payload limit");
+        limited
+            .append_child(limited.root(), element)
+            .expect("element is detached");
+        limited
+            .append_child(element, text)
+            .expect("text is detached");
+        runtime
+            .bind_document(limited)
+            .expect("limited document binds");
+        let before_aggregate_failure = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("limited document is bound");
+        assert_throws_named(
+            &mut runtime,
+            "document.getElementById('x').firstChild.nodeValue = '1234567'",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('x').firstChild.nodeValue"),
+            Ok(ScriptValue::String("ab".into()))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_aggregate_failure)
+        );
+
+        runtime
+            .bind_document(document_with_status("Replacement"))
+            .expect("replacement document binds");
+        assert_throws_named(&mut runtime, "nodeValueText.nodeValue", "TypeError");
+        assert_throws_named(
+            &mut runtime,
+            "nodeValueText.nodeValue = 'stale'",
+            "TypeError",
+        );
+    }
+
+    #[test]
     fn trusted_node_creation_uses_dom_string_conversion_and_checks_arguments() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
@@ -4859,7 +5087,7 @@ mod tests {
             runtime
                 .evaluate("globalThis.String = () => 'overridden'; input.value = 42; input.value"),
             Ok(ScriptValue::String("42".into())),
-            "DOMString conversion uses the captured String intrinsic"
+            "DOMString conversion is unaffected by replacing the global String binding"
         );
     }
 

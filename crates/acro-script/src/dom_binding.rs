@@ -471,7 +471,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const listenerOptionPassive = 4;
   const toDOMString = value => {
     if (typeof value === "symbol") throw new TypeErrorCtor("Cannot convert a Symbol value to a string");
-    return stringify(value);
+    return `${value}`;
   };
   const toUnsignedLong = value => value >>> 0;
   const toLong = value => value | 0;
@@ -1051,6 +1051,18 @@ const DOM_BOOTSTRAP: &str = r#"
   defineWebIdlProperties(nodePrototype, {
     nodeType: { get() { return bridge.nodeType(handleFor(this)); } },
     nodeName: { get() { return bridge.nodeName(handleFor(this)); } },
+    nodeValue: {
+      get() {
+        const value = bridge.nodeValue(handleFor(this));
+        return value === undefined ? null : value;
+      },
+      set(value) {
+        const handle = handleFor(this);
+        const text = value == null ? "" : toDOMString(value);
+        if (bridge.nodeType(handle) === 3) requireUtf8DomString(text);
+        bridge.setNodeValue(handle, text);
+      }
+    },
     isConnected: { get() { return bridge.isConnected(handleFor(this)); } },
     ownerDocument: {
       get() { return wrap(bridge.ownerDocument(handleFor(this))); },
@@ -2377,6 +2389,42 @@ impl DomBinding {
                     parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
                 node_name(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
             })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "nodeValue",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_node_value(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setNodeValue",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, text: JsString<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    if !node_value_is_text(&state, handle)
+                        .map_err(|error| throw_binding_error(&ctx, error))?
+                    {
+                        return Ok(());
+                    }
+                    let text = text.to_string()?;
+                    if text.len() > MAX_TEXT_NODE_DATA_BYTES {
+                        return Err(Exception::throw_message(
+                            &ctx,
+                            "text node data exceeds the per-call byte limit",
+                        ));
+                    }
+                    set_text_node_data(&state, handle, &text)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
         )?;
 
         let state = Rc::clone(&self.state);
@@ -4291,6 +4339,39 @@ fn read_text_data(
         NodeKind::Text(text) => Ok(text.to_string()),
         _ => Err(DocumentBindingError::WrongNodeKind),
     }
+}
+
+fn read_node_value(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<Option<String>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(
+        match document
+            .node(handle.node_id)
+            .ok_or(DocumentBindingError::InvalidNode)?
+            .kind()
+        {
+            NodeKind::Text(text) => Some(text.to_string()),
+            NodeKind::Document | NodeKind::Element(_) => None,
+        },
+    )
+}
+
+fn node_value_is_text(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(matches!(
+        document
+            .node(handle.node_id)
+            .ok_or(DocumentBindingError::InvalidNode)?
+            .kind(),
+        NodeKind::Text(_)
+    ))
 }
 
 fn set_text_node_data(
