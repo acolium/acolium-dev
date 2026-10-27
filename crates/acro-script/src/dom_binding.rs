@@ -28,7 +28,6 @@ const MAX_QUERY_SELECTOR_LIST_BRANCHES: usize = 8;
 const MAX_QUERY_SELECTOR_LIST_TERMS: usize = 128;
 const MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH: usize = 4;
 const MAX_QUERY_SELECTOR_LIST_COMPOUNDS: usize = 16;
-const MAX_QUERY_SELECTOR_LIST_REPRESENTATION_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Copy)]
 struct SimpleQuerySelector<'a> {
@@ -347,10 +346,7 @@ struct QuerySelectorList<'a> {
 
 const _: () = assert!(MAX_QUERY_SELECTOR_LIST_COMPOUNDS <= u16::BITS as usize);
 
-const _: () = assert!(
-    std::mem::size_of::<QuerySelectorList<'static>>()
-        <= MAX_QUERY_SELECTOR_LIST_REPRESENTATION_BYTES
-);
+const _: () = assert!(std::mem::size_of::<QuerySelectorList<'static>>() <= 64 * 1024);
 
 impl<'a> ParsedQuerySelectorBranch<'a> {
     fn parse(source: &'a str, terms: &mut QuerySelectorTermPool<'_, 'a>) -> Option<Self> {
@@ -5649,10 +5645,7 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        DocumentBindingError, DomBinding, MAX_QUERY_SELECTOR_LIST_REPRESENTATION_BYTES, NodeHandle,
-        QuerySelectorList,
-    };
+    use super::{DocumentBindingError, DomBinding, NodeHandle, QuerySelectorList};
     use acro_dom::{Attribute, Document, DocumentLimits, DomError};
 
     #[test]
@@ -5726,10 +5719,7 @@ mod tests {
         assert!(QuerySelectorList::parse(&exact_term_limit).is_some());
         let over_term_limit = [id_terms.as_str(); 5].join(",");
         assert!(QuerySelectorList::parse(&over_term_limit).is_none());
-        assert!(
-            std::mem::size_of::<QuerySelectorList<'static>>()
-                <= MAX_QUERY_SELECTOR_LIST_REPRESENTATION_BYTES
-        );
+        assert!(std::mem::size_of::<QuerySelectorList<'static>>() <= 64 * 1024);
     }
 
     fn document_with_text(text: &str) -> (DomBinding, NodeHandle, NodeHandle) {
