@@ -1644,6 +1644,11 @@ mod tests {
                     Attribute::new("class", "action primary"),
                     Attribute::new("DATA-state", "ready"),
                     Attribute::new("data-empty", ""),
+                    Attribute::new("data-tokens", "alpha\tbeta\x0cgamma\rdelta\nomega zeta"),
+                    Attribute::new("data-vtab", "alpha\u{000b}beta"),
+                    Attribute::new("data-unicode-space", "alpha\u{0120}beta"),
+                    Attribute::new("lang", "en-US"),
+                    Attribute::new("data-path", "/images/icon.svg"),
                 ],
             )
             .expect("first button fits default document limits");
@@ -2654,11 +2659,25 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
-                "(() => { const main = document.querySelector('main'); const button = document.querySelector('button.action'); return document.querySelector('[DATA-state]') === button && document.querySelector('button.action[data-state=\"ready\"]#shared') === button && main.querySelector('[ data-state = \"ready\" ]') === button && main.querySelector(\"[ data-state = 'ready' ]\") === button && button.matches('[DATA-state=\"ready\"]') && button.matches('[data-empty=\"\"]') && !button.matches('[data-state=\"READY\"]') && !button.matches('[missing]'); })()"
+                r###"(() => { const main = document.querySelector('main'); const button = document.querySelector('button.action'); return document.querySelector('[DATA-state]') === button && document.querySelector('button.action[data-state="ready"]#shared') === button && main.querySelector('[ data-state = "ready" ]') === button && main.querySelector("[ data-state = 'ready' ]") === button && button.matches('[DATA-state="ready"]') && button.matches('[data-empty=""]') && !button.matches('[data-state="READY"]') && button.matches("[data-tokens ~= 'beta']") && button.matches('[data-tokens~="gamma"]') && button.matches('[data-tokens~="delta"]') && button.matches('[data-tokens~="omega"]') && button.matches('[data-tokens~="zeta"]') && !button.matches('[data-tokens~="alphabet"]') && button.matches('[data-vtab~="' + 'alpha' + String.fromCharCode(11) + 'beta"]') && !button.matches('[data-vtab~="beta"]') && button.matches('[data-unicode-space~="alpha' + String.fromCharCode(0x120) + 'beta"]') && !button.matches('[data-unicode-space~="beta"]') && button.matches('[lang|="en"]') && button.matches('[lang|="en-US"]') && !button.matches('[lang|="e"]') && button.matches('[data-path^="/images"]') && !button.matches('[data-path^="images"]') && button.matches('[data-path$="icon.svg"]') && !button.matches('[data-path$="icon"]') && button.matches('[data-path*="images/icon"]') && !button.matches('[data-path*="missing"]') && !button.matches('[data-empty~=""]') && !button.matches('[data-empty^=""]') && !button.matches('[data-empty$=""]') && !button.matches('[data-empty*=""]') && button.matches('[data-empty|=""]') && !button.matches('[missing]'); })()"###
             ),
             Ok(ScriptValue::Boolean(true)),
-            "document, subtree and receiver matching share presence and quoted exact-value selectors; exception: {:?}",
+            "document, subtree and receiver matching share presence and the bounded attribute operator subset; exception: {:?}",
             runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const main = document.querySelector('main'); const button = document.querySelector('button.action'); button.setAttribute('data-live', 'alpha-beta'); return document.querySelector('[data-live^=\"alpha\"]') === button && main.querySelector('[data-live$=\"beta\"]') === button && button.matches('[data-live*=\"ha-be\"]') && button.matches('[data-live|=\"alpha\"]') && !button.matches('[data-live~=\"alpha\"]'); })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "all three APIs observe current attribute values for each operator"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const button = document.querySelector('button.action'); button.setAttribute('data-live', '-tail'); return button.matches('[data-live|=\"\"]') && !button.matches('[data-live^=\"\"]') && !button.matches('[data-live$=\"\"]') && !button.matches('[data-live*=\"\"]'); })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "empty substring operands only match the dash-match hyphen case"
         );
         assert_eq!(
             runtime.evaluate(
@@ -2702,7 +2721,12 @@ mod tests {
         );
         assert_throws_named(
             &mut runtime,
-            "document.querySelector('[data-state~=\"ready\"]')",
+            "document.querySelector('[data-state! =\"ready\"]')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('[data-state~ =\"ready\"]')",
             "SyntaxError",
         );
         assert_throws_named(

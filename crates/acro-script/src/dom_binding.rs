@@ -40,7 +40,49 @@ struct SimpleQuerySelector<'a> {
 #[derive(Clone, Copy)]
 struct AttributeQueryTerm<'a> {
     name: &'a str,
+    operator: AttributeQueryOperator,
     value: Option<&'a str>,
+}
+
+#[derive(Clone, Copy)]
+enum AttributeQueryOperator {
+    Presence,
+    Equals,
+    Includes,
+    DashMatch,
+    Prefix,
+    Suffix,
+    Substring,
+}
+
+impl AttributeQueryTerm<'_> {
+    fn matches_value(self, actual: &str) -> bool {
+        let Some(expected) = self.value else {
+            return true;
+        };
+
+        match self.operator {
+            AttributeQueryOperator::Presence => true,
+            AttributeQueryOperator::Equals => actual == expected,
+            AttributeQueryOperator::Includes => {
+                !expected.is_empty()
+                    && actual
+                        .split(|character| {
+                            matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
+                        })
+                        .any(|token| token == expected)
+            }
+            AttributeQueryOperator::DashMatch => {
+                actual == expected
+                    || actual
+                        .strip_prefix(expected)
+                        .is_some_and(|suffix| suffix.starts_with('-'))
+            }
+            AttributeQueryOperator::Prefix => !expected.is_empty() && actual.starts_with(expected),
+            AttributeQueryOperator::Suffix => !expected.is_empty() && actual.ends_with(expected),
+            AttributeQueryOperator::Substring => !expected.is_empty() && actual.contains(expected),
+        }
+    }
 }
 
 impl<'a> SimpleQuerySelector<'a> {
@@ -149,16 +191,14 @@ impl<'a> SimpleQuerySelector<'a> {
                 .all(|term| {
                     element.attributes.iter().any(|attribute| {
                         attribute.name.as_ref().eq_ignore_ascii_case(term.name)
-                            && term
-                                .value
-                                .is_none_or(|expected| attribute.value.as_ref() == expected)
+                            && term.matches_value(attribute.value.as_ref())
                     })
                 })
     }
 }
 
-fn query_selector_whitespace(byte: u8) -> bool {
-    matches!(byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ')
+fn query_selector_whitespace(character: u8) -> bool {
+    matches!(character, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ')
 }
 
 fn skip_query_selector_whitespace(bytes: &[u8], mut cursor: usize) -> usize {
@@ -187,14 +227,25 @@ fn consume_query_selector_attribute(
     if bytes.get(cursor) == Some(&b']') {
         return Some((
             cursor.checked_add(1)?,
-            AttributeQueryTerm { name, value: None },
+            AttributeQueryTerm {
+                name,
+                operator: AttributeQueryOperator::Presence,
+                value: None,
+            },
         ));
     }
-    if bytes.get(cursor) != Some(&b'=') {
-        return None;
-    }
 
-    cursor = skip_query_selector_whitespace(bytes, cursor.checked_add(1)?);
+    let (operator, operator_len) = match (bytes.get(cursor), bytes.get(cursor.checked_add(1)?)) {
+        (Some(b'='), _) => (AttributeQueryOperator::Equals, 1),
+        (Some(b'~'), Some(b'=')) => (AttributeQueryOperator::Includes, 2),
+        (Some(b'|'), Some(b'=')) => (AttributeQueryOperator::DashMatch, 2),
+        (Some(b'^'), Some(b'=')) => (AttributeQueryOperator::Prefix, 2),
+        (Some(b'$'), Some(b'=')) => (AttributeQueryOperator::Suffix, 2),
+        (Some(b'*'), Some(b'=')) => (AttributeQueryOperator::Substring, 2),
+        _ => return None,
+    };
+
+    cursor = skip_query_selector_whitespace(bytes, cursor.checked_add(operator_len)?);
     let quote = *bytes.get(cursor)?;
     if quote != b'\'' && quote != b'"' {
         return None;
@@ -212,6 +263,7 @@ fn consume_query_selector_attribute(
                 cursor.checked_add(1)?,
                 AttributeQueryTerm {
                     name,
+                    operator,
                     value: Some(value),
                 },
             ));
