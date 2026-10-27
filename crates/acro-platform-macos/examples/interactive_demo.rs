@@ -220,6 +220,13 @@ mod demo {
         scroll_offset_start: f32,
     }
 
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    struct BlockScrollOutcome {
+        changed: bool,
+        consumed_x: bool,
+        consumed_y: bool,
+    }
+
     fn primary_double_click_matches(
         previous: RecentPrimaryClick,
         target: acro_foundation::NodeId,
@@ -1545,7 +1552,7 @@ mod demo {
         metrics: Option<SurfaceMetrics>,
         document_generation: Option<NavigationGeneration>,
         block_scroll_projection_generation: Option<NavigationGeneration>,
-        block_scroll_projection: Vec<(acro_foundation::NodeId, f32)>,
+        block_scroll_projection: Vec<(acro_foundation::NodeId, Point)>,
         content_width: f32,
         content_height: f32,
         scroll_offset: Point,
@@ -2395,13 +2402,16 @@ mod demo {
                             } else {
                                 let block_scroll = self
                                     .hover_position
-                                    .map(|position| self.scroll_block_by(position, delta.y, font))
+                                    .map(|position| self.scroll_block_by(position, delta, font))
                                     .transpose()?
                                     .flatten();
-                                if let Some(changed) = block_scroll {
-                                    let page_changed =
-                                        self.scroll_by(Point::new(delta.x, 0.0), font)?;
-                                    effects.redraw = changed || page_changed;
+                                if let Some(outcome) = block_scroll {
+                                    let page_delta = Point::new(
+                                        if outcome.consumed_x { 0.0 } else { delta.x },
+                                        if outcome.consumed_y { 0.0 } else { delta.y },
+                                    );
+                                    let page_changed = self.scroll_by(page_delta, font)?;
+                                    effects.redraw = outcome.changed || page_changed;
                                 } else {
                                     effects.redraw = self.scroll_by(delta, font)?;
                                 }
@@ -3657,13 +3667,17 @@ mod demo {
             else {
                 return Ok(false);
             };
-            let changed = self.scene.set_block_scroll_offset(
+            let changed = self.scene.set_block_scroll_offsets(
                 metrics.scene_generation,
                 metrics.port.port_index,
+                metrics.port.scroll_offset_x,
                 next_offset,
             );
             if changed {
-                self.remember_block_scroll_offset(metrics.port.node, next_offset);
+                self.remember_block_scroll_offsets(
+                    metrics.port.node,
+                    Point::new(metrics.port.scroll_offset_x, next_offset),
+                );
             }
             self.hover_position = Some(window_position);
             let hover_changed = self.update_hover_at(window_position, font)?;
@@ -3710,14 +3724,18 @@ mod demo {
             ) else {
                 return Ok(Some(false));
             };
-            if !self.scene.set_block_scroll_offset(
+            if !self.scene.set_block_scroll_offsets(
                 metrics.scene_generation,
                 metrics.port.port_index,
+                metrics.port.scroll_offset_x,
                 next_offset,
             ) {
                 return Ok(Some(false));
             }
-            self.remember_block_scroll_offset(metrics.port.node, next_offset);
+            self.remember_block_scroll_offsets(
+                metrics.port.node,
+                Point::new(metrics.port.scroll_offset_x, next_offset),
+            );
             self.update_hover_at(window_position, font)?;
             self.links
                 .refresh_hover(&self.scene, self.content_viewport(surface_metrics));
@@ -4055,10 +4073,12 @@ mod demo {
         fn scroll_block_by(
             &mut self,
             window_position: Point,
-            delta_y: f32,
+            delta: Point,
             font: &dyn TextMeasurer,
-        ) -> Result<Option<bool>, DemoError> {
-            if !delta_y.is_finite() || delta_y == 0.0 {
+        ) -> Result<Option<BlockScrollOutcome>, DemoError> {
+            let requested_x = delta.x.is_finite() && delta.x != 0.0;
+            let requested_y = delta.y.is_finite() && delta.y != 0.0;
+            if !requested_x && !requested_y {
                 return Ok(None);
             }
             let Some(metrics) = self.metrics else {
@@ -4100,49 +4120,97 @@ mod demo {
                     .find(|port| port.node == node_id)
                     .copied();
                 if let Some(port) = port {
+                    let consumes_x = requested_x && port.max_scroll_x > 0.0;
+                    let consumes_y = requested_y;
                     if self
                         .scene
                         .block_scroll_port_for_clip_context(port.clip_context_id)
                         != Some(port.port_index)
                     {
-                        return Ok(Some(false));
+                        return Ok(Some(BlockScrollOutcome {
+                            changed: false,
+                            consumed_x: consumes_x,
+                            consumed_y: consumes_y,
+                        }));
                     }
                     let page_scale = self.page_zoom_policy.clamp(self.page_zoom);
-                    let delta = delta_y / page_scale;
-                    if !delta.is_finite() || !port.max_scroll_y.is_finite() {
-                        return Ok(Some(false));
+                    if !page_scale.is_finite()
+                        || page_scale <= 0.0
+                        || !port.max_scroll_x.is_finite()
+                        || !port.max_scroll_y.is_finite()
+                    {
+                        return Ok(Some(BlockScrollOutcome {
+                            changed: false,
+                            consumed_x: consumes_x,
+                            consumed_y: consumes_y,
+                        }));
                     }
-                    let next_offset =
-                        bounded_scroll_offset(port.scroll_offset_y, delta, port.max_scroll_y, 0.0);
+                    let scaled_delta_x = if consumes_x {
+                        delta.x / page_scale
+                    } else {
+                        0.0
+                    };
+                    let scaled_delta_y = if consumes_y {
+                        delta.y / page_scale
+                    } else {
+                        0.0
+                    };
+                    let next_offset_x = if scaled_delta_x.is_finite() {
+                        bounded_scroll_offset(
+                            port.scroll_offset_x,
+                            scaled_delta_x,
+                            port.max_scroll_x,
+                            0.0,
+                        )
+                    } else {
+                        port.scroll_offset_x
+                    };
+                    let next_offset_y = if scaled_delta_y.is_finite() {
+                        bounded_scroll_offset(
+                            port.scroll_offset_y,
+                            scaled_delta_y,
+                            port.max_scroll_y,
+                            0.0,
+                        )
+                    } else {
+                        port.scroll_offset_y
+                    };
                     let scene_generation = self.scene.generation();
-                    let changed = self.scene.set_block_scroll_offset(
+                    let changed = self.scene.set_block_scroll_offsets(
                         scene_generation,
                         port.port_index,
-                        next_offset,
+                        next_offset_x,
+                        next_offset_y,
                     );
-                    if !changed {
-                        return Ok(Some(false));
+                    if changed {
+                        self.remember_block_scroll_offsets(
+                            port.node,
+                            Point::new(next_offset_x, next_offset_y),
+                        );
+                        self.update_hover_at(window_position, font)?;
+                        self.links
+                            .refresh_hover(&self.scene, self.content_viewport(metrics));
+                        self.update_selection_overlay();
+                        self.update_chrome_feedback();
                     }
-                    self.remember_block_scroll_offset(port.node, next_offset);
-                    self.update_hover_at(window_position, font)?;
-                    self.links
-                        .refresh_hover(&self.scene, self.content_viewport(metrics));
-                    self.update_selection_overlay();
-                    self.update_chrome_feedback();
-                    return Ok(Some(true));
+                    return Ok(Some(BlockScrollOutcome {
+                        changed,
+                        consumed_x: consumes_x,
+                        consumed_y: consumes_y,
+                    }));
                 }
                 node = document.node(node_id).and_then(|node| node.parent());
             }
             Ok(None)
         }
 
-        fn remember_block_scroll_offset(&mut self, node: acro_foundation::NodeId, offset_y: f32) {
+        fn remember_block_scroll_offsets(&mut self, node: acro_foundation::NodeId, offsets: Point) {
             match self
                 .block_scroll_projection
                 .binary_search_by_key(&node, |(projected_node, _)| *projected_node)
             {
-                Ok(index) => self.block_scroll_projection[index].1 = offset_y,
-                Err(index) => self.block_scroll_projection.insert(index, (node, offset_y)),
+                Ok(index) => self.block_scroll_projection[index].1 = offsets,
+                Err(index) => self.block_scroll_projection.insert(index, (node, offsets)),
             }
         }
 
@@ -4154,21 +4222,26 @@ mod demo {
                     .block_scroll_projection
                     .binary_search_by_key(&port.node, |(node, _)| *node)
                 {
-                    let offset_y = self.block_scroll_projection[projected_index].1;
-                    if offset_y != 0.0 {
-                        self.scene
-                            .set_block_scroll_offset(generation, port.port_index, offset_y);
+                    let offsets = self.block_scroll_projection[projected_index].1;
+                    if offsets != Point::default() {
+                        self.scene.set_block_scroll_offsets(
+                            generation,
+                            port.port_index,
+                            offsets.x,
+                            offsets.y,
+                        );
                     }
                 }
                 port_index += 1;
             }
             self.block_scroll_projection.clear();
-            self.block_scroll_projection.extend(
-                self.scene
-                    .block_scroll_ports()
-                    .iter()
-                    .map(|port| (port.node, port.scroll_offset_y)),
-            );
+            self.block_scroll_projection
+                .extend(self.scene.block_scroll_ports().iter().map(|port| {
+                    (
+                        port.node,
+                        Point::new(port.scroll_offset_x, port.scroll_offset_y),
+                    )
+                }));
             self.block_scroll_projection
                 .sort_unstable_by_key(|(node, _)| *node);
             self.block_scroll_projection
@@ -21651,6 +21724,88 @@ mod demo {
                     .unwrap()
                     .scroll_offset_y,
                 0.0
+            );
+        }
+
+        #[test]
+        fn horizontal_block_scroll_wheel_clamps_and_survives_snapshot_restyle() {
+            let html = "<div id='port' style='width:120px;height:48px;overflow-x:auto;overflow-y:hidden'><div style='width:420px;height:48px'>wide content</div></div>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let port_node = element_with_id(document, "port").expect("the port exists");
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .copied()
+                .expect("the horizontal block scrollport is retained");
+            assert!(port.max_scroll_x > 200.0);
+            let window_position = test_window_position_for_page_point(
+                &model,
+                Point::new(
+                    port.viewport_rect.origin.x + 8.0,
+                    port.viewport_rect.origin.y + 10.0,
+                ),
+            );
+            model.hover_position = Some(window_position);
+            let page_scroll = model.scroll_offset;
+
+            let moved = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(60.0, 0.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(moved.redraw);
+            assert_eq!(model.scroll_offset, page_scroll);
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == port_node)
+                    .unwrap()
+                    .scroll_offset_x,
+                60.0
+            );
+
+            install_test_document_snapshot(&mut model);
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == port_node)
+                    .unwrap()
+                    .scroll_offset_x,
+                60.0
+            );
+
+            let at_end = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(f32::MAX, 0.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(at_end.redraw);
+            assert_eq!(model.scroll_offset, page_scroll);
+            assert_eq!(
+                model
+                    .scene
+                    .block_scroll_ports()
+                    .iter()
+                    .find(|port| port.node == port_node)
+                    .unwrap()
+                    .scroll_offset_x,
+                port.max_scroll_x
             );
         }
 
