@@ -2652,10 +2652,10 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
-                "(() => { const main = document.querySelector('#main'); const button = document.querySelector('#shared'); const generic = document.createElement('x-widget'); generic.setAttribute('id', 'generic'); generic.className = 'custom token'; const text = document.createTextNode('text'); button.appendChild(generic); globalThis.matchMain = main; globalThis.matchButton = button; globalThis.matchGeneric = generic; globalThis.matchText = text; return main.matches('MAIN') && main.matches('*') && main.matches('.page.shell#main') && !main.matches('section') && button.matches('BUTTON.action#shared') && !button.matches('.page') && !button.matches('x-widget') && generic.matches('X-WIDGET#generic.custom') && generic.matches('*') && !generic.matches('button') && typeof text.matches === 'undefined'; })()"
+                "(() => { const main = document.querySelector('#main'); const button = document.querySelector('#shared'); const generic = document.createElement('x-widget'); generic.setAttribute('id', 'generic'); generic.className = 'custom token'; const select = document.createElement('select'); const option = document.createElement('option'); select.appendChild(option); main.appendChild(select); const text = document.createTextNode('text'); button.appendChild(generic); globalThis.matchMain = main; globalThis.matchButton = button; globalThis.matchGeneric = generic; globalThis.matchSelect = select; globalThis.matchOption = option; globalThis.matchText = text; return main.matches('MAIN') && main.matches('*') && main.matches('.page.shell#main') && !main.matches('section') && button.matches('BUTTON.action#shared') && !button.matches('.page') && !button.matches('x-widget') && generic.matches('X-WIDGET#generic.custom') && generic.matches('*') && !generic.matches('button') && select.matches('SELECT') && option.matches('option') && typeof text.matches === 'undefined'; })()"
             ),
             Ok(ScriptValue::Boolean(true)),
-            "matches checks type, ID and class terms on generic and specialized element receivers"
+            "matches checks generic, name-reflecting, select and option element wrappers"
         );
         assert_eq!(
             runtime.evaluate(
