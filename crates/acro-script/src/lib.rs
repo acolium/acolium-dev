@@ -647,6 +647,18 @@ impl ScriptRuntime {
         self.dom_binding.set_document_focus_target(focus_target)
     }
 
+    /// Supplies the owner-resolved hovered element for the active document.
+    ///
+    /// The query selector subset also treats its connected element ancestors as hovered. Invalid
+    /// values clear the previous target, and document mutation, extraction or replacement cannot
+    /// retain a disconnected target.
+    pub fn set_document_hover_target(
+        &mut self,
+        hover_target: Option<NodeId>,
+    ) -> Result<(), DocumentBindingError> {
+        self.dom_binding.set_document_hover_target(hover_target)
+    }
+
     /// Looks up the first element with the exact `id` value in document tree order.
     pub fn lookup_element_by_id(
         &self,
@@ -4611,6 +4623,171 @@ mod tests {
             runtime.evaluate("document.querySelectorAll(':focus').length === 0"),
             Ok(ScriptValue::Boolean(true)),
             "document extraction and rebinding clear focus; exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
+    fn hover_selectors_follow_the_owner_element_and_its_ancestors_across_dom_methods() {
+        let mut document = Document::new();
+        let main = document
+            .create_element("main", vec![Attribute::new("id", "main")])
+            .expect("main fits the fixture");
+        let section = document
+            .create_element("section", vec![Attribute::new("id", "section")])
+            .expect("section fits the fixture");
+        let button = document
+            .create_element("button", vec![Attribute::new("id", "button")])
+            .expect("button fits the fixture");
+        let aside = document
+            .create_element("aside", vec![Attribute::new("id", "aside")])
+            .expect("aside fits the fixture");
+        let detached = document
+            .create_element("aside", vec![Attribute::new("id", "detached")])
+            .expect("detached element fits the fixture");
+        document
+            .append_child(document.root(), main)
+            .expect("main is detached");
+        document
+            .append_child(main, section)
+            .expect("section is detached");
+        document
+            .append_child(section, button)
+            .expect("button is detached");
+        document
+            .append_child(main, aside)
+            .expect("aside is detached");
+        let document_root = document.root();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.set_document_hover_target(Some(document_root)),
+            Err(DocumentBindingError::WrongNodeKind)
+        );
+        assert_eq!(
+            runtime.set_document_hover_target(Some(detached)),
+            Err(DocumentBindingError::InvalidNode)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('#main');
+                  return document.querySelector(':HoVeR') === null &&
+                    document.querySelectorAll(':hover').length === 0 &&
+                    main.querySelector(':hover') === null &&
+                    main.querySelectorAll(':hover').length === 0 &&
+                    main.matches(':hover') === false &&
+                    main.closest(':hover') === null &&
+                    document.querySelectorAll(':not(:hover)').length === 4 &&
+                    (() => { try { document.querySelector(':hover::before'); } catch (error) { return error.name === 'SyntaxError'; } return false; })();
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":hover is valid without an owner target and invalid selector syntax still fails; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_hover_target(Some(button))
+            .expect("the owner supplies a connected hovered element");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('#main');
+                  const section = document.querySelector('#section');
+                  const button = document.querySelector('#button');
+                  const aside = document.querySelector('#aside');
+                  globalThis.hoverSnapshot = document.querySelectorAll(':hover');
+                  return hoverSnapshot.length === 3 &&
+                    hoverSnapshot[0] === main && hoverSnapshot[1] === section && hoverSnapshot[2] === button &&
+                    document.querySelector(':hover') === main &&
+                    document.querySelectorAll(':not(:hover)').length === 1 &&
+                    document.querySelector(':not(:hover)') === aside &&
+                    main.querySelector(':hover') === section &&
+                    main.querySelectorAll(':hover').length === 2 &&
+                    main.querySelectorAll(':not(:hover)').length === 1 &&
+                    main.matches(':hover') && section.matches(':hover') && button.matches(':hover') &&
+                    !aside.matches(':hover') && button.closest(':hover') === button &&
+                    aside.closest(':hover') === main &&
+                    document.querySelectorAll(':hover, #aside').length === 4;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":hover matches the owner element and DOM element ancestors across all six selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_hover_target(Some(aside))
+            .expect("the owner may move hover to another element");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('#main');
+                  const section = document.querySelector('#section');
+                  const button = document.querySelector('#button');
+                  const aside = document.querySelector('#aside');
+                  return document.querySelectorAll(':hover').length === 2 &&
+                    document.querySelector(':hover') === main &&
+                    main.querySelector(':hover') === aside &&
+                    aside.matches(':hover') && !button.matches(':hover') &&
+                    button.matches(':not(:hover)') && button.closest(':hover') === main &&
+                    document.querySelectorAll(':not(:hover)').length === 2 &&
+                    document.querySelectorAll(':hover, #aside').length === 2 &&
+                    hoverSnapshot.length === 3 && hoverSnapshot[0] === main &&
+                    hoverSnapshot[1] === section && hoverSnapshot[2] === button;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "hover changes are live while querySelectorAll results remain static; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        assert_eq!(
+            runtime.set_document_hover_target(Some(detached)),
+            Err(DocumentBindingError::InvalidNode)
+        );
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll(':hover').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "an invalid hover update clears the previous owner target; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_hover_target(Some(button))
+            .expect("hover is restored before tree mutation");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('#main');
+                  const section = document.querySelector('#section');
+                  main.removeChild(section);
+                  const cleared = document.querySelectorAll(':hover').length === 0 &&
+                    section.matches(':hover') === false;
+                  main.appendChild(section);
+                  return cleared && document.querySelectorAll(':hover').length === 0;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "removing the hovered subtree clears the owner target; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_hover_target(Some(button))
+            .expect("hover is restored before document extraction");
+        let document = runtime.take_document().expect("document is returned");
+        assert_eq!(
+            runtime.set_document_hover_target(Some(button)),
+            Err(DocumentBindingError::NoDocument)
+        );
+        runtime.bind_document(document).expect("document rebinds");
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll(':hover').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "document extraction and rebinding clear hover; exception: {:?}",
             runtime.last_exception_details()
         );
     }

@@ -8101,6 +8101,7 @@ mod demo {
             };
             let document_target = self.model.current_target_target();
             let document_focus_target = self.model.focus_target();
+            let document_hover_target = self.model.hover_target;
             if let Some(worker) = self
                 .page_worker
                 .as_ref()
@@ -8126,6 +8127,9 @@ mod demo {
                     worker
                         .worker
                         .set_document_focus_target(document_focus_target);
+                    worker
+                        .worker
+                        .set_document_hover_target(document_hover_target);
                 }
                 return Ok(());
             }
@@ -8155,6 +8159,7 @@ mod demo {
             let worker = spawn_fixture_worker(generation, document, event_loop_waker)?;
             worker.set_document_target(document_target);
             worker.set_document_focus_target(document_focus_target);
+            worker.set_document_hover_target(document_hover_target);
             self.page_worker = Some(LivePageWorker { generation, worker });
             self.next_dispatch_result_id = Some(0);
             Ok(())
@@ -24579,6 +24584,152 @@ mod demo {
             let live_worker = application.page_worker.as_ref().unwrap();
             assert_ne!(live_worker.generation, generation);
             assert_eq!(live_worker.worker.requested_document_focus_target(), None);
+
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn interactive_page_worker_tracks_pointer_hover_and_generation_replacement() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, _wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            let generation = application.model.document_generation().unwrap();
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .requested_document_hover_target(),
+                None
+            );
+
+            let link_position = |application: &InteractiveDemo, target: &str| {
+                let link = application
+                    .model
+                    .scene
+                    .link_hit_regions()
+                    .iter()
+                    .find(|region| region.target.as_ref() == target)
+                    .expect("fixture link renders");
+                let page_position = Point::new(
+                    link.rect.origin.x + link.rect.size.width * 0.5,
+                    link.rect.origin.y + link.rect.size.height * 0.5,
+                );
+                test_window_position_for_page_point(&application.model, page_position)
+            };
+
+            let details_position = link_position(&application, "details.html#destination");
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: details_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let details_target = application.model.hover_target;
+            assert!(details_target.is_some());
+            application.sync_page_worker().unwrap();
+            let live_worker = application.page_worker.as_ref().unwrap();
+            assert_eq!(live_worker.generation, generation);
+            assert_eq!(
+                live_worker.worker.requested_document_hover_target(),
+                details_target
+            );
+
+            let fragment_position = link_position(&application, "#picture");
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window: WindowId::new(1),
+                        position: fragment_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let fragment_target = application.model.hover_target;
+            assert!(fragment_target.is_some());
+            assert_ne!(fragment_target, details_target);
+            application.sync_page_worker().unwrap();
+            let live_worker = application.page_worker.as_ref().unwrap();
+            assert_eq!(live_worker.generation, generation);
+            assert_eq!(
+                live_worker.worker.requested_document_hover_target(),
+                fragment_target
+            );
+
+            application
+                .model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window: WindowId::new(1),
+                        focused: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(application.model.hover_target, fragment_target);
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .requested_document_hover_target(),
+                fragment_target
+            );
+
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerLeft {
+                        window: WindowId::new(1),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(application.model.hover_target, None);
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .requested_document_hover_target(),
+                None
+            );
+
+            let previous_page = application.model.navigation.location().page;
+            assert!(application.model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Details,
+                fragment: None,
+            }));
+            application
+                .model
+                .apply_location(previous_page, &TestMeasurer)
+                .unwrap();
+            application.sync_page_worker().unwrap();
+            let live_worker = application.page_worker.as_ref().unwrap();
+            assert_ne!(live_worker.generation, generation);
+            assert_eq!(live_worker.worker.requested_document_hover_target(), None);
 
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),

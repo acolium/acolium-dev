@@ -41,6 +41,7 @@ struct PageWorkerIngress {
     worker_thread: OnceLock<thread::Thread>,
     document_target: AtomicU32,
     document_focus_target: AtomicU32,
+    document_hover_target: AtomicU32,
     retry_requested: AtomicBool,
     retry_notification_pending: AtomicBool,
 }
@@ -62,6 +63,7 @@ impl PageWorkerIngress {
             worker_thread: OnceLock::new(),
             document_target: AtomicU32::new(0),
             document_focus_target: AtomicU32::new(0),
+            document_hover_target: AtomicU32::new(0),
             retry_requested: AtomicBool::new(false),
             retry_notification_pending: AtomicBool::new(false),
         }
@@ -343,6 +345,19 @@ impl PageWorker {
     #[must_use]
     pub fn requested_document_focus_target(&self) -> Option<NodeId> {
         decode_document_target(self.ingress.document_focus_target.load(Ordering::Acquire))
+    }
+
+    /// Publishes the latest owner-resolved hovered element for the worker's document.
+    pub fn set_document_hover_target(&self, hover_target: Option<NodeId>) {
+        self.ingress
+            .document_hover_target
+            .store(encode_document_target(hover_target), Ordering::Release);
+    }
+
+    /// Returns the latest hovered element requested by the document owner.
+    #[must_use]
+    pub fn requested_document_hover_target(&self) -> Option<NodeId> {
+        decode_document_target(self.ingress.document_hover_target.load(Ordering::Acquire))
     }
 
     fn spawn_with_wakeup<DispatchOutcome>(
@@ -839,6 +854,9 @@ where
         ));
         runner.set_document_focus_target(decode_document_target(
             ingress.document_focus_target.load(Ordering::Acquire),
+        ));
+        runner.set_document_hover_target(decode_document_target(
+            ingress.document_hover_target.load(Ordering::Acquire),
         ));
 
         let mut dispatch_task = true;
@@ -1341,6 +1359,86 @@ mod tests {
                 observed_receiver
                     .recv_timeout(Duration::from_secs(5))
                     .expect("task observes the latest focus target"),
+                Ok(expected)
+            );
+        }
+
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn worker_applies_owner_resolved_hover_before_each_task() {
+        let generation = generation();
+        let mut document = acro_html::parse(
+            "<!doctype html><html><body><main><section><button id='first'>First</button></section><button id='second'>Second</button></main></body></html>",
+        )
+        .expect("trusted fixture parses");
+        let first = document
+            .node_ids()
+            .find(|&node_id| {
+                document.node(node_id).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Element(element) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "first"))
+                })
+            })
+            .expect("first hover target exists");
+        let second = document
+            .node_ids()
+            .find(|&node_id| {
+                document.node(node_id).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Element(element) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "second"))
+                })
+            })
+            .expect("second hover target exists");
+        let detached = document
+            .create_element("aside", Vec::new())
+            .expect("detached element fits the fixture");
+        let document_root = document.root();
+        let (observed_sender, observed_receiver) = mpsc::channel();
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |_, runtime| {
+                let hovered = runtime.evaluate(
+                    "var button = document.querySelector('button:hover'); document.querySelectorAll(':hover').length + ':' + (button === null ? 'none' : button.getAttribute('id'))",
+                );
+                observed_sender
+                    .send(hovered)
+                    .expect("the test observes each dispatched task");
+            },
+        )
+        .expect("worker runtime starts");
+
+        for (hover_target, expected) in [
+            (Some(first), ScriptValue::String("5:first".into())),
+            (Some(second), ScriptValue::String("4:second".into())),
+            (None, ScriptValue::String("0:none".into())),
+            (Some(document_root), ScriptValue::String("0:none".into())),
+            (Some(detached), ScriptValue::String("0:none".into())),
+            (
+                Some(NodeId::from_index(65_535).expect("invalid hover ID fits")),
+                ScriptValue::String("0:none".into()),
+            ),
+        ] {
+            worker.set_document_hover_target(hover_target);
+            assert_eq!(
+                submit_after_transient_contention(
+                    &worker,
+                    BrowserTask::new(generation, BrowserTaskEvent::Click { target: first }),
+                ),
+                PageWorkerSubmitOutcome::Queued
+            );
+            assert_eq!(
+                observed_receiver
+                    .recv_timeout(Duration::from_secs(5))
+                    .expect("task observes the latest hover target"),
                 Ok(expected)
             );
         }
