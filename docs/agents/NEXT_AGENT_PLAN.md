@@ -2,61 +2,61 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (single-select committed-text type-ahead)
+## Latest handover — 2026-10-27 (centered object-fit cover)
 
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Parent before this target: `f96bd82` (`interaction: support size-one select keyboard`), reviewed by a fresh GPT-6 Luna High subagent and accepted without actionable findings.
-- Commit `2c34180` (`interaction: support size-one select type-ahead`) contains the verified implementation and evidence. A fresh GPT-6 Luna High exact-commit review accepted it with no actionable findings; the reviewer inspected the commit and contracts, did not rerun tests, and confirmed no worktree changes.
+- Source commit `6eb0fc3` (`style: support centered object-fit cover`) follows `b8b2f71` (`style: support centered object-fit contain`). A fresh GPT-6 Luna High exact-commit review accepted `6eb0fc3` with no actionable findings and confirmed `git diff --check` plus the focused style, layout, paint/hit-bounds and WGPU UV tests.
+- This handover replaces stale instructions that still named the completed select-popup target. The handover documentation commit itself must be reviewed before any subsequent commit.
 - No pull request exists; do not push or create one without explicit authorization.
 
 ### Target pursued and completed
 
-- The native committed-text route now accepts a focused visible single-select listbox or an enabled display-size-one select. `BrowserTaskEvent::SelectTypeahead` and the runner state use select-wide names.
-- The existing bounded commit assembly, same-target uncanceled `Other` keydown gate, commit ID/target/count/order checks, 8,000-byte cap and disabled-option filtering are reused. Selection and `input`/`change` update only after a complete matching commit changes selectedness; malformed, canceled, disabled, unmatched and unchanged paths preserve selection.
-- Listbox behavior remains covered. The collapsed control popup, pointer option picking, separate-commit prefix accumulation, native IME/input delivery, multiple selects and general HTML form behavior remain unsupported or unverified.
+- Decoded raster `<img>` supports the bounded CSS Images Level 3 `object-fit:fill|contain|cover` subset. `cover` uses the maximum aspect-preserving scale, keeps the element content box unchanged, and paints a centered source crop through normalized UV bounds. Image/link hit regions remain the full element box; unresolved placeholders remain full-box.
+- Style parsing/cascade, layout sizing, paint geometry/hit bounds, WGPU UV propagation and the native fixture were updated. The architecture, roadmap, testing strategy, performance charter, block sizing evidence, border-radius limits and [CSS object-fit evidence](../evidence/css-object-fit.md) describe the boundary.
+- Existing fill and contain paths remain covered. `none`, `scale-down`, non-default `object-position`, other replaced elements, rounded image-content clipping and complete browser interoperability remain unsupported.
 
 ### Verification actually performed
 
-- `cargo fmt --all -- --check` passed.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-browser --lib typeahead` passed all eight matching tests, including the new size-one cancellation, disabled-option, malformed-chunk and complete two-chunk regression.
-- Focused demo tests passed for `committed_text_routes_to_the_focused_supported_control` and `native_text_input_is_enabled_for_a_focused_listbox`, including size-one routing and text-input eligibility.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` passed on the full rerun: workspace and example tests, 188 interactive-demo tests, two native-render tests, strict Clippy, formatting and no-hosted-CI checks.
-- The first full-gate attempt had one timeout in the existing `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` test. That test passed in isolation and passed in the full rerun; treat this as an observed transient timing failure, not as a proven root cause.
-- `git diff --check` and `scripts/assert-no-ci.sh` passed; `.github/workflows/` remains absent.
+- Focused style parser/cascade tests (2), layout sizing tests (2), paint image geometry/hit tests (7), and WGPU cropped-UV vertex test (1) passed. A horizontal crop helper regression passed after its missing test import was corrected.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` passed on rerun, including workspace and example tests, 198 interactive-demo tests, two native-render tests, strict Clippy, formatting and local policy checks.
+- The first full-gate attempt failed in the existing asynchronous `acro-browser::page_worker::tests::interrupted_dispatch_is_counted_and_a_new_generation_starts_clean` counter assertion. The corrected isolated invocation passed, and the complete local gate passed on rerun. The initial mistaken filtered invocation selected zero tests; it was corrected before accepting evidence.
+- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed. `.github/workflows/` remains absent.
+- Native macOS render smoke passed all nine checked-in frames and resource/scroll probes with tracked evidence unchanged after restoring unrelated run-metadata rewrites. The cover fixture's 32×16 source has identical rows, so its vertical crop is pixel-identical; this verifies renderer integration and unchanged output, not a visually discriminating crop. A visual-diff comparison reported exact pixel equality (880×1080, zero changed pixels, MAE 0, SSIM 1.0).
 
 ### Verification not performed
 
-- Native packaged-app interaction with a display-size-one select, physical keyboard/pointer or IME delivery, Windows/Linux behavior, accessibility-tree support, complete CSS 3.0/ES2026 conformance, or the collapsed popup path.
-- The packaged preview build and LaunchServices launch passed on `8e3213a`, but CUA binding to the running app timed out by bundle identifier and absolute path. See [native interaction evidence](../evidence/native-interaction-2026-10-25.md); no native input result is claimed.
+- Native physical input, browser interoperability, Windows/Linux runtime, broad accessibility behavior, allocation/latency benchmarking for the new per-image UV rectangle, or complete CSS 3.0/ES2026 conformance.
+- The repository remains far from full production-browser readiness; the implemented standards subset must not be described as broad conformance.
 
 ### Before/after observations
 
-- Before this target, only visible listboxes accepted the worker's bounded committed-text type-ahead path. After it, enabled size-one selects route and apply the same ordered commit path while preserving listbox behavior and event ordering.
-- The demo's committed-text routing and native text-input eligibility tests now cover both select display modes. No collapsed select control or popup is rendered by this target.
+- Before `6eb0fc3`, decoded raster images supported fill and centered contain. After it, cover fills the unchanged element box and crops at paint time; source UV bounds reach WGPU vertices and hit bounds remain unchanged.
+- Deterministic tests prove vertical and horizontal source-crop geometry. The native checked-in image capture remained pixel-identical because the fixture pixels are uniform along the crop axis; no visible crop change is claimed.
 
 ### Known limitations / risks
 
-- This remains trusted-fixture behavior backed by deterministic Rust tests. The tests do not establish native text/IME delivery or standards-wide select interaction.
-- One existing asynchronous snapshot test timed out during the first full gate and passed in isolation and on the full rerun. Keep its bounded wakeup behavior under observation if it recurs.
-- The repository remains far from complete CSS 3.0, ES2026 or production-browser readiness.
+- The image fragment carries the already-added object size; cover adds normalized source bounds to each image paint command. The command-memory delta, allocations and latency were not benchmarked. See the performance charter and CSS object-fit evidence.
+- Only decoded raster `<img>` is covered, and `object-position` remains at its centered initial value. Native input and cross-platform behavior are unverified.
+- One asynchronous browser worker test failed once and passed in isolation and on the full rerun. If it recurs, preserve its bounded wakeup semantics and investigate before changing synchronization.
 
 ### Why this bounded target ended
 
-- The committed-text slice passed focused tests and the full local gate on rerun, and exact-commit review accepted `2c34180`. Continue with the next bounded target below after reviewing this handover update's commit.
+- The feature and evidence are committed, focused and full local verification passed, and a fresh exact-commit review accepted `6eb0fc3`. Continue after reviewing this handover commit.
 
 ### Next bounded target
 
-Add a bounded collapsed-select pointer interaction in the trusted fixture: render the closed size-one control from its current selected option, open a menu from pointer/keyboard activation, and let the user choose an enabled supported option. Keep the scope to single-selects and the existing direct/direct-optgroup option list; dismiss the menu on outside activation or Escape without selection changes.
+Implement CSS Images Level 3 `object-fit:none` for decoded raster `<img>` only. Use decoded intrinsic pixel dimensions as the concrete object size at the current CSS pixel scale, and preserve the initial centered `object-position`. Let the existing paint geometry draw a smaller intrinsic object centered in the element box, or crop a larger one using the existing normalized source-UV path. Keep element sizing, layout contribution, image/link hit regions, fill/contain/cover and unresolved-image placeholders unchanged.
 
 ### Invariants and planned sequence
 
-- Preserve listbox behavior and the current size-one focus, keyboard, type-ahead, selectedness-sidecar, snapshot, cancellation and `input`/`change` contracts.
-- Bound menu option traversal and retained/open state by the document node limit; reuse the existing option iterator, skip disabled selects/options/optgroups, and avoid per-frame allocation or DOM attribute mutation.
-- First inspect how generic option text currently reaches layout/paint, the display-list hit regions, `pointer_focus_target`, and the fixture's correlated click/keydown defaults. Add a closed-face render regression and menu selection/cancel/dismissal regressions with output capturable for comparison.
-- Run focused tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh`.
-- Review the exact diff for every commit with a fresh GPT-6 Luna High subagent before making the next commit.
+- First inspect the master plan and this handover, then the object-fit evidence, rendering architecture, CSS Images Level 3 definitions, style enum/parser/cascade, `image_object_size`, image fragment creation, paint geometry and WGPU UV tests. Confirm existing `ImageInfo` units and the fallback behavior before editing.
+- Add parser and non-inheritance/cascade coverage for `none`, plus deterministic layout and paint cases where intrinsic dimensions are smaller than and larger than the content box. Assert the centered destination or centered source crop and full element hit bounds. Reuse the renderer UV path without adding a per-frame allocation or per-image retained field.
+- Preserve non-inherited `object-fit`, default `fill`, current centered contain/cover behavior, zero/invalid geometry guards and full-box unresolved placeholders. Do not add `scale-down`, CSS-wide values or non-default `object-position` in this slice.
+- Update object-fit evidence, architecture, roadmap and testing docs to describe `none` and its evidence limits. Assess the command-memory effect; do not claim a performance improvement without a relevant benchmark.
+- Run focused tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` if rendering output changes, formatting, `git diff --check` and `scripts/assert-no-ci.sh`. Inspect the complete diff and commit only a green, coherent concern.
+- Before creating any following commit, have a fresh GPT-6 Luna High subagent review the exact commit. Record its findings and any correction in the next handover.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
 
 ### PR / CI constraints
