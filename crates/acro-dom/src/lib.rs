@@ -85,6 +85,7 @@ pub struct Node {
     parent: Option<NodeId>,
     first_child: Option<NodeId>,
     last_child: Option<NodeId>,
+    previous_sibling: Option<NodeId>,
     next_sibling: Option<NodeId>,
     has_textarea_ancestor: bool,
 }
@@ -205,6 +206,11 @@ impl Node {
     #[must_use]
     pub const fn last_child(&self) -> Option<NodeId> {
         self.last_child
+    }
+
+    #[must_use]
+    pub const fn previous_sibling(&self) -> Option<NodeId> {
+        self.previous_sibling
     }
 
     #[must_use]
@@ -371,6 +377,7 @@ impl Document {
                 parent: None,
                 first_child: None,
                 last_child: None,
+                previous_sibling: None,
                 next_sibling: None,
                 has_textarea_ancestor: false,
             }],
@@ -4494,6 +4501,7 @@ impl Document {
             parent: None,
             first_child: None,
             last_child: None,
+            previous_sibling: None,
             next_sibling: None,
             has_textarea_ancestor: false,
         });
@@ -4831,18 +4839,12 @@ impl Document {
         if self.nodes[child.index()].parent != Some(parent) {
             return Err(DomError::NotFoundChild);
         }
+        if !self.sibling_links_are_consistent(parent, child) {
+            return Err(DomError::InvalidParent);
+        }
         let was_connected = self.tree_root(parent) == Some(self.root());
 
-        let mut previous = None;
-        let mut current = self.nodes[parent.index()].first_child;
-        while current != Some(child) {
-            let Some(current_id) = current else {
-                return Err(DomError::InvalidParent);
-            };
-            previous = Some(current_id);
-            current = self.nodes[current_id.index()].next_sibling;
-        }
-
+        let previous = self.nodes[child.index()].previous_sibling;
         let next_revision = self.next_mutation_revision()?;
         let next_sibling = self.nodes[child.index()].next_sibling;
         if let Some(previous) = previous {
@@ -4850,10 +4852,13 @@ impl Document {
         } else {
             self.nodes[parent.index()].first_child = next_sibling;
         }
-        if self.nodes[parent.index()].last_child == Some(child) {
+        if let Some(next_sibling) = next_sibling {
+            self.nodes[next_sibling.index()].previous_sibling = previous;
+        } else {
             self.nodes[parent.index()].last_child = previous;
         }
         self.nodes[child.index()].parent = None;
+        self.nodes[child.index()].previous_sibling = None;
         self.nodes[child.index()].next_sibling = None;
         self.mutation_revision = next_revision;
 
@@ -4885,6 +4890,9 @@ impl Document {
         if self.nodes[old_child.index()].parent != Some(parent) {
             return Err(DomError::NotFoundChild);
         }
+        if !self.sibling_links_are_consistent(parent, old_child) {
+            return Err(DomError::InvalidParent);
+        }
         if self.nodes[new_child.index()].parent.is_some() || new_child == self.root() {
             return Err(DomError::AlreadyParented);
         }
@@ -4893,29 +4901,24 @@ impl Document {
         }
 
         let was_connected = self.tree_root(parent) == Some(self.root());
-        let mut previous = None;
-        let mut current = self.nodes[parent.index()].first_child;
-        while current != Some(old_child) {
-            let Some(current_id) = current else {
-                return Err(DomError::InvalidParent);
-            };
-            previous = Some(current_id);
-            current = self.nodes[current_id.index()].next_sibling;
-        }
-
+        let previous = self.nodes[old_child.index()].previous_sibling;
         let next_revision = self.next_mutation_revision()?;
         let next_sibling = self.nodes[old_child.index()].next_sibling;
         self.nodes[new_child.index()].parent = Some(parent);
+        self.nodes[new_child.index()].previous_sibling = previous;
         self.nodes[new_child.index()].next_sibling = next_sibling;
         if let Some(previous) = previous {
             self.nodes[previous.index()].next_sibling = Some(new_child);
         } else {
             self.nodes[parent.index()].first_child = Some(new_child);
         }
-        if self.nodes[parent.index()].last_child == Some(old_child) {
+        if let Some(next_sibling) = next_sibling {
+            self.nodes[next_sibling.index()].previous_sibling = Some(new_child);
+        } else {
             self.nodes[parent.index()].last_child = Some(new_child);
         }
         self.nodes[old_child.index()].parent = None;
+        self.nodes[old_child.index()].previous_sibling = None;
         self.nodes[old_child.index()].next_sibling = None;
         self.mutation_revision = next_revision;
 
@@ -4949,6 +4952,8 @@ impl Document {
         let next_revision = self.next_mutation_revision()?;
         let previous_last = self.nodes[parent.index()].last_child;
         self.nodes[child.index()].parent = Some(parent);
+        self.nodes[child.index()].previous_sibling = previous_last;
+        self.nodes[child.index()].next_sibling = None;
         if let Some(last) = previous_last {
             self.nodes[last.index()].next_sibling = Some(child);
         } else {
@@ -4971,13 +4976,7 @@ impl Document {
     ) -> Result<(), DomError> {
         self.validate_insert_before(parent, reference, child)?;
 
-        let mut previous = None;
-        let mut current = self.nodes[parent.index()].first_child;
-        while current != Some(reference) {
-            previous = current;
-            current = current.and_then(|id| self.nodes[id.index()].next_sibling);
-        }
-
+        let previous = self.nodes[reference.index()].previous_sibling;
         let next_revision = self.next_mutation_revision()?;
         self.link_before(parent, reference, previous, child);
         self.mutation_revision = next_revision;
@@ -5000,9 +4999,14 @@ impl Document {
 
         let is_adjacent = match previous {
             Some(previous) => self.nodes.get(previous.index()).is_some_and(|node| {
-                node.parent == Some(parent) && node.next_sibling == Some(reference)
+                node.parent == Some(parent)
+                    && node.next_sibling == Some(reference)
+                    && self.nodes[reference.index()].previous_sibling == Some(previous)
             }),
-            None => self.nodes[parent.index()].first_child == Some(reference),
+            None => {
+                self.nodes[parent.index()].first_child == Some(reference)
+                    && self.nodes[reference.index()].previous_sibling.is_none()
+            }
         };
         if !is_adjacent {
             return Err(DomError::InvalidParent);
@@ -5035,6 +5039,9 @@ impl Document {
         if self.nodes[reference.index()].parent != Some(parent) {
             return Err(DomError::InvalidParent);
         }
+        if !self.sibling_links_are_consistent(parent, reference) {
+            return Err(DomError::InvalidParent);
+        }
         if self.nodes[child.index()].parent.is_some() || child == self.root() {
             return Err(DomError::AlreadyParented);
         }
@@ -5042,6 +5049,23 @@ impl Document {
             return Err(DomError::InvalidParent);
         }
         Ok(())
+    }
+
+    fn sibling_links_are_consistent(&self, parent: NodeId, child: NodeId) -> bool {
+        let node = &self.nodes[child.index()];
+        let previous_is_consistent = match node.previous_sibling {
+            Some(previous) => self.nodes.get(previous.index()).is_some_and(|sibling| {
+                sibling.parent == Some(parent) && sibling.next_sibling == Some(child)
+            }),
+            None => self.nodes[parent.index()].first_child == Some(child),
+        };
+        let next_is_consistent = match node.next_sibling {
+            Some(next) => self.nodes.get(next.index()).is_some_and(|sibling| {
+                sibling.parent == Some(parent) && sibling.previous_sibling == Some(child)
+            }),
+            None => self.nodes[parent.index()].last_child == Some(child),
+        };
+        previous_is_consistent && next_is_consistent
     }
 
     fn link_before(
@@ -5052,12 +5076,14 @@ impl Document {
         child: NodeId,
     ) {
         self.nodes[child.index()].parent = Some(parent);
+        self.nodes[child.index()].previous_sibling = previous;
         self.nodes[child.index()].next_sibling = Some(reference);
         if let Some(previous) = previous {
             self.nodes[previous.index()].next_sibling = Some(child);
         } else {
             self.nodes[parent.index()].first_child = Some(child);
         }
+        self.nodes[reference.index()].previous_sibling = Some(child);
         self.normalize_radio_subtree_after_tree_change(child);
     }
 
@@ -5084,15 +5110,7 @@ impl Document {
 
     #[must_use]
     pub fn previous_sibling(&self, child: NodeId) -> Option<NodeId> {
-        let parent = self.node(child)?.parent()?;
-        let mut previous = None;
-        for sibling in self.children(parent) {
-            if sibling == child {
-                return previous;
-            }
-            previous = Some(sibling);
-        }
-        None
+        self.node(child)?.previous_sibling()
     }
 
     pub fn node_ids(&self) -> impl ExactSizeIterator<Item = NodeId> + '_ {
@@ -11367,6 +11385,14 @@ mod tests {
             document.children(parent).collect::<Vec<_>>(),
             vec![first, inserted, reference]
         );
+        assert_eq!(
+            document.node(inserted).unwrap().previous_sibling(),
+            Some(first)
+        );
+        assert_eq!(
+            document.node(reference).unwrap().previous_sibling(),
+            Some(inserted)
+        );
 
         let after_first = document.create_element("after-first", vec![]).unwrap();
         let before_revision = document.mutation_revision();
@@ -11377,6 +11403,11 @@ mod tests {
         assert_eq!(
             document.children(parent).collect::<Vec<_>>(),
             vec![after_first, first, inserted, reference]
+        );
+        assert_eq!(document.node(after_first).unwrap().previous_sibling(), None);
+        assert_eq!(
+            document.node(first).unwrap().previous_sibling(),
+            Some(after_first)
         );
     }
 
@@ -11417,11 +11448,13 @@ mod tests {
         let first = document.create_element("first", vec![]).unwrap();
         let middle = document.create_element("middle", vec![]).unwrap();
         let nested = document.create_element("nested", vec![]).unwrap();
+        let nested_last = document.create_element("nested-last", vec![]).unwrap();
         let last = document.create_element("last", vec![]).unwrap();
         document.append_child(document.root(), parent).unwrap();
         document.append_child(parent, first).unwrap();
         document.append_child(parent, middle).unwrap();
         document.append_child(middle, nested).unwrap();
+        document.append_child(middle, nested_last).unwrap();
         document.append_child(parent, last).unwrap();
 
         let before_revision = document.mutation_revision();
@@ -11432,15 +11465,24 @@ mod tests {
             vec![first, last]
         );
         assert_eq!(document.node(first).unwrap().next_sibling(), Some(last));
+        assert_eq!(document.node(first).unwrap().previous_sibling(), None);
         assert_eq!(document.node(last).unwrap().next_sibling(), None);
+        assert_eq!(document.node(last).unwrap().previous_sibling(), Some(first));
         assert_eq!(document.node(middle).unwrap().parent(), None);
+        assert_eq!(document.node(middle).unwrap().previous_sibling(), None);
         assert_eq!(document.node(middle).unwrap().next_sibling(), None);
         assert_eq!(document.node(middle).unwrap().first_child(), Some(nested));
         assert_eq!(document.node(nested).unwrap().parent(), Some(middle));
+        assert_eq!(document.node(nested).unwrap().previous_sibling(), None);
+        assert_eq!(
+            document.node(nested_last).unwrap().previous_sibling(),
+            Some(nested)
+        );
 
         document.remove_child(parent, first).unwrap();
         assert_eq!(document.node(parent).unwrap().first_child(), Some(last));
         assert_eq!(document.node(parent).unwrap().last_child, Some(last));
+        assert_eq!(document.node(last).unwrap().previous_sibling(), None);
         document.remove_child(parent, last).unwrap();
         assert_eq!(document.node(parent).unwrap().first_child(), None);
         assert_eq!(document.node(parent).unwrap().last_child, None);
@@ -11506,9 +11548,49 @@ mod tests {
         document.append_child(parent, last).unwrap();
 
         assert_eq!(document.node(parent).unwrap().last_child(), Some(last));
+        assert_eq!(document.node(first).unwrap().previous_sibling(), None);
+        assert_eq!(
+            document.node(middle).unwrap().previous_sibling(),
+            Some(first)
+        );
+        assert_eq!(
+            document.node(last).unwrap().previous_sibling(),
+            Some(middle)
+        );
         assert_eq!(document.previous_sibling(first), None);
         assert_eq!(document.previous_sibling(middle), Some(first));
         assert_eq!(document.previous_sibling(last), Some(middle));
+
+        let inserted = document.create_element("inserted", vec![]).unwrap();
+        document.insert_before(parent, first, inserted).unwrap();
+        assert_eq!(document.node(inserted).unwrap().previous_sibling(), None);
+        assert_eq!(
+            document.node(first).unwrap().previous_sibling(),
+            Some(inserted)
+        );
+
+        let inserted_before_last = document
+            .create_element("inserted-before-last", vec![])
+            .unwrap();
+        document
+            .insert_before(parent, last, inserted_before_last)
+            .unwrap();
+        assert_eq!(
+            document
+                .node(inserted_before_last)
+                .unwrap()
+                .previous_sibling(),
+            Some(middle)
+        );
+        assert_eq!(
+            document.node(last).unwrap().previous_sibling(),
+            Some(inserted_before_last)
+        );
+        document.remove_child(parent, inserted_before_last).unwrap();
+        assert_eq!(
+            document.node(last).unwrap().previous_sibling(),
+            Some(middle)
+        );
 
         document.remove_child(parent, middle).unwrap();
         assert_eq!(document.previous_sibling(last), Some(first));
@@ -11517,7 +11599,14 @@ mod tests {
         let replacement = document.create_element("replacement", vec![]).unwrap();
         document.replace_child(parent, first, replacement).unwrap();
         assert_eq!(document.previous_sibling(last), Some(replacement));
+        assert_eq!(
+            document.node(replacement).unwrap().previous_sibling(),
+            Some(inserted)
+        );
         assert_eq!(document.node(parent).unwrap().last_child(), Some(last));
+        assert_eq!(document.node(first).unwrap().previous_sibling(), None);
+        document.remove_child(parent, inserted).unwrap();
+        assert_eq!(document.node(replacement).unwrap().previous_sibling(), None);
         assert_eq!(
             document.previous_sibling(NodeId::from_index(10_000).unwrap()),
             None
@@ -11547,6 +11636,14 @@ mod tests {
             vec![first, replacement, last]
         );
         assert_eq!(
+            document.node(replacement).unwrap().previous_sibling(),
+            Some(first)
+        );
+        assert_eq!(
+            document.node(last).unwrap().previous_sibling(),
+            Some(replacement)
+        );
+        assert_eq!(
             document.node(first).unwrap().next_sibling(),
             Some(replacement)
         );
@@ -11556,6 +11653,7 @@ mod tests {
             Some(last)
         );
         assert_eq!(document.node(old).unwrap().parent(), None);
+        assert_eq!(document.node(old).unwrap().previous_sibling(), None);
         assert_eq!(document.node(old).unwrap().next_sibling(), None);
         assert_eq!(document.node(old).unwrap().first_child(), Some(nested));
         assert_eq!(document.node(nested).unwrap().parent(), Some(old));
@@ -11570,10 +11668,19 @@ mod tests {
             document.node(new_first).unwrap().next_sibling(),
             Some(replacement)
         );
+        assert_eq!(document.node(new_first).unwrap().previous_sibling(), None);
+        assert_eq!(
+            document.node(replacement).unwrap().previous_sibling(),
+            Some(new_first)
+        );
 
         let new_last = document.create_element("new-last", vec![]).unwrap();
         document.replace_child(parent, last, new_last).unwrap();
         assert_eq!(document.node(parent).unwrap().last_child, Some(new_last));
+        assert_eq!(
+            document.node(new_last).unwrap().previous_sibling(),
+            Some(replacement)
+        );
         assert_eq!(
             document.node(replacement).unwrap().next_sibling(),
             Some(new_last)

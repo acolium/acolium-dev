@@ -2931,11 +2931,13 @@ mod tests {
                   const first = document.createElement('i');
                   const middle = document.createElement('div');
                   const middleLeaf = document.createTextNode('leaf');
+                  const middleTail = document.createTextNode('tail');
                   const last = document.createElement('b');
                   const inserted = document.createElement('u');
                   const replacement = document.createElement('strong');
                   single.appendChild(only);
                   middle.appendChild(middleLeaf);
+                  middle.appendChild(middleTail);
                   parent.appendChild(first);
                   parent.appendChild(middle);
                   parent.appendChild(last);
@@ -2969,7 +2971,8 @@ mod tests {
                     && middle.parentNode === null
                     && middle.previousSibling === null
                     && middle.firstChild === middleLeaf
-                    && middleLeaf.parentNode === middle;
+                    && middleLeaf.parentNode === middle
+                    && middleTail.previousSibling === middleLeaf;
                   return initial && insertedOrder && removedOrder && replacedOrder;
                 })()"###
             ),

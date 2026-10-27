@@ -17,5 +17,9 @@ harness = false
 name = "document_snapshots"
 harness = false
 
+[[bench]]
+name = "previous_sibling"
+harness = false
+
 [lints]
 workspace = true
