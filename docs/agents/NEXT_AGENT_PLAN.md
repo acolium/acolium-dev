@@ -6,6 +6,7 @@
 - The earlier root-selector docs commit `c4affaafad56a11acdcd977ffd8a39f134a962bd` received a fresh GPT-6 Luna High review with no actionable findings.
 - Source commit `2d23fd440bd522a000bc422e15a91a9df3cef3bc` (`script: support same-type position selectors`) received a fresh exact-commit GPT-6 Luna High review. It found one P2: the evaluation benchmark did not cover tagless selectors on mixed-type sibling lists. The focused selector test and `git diff --check` passed during that review.
 - Corrective/performance commit `16d7168337c6f7a7f980461c96c62212ebdf4657` (`perf: streamline mixed-tag selector indexing`) added alternating-tag benchmark coverage and removed temporary per-candidate tag-string allocation. A fresh exact-commit GPT-6 Luna High review found no actionable findings, passed the focused test and diff check, and completed the evaluation benchmark.
+- Documentation commit `1c01ce5` (`docs: record same-type selector support`) received a fresh exact-commit GPT-6 Luna High review. It found one low-severity omission: the evidence summary listed `:nth-of-type()` without `:nth-last-of-type()`, and the testing overview omitted both. The reviewer passed `git diff --check`; this corrective commit records the outcome and names both forms.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Record the current documentation commit identity and review outcome in a later handover.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent. Do not push or create a pull request without explicit authorization.
 
@@ -26,7 +27,7 @@ The query methods build forward/reverse `u16` position vectors only for requeste
 
 The benchmark is a synthetic single run and includes QuickJS evaluation, traversal and temporary allocations. Allocation calls/bytes, RSS, real-page latency, cross-platform performance and browser interoperability were not measured. The DOM APIs remain trusted-fixture subsets; full CSS 3.0 and ES2026 conformance, general web compatibility, rendering acceptance and physical native input acceptance remain unproven. One earlier full-gate attempt timed out in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint`; the isolated test and a subsequent full gate passed.
 
-This same-type selector target is complete. The P2 benchmark gap was corrected and reviewed. The current documentation update is ready for its exact-commit review before the next source commit.
+This same-type selector target is complete. The P2 benchmark gap was corrected and reviewed. Documentation review caught and corrected the omitted reverse nth-of-type form; review the current corrective documentation commit before starting the next source target.
 
 ## Next bounded target — first/last/only-of-type in trusted-fixture DOM selectors
 
