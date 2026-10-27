@@ -11,9 +11,9 @@ use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
-    ObjectFit, Outline, Overflow, OverflowWrap, PointerEvents, Position, StyleTree, TabSize,
-    TextAlign, TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
-    Visibility, WhiteSpace, WordBreak,
+    ObjectFit, ObjectPosition, Outline, Overflow, OverflowWrap, PointerEvents, Position, StyleTree,
+    TabSize, TextAlign, TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect,
+    VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
@@ -127,6 +127,8 @@ pub struct ImageFragment {
     /// Concrete object size for `object-fit`; it may exceed `rect` and is clipped
     /// by paint. Hit testing and the element's layout continue to use `rect`.
     pub object_size: Size,
+    /// Two-axis percentage alignment for the concrete object within `rect`.
+    pub object_position: ObjectPosition,
     pub rect: Rect,
     pub cursor: Cursor,
     pub pointer_events: PointerEvents,
@@ -1597,6 +1599,7 @@ fn layout_document_with_tab_refinement_limit(
                             resource: image_info.map(|info| info.id),
                             alt_text,
                             object_size: image_object_size(rect, style.object_fit, image_info),
+                            object_position: style.object_position,
                             rect,
                             cursor: style.cursor,
                             pointer_events: style.pointer_events,
@@ -1692,6 +1695,7 @@ fn layout_document_with_tab_refinement_limit(
                             resource: image_info.map(|info| info.id),
                             alt_text,
                             object_size: image_object_size(rect, style.object_fit, image_info),
+                            object_position: style.object_position,
                             rect,
                             cursor: style.cursor,
                             pointer_events: style.pointer_events,

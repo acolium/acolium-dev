@@ -524,6 +524,33 @@ pub enum ObjectFit {
     ScaleDown,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ObjectPosition {
+    pub horizontal_percent: f32,
+    pub vertical_percent: f32,
+}
+
+impl ObjectPosition {
+    pub const CENTER: Self = Self {
+        horizontal_percent: 50.0,
+        vertical_percent: 50.0,
+    };
+
+    #[must_use]
+    pub const fn new(horizontal_percent: f32, vertical_percent: f32) -> Self {
+        Self {
+            horizontal_percent,
+            vertical_percent,
+        }
+    }
+}
+
+impl Default for ObjectPosition {
+    fn default() -> Self {
+        Self::CENTER
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TextAlign {
     #[default]
@@ -762,6 +789,7 @@ pub struct ComputedStyle {
     pub cursor: Cursor,
     pub box_sizing: BoxSizing,
     pub object_fit: ObjectFit,
+    pub object_position: ObjectPosition,
     pub text_align: TextAlign,
     pub text_align_last: TextAlignLast,
     pub text_indent: LengthPercentage,
@@ -829,6 +857,7 @@ impl Default for ComputedStyle {
             cursor: Cursor::Auto,
             box_sizing: BoxSizing::ContentBox,
             object_fit: ObjectFit::Fill,
+            object_position: ObjectPosition::CENTER,
             text_align: TextAlign::Left,
             text_align_last: TextAlignLast::Auto,
             text_indent: LengthPercentage::Length(0.0),
@@ -1961,6 +1990,7 @@ fn apply_property(
         Property::Cursor(value) => style.cursor = value,
         Property::BoxSizing(value) => style.box_sizing = value,
         Property::ObjectFit(value) => style.object_fit = value,
+        Property::ObjectPosition(value) => style.object_position = value,
         Property::TextAlign(value) => {
             style.text_align = value;
             style.text_align_last = TextAlignLast::Auto;
@@ -2235,12 +2265,12 @@ mod tests {
         CanvasBackground, CaretColor, Color, ComputedStyle, Display, FlexBasis, FlexDirection,
         FlexWrap, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
         LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
-        MediaViewport, ObjectFit, OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position,
-        RadiusPair, ScrollbarColor, ScrollbarStyle, ScrollbarWidth, StyleInteractionState, TabSize,
-        TextAlign, TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect,
-        VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
-        compute_styles_with_hover_target, compute_styles_with_interaction_state,
-        compute_styles_with_linked_stylesheets,
+        MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
+        PointerEvents, Position, RadiusPair, ScrollbarColor, ScrollbarStyle, ScrollbarWidth,
+        StyleInteractionState, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        author_styles, compute_styles, compute_styles_with_hover_target,
+        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -6050,6 +6080,50 @@ mod tests {
         assert_eq!(
             styles.get(node_with_id(&document, "important")).object_fit,
             ObjectFit::ScaleDown
+        );
+    }
+
+    #[test]
+    fn object_position_defaults_to_center_is_non_inherited_and_cascades() {
+        let document = parse(
+            "<style>#parent { object-position: 10% 90%; } #author { object-position: 12.5% 75%; } #important { object-position: 100% 0% !important; } #important { object-position: 25% 25%; }</style><div id='parent'><img id='child'></div><img id='default'><img id='author'><img id='inline' style='object-position: 80% 40%'><img id='important' style='object-position: 0% 100%'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "parent"))
+                .object_position,
+            ObjectPosition::new(10.0, 90.0)
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "child")).object_position,
+            ObjectPosition::CENTER
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "default"))
+                .object_position,
+            ObjectPosition::CENTER
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "author"))
+                .object_position,
+            ObjectPosition::new(12.5, 75.0)
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "inline"))
+                .object_position,
+            ObjectPosition::new(80.0, 40.0)
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "important"))
+                .object_position,
+            ObjectPosition::new(100.0, 0.0)
         );
     }
 }

@@ -10,7 +10,7 @@ use acro_layout::{
     BlockScrollPort, ClipContext, ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind,
     TextInputHitFragment, TextRange, TextareaScrollHitRegion,
 };
-use acro_style::{Color, TextDecorationLine, TextDecorationStyle};
+use acro_style::{Color, ObjectPosition, TextDecorationLine, TextDecorationStyle};
 use acro_text::{ShapedTextId, TextResourceId, TextResources};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -661,7 +661,11 @@ pub fn build_display_list_with_images(
                     .resource
                     .filter(|resource| image_resources.get(*resource).is_some())
                 {
-                    let (rect, uv_rect) = image_draw_geometry(fragment.rect, fragment.object_size);
+                    let (rect, uv_rect) = image_draw_geometry(
+                        fragment.rect,
+                        fragment.object_size,
+                        fragment.object_position,
+                    );
                     commands.push(DisplayCommand::DrawImage {
                         resource,
                         rect,
@@ -1280,22 +1284,40 @@ fn push_box_commands(
     );
 }
 
-fn centered_object_rect(element_rect: Rect, object_size: acro_geometry::Size) -> Rect {
+fn positioned_object_rect(
+    element_rect: Rect,
+    object_size: acro_geometry::Size,
+    object_position: ObjectPosition,
+) -> Rect {
+    let horizontal = valid_position_percent(object_position.horizontal_percent) / 100.0;
+    let vertical = valid_position_percent(object_position.vertical_percent) / 100.0;
     Rect::new(
-        element_rect.origin.x + (element_rect.size.width - object_size.width) * 0.5,
-        element_rect.origin.y + (element_rect.size.height - object_size.height) * 0.5,
+        element_rect.origin.x + (element_rect.size.width - object_size.width) * horizontal,
+        element_rect.origin.y + (element_rect.size.height - object_size.height) * vertical,
         object_size.width,
         object_size.height,
     )
 }
 
-fn image_draw_geometry(element_rect: Rect, object_size: acro_geometry::Size) -> (Rect, Rect) {
+fn valid_position_percent(value: f32) -> f32 {
+    if value.is_finite() && (0.0..=100.0).contains(&value) {
+        value
+    } else {
+        50.0
+    }
+}
+
+fn image_draw_geometry(
+    element_rect: Rect,
+    object_size: acro_geometry::Size,
+    object_position: ObjectPosition,
+) -> (Rect, Rect) {
     let full_uv_rect = Rect::new(0.0, 0.0, 1.0, 1.0);
     if object_size.width <= element_rect.size.width
         && object_size.height <= element_rect.size.height
     {
         return (
-            centered_object_rect(element_rect, object_size),
+            positioned_object_rect(element_rect, object_size, object_position),
             full_uv_rect,
         );
     }
@@ -1312,7 +1334,7 @@ fn image_draw_geometry(element_rect: Rect, object_size: acro_geometry::Size) -> 
         return (element_rect, full_uv_rect);
     }
 
-    let object_rect = centered_object_rect(element_rect, object_size);
+    let object_rect = positioned_object_rect(element_rect, object_size, object_position);
     let element_right = element_rect.origin.x + element_rect.size.width;
     let element_bottom = element_rect.origin.y + element_rect.size.height;
     let object_right = object_rect.origin.x + object_rect.size.width;
@@ -1572,7 +1594,8 @@ mod tests {
         layout_document, layout_document_with_images,
     };
     use acro_style::{
-        Color, StyleInteractionState, compute_styles, compute_styles_with_interaction_state,
+        Color, ObjectPosition, StyleInteractionState, compute_styles,
+        compute_styles_with_interaction_state,
     };
 
     use super::{
@@ -2837,10 +2860,181 @@ mod tests {
     }
 
     #[test]
+    fn object_position_aligns_contain_and_scale_down_without_changing_hits() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:positioned.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<p><a href='/contain'><img src='memory:positioned.png' style='width:80px;height:36px;object-fit:contain;object-position:100% 50%'></a></p><p><a href='/scale-down'><img src='memory:positioned.png' style='width:80px;height:48px;object-fit:scale-down;object-position:0% 100%'></a></p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let display = build_display_list_with_images(&layout, &images);
+        let draws: Vec<_> = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::DrawImage { rect, uv_rect, .. } => Some((*rect, *uv_rect)),
+                _ => None,
+            })
+            .collect();
+
+        assert_eq!(
+            draws,
+            [
+                (
+                    Rect::new(
+                        layout.images[0].rect.origin.x + 8.0,
+                        layout.images[0].rect.origin.y,
+                        72.0,
+                        36.0,
+                    ),
+                    Rect::new(0.0, 0.0, 1.0, 1.0),
+                ),
+                (
+                    Rect::new(
+                        layout.images[1].rect.origin.x,
+                        layout.images[1].rect.origin.y + 32.0,
+                        32.0,
+                        16.0,
+                    ),
+                    Rect::new(0.0, 0.0, 1.0, 1.0),
+                ),
+            ]
+        );
+        assert_eq!(
+            display
+                .image_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            display
+                .link_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn object_position_selects_cover_and_mixed_axis_none_source_regions() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:positioned-crop.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<p><a href='/cover'><img src='memory:positioned-crop.png' style='width:80px;height:36px;object-fit:cover;object-position:50% 100%'></a></p><p><a href='/wide'><img src='memory:positioned-crop.png' style='width:16px;height:24px;object-fit:none;object-position:100% 100%'></a></p><p><a href='/tall'><img src='memory:positioned-crop.png' style='width:64px;height:8px;object-fit:none;object-position:0% 0%'></a></p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 120.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let display = build_display_list_with_images(&layout, &images);
+        let draws: Vec<_> = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::DrawImage { rect, uv_rect, .. } => Some((*rect, *uv_rect)),
+                _ => None,
+            })
+            .collect();
+
+        assert_eq!(draws.len(), 3);
+        assert_eq!(draws[0].0, layout.images[0].rect);
+        assert_eq!(draws[0].1, Rect::new(0.0, 0.1, 1.0, 0.9));
+        assert_eq!(
+            draws[1],
+            (
+                Rect::new(
+                    layout.images[1].rect.origin.x,
+                    layout.images[1].rect.origin.y + 8.0,
+                    16.0,
+                    16.0,
+                ),
+                Rect::new(0.5, 0.0, 0.5, 1.0),
+            )
+        );
+        assert_eq!(
+            draws[2],
+            (
+                Rect::new(
+                    layout.images[2].rect.origin.x,
+                    layout.images[2].rect.origin.y,
+                    32.0,
+                    8.0,
+                ),
+                Rect::new(0.0, 0.0, 1.0, 0.5),
+            )
+        );
+        assert_eq!(
+            display
+                .image_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            display
+                .link_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn cover_geometry_crops_the_wider_source_axis() {
         let element_rect = Rect::new(10.0, 20.0, 36.0, 80.0);
-        let (draw_rect, uv_rect) =
-            image_draw_geometry(element_rect, acro_geometry::Size::new(160.0, 80.0));
+        let (draw_rect, uv_rect) = image_draw_geometry(
+            element_rect,
+            acro_geometry::Size::new(160.0, 80.0),
+            ObjectPosition::CENTER,
+        );
 
         assert_eq!(draw_rect, element_rect);
         assert!((uv_rect.origin.x - 0.3875).abs() < 0.000_01);

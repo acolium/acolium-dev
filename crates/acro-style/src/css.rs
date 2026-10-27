@@ -7,9 +7,9 @@ use acro_foundation::{Cursor, NodeId};
 use crate::{
     AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
-    MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, ObjectFit, OutlineStyle, Overflow,
-    OverflowWrap, PointerEvents, Position, RadiusPair, ScrollbarColorValue, ScrollbarWidth,
-    ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+    MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, ObjectFit, ObjectPosition,
+    OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair, ScrollbarColorValue,
+    ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
     TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
@@ -89,6 +89,7 @@ pub(super) enum Property {
     Cursor(Cursor),
     BoxSizing(BoxSizing),
     ObjectFit(ObjectFit),
+    ObjectPosition(ObjectPosition),
     TextAlign(TextAlign),
     TextAlignJustifyAll,
     TextAlignLast(TextAlignLast),
@@ -3453,6 +3454,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "object-position" => parse_object_position(value)
+                .map(Property::ObjectPosition)
+                .into_iter()
+                .collect(),
             "text-decoration" => parse_text_decoration_shorthand(value),
             "text-decoration-line" => parse_text_decoration_line_list(value)
                 .map(Property::TextDecorationLine)
@@ -3847,6 +3852,21 @@ fn parse_length_percentage(source: &str, allow_negative: bool) -> Option<LengthP
             .then_some(LengthPercentage::Percentage(value));
     }
     parse_length(source, allow_negative).map(LengthPercentage::Length)
+}
+
+fn parse_object_position(source: &str) -> Option<ObjectPosition> {
+    let mut components = source.split_ascii_whitespace();
+    let horizontal_percent = parse_object_position_component(components.next()?)?;
+    let vertical_percent = parse_object_position_component(components.next()?)?;
+    if components.next().is_some() {
+        return None;
+    }
+    Some(ObjectPosition::new(horizontal_percent, vertical_percent))
+}
+
+fn parse_object_position_component(source: &str) -> Option<f32> {
+    let value = source.strip_suffix('%')?.parse::<f32>().ok()?;
+    (value.is_finite() && (0.0..=100.0).contains(&value)).then_some(value)
 }
 
 fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
@@ -4911,7 +4931,7 @@ mod tests {
     use crate::{
         BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
         FlexDirection, FlexWrap, LengthPercentage, LineHeight, MediaViewport, ObjectFit,
-        OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair,
+        ObjectPosition, OutlineStyle, Overflow, OverflowWrap, PointerEvents, Position, RadiusPair,
         ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign,
         TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
         Visibility, WhiteSpace, WordBreak,
@@ -5699,6 +5719,20 @@ mod tests {
                 Property::ObjectFit(ObjectFit::Cover),
                 Property::ObjectFit(ObjectFit::None),
                 Property::ObjectFit(ObjectFit::ScaleDown),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_two_value_object_position_percentages_and_ignores_unsupported_forms() {
+        assert_eq!(
+            parse_declarations(
+                "object-position: 50% 50%; object-position: 12.5% 100%; object-position: 0% 0%; object-position: 50%; object-position: -1% 50%; object-position: 50% 101%; object-position: 50px 50%; object-position: calc(50%) 50%; object-position: 0% 50% 100%; object-position: NaN% 0%;"
+            ),
+            [
+                Property::ObjectPosition(ObjectPosition::new(50.0, 50.0)),
+                Property::ObjectPosition(ObjectPosition::new(12.5, 100.0)),
+                Property::ObjectPosition(ObjectPosition::new(0.0, 0.0)),
             ]
         );
     }
