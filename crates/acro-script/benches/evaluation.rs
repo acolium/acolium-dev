@@ -285,7 +285,85 @@ fn benchmark_query_selector_position() {
         );
     }
 
+    benchmark_query_selector_mixed_type_position();
     benchmark_query_selector_empty_no_match();
+}
+
+fn benchmark_query_selector_mixed_type_position() {
+    for element_count in [256, 1_024, QUERY_DOCUMENT_BUTTONS] {
+        let mut document = Document::new();
+        let root = document
+            .create_element("main", Vec::new())
+            .expect("mixed-type position benchmark root fits document limits");
+        document
+            .append_child(document.root(), root)
+            .expect("mixed-type position benchmark root is detached");
+        for index in 0..element_count {
+            let tag_name = if index % 2 == 0 { "button" } else { "span" };
+            let element = document
+                .create_element(tag_name, Vec::new())
+                .expect("mixed-type position benchmark element fits document limits");
+            document
+                .append_child(root, element)
+                .expect("mixed-type position benchmark element is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        benchmark_query_selector_mixed_type_all_case(
+            &mut runtime,
+            element_count,
+            ":nth-of-type(0n)",
+            "nth-of-type mixed-tag querySelectorAll no match",
+        );
+        benchmark_query_selector_mixed_type_all_case(
+            &mut runtime,
+            element_count,
+            ":nth-last-of-type(0n)",
+            "nth-last-of-type mixed-tag querySelectorAll no match",
+        );
+    }
+}
+
+fn benchmark_query_selector_mixed_type_all_case(
+    runtime: &mut ScriptRuntime,
+    element_count: usize,
+    selector: &str,
+    name: &str,
+) {
+    let query_fixture = format!(
+        "(() => {{ for (let i = 0; i < {QUERY_ALL_PER_EVALUATION}; i++) globalThis.mixedTypePositionQueryAllResult = document.querySelectorAll('{selector}'); return mixedTypePositionQueryAllResult.length === 0; }})()"
+    );
+    for _ in 0..QUERY_ALL_WARMUP_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("mixed-type position querySelectorAll benchmark fixture evaluates"),
+        );
+    }
+    assert_eq!(
+        runtime
+            .evaluate(black_box(&query_fixture))
+            .expect("mixed-type position querySelectorAll benchmark fixture evaluates"),
+        ScriptValue::Boolean(true),
+        "mixed-type position querySelectorAll benchmark returns no matches"
+    );
+
+    let start = Instant::now();
+    for _ in 0..QUERY_ALL_MEASURED_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("mixed-type position querySelectorAll benchmark fixture evaluates"),
+        );
+    }
+    let elapsed = start.elapsed();
+    let queries = QUERY_ALL_MEASURED_EVALUATIONS * QUERY_ALL_PER_EVALUATION;
+    let nanos_per_query = elapsed.as_nanos() / queries as u128;
+    println!(
+        "query_selector_all_position_mixed_elements={element_count} case={name} queries={queries} elapsed_ns={} ns_per_query={nanos_per_query}",
+        elapsed.as_nanos()
+    );
 }
 
 fn benchmark_query_selector_empty_no_match() {

@@ -331,7 +331,7 @@ fn fill_query_selector_type_positions_for_all_names(
         counts.clear();
         let mut first_tag_name: Option<&str> = None;
         let mut all_same_type = true;
-        let mut element_count = 0_u16;
+        let mut first_type_count = 0_u16;
         let mut child = document
             .node(parent_id)
             .ok_or(DocumentBindingError::InvalidNode)?
@@ -341,16 +341,43 @@ fn fill_query_selector_type_positions_for_all_names(
                 .node(child_id)
                 .ok_or(DocumentBindingError::InvalidNode)?;
             if let NodeKind::Element(element) = child_node.kind() {
-                element_count = element_count
-                    .checked_add(1)
-                    .ok_or(DocumentBindingError::InvalidNode)?;
-                if let Some(first_tag_name) = first_tag_name {
-                    all_same_type &= first_tag_name.eq_ignore_ascii_case(&element.tag_name);
-                } else {
-                    first_tag_name = Some(&element.tag_name);
-                }
-                if let Some(positions) = positions_from_start {
-                    positions[child_id.index()] = element_count;
+                match first_tag_name {
+                    None => {
+                        first_tag_name = Some(&element.tag_name);
+                        first_type_count = 1;
+                        if let Some(positions) = positions_from_start {
+                            positions[child_id.index()] = first_type_count;
+                        }
+                    }
+                    Some(first_tag_name)
+                        if all_same_type
+                            && first_tag_name.eq_ignore_ascii_case(&element.tag_name) =>
+                    {
+                        first_type_count = first_type_count
+                            .checked_add(1)
+                            .ok_or(DocumentBindingError::InvalidNode)?;
+                        if let Some(positions) = positions_from_start {
+                            positions[child_id.index()] = first_type_count;
+                        }
+                    }
+                    Some(first_tag_name) => {
+                        if all_same_type {
+                            all_same_type = false;
+                            counts.insert(
+                                AsciiInsensitiveQueryTagName(first_tag_name),
+                                first_type_count,
+                            );
+                        }
+                        let count = counts
+                            .entry(AsciiInsensitiveQueryTagName(&element.tag_name))
+                            .or_default();
+                        *count = count
+                            .checked_add(1)
+                            .ok_or(DocumentBindingError::InvalidNode)?;
+                        if let Some(positions) = positions_from_start {
+                            positions[child_id.index()] = *count;
+                        }
+                    }
                 }
             }
             child = child_node.next_sibling();
@@ -358,55 +385,32 @@ fn fill_query_selector_type_positions_for_all_names(
 
         if all_same_type {
             if let Some(positions) = positions_from_end {
-                let mut remaining = element_count;
+                let mut remaining = first_type_count;
                 let mut child = document
                     .node(parent_id)
                     .ok_or(DocumentBindingError::InvalidNode)?
-                    .first_child();
+                    .last_child();
                 while let Some(child_id) = child {
                     let child_node = document
                         .node(child_id)
                         .ok_or(DocumentBindingError::InvalidNode)?;
-                    if matches!(child_node.kind(), NodeKind::Element(_)) {
+                    if let NodeKind::Element(_) = child_node.kind() {
                         positions[child_id.index()] = remaining;
                         remaining = remaining
                             .checked_sub(1)
                             .ok_or(DocumentBindingError::InvalidNode)?;
                     }
-                    child = child_node.next_sibling();
+                    child = child_node.previous_sibling();
                 }
             }
             continue;
-        }
-
-        counts.clear();
-        let mut child = document
-            .node(parent_id)
-            .ok_or(DocumentBindingError::InvalidNode)?
-            .first_child();
-        while let Some(child_id) = child {
-            let child_node = document
-                .node(child_id)
-                .ok_or(DocumentBindingError::InvalidNode)?;
-            if let NodeKind::Element(element) = child_node.kind() {
-                let count = counts
-                    .entry(AsciiInsensitiveQueryTagName(&element.tag_name))
-                    .or_default();
-                *count = count
-                    .checked_add(1)
-                    .ok_or(DocumentBindingError::InvalidNode)?;
-                if let Some(positions) = positions_from_start {
-                    positions[child_id.index()] = *count;
-                }
-            }
-            child = child_node.next_sibling();
         }
 
         if let Some(positions) = positions_from_end {
             let mut child = document
                 .node(parent_id)
                 .ok_or(DocumentBindingError::InvalidNode)?
-                .first_child();
+                .last_child();
             while let Some(child_id) = child {
                 let child_node = document
                     .node(child_id)
@@ -420,7 +424,7 @@ fn fill_query_selector_type_positions_for_all_names(
                         .checked_sub(1)
                         .ok_or(DocumentBindingError::InvalidNode)?;
                 }
-                child = child_node.next_sibling();
+                child = child_node.previous_sibling();
             }
         }
     }
