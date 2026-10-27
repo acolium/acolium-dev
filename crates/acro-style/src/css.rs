@@ -3856,8 +3856,24 @@ fn parse_length_percentage(source: &str, allow_negative: bool) -> Option<LengthP
 
 fn parse_object_position(source: &str) -> Option<ObjectPosition> {
     let mut components = source.split_ascii_whitespace();
-    let first = parse_object_position_component(components.next()?)?;
-    let Some(second) = components.next() else {
+    let first_source = components.next()?;
+    let second_source = components.next();
+    let third_source = components.next();
+    if let Some(third_source) = third_source {
+        let fourth_source = components.next()?;
+        if components.next().is_some() {
+            return None;
+        }
+        return parse_four_value_object_position(
+            first_source,
+            second_source?,
+            third_source,
+            fourth_source,
+        );
+    }
+
+    let first = parse_object_position_component(first_source)?;
+    let Some(second_source) = second_source else {
         return Some(match first {
             ObjectPositionComponent::Position(value) => {
                 ObjectPosition::from_components(value, LengthPercentage::Percentage(50.0))
@@ -3873,10 +3889,7 @@ fn parse_object_position(source: &str) -> Option<ObjectPosition> {
             ObjectPositionComponent::Center => ObjectPosition::CENTER,
         });
     };
-    if components.next().is_some() {
-        return None;
-    }
-    let second = parse_object_position_component(second)?;
+    let second = parse_object_position_component(second_source)?;
     let (horizontal, vertical) = match (first, second) {
         (
             ObjectPositionComponent::Position(horizontal),
@@ -3924,6 +3937,50 @@ fn parse_object_position(source: &str) -> Option<ObjectPosition> {
         _ => return None,
     };
     Some(ObjectPosition::from_components(horizontal, vertical))
+}
+
+fn parse_four_value_object_position(
+    first: &str,
+    second: &str,
+    third: &str,
+    fourth: &str,
+) -> Option<ObjectPosition> {
+    let first = parse_object_position_component(first)?;
+    let second = parse_object_position_component(second)?;
+    let third = parse_object_position_component(third)?;
+    let fourth = parse_object_position_component(fourth)?;
+    let (horizontal_edge, horizontal_offset, vertical_edge, vertical_offset) =
+        match (first, second, third, fourth) {
+            (
+                ObjectPositionComponent::Horizontal(horizontal_edge),
+                ObjectPositionComponent::Position(LengthPercentage::Length(horizontal_offset)),
+                ObjectPositionComponent::Vertical(vertical_edge),
+                ObjectPositionComponent::Position(LengthPercentage::Length(vertical_offset)),
+            ) => (
+                horizontal_edge,
+                horizontal_offset,
+                vertical_edge,
+                vertical_offset,
+            ),
+            (
+                ObjectPositionComponent::Vertical(vertical_edge),
+                ObjectPositionComponent::Position(LengthPercentage::Length(vertical_offset)),
+                ObjectPositionComponent::Horizontal(horizontal_edge),
+                ObjectPositionComponent::Position(LengthPercentage::Length(horizontal_offset)),
+            ) => (
+                horizontal_edge,
+                horizontal_offset,
+                vertical_edge,
+                vertical_offset,
+            ),
+            _ => return None,
+        };
+    Some(ObjectPosition::from_edge_offsets(
+        horizontal_offset,
+        vertical_offset,
+        horizontal_edge == 100.0,
+        vertical_edge == 100.0,
+    ))
 }
 
 #[derive(Clone, Copy)]
@@ -5903,6 +5960,27 @@ mod tests {
                 Property::ObjectPosition(ObjectPosition::from_components(
                     Length(8.0),
                     Percentage(50.0),
+                )),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_object_position_four_value_pixel_edge_offsets() {
+        assert_eq!(
+            parse_declarations(
+                "object-position: left 8px top 4px; object-position: bottom -2px right 3px; object-position: right 0 bottom 0; object-position: top 2px left 5px; object-position: right 3.4028235e38px bottom 3.4028235e38px; object-position: left 8px top; object-position: left 8px top 4px 9px; object-position: right 4% bottom 8px; object-position: left 8px right 2px; object-position: center 8px bottom 2px; object-position: left 1em top 2px;"
+            ),
+            [
+                Property::ObjectPosition(ObjectPosition::from_edge_offsets(8.0, 4.0, false, false)),
+                Property::ObjectPosition(ObjectPosition::from_edge_offsets(3.0, -2.0, true, true)),
+                Property::ObjectPosition(ObjectPosition::from_edge_offsets(0.0, 0.0, true, true)),
+                Property::ObjectPosition(ObjectPosition::from_edge_offsets(5.0, 2.0, false, false)),
+                Property::ObjectPosition(ObjectPosition::from_edge_offsets(
+                    f32::MAX,
+                    f32::MAX,
+                    true,
+                    true,
                 )),
             ]
         );

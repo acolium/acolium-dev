@@ -528,14 +528,19 @@ pub enum ObjectFit {
 pub struct ObjectPosition {
     horizontal_value: f32,
     vertical_value: f32,
-    length_axes: u8,
+    flags: u8,
 }
 
 impl ObjectPosition {
+    const HORIZONTAL_LENGTH: u8 = 1;
+    const VERTICAL_LENGTH: u8 = 1 << 1;
+    const HORIZONTAL_FROM_FAR_EDGE: u8 = 1 << 2;
+    const VERTICAL_FROM_FAR_EDGE: u8 = 1 << 3;
+
     pub const CENTER: Self = Self {
         horizontal_value: 50.0,
         vertical_value: 50.0,
-        length_axes: 0,
+        flags: 0,
     };
 
     #[must_use]
@@ -559,13 +564,46 @@ impl ObjectPosition {
         Self {
             horizontal_value,
             vertical_value,
-            length_axes: (horizontal_is_length as u8) | ((vertical_is_length as u8) << 1),
+            flags: (if horizontal_is_length {
+                Self::HORIZONTAL_LENGTH
+            } else {
+                0
+            }) | (if vertical_is_length {
+                Self::VERTICAL_LENGTH
+            } else {
+                0
+            }),
+        }
+    }
+
+    #[must_use]
+    pub const fn from_edge_offsets(
+        horizontal_offset: f32,
+        vertical_offset: f32,
+        horizontal_from_far_edge: bool,
+        vertical_from_far_edge: bool,
+    ) -> Self {
+        Self {
+            horizontal_value: horizontal_offset,
+            vertical_value: vertical_offset,
+            flags: Self::HORIZONTAL_LENGTH
+                | Self::VERTICAL_LENGTH
+                | (if horizontal_from_far_edge {
+                    Self::HORIZONTAL_FROM_FAR_EDGE
+                } else {
+                    0
+                })
+                | (if vertical_from_far_edge {
+                    Self::VERTICAL_FROM_FAR_EDGE
+                } else {
+                    0
+                }),
         }
     }
 
     #[must_use]
     pub const fn horizontal(self) -> LengthPercentage {
-        if self.length_axes & 1 != 0 {
+        if self.flags & Self::HORIZONTAL_LENGTH != 0 {
             LengthPercentage::Length(self.horizontal_value)
         } else {
             LengthPercentage::Percentage(self.horizontal_value)
@@ -574,28 +612,51 @@ impl ObjectPosition {
 
     #[must_use]
     pub const fn vertical(self) -> LengthPercentage {
-        if self.length_axes & 2 != 0 {
+        if self.flags & Self::VERTICAL_LENGTH != 0 {
             LengthPercentage::Length(self.vertical_value)
         } else {
             LengthPercentage::Percentage(self.vertical_value)
         }
     }
+
+    #[must_use]
+    pub const fn horizontal_from_far_edge(self) -> bool {
+        self.flags & Self::HORIZONTAL_FROM_FAR_EDGE != 0
+    }
+
+    #[must_use]
+    pub const fn vertical_from_far_edge(self) -> bool {
+        self.flags & Self::VERTICAL_FROM_FAR_EDGE != 0
+    }
 }
 
 impl fmt::Debug for ObjectPosition {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match (self.horizontal(), self.vertical()) {
-            (LengthPercentage::Percentage(horizontal), LengthPercentage::Percentage(vertical)) => f
-                .debug_struct("ObjectPosition")
-                .field("horizontal_percent", &horizontal)
-                .field("vertical_percent", &vertical)
-                .finish(),
-            (horizontal, vertical) => f
-                .debug_struct("ObjectPosition")
-                .field("horizontal", &horizontal)
-                .field("vertical", &vertical)
-                .finish(),
+        let horizontal = self.horizontal();
+        let vertical = self.vertical();
+        let mut debug = f.debug_struct("ObjectPosition");
+        match (horizontal, vertical) {
+            (LengthPercentage::Percentage(horizontal), LengthPercentage::Percentage(vertical))
+                if self.flags & (Self::HORIZONTAL_FROM_FAR_EDGE | Self::VERTICAL_FROM_FAR_EDGE)
+                    == 0 =>
+            {
+                debug
+                    .field("horizontal_percent", &horizontal)
+                    .field("vertical_percent", &vertical);
+            }
+            _ => {
+                debug
+                    .field("horizontal", &horizontal)
+                    .field("vertical", &vertical);
+                if self.horizontal_from_far_edge() {
+                    debug.field("horizontal_from_far_edge", &true);
+                }
+                if self.vertical_from_far_edge() {
+                    debug.field("vertical_from_far_edge", &true);
+                }
+            }
         }
+        debug.finish()
     }
 }
 
@@ -6245,6 +6306,40 @@ mod tests {
                 .get(node_with_id(&document, "important"))
                 .object_position,
             ObjectPosition::new(100.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn object_position_four_value_edge_offsets_cascade_atomically() {
+        let document = parse(
+            "<style>#right-bottom { object-position: right 4px bottom -2px; } #bottom-right { object-position: top 3px left 5px; } #invalid-edge { object-position: right 8px bottom 4px; object-position: right 10px bottom; } #invalid-unit { object-position: left 6px top 2px; object-position: right 2% bottom 4px; }</style><img id='right-bottom'><img id='bottom-right'><img id='invalid-edge'><img id='invalid-unit'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "right-bottom"))
+                .object_position,
+            ObjectPosition::from_edge_offsets(4.0, -2.0, true, true)
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "bottom-right"))
+                .object_position,
+            ObjectPosition::from_edge_offsets(5.0, 3.0, false, false)
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "invalid-edge"))
+                .object_position,
+            ObjectPosition::from_edge_offsets(8.0, 4.0, true, true)
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "invalid-unit"))
+                .object_position,
+            ObjectPosition::from_edge_offsets(6.0, 2.0, false, false)
         );
     }
 }

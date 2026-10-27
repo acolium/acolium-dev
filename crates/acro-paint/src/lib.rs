@@ -1410,11 +1410,13 @@ fn clipped_out_of_range_object_geometry(
         + position_offset(
             object_position.horizontal(),
             f64::from(element_rect.size.width) - object_width,
+            object_position.horizontal_from_far_edge(),
         );
     let object_top = element_top
         + position_offset(
             object_position.vertical(),
             f64::from(element_rect.size.height) - object_height,
+            object_position.vertical_from_far_edge(),
         );
     let object_right = object_left + object_width;
     let object_bottom = object_top + object_height;
@@ -1442,13 +1444,18 @@ fn clipped_out_of_range_object_geometry(
     )
 }
 
-fn position_offset(position: LengthPercentage, free_space: f64) -> f64 {
-    match position {
+fn position_offset(position: LengthPercentage, free_space: f64, from_far_edge: bool) -> f64 {
+    let offset = match position {
         LengthPercentage::Length(value) if value.is_finite() => f64::from(value),
         LengthPercentage::Length(_) => free_space * 0.5,
         LengthPercentage::Percentage(value) => {
             free_space * f64::from(valid_position_percent(value)) / 100.0
         }
+    };
+    if from_far_edge {
+        free_space - offset
+    } else {
+        offset
     }
 }
 
@@ -3147,6 +3154,114 @@ mod tests {
     }
 
     #[test]
+    fn object_position_four_value_edge_offsets_clip_and_preserve_full_hit_bounds() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:position-edge-offset.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<p><a href='/left-top'><img src='memory:position-edge-offset.png' style='width:16px;height:8px;object-fit:none;object-position:left 4px top 2px'></a></p><p><a href='/right-bottom'><img src='memory:position-edge-offset.png' style='width:16px;height:8px;object-fit:none;object-position:right 4px bottom 2px'></a></p><p><a href='/bottom-left'><img src='memory:position-edge-offset.png' style='width:16px;height:8px;object-fit:none;object-position:bottom 2px left 4px'></a></p><p><a href='/contained-edge'><img src='memory:position-edge-offset.png' style='width:80px;height:36px;object-fit:contain;object-position:right 4px bottom 0'></a></p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(240.0, 120.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let display = build_display_list_with_images(&layout, &images);
+        let draws: Vec<_> = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::DrawImage { rect, uv_rect, .. } => Some((*rect, *uv_rect)),
+                _ => None,
+            })
+            .collect();
+
+        assert_eq!(draws.len(), 4);
+        assert_eq!(
+            draws[0],
+            (
+                Rect::new(
+                    layout.images[0].rect.origin.x + 4.0,
+                    layout.images[0].rect.origin.y + 2.0,
+                    12.0,
+                    6.0,
+                ),
+                Rect::new(0.0, 0.0, 0.375, 0.375),
+            )
+        );
+        assert_eq!(
+            draws[1],
+            (
+                Rect::new(
+                    layout.images[1].rect.origin.x,
+                    layout.images[1].rect.origin.y,
+                    12.0,
+                    6.0,
+                ),
+                Rect::new(0.625, 0.625, 0.375, 0.375),
+            )
+        );
+        assert_eq!(
+            draws[2],
+            (
+                Rect::new(
+                    layout.images[2].rect.origin.x + 4.0,
+                    layout.images[2].rect.origin.y,
+                    12.0,
+                    6.0,
+                ),
+                Rect::new(0.0, 0.625, 0.375, 0.375),
+            )
+        );
+        assert_eq!(
+            draws[3],
+            (
+                Rect::new(
+                    layout.images[3].rect.origin.x + 4.0,
+                    layout.images[3].rect.origin.y,
+                    72.0,
+                    36.0,
+                ),
+                Rect::new(0.0, 0.0, 1.0, 1.0),
+            )
+        );
+        assert_eq!(
+            display
+                .image_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            display
+                .link_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn object_position_selects_cover_and_mixed_axis_none_source_regions() {
         let mut builder = ImageResourcesBuilder::default();
         builder
@@ -3540,6 +3655,27 @@ mod tests {
                 length_uv_rect.origin.y,
                 length_uv_rect.size.width,
                 length_uv_rect.size.height,
+            ]
+            .into_iter()
+            .all(f32::is_finite)
+        );
+
+        let (edge_draw_rect, edge_uv_rect) = image_draw_geometry(
+            element_rect,
+            acro_geometry::Size::new(600.0, 80.0),
+            ObjectPosition::from_edge_offsets(f32::MAX, 0.0, true, false),
+        );
+        assert_eq!(edge_draw_rect, Rect::new(10.0, 20.0, 0.0, 80.0));
+        assert!(
+            [
+                edge_draw_rect.origin.x,
+                edge_draw_rect.origin.y,
+                edge_draw_rect.size.width,
+                edge_draw_rect.size.height,
+                edge_uv_rect.origin.x,
+                edge_uv_rect.origin.y,
+                edge_uv_rect.size.width,
+                edge_uv_rect.size.height,
             ]
             .into_iter()
             .all(f32::is_finite)
