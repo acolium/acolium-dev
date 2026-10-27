@@ -2,49 +2,45 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (textarea placeholder rendering)
+## Latest handover — 2026-10-27 (textarea placeholder worker-snapshot interaction)
 
 ### Repository state and review gate
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Source head: `f2470835c2f5dc195edef04f9e8401247974f6d3` (`style: render textarea placeholders`), parent `02946fbcf33ad97060da4a7b1c2aa887f8d583d6`.
-- A fresh GPT-6 Luna High review of exact source commit `f2470835c2f5dc195edef04f9e8401247974f6d3` found no actionable findings. The reviewer confirmed value/display separation, the allocation-free zero-byte emptiness check, CR/LF handling, selector and pseudo-style applicability, textarea layout, offset-zero caret/hit behavior, page-text/copy exclusion and documentation. It independently passed the focused DOM/style/layout/paint placeholder tests (16 total) and exact `git diff --check`.
-- The preceding handover correction is `02946fbcf33ad97060da4a7b1c2aa887f8d583d6` (`docs: record placeholder handover verification`), parent `7f3b52059cdb89b44a4aa7f45f47bd75b7df3ccf`. Its fresh exact GPT-6 Luna High review found no actionable findings; `git diff --check` and `scripts/assert-no-ci.sh` passed. Earlier source `c5cd010` and handover `7f3b520` review history remains recorded in the historical entries below. A Git commit cannot embed its own SHA; supply the exact SHA to the next reviewer and record it in the following handover update.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Source head: `a1b246042284ea195f95039e8e95cba88f504ede` (`test: cover textarea placeholder worker snapshots`), parent `9d5f093c20a8972af8e4f88d138e1796a5acda51`.
+- A fresh GPT-6 Luna High review of exact source commit `a1b246042284ea195f95039e8e95cba88f504ede` found no actionable test or product-code findings. It confirmed the real task-to-worker-to-snapshot flow, snapshot wake ordering, empty/filled/empty assertions, and worker cleanup. The reviewer independently passed the focused regression and `git diff --check`. It found one P2 handover issue: this file still named the completed regression as future work and omitted its verification. This update corrects that issue.
+- The preceding docs commit is `9d5f093c20a8972af8e4f88d138e1796a5acda51` (`docs: hand over textarea placeholder work`), parent `f2470835c2f5dc195edef04f9e8401247974f6d3`; its fresh exact GPT-6 Luna High review found no actionable findings. The source commit `f2470835c2f5dc195edef04f9e8401247974f6d3` and its review are recorded in the historical handovers below. Review this exact handover correction before making another implementation commit; record its SHA in the next handover because a commit cannot embed its own SHA.
 - No pull request is attached or otherwise known. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
 ### Target pursued and completed
 
-- Add a borrowed/bounded textarea live-value-or-placeholder view and use it in multiline layout. Extend `:placeholder-shown` matching and terminal `::placeholder` style applicability to textarea.
-- Cover clean and dirty empty/filled values, bounded CR/LF-stripped hint reads, attribute removal, selector/style transitions, unchanged box/scrollport/caret geometry and paint visibility.
-- Preserve `.value`, mutation revision, caret/selection offsets, copy data and page-text hit regions. The zero-byte selector check scans clean descendant text in place; no retained DOM state or normalized-value copy is added.
-- Update architecture, selector/render evidence, performance, testing and roadmap claims to match the interactive renderer behavior and its limits.
+- Add an interactive-demo regression that starts from a focused empty textarea with `:placeholder-shown` host styling and `::placeholder` text styling, then sends committed text through the page worker, applies the resulting document snapshot, sends Backspace through the worker, and applies the return-to-empty snapshot.
+- Verify live `.value`, caret offsets, recomputed host color, hint source and paint, placeholder disappearance/restoration, page-text hit exclusion and copy exclusion across the empty/filled/empty transition.
+- Keep the change to the deterministic demo integration test and matching evidence, roadmap and testing claims. No production behavior, user-facing fixture, or native pixel baseline changed.
 
 ### Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-dom -p acro-style -p acro-layout -p acro-paint placeholder` passed 16 tests: 2 DOM, 6 style, 4 layout and 4 paint.
-- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0 with workspace/example tests, strict Clippy, formatting and local policy gates. The full gate included 205 interactive-demo tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo focused_textarea_placeholder_tracks_worker_edit_snapshots` passed the focused regression. The fresh reviewer independently ran it again and it passed.
+- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0 with workspace/example tests, strict Clippy, formatting and local policy gates; the full gate included 206 interactive-demo tests.
 - `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched render traces.
-- The sandboxed `native-render-smoke.sh` attempt failed before capture with LaunchServices `-10822`. Retried with the user's explicit host-application authorization, it passed all nine RGB baselines, the zoomed overlay and block-scroll probe; tracked evidence remained unchanged.
-- `git diff --check` and `scripts/assert-no-ci.sh` passed. The fresh exact-commit reviewer independently passed the focused tests and diff check.
+- `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed.
+- Native pixel smoke was not run for this worker-only regression; it has no integration-specific pixel fixture.
 
 ### Before/after, limits and stop point
 
-- Before this slice, an empty textarea's live render used an empty value even when a placeholder attribute was present, and selector matching rejected textarea. It now renders a display-only bounded hint, applies the supported placeholder selectors and styles, and preserves the live value and existing control geometry.
-- The native pixel smoke used existing fixtures; it did not capture textarea placeholder pixels or test physical text entry. The textarea zero-byte emptiness scan cost is not benchmarked. Cross-platform rendering, browser interoperability and complete CSS Level 3 / ES2026 conformance remain unproven.
-- Source commit `f247083` is locally green and reviewed. This handover documentation update is the next commit; review that exact commit before starting the following implementation commit. The broader product-readiness goal remains active.
+- Before this regression, deterministic tests covered textarea placeholder DOM/style/layout/paint behavior but did not prove that a committed edit and deletion propagated through the interactive demo's worker snapshots. The new test covers both transitions without directly mutating the worker-owned document.
+- Physical native keyboard/IME acceptance, textarea-specific native pixels, cross-platform rendering, browser interoperability, and complete CSS Level 3 / ES2026 conformance remain unproven. Existing worker/snapshot bounds and placeholder display-only semantics remain unchanged.
+- The source target is complete and reviewed. This handover correction records the review finding and next bounded target; the broader product-readiness goal remains active.
 
-### Next bounded target — textarea placeholder worker-snapshot interaction
+### Next bounded target — trusted-fixture `Document.querySelector()` subset
 
-Add an end-to-end regression in the existing interactive-demo worker path. Start from a focused empty textarea with a placeholder, `:placeholder-shown` host styling and terminal `::placeholder` styling. Submit a real bounded `BrowserTaskEvent::TextInput` through the page worker, take and apply its document snapshot, and verify that the live value and caret update, placeholder text and pseudo-style disappear, and the filled-control style is recomputed. If the edit returns the value to empty, verify the hint and placeholder style return. Keep the source limited to the fixture/demo integration test and the smallest support needed to construct its test document.
+Advance script-driven DOM discovery beyond `getElementById` with a bounded `Document.querySelector(selector)` implementation over existing document elements. First inspect the Acrolium-owned CSS selector parser/matcher and bind only a grammar subset that can be matched consistently without computed-style or platform state; start with simple type, ID and class compounds. Return the first match in document tree order, return `null` when no element matches, and report malformed or unsupported selectors through the runtime's existing bounded binding error path. Keep selector input and scratch bounded by explicit limits.
 
-Verify host style, hint source/paint, worker snapshot propagation, `.value`, caret offset, page-text hit regions and copy data before/after the user edit. Exercise insertion and deletion-to-empty with the worker's existing input path. Preserve input behavior, textarea scrolling and display-only placeholder bounds. Do not alter the user-facing trusted fixture or native pixel baselines for this regression-only target.
-
-Run the focused interactive-demo regression, the full local gate, render smoke, formatting, `git diff --check` and `scripts/assert-no-ci.sh`. The existing native render smoke has no integration-specific pixel fixture, so it is not required to prove this snapshot transition. Update testing/roadmap/handover claims only to match the worker-path evidence.
+Do not include `querySelectorAll`, `Element.querySelector`, live/static `NodeList`, `matches()`, pseudo-state-dependent matching, CSSOM or external-page script execution in this slice. Add deterministic tests for tree order, compound matching, class/attribute mutation visibility where supported, no-match, invalid input, and document-generation handle identity. Update runtime evidence and architecture only to the implemented subset and its remaining gaps.
 
 ### Invariants and PR / CI constraints
 
-- Exercise the real worker task/snapshot integration; do not substitute a direct DOM mutation for the user edit path.
-- The test must show that placeholder presentation follows textarea live state without changing `.value`, caret/selection semantics, textarea scrolling, document/render budgets or copy/hit behavior. Do not add broad retained state or unbounded buffers.
-- Review every exact commit with a fresh GPT-6 Luna High subagent before making the next commit. Keep each commit coherent and inspect its full diff.
+- Reuse or expose only Acrolium-owned selector logic; preserve source-order tree semantics, document generation checks, stable wrapper identity, parser/resource budgets and owner-thread execution. Do not create unbounded selector strings, result arrays or retained query caches.
+- Run focused script/DOM tests, the full local gate, render smoke, formatting, `git diff --check` and `scripts/assert-no-ci.sh`; review the full diff before committing. A fresh GPT-6 Luna High subagent must review every exact commit before work advances to the next commit.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit human authorization.
 
 ## Historical handover — 2026-10-27 (object-position keyword subset)
