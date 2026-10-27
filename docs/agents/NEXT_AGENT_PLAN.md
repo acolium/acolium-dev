@@ -5,52 +5,54 @@ Date: 2026-10-27
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head: `0028a590450d099034dcb932909a0da51eedbb9f` (`style: resolve relative font-size keywords`), parent `54a0fd12ce0533498cba031630691be0238a6917`.
-- The source commit has a fresh exact-SHA review with no actionable findings. The reviewer rechecked an initial documentation concern and confirmed it was a misread caused by truncated output; the committed architecture text correctly describes support for `larger` and `smaller`.
+- Source head: `026c80eca958fae6201114492ce5c45cd6d01908` (`style: support relative font-weight keywords`), parent `0561cdfa24eba59540c1c13e0eb2d0a2f04bf48b`.
+- The source commit has a fresh exact-SHA GPT-6 Luna High review with no actionable findings. The reviewer confirmed that the bounded `::placeholder` target retains its color/text-decoration-only behavior and that font-weight overrides are explicitly excluded in the architecture, roadmap, testing and evidence docs. The reviewer reran the focused style and layout tests; both passed.
 - This handover commit’s identity and exact review result must be recorded by the next handover.
 - No pull request is known or attached. Do not push or create one without explicit authorization. `.github/workflows/` remains absent; preserve the local-only CI policy.
 
-## Target completed — relative font-size keywords
+## Target completed — relative font-weight keywords
 
-Implemented CSS Fonts Level 3 `larger` and `smaller` in the existing trusted style path. The computed value uses the inherited parent size, the existing seven-entry absolute-size table, a documented nearest-entry rule with lower-entry tie breaking, and endpoint extrapolation. The bounded layout slice verifies that computed sizes reach text measurement and fragments.
+Implemented CSS Fonts Level 3 `bolder` and `lighter` on element style targets using the inherited computed weight and the specification’s nine-row mapping. Numeric weights, `normal`, `bold`, existing font-weight scale and layout inputs remain unchanged. Relative declarations resolve from the inherited parent basis regardless of declaration order. The bounded `::placeholder` target still supports only color and text-decoration; its font metrics do not receive font-weight overrides.
 
 ### Changes and commits
 
-- `0028a590450d099034dcb932909a0da51eedbb9f` (`style: resolve relative font-size keywords`), parent `54a0fd12ce0533498cba031630691be0238a6917`, updates `crates/acro-style/src/css.rs`, `crates/acro-style/src/lib.rs`, `crates/acro-layout/src/lib.rs` and the architecture, evidence, performance, roadmap and testing docs.
-- Fresh GPT-6 Luna High review of that exact SHA found no actionable issues. The reviewer checked parser/resolution, inheritance, cascade order, finite overflow behavior, bounded storage and layout propagation. Its focused tests, diff check and no-CI check passed.
+- `026c80eca958fae6201114492ce5c45cd6d01908` (`style: support relative font-weight keywords`), parent `0561cdfa24eba59540c1c13e0eb2d0a2f04bf48b`, updates `crates/acro-style/src/css.rs`, `crates/acro-style/src/lib.rs`, `crates/acro-layout/src/lib.rs` and the architecture, evidence, performance, roadmap and testing docs.
+- The initial exact-commit review identified that `::placeholder` computes style declarations but its font-weight is not retained by layout. The feature scope was clarified in the four user-facing CSS support docs without changing runtime behavior; the amended commit then received a fresh exact-SHA review with no actionable findings.
 
 ### Verification actually performed
 
-- `CARGO_NET_OFFLINE=true cargo test -p acro-style font_size -- --nocapture`: 7 passed.
-- `CARGO_NET_OFFLINE=true cargo test -p acro-layout relative_font_size_keywords_reach_text_layout_metrics -- --nocapture`: passed.
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`: passed workspace and example tests, all 206 interactive-demo tests, strict Clippy and local policy gates.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 check --workspace --all-targets`: passed; Rust 1.87 focused style and layout tests also passed.
-- `./scripts/render-smoke.sh`: passed; render traces matched fixtures.
-- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh`: passed.
-- Native smoke was attempted but could not launch because macOS Launch Services reported that its server process was unavailable. Direct application launch then produced HIServices connection errors and was interrupted; no new native capture was produced.
+- Before implementation, `CARGO_NET_OFFLINE=true cargo test -p acro-style` passed 248 tests, and the existing focused layout font-weight test passed.
+- New style/parser/cascade tests were first run red, demonstrating the unsupported keywords and missing resolution. The final focused style selection `CARGO_NET_OFFLINE=true cargo test -p acro-style relative_font_weight_keywords -- --nocapture` passed 3 tests. The focused layout selection `CARGO_NET_OFFLINE=true cargo test -p acro-layout relative_font_weight_keywords_reach_text_measurement_and_fragments -- --nocapture` passed.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed the workspace and example tests, 214 layout tests, 206 interactive-demo tests, strict Clippy and local policy gates. It passed after the final runtime-code refactor; the subsequent change only clarified documentation scope.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 check --workspace --all-targets` passed.
+- `./scripts/render-smoke.sh` passed with render traces matching fixtures. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed; diff and no-CI checks were repeated after the documentation clarification.
+- The exact-commit reviewer independently reran both focused feature test selections successfully.
+- `./scripts/native-render-smoke.sh` could not launch because macOS Launch Services reported `kLSServerCommunicationErr`. A direct app launch also produced HIServices connection errors and was interrupted; no native capture was produced.
 
 ### Before/after, limitations and risks
 
-- Before this slice, `larger` and `smaller` were rejected; they now resolve through the existing finite computed font-size scalar and pass through text layout metrics. No style record, per-node storage, cache or scratch capacity was added.
-- No keyword-specific native pixel capture, browser comparison, parser/style latency benchmark, allocator/RSS measurement or physical-input acceptance was performed. The native failure above prevents a rendering claim for these keywords.
-- `xxx-large`, `rem` and other relative units, font families and broader Fonts behavior remain unsupported. The seven-size factors and relative rounding/boundary decisions are documented Acrolium policy within CSS Fonts Level 3 guidance.
-- This work does not establish full CSS 3.0, ES2026, WebIDL or browser readiness. External-page JavaScript remains disabled.
+- Before this slice, `bolder` and `lighter` were rejected. They now resolve to the specified 100–900 weight values and the layout test observes 700 and 100 at measurement/fragment boundaries. The implementation adds no retained style field, per-node sidecar or cache.
+- The placeholder font-weight exclusion is documented and intentionally outside this slice because the existing placeholder layout path carries color and text-decoration only. No placeholder font-metric change is claimed.
+- No keyword-specific native pixel capture, browser comparison, parser/style latency benchmark, allocator/RSS measurement or physical-input acceptance was performed. Native smoke was blocked by Launch Services. Full CSS 3.0, ES2026, WebIDL, cross-platform runtime and browser readiness are not established; external-page JavaScript remains disabled.
 
 ## Why work stops at this checkpoint
 
-The bounded relative-size target is implemented, verified with the available local checks, committed and freshly reviewed. The next target is documented below. Do not start its source changes until this handover commit receives its own fresh exact-commit review.
+The bounded relative-weight target is implemented, locally verified, committed and freshly reviewed. The only change after full runtime validation was documentation that makes the reviewed placeholder boundary explicit. The next target below is the next planned source slice; do not begin it until this handover commit receives a fresh exact-commit review.
 
-## Next bounded target — relative font-weight keywords
+## Next bounded target — static `querySelectorAll()` results
 
-Implement CSS Fonts Level 3 `bolder` and `lighter` for the existing trusted style path. First read `/docs/agents/MASTER_AGENT_PLAN.md` in full and this handover, then inspect `crates/acro-style/src/css.rs`, `crates/acro-style/src/lib.rs`, `crates/acro-layout/src/lib.rs`, `docs/architecture/03-render-pipeline.md`, `docs/testing/00-testing-strategy.md`, `docs/performance/00-performance-charter.md` and `docs/roadmap/00-roadmap.md`. Check for an existing font-weight evidence file before adding `docs/evidence/css-relative-font-weight.md`. Confirm the mapping against the [W3C CSS Fonts Level 3 font-weight property](https://www.w3.org/TR/css-fonts-3/#font-weight-prop). Establish the before state with `CARGO_NET_OFFLINE=true cargo test -p acro-style` and `CARGO_NET_OFFLINE=true cargo test -p acro-layout bold_and_italic_styles_reach_text_measurement_and_fragments -- --nocapture`, then trace parsing, declaration candidates, inherited computed weight and the existing layout measurement/fragment path.
+Extend the trusted-fixture DOM selector surface with `Document.querySelectorAll()` and `Element.querySelectorAll()` over the existing bounded simple-compound selector grammar. Return a static, array-like `NodeList` snapshot in tree order; expose the bounded collection contract deliberately (indexed reads, `length`, `item()` and iteration), while preserving existing wrapper identity and generation checks. An element query searches descendants and excludes its receiver, like the existing `Element.querySelector()` boundary. A result stays unchanged after later DOM mutations. Reuse the existing selector parser/matcher and document node limit; do not introduce an unbounded result cache or duplicate DOM storage.
 
-The specified parent-to-result mapping is: 100 → `bolder` 400 / `lighter` 100; 200 → 400 / 100; 300 → 400 / 100; 400 → 700 / 100; 500 → 700 / 100; 600 → 900 / 400; 700 → 900 / 400; 800 → 900 / 700; 900 → 900 / 700. Keep this slice to the existing 100–900 numeric scale and the two relative keywords. Add deterministic parser, every-row mapping, inheritance, cascade/source-order/`!important`, and layout propagation coverage. Update architecture, evidence, testing, performance and roadmap notes to state only the implemented subset. Run focused tests, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh`; use rendering/native checks only if the change affects their behavior.
+Before source edits, read this plan and `/docs/agents/MASTER_AGENT_PLAN.md` in full, then inspect `crates/acro-script/src/dom_binding.rs`, its query-selector tests in `crates/acro-script/src/lib.rs`, `docs/architecture/02-dom-and-html.md`, `docs/architecture/03-render-pipeline.md`, `docs/performance/00-performance-charter.md`, `docs/testing/00-testing-strategy.md` and `docs/roadmap/00-roadmap.md`. Confirm the exact static `NodeList` contract against the current DOM Standard and document the intentionally bounded subset. Establish a baseline with the focused existing `querySelector` tests and the `acro-script` test suite before editing.
+
+Add deterministic tests for empty/single/multiple results in tree order, Document versus Element subtree boundaries, selector conversion/syntax and parser caps, static results after attribute and tree mutations, stable element wrapper identity, `length`, `item()` out-of-range behavior, indexed reads and iteration, and stale-generation wrapper behavior. Keep selectors, wrapper objects and result count within existing byte/term/document bounds; account for any new retained storage. Update architecture, evidence, testing, performance and roadmap docs with the actual supported API and limits. Run focused tests, `CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh`; add further checks only when the changed path warrants them.
 
 ## Invariants and PR / CI constraints
 
-- Preserve the Rust 1.87 floor, existing numeric/`normal`/`bold` behavior, inherited weight semantics, cascade ordering, finite/bounded storage and the `ComputedStyle::font_weight` scale consumed by layout.
+- Preserve the Rust 1.87 floor, bounded selector bytes/terms, simple-compound selector semantics, element subtree boundaries, weak wrapper cache identity, document-generation validation and owner-thread access.
+- Keep query results static and ordered by tree traversal. Do not claim live collection semantics, selector lists/combinators, full NodeList/WebIDL behavior or general DOM conformance unless separately implemented and verified.
 - Do not add unsafe Rust, hosted CI, a PR or a push. Keep `.github/workflows/` absent.
-- Inspect the complete diff and have a fresh GPT-6 Luna High subagent review every exact commit before creating the next commit. Record each commit’s exact hash, review outcome, verification and limitations in the following handover.
+- Inspect each complete diff and have a fresh GPT-6 Luna High subagent review every exact commit before creating the following commit. Record each exact hash, review outcome, verification and limitations in the next handover.
 
 ## Previous handover — 2026-10-27 (bounded attribute value operators)
 
