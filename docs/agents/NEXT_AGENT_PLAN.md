@@ -5,68 +5,74 @@ Date: 2026-10-27
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Feature checkpoint: `588855067ae702cb5d4bb6673d9248d897c87984` (`style: resolve relative line heights`), parent `1c55ad11f01cdbc319980a8335091552cd63b45a`.
+- Feature checkpoint: `a6b4f23248d86dcc6aa38f9e0bd6485ca8bfa380` (`style: support absolute font size keywords`), parent `8a05ceb81fcc70d054cb1dfb87c04a011c5d98cf`.
 - No pull request is known or attached. Do not push or create one without explicit authorization.
 - `.github/workflows/` remains absent; preserve the local-only CI policy.
 
 ## Target completed
 
-Add CSS `line-height` percentages and `em` to the existing subset. Resolve them against the element's final computed font size, independent of declaration order, and store them as absolute lengths. Preserve inherited unitless numbers as multipliers and keep the existing `LineHeight` and computed-style representations unchanged.
+Support CSS Fonts Level 3 absolute `font-size` keywords `xx-small`, `x-small`, `small`, `medium`, `large`, `x-large` and `xx-large`. Acrolium maps them with the Level 3 scaling guidance against its chosen 16px `medium` baseline, resolving to the existing computed font-size scalar independent of the parent size. Preserve relative percentage/`em` behavior and computed-style storage.
 
 ## Changes and commits
 
-- `588855067ae702cb5d4bb6673d9248d897c87984` (`style: resolve relative line heights`), parent `1c55ad11f01cdbc319980a8335091552cd63b45a`, adds parsing and finite resolution for percentages and `em`. It defers the winning line-height until all same-element font-size candidates are applied, then scans earlier cascade candidates if a relative result cannot fit in `f32`. Style tests cover declaration order, absolute versus multiplier inheritance, source order, stylesheet/inline `!important`, and overflow fallback; layout confirms 150% at 20px produces 30px line spacing. Architecture, testing, performance, roadmap and evidence docs describe the bounded subset.
-- A fresh GPT-6 Luna High review of the exact feature commit reported no actionable findings. The reviewer verified the SHA and parent, the final-size resolution, inheritance, cascade and fallback; focused checks passed.
-- `1c55ad11f01cdbc319980a8335091552cd63b45a` (`docs: hand over relative font sizes`) records the preceding font-size slice and its exact GPT-6 Luna High review. That handover commit also received a fresh exact-commit review with no actionable findings.
+- `a6b4f23248d86dcc6aa38f9e0bd6485ca8bfa380` (`style: support absolute font size keywords`), parent `8a05ceb81fcc70d054cb1dfb87c04a011c5d98cf`, adds case-insensitive parsing, the seven scale mappings, style/cascade/inheritance tests and an `x-large` layout metric test. Architecture, testing, evidence, performance and roadmap docs describe the bounded subset and chosen scale policy.
+- A fresh GPT-6 Luna High review of that exact feature commit reported no actionable findings. The reviewer independently passed six font-size style/parser tests, the focused layout test, diff-check and the no-CI guard; the full local gate and renderer smokes were independently run in this session.
+- `8a05ceb81fcc70d054cb1dfb87c04a011c5d98cf` (`docs: hand over relative line heights`), parent `588855067ae702cb5d4bb6673d9248d897c87984`, has a fresh exact-commit review with no actionable findings. Its wording distinguishes W3C scaling guidance from Acrolium's fixed baseline.
+- `588855067ae702cb5d4bb6673d9248d897c87984` (`style: resolve relative line heights`) was reviewed with no actionable findings before the font-size keyword target.
 
 ## Verification actually performed
 
-- `CARGO_NET_OFFLINE=true cargo test -p acro-style line_height -- --nocapture` passed all three matching tests. Separate focused parser and relative-style tests also passed.
-- `CARGO_NET_OFFLINE=true cargo test -p acro-layout relative_line_height_reaches_text_line_spacing -- --nocapture` passed.
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0 on the final feature tree, including workspace/example tests, all 206 interactive-demo tests, strict Clippy, formatting and the no-hosted-CI guard.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-style font_size -- --nocapture` passed all six matching tests.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-layout absolute_font_size_keyword_reaches_text_layout_metrics -- --nocapture` passed.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0, including workspace/example tests, all 206 interactive-demo tests, strict Clippy, formatting and the no-hosted-CI guard.
 - `./scripts/render-smoke.sh` exited 0; all three CPU trace fixtures matched.
-- `./scripts/native-render-smoke.sh` first failed in the sandbox with LaunchServices `NSOSStatusErrorDomain -10822`. Retried outside the sandbox with normal GUI access; it exited 0, matched all nine tracked visual baselines, the zoomed overlay and block-scroll/single-axis clip probes, and left tracked evidence unchanged. Native fixtures do not specifically target relative line-height.
+- `./scripts/native-render-smoke.sh` exited 0; nine visual baselines, zoomed overlay, block-scroll and single-axis clip pixel probes matched, and tracked evidence remained unchanged.
 - `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 check -p acro-style --all-targets` failed with E0658 at the existing `if let` chain in `crates/acro-style/src/css.rs:4650`. That chain is present in parent `8a05ceb81fcc70d054cb1dfb87c04a011c5d98cf` and predates this target; the absolute-keyword change introduces no let-chain syntax. A source scan also found a let-chain in `acro-scene`, but it has not yet been isolated through compilation because the `acro-style` dependency fails first.
 
 ## Verification not performed
 
-- No dedicated relative-line-height native pixel fixture, external-browser comparison, parser/style latency benchmark, allocator/RSS measurement or physical-input acceptance was performed.
-- This slice is not complete CSS Inline Layout Level 3, CSS 3.0, ES2026 or browser-conformance evidence.
+- Rust 1.87 workspace compatibility has not been restored or verified; the first compiler failure is above.
+- No keyword-specific native pixel fixture, external-browser comparison, parser/style latency benchmark, allocator/RSS measurement or physical-input acceptance was performed.
+- This slice is not full CSS Fonts Level 3, CSS 3.0, ES2026 or browser-conformance evidence.
 
 ## Before/after observations
 
-Before this slice, `line-height` accepted `normal`, non-negative unitless numbers and pixel lengths. It now also accepts non-negative percentages and case-insensitive `em` units. Those values resolve against final computed font size and inherit as absolute lengths; numbers remain inherited multipliers. No computed-style field, layout representation, cache or scratch buffer was added.
+Before this slice, absolute `font-size` keywords were ignored. They now resolve through the existing finite `ComputedStyle::font_size` scalar; all seven values ignore the parent size, and descendants inherit the computed absolute value. The style record, per-node storage, cache and scratch capacity did not grow. The documented Rust 1.87 floor still has a pre-existing let-chain incompatibility in this branch.
 
 ## Known limitations and risks
 
-- Other line-height units, `calc()`, CSS-wide keywords and broader inline-layout behavior remain unsupported.
-- The native smoke validates existing renderer fixtures, not a relative-line-height-specific pixel change. Parsing/resolution cost has not been benchmarked; elements with line-height declarations perform a bounded reverse scan of the cascade candidates.
-- External-page JavaScript remains disabled. Full CSS, ES2026 and browser readiness remain open.
+- Relative-size keywords `larger` and `smaller`, `xxx-large`, `rem`, other relative units, font families and broader Fonts behavior remain unsupported.
+- The CSS Fonts Level 3 ratios are UA guidance. The 16px `medium` baseline and fixed ratios are Acrolium's policy; the W3C specification permits tuning.
+- Native smoke fixtures do not specifically exercise absolute font-size keywords. Parser/style latency has not been benchmarked.
+- The project declares Rust 1.87, but the current style parser does not compile at that floor until the existing let-chain syntax is replaced.
+- External-page JavaScript remains disabled. Full CSS, ES2026 and user-interactivity readiness remain open.
 
 ## Why work stops at this checkpoint
 
-The bounded line-height target is implemented, locally verified, committed and reviewed. Continue the active product-readiness goal with the next bounded target below.
+The absolute font-size target is implemented, locally verified, committed and reviewed. The Rust 1.87 check exposed a separate compatibility issue that must be addressed next to honor the repository's declared toolchain floor.
 
 ## Next bounded target
 
-Add CSS Fonts Level 3 absolute `font-size` keywords `xx-small`, `x-small`, `small`, `medium`, `large`, `x-large` and `xx-large`. Use the standard Level 3 scaling guidance relative to a 16px `medium` baseline: 3/5, 3/4, 8/9, 1, 6/5, 3/2 and 2. Resolve each keyword directly to the existing finite computed `font_size` scalar in the parent-first style pass, with no retained record growth. Keep `larger`/`smaller`, `xxx-large`, `rem` and other relative units outside this slice. Consult [CSS Fonts Level 3, `font-size`](https://www.w3.org/TR/css-fonts-3/#font-size-prop). Test case-insensitive parsing, all table entries, inheritance, cascade/source order and `!important`, finite results, and layout metrics. Update architecture, testing, evidence, performance and roadmap records; run focused tests, the full local gate, render smoke and native-render smoke. Create one implementation/tests/evidence commit named `style: support absolute font size keywords`; review that exact commit with a fresh GPT-6 Luna High agent before making any following commit. Then update and separately commit this handover, and review its exact commit before further work.
+Restore Rust 1.87 source compatibility without changing the declared workspace floor or runtime behavior. Inspect all Rust source for let-chain syntax, starting with the existing `acro-style/src/css.rs` `font-size` parser and the `acro-scene/src/lib.rs` occurrence found by source search. Replace only syntax unavailable on Rust 1.87 with equivalent control flow. Keep parser acceptance, value resolution, clipping behavior and bounded storage unchanged. Add or retain focused regression coverage for affected paths. Run `CARGO_NET_OFFLINE=true cargo +1.87.0 check --workspace --all-targets`, focused affected tests on Rust 1.87, the default-toolchain local gate, formatting, `git diff --check` and the no-hosted-CI guard. Create one coherent commit named `build: preserve Rust 1.87 compatibility`; obtain a fresh GPT-6 Luna High review of that exact commit before creating any following commit. Afterward, continue CSS readiness with a separately planned slice for CSS Fonts Level 3 relative-size keywords.
 
 ## Invariants to preserve
 
-- Keep percentage/`em` `font-size` parent-relative behavior and the line-height final-font-size behavior just recorded.
-- Use the CSS Fonts Level 3 scale factors with `medium` at 16px; finite nonnegative results only. Preserve cascade precedence and existing `ComputedStyle` size.
+- Keep the declared Rust 1.87 floor and compile all workspace targets there; do not silently raise the floor or bypass `rust-version` checks.
+- Preserve CSS font-size parsing, cascade, finite-value fallback and Acrolium's 16px medium mapping; preserve scene clipping semantics and bounded allocations.
 - Do not add unsafe Rust, hosted CI, a PR or a push. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit.
 
 ## Recommended first actions
 
-1. Confirm this handover commit's parent, branch and clean worktree; verify its exact-commit review.
-2. Read the style value parser/cascade, font-size tests, current architecture/testing/performance contracts, and the relevant CSS Fonts Level 3 section.
-3. Add parser, cascade/inheritance and layout-metric tests before changing font-size keyword resolution.
+1. Confirm this feature commit's exact review and inspect the current branch/worktree.
+2. Read the Rust 1.87 diagnostic and search all workspace source for let-chain syntax; trace each occurrence's introducing commit and behavior.
+3. Add no-op or focused regression checks as needed, then replace only syntax that blocks the declared floor and run the floor compiler before the full default-toolchain gate.
 
 ## Do not assume
 
-- Acrolium’s planned table uses CSS Fonts Level 3 scaling guidance with an explicit `medium=16px` baseline. The specification permits user agents to tune the factors; this slice intentionally fixes the table to that chosen baseline. Do not claim support for relative-size keywords.
-- The native renderer smoke passed, but its fixtures do not specifically exercise keyword font sizes or relative line-height.
+- The Rust 1.87 incompatibility predates the absolute-size keyword feature; the parent source contains the failing parser syntax.
+- The `acro-scene` let-chain has not yet been isolated by a Rust 1.87 build; re-run the workspace compiler after repairing the first failure.
+- Native smoke passed, but it has no font-keyword-specific pixel coverage.
 - Do not claim full CSS 3.0, ES2026, WebIDL or browser compatibility from these bounded slices.
 - Do not push, publish, create a PR or add `.github/workflows/` without explicit authorization.
 
