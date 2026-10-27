@@ -382,9 +382,11 @@ fn decimal_component(value: &str) -> Option<(u128, i32)> {
         (value, 0)
     };
 
+    // Keep a bounded significand with more precision than the final f64 ratio.
     let mut coefficient = 0_u128;
     let mut fraction_digits = 0_i32;
-    let mut trailing_zeros = 0_i32;
+    let mut significant_digits = 0_i32;
+    let mut discarded_digits = 0_i32;
     let mut has_decimal_point = false;
     let mut has_digit = false;
     let mut has_nonzero = false;
@@ -405,15 +407,12 @@ fn decimal_component(value: &str) -> Option<(u128, i32)> {
             continue;
         }
         has_nonzero = true;
-        if digit == 0 {
-            trailing_zeros = trailing_zeros.checked_add(1)?;
-            continue;
+        if significant_digits < 38 {
+            coefficient = coefficient.checked_mul(10)?.checked_add(digit)?;
+            significant_digits += 1;
+        } else {
+            discarded_digits = discarded_digits.checked_add(1)?;
         }
-        for _ in 0..trailing_zeros {
-            coefficient = coefficient.checked_mul(10)?;
-        }
-        trailing_zeros = 0;
-        coefficient = coefficient.checked_mul(10)?.checked_add(digit)?;
     }
     if !has_digit {
         return None;
@@ -421,8 +420,14 @@ fn decimal_component(value: &str) -> Option<(u128, i32)> {
     if !has_nonzero {
         return Some((0, 0));
     }
+    let mut trailing_zeros = 0_i32;
+    while coefficient.is_multiple_of(10) {
+        coefficient /= 10;
+        trailing_zeros = trailing_zeros.checked_add(1)?;
+    }
     let scale = exponent
         .checked_sub(fraction_digits)?
+        .checked_add(discarded_digits)?
         .checked_add(trailing_zeros)?;
     Some((coefficient, scale))
 }
@@ -593,6 +598,12 @@ mod tests {
         ));
         assert!(matches_link_media(
             Some("(aspect-ratio: 1.2/0.8)"),
+            viewport(3.0, 2.0)
+        ));
+        assert!(matches_link_media(
+            Some(
+                "(aspect-ratio: 29651263126941407058771070645338833914716e-40/19767508751294271372514047096892555943144e-40)"
+            ),
             viewport(3.0, 2.0)
         ));
     }
