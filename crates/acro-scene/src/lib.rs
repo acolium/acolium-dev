@@ -145,7 +145,7 @@ pub struct Scene {
 }
 
 pub const MAX_VIEWPORT_FEEDBACK_RECTS: usize = 16;
-pub const MAX_SCROLLBAR_OVERLAYS: usize = 2;
+pub const MAX_SCROLLBAR_OVERLAYS: usize = 4;
 
 impl Scene {
     #[must_use]
@@ -2736,6 +2736,24 @@ mod tests {
                 color: Color::rgba(5, 6, 7, 8),
                 clip_context_id: 7,
                 scroll_port_index: Some(3),
+            },
+            ScrollbarOverlayRect {
+                rect: Rect::new(0.0, 90.0, 100.0, 10.0),
+                color: Color::rgba(9, 10, 11, 12),
+                clip_context_id: 7,
+                scroll_port_index: None,
+            },
+            ScrollbarOverlayRect {
+                rect: Rect::new(10.0, 90.0, 30.0, 10.0),
+                color: Color::rgba(13, 14, 15, 16),
+                clip_context_id: 7,
+                scroll_port_index: Some(3),
+            },
+            ScrollbarOverlayRect {
+                rect: Rect::new(0.0, 120.0, 100.0, 10.0),
+                color: Color::rgba(17, 18, 19, 20),
+                clip_context_id: 7,
+                scroll_port_index: None,
             },
             ScrollbarOverlayRect {
                 rect: Rect::new(0.0, 0.0, 0.0, 10.0),
