@@ -659,6 +659,18 @@ impl ScriptRuntime {
         self.dom_binding.set_document_hover_target(hover_target)
     }
 
+    /// Supplies the owner-resolved active element for the active document.
+    ///
+    /// The query selector subset also treats its connected element ancestors as active. Invalid
+    /// values clear the previous target, and document mutation, extraction or replacement cannot
+    /// retain a disconnected target.
+    pub fn set_document_active_target(
+        &mut self,
+        active_target: Option<NodeId>,
+    ) -> Result<(), DocumentBindingError> {
+        self.dom_binding.set_document_active_target(active_target)
+    }
+
     /// Looks up the first element with the exact `id` value in document tree order.
     pub fn lookup_element_by_id(
         &self,
@@ -4788,6 +4800,171 @@ mod tests {
             runtime.evaluate("document.querySelectorAll(':hover').length === 0"),
             Ok(ScriptValue::Boolean(true)),
             "document extraction and rebinding clear hover; exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
+    fn active_selectors_follow_the_owner_element_and_its_ancestors_across_dom_methods() {
+        let mut document = Document::new();
+        let main = document
+            .create_element("main", vec![Attribute::new("id", "main")])
+            .expect("main fits the fixture");
+        let section = document
+            .create_element("section", vec![Attribute::new("id", "section")])
+            .expect("section fits the fixture");
+        let button = document
+            .create_element("button", vec![Attribute::new("id", "button")])
+            .expect("button fits the fixture");
+        let aside = document
+            .create_element("aside", vec![Attribute::new("id", "aside")])
+            .expect("aside fits the fixture");
+        let detached = document
+            .create_element("aside", vec![Attribute::new("id", "detached")])
+            .expect("detached element fits the fixture");
+        document
+            .append_child(document.root(), main)
+            .expect("main is detached");
+        document
+            .append_child(main, section)
+            .expect("section is detached");
+        document
+            .append_child(section, button)
+            .expect("button is detached");
+        document
+            .append_child(main, aside)
+            .expect("aside is detached");
+        let document_root = document.root();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.set_document_active_target(Some(document_root)),
+            Err(DocumentBindingError::WrongNodeKind)
+        );
+        assert_eq!(
+            runtime.set_document_active_target(Some(detached)),
+            Err(DocumentBindingError::InvalidNode)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('#main');
+                  return document.querySelector(':AcTiVe') === null &&
+                    document.querySelectorAll(':active').length === 0 &&
+                    main.querySelector(':active') === null &&
+                    main.querySelectorAll(':active').length === 0 &&
+                    main.matches(':active') === false &&
+                    main.closest(':active') === null &&
+                    document.querySelectorAll(':not(:active)').length === 4 &&
+                    (() => { try { document.querySelector(':active::before'); } catch (error) { return error.name === 'SyntaxError'; } return false; })();
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":active is valid without an owner target and invalid selector syntax still fails; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_active_target(Some(button))
+            .expect("the owner supplies a connected active element");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('#main');
+                  const section = document.querySelector('#section');
+                  const button = document.querySelector('#button');
+                  const aside = document.querySelector('#aside');
+                  globalThis.activeSnapshot = document.querySelectorAll(':active');
+                  return activeSnapshot.length === 3 &&
+                    activeSnapshot[0] === main && activeSnapshot[1] === section && activeSnapshot[2] === button &&
+                    document.querySelector(':active') === main &&
+                    document.querySelectorAll(':not(:active)').length === 1 &&
+                    document.querySelector(':not(:active)') === aside &&
+                    main.querySelector(':active') === section &&
+                    main.querySelectorAll(':active').length === 2 &&
+                    main.querySelectorAll(':not(:active)').length === 1 &&
+                    main.matches(':active') && section.matches(':active') && button.matches(':active') &&
+                    !aside.matches(':active') && button.closest(':active') === button &&
+                    aside.closest(':active') === main &&
+                    document.querySelectorAll(':active, #aside').length === 4;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":active matches the owner element and DOM element ancestors across all six selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_active_target(Some(aside))
+            .expect("the owner may move active state to another element");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('#main');
+                  const section = document.querySelector('#section');
+                  const button = document.querySelector('#button');
+                  const aside = document.querySelector('#aside');
+                  return document.querySelectorAll(':active').length === 2 &&
+                    document.querySelector(':active') === main &&
+                    main.querySelector(':active') === aside &&
+                    aside.matches(':active') && !button.matches(':active') &&
+                    button.matches(':not(:active)') && button.closest(':active') === main &&
+                    document.querySelectorAll(':not(:active)').length === 2 &&
+                    document.querySelectorAll(':active, #aside').length === 2 &&
+                    activeSnapshot.length === 3 && activeSnapshot[0] === main &&
+                    activeSnapshot[1] === section && activeSnapshot[2] === button;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "active changes are live while querySelectorAll results remain static; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        assert_eq!(
+            runtime.set_document_active_target(Some(detached)),
+            Err(DocumentBindingError::InvalidNode)
+        );
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll(':active').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "an invalid active update clears the previous owner target; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_active_target(Some(button))
+            .expect("active is restored before tree mutation");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('#main');
+                  const section = document.querySelector('#section');
+                  main.removeChild(section);
+                  const cleared = document.querySelectorAll(':active').length === 0 &&
+                    section.matches(':active') === false;
+                  main.appendChild(section);
+                  return cleared && document.querySelectorAll(':active').length === 0;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "removing the active subtree clears the owner target; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_active_target(Some(button))
+            .expect("active is restored before document extraction");
+        let document = runtime.take_document().expect("document is returned");
+        assert_eq!(
+            runtime.set_document_active_target(Some(button)),
+            Err(DocumentBindingError::NoDocument)
+        );
+        runtime.bind_document(document).expect("document rebinds");
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll(':active').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "document extraction and rebinding clear active; exception: {:?}",
             runtime.last_exception_details()
         );
     }

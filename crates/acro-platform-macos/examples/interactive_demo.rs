@@ -8102,6 +8102,7 @@ mod demo {
             let document_target = self.model.current_target_target();
             let document_focus_target = self.model.focus_target();
             let document_hover_target = self.model.hover_target;
+            let document_active_target = self.model.active_style_target();
             if let Some(worker) = self
                 .page_worker
                 .as_ref()
@@ -8130,6 +8131,9 @@ mod demo {
                     worker
                         .worker
                         .set_document_hover_target(document_hover_target);
+                    worker
+                        .worker
+                        .set_document_active_target(document_active_target);
                 }
                 return Ok(());
             }
@@ -8160,6 +8164,7 @@ mod demo {
             worker.set_document_target(document_target);
             worker.set_document_focus_target(document_focus_target);
             worker.set_document_hover_target(document_hover_target);
+            worker.set_document_active_target(document_active_target);
             self.page_worker = Some(LivePageWorker { generation, worker });
             self.next_dispatch_result_id = Some(0);
             Ok(())
@@ -24730,6 +24735,174 @@ mod demo {
             let live_worker = application.page_worker.as_ref().unwrap();
             assert_ne!(live_worker.generation, generation);
             assert_eq!(live_worker.worker.requested_document_hover_target(), None);
+
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn interactive_page_worker_tracks_pointer_and_keyboard_active_targets() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            application.model.test_page_coordinates = false;
+            let (wake_sender, _wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            let generation = application.model.document_generation().unwrap();
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .requested_document_active_target(),
+                None
+            );
+
+            let pointer_target = element_with_id(
+                &application.model.retained_document.as_ref().unwrap().1,
+                "script-status",
+            )
+            .unwrap();
+            let pointer_region = application
+                .model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    application
+                        .model
+                        .scene
+                        .text_source(region.source)
+                        .is_some_and(|source| source.contains("fixture has not run"))
+                })
+                .copied()
+                .expect("the fixture status renders");
+            let page_position = Point::new(
+                pointer_region.rect.origin.x + pointer_region.rect.size.width * 0.5,
+                pointer_region.rect.origin.y + pointer_region.rect.size.height * 0.5,
+            );
+            let pointer_position =
+                test_window_position_for_page_point(&application.model, page_position);
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: pointer_position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                application.model.active_style_target(),
+                Some(pointer_target)
+            );
+            application.sync_page_worker().unwrap();
+            let live_worker = application.page_worker.as_ref().unwrap();
+            assert_eq!(live_worker.generation, generation);
+            assert_eq!(
+                live_worker.worker.requested_document_active_target(),
+                Some(pointer_target)
+            );
+
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: pointer_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(application.model.active_style_target(), None);
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .requested_document_active_target(),
+                None
+            );
+
+            let keyboard_target = focus_fixture_keyboard_button(&mut application.model);
+            application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                application.model.active_style_target(),
+                Some(keyboard_target)
+            );
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .requested_document_active_target(),
+                Some(keyboard_target)
+            );
+
+            application
+                .model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window: WindowId::new(1),
+                        focused: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(application.model.active_style_target(), None);
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .requested_document_active_target(),
+                None
+            );
+
+            let previous_page = application.model.navigation.location().page;
+            assert!(application.model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Details,
+                fragment: None,
+            }));
+            application
+                .model
+                .apply_location(previous_page, &TestMeasurer)
+                .unwrap();
+            application.sync_page_worker().unwrap();
+            let live_worker = application.page_worker.as_ref().unwrap();
+            assert_ne!(live_worker.generation, generation);
+            assert_eq!(live_worker.worker.requested_document_active_target(), None);
 
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),

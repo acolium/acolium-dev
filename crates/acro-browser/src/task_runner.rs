@@ -1705,6 +1705,15 @@ impl PageTaskRunner {
         }
     }
 
+    pub(crate) fn set_document_active_target(&mut self, active_target: Option<NodeId>) {
+        let Some(runtime) = self.runtime.as_mut() else {
+            return;
+        };
+        if runtime.set_document_active_target(active_target).is_err() {
+            let _ = runtime.set_document_active_target(None);
+        }
+    }
+
     fn pump_checkpoint_slice(&mut self) -> PageTaskRunOutcome {
         let checkpoint = self
             .checkpoint

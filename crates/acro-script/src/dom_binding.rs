@@ -51,6 +51,7 @@ const QUERY_SELECTOR_VISITED: u32 = 1 << 14;
 const QUERY_SELECTOR_TARGET: u32 = 1 << 15;
 const QUERY_SELECTOR_FOCUS: u32 = 1 << 16;
 const QUERY_SELECTOR_HOVER: u32 = 1 << 17;
+const QUERY_SELECTOR_ACTIVE: u32 = 1 << 18;
 const QUERY_SELECTOR_NODE_STATE_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = QUERY_SELECTOR_NODE_STATE_BITS;
 const QUERY_SELECTOR_ONLY_CHILD: u32 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
@@ -115,6 +116,7 @@ struct QuerySelectorMatchTerms<'query, 'source> {
     focus_target: Option<NodeId>,
     target_target: Option<NodeId>,
     hovered_elements: &'query [u64],
+    active_elements: &'query [u64],
     language_source_cache: &'query RefCell<QuerySelectorLanguageSourceCache>,
     checked_option_cache: &'query RefCell<QuerySelectorCheckedOptionCache>,
     disabled_state_cache: &'query RefCell<QuerySelectorDisabledStateCache>,
@@ -1214,6 +1216,8 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_FOCUS
                     } else if pseudo_class.eq_ignore_ascii_case("hover") {
                         QUERY_SELECTOR_HOVER
+                    } else if pseudo_class.eq_ignore_ascii_case("active") {
+                        QUERY_SELECTOR_ACTIVE
                     } else if pseudo_class.eq_ignore_ascii_case("read-only") {
                         QUERY_SELECTOR_READ_ONLY
                     } else if pseudo_class.eq_ignore_ascii_case("read-write") {
@@ -1382,6 +1386,7 @@ impl<'a> SimpleQuerySelector<'a> {
             focus_target,
             target_target,
             hovered_elements,
+            active_elements,
             language_source_cache,
             checked_option_cache,
             disabled_state_cache,
@@ -1397,6 +1402,11 @@ impl<'a> SimpleQuerySelector<'a> {
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_HOVER != 0
             && !query_selector_node_is_hovered(hovered_elements, node_id)
+        {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_ACTIVE != 0
+            && !query_selector_node_is_active(active_elements, node_id)
         {
             return Ok(false);
         }
@@ -1712,10 +1722,12 @@ struct QuerySelectorList<'a> {
     has_target_pseudo_class: bool,
     has_focus_pseudo_class: bool,
     has_hover_pseudo_class: bool,
+    has_active_pseudo_class: bool,
     document_element: Option<NodeId>,
     target_target: Option<NodeId>,
     focus_target: Option<NodeId>,
     hovered_elements: Vec<u64>,
+    active_elements: Vec<u64>,
     has_nth_child_pseudo_class: bool,
     has_nth_last_child_pseudo_class: bool,
     has_nth_of_type_pseudo_class: bool,
@@ -1853,10 +1865,12 @@ impl<'a> QuerySelectorList<'a> {
             has_target_pseudo_class: false,
             has_focus_pseudo_class: false,
             has_hover_pseudo_class: false,
+            has_active_pseudo_class: false,
             document_element: None,
             target_target: None,
             focus_target: None,
             hovered_elements: Vec::new(),
+            active_elements: Vec::new(),
             has_nth_child_pseudo_class: false,
             has_nth_last_child_pseudo_class: false,
             has_nth_of_type_pseudo_class: false,
@@ -1946,6 +1960,8 @@ impl<'a> QuerySelectorList<'a> {
                     requirements.pseudo_class_flags & QUERY_SELECTOR_FOCUS != 0;
                 list.has_hover_pseudo_class |=
                     requirements.pseudo_class_flags & QUERY_SELECTOR_HOVER != 0;
+                list.has_active_pseudo_class |=
+                    requirements.pseudo_class_flags & QUERY_SELECTOR_ACTIVE != 0;
                 list.has_nth_child_pseudo_class |= requirements.nth_child;
                 list.has_nth_last_child_pseudo_class |= requirements.nth_last_child;
                 list.has_nth_of_type_pseudo_class |= requirements.nth_of_type;
@@ -2003,6 +2019,7 @@ impl<'a> QuerySelectorList<'a> {
         target_target: Option<NodeId>,
         focus_target: Option<NodeId>,
         hover_target: Option<NodeId>,
+        active_target: Option<NodeId>,
     ) {
         self.target_target = if self.has_target_pseudo_class {
             target_target.filter(|target| query_selector_node_is_connected(document, *target))
@@ -2033,6 +2050,25 @@ impl<'a> QuerySelectorList<'a> {
                 }
             }
         }
+        self.active_elements.clear();
+        if self.has_active_pseudo_class {
+            if let Some(active_target) = active_target {
+                if matches!(
+                    document.node(active_target).map(Node::kind),
+                    Some(NodeKind::Element(_))
+                ) {
+                    self.active_elements
+                        .resize(document.len().div_ceil(QUERY_SELECTOR_NODE_STATE_BITS), 0);
+                    if !query_selector_mark_active_elements(
+                        document,
+                        active_target,
+                        &mut self.active_elements,
+                    ) {
+                        self.active_elements.fill(0);
+                    }
+                }
+            }
+        }
         self.document_element = if self.has_root_pseudo_class {
             document.children(document.root()).find(|child_id| {
                 matches!(
@@ -2055,6 +2091,7 @@ impl<'a> QuerySelectorList<'a> {
             focus_target: self.focus_target,
             target_target: self.target_target,
             hovered_elements: &self.hovered_elements,
+            active_elements: &self.active_elements,
             language_source_cache: &self.language_source_cache,
             checked_option_cache: &self.checked_option_cache,
             disabled_state_cache: &self.disabled_state_cache,
@@ -2452,10 +2489,47 @@ fn query_selector_mark_hovered_elements(
     false
 }
 
+fn query_selector_node_is_active(active_elements: &[u64], node_id: NodeId) -> bool {
+    active_elements
+        .get(node_id.index() / QUERY_SELECTOR_NODE_STATE_BITS)
+        .is_some_and(|bits| {
+            bits & (1_u64 << (node_id.index() % QUERY_SELECTOR_NODE_STATE_BITS)) != 0
+        })
+}
+
+fn query_selector_mark_active_elements(
+    document: &Document,
+    active_target: NodeId,
+    active_elements: &mut [u64],
+) -> bool {
+    let mut current = Some(active_target);
+    for _ in 0..document.len() {
+        let Some(node_id) = current else {
+            return false;
+        };
+        if node_id == document.root() {
+            return true;
+        }
+        let Some(node) = document.node(node_id) else {
+            return false;
+        };
+        if matches!(node.kind(), NodeKind::Element(_)) {
+            let index = node_id.index();
+            let Some(bits) = active_elements.get_mut(index / QUERY_SELECTOR_NODE_STATE_BITS) else {
+                return false;
+            };
+            *bits |= 1_u64 << (index % QUERY_SELECTOR_NODE_STATE_BITS);
+        }
+        current = node.parent();
+    }
+    false
+}
+
 fn clear_disconnected_selector_targets(state: &mut BindingState) {
     let Some(document) = state.document.as_ref() else {
         state.focus_target = None;
         state.hover_target = None;
+        state.active_target = None;
         return;
     };
     if state.focus_target.is_some_and(|target| {
@@ -2473,6 +2547,14 @@ fn clear_disconnected_selector_targets(state: &mut BindingState) {
         ) || !query_selector_node_is_connected(document, target)
     }) {
         state.hover_target = None;
+    }
+    if state.active_target.is_some_and(|target| {
+        !matches!(
+            document.node(target).map(Node::kind),
+            Some(NodeKind::Element(_))
+        ) || !query_selector_node_is_connected(document, target)
+    }) {
+        state.active_target = None;
     }
 }
 
@@ -4649,6 +4731,7 @@ struct BindingState {
     target_target: Option<NodeId>,
     focus_target: Option<NodeId>,
     hover_target: Option<NodeId>,
+    active_target: Option<NodeId>,
     pending_select_events: PendingSelectEvents,
 }
 
@@ -4723,6 +4806,7 @@ impl DomBinding {
                 target_target: None,
                 focus_target: None,
                 hover_target: None,
+                active_target: None,
                 pending_select_events: PendingSelectEvents::new(),
             })),
         })
@@ -4740,6 +4824,7 @@ impl DomBinding {
         state.target_target = None;
         state.focus_target = None;
         state.hover_target = None;
+        state.active_target = None;
         state.pending_select_events.clear();
         Ok(generation)
     }
@@ -4829,6 +4914,28 @@ impl DomBinding {
         Ok(())
     }
 
+    pub(crate) fn set_document_active_target(
+        &mut self,
+        active_target: Option<NodeId>,
+    ) -> Result<(), DocumentBindingError> {
+        let mut state = self.state.borrow_mut();
+        state.active_target = None;
+        let document = bound_document(&state)?;
+        if let Some(active_target) = active_target {
+            let node = document
+                .node(active_target)
+                .ok_or(DocumentBindingError::InvalidNode)?;
+            if !matches!(node.kind(), NodeKind::Element(_)) {
+                return Err(DocumentBindingError::WrongNodeKind);
+            }
+            if !query_selector_node_is_connected(document, active_target) {
+                return Err(DocumentBindingError::InvalidNode);
+            }
+        }
+        state.active_target = active_target;
+        Ok(())
+    }
+
     pub(crate) fn event_dispatch_target(&self, node_id: NodeId) -> Option<(u64, u64, usize)> {
         let state = self.state.borrow();
         let generation = state.generation?;
@@ -4848,6 +4955,7 @@ impl DomBinding {
         state.target_target = None;
         state.focus_target = None;
         state.hover_target = None;
+        state.active_target = None;
         state.pending_select_events.clear();
         state
             .document
@@ -6254,6 +6362,7 @@ fn query_elements_by_selector_within(
         state.target_target,
         state.focus_target,
         state.hover_target,
+        state.active_target,
     );
     let type_positions = QuerySelectorTypePositions::build(document, &selector)?;
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
@@ -6322,6 +6431,7 @@ fn matches_element_by_selector(
         state.target_target,
         state.focus_target,
         state.hover_target,
+        state.active_target,
     );
     let Some(NodeKind::Element(_)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
@@ -6360,6 +6470,7 @@ fn lookup_closest_element_by_selector(
         state.target_target,
         state.focus_target,
         state.hover_target,
+        state.active_target,
     );
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
     if !selector.has_frame_matching_branches() {
@@ -6422,6 +6533,7 @@ fn lookup_element_by_selector_within(
         state.target_target,
         state.focus_target,
         state.hover_target,
+        state.active_target,
     );
     let type_positions = QuerySelectorTypePositions::build(document, &selector)?;
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
