@@ -5,7 +5,8 @@
 ### Repository state and review gate
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`. Feature commit `38a5174a0624a3f14574085255f2fa065cda6205` (`style: support bounded collapsed word spacing`), parent `c7d774de5045a9d42990a9e8099e36985866af22`, received a fresh GPT-6 Luna High review with no actionable findings. The reviewer inspected parsing/inheritance, collapsed-gap ownership, inline placement, link hit testing, tests, traces and evidence claims.
-- This docs-only follow-up records the feature commit's exact review. Its own hash cannot be recorded in itself; the next handover must record its exact hash and fresh review result before another implementation commit.
+- Handover commit `1174b7043d763e68f4d83ef318ff7b81dff0fea9` received a fresh GPT-6 Luna High review with one actionable evidence gap: the next `letter-spacing` target required caret/selection geometry invariants but did not explicitly require tests for them. This corrective docs commit adds those cases to the evidence criteria.
+- This corrective docs-only commit records the handover review and amendment. Its own hash cannot be recorded in itself; the next handover must record its exact hash and fresh review result before another implementation commit.
 - The branch is local. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the following commit.
 
 ### Target completed — inherited collapsed `word-spacing`
@@ -34,7 +35,7 @@ No native pixel capture, physical pointer-input check, external-browser interope
 
 **Invariants:** preserve source byte ranges, bidi ordering, grapheme boundaries and shaping-cluster integrity; do not split clusters or add unbounded per-character storage. Existing `normal` output and default spacing remain unchanged. Reject non-finite or over-budget values using existing bounded CSS scalar conventions. Keep line wrapping, hit testing, caret/selection mapping and painted fragment positions consistent.
 
-**Evidence:** deterministic parsing, cascade and inheritance tests plus layout/paint tests for positive, negative, zero and `normal` spacing, wrapped text, shaped clusters and the supported fallback path. Compare baseline geometry for `normal`; measure the smallest relevant text-layout path if runtime cost changes. Run focused tests, the full local gate, formatting, diff and no-CI checks; run render smoke if a pixel baseline is affected.
+**Evidence:** deterministic parsing, cascade and inheritance tests plus layout/paint tests for positive, negative, zero and `normal` spacing, wrapped text, shaped clusters and the supported fallback path. Add caret and selection mapping cases that verify positions and ranges remain aligned with spaced geometry. Compare baseline geometry for `normal`; measure the smallest relevant text-layout path if runtime cost changes. Run focused tests, the full local gate, formatting, diff and no-CI checks; run render smoke if a pixel baseline is affected.
 
 **Non-goals:** `calc()`, relative/font-relative lengths, animation, vertical writing modes, full shaping-engine letter-spacing behavior, external-browser conformance and a full CSS 3.0 claim.
 
