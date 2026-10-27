@@ -3288,6 +3288,37 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
+                "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(document.getElementById('status').firstChild), 'ownerDocument').enumerable"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(document.getElementById('status').firstChild), 'ownerDocument').configurable"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(document.getElementById('status').firstChild), 'ownerDocument').set === undefined"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(document.getElementById('status').firstChild), 'hasChildNodes'); return typeof descriptor.value === 'function' && descriptor.writable && descriptor.enumerable && descriptor.configurable; })()"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "Object.isExtensible(Object.getPrototypeOf(document.getElementById('status').firstChild))"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        assert_eq!(
+            runtime.evaluate(
                 r###"(() => {
                   const status = document.getElementById('status');
                   const documentNode = status.parentNode;

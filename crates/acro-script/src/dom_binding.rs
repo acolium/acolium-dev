@@ -378,6 +378,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const weakMapGet = WeakMap.prototype.get;
   const weakMapSet = WeakMap.prototype.set;
   const objectHasOwn = Object.hasOwn;
+  const objectKeys = Object.keys;
   const objectCreate = Object.create;
   const objectDefineProperties = Object.defineProperties;
   const objectGetPrototypeOf = Object.getPrototypeOf;
@@ -1037,11 +1038,25 @@ const DOM_BOOTSTRAP: &str = r#"
     return result === 1;
   };
 
-  Object.defineProperties(nodePrototype, {
+  const defineWebIdlProperties = (target, properties) => {
+    for (const name of objectKeys(properties)) {
+      const descriptor = properties[name];
+      descriptor.enumerable = true;
+      descriptor.configurable = true;
+      if (objectHasOwn(descriptor, "value")) descriptor.writable = true;
+    }
+    objectDefineProperties(target, properties);
+  };
+
+  defineWebIdlProperties(nodePrototype, {
     nodeType: { get() { return bridge.nodeType(handleFor(this)); } },
     nodeName: { get() { return bridge.nodeName(handleFor(this)); } },
     isConnected: { get() { return bridge.isConnected(handleFor(this)); } },
-    ownerDocument: { get() { return wrap(bridge.ownerDocument(handleFor(this))); } },
+    ownerDocument: {
+      get() { return wrap(bridge.ownerDocument(handleFor(this))); },
+      enumerable: true,
+      configurable: true
+    },
     parentNode: { get() { return wrap(bridge.parentNode(handleFor(this))); } },
     parentElement: { get() { return wrap(bridge.parentElement(handleFor(this))); } },
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
@@ -1257,8 +1272,6 @@ const DOM_BOOTSTRAP: &str = r#"
       set(value) { bridge.setData(handleFor(this), String(value)); }
     }
   });
-  Object.freeze(nodePrototype);
-
   const elementPrototype = objectCreate(nodePrototype);
   Object.defineProperties(elementPrototype, {
     closest: { value(selectors) {

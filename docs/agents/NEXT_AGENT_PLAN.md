@@ -2,34 +2,35 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (trusted-fixture `Node.ownerDocument`)
+## Latest handover — 2026-10-27 (trusted-fixture `Node.ownerDocument` descriptor correction)
 
 ### Repository state and exact-commit reviews
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Before this target, HEAD was `1165bfa2302710ce669e45ff966628cb3e8154e0` (`script: expose node child presence`), parent `f2cf282a1741e843bfa21cb0027466c63b99b084`.
-- A fresh GPT-6 Luna High reviewer checked exact commit `1165bfa2302710ce669e45ff966628cb3e8154e0` against its parent and found no actionable findings. It independently passed the two focused hasChildNodes tests, `git diff --check`, `scripts/assert-no-ci.sh` and ancestry verification; it did not rerun the full local gate. The full gate had exited 0 on that source state after the prior intermittent timeout was isolated and rerun successfully.
-- This target adds `Node.ownerDocument`, deterministic tests and evidence. Record this commit's exact hash and fresh-review outcome in the next handover. Continue to review each exact commit with a fresh GPT-6 Luna High subagent before creating another commit. No pull request is attached or known; do not push or create one without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. The `Node.ownerDocument` implementation commit is `6af09a523b0f023e5bcc884aa32f0b067c8b3eff` (`script: expose node owner document`), parent `1165bfa2302710ce669e45ff966628cb3e8154e0`.
+- The preceding `script: expose node child presence` commit `1165bfa2302710ce669e45ff966628cb3e8154e0` received a fresh GPT-6 Luna High review with no actionable findings; focused tests, diff check, no-CI and ancestry passed.
+- A fresh GPT-6 Luna High reviewer checked exact commit `6af09a523b0f023e5bcc884aa32f0b067c8b3eff` against its parent and found one P2: the `ownerDocument` descriptor lacked explicit `enumerable` and `configurable` flags. It also passed the two focused ownerDocument tests, `git diff --check`, `scripts/assert-no-ci.sh` and ancestry verification. The implementation was correct, but its later `Object.freeze(nodePrototype)` also forced the descriptor back to non-configurable.
+- This correction applies the regular Web IDL attribute/method flags to the shared trusted-fixture node prototype and leaves that prototype extensible. Tests pin the read-only getter flags/no setter, a method's writable/enumerable/configurable flags and prototype extensibility. The exact correction commit hash and its fresh review outcome must be recorded in the next handover. Continue to review each exact commit with a fresh GPT-6 Luna High subagent before creating another commit. No pull request is attached or known; do not push or create one without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
 ### Target completed
 
-- The trusted-fixture base `Node` prototype exposes read-only `ownerDocument`. It returns null on the document node and the bound document-node wrapper for elements and text nodes, including detached nodes. The host validates wrapper/document-generation identity and uses the existing generation-scoped wrapper path; it adds no owner cache or tree storage. See [Node.ownerDocument evidence](../evidence/dom-node-owner-document.md).
-- Tests cover document-node null, connected element/text nodes, detached element/text nodes, document-wrapper identity, wrong receivers and stale generations.
+- The trusted-fixture base `Node` prototype exposes read-only `ownerDocument`. It returns null on the document node and the bound document-node wrapper for elements and text nodes, including detached nodes. The host validates wrapper/document-generation identity and uses the existing generation-scoped wrapper path; it adds no owner cache or tree storage. Regular Web IDL descriptor flags apply to current attributes and operations on the shared node prototype, which remains extensible. See [Node.ownerDocument evidence](../evidence/dom-node-owner-document.md).
+- Tests cover document-node null, connected element/text nodes, detached element/text nodes, document-wrapper identity, getter and method descriptor flags, prototype extensibility, wrong receivers and stale generations.
 
 ### Before and after
 
-- Before this target, Node wrappers exposed `parentNode` but not `ownerDocument`. Scripts can now retrieve the existing document wrapper for connected or detached nodes, while the document node returns null.
+- Before the descriptor correction, `ownerDocument`'s descriptor defaulted to non-enumerable/non-configurable and prototype freezing overrode the explicit configurable flag. It now follows the regular Web IDL descriptor contract, while scripts retain document-node null and wrapper identity for connected and detached nodes.
 
 ### Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script trusted_node_owner_document -- --nocapture`: 2 tests passed.
-- The first `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` run had one timeout in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` (205/206 interactive-demo tests passed). The isolated test rerun passed, and the subsequent full gate exited 0 with all workspace/example tests, all 206 interactive-demo tests, strict Clippy and local policy checks passing.
-- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the complete source and documentation diff. No rendering or native-input checks were needed for this binding-only change.
+- The first focused descriptor assertion failed because `Object.freeze(nodePrototype)` reset configurability. After removing that freeze and normalizing the shared prototype's descriptors, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script trusted_node_owner_document -- --nocapture` passed both tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0: workspace checks and tests, all 206 interactive-demo tests, strict Clippy, formatting and local policy gates passed. This correction's run had no demo timeout.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the complete source and documentation diff. No rendering or native-input checks were needed for this binding contract correction.
 
 ### Verification not performed; limits and stop point
 
-- No render smoke, native UI or physical-input acceptance, browser interoperability, allocation/RSS profile, standalone latency benchmark, or complete CSS Level 3 / ES2026 conformance run was performed for this getter.
+- No render smoke, native UI or physical-input acceptance, browser interoperability, allocation/RSS profile, standalone latency benchmark, or complete CSS Level 3 / ES2026 conformance run was performed for this descriptor correction.
 - The bridge has no cross-realm platform wrappers. It supports only the fixture's `Document`, `Element` and text node kinds; this does not establish general DOM/WebIDL conformance.
-- The implementation is locally green. Obtain its fresh exact-commit review before proceeding with the next target.
+- The correction is locally green. Its fresh exact-commit review is the required gate before proceeding with the next target.
 
 ### Next bounded target — trusted-fixture `Node.nodeValue`
 
