@@ -31,6 +31,7 @@ const MAX_QUERY_SELECTOR_LIST_COMPOUNDS: usize = 16;
 const QUERY_SELECTOR_FIRST_CHILD: u8 = 1 << 0;
 const QUERY_SELECTOR_LAST_CHILD: u8 = 1 << 1;
 const QUERY_SELECTOR_EMPTY: u8 = 1 << 2;
+const QUERY_SELECTOR_ROOT: u8 = 1 << 3;
 const QUERY_SELECTOR_ONLY_CHILD: u8 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
 
 #[derive(Clone, Copy)]
@@ -38,6 +39,7 @@ struct QuerySelectorElementState {
     is_first_child: bool,
     is_last_child: bool,
     is_empty: bool,
+    is_root: bool,
     element_index: u16,
     element_index_from_end: u16,
 }
@@ -403,6 +405,8 @@ impl<'a> SimpleQuerySelector<'a> {
                     }
                     let pseudo_class_flag = if pseudo_class.eq_ignore_ascii_case("empty") {
                         QUERY_SELECTOR_EMPTY
+                    } else if pseudo_class.eq_ignore_ascii_case("root") {
+                        QUERY_SELECTOR_ROOT
                     } else if pseudo_class.eq_ignore_ascii_case("first-child") {
                         QUERY_SELECTOR_FIRST_CHILD
                     } else if pseudo_class.eq_ignore_ascii_case("last-child") {
@@ -441,6 +445,9 @@ impl<'a> SimpleQuerySelector<'a> {
         element_state: QuerySelectorElementState,
     ) -> bool {
         if self.pseudo_class_flags & QUERY_SELECTOR_EMPTY != 0 && !element_state.is_empty {
+            return false;
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_ROOT != 0 && !element_state.is_root {
             return false;
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_FIRST_CHILD != 0
@@ -538,6 +545,8 @@ struct QuerySelectorList<'a> {
     has_first_child_pseudo_class: bool,
     has_last_child_pseudo_class: bool,
     has_empty_pseudo_class: bool,
+    has_root_pseudo_class: bool,
+    document_element: Option<NodeId>,
     has_nth_child_pseudo_class: bool,
     has_nth_last_child_pseudo_class: bool,
     compounds: [Option<SimpleQuerySelector<'a>>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
@@ -655,6 +664,8 @@ impl<'a> QuerySelectorList<'a> {
             has_first_child_pseudo_class: false,
             has_last_child_pseudo_class: false,
             has_empty_pseudo_class: false,
+            has_root_pseudo_class: false,
+            document_element: None,
             has_nth_child_pseudo_class: false,
             has_nth_last_child_pseudo_class: false,
             compounds: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
@@ -712,6 +723,8 @@ impl<'a> QuerySelectorList<'a> {
                     compound.pseudo_class_flags & QUERY_SELECTOR_LAST_CHILD != 0;
                 list.has_empty_pseudo_class |=
                     compound.pseudo_class_flags & QUERY_SELECTOR_EMPTY != 0;
+                list.has_root_pseudo_class |=
+                    compound.pseudo_class_flags & QUERY_SELECTOR_ROOT != 0;
                 list.has_nth_child_pseudo_class |= compound.nth_child_count != 0;
                 list.has_nth_last_child_pseudo_class |= compound.nth_last_child_count != 0;
                 if index + 1 < parsed_branch.compound_count {
@@ -753,6 +766,19 @@ impl<'a> QuerySelectorList<'a> {
         Some(list)
     }
 
+    fn bind_document(&mut self, document: &Document) {
+        self.document_element = if self.has_root_pseudo_class {
+            document.children(document.root()).find(|child_id| {
+                matches!(
+                    document.node(*child_id).map(Node::kind),
+                    Some(NodeKind::Element(_))
+                )
+            })
+        } else {
+            None
+        };
+    }
+
     fn has_frame_matching_branches(&self) -> bool {
         self.branches[..self.branch_count]
             .iter()
@@ -779,6 +805,7 @@ impl<'a> QuerySelectorList<'a> {
             is_first_child,
             is_last_child,
             is_empty: !self.has_empty_pseudo_class || element_is_empty(document, node_id)?,
+            is_root: !self.has_root_pseudo_class || self.document_element == Some(node_id),
             element_index,
             element_index_from_end,
         })
@@ -1057,6 +1084,8 @@ impl<'a> QuerySelectorList<'a> {
                 || next_element_sibling(document, node_id)?.is_none(),
             is_empty: compound.pseudo_class_flags & QUERY_SELECTOR_EMPTY == 0
                 || element_is_empty(document, node_id)?,
+            is_root: compound.pseudo_class_flags & QUERY_SELECTOR_ROOT == 0
+                || self.document_element == Some(node_id),
             element_index,
             element_index_from_end,
         };
@@ -4492,7 +4521,7 @@ fn query_elements_by_selector_within(
     if source.len() > MAX_QUERY_SELECTOR_BYTES {
         return Ok(QuerySelectorAllLookup::TooLong);
     }
-    let Some(selector) = QuerySelectorList::parse(source) else {
+    let Some(mut selector) = QuerySelectorList::parse(source) else {
         return Ok(QuerySelectorAllLookup::Invalid);
     };
 
@@ -4501,6 +4530,7 @@ fn query_elements_by_selector_within(
         Some(handle) => checked_document(&state, handle)?,
         None => bound_document(&state)?,
     };
+    selector.bind_document(document);
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
     let root = boundary.map_or_else(|| document.root(), |handle| handle.node_id);
     if boundary.is_some()
@@ -4550,12 +4580,13 @@ fn matches_element_by_selector(
     if source.len() > MAX_QUERY_SELECTOR_BYTES {
         return Ok(QuerySelectorTest::TooLong);
     }
-    let Some(selector) = QuerySelectorList::parse(source) else {
+    let Some(mut selector) = QuerySelectorList::parse(source) else {
         return Ok(QuerySelectorTest::Invalid);
     };
 
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
+    selector.bind_document(document);
     let Some(NodeKind::Element(_)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
@@ -4582,12 +4613,13 @@ fn lookup_closest_element_by_selector(
     if source.len() > MAX_QUERY_SELECTOR_BYTES {
         return Ok(QuerySelectorLookup::TooLong);
     }
-    let Some(selector) = QuerySelectorList::parse(source) else {
+    let Some(mut selector) = QuerySelectorList::parse(source) else {
         return Ok(QuerySelectorLookup::Invalid);
     };
 
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
+    selector.bind_document(document);
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
     if !selector.has_frame_matching_branches() {
         let mut current = Some(handle.node_id);
@@ -4635,7 +4667,7 @@ fn lookup_element_by_selector_within(
     if source.len() > MAX_QUERY_SELECTOR_BYTES {
         return Ok(QuerySelectorLookup::TooLong);
     }
-    let Some(selector) = QuerySelectorList::parse(source) else {
+    let Some(mut selector) = QuerySelectorList::parse(source) else {
         return Ok(QuerySelectorLookup::Invalid);
     };
 
@@ -4644,6 +4676,7 @@ fn lookup_element_by_selector_within(
         Some(handle) => checked_document(&state, handle)?,
         None => bound_document(&state)?,
     };
+    selector.bind_document(document);
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
     let root = boundary.map_or_else(|| document.root(), |handle| handle.node_id);
     if boundary.is_some()
@@ -6215,6 +6248,9 @@ mod tests {
             QuerySelectorList::parse("div:EMPTY").expect(":empty is accepted case-insensitively");
         assert!(empty.has_empty_pseudo_class);
         assert!(!empty.has_frame_matching_branches());
+        let root = QuerySelectorList::parse(":ROOT").expect(":root is accepted case-insensitively");
+        assert!(root.has_root_pseudo_class);
+        assert!(!root.has_frame_matching_branches());
         let empty_adjacent = QuerySelectorList::parse("div:empty + button")
             .expect(":empty composes with the adjacent-sibling matcher");
         assert!(empty_adjacent.has_adjacent_sibling_branches);
@@ -6225,6 +6261,9 @@ mod tests {
             ":first-child()",
             ":empty()",
             ":emptying",
+            "::root",
+            ":root()",
+            ":rooting",
             ":first-of-type",
             ":last-childish",
             "button::only-child",
@@ -6238,6 +6277,8 @@ mod tests {
         assert!(QuerySelectorList::parse(&exact_pseudo_term_limit).is_some());
         let exact_empty_term_limit = ":empty".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
         assert!(QuerySelectorList::parse(&exact_empty_term_limit).is_some());
+        let exact_root_term_limit = ":root".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
+        assert!(QuerySelectorList::parse(&exact_root_term_limit).is_some());
         let over_pseudo_term_limit = ":first-child".repeat(MAX_QUERY_SELECTOR_LIST_TERMS + 1);
         assert!(QuerySelectorList::parse(&over_pseudo_term_limit).is_none());
 

@@ -173,9 +173,30 @@ fn benchmark_query_selector_position() {
         runtime.bind_document(document).expect("document binds");
         runtime
             .evaluate(
-                "globalThis.expectedPositionLast = document.getElementById('position-last'); true",
+                "globalThis.expectedPositionLast = document.getElementById('position-last'); globalThis.expectedPositionRoot = document.querySelector('main'); true",
             )
-            .expect("position benchmark target is stored");
+            .expect("position benchmark targets are stored");
+        benchmark_query_selector_position_case(
+            &mut runtime,
+            button_count,
+            "main:root",
+            "expectedPositionRoot",
+            "root querySelector document element",
+        );
+        benchmark_query_selector_position_all_case(
+            &mut runtime,
+            button_count,
+            "main:root",
+            1,
+            "root querySelectorAll document element",
+        );
+        benchmark_query_selector_position_all_case(
+            &mut runtime,
+            button_count,
+            "button:root",
+            0,
+            "root querySelectorAll no match",
+        );
         benchmark_query_selector_position_case(
             &mut runtime,
             button_count,

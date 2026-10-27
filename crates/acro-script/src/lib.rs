@@ -3548,6 +3548,87 @@ mod tests {
     }
 
     #[test]
+    fn root_selectors_match_the_current_document_element_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const documentNode = main.parentNode;
+                  const leadingText = document.createTextNode('document text');
+                  documentNode.insertBefore(leadingText, main);
+                  const [first, second] = main.querySelectorAll('button');
+                  const replacement = document.createElement('article');
+                  documentNode.appendChild(replacement);
+                  const detached = document.createElement('aside');
+                  const detachedChild = document.createElement('span');
+                  detached.appendChild(detachedChild);
+                  const rootSnapshot = document.querySelectorAll(':root');
+                  const initial = [
+                    document.querySelector(':ROOT') === main,
+                    document.querySelectorAll(':root').length === 1 && rootSnapshot[0] === main,
+                    document.querySelector(':root, button') === main &&
+                      document.querySelectorAll(':root, button').length === 3,
+                    main.matches('main:root') && main.closest(':root') === main,
+                    main.querySelector(':root') === null &&
+                      main.querySelector(':root > button') === first &&
+                      main.querySelectorAll(':root > button').length === 2,
+                    first.matches(':root') === false && first.closest(':root') === main,
+                    document.querySelector('main:root + article') === replacement &&
+                      document.querySelectorAll('main:root ~ article').length === 1 &&
+                      replacement.matches('main:root + article') &&
+                      replacement.closest('main:root + article') === replacement,
+                    !detached.matches(':root') && detached.closest(':root') === null &&
+                      !detachedChild.matches(':root') && detachedChild.closest(':root') === null
+                  ];
+                  documentNode.removeChild(main);
+                  documentNode.removeChild(replacement);
+                  const noRoot = document.querySelector(':root') === null &&
+                    document.querySelectorAll(':root').length === 0 &&
+                    !main.matches(':root') &&
+                    main.querySelectorAll(':root > button').length === 0 &&
+                    first.closest(':root') === null &&
+                    rootSnapshot.length === 1 && rootSnapshot[0] === main;
+                  documentNode.appendChild(replacement);
+                  const replacementRoot = document.querySelector(':root') === replacement &&
+                    document.querySelectorAll(':root').length === 1 &&
+                    replacement.matches(':root') && replacement.closest(':root') === replacement;
+                  documentNode.appendChild(main);
+                  const firstElementChildRemainsRoot =
+                    document.querySelector(':root') === replacement && !main.matches(':root');
+                  return initial.every(Boolean) && noRoot && replacementRoot &&
+                    firstElementChildRemainsRoot;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":root matches only the current document element across all six selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [":", "::root", ":root()", ":rooting", ":root, :root()"] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':root'.repeat(129))",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':root'.repeat(205))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn selector_lists_are_bounded_and_shared_by_dom_query_apis() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
