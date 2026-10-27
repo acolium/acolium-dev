@@ -1,0 +1,7 @@
+# Trusted-fixture `Node.ownerDocument` evidence
+
+The base trusted-fixture `Node` prototype exposes a read-only `ownerDocument` getter. It returns null for the document node and the bound document-node wrapper for elements and text nodes. Detached nodes retain the same owner document as connected nodes. The [DOM Standard getter](https://dom.spec.whatwg.org/#dom-node-ownerdocument) specifies null for `Document` and otherwise returns the node document.
+
+The bridge validates wrapper and document-generation identity, then returns the current `Document` root through the existing generation-scoped wrapper path. It adds no ownership storage, tree traversal or cache. Wrong receivers and stale wrappers throw `TypeError`; wrapper identity is checked against the node's document parent. Bridge token/wrapper allocation counts were not measured.
+
+Deterministic script tests cover document-node null, connected element/text nodes, detached element/text nodes, document-wrapper identity, wrong receivers and stale generations. The focused `trusted_node_owner_document` selection passed both tests. One full-gate attempt timed out in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint`; the isolated test rerun passed, then the subsequent full gate passed, including all 206 interactive-demo tests and strict Clippy. `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` also passed. Render smoke, native input, allocator/RSS, standalone latency and complete CSS Level 3 / ES2026 conformance are not covered by this slice.

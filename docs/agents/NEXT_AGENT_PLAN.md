@@ -2,40 +2,40 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (trusted-fixture `Node.hasChildNodes()`)
+## Latest handover — 2026-10-27 (trusted-fixture `Node.ownerDocument`)
 
 ### Repository state and exact-commit reviews
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Before this target, HEAD was `f2cf282a1741e843bfa21cb0027466c63b99b084` (`script: expose node parent element`), parent `f56df7f755fa16c213e5b2927ab3cf7f3058efd3`.
-- A fresh GPT-6 Luna High reviewer checked exact commit `f2cf282a1741e843bfa21cb0027466c63b99b084` against its parent and found no actionable findings. It independently passed the two focused parentElement tests, the full local gate, `git diff --check`, `scripts/assert-no-ci.sh` and ancestry verification.
-- This target adds `Node.hasChildNodes()`, deterministic tests and evidence. Record this commit's exact hash and fresh-review outcome in the next handover. Continue to review each exact commit with a fresh GPT-6 Luna High subagent before creating another commit. No pull request is attached or known; do not push or create one without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Before this target, HEAD was `1165bfa2302710ce669e45ff966628cb3e8154e0` (`script: expose node child presence`), parent `f2cf282a1741e843bfa21cb0027466c63b99b084`.
+- A fresh GPT-6 Luna High reviewer checked exact commit `1165bfa2302710ce669e45ff966628cb3e8154e0` against its parent and found no actionable findings. It independently passed the two focused hasChildNodes tests, `git diff --check`, `scripts/assert-no-ci.sh` and ancestry verification; it did not rerun the full local gate. The full gate had exited 0 on that source state after the prior intermittent timeout was isolated and rerun successfully.
+- This target adds `Node.ownerDocument`, deterministic tests and evidence. Record this commit's exact hash and fresh-review outcome in the next handover. Continue to review each exact commit with a fresh GPT-6 Luna High subagent before creating another commit. No pull request is attached or known; do not push or create one without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
 ### Target completed
 
-- The trusted-fixture base `Node` prototype exposes `hasChildNodes()`. It returns whether the receiver has a child, based on its current first-child link. The host validates wrapper/document-generation identity and returns a Boolean; it adds no child collection, traversal buffer, DOM storage or cache. See [Node.hasChildNodes evidence](../evidence/dom-node-has-child-nodes.md).
-- Tests cover the document node, a nonempty element, a text node, an empty detached element, append/replace/remove updates, wrong receivers and stale generations.
+- The trusted-fixture base `Node` prototype exposes read-only `ownerDocument`. It returns null on the document node and the bound document-node wrapper for elements and text nodes, including detached nodes. The host validates wrapper/document-generation identity and uses the existing generation-scoped wrapper path; it adds no owner cache or tree storage. See [Node.ownerDocument evidence](../evidence/dom-node-owner-document.md).
+- Tests cover document-node null, connected element/text nodes, detached element/text nodes, document-wrapper identity, wrong receivers and stale generations.
 
 ### Before and after
 
-- Before this target, base Node wrappers exposed child-link getters but no child-presence method. Scripts can now query live child presence in constant-time tree work on connected or detached nodes.
+- Before this target, Node wrappers exposed `parentNode` but not `ownerDocument`. Scripts can now retrieve the existing document wrapper for connected or detached nodes, while the document node returns null.
 
 ### Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script trusted_node_has_child_nodes -- --nocapture`: 2 tests passed.
-- The first `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` run had one intermittent timeout in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` (205/206 interactive-demo tests passed). The isolated test rerun passed, and the subsequent full gate exited 0 with all workspace/example tests, all 206 interactive-demo tests, strict Clippy and local policy checks passing.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script trusted_node_owner_document -- --nocapture`: 2 tests passed.
+- The first `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` run had one timeout in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` (205/206 interactive-demo tests passed). The isolated test rerun passed, and the subsequent full gate exited 0 with all workspace/example tests, all 206 interactive-demo tests, strict Clippy and local policy checks passing.
 - `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the complete source and documentation diff. No rendering or native-input checks were needed for this binding-only change.
 
 ### Verification not performed; limits and stop point
 
-- No render smoke, native UI or physical-input acceptance, browser interoperability, allocation/RSS profile, standalone latency benchmark, or complete CSS Level 3 / ES2026 conformance run was performed for this method.
+- No render smoke, native UI or physical-input acceptance, browser interoperability, allocation/RSS profile, standalone latency benchmark, or complete CSS Level 3 / ES2026 conformance run was performed for this getter.
 - The bridge has no cross-realm platform wrappers. It supports only the fixture's `Document`, `Element` and text node kinds; this does not establish general DOM/WebIDL conformance.
 - The implementation is locally green. Obtain its fresh exact-commit review before proceeding with the next target.
 
-### Next bounded target — trusted-fixture `Node.ownerDocument`
+### Next bounded target — trusted-fixture `Node.nodeValue`
 
-Add the read-only `ownerDocument` getter to the base `Node` prototype. Return null for the document node and the current document-node wrapper for elements and text nodes, including detached nodes. Preserve generation validation and wrapper identity; add no retained state. Consult the current DOM Standard and Web IDL getter contract before editing.
+Add the `nodeValue` getter and setter to the base `Node` prototype for the supported Document, Element and Text nodes. Read text-node data and return null for document and element nodes. Setting a text node to null replaces its data with the empty string; element and document assignments are no-ops. Preserve Web IDL conversion, document-generation checks, mutation revisions and existing text payload limits. Consult the current DOM Standard and Web IDL attribute contract before editing.
 
-Cover the document node, connected and detached elements/text nodes, identity with `parentNode` on a document child, wrong receivers and stale generations. Update the DOM/runtime architecture, DOM evidence, testing, performance, roadmap and handover. Run focused tests and the complete local gate; rendering smoke is unnecessary unless rendering changes. Obtain a fresh GPT-6 Luna High review of every exact commit before creating the following commit.
+Cover text reads/writes, null-to-empty behavior, unchanged data and revision behavior, element/document null reads and ignored writes, payload-limit rejection, Symbol conversion, wrong receivers and stale generations. Reuse the existing text mutation path; do not add node storage. Update DOM/runtime architecture, DOM evidence, testing, performance, roadmap and handover. Run focused tests and the complete local gate; rendering smoke is unnecessary unless rendering changes. Obtain a fresh GPT-6 Luna High review of every exact commit before creating the following commit.
 
 ### Invariants and PR / CI constraints
 

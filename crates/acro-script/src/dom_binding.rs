@@ -1041,6 +1041,7 @@ const DOM_BOOTSTRAP: &str = r#"
     nodeType: { get() { return bridge.nodeType(handleFor(this)); } },
     nodeName: { get() { return bridge.nodeName(handleFor(this)); } },
     isConnected: { get() { return bridge.isConnected(handleFor(this)); } },
+    ownerDocument: { get() { return wrap(bridge.ownerDocument(handleFor(this))); } },
     parentNode: { get() { return wrap(bridge.parentNode(handleFor(this))); } },
     parentElement: { get() { return wrap(bridge.parentElement(handleFor(this))); } },
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
@@ -2196,6 +2197,19 @@ impl DomBinding {
                 let parent = parent_node(&state, handle)
                     .map_err(|error| throw_binding_error(&ctx, error))?;
                 parent
+                    .map(|handle| make_token(ctx.clone(), handle))
+                    .transpose()
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "ownerDocument",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                owner_document(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))?
                     .map(|handle| make_token(ctx.clone(), handle))
                     .transpose()
             })?,
@@ -4056,6 +4070,25 @@ fn parent_element(
     Ok(Some(NodeHandle {
         generation: handle.generation,
         node_id: parent_id,
+        _owner_thread_bound: PhantomData,
+    }))
+}
+
+fn owner_document(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let node = document
+        .node(handle.node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?;
+    if matches!(node.kind(), NodeKind::Document) {
+        return Ok(None);
+    }
+    Ok(Some(NodeHandle {
+        generation: handle.generation,
+        node_id: document.root(),
         _owner_thread_bound: PhantomData,
     }))
 }
