@@ -233,6 +233,7 @@ struct PageWorkerCallbacks<Dispatch, Wake> {
 struct PageWorkerWakePolicy {
     diagnostics: bool,
     dispatch_results: bool,
+    capacity: bool,
 }
 
 struct PageWorkerChannels {
@@ -301,6 +302,7 @@ impl PageWorker {
             PageWorkerWakePolicy {
                 diagnostics: true,
                 dispatch_results: true,
+                capacity: true,
             },
             on_update_ready,
         )
@@ -387,7 +389,7 @@ impl PageWorker {
                         update_ready: on_update_ready,
                         notify_diagnostics: wake_policy.diagnostics,
                         notify_dispatch_results: wake_policy.dispatch_results,
-                        notify_capacity: wake_policy.diagnostics,
+                        notify_capacity: wake_policy.capacity,
                     },
                 );
                 *worker_exit_state
@@ -443,6 +445,7 @@ impl PageWorker {
             PageWorkerWakePolicy {
                 diagnostics: false,
                 dispatch_results: false,
+                capacity: false,
             },
             on_snapshot_ready,
         )
@@ -1056,6 +1059,7 @@ mod tests {
     use super::{
         PAGE_WORKER_DISPATCH_RESULT_CAPACITY, PAGE_WORKER_QUEUE_CAPACITY, PageWorker,
         PageWorkerExit, PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
+        PageWorkerWakePolicy,
     };
 
     fn generation() -> crate::NavigationGeneration {
@@ -1967,7 +1971,7 @@ mod tests {
         let mut navigation = NavigationController::new("fixture://worker/one.html");
         let generation = navigation.current_generation();
         let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
-        let worker = PageWorker::spawn_with_update_wakeup(
+        let worker = PageWorker::spawn_with_wakeup(
             generation,
             Document::new(),
             ScriptLimits::default(),
@@ -1975,6 +1979,11 @@ mod tests {
             |_, _| PageTaskDispatchOutcome {
                 script_error: Some(ScriptError::Interrupted),
                 ..PageTaskDispatchOutcome::default()
+            },
+            PageWorkerWakePolicy {
+                diagnostics: true,
+                dispatch_results: false,
+                capacity: false,
             },
             move || {
                 let _ = wake_sender.send(());
