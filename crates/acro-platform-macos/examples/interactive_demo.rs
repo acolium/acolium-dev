@@ -21140,6 +21140,76 @@ mod demo {
             snapshot
         }
 
+        fn worker_snapshot_with_keyboard_task(
+            generation: acro_browser::NavigationGeneration,
+            html: &str,
+            target: acro_foundation::NodeId,
+            event: BrowserTaskEvent,
+        ) -> DocumentSnapshot {
+            let document = acro_html::parse(html).expect("fixture parses");
+            assert_eq!(element_with_id(&document, "generic"), Some(target));
+            let listener_script = match &event {
+                BrowserTaskEvent::KeyDown { .. } => "keydown",
+                BrowserTaskEvent::KeyUp { .. } => "keyup",
+                _ => panic!("test task is a keyboard event"),
+            };
+            let listener_script = format!(
+                "document.getElementById('generic').addEventListener('{listener_script}', function(event) {{ document.getElementById('script-status').firstChild.data = event.target.getAttribute('id') + ':' + event.key + ':' + event.shiftKey; }}); void 0;"
+            );
+            let mut listener_registered = false;
+            let worker = PageWorker::spawn(
+                generation,
+                document,
+                ScriptLimits::default(),
+                DocumentSnapshotLimits::default(),
+                move |task, runtime| {
+                    if !listener_registered {
+                        assert_eq!(
+                            runtime.evaluate(&listener_script),
+                            Ok(ScriptValue::Undefined)
+                        );
+                        listener_registered = true;
+                    }
+                    match task.event() {
+                        BrowserTaskEvent::KeyDown { target, key, shift } => {
+                            PageTaskDispatchOutcome::from(runtime.dispatch_key_down_with_outcome(
+                                target,
+                                key.script_key(),
+                                shift,
+                            ))
+                        }
+                        BrowserTaskEvent::KeyUp { target, key, shift } => {
+                            PageTaskDispatchOutcome::from(runtime.dispatch_key_up(
+                                target,
+                                key.script_key(),
+                                shift,
+                            ))
+                        }
+                        _ => panic!("test task is a keyboard event"),
+                    }
+                },
+            )
+            .expect("worker runtime starts");
+            worker.set_document_focus_target(Some(target));
+            worker.set_document_focus_visible_target(Some(target));
+            assert_eq!(
+                worker.submit(BrowserTask::new(generation, event)),
+                PageWorkerSubmitOutcome::Queued
+            );
+            let snapshot = match worker.wait_for_snapshot(generation, Duration::from_secs(5)) {
+                PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
+                outcome => panic!("expected a worker snapshot, got {outcome:?}"),
+            };
+            assert!(matches!(
+                worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+            snapshot
+        }
+
         fn apply_next_worker_snapshot(
             application: &mut InteractiveDemo,
             wake_receiver: &std::sync::mpsc::Receiver<()>,
@@ -21456,6 +21526,120 @@ mod demo {
                 .unwrap();
             assert_eq!(keydown.page_keydown_task, None);
             assert_eq!(keydown.page_task, None);
+        }
+
+        #[test]
+        fn generic_focus_keydown_reaches_worker_listener_with_captured_target() {
+            const HTML: &str = "<!doctype html><html><body><main><div id='generic' tabindex='0'>Generic target</div><p id='script-status'>Ready</p></main></body></html>";
+            let mut model = rendered_model_with_html(HTML, 800.0);
+            let generation = model.navigation.generation();
+            let target = element_with_id(&model.retained_document.as_ref().unwrap().1, "generic")
+                .expect("generic focus target exists");
+            model.refresh_page_focus_candidates();
+            assert!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .any(|candidate| candidate.target == target)
+            );
+            assert!(
+                model
+                    .keyboard
+                    .set_focused_target(&model.scene, Some(target))
+            );
+
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let event = effects
+                .page_keydown_task
+                .expect("focused generic target creates a keydown task");
+            assert!(matches!(
+                event,
+                BrowserTaskEvent::KeyDown {
+                    target: event_target,
+                    key: BrowserKey::Enter,
+                    shift: true,
+                } if event_target == target
+            ));
+            assert_eq!(
+                effects.page_task, None,
+                "generic Enter has no activation default"
+            );
+
+            let snapshot = worker_snapshot_with_keyboard_task(generation, HTML, target, event);
+            assert_eq!(
+                model.apply_snapshot(snapshot, &TestMeasurer).unwrap(),
+                SnapshotApplyOutcome::Applied
+            );
+            assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(
+                fixture_status_text(&model),
+                "generic:Enter:true",
+                "the worker listener observes the captured target, key and modifier"
+            );
+        }
+
+        #[test]
+        fn generic_focus_keyup_reaches_worker_listener_with_captured_target() {
+            const HTML: &str = "<!doctype html><html><body><main><div id='generic' tabindex='0'>Generic target</div><p id='script-status'>Ready</p></main></body></html>";
+            let mut model = rendered_model_with_html(HTML, 800.0);
+            let generation = model.navigation.generation();
+            let target = element_with_id(&model.retained_document.as_ref().unwrap().1, "generic")
+                .expect("generic focus target exists");
+            model.refresh_page_focus_candidates();
+            assert!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .any(|candidate| candidate.target == target)
+            );
+            assert!(
+                model
+                    .keyboard
+                    .set_focused_target(&model.scene, Some(target))
+            );
+
+            let effects = model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::ArrowDown,
+                        shift: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let event = effects
+                .page_keyup_task
+                .expect("focused generic target creates a keyup task");
+            assert!(matches!(
+                event,
+                BrowserTaskEvent::KeyUp {
+                    target: event_target,
+                    key: BrowserKey::ArrowDown,
+                    shift: true,
+                } if event_target == target
+            ));
+
+            let snapshot = worker_snapshot_with_keyboard_task(generation, HTML, target, event);
+            assert_eq!(
+                model.apply_snapshot(snapshot, &TestMeasurer).unwrap(),
+                SnapshotApplyOutcome::Applied
+            );
+            assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(
+                fixture_status_text(&model),
+                "generic:ArrowDown:true",
+                "the worker listener observes the captured target, key and modifier"
+            );
         }
 
         #[test]

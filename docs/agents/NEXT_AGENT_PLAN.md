@@ -2,13 +2,13 @@
 
 ## Current repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Latest source commit `e1e51f48ea5aafb2a6aee19b21d173a1c4de6eb5` (`demo: verify generic focus snapshot lifecycle`), parent `e244b60e95d39b2bad528ec1f6be3ea70b578637`.
-- A fresh GPT-6 Luna High review of exact source commit `e1e51f48ea5aafb2a6aee19b21d173a1c4de6eb5` against `e244b60e95d39b2bad528ec1f6be3ea70b578637` found no actionable findings. It checked that snapshots came from `PageWorker`, revision ordering and focus retention/clearing assertions; it did not rerun tests.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Latest source commit before this handover is `18e86aa78093151846c5cd205154296882f5efda` (`test: wait for worker dispatch completion`), parent `62d7bf617be9c5f554ab6784451d63ad39966e79`.
+- A fresh GPT-6 Luna High review of exact commit `18e86aa78093151846c5cd205154296882f5efda` found no actionable findings. It checked the four owner-state tests' expected cases and confirmed they wait for the matching post-checkpoint dispatch result before changing owner state or shutting down; the reviewer did not rerun tests.
 - Documentation commit `e244b60e95d39b2bad528ec1f6be3ea70b578637` (`docs: record generic tabindex focusability`), parent `db9ede0c9c14921306df1828c5c043732434ef7c`, received a fresh exact-commit review with no actionable findings.
 - Documentation commit `78e28e958ce470618944c14af51694ce23a333b8` (`docs: record generic focus snapshot lifecycle`), parent `e1e51f48ea5aafb2a6aee19b21d173a1c4de6eb5`, received a fresh exact-commit GPT-6 Luna High review with one P3 wording finding: its evidence described owner keydown-task generation as key dispatch. The source test does not submit the task to `PageWorker`; this corrective documentation commit narrows that claim. The review found no other actionable issues and did not run tests.
 - Corrective documentation commit `62d7bf617be9c5f554ab6784451d63ad39966e79` (`docs: clarify generic keyboard evidence`), parent `78e28e958ce470618944c14af51694ce23a333b8`, received a fresh GPT-6 Luna High exact-commit review with no actionable findings. It narrows the evidence to owner-generated keydown-task creation and target correlation.
 - The branch is local. No pull request is attached or authorized. Hosted CI is prohibited; keep `.github/workflows/` absent. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the following commit. Do not push or create a pull request without explicit authorization.
-- The pending test-stabilization change is described below; the generic keyboard-to-worker tests in `interactive_demo.rs` are separate uncommitted work and must remain a separate commit.
+- Generic keydown/keyup worker tests in `interactive_demo.rs` are the next test-only concern and remain a separate commit from the worker-test synchronization fix.
 
 ## Completed bounded target — deterministic worker interaction-state tests
 
@@ -24,15 +24,29 @@ Four `PageWorker` owner-state tests now wait for a requested dispatch result aft
 
 ## Before/after and stop point
 
-Before the change, the callback-side channel only proved the callback began/computed its value; a following `shutdown()` could still interrupt the active task and nondeterministically report it discarded. The tests now observe PageWorker's post-checkpoint result before asserting shutdown state. Product readiness remains active, and this test-only stabilization makes no broader timing or runtime-performance claim.
+Before the change, the callback-side channel only proved the callback began/computed its value; a following `shutdown()` could still interrupt the active task and nondeterministically report it discarded. The tests now observe PageWorker's post-checkpoint result before asserting shutdown state. This test-only stabilization makes no broader timing or runtime-performance claim.
 
-## Next bounded target — generic focused keyboard events through the active worker
+## Completed bounded target — generic focused keyboard event delivery
 
-The current uncommitted `interactive_demo.rs` slice adds deterministic tests from a rendered generic `tabindex` target: capture owner-generated keydown and keyup tasks, submit each to a same-generation `PageWorker`, and observe the script listener's target/key/Shift result in the applied snapshot. Enter must still produce no activation task. Existing owner cross-page and queue tests already cover stale-generation rejection; preserve those guarantees without duplicating them. Keep workers on their owner thread and do not add production retained state or weaken the trusted-fixture boundary.
+**Target and scope:** exercise owner-generated keydown and keyup tasks from a rendered generic `tabindex` target through a same-generation `PageWorker`, and observe listener-written target/key/Shift fields in the worker snapshot applied to the owner model. The test-only slice is in `crates/acro-platform-macos/examples/interactive_demo.rs`; it adds no production state or behavior.
 
-Before committing the pending slice, inspect its complete diff and run the focused generic key tests plus the full local gate, formatting, diff and no-CI checks. Confirm that task and worker generations match, the snapshot is applied to the same owner model, the script receives the captured target/key/Shift fields, and generic Enter does not produce activation. Render smoke is unnecessary because visible rendering does not change.
+**Invariants and non-goals:** worker tasks stay on the worker owner thread; task, snapshot and model generations remain aligned; generic Enter creates no activation task; existing stale-generation rejection remains unchanged. This does not test physical keyboard delivery, external-page scripts, or the production app's native event path, and it does not claim broad keyboard/browser conformance.
 
-Commit and review the worker-test synchronization concern separately before committing the generic keyboard tests. Each exact commit requires a fresh GPT-6 Luna High subagent review before the next commit. Correct actionable review findings in a separate reviewed commit; record each exact commit and its review result in the next handover.
+**Verification:** the two focused `generic_focus_key*` tests passed. `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed with 219 interactive-demo tests, 2 native-render tests, workspace tests and strict Clippy. `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No render smoke or physical-device input test was run. Earlier full-gate attempts had intermittent listbox wakeup and owner-target shutdown timeouts; the latest complete gate passed after adding the post-checkpoint dispatch barrier to four owner-state tests, while the listbox timeout's cause remains unknown.
+
+**Stop condition:** commit the test and handover as one test-only concern after the complete diff and checks pass; obtain a fresh GPT-6 Luna High review of that exact commit before any following commit. A reviewer finding must be corrected in a separate commit and reviewed before continuing.
+
+## Next bounded target — inherited CSS Text Level 3 `letter-spacing`
+
+**Target and scope:** add a bounded `letter-spacing` subset for `normal`, unitless zero and finite signed pixel lengths, inheriting through the existing cascade. Before editing, verify the current CSS Text Level 3 contract and the repository's parser, shaping, inline-layout, hit-testing and performance contracts. Carry the used spacing through shaped and fallback text layout so paint and interaction geometry agree.
+
+**Invariants:** preserve source byte ranges, bidi ordering, grapheme boundaries and shaping-cluster integrity; do not split clusters or add unbounded per-character storage. Existing `normal` output and default spacing remain unchanged. Reject non-finite or over-budget values using existing bounded CSS scalar conventions. Keep line wrapping, hit testing, caret/selection mapping and painted fragment positions consistent.
+
+**Evidence:** deterministic parsing/cascade/inheritance tests plus layout/paint tests for positive, negative, zero and `normal` spacing, wrapped text, shaped clusters, and the supported fallback path. Compare baseline geometry for `normal`; measure the smallest relevant text-layout path if runtime cost changes. Run focused tests, the full local gate, formatting, diff and no-CI checks; run a render smoke if a pixel baseline is affected.
+
+**Non-goals:** `calc()`, relative/font-relative lengths, animation, vertical writing modes, full shaping-engine letter-spacing behavior, external-browser conformance and a full CSS 3.0 claim.
+
+**Stop condition:** the supported grammar and its limits are documented, deterministic geometry and interaction tests pass without cluster splitting, existing default output is unchanged, and all available local gates pass. Then update this handover with exact commit/review state and select the next bounded target.
 
 ## Handover and publication constraints
 
