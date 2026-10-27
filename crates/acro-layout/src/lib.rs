@@ -266,7 +266,7 @@ pub struct TextareaScrollHitRegion {
     pub line_height: f32,
 }
 
-/// Bounded layout metadata for a vertically scrollable ordinary block.
+/// Bounded layout metadata for a scrollable ordinary block.
 ///
 /// This describes the scrollport and its flow-content range; it does not apply a scroll offset.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -280,10 +280,16 @@ pub struct BlockScrollPort {
     pub viewport_rect: Rect,
     /// Natural normal-flow descendant height before the block's height constraint.
     pub content_height: f32,
+    /// Natural normal-flow descendant width before the block's width constraint.
+    pub content_width: f32,
     /// The used content-box height; padding is represented by `viewport_rect`.
     pub used_content_height: f32,
-    /// The flow-derived range; positioned overflow is not included yet.
+    /// The used content-box width; padding is represented by `viewport_rect`.
+    pub used_content_width: f32,
+    /// The flow-derived vertical range; positioned overflow is not included.
     pub max_scroll_y: f32,
+    /// The flow-derived horizontal range; positioned overflow is not included.
+    pub max_scroll_x: f32,
 }
 
 pub struct ClipContextCursor<'a> {
@@ -1428,10 +1434,25 @@ fn layout_document_with_tab_refinement_limit(
                             pointer_events: style.pointer_events,
                         });
                         let content_start_y = row_y + border_widths[0] + style.padding_top;
+                        let content_start_x = cell_x + border_widths[3] + style.padding_left;
+                        let content_width = (cell_width
+                            - border_widths[1]
+                            - style.padding_right
+                            - border_widths[3]
+                            - style.padding_left)
+                            .max(0.0);
+                        let tracks_horizontal_extent = flow
+                            .blocks
+                            .last()
+                            .is_some_and(|parent| parent.tracks_horizontal_extent);
                         flow.blocks.push(BlockContext {
                             box_index: Some(box_index),
                             start_y: row_y,
                             content_start_y,
+                            content_start_x,
+                            used_content_width: content_width,
+                            content_right: content_start_x + content_width,
+                            border_right_x: cell_x + cell_width,
                             specified_height: style.height.map(|height| {
                                 content_box_size(height, style.box_sizing, vertical_edges)
                             }),
@@ -1462,6 +1483,8 @@ fn layout_document_with_tab_refinement_limit(
                             role: BlockRole::TableCell(row_index),
                             has_in_flow_content: false,
                             last_child_is_block: false,
+                            tracks_horizontal_extent,
+                            clips_overflow_x: false,
                             clips_overflow_y: false,
                         });
                         flow.tab_stop_font = TabStopFont::from_style(style);
@@ -1473,7 +1496,7 @@ fn layout_document_with_tab_refinement_limit(
                             is_block_scroll_port: false,
                         });
                         flow.y = content_start_y;
-                        flow.line_start_x = cell_x + border_widths[3] + style.padding_left;
+                        flow.line_start_x = content_start_x;
                         flow.x = flow.line_start_x;
                         flow.width = cell_x + cell_width - border_widths[1] - style.padding_right;
                         flow.text_align = style.text_align;
@@ -1578,6 +1601,13 @@ fn layout_document_with_tab_refinement_limit(
                                 + border_widths[1],
                             0.0,
                         );
+                        let content_start_x = normal_rect.origin.x;
+                        let content_right = normal_rect.origin.x + normal_rect.size.width;
+                        let border_right_x = box_rect.origin.x + box_rect.size.width;
+                        let tracks_horizontal_extent = flow
+                            .blocks
+                            .last()
+                            .is_some_and(|parent| parent.tracks_horizontal_extent);
                         offset_rect(&mut box_rect, flow.output_offset_x, flow.output_offset_y);
                         let box_index = output.boxes.len();
                         output.boxes.push(BoxFragment {
@@ -1634,6 +1664,10 @@ fn layout_document_with_tab_refinement_limit(
                             box_index: Some(box_index),
                             start_y,
                             content_start_y,
+                            content_start_x,
+                            used_content_width: width,
+                            content_right,
+                            border_right_x,
                             specified_height: None,
                             min_height: 0.0,
                             max_height: None,
@@ -1656,6 +1690,8 @@ fn layout_document_with_tab_refinement_limit(
                             role: BlockRole::Normal,
                             has_in_flow_content: true,
                             last_child_is_block: false,
+                            tracks_horizontal_extent,
+                            clips_overflow_x: false,
                             clips_overflow_y: false,
                         });
                         flow.tab_stop_font = TabStopFont::from_style(style);
@@ -1737,6 +1773,7 @@ fn layout_document_with_tab_refinement_limit(
                             && matches!(style.display, Display::Block | Display::Flex))
                         .then(|| overflow_clip_axes(style))
                         .flatten();
+                        let clips_overflow_x = clip_axes.is_some_and(|axes| axes.x);
                         let clips_overflow_y = clip_axes.is_some_and(|axes| axes.y);
                         let contains_child_margins = (style.overflow_x == Overflow::Hidden
                             && style.overflow_y == Overflow::Hidden)
@@ -1822,6 +1859,19 @@ fn layout_document_with_tab_refinement_limit(
                             + style.padding_right
                             + border_widths[1]
                             + border_widths[3];
+                        let content_start_x = box_x + border_widths[3] + style.padding_left;
+                        let content_right = content_start_x + content_width;
+                        let border_right_x = box_x + box_width;
+                        let is_block_scroll_port = style.display == Display::Block
+                            && flex_item.is_none()
+                            && viewport_overflow.source != Some(node_id)
+                            && (matches!(style.overflow_y, Overflow::Auto | Overflow::Scroll)
+                                || matches!(style.overflow_x, Overflow::Auto | Overflow::Scroll));
+                        let tracks_horizontal_extent = is_block_scroll_port
+                            || flow
+                                .blocks
+                                .last()
+                                .is_some_and(|parent| parent.tracks_horizontal_extent);
                         let previous_output_offset = flow.enter_position(
                             style.position,
                             style.relative_offset_x,
@@ -1847,6 +1897,10 @@ fn layout_document_with_tab_refinement_limit(
                         flow.blocks.push(BlockContext {
                             box_index: Some(box_index),
                             start_y,
+                            content_start_x,
+                            used_content_width: content_width,
+                            content_right,
+                            border_right_x,
                             specified_height: style.height.map(|height| {
                                 content_box_size(height, style.box_sizing, vertical_edges)
                             }),
@@ -1884,6 +1938,8 @@ fn layout_document_with_tab_refinement_limit(
                             content_start_y,
                             has_in_flow_content: false,
                             last_child_is_block: false,
+                            tracks_horizontal_extent,
+                            clips_overflow_x,
                             clips_overflow_y,
                         });
                         flow.tab_stop_font = TabStopFont::from_style(style);
@@ -1892,13 +1948,10 @@ fn layout_document_with_tab_refinement_limit(
                             node_id,
                             node_order: node_order[node_id.index()],
                             clip_box_index: clip_axes.map(|_| box_index),
-                            is_block_scroll_port: style.display == Display::Block
-                                && flex_item.is_none()
-                                && viewport_overflow.source != Some(node_id)
-                                && matches!(style.overflow_y, Overflow::Auto | Overflow::Scroll),
+                            is_block_scroll_port,
                         });
                         flow.y = content_start_y;
-                        flow.line_start_x = box_x + border_widths[3] + style.padding_left;
+                        flow.line_start_x = content_start_x;
                         flow.x = flow.line_start_x;
                         flow.width = flow.line_start_x + content_width;
                         flow.text_align = style.text_align;
@@ -2140,7 +2193,7 @@ fn layout_document_with_tab_refinement_limit(
                 clip_box_index,
                 is_block_scroll_port,
             } => {
-                let (content_height, client_height) =
+                let (content_height, client_height, content_width, client_width) =
                     flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
                 if let Some(box_index) = clip_box_index {
                     if let Some(fragment) = output.boxes.get(box_index) {
@@ -2183,8 +2236,11 @@ fn layout_document_with_tab_refinement_limit(
                                 clip_context_id,
                                 viewport_rect,
                                 content_height,
+                                content_width,
                                 used_content_height: client_height,
+                                used_content_width: client_width,
                                 max_scroll_y: (content_height - client_height).max(0.0),
+                                max_scroll_x: (content_width - client_width).max(0.0),
                             });
                         }
                     }
@@ -6491,6 +6547,10 @@ struct BlockContext {
     box_index: Option<usize>,
     start_y: f32,
     content_start_y: f32,
+    content_start_x: f32,
+    used_content_width: f32,
+    content_right: f32,
+    border_right_x: f32,
     specified_height: Option<f32>,
     min_height: f32,
     max_height: Option<f32>,
@@ -6513,6 +6573,8 @@ struct BlockContext {
     role: BlockRole,
     has_in_flow_content: bool,
     last_child_is_block: bool,
+    tracks_horizontal_extent: bool,
+    clips_overflow_x: bool,
     clips_overflow_y: bool,
 }
 
@@ -7316,6 +7378,16 @@ impl Flow {
                 }
             }
         }
+        if let Some(context) = self
+            .blocks
+            .last_mut()
+            .filter(|context| context.tracks_horizontal_extent)
+        {
+            let content_right = self.x + alignment_offset;
+            if content_right.is_finite() {
+                context.content_right = context.content_right.max(content_right);
+            }
+        }
         self.inline_image_alignments.clear();
         if self.output_offset_x != 0.0 || self.output_offset_y != 0.0 {
             if let Some(start) = self.line_text_start {
@@ -7816,7 +7888,7 @@ impl Flow {
         boxes: &mut Vec<BoxFragment>,
         text: &mut [TextFragment],
         images: &mut [ImageFragment],
-    ) -> (f32, f32) {
+    ) -> (f32, f32, f32, f32) {
         self.break_line(text, images, boxes, LineAlignment::Last);
         let context = *self
             .blocks
@@ -7855,13 +7927,23 @@ impl Flow {
                 }
                 self.pop_block(context, true);
                 self.set_block_margin_bottom(collapsed);
-                return (0.0, 0.0);
+                return (
+                    0.0,
+                    0.0,
+                    context.used_content_width,
+                    context.used_content_width,
+                );
             }
             if let Some(box_index) = context.box_index {
                 boxes[box_index].rect.size.height = 0.0;
             }
             self.pop_block(context, true);
-            return (0.0, 0.0);
+            return (
+                0.0,
+                0.0,
+                context.used_content_width,
+                context.used_content_width,
+            );
         }
 
         let bottom_strut = if context.allows_margin_collapse
@@ -7882,6 +7964,9 @@ impl Flow {
         };
 
         let content_height = (self.y - context.content_start_y).max(0.0);
+        let content_width = (context.content_right - context.content_start_x)
+            .max(context.used_content_width)
+            .max(0.0);
         let tentative_height = context.specified_height.unwrap_or(content_height);
         let used_height =
             constrain_dimension(tentative_height, context.min_height, context.max_height);
@@ -7900,7 +7985,12 @@ impl Flow {
         }
         self.pop_block(context, false);
         self.set_block_margin_bottom(bottom_strut);
-        (content_height, used_height)
+        (
+            content_height,
+            used_height,
+            content_width,
+            context.used_content_width,
+        )
     }
 
     fn pop_block(&mut self, context: BlockContext, collapsed_empty: bool) {
@@ -7938,6 +8028,14 @@ impl Flow {
         if let Some(parent) = self.blocks.last_mut() {
             parent.has_in_flow_content |= !collapsed_empty;
             parent.last_child_is_block = true;
+            if parent.tracks_horizontal_extent && context.tracks_horizontal_extent {
+                let child_right = if context.clips_overflow_x {
+                    context.border_right_x
+                } else {
+                    context.content_right.max(context.border_right_x)
+                };
+                parent.content_right = parent.content_right.max(child_right);
+            }
         }
     }
 
@@ -14955,6 +15053,9 @@ mod tests {
         );
         for port in &layout.block_scroll_ports {
             assert!(port.max_scroll_y.is_finite());
+            assert!(port.max_scroll_x.is_finite());
+            assert!(port.content_width.is_finite());
+            assert!(port.used_content_width.is_finite());
             assert!(port.viewport_rect.origin.x.is_finite());
             assert!(port.viewport_rect.origin.y.is_finite());
             assert!(port.viewport_rect.size.width.is_finite());
@@ -14975,6 +15076,43 @@ mod tests {
                 .saturating_mul(std::mem::size_of::<super::BlockScrollPort>())
         );
         assert!(stats.retained_bytes() >= stats.block_scroll_port_capacity_bytes);
+    }
+
+    #[test]
+    fn block_scroll_ports_report_horizontal_ranges_from_normal_flow_geometry() {
+        let document = parse(
+            "<div id='word' style='width:20px;height:16px;overflow-x:auto;white-space:nowrap'>unbreakable</div><div id='child' style='width:20px;height:16px;overflow-x:scroll'><div style='width:80px;height:8px'></div></div><div id='fit' style='width:40px;height:16px;overflow-x:auto'>ok</div><div id='clip-owner' style='width:20px;height:16px;overflow-x:auto'><div style='width:20px;overflow-x:hidden'><div style='width:80px;height:8px'></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let port_for = |id: &str| {
+            let node = node_with_id(&document, id);
+            layout
+                .block_scroll_ports
+                .iter()
+                .find(|port| port.node == node)
+                .unwrap_or_else(|| panic!("missing horizontal block scrollport {id}"))
+        };
+
+        let word = port_for("word");
+        assert_eq!(word.used_content_width, 20.0);
+        assert_eq!(word.content_width, 88.0);
+        assert_eq!(word.max_scroll_x, 68.0);
+
+        let child = port_for("child");
+        assert_eq!(child.used_content_width, 20.0);
+        assert_eq!(child.content_width, 80.0);
+        assert_eq!(child.max_scroll_x, 60.0);
+
+        let fit = port_for("fit");
+        assert_eq!(fit.used_content_width, 40.0);
+        assert_eq!(fit.max_scroll_x, 0.0);
+
+        let clipped = port_for("clip-owner");
+        assert_eq!(clipped.used_content_width, 20.0);
+        assert_eq!(clipped.max_scroll_x, 0.0);
     }
 
     #[test]
