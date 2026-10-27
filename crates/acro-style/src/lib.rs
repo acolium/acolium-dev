@@ -524,23 +524,77 @@ pub enum ObjectFit {
     ScaleDown,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct ObjectPosition {
-    pub horizontal_percent: f32,
-    pub vertical_percent: f32,
+    horizontal_value: f32,
+    vertical_value: f32,
+    length_axes: u8,
 }
 
 impl ObjectPosition {
     pub const CENTER: Self = Self {
-        horizontal_percent: 50.0,
-        vertical_percent: 50.0,
+        horizontal_value: 50.0,
+        vertical_value: 50.0,
+        length_axes: 0,
     };
 
     #[must_use]
     pub const fn new(horizontal_percent: f32, vertical_percent: f32) -> Self {
+        Self::from_components(
+            LengthPercentage::Percentage(horizontal_percent),
+            LengthPercentage::Percentage(vertical_percent),
+        )
+    }
+
+    #[must_use]
+    pub const fn from_components(horizontal: LengthPercentage, vertical: LengthPercentage) -> Self {
+        let horizontal_value = match horizontal {
+            LengthPercentage::Length(value) | LengthPercentage::Percentage(value) => value,
+        };
+        let vertical_value = match vertical {
+            LengthPercentage::Length(value) | LengthPercentage::Percentage(value) => value,
+        };
+        let horizontal_is_length = matches!(horizontal, LengthPercentage::Length(_));
+        let vertical_is_length = matches!(vertical, LengthPercentage::Length(_));
         Self {
-            horizontal_percent,
-            vertical_percent,
+            horizontal_value,
+            vertical_value,
+            length_axes: (horizontal_is_length as u8) | ((vertical_is_length as u8) << 1),
+        }
+    }
+
+    #[must_use]
+    pub const fn horizontal(self) -> LengthPercentage {
+        if self.length_axes & 1 != 0 {
+            LengthPercentage::Length(self.horizontal_value)
+        } else {
+            LengthPercentage::Percentage(self.horizontal_value)
+        }
+    }
+
+    #[must_use]
+    pub const fn vertical(self) -> LengthPercentage {
+        if self.length_axes & 2 != 0 {
+            LengthPercentage::Length(self.vertical_value)
+        } else {
+            LengthPercentage::Percentage(self.vertical_value)
+        }
+    }
+}
+
+impl fmt::Debug for ObjectPosition {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match (self.horizontal(), self.vertical()) {
+            (LengthPercentage::Percentage(horizontal), LengthPercentage::Percentage(vertical)) => f
+                .debug_struct("ObjectPosition")
+                .field("horizontal_percent", &horizontal)
+                .field("vertical_percent", &vertical)
+                .finish(),
+            (horizontal, vertical) => f
+                .debug_struct("ObjectPosition")
+                .field("horizontal", &horizontal)
+                .field("vertical", &vertical)
+                .finish(),
         }
     }
 }
@@ -6086,7 +6140,7 @@ mod tests {
     #[test]
     fn object_position_defaults_to_center_is_non_inherited_and_cascades() {
         let document = parse(
-            "<style>#parent { object-position: 10% 90%; } #author { object-position: 12.5% 75%; } #horizontal { object-position: 20%; } #keyword { object-position: top right; } #reversed-keyword { object-position: bottom left; } #mixed-horizontal { object-position: left 20%; } #mixed-vertical { object-position: 20% bottom; } #invalid-mixed { object-position: 20% 80%; object-position: top 25%; } #important { object-position: 100% 0% !important; } #important { object-position: 25% 25%; }</style><div id='parent'><img id='child'></div><img id='default'><img id='author'><img id='inline' style='object-position: 80% 40%'><img id='horizontal'><img id='keyword'><img id='reversed-keyword'><img id='mixed-horizontal'><img id='mixed-vertical'><img id='invalid-mixed'><img id='important' style='object-position: 0% 100%'>",
+            "<style>#parent { object-position: 10% 90%; } #author { object-position: 12.5% 75%; } #horizontal { object-position: 20%; } #keyword { object-position: top right; } #reversed-keyword { object-position: bottom left; } #mixed-horizontal { object-position: left 20%; } #mixed-vertical { object-position: 20% bottom; } #pixel { object-position: 12px -8px; } #pixel-keyword { object-position: right 4px; } #pixel-reversed { object-position: 4px bottom; } #invalid-mixed { object-position: 20% 80%; object-position: top 25%; } #invalid-pixel { object-position: 30% 70%; object-position: top 8px; } #important { object-position: 100% 0% !important; } #important { object-position: 25% 25%; }</style><div id='parent'><img id='child'></div><img id='default'><img id='author'><img id='inline' style='object-position: 80% 40%'><img id='horizontal'><img id='keyword'><img id='reversed-keyword'><img id='mixed-horizontal'><img id='mixed-vertical'><img id='pixel'><img id='pixel-keyword'><img id='pixel-reversed'><img id='invalid-mixed'><img id='invalid-pixel'><img id='important' style='object-position: 0% 100%'>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6150,10 +6204,41 @@ mod tests {
             ObjectPosition::new(20.0, 100.0)
         );
         assert_eq!(
+            styles.get(node_with_id(&document, "pixel")).object_position,
+            ObjectPosition::from_components(
+                LengthPercentage::Length(12.0),
+                LengthPercentage::Length(-8.0),
+            )
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "pixel-keyword"))
+                .object_position,
+            ObjectPosition::from_components(
+                LengthPercentage::Percentage(100.0),
+                LengthPercentage::Length(4.0),
+            )
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "pixel-reversed"))
+                .object_position,
+            ObjectPosition::from_components(
+                LengthPercentage::Length(4.0),
+                LengthPercentage::Percentage(100.0),
+            )
+        );
+        assert_eq!(
             styles
                 .get(node_with_id(&document, "invalid-mixed"))
                 .object_position,
             ObjectPosition::new(20.0, 80.0)
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "invalid-pixel"))
+                .object_position,
+            ObjectPosition::new(30.0, 70.0)
         );
         assert_eq!(
             styles

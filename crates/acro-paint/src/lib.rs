@@ -10,7 +10,9 @@ use acro_layout::{
     BlockScrollPort, ClipContext, ClipContextCursor, CopyTextNode, LayoutOutput, PaintItemKind,
     TextInputHitFragment, TextRange, TextareaScrollHitRegion,
 };
-use acro_style::{Color, ObjectPosition, TextDecorationLine, TextDecorationStyle};
+use acro_style::{
+    Color, LengthPercentage, ObjectPosition, TextDecorationLine, TextDecorationStyle,
+};
 use acro_text::{ShapedTextId, TextResourceId, TextResources};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1289,8 +1291,8 @@ fn positioned_object_rect(
     object_size: acro_geometry::Size,
     object_position: ObjectPosition,
 ) -> Rect {
-    let horizontal = valid_position_percent(object_position.horizontal_percent) / 100.0;
-    let vertical = valid_position_percent(object_position.vertical_percent) / 100.0;
+    let horizontal = position_percent(object_position.horizontal()).unwrap_or(50.0) / 100.0;
+    let vertical = position_percent(object_position.vertical()).unwrap_or(50.0) / 100.0;
     Rect::new(
         element_rect.origin.x + (element_rect.size.width - object_size.width) * horizontal,
         element_rect.origin.y + (element_rect.size.height - object_size.height) * vertical,
@@ -1303,16 +1305,27 @@ fn valid_position_percent(value: f32) -> f32 {
     if value.is_finite() { value } else { 50.0 }
 }
 
+fn position_percent(position: LengthPercentage) -> Option<f32> {
+    match position {
+        LengthPercentage::Percentage(value) => Some(valid_position_percent(value)),
+        LengthPercentage::Length(_) => None,
+    }
+}
+
 fn image_draw_geometry(
     element_rect: Rect,
     object_size: acro_geometry::Size,
     object_position: ObjectPosition,
 ) -> (Rect, Rect) {
     let full_uv_rect = Rect::new(0.0, 0.0, 1.0, 1.0);
-    let horizontal_percent = valid_position_percent(object_position.horizontal_percent);
-    let vertical_percent = valid_position_percent(object_position.vertical_percent);
+    let horizontal_percent = position_percent(object_position.horizontal());
+    let vertical_percent = position_percent(object_position.vertical());
     let position_is_within_box =
-        (0.0..=100.0).contains(&horizontal_percent) && (0.0..=100.0).contains(&vertical_percent);
+        horizontal_percent
+            .zip(vertical_percent)
+            .is_some_and(|(horizontal, vertical)| {
+                (0.0..=100.0).contains(&horizontal) && (0.0..=100.0).contains(&vertical)
+            });
     if position_is_within_box
         && object_size.width <= element_rect.size.width
         && object_size.height <= element_rect.size.height
@@ -1394,13 +1407,15 @@ fn clipped_out_of_range_object_geometry(
     let object_width = f64::from(object_size.width);
     let object_height = f64::from(object_size.height);
     let object_left = element_left
-        + (f64::from(element_rect.size.width) - object_width)
-            * f64::from(valid_position_percent(object_position.horizontal_percent))
-            / 100.0;
+        + position_offset(
+            object_position.horizontal(),
+            f64::from(element_rect.size.width) - object_width,
+        );
     let object_top = element_top
-        + (f64::from(element_rect.size.height) - object_height)
-            * f64::from(valid_position_percent(object_position.vertical_percent))
-            / 100.0;
+        + position_offset(
+            object_position.vertical(),
+            f64::from(element_rect.size.height) - object_height,
+        );
     let object_right = object_left + object_width;
     let object_bottom = object_top + object_height;
 
@@ -1425,6 +1440,16 @@ fn clipped_out_of_range_object_geometry(
         ),
         uv_rect,
     )
+}
+
+fn position_offset(position: LengthPercentage, free_space: f64) -> f64 {
+    match position {
+        LengthPercentage::Length(value) if value.is_finite() => f64::from(value),
+        LengthPercentage::Length(_) => free_space * 0.5,
+        LengthPercentage::Percentage(value) => {
+            free_space * f64::from(valid_position_percent(value)) / 100.0
+        }
+    }
 }
 
 fn is_hittable_rect(rect: Rect) -> bool {
@@ -1654,7 +1679,7 @@ mod tests {
         layout_document, layout_document_with_images,
     };
     use acro_style::{
-        Color, ObjectPosition, StyleInteractionState, compute_styles,
+        Color, LengthPercentage, ObjectPosition, StyleInteractionState, compute_styles,
         compute_styles_with_interaction_state,
     };
 
@@ -3002,6 +3027,126 @@ mod tests {
     }
 
     #[test]
+    fn object_position_pixel_offsets_clip_and_preserve_full_hit_bounds() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:position-length.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<p><a href='/both'><img src='memory:position-length.png' style='width:16px;height:8px;object-fit:none;object-position:4px -2px'></a><a href='/horizontal-keyword'><img src='memory:position-length.png' style='width:16px;height:8px;object-fit:none;object-position:left 4px'></a><a href='/vertical-keyword'><img src='memory:position-length.png' style='width:16px;height:8px;object-fit:none;object-position:4px top'></a><a href='/zero'><img src='memory:position-length.png' style='width:16px;height:8px;object-fit:none;object-position:0'></a></p><p><a href='/contained-length'><img src='memory:position-length.png' style='width:80px;height:36px;object-fit:contain;object-position:4px 0'></a></p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(240.0, 80.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let display = build_display_list_with_images(&layout, &images);
+        let draws: Vec<_> = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::DrawImage { rect, uv_rect, .. } => Some((*rect, *uv_rect)),
+                _ => None,
+            })
+            .collect();
+
+        assert_eq!(draws.len(), 5);
+        assert_eq!(
+            draws[0],
+            (
+                Rect::new(
+                    layout.images[0].rect.origin.x + 4.0,
+                    layout.images[0].rect.origin.y,
+                    12.0,
+                    8.0,
+                ),
+                Rect::new(0.0, 0.125, 0.375, 0.5),
+            )
+        );
+        assert_eq!(
+            draws[1],
+            (
+                Rect::new(
+                    layout.images[1].rect.origin.x,
+                    layout.images[1].rect.origin.y + 4.0,
+                    16.0,
+                    4.0,
+                ),
+                Rect::new(0.0, 0.0, 0.5, 0.25),
+            )
+        );
+        assert_eq!(
+            draws[2],
+            (
+                Rect::new(
+                    layout.images[2].rect.origin.x + 4.0,
+                    layout.images[2].rect.origin.y,
+                    12.0,
+                    8.0,
+                ),
+                Rect::new(0.0, 0.0, 0.375, 0.5),
+            )
+        );
+        assert_eq!(
+            draws[3],
+            (
+                Rect::new(
+                    layout.images[3].rect.origin.x,
+                    layout.images[3].rect.origin.y,
+                    16.0,
+                    8.0,
+                ),
+                Rect::new(0.0, 0.25, 0.5, 0.5),
+            )
+        );
+        assert_eq!(
+            draws[4],
+            (
+                Rect::new(
+                    layout.images[4].rect.origin.x + 4.0,
+                    layout.images[4].rect.origin.y,
+                    72.0,
+                    36.0,
+                ),
+                Rect::new(0.0, 0.0, 1.0, 1.0),
+            )
+        );
+        assert_eq!(
+            display
+                .image_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            display
+                .link_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn object_position_selects_cover_and_mixed_axis_none_source_regions() {
         let mut builder = ImageResourcesBuilder::default();
         builder
@@ -3371,6 +3516,30 @@ mod tests {
                 uv_rect.origin.y,
                 uv_rect.size.width,
                 uv_rect.size.height,
+            ]
+            .into_iter()
+            .all(f32::is_finite)
+        );
+
+        let (length_draw_rect, length_uv_rect) = image_draw_geometry(
+            element_rect,
+            acro_geometry::Size::new(600.0, 80.0),
+            ObjectPosition::from_components(
+                LengthPercentage::Length(f32::MAX),
+                LengthPercentage::Percentage(50.0),
+            ),
+        );
+        assert_eq!(length_draw_rect, Rect::new(310.0, 20.0, 0.0, 80.0));
+        assert!(
+            [
+                length_draw_rect.origin.x,
+                length_draw_rect.origin.y,
+                length_draw_rect.size.width,
+                length_draw_rect.size.height,
+                length_uv_rect.origin.x,
+                length_uv_rect.origin.y,
+                length_uv_rect.size.width,
+                length_uv_rect.size.height,
             ]
             .into_iter()
             .all(f32::is_finite)
