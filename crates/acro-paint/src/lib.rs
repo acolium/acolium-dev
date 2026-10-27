@@ -1300,11 +1300,7 @@ fn positioned_object_rect(
 }
 
 fn valid_position_percent(value: f32) -> f32 {
-    if value.is_finite() && (0.0..=100.0).contains(&value) {
-        value
-    } else {
-        50.0
-    }
+    if value.is_finite() { value } else { 50.0 }
 }
 
 fn image_draw_geometry(
@@ -1313,7 +1309,12 @@ fn image_draw_geometry(
     object_position: ObjectPosition,
 ) -> (Rect, Rect) {
     let full_uv_rect = Rect::new(0.0, 0.0, 1.0, 1.0);
-    if object_size.width <= element_rect.size.width
+    let horizontal_percent = valid_position_percent(object_position.horizontal_percent);
+    let vertical_percent = valid_position_percent(object_position.vertical_percent);
+    let position_is_within_box =
+        (0.0..=100.0).contains(&horizontal_percent) && (0.0..=100.0).contains(&vertical_percent);
+    if position_is_within_box
+        && object_size.width <= element_rect.size.width
         && object_size.height <= element_rect.size.height
     {
         return (
@@ -1332,6 +1333,10 @@ fn image_draw_geometry(
         || element_rect.size.height < 0.0
     {
         return (element_rect, full_uv_rect);
+    }
+
+    if !position_is_within_box {
+        return clipped_out_of_range_object_geometry(element_rect, object_size, object_position);
     }
 
     let object_rect = positioned_object_rect(element_rect, object_size, object_position);
@@ -1363,6 +1368,61 @@ fn image_draw_geometry(
     );
     (
         Rect::new(clipped_left, clipped_top, clipped_width, clipped_height),
+        uv_rect,
+    )
+}
+
+fn clipped_out_of_range_object_geometry(
+    element_rect: Rect,
+    object_size: acro_geometry::Size,
+    object_position: ObjectPosition,
+) -> (Rect, Rect) {
+    if !element_rect.origin.x.is_finite()
+        || !element_rect.origin.y.is_finite()
+        || !element_rect.size.width.is_finite()
+        || !element_rect.size.height.is_finite()
+        || element_rect.size.width < 0.0
+        || element_rect.size.height < 0.0
+    {
+        return (element_rect, Rect::new(0.0, 0.0, 1.0, 1.0));
+    }
+
+    let element_left = f64::from(element_rect.origin.x);
+    let element_top = f64::from(element_rect.origin.y);
+    let element_right = element_left + f64::from(element_rect.size.width);
+    let element_bottom = element_top + f64::from(element_rect.size.height);
+    let object_width = f64::from(object_size.width);
+    let object_height = f64::from(object_size.height);
+    let object_left = element_left
+        + (f64::from(element_rect.size.width) - object_width)
+            * f64::from(valid_position_percent(object_position.horizontal_percent))
+            / 100.0;
+    let object_top = element_top
+        + (f64::from(element_rect.size.height) - object_height)
+            * f64::from(valid_position_percent(object_position.vertical_percent))
+            / 100.0;
+    let object_right = object_left + object_width;
+    let object_bottom = object_top + object_height;
+
+    let clipped_left = object_left.max(element_left).min(element_right);
+    let clipped_top = object_top.max(element_top).min(element_bottom);
+    let clipped_right = object_right.min(element_right).max(element_left);
+    let clipped_bottom = object_bottom.min(element_bottom).max(element_top);
+    let clipped_width = (clipped_right - clipped_left).clamp(0.0, object_width);
+    let clipped_height = (clipped_bottom - clipped_top).clamp(0.0, object_height);
+    let uv_rect = Rect::new(
+        ((clipped_left - object_left) / object_width).clamp(0.0, 1.0) as f32,
+        ((clipped_top - object_top) / object_height).clamp(0.0, 1.0) as f32,
+        (clipped_width / object_width).clamp(0.0, 1.0) as f32,
+        (clipped_height / object_height).clamp(0.0, 1.0) as f32,
+    );
+    (
+        Rect::new(
+            clipped_left as f32,
+            clipped_top as f32,
+            clipped_width as f32,
+            clipped_height as f32,
+        ),
         uv_rect,
     )
 }
@@ -3024,6 +3084,128 @@ mod tests {
                 .iter()
                 .map(|image| image.rect)
                 .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn single_and_out_of_range_object_positions_align_and_clip() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:positioned.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<p><a href='/single'><img src='memory:positioned.png' style='width:80px;height:36px;object-fit:contain;object-position:0%'></a></p><p><a href='/right'><img src='memory:positioned.png' style='width:80px;height:36px;object-fit:contain;object-position:200% 50%'></a></p><p><a href='/left'><img src='memory:positioned.png' style='width:80px;height:36px;object-fit:contain;object-position:-100% 50%'></a></p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let display = build_display_list_with_images(&layout, &images);
+        let draws: Vec<_> = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::DrawImage { rect, uv_rect, .. } => Some((*rect, *uv_rect)),
+                _ => None,
+            })
+            .collect();
+
+        assert_eq!(draws.len(), 3);
+        assert_eq!(
+            draws[0],
+            (
+                Rect::new(
+                    layout.images[0].rect.origin.x,
+                    layout.images[0].rect.origin.y,
+                    72.0,
+                    36.0,
+                ),
+                Rect::new(0.0, 0.0, 1.0, 1.0),
+            )
+        );
+        assert_eq!(
+            draws[1].0,
+            Rect::new(
+                layout.images[1].rect.origin.x + 16.0,
+                layout.images[1].rect.origin.y,
+                64.0,
+                36.0,
+            )
+        );
+        assert_eq!(draws[1].1.origin.x, 0.0);
+        assert_eq!(draws[1].1.origin.y, 0.0);
+        assert_eq!(draws[1].1.size.height, 1.0);
+        assert!((draws[1].1.size.width - (8.0 / 9.0)).abs() < 0.000_01);
+        assert_eq!(
+            draws[2].0,
+            Rect::new(
+                layout.images[2].rect.origin.x,
+                layout.images[2].rect.origin.y,
+                64.0,
+                36.0,
+            )
+        );
+        assert!((draws[2].1.origin.x - (1.0 / 9.0)).abs() < 0.000_01);
+        assert!((draws[2].1.size.width - (8.0 / 9.0)).abs() < 0.000_01);
+        assert_eq!(
+            display
+                .image_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            display
+                .link_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn large_finite_object_position_clips_without_nonfinite_geometry() {
+        let element_rect = Rect::new(10.0, 20.0, 300.0, 80.0);
+        let (draw_rect, uv_rect) = image_draw_geometry(
+            element_rect,
+            acro_geometry::Size::new(600.0, 80.0),
+            ObjectPosition::new(f32::MAX, 50.0),
+        );
+
+        assert_eq!(draw_rect, Rect::new(10.0, 20.0, 0.0, 80.0));
+        assert!(
+            [
+                draw_rect.origin.x,
+                draw_rect.origin.y,
+                draw_rect.size.width,
+                draw_rect.size.height,
+                uv_rect.origin.x,
+                uv_rect.origin.y,
+                uv_rect.size.width,
+                uv_rect.size.height,
+            ]
+            .into_iter()
+            .all(f32::is_finite)
         );
     }
 

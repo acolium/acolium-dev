@@ -3857,7 +3857,10 @@ fn parse_length_percentage(source: &str, allow_negative: bool) -> Option<LengthP
 fn parse_object_position(source: &str) -> Option<ObjectPosition> {
     let mut components = source.split_ascii_whitespace();
     let horizontal_percent = parse_object_position_component(components.next()?)?;
-    let vertical_percent = parse_object_position_component(components.next()?)?;
+    let vertical_percent = match components.next() {
+        Some(component) => parse_object_position_component(component)?,
+        None => 50.0,
+    };
     if components.next().is_some() {
         return None;
     }
@@ -3866,7 +3869,7 @@ fn parse_object_position(source: &str) -> Option<ObjectPosition> {
 
 fn parse_object_position_component(source: &str) -> Option<f32> {
     let value = source.strip_suffix('%')?.parse::<f32>().ok()?;
-    (value.is_finite() && (0.0..=100.0).contains(&value)).then_some(value)
+    value.is_finite().then_some(value)
 }
 
 fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
@@ -5724,15 +5727,17 @@ mod tests {
     }
 
     #[test]
-    fn parses_two_value_object_position_percentages_and_ignores_unsupported_forms() {
+    fn parses_one_or_two_finite_object_position_percentages_and_ignores_other_forms() {
         assert_eq!(
             parse_declarations(
-                "object-position: 50% 50%; object-position: 12.5% 100%; object-position: 0% 0%; object-position: 50%; object-position: -1% 50%; object-position: 50% 101%; object-position: 50px 50%; object-position: calc(50%) 50%; object-position: 0% 50% 100%; object-position: NaN% 0%;"
+                "object-position: 50%; object-position: 50% 50%; object-position: 12.5% 100%; object-position: -100% 200%; object-position: 3.4028235e38% 50%; object-position: 50px 50%; object-position: calc(50%) 50%; object-position: 0% 50% 100%; object-position: NaN% 0%; object-position: Infinity% 50%;"
             ),
             [
                 Property::ObjectPosition(ObjectPosition::new(50.0, 50.0)),
+                Property::ObjectPosition(ObjectPosition::new(50.0, 50.0)),
                 Property::ObjectPosition(ObjectPosition::new(12.5, 100.0)),
-                Property::ObjectPosition(ObjectPosition::new(0.0, 0.0)),
+                Property::ObjectPosition(ObjectPosition::new(-100.0, 200.0)),
+                Property::ObjectPosition(ObjectPosition::new(f32::MAX, 50.0)),
             ]
         );
     }
