@@ -11231,6 +11231,31 @@ mod tests {
     }
 
     #[test]
+    fn insert_before_rejects_revision_exhaustion_without_mutating_tree() {
+        let mut document = Document::new();
+        let parent = document.create_element("parent", vec![]).unwrap();
+        let reference = document.create_element("reference", vec![]).unwrap();
+        let child = document.create_element("child", vec![]).unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        document.append_child(parent, reference).unwrap();
+        document.mutation_revision = u64::MAX;
+
+        assert_eq!(
+            document.insert_before(parent, reference, child),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(document.mutation_revision(), u64::MAX);
+        assert_eq!(
+            document.node(parent).unwrap().first_child(),
+            Some(reference)
+        );
+        assert_eq!(document.node(reference).unwrap().parent(), Some(parent));
+        assert_eq!(document.node(reference).unwrap().next_sibling(), None);
+        assert_eq!(document.node(child).unwrap().parent(), None);
+        assert_eq!(document.node(child).unwrap().next_sibling(), None);
+    }
+
+    #[test]
     fn insert_before_with_predecessor_checks_and_preserves_the_cursor() {
         let mut document = Document::new();
         let parent = document.create_element("parent", vec![]).unwrap();

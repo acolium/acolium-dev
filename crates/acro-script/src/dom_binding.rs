@@ -1047,6 +1047,20 @@ const DOM_BOOTSTRAP: &str = r#"
       bridge.appendChild(handleFor(this), handleFor(child));
       return child;
     } },
+    insertBefore: { value(child, referenceChild) {
+      if (arguments.length < 2) throw new TypeErrorCtor("insertBefore requires a node and a reference child");
+      const result = bridge.insertBefore(
+        handleFor(this),
+        referenceChild == null ? null : handleFor(referenceChild),
+        handleFor(child));
+      if (result === 1) {
+        throw namedError("NotFoundError", "The reference node is not a child of this node");
+      }
+      if (result === 2) {
+        throw namedError("HierarchyRequestError", "The requested insertion would violate the node hierarchy");
+      }
+      return child;
+    } },
     removeChild: { value(child) {
       if (arguments.length === 0) throw new TypeErrorCtor("removeChild requires a node argument");
       if (!bridge.removeChild(handleFor(this), handleFor(child))) {
@@ -1422,6 +1436,13 @@ pub enum DocumentBindingError {
     GenerationExhausted,
     ListenerRegistryResetFailed,
     Dom(DomError),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InsertBeforeResult {
+    Inserted,
+    ReferenceNotFound,
+    HierarchyRequest,
 }
 
 pub(crate) struct DomBindingControls {
@@ -2004,6 +2025,36 @@ impl DomBinding {
                         parse_token(&child).map_err(|error| throw_binding_error(&ctx, error))?;
                     append_child(&state, parent, child)
                         .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "insertBefore",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      parent: Object<'js>,
+                      reference: Option<Object<'js>>,
+                      child: Object<'js>|
+                      -> JsResult<i32> {
+                    let parent =
+                        parse_token(&parent).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let reference = reference
+                        .as_ref()
+                        .map(parse_token)
+                        .transpose()
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    let child =
+                        parse_token(&child).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let result = insert_before(&state, parent, reference, child)
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    Ok(match result {
+                        InsertBeforeResult::Inserted => 0,
+                        InsertBeforeResult::ReferenceNotFound => 1,
+                        InsertBeforeResult::HierarchyRequest => 2,
+                    })
                 },
             )?,
         )?;
@@ -2909,6 +2960,44 @@ fn remove_child(
     match document.remove_child(parent.node_id, child.node_id) {
         Ok(()) => Ok(true),
         Err(DomError::NotFoundChild) => Ok(false),
+        Err(error) => Err(DocumentBindingError::Dom(error)),
+    }
+}
+
+fn insert_before(
+    state: &Rc<RefCell<BindingState>>,
+    parent: NodeHandle,
+    reference: Option<NodeHandle>,
+    child: NodeHandle,
+) -> Result<InsertBeforeResult, DocumentBindingError> {
+    if parent.generation != child.generation
+        || reference.is_some_and(|reference| parent.generation != reference.generation)
+    {
+        return Err(DocumentBindingError::StaleHandle);
+    }
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, parent)?;
+    if document.node(child.node_id).is_none() {
+        return Err(DocumentBindingError::InvalidNode);
+    }
+    if let Some(reference) = reference {
+        let Some(reference_node) = document.node(reference.node_id) else {
+            return Err(DocumentBindingError::InvalidNode);
+        };
+        if reference_node.parent() != Some(parent.node_id) {
+            return Ok(InsertBeforeResult::ReferenceNotFound);
+        }
+    }
+
+    let result = match reference {
+        Some(reference) => document.insert_before(parent.node_id, reference.node_id, child.node_id),
+        None => document.append_child(parent.node_id, child.node_id),
+    };
+    match result {
+        Ok(()) => Ok(InsertBeforeResult::Inserted),
+        Err(DomError::InvalidParent | DomError::AlreadyParented) => {
+            Ok(InsertBeforeResult::HierarchyRequest)
+        }
         Err(error) => Err(DocumentBindingError::Dom(error)),
     }
 }

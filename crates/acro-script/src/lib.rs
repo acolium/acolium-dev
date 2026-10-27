@@ -3119,6 +3119,107 @@ mod tests {
     }
 
     #[test]
+    fn insert_before_returns_stable_wrapper_and_preserves_order() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const parent = document.getElementById('status');
+                  const original = parent.firstChild;
+                  const first = document.createElement('b');
+                  const middle = document.createTextNode('middle');
+                  const last = document.createElement('i');
+                  const end = document.createElement('u');
+                  return parent.insertBefore(first, original) === first
+                    && parent.insertBefore(middle, original) === middle
+                    && parent.insertBefore(last, null) === last
+                    && parent.insertBefore(end, undefined) === end
+                    && parent.firstChild === first
+                    && first.nextSibling === middle
+                    && middle.nextSibling === original
+                    && original.nextSibling === last
+                    && last.nextSibling === end
+                    && end.nextSibling === null;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn insert_before_reports_invalid_reference_and_hierarchy_without_mutation() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.status = document.getElementById('status'); globalThis.other = document.createElement('div'); globalThis.otherRef = document.createTextNode('other'); other.appendChild(otherRef); globalThis.attached = document.createElement('span'); status.appendChild(attached); globalThis.detached = document.createElement('strong'); globalThis.root = document.createElement('section'); globalThis.nested = document.createElement('article'); root.appendChild(nested); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        assert_throws_named(&mut runtime, "status.insertBefore()", "TypeError");
+        assert_throws_named(&mut runtime, "status.insertBefore(detached)", "TypeError");
+        assert_throws_named(&mut runtime, "status.insertBefore({}, null)", "TypeError");
+        assert_throws_named(
+            &mut runtime,
+            "status.insertBefore(detached, {})",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "status.insertBefore(detached, otherRef)",
+            "NotFoundError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "status.insertBefore(detached, detached)",
+            "NotFoundError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "status.firstChild.insertBefore(detached, null)",
+            "HierarchyRequestError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "status.insertBefore(attached, null)",
+            "HierarchyRequestError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "nested.insertBefore(root, null)",
+            "HierarchyRequestError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision),
+            "rejected insertions leave the tree revision unchanged"
+        );
+
+        runtime
+            .bind_document(document_with_status("Fresh"))
+            .expect("replacement document binds");
+        assert_eq!(
+            runtime.evaluate("globalThis.fresh = document.createElement('span'); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_throws_named(
+            &mut runtime,
+            "status.insertBefore(fresh, null)",
+            "TypeError",
+        );
+    }
+
+    #[test]
     fn trusted_node_creation_respects_aggregate_document_limits() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         let document = Document::with_limits(DocumentLimits {
