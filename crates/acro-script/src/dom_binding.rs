@@ -28,6 +28,15 @@ const MAX_QUERY_SELECTOR_LIST_BRANCHES: usize = 8;
 const MAX_QUERY_SELECTOR_LIST_TERMS: usize = 128;
 const MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH: usize = 4;
 const MAX_QUERY_SELECTOR_LIST_COMPOUNDS: usize = 16;
+const QUERY_SELECTOR_FIRST_CHILD: u8 = 1 << 0;
+const QUERY_SELECTOR_LAST_CHILD: u8 = 1 << 1;
+const QUERY_SELECTOR_ONLY_CHILD: u8 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
+
+#[derive(Clone, Copy)]
+struct QuerySelectorChildPosition {
+    is_first_child: bool,
+    is_last_child: bool,
+}
 
 #[derive(Clone, Copy)]
 struct SimpleQuerySelector<'a> {
@@ -40,6 +49,7 @@ struct SimpleQuerySelector<'a> {
     class_count: usize,
     attribute_start: usize,
     attribute_count: usize,
+    child_position_pseudo_classes: u8,
 }
 
 #[derive(Clone, Copy)]
@@ -114,13 +124,17 @@ impl QuerySelectorMatchFrame {
         let ancestor_prefixes =
             parent.map_or(0, |frame| frame.ancestor_prefixes | frame.matching_prefixes);
         let matching_prefixes = match node.kind() {
-            NodeKind::Element(element) => selector.matching_prefixes(
-                element,
-                parent.map_or(0, |frame| frame.matching_prefixes),
-                ancestor_prefixes,
-                parent.map_or(0, |frame| frame.previous_element_prefixes),
-                parent.map_or(0, |frame| frame.preceding_element_prefixes),
-            ),
+            NodeKind::Element(element) => {
+                let child_position = selector.child_position_matches(document, node_id)?;
+                selector.matching_prefixes(
+                    element,
+                    parent.map_or(0, |frame| frame.matching_prefixes),
+                    ancestor_prefixes,
+                    parent.map_or(0, |frame| frame.previous_element_prefixes),
+                    parent.map_or(0, |frame| frame.preceding_element_prefixes),
+                    child_position,
+                )
+            }
             NodeKind::Document | NodeKind::Text(_) => 0,
         };
 
@@ -206,6 +220,7 @@ impl<'a> SimpleQuerySelector<'a> {
             class_count: 0,
             attribute_start: *terms.attribute_term_count,
             attribute_count: 0,
+            child_position_pseudo_classes: 0,
         };
         let mut cursor = 0;
         if bytes[0] == b'*' {
@@ -255,6 +270,23 @@ impl<'a> SimpleQuerySelector<'a> {
                     selector.term_count += 1;
                     cursor = end;
                 }
+                b':' => {
+                    let start = cursor.checked_add(1)?;
+                    let end = consume_query_selector_identifier(bytes, start)?;
+                    let pseudo_class = &source[start..end];
+                    let pseudo_class_flag = if pseudo_class.eq_ignore_ascii_case("first-child") {
+                        QUERY_SELECTOR_FIRST_CHILD
+                    } else if pseudo_class.eq_ignore_ascii_case("last-child") {
+                        QUERY_SELECTOR_LAST_CHILD
+                    } else if pseudo_class.eq_ignore_ascii_case("only-child") {
+                        QUERY_SELECTOR_ONLY_CHILD
+                    } else {
+                        return None;
+                    };
+                    selector.child_position_pseudo_classes |= pseudo_class_flag;
+                    selector.term_count += 1;
+                    cursor = end;
+                }
                 _ => return None,
             }
         }
@@ -263,7 +295,8 @@ impl<'a> SimpleQuerySelector<'a> {
             || selector.universal
             || selector.id_count != 0
             || selector.class_count != 0
-            || selector.attribute_count != 0)
+            || selector.attribute_count != 0
+            || selector.child_position_pseudo_classes != 0)
             .then_some(selector)
     }
 
@@ -273,7 +306,18 @@ impl<'a> SimpleQuerySelector<'a> {
         ids: &[Option<&str>; MAX_QUERY_SELECTOR_LIST_TERMS],
         classes: &[Option<&str>; MAX_QUERY_SELECTOR_LIST_TERMS],
         attributes: &[Option<AttributeQueryTerm<'_>>; MAX_QUERY_SELECTOR_LIST_TERMS],
+        child_position: QuerySelectorChildPosition,
     ) -> bool {
+        if self.child_position_pseudo_classes & QUERY_SELECTOR_FIRST_CHILD != 0
+            && !child_position.is_first_child
+        {
+            return false;
+        }
+        if self.child_position_pseudo_classes & QUERY_SELECTOR_LAST_CHILD != 0
+            && !child_position.is_last_child
+        {
+            return false;
+        }
         if self
             .tag_name
             .is_some_and(|tag| !element.tag_name.eq_ignore_ascii_case(tag))
@@ -326,6 +370,10 @@ impl<'a> SimpleQuerySelector<'a> {
     fn term_count(&self) -> usize {
         self.term_count
     }
+
+    fn has_child_position_pseudo_class(&self) -> bool {
+        self.child_position_pseudo_classes != 0
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -333,6 +381,8 @@ struct QuerySelectorList<'a> {
     branches: [Option<QuerySelectorBranch>; MAX_QUERY_SELECTOR_LIST_BRANCHES],
     branch_count: usize,
     has_adjacent_sibling_branches: bool,
+    has_first_child_pseudo_class: bool,
+    has_last_child_pseudo_class: bool,
     compounds: [Option<SimpleQuerySelector<'a>>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
     combinators: [Option<QuerySelectorCombinator>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
     compound_count: usize,
@@ -438,6 +488,8 @@ impl<'a> QuerySelectorList<'a> {
             branches: [None; MAX_QUERY_SELECTOR_LIST_BRANCHES],
             branch_count: 0,
             has_adjacent_sibling_branches: false,
+            has_first_child_pseudo_class: false,
+            has_last_child_pseudo_class: false,
             compounds: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
             combinators: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
             compound_count: 0,
@@ -477,6 +529,12 @@ impl<'a> QuerySelectorList<'a> {
             let compound_start = list.compound_count;
             for index in 0..parsed_branch.compound_count {
                 list.compounds[compound_start + index] = parsed_branch.compounds[index];
+                let compound = parsed_branch.compounds[index]
+                    .expect("parsed selector branches contain every compound");
+                list.has_first_child_pseudo_class |=
+                    compound.child_position_pseudo_classes & QUERY_SELECTOR_FIRST_CHILD != 0;
+                list.has_last_child_pseudo_class |=
+                    compound.child_position_pseudo_classes & QUERY_SELECTOR_LAST_CHILD != 0;
                 if index + 1 < parsed_branch.compound_count {
                     list.combinators[compound_start + index] = parsed_branch.combinators[index];
                 }
@@ -517,7 +575,25 @@ impl<'a> QuerySelectorList<'a> {
             .any(|branch| {
                 branch.compound_count > 1
                     && (!branch.has_adjacent_sibling || branch.has_general_sibling)
+                    || branch.compound_count == 1
+                        && self.compounds[branch.compound_start]
+                            .is_some_and(|compound| compound.has_child_position_pseudo_class())
             })
+    }
+
+    fn child_position_matches(
+        &self,
+        document: &Document,
+        node_id: NodeId,
+    ) -> Result<QuerySelectorChildPosition, DocumentBindingError> {
+        let is_first_child = !self.has_first_child_pseudo_class
+            || previous_element_sibling(document, node_id)?.is_none();
+        let is_last_child =
+            !self.has_last_child_pseudo_class || next_element_sibling(document, node_id)?.is_none();
+        Ok(QuerySelectorChildPosition {
+            is_first_child,
+            is_last_child,
+        })
     }
 
     fn matches_single_compounds(&self, element: &ElementData) -> bool {
@@ -527,7 +603,16 @@ impl<'a> QuerySelectorList<'a> {
             .any(|branch| {
                 branch.compound_count == 1
                     && self.compounds[branch.compound_start].is_some_and(|compound| {
-                        compound.matches(element, &self.ids, &self.classes, &self.attributes)
+                        compound.matches(
+                            element,
+                            &self.ids,
+                            &self.classes,
+                            &self.attributes,
+                            QuerySelectorChildPosition {
+                                is_first_child: true,
+                                is_last_child: true,
+                            },
+                        )
                     })
             })
     }
@@ -539,6 +624,7 @@ impl<'a> QuerySelectorList<'a> {
         ancestor_prefixes: u16,
         previous_element_prefixes: u16,
         preceding_element_prefixes: u16,
+        child_position: QuerySelectorChildPosition,
     ) -> u16 {
         let mut matching_prefixes = 0;
         for branch in self.branches[..self.branch_count].iter().flatten() {
@@ -549,7 +635,13 @@ impl<'a> QuerySelectorList<'a> {
                 let selector_index = branch.compound_start + compound_index;
                 let compound = self.compounds[selector_index]
                     .expect("parsed selector branches contain every compound");
-                if !compound.matches(element, &self.ids, &self.classes, &self.attributes) {
+                if !compound.matches(
+                    element,
+                    &self.ids,
+                    &self.classes,
+                    &self.attributes,
+                    child_position,
+                ) {
                     continue;
                 }
                 let relation_matches = if compound_index == 0 {
@@ -750,14 +842,23 @@ impl<'a> QuerySelectorList<'a> {
         let node = document
             .node(node_id)
             .ok_or(DocumentBindingError::InvalidNode)?;
-        Ok(
-            matches!(node.kind(), NodeKind::Element(element) if compound.matches(
-                element,
-                &self.ids,
-                &self.classes,
-                &self.attributes,
-            )),
-        )
+        let NodeKind::Element(element) = node.kind() else {
+            return Ok(false);
+        };
+        let child_position = QuerySelectorChildPosition {
+            is_first_child: compound.child_position_pseudo_classes & QUERY_SELECTOR_FIRST_CHILD
+                == 0
+                || previous_element_sibling(document, node_id)?.is_none(),
+            is_last_child: compound.child_position_pseudo_classes & QUERY_SELECTOR_LAST_CHILD == 0
+                || next_element_sibling(document, node_id)?.is_none(),
+        };
+        Ok(compound.matches(
+            element,
+            &self.ids,
+            &self.classes,
+            &self.attributes,
+            child_position,
+        ))
     }
 }
 
@@ -777,6 +878,26 @@ fn previous_element_sibling(
             return Ok(Some(previous_id));
         }
         previous = node.previous_sibling();
+    }
+    Ok(None)
+}
+
+fn next_element_sibling(
+    document: &Document,
+    node_id: NodeId,
+) -> Result<Option<NodeId>, DocumentBindingError> {
+    let mut next = document
+        .node(node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?
+        .next_sibling();
+    while let Some(next_id) = next {
+        let node = document
+            .node(next_id)
+            .ok_or(DocumentBindingError::InvalidNode)?;
+        if matches!(node.kind(), NodeKind::Element(_)) {
+            return Ok(Some(next_id));
+        }
+        next = node.next_sibling();
     }
     Ok(None)
 }
@@ -5645,7 +5766,10 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
 
 #[cfg(test)]
 mod tests {
-    use super::{DocumentBindingError, DomBinding, NodeHandle, QuerySelectorList};
+    use super::{
+        DocumentBindingError, DomBinding, MAX_QUERY_SELECTOR_LIST_TERMS, NodeHandle,
+        QuerySelectorList,
+    };
     use acro_dom::{Attribute, Document, DocumentLimits, DomError};
 
     #[test]
@@ -5691,6 +5815,31 @@ mod tests {
             QuerySelectorList::parse(r#"[data~="token"]"#)
                 .is_some_and(|selector| selector.compound_count == 1)
         );
+        let structural =
+            QuerySelectorList::parse("main > button:FIRST-CHILD, .item:last-child, :only-child")
+                .expect(
+                    "the bounded structural child pseudo-classes are accepted case-insensitively",
+                );
+        assert_eq!(structural.compound_count, 4);
+        assert!(structural.has_first_child_pseudo_class);
+        assert!(structural.has_last_child_pseudo_class);
+        for invalid in [
+            ":",
+            "::first-child",
+            ":first-child()",
+            ":first-of-type",
+            ":last-childish",
+            "button::only-child",
+        ] {
+            assert!(
+                QuerySelectorList::parse(invalid).is_none(),
+                "unsupported or malformed pseudo-class {invalid:?} is rejected"
+            );
+        }
+        let exact_pseudo_term_limit = ":first-child".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
+        assert!(QuerySelectorList::parse(&exact_pseudo_term_limit).is_some());
+        let over_pseudo_term_limit = ":first-child".repeat(MAX_QUERY_SELECTOR_LIST_TERMS + 1);
+        assert!(QuerySelectorList::parse(&over_pseudo_term_limit).is_none());
 
         let four_compounds = QuerySelectorList::parse("a b > c d")
             .expect("four compounds are accepted in one branch");

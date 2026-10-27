@@ -3154,6 +3154,82 @@ mod tests {
     }
 
     #[test]
+    fn structural_child_pseudo_classes_share_live_scoped_dom_selector_semantics() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const first = document.querySelector('#shared');
+                  const second = document.querySelectorAll('button')[1];
+                  const textBefore = document.createTextNode('between buttons');
+                  main.insertBefore(textBefore, second);
+                  const section = document.createElement('section');
+                  const onlyChild = document.createElement('i');
+                  section.appendChild(onlyChild);
+                  main.appendChild(section);
+                  const last = document.createElement('span');
+                  main.appendChild(last);
+                  main.appendChild(document.createTextNode('trailing text'));
+                  const detached = document.createElement('aside');
+                  const staticFirstChildren = document.querySelectorAll(':first-child');
+                  const initial = [
+                    ['document first match', document.querySelector('button:first-child') === first],
+                    ['document last match ignores trailing text', document.querySelector('span:last-child') === last],
+                    ['root is a sole child in the document tree', document.querySelector('main:first-child:last-child:only-child') === main],
+                    ['document only-child order', document.querySelectorAll(':only-child').length === 2 && document.querySelectorAll(':only-child')[0] === main && document.querySelectorAll(':only-child')[1] === onlyChild],
+                    ['element query excludes root and sees first child', main.querySelector('button:first-child') === first && main.querySelector('main:first-child') === null],
+                    ['element queryAll preserves tree order and ignores text', main.querySelectorAll(':first-child').length === 2 && main.querySelectorAll(':first-child')[0] === first && main.querySelectorAll(':first-child')[1] === onlyChild],
+                    ['mixed sibling types', first.matches('button:first-child') && !second.matches('button:first-child') && last.matches('span:last-child')],
+                    ['adjacent composition', document.querySelector('button:first-child + button') === second],
+                    ['general sibling composition', document.querySelector('button:first-child ~ button') === second],
+                    ['matches and closest include their receiver', onlyChild.matches('i:only-child') && onlyChild.closest(':only-child') === onlyChild],
+                    ['closest walks to a matching ancestor', last.closest('main:only-child') === main],
+                    ['unattached element has no element siblings', detached.matches(':first-child:last-child:only-child') && detached.closest(':only-child') === detached],
+                    ['static query list starts in tree order', staticFirstChildren.length === 3 && staticFirstChildren[0] === main && staticFirstChildren[1] === first && staticFirstChildren[2] === onlyChild]
+                  ];
+                  const insertedFirst = document.createElement('header');
+                  main.insertBefore(insertedFirst, first);
+                  const liveInsertion = insertedFirst.matches(':first-child') && !first.matches(':first-child') && document.querySelector('header:first-child') === insertedFirst && staticFirstChildren[1] === first;
+                  main.removeChild(insertedFirst);
+                  const insertedLast = document.createElement('strong');
+                  main.appendChild(insertedLast);
+                  const liveAppend = insertedLast.matches(':last-child') && !last.matches(':last-child') && document.querySelector('strong:last-child') === insertedLast;
+                  main.removeChild(insertedLast);
+                  return initial.every(([, ok]) => ok) && liveInsertion && liveAppend && last.matches(':last-child');
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "all six DOM selector methods count element siblings, include parentless elements, and observe live mutations; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":",
+            "::first-child",
+            ":first-child()",
+            ":first-of-type",
+            ":last-childish",
+            "button:first-child, :only-of-type",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':first-child'.repeat(86))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn selector_lists_are_bounded_and_shared_by_dom_query_apis() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

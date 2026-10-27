@@ -135,6 +135,54 @@ fn benchmark_query_selector() {
     );
     benchmark_query_selector_all_case(&mut runtime, "button.missing", 0, "no match");
     benchmark_query_selector_comb();
+    benchmark_query_selector_position();
+}
+
+fn benchmark_query_selector_position() {
+    for button_count in [256, 1_024, QUERY_DOCUMENT_BUTTONS] {
+        let mut document = Document::new();
+        let root = document
+            .create_element("main", Vec::new())
+            .expect("position benchmark root fits document limits");
+        document
+            .append_child(document.root(), root)
+            .expect("position benchmark root is detached");
+        for index in 0..button_count {
+            let attributes = if index + 1 == button_count {
+                vec![Attribute::new("id", "position-last")]
+            } else {
+                Vec::new()
+            };
+            let button = document
+                .create_element("button", attributes)
+                .expect("position benchmark button fits document limits");
+            document
+                .append_child(root, button)
+                .expect("position benchmark button is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        runtime
+            .evaluate(
+                "globalThis.expectedPositionLast = document.getElementById('position-last'); true",
+            )
+            .expect("position benchmark target is stored");
+        benchmark_query_selector_position_case(
+            &mut runtime,
+            button_count,
+            "button:last-child",
+            "expectedPositionLast",
+            "last-child querySelector",
+        );
+        benchmark_query_selector_position_all_case(
+            &mut runtime,
+            button_count,
+            "button:only-child",
+            0,
+            "only-child querySelectorAll no match",
+        );
+    }
 }
 
 fn benchmark_query_selector_comb() {
@@ -208,6 +256,12 @@ fn benchmark_query_selector_comb() {
         "main div #deep-sibling-before ~ #deep-sibling-target",
         "expectedDeepSiblingTarget",
         "deep general-sibling match",
+    );
+    benchmark_query_selector_case(
+        &mut runtime,
+        "main div div span#deep-sibling-target:last-child",
+        "expectedDeepSiblingTarget",
+        "deep chain with last-child",
     );
     benchmark_query_selector_case(
         &mut runtime,
@@ -320,6 +374,90 @@ fn benchmark_query_selector_all_case(
     let nanos_per_query = elapsed.as_nanos() / queries as u128;
     println!(
         "query_selector_all_buttons={QUERY_DOCUMENT_BUTTONS} case={name} queries={queries} elapsed_ns={} ns_per_query={nanos_per_query}",
+        elapsed.as_nanos()
+    );
+}
+
+fn benchmark_query_selector_position_case(
+    runtime: &mut ScriptRuntime,
+    button_count: usize,
+    selector: &str,
+    expected: &str,
+    name: &str,
+) {
+    let query_fixture = format!(
+        "(() => {{ let found = false; for (let i = 0; i < {QUERIES_PER_EVALUATION}; i++) found = document.querySelector('{selector}') === {expected}; return found; }})()"
+    );
+    for _ in 0..QUERY_WARMUP_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("position query benchmark fixture evaluates"),
+        );
+    }
+    assert_eq!(
+        runtime
+            .evaluate(black_box(&query_fixture))
+            .expect("position query benchmark fixture evaluates"),
+        ScriptValue::Boolean(true),
+        "position querySelector benchmark result matches its expected node"
+    );
+
+    let start = Instant::now();
+    for _ in 0..QUERY_MEASURED_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("position query benchmark fixture evaluates"),
+        );
+    }
+    let elapsed = start.elapsed();
+    let queries = QUERY_MEASURED_EVALUATIONS * QUERIES_PER_EVALUATION;
+    let nanos_per_query = elapsed.as_nanos() / queries as u128;
+    println!(
+        "query_selector_position_buttons={button_count} case={name} queries={queries} elapsed_ns={} ns_per_query={nanos_per_query}",
+        elapsed.as_nanos()
+    );
+}
+
+fn benchmark_query_selector_position_all_case(
+    runtime: &mut ScriptRuntime,
+    button_count: usize,
+    selector: &str,
+    expected_length: usize,
+    name: &str,
+) {
+    let query_fixture = format!(
+        "(() => {{ for (let i = 0; i < {QUERY_ALL_PER_EVALUATION}; i++) globalThis.positionQueryAllResult = document.querySelectorAll('{selector}'); return positionQueryAllResult.length === {expected_length}; }})()"
+    );
+    for _ in 0..QUERY_ALL_WARMUP_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("position querySelectorAll benchmark fixture evaluates"),
+        );
+    }
+    assert_eq!(
+        runtime
+            .evaluate(black_box(&query_fixture))
+            .expect("position querySelectorAll benchmark fixture evaluates"),
+        ScriptValue::Boolean(true),
+        "position querySelectorAll benchmark result matches its expected collection size"
+    );
+
+    let start = Instant::now();
+    for _ in 0..QUERY_ALL_MEASURED_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("position querySelectorAll benchmark fixture evaluates"),
+        );
+    }
+    let elapsed = start.elapsed();
+    let queries = QUERY_ALL_MEASURED_EVALUATIONS * QUERY_ALL_PER_EVALUATION;
+    let nanos_per_query = elapsed.as_nanos() / queries as u128;
+    println!(
+        "query_selector_all_position_buttons={button_count} case={name} queries={queries} elapsed_ns={} ns_per_query={nanos_per_query}",
         elapsed.as_nanos()
     );
 }
