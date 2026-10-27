@@ -8,7 +8,7 @@ Date: 2026-10-27
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - The preceding implementation `a37bc60` (`style: support intrinsic object-fit none`) had no source review findings; its fresh GPT-6 Luna High review found a P2 stale-handover issue, corrected in `1dab44f`. Reviews then found a P3 ambiguity in the scale-down test plan, corrected in `2708172` and refined in `7df5ac5`. A fresh GPT-6 Luna High review accepted `7df5ac5` with no findings.
-- The scale-down implementation, its evidence updates and this handover are in the current source commit. Obtain a fresh GPT-6 Luna High review of that exact commit before creating any following commit; update this handover with the commit hash and review result.
+- Source commit `19ee630` (`style: support object-fit scale-down`) follows `7df5ac5`. A fresh GPT-6 Luna High exact-commit review accepted it with no findings and confirmed the selection semantics, unchanged adjacent values, full-UV centered painting, hit bounds, unresolved fallback and evidence limits. This handover records that review and the next bounded target; review it before any later source commit.
 - The review of `77bfd62` identified the mixed-axis geometry risk in the original `none` plan. `64c7045` corrected the plan to require centered destination intersection, corresponding UVs and mixed-axis regressions; a fresh exact-commit review accepted that correction. Earlier centered `contain` and `cover` implementation commits were also accepted by fresh reviews.
 - No pull request exists. Do not push or create one without explicit authorization.
 
@@ -32,18 +32,18 @@ Date: 2026-10-27
 
 ### Before/after observations
 
-- Before the current source change, `object-fit:scale-down` was ignored by the parser. After it, the 32×16 decoded image stays 32×16 in an 80×36 box, becomes 16×8 in a 16×8 box, and remains 32×16 at equality. Paint centers each selected size and uses full UVs. Image/link hit regions preserve their original element rectangles.
+- Before `19ee630`, `object-fit:scale-down` was ignored by the parser. After it, the 32×16 decoded image stays 32×16 in an 80×36 box, becomes 16×8 in a 16×8 box, and remains 32×16 at equality. Paint centers each selected size and uses full UVs. Image/link hit regions preserve their original element rectangles.
 - Deterministic tests and render traces pass. Native visual output is not claimed because this environment could not run the capture app.
 
 ### Known limitations / risks
 
 - Only decoded raster `<img>` is covered. Non-default `object-position`, other replaced elements and rounded image-content clipping remain unsupported; native and cross-platform behavior remains unverified.
 - The existing object-size field is reused. No allocation or latency improvement is claimed or benchmarked.
-- Current source-commit review is still required before the next commit. Do not treat the earlier documentation reviews as implementation approval.
+- The fresh exact review accepted `19ee630`; the planned `object-position` slice still needs its own fresh exact-commit review before another commit.
 
 ### Why this bounded target ended
 
-- The bounded value is implemented with parser, cascade, layout, paint/hit and fallback coverage; the full local gate and trace smoke pass. Native capture could not run after two launch paths. Continue only after exact review of the current source commit and a handover update recording its result.
+- The bounded value is implemented with parser, cascade, layout, paint/hit and fallback coverage; the full local gate and trace smoke pass. Fresh exact review accepted `19ee630`. Native capture could not run after two launch paths. This handover records the review and plans the next CSS slice.
 
 ### Next bounded target
 
