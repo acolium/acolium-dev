@@ -5,48 +5,46 @@ Date: 2026-10-28
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest source commit: `a2edcf778342498c158fc7148cbba5b9882c0c3c` (`script: support empty selectors`), parent `b25de82de8b1af2bc02faea4c021e36547eac608`. A fresh GPT-6 Luna High review of this exact commit found no actionable findings and independently passed the focused `:empty` test and `git diff --check`.
-- Documentation commit `156b48119055ab70c7da50218c334498082fac10` (`docs: record empty selector support`) received a fresh GPT-6 Luna High exact-commit review. It found one low-severity inconsistency: the `Element.matches()` and `Element.closest()` descriptions omitted `:empty` child-link reads. The reviewer found no other issues and passed `git diff --check` for that exact commit. This corrective docs commit fixes the wording; review it before beginning another source commit and record its hash and result in the next handover update.
+- Latest source commit: `ebf7a20953a4b41879374fd8ec1202b24301574e` (`script: support root selectors`), parent `1645381c27341b67894c5ae533fd6748d6279abf`. A fresh GPT-6 Luna High review of this exact commit found no actionable findings and independently passed the focused root-selector test and `git diff --check`.
+- The preceding `:empty` source commit `a2edcf778342498c158fc7148cbba5b9882c0c3c` received a clean fresh exact-commit review. Its first docs commit `156b48119055ab70c7da50218c334498082fac10` received one low-severity finding: `Element.matches()` and `Element.closest()` wording omitted `:empty` child-link reads. Corrective docs commit `1645381c27341b67894c5ae533fd6748d6279abf` fixed the description and passed a fresh exact-commit review with no actionable findings.
+- This docs-and-handover update records the reviewed `:root` slice. Its commit hash and fresh exact-review result must be recorded in the next handover before any subsequent source commit.
 - No pull request is attached or otherwise known. Do not push or create one without explicit authorization. `.github/workflows/` remains absent; preserve the local-only CI policy.
 
-## Target completed — `:empty` in trusted-fixture DOM selectors
+## Target completed — `:root` in trusted-fixture DOM selectors
 
-All six trusted-fixture selector methods support `:empty` through the shared bounded selector-list grammar. It matches an element with no element children and no non-empty text children. Empty text nodes do not disqualify an element; whitespace-only text is non-empty. The current DOM model has no comment nodes. Matching reads current direct child links, so text updates and child insertion/removal affect the next call. The predicate short-circuits on an element or non-empty text child. It adds no retained cache or per-candidate heap allocation and preserves the simple-selector and existing bounded traversal paths.
-
-The existing limits remain: 1,024 UTF-16 code units, 4,096 UTF-8 bytes, eight branches, four compounds per branch, 16 compounds, 128 aggregate terms, 32 terms per category in a compound and a parser representation no larger than 64 KiB. Query frames remain 16 bytes, with at most 1 MiB logical payload at the 65,536-node cap. Pseudo-class names are ASCII-case-insensitive; malformed branches reject the whole selector list.
+All six trusted-fixture selector methods support ASCII-case-insensitive `:root` in the existing bounded selector-list grammar. It matches the current Document's first element child, ignoring earlier text children. Detached elements do not match. Each selector call resolves the live document element once only when a branch uses `:root`, then compares candidate NodeIds; removal or replacement is visible on the next call. The predicate composes with existing simple selectors and combinators. It adds no retained DOM state, root cache or per-candidate heap allocation; parser and traversal caps remain unchanged.
 
 ### Changes and review
 
-- Source commit `a2edcf778342498c158fc7148cbba5b9882c0c3c` adds `:empty` parsing and matching, coverage across all six methods, live/detached/text/tree mutation cases and sibling-count benchmarks. The fresh exact-commit GPT-6 Luna High reviewer found no actionable findings, independently passed the focused test and `git diff --check`.
-- Documentation commit `156b48119055ab70c7da50218c334498082fac10` records the source semantics, deterministic coverage, performance observations and handover. Its fresh review found the one low-severity `matches()`/`closest()` wording inconsistency noted above. The current corrective docs commit fixes it and needs a fresh exact-commit review before the next implementation commit.
+- Source commit `ebf7a20953a4b41879374fd8ec1202b24301574e` adds `:root` parsing and matching to `Document.querySelector()`, `Document.querySelectorAll()`, `Element.querySelector()`, `Element.querySelectorAll()`, `Element.matches()` and `Element.closest()`. Tests cover preceding document text, all six methods, root/non-root subjects, detached trees, selector composition, live root removal/replacement, static snapshots, malformed syntax and caps. The fresh exact-commit GPT-6 Luna High reviewer found no actionable findings and independently passed the focused test and `git diff --check`.
+- The current docs commit records the architecture, runtime/memory contract, evidence, roadmap, testing summary and this handover. Record its exact hash and review result in the next handover.
 
 ### Verification actually performed
 
-- The pre-change focused test failed on `:empty` with the expected syntax error.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script empty_selectors_match_live_child_content_across_dom_methods -- --nocapture` passed.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed all 167 tests.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed with exit code 0, including workspace and example checks, strict Clippy, all 206 interactive-demo tests and local policy checks.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
-- One optimized arm64 Darwin benchmark run measured `button:empty` query-one at 9,260, 24,860 and 83,593 ns/query; query-all with one match at 13,532, 28,523 and 84,469 ns/query; and no-match query-all at 11,788, 27,745 and 95,186 ns/query for 256, 1,024 and 4,096 sibling buttons. Same-run `:last-child` query-one controls measured 15,900, 49,254 and 178,080 ns/query; `:only-child` no-match query-all controls measured 18,443, 50,755 and 182,756 ns/query. A 16-fold sibling increase produced about 9.0-fold and 8.1-fold increases in the `:empty` query-one and no-match query-all timings.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script root_selectors_match_the_current_document_element_across_dom_methods -- --nocapture` passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed all 168 tests before the final test-only addition for sibling-combinator composition; the subsequent full local gate passed on the final source diff.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed with exit code 0 on the final source diff, including workspace and example checks, strict Clippy, all 206 interactive-demo tests and local policy checks.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The fresh source reviewer independently ran the focused test and `git diff --check`; it did not rerun the benchmark or full local gate.
+- One optimized arm64 Darwin evaluation-benchmark run measured `main:root` query-one at 3,616 / 3,654 / 3,669 ns/query, query-all with one `main` result at 12,423 / 27,218 / 87,491 ns/query, and no-match `button:root` query-all at 11,832 / 26,540 / 85,297 ns/query for 256 / 1,024 / 4,096 sibling elements.
 
 ### Verification not performed
 
-- The benchmark is one synthetic optimized run including QuickJS evaluation and traversal. It excludes allocator/RSS, real-page latency, cross-platform performance and controlled before/after measurements; it supports no broad speedup claim.
-- Render/native pixel, physical-input and browser-interoperability checks were not run because this binding change does not alter rendering or native input routing. Full CSS Level 3 / ES2026 conformance and cross-platform runtime behavior remain unproven.
+- The benchmark is one synthetic optimized run including QuickJS evaluation and traversal. It excludes allocator/RSS, real-page latency and other platforms; it does not establish a general speedup.
+- Rendering/native pixel, physical-input, cross-platform runtime and browser-interoperability checks were not run because this binding change does not alter rendering or native input routing. Full CSS Level 3 / ES2026 conformance remains unproven.
 
 ### Before/after, limits and stop point
 
-- Before this slice, all six selector methods rejected `:empty`. They now evaluate its current child-content predicate across the shared bounded grammar.
-- This remains a trusted-fixture subset. Unsupported selectors, external-page scripts, full DOM/WebIDL behavior, browser interoperability, allocator/RSS, real-page latency, physical native input and broad CSS/ES conformance remain outside the evidence.
-- The source target is complete and reviewed. The first documentation commit had one low-severity exact-review finding; this correction addresses it. No source work should start until a fresh exact-commit review of the corrective docs commit passes.
+- Before this slice, all six trusted-fixture selector methods rejected `:root`. They now match the current document element, including its change after supported document-tree mutations.
+- The full selector API remains a trusted-fixture subset; external-page scripts, complete DOM/WebIDL behavior, broad browser interoperability, allocator/RSS, real-page latency, physical native input and full CSS/ES conformance remain outside this evidence.
+- The source target is complete and reviewed. The current docs commit still needs an exact-commit review before another implementation commit.
 
 ## Why work continues
 
 The product goal is broad CSS 3.0 behavior, ES2026 JavaScript and usable page interaction. Acrolium has substantial but deliberately bounded engine and trusted-fixture behavior; these selector increments do not establish general web compatibility or full standards conformance. Continue through small, locally verifiable increments.
 
-## Next bounded target — `:root` in trusted-fixture DOM selectors
+## Next bounded target — `:nth-of-type(An+B)` and `:nth-last-of-type(An+B)` in trusted-fixture DOM selectors
 
-Add `:root` across the same six selector methods. Before editing, confirm the existing style matcher’s document-element predicate, DOM document-child links and the Selectors Level 3 definition. Match only the element that is the document element; detached elements and non-root descendants must not match `:root`. Compose it with the existing type/ID/class/attribute terms, combinators and selector lists without changing scope, result order or static `NodeList` behavior. Reuse bounded parser storage and current tree links without a retained cache or candidate-specific allocation. Cover document and element queries, `matches()`/`closest()`, root and non-root subjects, detached subtrees, live root/tree changes supported by the DOM model, combinations and lists, malformed syntax, caps and static snapshots. Preserve all existing query, wrapper, generation and owner-thread invariants.
+Add both same-type ordinal pseudo-classes to the six trusted-fixture selector methods. Before editing, inspect the existing query-frame ordinal state, DOM element-name representation, and `acro-style`'s `OfTypeSelector` matching semantics; verify the Selectors Level 3 definitions. Count only element siblings whose HTML tag names compare ASCII-case-insensitively, from the first or last matching-type sibling. Preserve detached-singleton position behavior, document-root sibling handling, `:not()` rejection rules and composition with existing compounds/combinators. Reuse the bounded `An+B` parser and fixed selector storage; keep position state query-local, avoid retained caches and per-candidate heap allocation, and preserve all input/list/term/parser/frame caps. Cover both formula directions, interleaved unlike element/text siblings, mixed-case same-type names, detached elements, all six methods, tree mutations, combinators and selector lists, static `NodeList` behavior, malformed/overflow formulas and caps. Add a synthetic benchmark for the smallest relevant sibling-heavy query path and report its limits. Preserve wrapper identity, generation validation, owner-thread access and current error mapping.
 
 ## Invariants and PR / CI constraints
 
