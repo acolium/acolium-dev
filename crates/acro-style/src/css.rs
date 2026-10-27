@@ -1589,11 +1589,11 @@ fn is_unvisited_link(element: &ElementData) -> bool {
 }
 
 fn is_required_control(element: &ElementData) -> bool {
-    has_required_attribute(element) && required_attribute_applies(element)
+    has_required_attribute(element) && element.required_attribute_applies()
 }
 
 fn is_optional_control(element: &ElementData) -> bool {
-    required_attribute_applies(element) && !has_required_attribute(element)
+    element.required_attribute_applies() && !has_required_attribute(element)
 }
 
 fn is_user_editable_text_input(
@@ -1611,26 +1611,6 @@ fn has_required_attribute(element: &ElementData) -> bool {
         .attributes
         .iter()
         .any(|attribute| attribute.name.eq_ignore_ascii_case("required"))
-}
-
-fn required_attribute_applies(element: &ElementData) -> bool {
-    if element.tag_name.eq_ignore_ascii_case("input") {
-        let input_type = element
-            .attributes
-            .iter()
-            .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
-            .map_or("text", |attribute| attribute.value.as_ref());
-        return ![
-            "hidden", "range", "color", "submit", "image", "reset", "button",
-        ]
-        .iter()
-        .any(|input_type_without_required| {
-            input_type.eq_ignore_ascii_case(input_type_without_required)
-        });
-    }
-
-    element.tag_name.eq_ignore_ascii_case("select")
-        || element.tag_name.eq_ignore_ascii_case("textarea")
 }
 
 fn is_enableable_element(element: &ElementData) -> bool {

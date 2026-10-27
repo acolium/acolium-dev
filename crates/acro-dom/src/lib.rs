@@ -72,6 +72,30 @@ pub struct ElementData {
     pub attributes: Vec<Attribute>,
 }
 
+impl ElementData {
+    /// Returns whether the HTML `required` attribute applies to this supported control.
+    #[must_use]
+    pub fn required_attribute_applies(&self) -> bool {
+        if self.tag_name.eq_ignore_ascii_case("input") {
+            let input_type = self
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+                .map_or("text", |attribute| attribute.value.as_ref());
+            return ![
+                "hidden", "range", "color", "submit", "image", "reset", "button",
+            ]
+            .iter()
+            .any(|input_type_without_required| {
+                input_type.eq_ignore_ascii_case(input_type_without_required)
+            });
+        }
+
+        self.tag_name.eq_ignore_ascii_case("select")
+            || self.tag_name.eq_ignore_ascii_case("textarea")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NodeKind {
     Document,
@@ -5721,7 +5745,7 @@ impl Iterator for SelectOptionNodes<'_> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Attribute, CHECKEDNESS_STATES_PER_BYTE, Document, DocumentLimits, DomError,
+        Attribute, CHECKEDNESS_STATES_PER_BYTE, Document, DocumentLimits, DomError, ElementData,
         MAX_TEXT_NODE_DATA_BYTES, NodeId, NodeKind, TextInputCaretMove,
         TextInputSelectionDirection,
     };
@@ -9945,6 +9969,83 @@ mod tests {
         assert_eq!(
             document.supported_form_control_is_disabled(other_element),
             None
+        );
+    }
+
+    #[test]
+    fn required_attribute_applicability_matches_supported_html_controls() {
+        let input_with_type = |input_type: Option<&str>| ElementData {
+            tag_name: "input".into(),
+            attributes: input_type
+                .map(|value| vec![Attribute::new("TYPE", value)])
+                .unwrap_or_default(),
+        };
+
+        for input_type in [
+            "text",
+            "search",
+            "tel",
+            "url",
+            "email",
+            "password",
+            "date",
+            "month",
+            "week",
+            "time",
+            "datetime-local",
+            "number",
+            "checkbox",
+            "radio",
+            "file",
+        ] {
+            assert!(
+                input_with_type(Some(input_type)).required_attribute_applies(),
+                "input type {input_type:?} supports required"
+            );
+        }
+
+        for input_type in [
+            "hidden", "range", "color", "submit", "image", "reset", "button",
+        ] {
+            assert!(
+                !input_with_type(Some(input_type)).required_attribute_applies(),
+                "input type {input_type:?} does not support required"
+            );
+        }
+
+        for input_type in [None, Some(""), Some("unknown")] {
+            assert!(
+                input_with_type(input_type).required_attribute_applies(),
+                "missing, empty and invalid input types use the text state"
+            );
+        }
+        assert!(
+            ElementData {
+                tag_name: "INPUT".into(),
+                attributes: vec![Attribute::new("Type", "EMAIL")],
+            }
+            .required_attribute_applies()
+        );
+        assert!(
+            ElementData {
+                tag_name: "SELECT".into(),
+                attributes: Vec::new(),
+            }
+            .required_attribute_applies()
+        );
+        assert!(
+            ElementData {
+                tag_name: "textarea".into(),
+                attributes: Vec::new(),
+            }
+            .required_attribute_applies()
+        );
+        assert!(
+            !ElementData {
+                tag_name: "div".into(),
+                attributes: vec![Attribute::new("required", "")],
+            }
+            .required_attribute_applies()
         );
     }
 

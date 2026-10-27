@@ -1979,24 +1979,7 @@ fn query_selector_checked(
 }
 
 fn query_selector_required_state(element: &ElementData, required: bool) -> bool {
-    let applicable = if element.tag_name.eq_ignore_ascii_case("input") {
-        let input_type = element
-            .attributes
-            .iter()
-            .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
-            .map_or("text", |attribute| attribute.value.as_ref());
-        ![
-            "hidden", "range", "color", "submit", "image", "reset", "button",
-        ]
-        .iter()
-        .any(|input_type_without_required| {
-            input_type.eq_ignore_ascii_case(input_type_without_required)
-        })
-    } else {
-        element.tag_name.eq_ignore_ascii_case("select")
-            || element.tag_name.eq_ignore_ascii_case("textarea")
-    };
-    if !applicable {
+    if !element.required_attribute_applies() {
         return false;
     }
 
