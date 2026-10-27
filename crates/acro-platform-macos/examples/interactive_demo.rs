@@ -104,6 +104,7 @@ mod demo {
     const SINGLE_SELECT_LABEL_OVERLAY_INDEX: usize = 16;
     const SINGLE_SELECT_ARROW_OVERLAY_INDEX: usize = 17;
     const SINGLE_SELECT_FACE_FONT_SIZE: f32 = 13.0;
+    const SINGLE_SELECT_LABEL_MAX_BYTES: usize = 128;
     const SCROLLBAR_THICKNESS: f32 = 12.0;
     const SCROLLBAR_THIN_THICKNESS: f32 = 6.0;
     const SCROLLBAR_MINIMUM_THUMB: f32 = 20.0;
@@ -6140,7 +6141,11 @@ mod demo {
         let label = output
             .document
             .select_selected_option(select)
-            .and_then(|option| output.document.option_label(option))
+            .and_then(|option| {
+                output
+                    .document
+                    .option_label_with_max_bytes(option, SINGLE_SELECT_LABEL_MAX_BYTES)
+            })
             .unwrap_or_default();
         Some(SingleSelectFace {
             select,
@@ -7912,7 +7917,7 @@ mod demo {
     mod tests {
         use super::{
             RenderInstallOptions, SINGLE_SELECT_ARROW_OVERLAY_INDEX, SINGLE_SELECT_FACE_FONT_SIZE,
-            SINGLE_SELECT_LABEL_OVERLAY_INDEX,
+            SINGLE_SELECT_LABEL_MAX_BYTES, SINGLE_SELECT_LABEL_OVERLAY_INDEX,
         };
         use acro_browser::{
             BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
@@ -16556,6 +16561,38 @@ mod demo {
                         && origin.y == 0.0
                         && *baseline_y == expected_baseline
             ));
+        }
+
+        #[test]
+        fn collapsed_select_face_bounds_long_selected_labels() {
+            let label = "界".repeat(50);
+            let mut model = rendered_model(180.0);
+            let option = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select-option-en",
+            )
+            .expect("the selected fixture option exists");
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute(option, "label", &label)
+                .unwrap();
+            model
+                .rebuild_scene(
+                    model.metrics.unwrap().logical_viewport(),
+                    &TestMeasurer,
+                    false,
+                )
+                .unwrap();
+            let face = model
+                .single_select_face
+                .as_ref()
+                .expect("the collapsed select face is rendered");
+
+            assert_eq!(face.label.as_ref(), "界".repeat(42));
+            assert!(face.label.len() <= SINGLE_SELECT_LABEL_MAX_BYTES);
         }
 
         #[test]

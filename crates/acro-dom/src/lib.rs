@@ -1610,22 +1610,50 @@ impl Document {
     /// Returns an option's nonempty `label` attribute or its ASCII-whitespace-collapsed text.
     #[must_use]
     pub fn option_label(&self, option_id: NodeId) -> Option<String> {
+        self.option_label_with_max_bytes(option_id, DEFAULT_MAX_DOCUMENT_STRING_BYTES)
+    }
+
+    /// Returns an option's display label with at most `maximum_bytes` of UTF-8 output.
+    ///
+    /// Label attributes are truncated at a UTF-8 scalar boundary. Text labels retain the normal
+    /// ASCII-whitespace collapse and stop before the first scalar that would exceed the limit.
+    #[must_use]
+    pub fn option_label_with_max_bytes(
+        &self,
+        option_id: NodeId,
+        maximum_bytes: usize,
+    ) -> Option<String> {
         let NodeKind::Element(option) = self.node(option_id)?.kind() else {
             return None;
         };
         if !is_option_element(option) {
             return None;
         }
+        let maximum_bytes = maximum_bytes.min(DEFAULT_MAX_DOCUMENT_STRING_BYTES);
         if let Some(label) =
             element_attribute_value(option, "label").filter(|label| !label.is_empty())
         {
-            return Some(label.to_owned());
+            let end = label
+                .char_indices()
+                .map(|(index, character)| index + character.len_utf8())
+                .take_while(|end| *end <= maximum_bytes)
+                .last()
+                .unwrap_or(0);
+            return Some(label[..end].to_owned());
         }
 
-        self.collapsed_option_text(option_id)
+        self.collapsed_option_text_with_max_bytes(option_id, maximum_bytes)
     }
 
     fn collapsed_option_text(&self, option_id: NodeId) -> Option<String> {
+        self.collapsed_option_text_with_max_bytes(option_id, DEFAULT_MAX_DOCUMENT_STRING_BYTES)
+    }
+
+    fn collapsed_option_text_with_max_bytes(
+        &self,
+        option_id: NodeId,
+        maximum_bytes: usize,
+    ) -> Option<String> {
         let mut value = String::new();
         let mut pending_space = false;
         let mut current = self.node(option_id)?.first_child();
@@ -1637,6 +1665,11 @@ impl Document {
                         if is_ascii_html_whitespace(character) {
                             pending_space = !value.is_empty();
                         } else {
+                            let additional_bytes =
+                                character.len_utf8() + usize::from(pending_space);
+                            if value.len().saturating_add(additional_bytes) > maximum_bytes {
+                                return Some(value);
+                            }
                             if pending_space {
                                 value.push(' ');
                                 pending_space = false;
@@ -5808,6 +5841,42 @@ mod tests {
             None
         );
         assert_eq!(document.option_label(leading_text), None);
+    }
+
+    #[test]
+    fn option_label_maximum_preserves_utf8_and_collapsed_whitespace() {
+        let mut document = Document::new();
+        let attributed = document
+            .create_element("option", vec![Attribute::new("label", "日a本語")])
+            .unwrap();
+        let text_labeled = document.create_element("option", Vec::new()).unwrap();
+        let text = document.create_text("A \t日本語 tail").unwrap();
+        document.append_child(document.root(), attributed).unwrap();
+        document
+            .append_child(document.root(), text_labeled)
+            .unwrap();
+        document.append_child(text_labeled, text).unwrap();
+
+        assert_eq!(
+            document.option_label_with_max_bytes(attributed, 4),
+            Some("日a".into())
+        );
+        assert_eq!(
+            document.option_label_with_max_bytes(attributed, 5),
+            Some("日a".into())
+        );
+        assert_eq!(
+            document.option_label_with_max_bytes(text_labeled, 5),
+            Some("A 日".into())
+        );
+        assert_eq!(
+            document.option_label_with_max_bytes(text_labeled, 4),
+            Some("A".into())
+        );
+        assert_eq!(
+            document.option_label_with_max_bytes(text_labeled, usize::MAX),
+            Some("A 日本語 tail".into())
+        );
     }
 
     #[test]
