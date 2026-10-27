@@ -143,6 +143,8 @@ pub struct TextFragment {
     pub italic: bool,
     /// Used only when shaping is unavailable and paint emits unshaped glyphs.
     pub letter_spacing: f32,
+    /// Extra advance after the final cluster at a supported inline text boundary.
+    pub trailing_spacing: f32,
     pub text_decoration_line: TextDecorationLine,
     pub text_decoration_style: TextDecorationStyle,
     pub text_decoration_color: Color,
@@ -935,6 +937,7 @@ fn layout_document_with_tab_refinement_limit(
                             && flex_item.is_none()
                             && text_control_value.is_some() =>
                     {
+                        flow.clear_text_boundary_tail();
                         flow.flush_pending_margin();
                         let Some(value) = text_control_value.take() else {
                             continue;
@@ -2119,6 +2122,7 @@ fn layout_document_with_tab_refinement_limit(
                                         font_weight: style.font_weight,
                                         italic: style.italic,
                                         letter_spacing: 0.0,
+                                        trailing_spacing: 0.0,
                                         link_target: link_target
                                             .as_ref()
                                             .map(|link| Arc::clone(&link.target)),
@@ -3919,6 +3923,7 @@ fn append_text_input_fragment(
                 font_weight: context.style.font_weight,
                 italic: context.style.italic,
                 letter_spacing: 0.0,
+                trailing_spacing: 0.0,
                 link_target: None,
                 link_node: None,
             });
@@ -3970,6 +3975,7 @@ fn append_text_input_fragment(
         font_weight: context.style.font_weight,
         italic: context.style.italic,
         letter_spacing: 0.0,
+        trailing_spacing: 0.0,
         link_target: None,
         link_node: None,
     });
@@ -5019,6 +5025,7 @@ fn append_image_alt_text(
         font_weight: style.font_weight,
         italic: style.italic,
         letter_spacing: 0.0,
+        trailing_spacing: 0.0,
         link_target: None,
         link_node: None,
     });
@@ -5039,6 +5046,7 @@ fn place_inline_image(
     boxes: &mut Vec<BoxFragment>,
     closing_edge_width: f32,
 ) -> Result<Rect, LayoutError> {
+    flow.clear_text_boundary_tail();
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
         pending_collapsed_space_width(
             flow.pending_space_width,
@@ -5205,10 +5213,12 @@ struct DirectionalTextSegment {
 struct PendingTextSegment {
     start: usize,
     end: usize,
+    direction: TextDirection,
     shaped: Option<Arc<ShapedText>>,
     size: Size,
     metrics: InlineMetrics,
     letter_spacing: f32,
+    carrier_advance: Option<f32>,
 }
 
 struct PreparedTextSegment {
@@ -5404,6 +5414,34 @@ fn layout_text(
         &mut scratch.space_width,
     )?;
 
+    let first_boundary_unit = first_letter_spacing_unit(text, &scratch.cluster_metrics, &bidi);
+    if preserves_whitespace || flow.pending_space || starts_with_collapsible_text(text) {
+        flow.clear_text_boundary_tail();
+    }
+    let mut boundary_spacing = first_boundary_unit
+        .and_then(|(_, direction)| {
+            let tail = flow.text_boundary_tail?;
+            if tail.end_x.to_bits() != flow.x.to_bits() || tail.direction != direction {
+                return None;
+            }
+            let spacing = (tail.letter_spacing + letter_spacing) * 0.5;
+            Some(effective_letter_spacing(tail.carrier_advance, spacing))
+        })
+        .unwrap_or(0.0);
+    if first_boundary_unit.is_some_and(|(_, direction)| {
+        flow.text_boundary_tail
+            .is_some_and(|tail| tail.direction != direction)
+    }) {
+        flow.clear_text_boundary_tail();
+    }
+    if flow
+        .text_boundary_tail
+        .is_some_and(|tail| tail.end_x.to_bits() != flow.x.to_bits())
+    {
+        flow.clear_text_boundary_tail();
+        boundary_spacing = 0.0;
+    }
+
     if scratch.space_width.is_none()
         && (flow.pending_space
             || (!preserves_whitespace && text.chars().any(is_collapsible_whitespace)))
@@ -5436,7 +5474,7 @@ fn layout_text(
         } else {
             0.0
         };
-        Some((flow.width - flow.x - pending_space_width).max(0.0))
+        Some((flow.width - flow.x - pending_space_width - boundary_spacing).max(0.0))
     } else {
         None
     };
@@ -5490,6 +5528,7 @@ fn layout_text(
         && planned_lines.first().is_some_and(|line| line.overflows)
     {
         flow.break_line(fragments, images, boxes, LineAlignment::Normal);
+        boundary_spacing = 0.0;
         planner_line_advance = 0.0;
         midline_line_break = true;
         first_line_width = Some((flow.width - flow.x).max(0.0));
@@ -5540,6 +5579,7 @@ fn layout_text(
                 && planned_lines.first().is_some_and(|line| line.overflows)
             {
                 flow.break_line(fragments, images, boxes, LineAlignment::Normal);
+                boundary_spacing = 0.0;
                 planner_line_advance = 0.0;
                 midline_line_break = true;
                 first_line_width = Some((flow.width - flow.x).max(0.0));
@@ -5598,6 +5638,44 @@ fn layout_text(
             }
         }
     }
+    if boundary_spacing != 0.0
+        && first_boundary_unit.is_some_and(|(range, _)| {
+            !planned_lines
+                .first()
+                .is_some_and(|line| planned_line_contains(*line, range))
+        })
+    {
+        boundary_spacing = 0.0;
+        if starts_midline && !midline_line_break {
+            let pending_space_width = if flow.pending_space {
+                pending_collapsed_space_width(
+                    flow.pending_space_width,
+                    measurer,
+                    font_size,
+                    font_weight,
+                    italic,
+                    word_spacing,
+                )?
+            } else {
+                0.0
+            };
+            first_line_width = Some((flow.width - flow.x - pending_space_width).max(0.0));
+            first_and_last_line_width = last_line_width
+                .map(|_| (first_line_width.unwrap_or(0.0) - closing_edge_width).max(0.0));
+            planned_lines = plan_layout_text_lines(
+                &scratch.planner_text,
+                &scratch.cluster_metrics,
+                &scratch.letter_spacing_metrics,
+                first_line_width,
+                last_line_width,
+                first_and_last_line_width,
+                available_width,
+                wrap_mode,
+                word_break_mode,
+                &mut scratch.line_plan,
+            )?;
+        }
+    }
     let line_count = planned_lines.len();
 
     for (line_index, line) in planned_lines.iter().copied().enumerate() {
@@ -5634,6 +5712,16 @@ fn layout_text(
                 continue;
             }
             let (_, _, original_space_before) = scratch.words[word_index];
+            let boundary_for_word = if line_index == 0
+                && first_boundary_unit.is_some_and(|(range, _)| {
+                    let word_start = scratch.words[word_index].0 as u32;
+                    let word_end = scratch.words[word_index].1 as u32;
+                    word_start <= range.start && range.start < word_end
+                }) {
+                boundary_spacing
+            } else {
+                0.0
+            };
             emit_directional_word(
                 node,
                 source,
@@ -5667,6 +5755,8 @@ fn layout_text(
                 scratch.space_width.unwrap_or(0.0),
                 tab_metrics,
                 &mut scratch.pending_segments,
+                &scratch.cluster_metrics,
+                boundary_for_word,
             )?;
             emitted_word = true;
         }
@@ -6649,8 +6739,11 @@ fn emit_directional_word(
     collapsed_space_width: f32,
     tab_metrics: Option<(f32, f32, f32)>,
     pending_segments: &mut Vec<PendingTextSegment>,
+    cluster_metrics: &[ShapedClusterMetric],
+    mut boundary_spacing: f32,
 ) -> Result<(), LayoutError> {
     if space_before && !flow.pending_space {
+        flow.clear_text_boundary_tail();
         flow.pending_space = true;
         flow.pending_space_width = Some(collapsed_space_width);
     }
@@ -6737,10 +6830,17 @@ fn emit_directional_word(
         pending_segments.push(PendingTextSegment {
             start: segment.start,
             end: segment.end,
+            direction: segment.direction,
             shaped,
             size,
             metrics,
             letter_spacing: fallback_letter_spacing,
+            carrier_advance: last_visible_unit_advance(
+                text,
+                cluster_metrics,
+                segment.start,
+                segment.end,
+            ),
         });
     }
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
@@ -6753,9 +6853,25 @@ fn emit_directional_word(
         && allow_soft_wrap
         && !preserved_whitespace_word
         && flow.line_box.is_some()
-        && flow.x + space_width + word_width > flow.width
+        && flow.x + space_width + boundary_spacing + word_width > flow.width
     {
         flow.break_line(fragments, images, boxes, LineAlignment::Normal);
+        boundary_spacing = 0.0;
+    }
+    if boundary_spacing != 0.0 {
+        let Some(tail) = flow.text_boundary_tail else {
+            return Err(LayoutError::InvalidTextMetrics);
+        };
+        let Some(previous) = fragments.get_mut(tail.fragment_index) else {
+            return Err(LayoutError::InvalidTextMetrics);
+        };
+        let end_x = flow.x + boundary_spacing;
+        if !end_x.is_finite() || previous.trailing_spacing != 0.0 {
+            return Err(LayoutError::InvalidTextMetrics);
+        }
+        previous.trailing_spacing = boundary_spacing;
+        flow.x = end_x;
+        flow.text_boundary_tail = Some(TextBoundaryTail { end_x, ..tail });
     }
     if flow.pending_space && flow.x > flow.line_start_x {
         flow.x += space_width;
@@ -6808,12 +6924,27 @@ fn emit_directional_word(
             } else {
                 0.0
             },
+            trailing_spacing: 0.0,
             text_decoration_line,
             text_decoration_style,
             link_target: link_target.map(|link| Arc::clone(&link.target)),
             link_node: link_target.map(|link| link.node),
         });
         flow.x += pending.size.width;
+        if let Some(carrier_advance) = pending.carrier_advance {
+            if !carrier_advance.is_finite() || carrier_advance < 0.0 {
+                return Err(LayoutError::InvalidTextMetrics);
+            }
+            if let Some(fragment_index) = fragments.len().checked_sub(1) {
+                flow.text_boundary_tail = Some(TextBoundaryTail {
+                    fragment_index,
+                    direction: pending.direction,
+                    letter_spacing,
+                    carrier_advance,
+                    end_x: flow.x,
+                });
+            }
+        }
     }
     flow.pending_space = false;
     flow.pending_space_width = None;
@@ -6833,6 +6964,62 @@ fn find_prepared_segment(
                 && prepared.end == segment.end
                 && prepared.direction == segment.direction
         })
+}
+
+fn first_letter_spacing_unit(
+    text: &str,
+    metrics: &[ShapedClusterMetric],
+    bidi: &BidiInfo<'_>,
+) -> Option<(TextRange, TextDirection)> {
+    for metric in metrics {
+        let start = metric.range.start as usize;
+        let end = start.checked_add(metric.range.len as usize)?;
+        let cluster = text.get(start..end)?;
+        if is_zero_width_formatting_text(cluster) {
+            continue;
+        }
+        if cluster.chars().all(is_collapsible_whitespace) {
+            return None;
+        }
+        return Some((metric.range, text_direction_at(bidi, start)));
+    }
+    None
+}
+
+fn last_visible_unit_advance(
+    text: &str,
+    metrics: &[ShapedClusterMetric],
+    start: usize,
+    end: usize,
+) -> Option<f32> {
+    let segment = text.get(start..end)?;
+    let (relative_start, grapheme) = segment
+        .grapheme_indices(true)
+        .rfind(|(_, grapheme)| !is_zero_width_formatting_text(grapheme))?;
+    let unit_start = start + relative_start;
+    let unit_end = unit_start + grapheme.len();
+    metrics
+        .iter()
+        .filter(|metric| {
+            let metric_start = metric.range.start as usize;
+            let metric_end = metric_start.saturating_add(metric.range.len as usize);
+            metric_start <= unit_start && unit_end <= metric_end
+        })
+        .max_by_key(|metric| (metric.range.len, metric.advance > 0.0))
+        .map(|metric| metric.advance)
+}
+
+fn starts_with_collapsible_text(text: &str) -> bool {
+    text.graphemes(true)
+        .find(|grapheme| !is_zero_width_formatting_text(grapheme))
+        .is_some_and(|grapheme| grapheme.chars().all(is_collapsible_whitespace))
+}
+
+fn planned_line_contains(line: PlannedTextLine, range: TextRange) -> bool {
+    let line_start = line.range.start;
+    let line_end = line_start.saturating_add(line.range.len);
+    let range_end = range.start.saturating_add(range.len);
+    line_start <= range.start && range_end <= line_end
 }
 
 fn used_line_height(value: LineHeight, font_size: f32, measured_height: f32) -> f32 {
@@ -7035,6 +7222,15 @@ struct InlineImageAlignment {
     text_baseline_from_outer_top: Option<f32>,
 }
 
+#[derive(Clone, Copy)]
+struct TextBoundaryTail {
+    fragment_index: usize,
+    direction: TextDirection,
+    letter_spacing: f32,
+    carrier_advance: f32,
+    end_x: f32,
+}
+
 struct Flow {
     width: f32,
     x: f32,
@@ -7053,6 +7249,7 @@ struct Flow {
     invalid_text_metrics: bool,
     pending_space: bool,
     pending_space_width: Option<f32>,
+    text_boundary_tail: Option<TextBoundaryTail>,
     block_depth: usize,
     pending_block_margin: Option<(usize, MarginStrut)>,
     blocks: Vec<BlockContext>,
@@ -7305,6 +7502,10 @@ fn next_within_subtree(document: &Document, root: NodeId, node_id: NodeId) -> Op
 }
 
 impl Flow {
+    fn clear_text_boundary_tail(&mut self) {
+        self.text_boundary_tail = None;
+    }
+
     fn new(width: f32) -> Self {
         Self {
             width,
@@ -7328,6 +7529,7 @@ impl Flow {
             invalid_text_metrics: false,
             pending_space: false,
             pending_space_width: None,
+            text_boundary_tail: None,
             block_depth: 0,
             pending_block_margin: None,
             blocks: Vec::new(),
@@ -7384,6 +7586,7 @@ impl Flow {
     }
 
     fn begin_flex_item(&mut self, item: FlexItem) {
+        self.clear_text_boundary_tail();
         if let Some(context) = self.flex_containers.last() {
             self.y = item.y;
             self.line_start_x = item.x;
@@ -7444,6 +7647,7 @@ impl Flow {
             }
         }
 
+        self.clear_text_boundary_tail();
         if let Some(context) = self.flex_containers.last() {
             self.y = item.y;
             self.line_start_x = context.content_start_x;
@@ -7464,6 +7668,7 @@ impl Flow {
         let Some(context) = self.flex_containers.pop() else {
             return;
         };
+        self.clear_text_boundary_tail();
         self.active_flex_item_capacity_bytes = self
             .active_flex_item_capacity_bytes
             .saturating_sub(context.retained_capacity_bytes);
@@ -7571,6 +7776,7 @@ impl Flow {
         let Some(row) = self.table_rows.pop() else {
             return;
         };
+        self.clear_text_boundary_tail();
         for box_index in self.table_cell_box_indices.drain(row.cell_box_start..) {
             if let Some(cell) = boxes.get_mut(box_index) {
                 cell.rect.size.height = row.max_height;
@@ -7763,6 +7969,7 @@ impl Flow {
         self.line_box_start = None;
         self.pending_space = false;
         self.pending_space_width = None;
+        self.clear_text_boundary_tail();
         self.justify_opportunities.clear();
         self.line_justify_eligible = true;
         for index in 0..self.inline_boxes.len() {
@@ -11910,6 +12117,108 @@ mod tests {
                 .iter()
                 .all(|fragment| fragment.letter_spacing == 0.0)
         );
+    }
+
+    #[test]
+    fn letter_spacing_crosses_matching_direction_inline_text_boundaries() {
+        let document = parse(
+            "<div id='mixed' style='letter-spacing:1px'>A<span style='letter-spacing:3px'>B</span>C</div><div id='equal' style='letter-spacing:2px'>D<span>E</span>F</div><div id='negative' style='letter-spacing:-20px'>G<span>H</span></div><div id='direction' style='letter-spacing:2px'>I<span>אב</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+        let fragment_for = |content: &str| {
+            let node = document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Text(text)) if &**text == content)
+                })
+                .unwrap_or_else(|| panic!("missing text node {content:?}"));
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap_or_else(|| panic!("missing fragment for {content:?}"))
+        };
+
+        let (a, b, c) = (fragment_for("A"), fragment_for("B"), fragment_for("C"));
+        assert_eq!((a.rect.size.width, a.trailing_spacing), (8.0, 2.0));
+        assert_eq!((b.rect.size.width, b.trailing_spacing), (8.0, 2.0));
+        assert_eq!(c.trailing_spacing, 0.0);
+        assert_eq!(b.rect.origin.x - a.rect.origin.x, 10.0);
+        assert_eq!(c.rect.origin.x - b.rect.origin.x, 10.0);
+
+        let (d, e, f) = (fragment_for("D"), fragment_for("E"), fragment_for("F"));
+        assert_eq!(d.trailing_spacing, 2.0);
+        assert_eq!(e.trailing_spacing, 2.0);
+        assert_eq!(f.trailing_spacing, 0.0);
+        assert_eq!(e.rect.origin.x - d.rect.origin.x, 10.0);
+        assert_eq!(f.rect.origin.x - e.rect.origin.x, 10.0);
+
+        let (g, h) = (fragment_for("G"), fragment_for("H"));
+        assert_eq!(g.trailing_spacing, -8.0);
+        assert_eq!(h.rect.origin.x, g.rect.origin.x);
+
+        let (i, j) = (fragment_for("I"), fragment_for("אב"));
+        assert_eq!(i.trailing_spacing, 0.0);
+        assert_eq!(j.trailing_spacing, 0.0);
+    }
+
+    #[test]
+    fn letter_spacing_inline_boundaries_respect_whitespace_wrap_and_negative_floor() {
+        let document = parse(
+            "<div id='space' style='letter-spacing:2px'>A <span id='space-child'>B</span></div><div id='wrap' style='width:17px'>A<span id='wrap-child' style='letter-spacing:4px'>B</span></div><div id='negative' style='letter-spacing:-20px'>A<span id='negative-child'>B</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 120.0), &FixedMeasurer).unwrap();
+        let fragment_for = |content: &str, parent_id: &str| {
+            let parent = node_with_id(&document, parent_id);
+            let node = document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .unwrap_or_else(|| panic!("missing {content:?} in {parent_id}"));
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap_or_else(|| panic!("missing fragment for {content:?}"))
+        };
+
+        let (space_a, space_b) = (
+            fragment_for("A ", "space"),
+            fragment_for("B", "space-child"),
+        );
+        assert_eq!(space_a.trailing_spacing, 0.0);
+        assert_eq!(space_b.trailing_spacing, 0.0);
+        assert_eq!(space_b.rect.origin.x - space_a.rect.origin.x, 16.0);
+
+        let (wrap_a, wrap_b) = (fragment_for("A", "wrap"), fragment_for("B", "wrap-child"));
+        assert!(wrap_b.rect.origin.y > wrap_a.rect.origin.y);
+        assert_eq!(wrap_a.trailing_spacing, 0.0);
+        assert_eq!(wrap_b.trailing_spacing, 0.0);
+
+        let (negative_a, negative_b) = (
+            fragment_for("A", "negative"),
+            fragment_for("B", "negative-child"),
+        );
+        assert_eq!(negative_a.trailing_spacing, -8.0);
+        assert_eq!(negative_b.trailing_spacing, 0.0);
+        assert_eq!(negative_a.rect.size.width, 8.0);
+        assert_eq!(negative_b.rect.origin.x, negative_a.rect.origin.x);
     }
 
     #[test]

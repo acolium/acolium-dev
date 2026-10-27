@@ -213,6 +213,8 @@ pub struct TextHitRegion {
     pub selection_enabled: bool,
     /// Nonzero only when the renderer uses its unshaped fallback path.
     pub letter_spacing: f32,
+    /// Extra advance after the final cluster at a supported inline text boundary.
+    pub trailing_spacing: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -751,10 +753,14 @@ pub fn build_display_list_with_images(
                     HitTestItem::Box { .. } | HitTestItem::Text { .. } => false,
                 });
                 // Rendered fallback text belongs to the atomic image hit target.
+                let mut fragment_hit_rect = fragment.rect;
+                fragment_hit_rect.size.width = (f64::from(fragment_hit_rect.size.width)
+                    + f64::from(fragment.trailing_spacing.max(0.0)))
+                .min(f64::from(f32::MAX)) as f32;
                 let region_index = if fragment.selectable
                     && !image_alt_text
                     && is_hit_rect_available(
-                        fragment.rect,
+                        fragment_hit_rect,
                         clip_rect,
                         !active_block_scroll_ports.is_empty(),
                     ) {
@@ -763,12 +769,13 @@ pub fn build_display_list_with_images(
                         source: fragment.source,
                         range: fragment.range,
                         shaped_text: fragment.shaped_text,
-                        rect: fragment.rect,
+                        rect: fragment_hit_rect,
                         clip_rect,
                         clip_context_id: encoded_clip_context_id(clip_state.context_id),
                         cursor: fragment.cursor,
                         selection_enabled: fragment.selection_enabled,
                         letter_spacing: fragment.letter_spacing,
+                        trailing_spacing: fragment.trailing_spacing,
                     });
                     Some(text_hit_regions.len() - 1)
                 } else {
@@ -781,7 +788,7 @@ pub fn build_display_list_with_images(
                 ) {
                     push_link_hit_region(
                         &mut link_hit_regions,
-                        fragment.rect,
+                        fragment_hit_rect,
                         clip_rect,
                         target_node,
                         target,
@@ -1952,6 +1959,41 @@ mod tests {
         );
         assert!(display.commands.iter().any(|command| matches!(command,
             DisplayCommand::DrawText { color, .. } if *color == Color::rgb(0, 0, 255))));
+    }
+
+    #[test]
+    fn inline_letter_spacing_extends_text_and_link_hit_regions() {
+        let document = parse(
+            "<a href='/target' style='letter-spacing:0px'>A<span style='letter-spacing:4px'>B</span></a>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 80.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.trailing_spacing == 2.0)
+            .expect("missing inline boundary tracking");
+        let display = build_display_list(&layout);
+        let text_hit = display
+            .text_hit_regions
+            .iter()
+            .find(|region| region.node == fragment.node)
+            .expect("missing text hit region");
+        assert_eq!(
+            text_hit.rect.size.width,
+            fragment.rect.size.width + fragment.trailing_spacing
+        );
+        let link = display
+            .link_hit_regions
+            .iter()
+            .find(|region| &*region.target == "/target")
+            .expect("missing link hit region");
+        assert!(
+            link.rect.origin.x + link.rect.size.width
+                >= fragment.rect.origin.x + fragment.rect.size.width + fragment.trailing_spacing
+        );
     }
 
     #[test]

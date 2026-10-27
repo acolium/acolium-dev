@@ -2423,7 +2423,7 @@ pub fn hit_text_input_caret(
     let offset = shaped_text
         .and_then(|shaped_id| scene.shaped_text(shaped_id))
         .and_then(|shaped| shaped_caret_offset(shaped, range, local_x))
-        .or_else(|| fallback_caret_offset(text, start, text_width, local_x, 0.0))?;
+        .or_else(|| fallback_caret_offset(text, start, text_width, local_x, 0.0, 0.0))?;
     let offset = nearest_grapheme_boundary(source, offset, start, end)?;
     (source.is_char_boundary(offset)).then_some((region.node, offset))
 }
@@ -2499,7 +2499,9 @@ pub fn text_input_visual_vertical_target(
             .shaped_text
             .and_then(|shaped_id| scene.shaped_text(shaped_id))
             .and_then(|shaped| shaped_caret_offset(shaped, target_line.range, local_x))
-            .or_else(|| fallback_caret_offset(text, start, target_line.text_width, local_x, 0.0))?;
+            .or_else(|| {
+                fallback_caret_offset(text, start, target_line.text_width, local_x, 0.0, 0.0)
+            })?;
         nearest_grapheme_boundary(source, offset, start, end)?
     };
     let target_visual_line = region.first_visual_line_index.saturating_add(target_index);
@@ -2554,19 +2556,24 @@ fn text_caret_for_region_with_policy(
     let end = start.checked_add(region.range.len as usize)?;
     let text = source.get(start..end)?;
     let local_x = (point.x - region.rect.origin.x).clamp(0.0, region.rect.size.width);
-    let offset = region
-        .shaped_text
-        .and_then(|shaped_id| scene.shaped_text(shaped_id))
-        .and_then(|shaped| shaped_caret_offset(shaped, region.range, local_x))
-        .or_else(|| {
-            fallback_caret_offset(
-                text,
-                start,
-                region.rect.size.width,
-                local_x,
-                region.letter_spacing,
-            )
-        })?;
+    let offset = if region.trailing_spacing != 0.0 && local_x >= region.rect.size.width {
+        Some(end)
+    } else {
+        region
+            .shaped_text
+            .and_then(|shaped_id| scene.shaped_text(shaped_id))
+            .and_then(|shaped| shaped_caret_offset(shaped, region.range, local_x))
+            .or_else(|| {
+                fallback_caret_offset(
+                    text,
+                    start,
+                    region.rect.size.width,
+                    local_x,
+                    region.letter_spacing,
+                    region.trailing_spacing,
+                )
+            })
+    }?;
     let offset = nearest_grapheme_boundary(source, offset, start, end)?;
     let offset = u32::try_from(offset).ok()?;
     source.is_char_boundary(offset as usize).then_some((
@@ -2777,7 +2784,17 @@ fn visit_caret_stops_in_region(
                     continue;
                 }
                 let start_x = region.rect.origin.x + if rtl { right } else { left };
-                let end_x = region.rect.origin.x + if rtl { left } else { right };
+                let end_x = region.rect.origin.x
+                    + if rtl {
+                        left
+                    } else {
+                        right
+                            + if raw_end == range_end {
+                                region.trailing_spacing
+                            } else {
+                                0.0
+                            }
+                    };
                 for (offset, x) in [(start, start_x), (end, end_x)] {
                     if x.is_finite()
                         && region.rect.origin.y.is_finite()
@@ -2809,9 +2826,15 @@ fn visit_caret_stops_in_region(
         return visit_fallback_grapheme_cells(
             text,
             range_start,
-            region.rect.size.width,
+            region.rect.size.width - region.trailing_spacing.max(0.0),
             region.letter_spacing,
             |start, end, left, right| {
+                let right = right
+                    + if end == range_end {
+                        region.trailing_spacing
+                    } else {
+                        0.0
+                    };
                 for (offset, x) in [(start, left), (end, right)] {
                     let x = region.rect.origin.x + x;
                     if x.is_finite()
@@ -3193,16 +3216,27 @@ fn fallback_caret_offset(
     width: f32,
     x: f32,
     letter_spacing: f32,
+    trailing_spacing: f32,
 ) -> Option<usize> {
     let mut nearest = None;
     visit_fallback_grapheme_cells(
         text,
         source_start,
-        width,
+        width - trailing_spacing.max(0.0),
         letter_spacing,
         |start, end, left, right| {
             consider_caret(&mut nearest, left, start, x);
-            consider_caret(&mut nearest, right, end, x);
+            consider_caret(
+                &mut nearest,
+                right
+                    + if end == source_start + text.len() {
+                        trailing_spacing
+                    } else {
+                        0.0
+                    },
+                end,
+                x,
+            );
             false
         },
     );
@@ -3537,7 +3571,14 @@ fn selection_rect_for_region(
                 let cluster_end = cluster_start.saturating_add(cluster.len as usize);
                 if cluster_start < selected_end && selected_start < cluster_end {
                     min_x = min_x.min(left);
-                    max_x = max_x.max(right);
+                    max_x = max_x.max(
+                        right
+                            + if cluster_end == end {
+                                region.trailing_spacing.max(0.0)
+                            } else {
+                                0.0
+                            },
+                    );
                 }
             }
             run_origin += run_advance;
@@ -3546,12 +3587,19 @@ fn selection_rect_for_region(
         visit_fallback_grapheme_cells(
             text,
             start,
-            region.rect.size.width,
+            region.rect.size.width - region.trailing_spacing.max(0.0),
             region.letter_spacing,
             |cell_start, cell_end, left, right| {
                 if cell_start < selected_end && selected_start < cell_end {
                     min_x = min_x.min(left);
-                    max_x = max_x.max(right);
+                    max_x = max_x.max(
+                        right
+                            + if cell_end == end {
+                                region.trailing_spacing.max(0.0)
+                            } else {
+                                0.0
+                            },
+                    );
                 }
                 false
             },
@@ -3665,6 +3713,7 @@ mod tests {
                     cursor: Cursor::Auto,
                     selection_enabled: true,
                     letter_spacing: 0.0,
+                    trailing_spacing: 0.0,
                 });
             }
         }
@@ -3703,6 +3752,7 @@ mod tests {
                 cursor: Cursor::Auto,
                 selection_enabled: true,
                 letter_spacing,
+                trailing_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -3735,6 +3785,7 @@ mod tests {
                 cursor: Cursor::Auto,
                 selection_enabled: true,
                 letter_spacing: 0.0,
+                trailing_spacing: 0.0,
             })
             .collect();
         let mut scene = Scene::default();
@@ -4367,6 +4418,7 @@ mod tests {
                 cursor: Cursor::Auto,
                 selection_enabled: true,
                 letter_spacing: 0.0,
+                trailing_spacing: 0.0,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: image_node,
@@ -4897,6 +4949,85 @@ mod tests {
     }
 
     #[test]
+    fn trailing_inline_spacing_keeps_pointer_and_selection_geometry_aligned() {
+        let mut resources = TextResourcesBuilder::default();
+        let source = resources.push("A").unwrap();
+        let shaped = resources
+            .push_shaped(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1).unwrap(),
+                    direction: TextDirection::LeftToRight,
+                    source_range: TextRange { start: 0, len: 1 },
+                    glyphs: vec![ShapedGlyph {
+                        glyph_id: 1,
+                        cluster: TextRange { start: 0, len: 1 },
+                        x_advance: 10.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    }],
+                }],
+                advance: 10.0,
+                line_height: 10.0,
+                ascent: 8.0,
+                descent: 2.0,
+                primary_ascent: 8.0,
+                primary_descent: 2.0,
+            }))
+            .unwrap();
+        let node = NodeId::from_index(1).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node,
+                source,
+                range: TextRange { start: 0, len: 1 },
+                shaped_text: Some(shaped),
+                rect: Rect::new(0.0, 0.0, 12.0, 10.0),
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                cursor: Cursor::Auto,
+                selection_enabled: true,
+                letter_spacing: 0.0,
+                trailing_spacing: 2.0,
+            }],
+            copy_text_nodes: vec![CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: 0,
+                selection_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let position = |offset| TextPosition {
+            node,
+            source,
+            offset,
+            scene_generation: scene.generation(),
+        };
+
+        assert_eq!(
+            hit_text_position(&scene, viewport(), Point::new(11.0, 5.0))
+                .unwrap()
+                .offset,
+            1
+        );
+        let mut rects = Vec::new();
+        let mut clip_context_ids = Vec::new();
+        build_selection_rects(
+            &scene,
+            TextSelection {
+                anchor: position(0),
+                focus: position(1),
+            },
+            None,
+            &mut rects,
+            &mut clip_context_ids,
+        );
+        assert_eq!(rects, [Rect::new(0.0, 0.0, 12.0, 10.0)]);
+    }
+
+    #[test]
     fn shaped_letter_spacing_aligns_pointer_caret_and_selection_geometry() {
         let mut resources = TextResourcesBuilder::default();
         let source = resources.push("AB").unwrap();
@@ -4952,6 +5083,7 @@ mod tests {
                 cursor: Cursor::Auto,
                 selection_enabled: true,
                 letter_spacing: 0.0,
+                trailing_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -5248,6 +5380,7 @@ mod tests {
                 cursor: Cursor::Auto,
                 selection_enabled: true,
                 letter_spacing: 0.0,
+                trailing_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
@@ -5354,6 +5487,7 @@ mod tests {
                     cursor: Cursor::Auto,
                     selection_enabled: true,
                     letter_spacing: 0.0,
+                    trailing_spacing: 0.0,
                 },
                 TextHitRegion {
                     node,
@@ -5366,6 +5500,7 @@ mod tests {
                     cursor: Cursor::Auto,
                     selection_enabled: true,
                     letter_spacing: 0.0,
+                    trailing_spacing: 0.0,
                 },
             ],
             copy_text_nodes: vec![CopyTextNode {
@@ -5443,6 +5578,7 @@ mod tests {
                 cursor: Cursor::Auto,
                 selection_enabled: true,
                 letter_spacing: 0.0,
+                trailing_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
@@ -6393,6 +6529,7 @@ mod tests {
                 cursor: Cursor::Auto,
                 selection_enabled: true,
                 letter_spacing: 0.0,
+                trailing_spacing: 0.0,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: NodeId::from_index(2).unwrap(),
