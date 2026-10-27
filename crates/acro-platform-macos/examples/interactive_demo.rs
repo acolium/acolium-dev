@@ -8099,6 +8099,7 @@ mod demo {
                 self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
                 return Ok(());
             };
+            let document_target = self.model.current_target_target();
             if let Some(worker) = self
                 .page_worker
                 .as_ref()
@@ -8119,6 +8120,8 @@ mod demo {
                     self.pending_single_select_menu_defaults.clear();
                     self.deferred_single_select_menu_activation = None;
                     self.deferred_single_select_menu_events.clear();
+                } else {
+                    worker.worker.set_document_target(document_target);
                 }
                 return Ok(());
             }
@@ -8146,6 +8149,7 @@ mod demo {
                 return Err(DemoError("event-loop wake route is unavailable".into()));
             };
             let worker = spawn_fixture_worker(generation, document, event_loop_waker)?;
+            worker.set_document_target(document_target);
             self.page_worker = Some(LivePageWorker { generation, worker });
             self.next_dispatch_result_id = Some(0);
             Ok(())
@@ -24425,6 +24429,66 @@ mod demo {
             model.apply_fragment_location(&TestMeasurer).unwrap();
             assert_hover_matches_scene(&model);
             assert_eq!(model.pipeline_rebuild_count, 2);
+        }
+
+        #[test]
+        fn interactive_page_worker_tracks_fragment_target_without_changing_generation() {
+            let mut application = InteractiveDemo {
+                model: rendered_model_at(
+                    FixtureLocation {
+                        page: FixturePage::Index,
+                        fragment: Some("script-action".into()),
+                    },
+                    800.0,
+                ),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, _wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            let generation = application.model.document_generation().unwrap();
+            let target = application.model.rendered_target_target;
+
+            application.sync_page_worker().unwrap();
+            let live_worker = application.page_worker.as_ref().unwrap();
+            assert_eq!(live_worker.generation, generation);
+            let worker = &live_worker.worker;
+            assert_eq!(worker.requested_document_target(), target);
+            assert!(target.is_some());
+
+            for (fragment, expected) in [
+                (Some("picture"), Some("picture")),
+                (Some("missing-fragment"), None),
+                (Some("SCRIPT-ACTION"), None),
+                (None, None),
+            ] {
+                assert!(application.model.navigation.navigate(FixtureLocation {
+                    page: FixturePage::Index,
+                    fragment: fragment.map(Into::into),
+                }));
+                application
+                    .model
+                    .apply_fragment_location(&TestMeasurer)
+                    .unwrap();
+                application.sync_page_worker().unwrap();
+
+                let expected_target = expected.and_then(|id| {
+                    element_with_id(&application.model.retained_document.as_ref().unwrap().1, id)
+                });
+                let live_worker = application.page_worker.as_ref().unwrap();
+                assert_eq!(live_worker.generation, generation);
+                let worker = &live_worker.worker;
+                assert_eq!(worker.requested_document_target(), expected_target);
+            }
+
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
         }
 
         #[test]

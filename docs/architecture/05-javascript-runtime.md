@@ -50,7 +50,7 @@ Selector input is capped at 1,024 UTF-16 code units and 4,096 UTF-8 bytes. Fixed
 
 Enabled/disabled inheritance is derived in query-local scratch after the first eligible candidate without its own `disabled` attribute. Three bitsets store disabled fieldset, select and optgroup ancestry, and a `NodeId` stack visits the bounded document tree. Their maximum logical payload at 65,536 nodes is 24 KiB for the bitsets plus 256 KiB for the stack; vector spare capacity and allocator overhead are excluded. The vectors are released with the selector invocation, and no disabled state is retained in the DOM.
 
-The DOM selector subset also supports `:target`. The host supplies the connected `NodeId` already resolved from the current document fragment; the query path performs no URL parsing or fragment lookup. `:target` composes with `:not()` and selector lists in all six selector methods. Binding or taking a document clears this state.
+The DOM selector subset also supports `:target`. The host supplies the connected `NodeId` already resolved from the current document fragment; the query path performs no URL parsing or fragment lookup. `:target` composes with `:not()` and selector lists in all six selector methods. Binding or taking a document clears this state. The page worker stores the latest owner value in a one-slot atomic and applies it to `ScriptRuntime` before each page task. Invalid or disconnected identities clear the runtime target. Each worker is scoped to one navigation generation, so a replacement worker starts without the prior document's target.
 
 ## Trusted-fixture `Element.querySelector()` subset
 

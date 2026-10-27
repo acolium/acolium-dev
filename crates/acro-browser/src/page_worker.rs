@@ -1,10 +1,11 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock, TryLockError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use acro_dom::Document;
+use acro_foundation::NodeId;
 use acro_script::{ScriptLimits, ScriptRuntime};
 
 use crate::task_runner::PageDispatchDiagnosticsHandle;
@@ -38,6 +39,7 @@ pub struct PageWorkerDispatchResult {
 struct PageWorkerIngress {
     state: Mutex<PageWorkerIngressState>,
     worker_thread: OnceLock<thread::Thread>,
+    document_target: AtomicU32,
     retry_requested: AtomicBool,
     retry_notification_pending: AtomicBool,
 }
@@ -57,6 +59,7 @@ impl PageWorkerIngress {
                 stopped: false,
             }),
             worker_thread: OnceLock::new(),
+            document_target: AtomicU32::new(0),
             retry_requested: AtomicBool::new(false),
             retry_notification_pending: AtomicBool::new(false),
         }
@@ -306,6 +309,25 @@ impl PageWorker {
             },
             on_update_ready,
         )
+    }
+
+    /// Publishes the navigation owner's resolved fragment target for the next page task.
+    ///
+    /// The worker validates the element against its active document immediately before running
+    /// each task. An invalid or disconnected target is treated as no target. Passing `None`
+    /// clears the current target.
+    pub fn set_document_target(&self, target: Option<NodeId>) {
+        self.ingress
+            .document_target
+            .store(encode_document_target(target), Ordering::Release);
+    }
+
+    /// Returns the latest fragment target published by the navigation owner.
+    ///
+    /// The worker applies this value at its next task boundary.
+    #[must_use]
+    pub fn requested_document_target(&self) -> Option<NodeId> {
+        decode_document_target(self.ingress.document_target.load(Ordering::Acquire))
     }
 
     fn spawn_with_wakeup<DispatchOutcome>(
@@ -675,6 +697,17 @@ impl PageWorker {
     }
 }
 
+fn encode_document_target(target: Option<NodeId>) -> u32 {
+    target.map_or(0, |target| {
+        u32::try_from(target.index() + 1).expect("NodeId encoding fits in u32")
+    })
+}
+
+fn decode_document_target(encoded: u32) -> Option<NodeId> {
+    let index = usize::try_from(encoded.checked_sub(1)?).ok()?;
+    NodeId::from_index(index)
+}
+
 impl Drop for PageWorker {
     fn drop(&mut self) {
         self.request_shutdown();
@@ -785,6 +818,10 @@ where
                 discarded_queued_tasks: 0,
             };
         }
+
+        runner.set_document_target(decode_document_target(
+            ingress.document_target.load(Ordering::Acquire),
+        ));
 
         let mut dispatch_task = true;
         let mut dispatched_outcome = None;
@@ -1147,6 +1184,80 @@ mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn worker_applies_owner_resolved_target_before_each_task() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><p id='first'>First</p><p id='second'>Second</p></body></html>",
+        )
+        .expect("trusted fixture parses");
+        let first = document
+            .node_ids()
+            .find(|&node_id| {
+                document.node(node_id).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Element(element) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "first"))
+                })
+            })
+            .expect("first target exists");
+        let second = document
+            .node_ids()
+            .find(|&node_id| {
+                document.node(node_id).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Element(element) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "second"))
+                })
+            })
+            .expect("second target exists");
+        let (observed_sender, observed_receiver) = mpsc::channel();
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |_, runtime| {
+                let target = runtime.evaluate(
+                    "var target = document.querySelector(':target'); target === null ? null : target.getAttribute('id')",
+                );
+                observed_sender
+                    .send(target)
+                    .expect("the test observes each dispatched task");
+            },
+        )
+        .expect("worker runtime starts");
+
+        for (target, expected) in [
+            (Some(first), ScriptValue::String("first".into())),
+            (Some(second), ScriptValue::String("second".into())),
+            (None, ScriptValue::Null),
+            (
+                Some(NodeId::from_index(65_535).expect("invalid document target ID fits")),
+                ScriptValue::Null,
+            ),
+        ] {
+            worker.set_document_target(target);
+            assert_eq!(
+                submit_after_transient_contention(
+                    &worker,
+                    BrowserTask::new(generation, BrowserTaskEvent::Click { target: first }),
+                ),
+                PageWorkerSubmitOutcome::Queued
+            );
+            assert_eq!(
+                observed_receiver
+                    .recv_timeout(Duration::from_secs(5))
+                    .expect("task observes the latest target"),
+                Ok(expected)
+            );
+        }
+
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
     }
 
     #[test]
