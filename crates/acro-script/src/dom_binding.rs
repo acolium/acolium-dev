@@ -1042,6 +1042,7 @@ const DOM_BOOTSTRAP: &str = r#"
     nodeName: { get() { return bridge.nodeName(handleFor(this)); } },
     isConnected: { get() { return bridge.isConnected(handleFor(this)); } },
     parentNode: { get() { return wrap(bridge.parentNode(handleFor(this))); } },
+    parentElement: { get() { return wrap(bridge.parentElement(handleFor(this))); } },
     firstChild: { get() { return wrap(bridge.firstChild(handleFor(this))); } },
     lastChild: { get() { return wrap(bridge.lastChild(handleFor(this))); } },
     previousSibling: { get() { return wrap(bridge.previousSibling(handleFor(this))); } },
@@ -2192,6 +2193,20 @@ impl DomBinding {
                 let handle =
                     parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
                 let parent = parent_node(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))?;
+                parent
+                    .map(|handle| make_token(ctx.clone(), handle))
+                    .transpose()
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "parentElement",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                let parent = parent_element(&state, handle)
                     .map_err(|error| throw_binding_error(&ctx, error))?;
                 parent
                     .map(|handle| make_token(ctx.clone(), handle))
@@ -4005,6 +4020,32 @@ fn parent_node(
         parent_index,
     )
     .map(Some)
+}
+
+fn parent_element(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let parent_id = document
+        .node(handle.node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?
+        .parent();
+    let Some(parent_id) = parent_id else {
+        return Ok(None);
+    };
+    let parent = document
+        .node(parent_id)
+        .ok_or(DocumentBindingError::InvalidNode)?;
+    if !matches!(parent.kind(), NodeKind::Element(_)) {
+        return Ok(None);
+    }
+    Ok(Some(NodeHandle {
+        generation: handle.generation,
+        node_id: parent_id,
+        _owner_thread_bound: PhantomData,
+    }))
 }
 
 fn first_child(

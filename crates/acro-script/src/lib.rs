@@ -3163,6 +3163,64 @@ mod tests {
     }
 
     #[test]
+    fn trusted_node_parent_element_tracks_immediate_element_parent() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const status = document.getElementById('status');
+                  const root = status.parentNode;
+                  const text = status.firstChild;
+                  const detached = document.createElement('section');
+                  const leaf = document.createTextNode('leaf');
+                  detached.appendChild(leaf);
+                  const initial = root.parentElement === null
+                    && status.parentElement === null
+                    && text.parentElement === status
+                    && detached.parentElement === null
+                    && leaf.parentElement === detached;
+
+                  status.appendChild(detached);
+                  const attached = detached.parentElement === status;
+                  const replacement = document.createElement('strong');
+                  status.replaceChild(replacement, detached);
+                  const replaced = replacement.parentElement === status
+                    && detached.parentElement === null
+                    && leaf.parentElement === detached;
+                  status.removeChild(replacement);
+                  return initial && attached && replaced
+                    && replacement.parentElement === null;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn trusted_node_parent_element_rejects_wrong_and_stale_receivers() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.parentElementText = document.getElementById('status').firstChild; globalThis.parentElementGetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(parentElementText), 'parentElement').get; true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_throws_named(&mut runtime, "parentElementGetter.call({})", "TypeError");
+
+        runtime
+            .bind_document(document_with_status("Replacement"))
+            .expect("replacement document binds");
+        assert_throws_named(&mut runtime, "parentElementText.parentElement", "TypeError");
+    }
+
+    #[test]
     fn trusted_node_creation_uses_dom_string_conversion_and_checks_arguments() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

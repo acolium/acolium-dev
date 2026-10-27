@@ -2,43 +2,47 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (trusted-fixture Node.isConnected)
+## Latest handover — 2026-10-27 (trusted-fixture Node.parentElement)
 
 ### Repository state and exact-commit reviews
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Source commit `2df6735c9d0913f99fbb87b683ad33911dfbbbb9` (`script: expose node connection state`), parent `8f65c6b10eb4678bb128b752fdf7e8fb37b2a426`, is the latest implementation commit.
-- A fresh GPT-6 Luna High review checked the exact `8f65c6b` diff, source/evidence claims, links and next-target handover. It found no actionable findings and ran `git diff --check`, `./scripts/assert-no-ci.sh` and ancestry verification; it ran no tests.
-- Source commit `f45c986` (`script: add bounded node contains`), reviewed before its documentation commit, also received a fresh exact-commit review with no actionable findings; that reviewer did not run tests. Earlier docs commits `d983655` and `438050e` record reverse traversal and its removal-revision correction; the correction received a clean exact-commit review.
-- The exact review of `2df6735` found no actionable implementation issues and one low-severity handover wording issue: it instructed the next agent to commit work that was already committed. This docs correction fixes that sentence. The reviewer independently passed both focused `isConnected` tests, `scripts/check-local.sh`, `git diff --check` and `scripts/assert-no-ci.sh`. Review this correction commit with a fresh GPT-6 Luna High subagent before creating another commit. No pull request is attached or known; do not push or create one without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Branch HEAD before this target was docs correction commit `f56df7f755fa16c213e5b2927ab3cf7f3058efd3` (`docs: correct connectedness handover`), parent `2df6735c9d0913f99fbb87b683ad33911dfbbbb9`.
+- A fresh GPT-6 Luna High reviewer checked exact commit `f56df7f` and found no actionable findings. It verified the `Node.isConnected` handover correction and the next bounded target, and passed `git diff --check`, `./scripts/assert-no-ci.sh` and ancestry verification; no tests were run for this docs-only commit.
+- Source commit `2df6735` (`script: expose node connection state`) received an exact review with no implementation findings and one low-severity handover wording finding, corrected by `f56df7f`. The source reviewer independently passed both focused `isConnected` tests, `scripts/check-local.sh`, the diff check and no-CI guard. Earlier commits `8f65c6b` and `f45c986` also received fresh reviews; see the preceding handover history.
+- This increment adds `Node.parentElement`, deterministic tests and evidence. Record its exact commit hash and review outcome in the next handover. Review every commit with a fresh GPT-6 Luna High subagent before creating another commit. No pull request is attached or known; do not push or create one without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
 ### Target completed
 
-- The trusted-fixture base `Node` prototype exposes read-only `isConnected`. It returns true for the bound document root and its descendants, false for detached nodes/subtrees, and observes live parent changes.
-- The host validates wrapper/document-generation identity and walks existing parent links iteratively, bounded by the current document node count. No traversal storage, cache or DOM field was added. With no shadow-tree support, the parent-chain check implements the supported tree subset. See [Node.isConnected evidence](../evidence/dom-node-is-connected.md).
-- Script tests cover the document root, connected element/text nodes, detached subtrees, append/replace/remove changes, invalid receivers and stale wrappers.
+- The trusted-fixture base `Node` prototype exposes read-only `parentElement`. It returns the live immediate parent only when the parent is an element; a document parent or missing parent returns null.
+- The host validates wrapper/document-generation identity, reads one parent link, checks the existing `NodeKind`, and returns an element through the existing generation-scoped wrapper path. No tree walk, new DOM storage, traversal buffer or result cache was added. See [Node.parentElement evidence](../evidence/dom-node-parent-element.md).
+- Tests cover text and element parents, document-parent and detached-root null results, detached descendants, live append/replace/remove changes, wrapper identity, wrong receivers and stale generations.
+
+### Before and after
+
+- Before this target, wrappers exposed `parentNode` but not `parentElement`. Scripts now get the immediate element parent directly, with `null` for a document or absent parent and live results after tree changes.
 
 ### Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script trusted_node_is_connected -- --nocapture`: 2 tests passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script trusted_node_parent_element -- --nocapture`: 2 tests passed.
 - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace checks, tests and examples, including all 206 interactive-demo tests, strict Clippy and local policy checks.
-- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the complete source and documentation diff. The full local gate ran after the implementation; no renderer or native-input test was needed.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the complete source and documentation diff. The full local gate ran after implementation; no renderer or native-input test was needed.
 
 ### Verification not performed; limits and stop point
 
 - No render smoke, native UI or physical-input acceptance, browser interoperability, allocation/RSS profile, standalone latency benchmark, or complete CSS Level 3 / ES2026 conformance run was performed for this getter.
-- The runtime does not support shadow trees or cross-realm platform wrappers. The parent-chain check proves connectedness only for the currently supported bound document tree.
-- This bounded target is committed as `2df6735` and locally green. The exact review found no implementation issues; the handover wording issue is corrected here. Continue after this correction commit receives its required fresh exact-commit review.
+- The bridge has no cross-realm platform wrappers. It supports only the fixture’s `Document`, `Element` and text node kinds; this does not establish general DOM/WebIDL conformance.
+- This bounded target is implemented and locally green. The next step after this increment is a fresh exact-commit review; proceed with the target below only after it completes.
 
-### Next bounded target — trusted-fixture `Node.parentElement`
+### Next bounded target — trusted-fixture `Node.hasChildNodes()`
 
-Add the read-only `parentElement` getter to the base `Node` prototype. Return the immediate parent wrapper only when the live parent is an element; return `null` for a document parent, no parent or a detached root. Reuse existing node wrappers, generation checks, parent links and element classification. Consult the current DOM Standard before implementation and preserve wrong/stale receiver `TypeError` behavior.
+Add the `hasChildNodes()` method to the base `Node` prototype. Return whether the current node has at least one child by reading its existing first-child link. Preserve receiver and generation validation; add no child collection, traversal or retained cache. Consult the current DOM Standard and Web IDL method contract before editing.
 
-Cover element and text nodes, a node whose parent is the document, detached nodes, live append/remove/replace changes, wrapper identity, wrong receivers and stale generations. The getter should read one live parent link without a traversal buffer or retained cache. Update architecture, DOM evidence, testing, performance, roadmap and handover. Run focused tests and the complete local gate; no rendering smoke is needed unless rendering changes. Obtain a fresh GPT-6 Luna High review of each exact commit before creating the following commit.
+Cover the document root, nonempty elements, text nodes, empty elements, detached nodes, live append/remove/replace changes, wrong receivers and stale generations. Update architecture, DOM evidence, testing, performance, roadmap and handover. Run focused tests and the complete local gate; rendering smoke is unnecessary unless rendering changes. Obtain a fresh GPT-6 Luna High review of every exact commit before creating the following commit.
 
 ### Invariants and PR / CI constraints
 
 - Preserve owner-thread execution, runtime/document-generation validation, stable `NodeId` identity, current live-tree semantics, bounded arena storage and document ownership.
-- Do not add shadow-tree behavior, connectivity caches, new DOM storage, page-worker behavior or broad WebIDL support in this slice.
+- Do not add child collections, shadow-tree behavior, new DOM storage, page-worker behavior or broad WebIDL support in this slice.
 - Keep `.github/workflows/` absent. Do not push or create a pull request without explicit human authorization.
 
 ## Previous handover — 2026-10-27 (bounded attribute value operators)
