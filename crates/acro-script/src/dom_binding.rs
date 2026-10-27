@@ -48,6 +48,7 @@ const QUERY_SELECTOR_LINK: u16 = 1 << 11;
 const QUERY_SELECTOR_READ_ONLY: u16 = 1 << 12;
 const QUERY_SELECTOR_READ_WRITE: u16 = 1 << 13;
 const QUERY_SELECTOR_VISITED: u16 = 1 << 14;
+const QUERY_SELECTOR_TARGET: u16 = 1 << 15;
 const QUERY_SELECTOR_NODE_STATE_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = QUERY_SELECTOR_NODE_STATE_BITS;
 const QUERY_SELECTOR_ONLY_CHILD: u16 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
@@ -109,6 +110,7 @@ struct QuerySelectorMatchTerms<'query, 'source> {
     language_tags: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
     negated_selectors:
         &'query [Option<QuerySelectorNegation<'source>>; MAX_QUERY_SELECTOR_NEGATIONS],
+    target_target: Option<NodeId>,
     language_source_cache: &'query RefCell<QuerySelectorLanguageSourceCache>,
     checked_option_cache: &'query RefCell<QuerySelectorCheckedOptionCache>,
     disabled_state_cache: &'query RefCell<QuerySelectorDisabledStateCache>,
@@ -1202,6 +1204,8 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_LINK
                     } else if pseudo_class.eq_ignore_ascii_case("visited") {
                         QUERY_SELECTOR_VISITED
+                    } else if pseudo_class.eq_ignore_ascii_case("target") {
+                        QUERY_SELECTOR_TARGET
                     } else if pseudo_class.eq_ignore_ascii_case("read-only") {
                         QUERY_SELECTOR_READ_ONLY
                     } else if pseudo_class.eq_ignore_ascii_case("read-write") {
@@ -1367,11 +1371,15 @@ impl<'a> SimpleQuerySelector<'a> {
             attributes,
             language_tags,
             negated_selectors,
+            target_target,
             language_source_cache,
             checked_option_cache,
             disabled_state_cache,
         } = terms;
         if self.pseudo_class_flags & QUERY_SELECTOR_VISITED != 0 {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_TARGET != 0 && target_target != Some(node_id) {
             return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_EMPTY != 0 && !element_state.is_empty {
@@ -1683,7 +1691,9 @@ struct QuerySelectorList<'a> {
     has_last_child_pseudo_class: bool,
     has_empty_pseudo_class: bool,
     has_root_pseudo_class: bool,
+    has_target_pseudo_class: bool,
     document_element: Option<NodeId>,
+    target_target: Option<NodeId>,
     has_nth_child_pseudo_class: bool,
     has_nth_last_child_pseudo_class: bool,
     has_nth_of_type_pseudo_class: bool,
@@ -1818,7 +1828,9 @@ impl<'a> QuerySelectorList<'a> {
             has_last_child_pseudo_class: false,
             has_empty_pseudo_class: false,
             has_root_pseudo_class: false,
+            has_target_pseudo_class: false,
             document_element: None,
+            target_target: None,
             has_nth_child_pseudo_class: false,
             has_nth_last_child_pseudo_class: false,
             has_nth_of_type_pseudo_class: false,
@@ -1902,6 +1914,8 @@ impl<'a> QuerySelectorList<'a> {
                     requirements.pseudo_class_flags & QUERY_SELECTOR_EMPTY != 0;
                 list.has_root_pseudo_class |=
                     requirements.pseudo_class_flags & QUERY_SELECTOR_ROOT != 0;
+                list.has_target_pseudo_class |=
+                    requirements.pseudo_class_flags & QUERY_SELECTOR_TARGET != 0;
                 list.has_nth_child_pseudo_class |= requirements.nth_child;
                 list.has_nth_last_child_pseudo_class |= requirements.nth_last_child;
                 list.has_nth_of_type_pseudo_class |= requirements.nth_of_type;
@@ -1953,7 +1967,12 @@ impl<'a> QuerySelectorList<'a> {
         Some(list)
     }
 
-    fn bind_document(&mut self, document: &Document) {
+    fn bind_document(&mut self, document: &Document, target_target: Option<NodeId>) {
+        self.target_target = if self.has_target_pseudo_class {
+            target_target.filter(|target| query_selector_node_is_connected(document, *target))
+        } else {
+            None
+        };
         self.document_element = if self.has_root_pseudo_class {
             document.children(document.root()).find(|child_id| {
                 matches!(
@@ -1973,6 +1992,7 @@ impl<'a> QuerySelectorList<'a> {
             attributes: &self.attributes,
             language_tags: &self.language_tags,
             negated_selectors: &self.negated_selectors,
+            target_target: self.target_target,
             language_source_cache: &self.language_source_cache,
             checked_option_cache: &self.checked_option_cache,
             disabled_state_cache: &self.disabled_state_cache,
@@ -2320,6 +2340,17 @@ impl<'a> QuerySelectorList<'a> {
             },
         )
     }
+}
+
+fn query_selector_node_is_connected(document: &Document, node_id: NodeId) -> bool {
+    let mut current = Some(node_id);
+    while let Some(current_id) = current {
+        if current_id == document.root() {
+            return true;
+        }
+        current = document.node(current_id).and_then(Node::parent);
+    }
+    false
 }
 
 fn element_is_empty(document: &Document, node_id: NodeId) -> Result<bool, DocumentBindingError> {
@@ -4492,6 +4523,7 @@ struct BindingState {
     next_generation: u64,
     generation: Option<DocumentGeneration>,
     document: Option<Document>,
+    target_target: Option<NodeId>,
     pending_select_events: PendingSelectEvents,
 }
 
@@ -4563,6 +4595,7 @@ impl DomBinding {
                 next_generation: 0,
                 generation: None,
                 document: None,
+                target_target: None,
                 pending_select_events: PendingSelectEvents::new(),
             })),
         })
@@ -4577,6 +4610,7 @@ impl DomBinding {
         state.next_generation = generation.sequence;
         state.generation = Some(generation);
         state.document = Some(document);
+        state.target_target = None;
         state.pending_select_events.clear();
         Ok(generation)
     }
@@ -4597,6 +4631,31 @@ impl DomBinding {
         self.state.borrow().generation
     }
 
+    pub(crate) fn set_document_target(
+        &mut self,
+        target: Option<NodeId>,
+    ) -> Result<(), DocumentBindingError> {
+        let mut state = self.state.borrow_mut();
+        let document = bound_document(&state)?;
+        if let Some(target) = target {
+            let node = document
+                .node(target)
+                .ok_or(DocumentBindingError::InvalidNode)?;
+            if !matches!(node.kind(), NodeKind::Element(_)) {
+                return Err(DocumentBindingError::WrongNodeKind);
+            }
+            let mut ancestor = target;
+            while ancestor != document.root() {
+                ancestor = document
+                    .node(ancestor)
+                    .and_then(Node::parent)
+                    .ok_or(DocumentBindingError::InvalidNode)?;
+            }
+        }
+        state.target_target = target;
+        Ok(())
+    }
+
     pub(crate) fn event_dispatch_target(&self, node_id: NodeId) -> Option<(u64, u64, usize)> {
         let state = self.state.borrow();
         let generation = state.generation?;
@@ -4613,6 +4672,7 @@ impl DomBinding {
     pub(crate) fn take_document(&mut self) -> Result<Document, DocumentBindingError> {
         let mut state = self.state.borrow_mut();
         state.generation = None;
+        state.target_target = None;
         state.pending_select_events.clear();
         state
             .document
@@ -6014,7 +6074,7 @@ fn query_elements_by_selector_within(
         Some(handle) => checked_document(&state, handle)?,
         None => bound_document(&state)?,
     };
-    selector.bind_document(document);
+    selector.bind_document(document, state.target_target);
     let type_positions = QuerySelectorTypePositions::build(document, &selector)?;
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
     let root = boundary.map_or_else(|| document.root(), |handle| handle.node_id);
@@ -6077,7 +6137,7 @@ fn matches_element_by_selector(
     };
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
-    selector.bind_document(document);
+    selector.bind_document(document, state.target_target);
     let Some(NodeKind::Element(_)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
@@ -6110,7 +6170,7 @@ fn lookup_closest_element_by_selector(
 
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
-    selector.bind_document(document);
+    selector.bind_document(document, state.target_target);
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
     if !selector.has_frame_matching_branches() {
         let mut current = Some(handle.node_id);
@@ -6167,7 +6227,7 @@ fn lookup_element_by_selector_within(
         Some(handle) => checked_document(&state, handle)?,
         None => bound_document(&state)?,
     };
-    selector.bind_document(document);
+    selector.bind_document(document, state.target_target);
     let type_positions = QuerySelectorTypePositions::build(document, &selector)?;
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
     let root = boundary.map_or_else(|| document.root(), |handle| handle.node_id);

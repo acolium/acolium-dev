@@ -624,6 +624,17 @@ impl ScriptRuntime {
         self.dom_binding.generation()
     }
 
+    /// Supplies the owner-resolved element for the active document's URL fragment.
+    ///
+    /// Call with `None` when the current URL has no matching element. Rebinding or taking the
+    /// document clears this state. The supplied node must be an element in the active document.
+    pub fn set_document_target(
+        &mut self,
+        target: Option<NodeId>,
+    ) -> Result<(), DocumentBindingError> {
+        self.dom_binding.set_document_target(target)
+    }
+
     /// Looks up the first element with the exact `id` value in document tree order.
     pub fn lookup_element_by_id(
         &self,
@@ -1612,13 +1623,14 @@ fn bounded_js_string(
 #[cfg(test)]
 mod tests {
     use super::{
-        ClickEventDetail, JobPumpStopReason, MAX_CLICK_LISTENERS, MAX_EVENT_LISTENERS_PER_DOCUMENT,
-        MAX_EXCEPTION_MESSAGE_BYTES, MAX_JOBS_PER_PUMP, ScriptBeforeInputDispatchOutcome,
-        ScriptClickDispatchOutcome, ScriptDoubleClickDispatchOutcome, ScriptError, ScriptInputType,
-        ScriptKey, ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime,
-        ScriptThrownValueKind, ScriptValue,
+        ClickEventDetail, DocumentBindingError, JobPumpStopReason, MAX_CLICK_LISTENERS,
+        MAX_EVENT_LISTENERS_PER_DOCUMENT, MAX_EXCEPTION_MESSAGE_BYTES, MAX_JOBS_PER_PUMP,
+        ScriptBeforeInputDispatchOutcome, ScriptClickDispatchOutcome,
+        ScriptDoubleClickDispatchOutcome, ScriptError, ScriptInputType, ScriptKey,
+        ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime, ScriptThrownValueKind,
+        ScriptValue,
     };
-    use acro_dom::{Attribute, Document, DocumentLimits, NodeKind};
+    use acro_dom::{Attribute, Document, DocumentLimits, Node, NodeKind};
     use acro_foundation::NodeId;
     use rquickjs::Function;
 
@@ -4262,6 +4274,174 @@ mod tests {
     }
 
     #[test]
+    fn target_selector_is_valid_when_the_document_has_no_fragment_target() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const first = document.querySelector('button');
+                  return document.querySelector(':TARGET') === null &&
+                    document.querySelectorAll(':target').length === 0 &&
+                    main.querySelector(':target') === null &&
+                    main.querySelectorAll(':target').length === 0 &&
+                    first.matches(':target') === false &&
+                    first.closest(':target') === null &&
+                    document.querySelectorAll(':not(:target)').length === 3;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":target is a valid selector with no current fragment target; exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
+    fn target_selectors_follow_the_owner_supplied_element_across_dom_methods() {
+        let mut document = document_with_query_targets();
+        let detached = document
+            .create_element("aside", vec![Attribute::new("id", "detached")])
+            .expect("detached element fits the fixture");
+        let targets: Vec<_> = document
+            .node_ids()
+            .filter(|node_id| {
+                matches!(
+                    document.node(*node_id).map(Node::kind),
+                    Some(NodeKind::Element(element))
+                        if element.attributes.iter().any(|attribute|
+                            attribute.name.as_ref() == "id"
+                                && attribute.value.as_ref() == "shared")
+                )
+            })
+            .collect();
+        assert_eq!(targets.len(), 2, "the fixture has two same-ID targets");
+        let first_target = targets[0];
+        let second_target = targets[1];
+        let document_root = document.root();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.set_document_target(Some(document_root)),
+            Err(DocumentBindingError::WrongNodeKind)
+        );
+        assert_eq!(
+            runtime.set_document_target(Some(detached)),
+            Err(DocumentBindingError::InvalidNode)
+        );
+        runtime
+            .set_document_target(Some(first_target))
+            .expect("the owner supplies a live element target");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const buttons = document.querySelectorAll('button');
+                  const first = buttons[0];
+                  const second = buttons[1];
+                  globalThis.targetSnapshot = document.querySelectorAll(':target');
+                  return document.querySelector(':TARGET') === first &&
+                    targetSnapshot.length === 1 && targetSnapshot[0] === first &&
+                    main.querySelector(':target') === first &&
+                    main.querySelectorAll(':target').length === 1 &&
+                    first.matches(':target') && first.closest(':target') === first &&
+                    !second.matches(':target') && second.closest(':target') === null &&
+                    document.querySelectorAll(':not(:target)').length === 2 &&
+                    document.querySelectorAll(':target, button#shared').length === 2;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":target uses the owner-supplied element across all six selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_target(Some(second_target))
+            .expect("the owner may update the current fragment target");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const second = document.querySelectorAll('button')[1];
+                  const first = document.querySelectorAll('button')[0];
+                  return document.querySelector(':target') === second &&
+                    document.querySelectorAll(':target')[0] === second &&
+                    second.matches(':target') && !first.matches(':target') &&
+                    targetSnapshot.length === 1 &&
+                    targetSnapshot[0] === first;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "target changes are live while querySelectorAll results stay static; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_target(Some(first_target))
+            .expect("the first target is restored before tree mutation");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const first = document.querySelectorAll('button')[0];
+                  main.removeChild(first);
+                  const detached = !first.matches(':target') &&
+                    first.closest(':target') === null &&
+                    document.querySelectorAll(':target').length === 0 &&
+                    document.querySelectorAll(':not(:target)').length === 2;
+                  main.appendChild(first);
+                  return detached && first.matches(':target') &&
+                    document.querySelectorAll(':target')[0] === first;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "a detached target stops matching until it returns to the document; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_target(None)
+            .expect("no matching fragment clears the target");
+        assert_eq!(
+            runtime.evaluate(
+                "document.querySelectorAll(':target').length === 0 && document.querySelectorAll(':not(:target)').length === 3"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        runtime
+            .set_document_target(Some(second_target))
+            .expect("target is set before document replacement");
+        let document = runtime.take_document().expect("document is returned");
+        assert_eq!(
+            runtime.set_document_target(Some(second_target)),
+            Err(DocumentBindingError::NoDocument)
+        );
+        runtime.bind_document(document).expect("document rebinds");
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll(':target').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "taking or rebinding a document clears the previous target; exception: {:?}",
+            runtime.last_exception_details()
+        );
+        runtime
+            .set_document_target(Some(first_target))
+            .expect("target is set before document replacement");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("replacement document binds");
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll(':target').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "document replacement clears the previous target; exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
     fn link_selectors_match_live_html_hyperlinks_across_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
@@ -4342,6 +4522,8 @@ mod tests {
             ":linking",
             ":visited()",
             ":visiteding",
+            ":target()",
+            ":targeting",
             ":any-link",
         ] {
             assert_throws_named(

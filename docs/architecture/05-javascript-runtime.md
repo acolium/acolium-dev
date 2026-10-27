@@ -50,6 +50,8 @@ Selector input is capped at 1,024 UTF-16 code units and 4,096 UTF-8 bytes. Fixed
 
 Enabled/disabled inheritance is derived in query-local scratch after the first eligible candidate without its own `disabled` attribute. Three bitsets store disabled fieldset, select and optgroup ancestry, and a `NodeId` stack visits the bounded document tree. Their maximum logical payload at 65,536 nodes is 24 KiB for the bitsets plus 256 KiB for the stack; vector spare capacity and allocator overhead are excluded. The vectors are released with the selector invocation, and no disabled state is retained in the DOM.
 
+The DOM selector subset also supports `:target`. The host supplies the connected `NodeId` already resolved from the current document fragment; the query path performs no URL parsing or fragment lookup. `:target` composes with `:not()` and selector lists in all six selector methods. Binding or taking a document clears this state.
+
 ## Trusted-fixture `Element.querySelector()` subset
 
 `Element.querySelector(selectors)` uses the same bounded selector-list grammar, input limits and errors as `Document.querySelector()`, but searches only strict descendants of the receiver and returns the first matching descendant element in preorder or `null`, independent of branch order. The receiver and its ancestors above it may satisfy earlier selector compounds, while none can be returned as the query result. It reads current IDs, classes, attributes and child links on each call and returns wrappers through the same generation-scoped identity cache. Generic elements receive an element prototype layer; text nodes keep the base node prototype, and calling the element method with a non-element receiver throws `TypeError`.
