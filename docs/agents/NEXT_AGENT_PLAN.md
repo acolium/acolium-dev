@@ -6,7 +6,7 @@ Date: 2026-10-28
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Latest source commit: `a2edcf778342498c158fc7148cbba5b9882c0c3c` (`script: support empty selectors`), parent `b25de82de8b1af2bc02faea4c021e36547eac608`. A fresh GPT-6 Luna High review of this exact commit found no actionable findings and independently passed the focused `:empty` test and `git diff --check`.
-- The separate documentation/handover commit for this source slice must receive its own fresh exact-commit review before another source commit. Its hash and review result must be added by the next handover update.
+- Documentation commit `156b48119055ab70c7da50218c334498082fac10` (`docs: record empty selector support`) received a fresh GPT-6 Luna High exact-commit review. It found one low-severity inconsistency: the `Element.matches()` and `Element.closest()` descriptions omitted `:empty` child-link reads. The reviewer found no other issues and passed `git diff --check` for that exact commit. This corrective docs commit fixes the wording; review it before beginning another source commit and record its hash and result in the next handover update.
 - No pull request is attached or otherwise known. Do not push or create one without explicit authorization. `.github/workflows/` remains absent; preserve the local-only CI policy.
 
 ## Target completed — `:empty` in trusted-fixture DOM selectors
@@ -18,7 +18,7 @@ The existing limits remain: 1,024 UTF-16 code units, 4,096 UTF-8 bytes, eight br
 ### Changes and review
 
 - Source commit `a2edcf778342498c158fc7148cbba5b9882c0c3c` adds `:empty` parsing and matching, coverage across all six methods, live/detached/text/tree mutation cases and sibling-count benchmarks. The fresh exact-commit GPT-6 Luna High reviewer found no actionable findings, independently passed the focused test and `git diff --check`.
-- The docs commit records the source semantics, deterministic coverage, performance observations and this handover. Review that exact commit before beginning another implementation commit.
+- Documentation commit `156b48119055ab70c7da50218c334498082fac10` records the source semantics, deterministic coverage, performance observations and handover. Its fresh review found the one low-severity `matches()`/`closest()` wording inconsistency noted above. The current corrective docs commit fixes it and needs a fresh exact-commit review before the next implementation commit.
 
 ### Verification actually performed
 
@@ -38,7 +38,7 @@ The existing limits remain: 1,024 UTF-16 code units, 4,096 UTF-8 bytes, eight br
 
 - Before this slice, all six selector methods rejected `:empty`. They now evaluate its current child-content predicate across the shared bounded grammar.
 - This remains a trusted-fixture subset. Unsupported selectors, external-page scripts, full DOM/WebIDL behavior, browser interoperability, allocator/RSS, real-page latency, physical native input and broad CSS/ES conformance remain outside the evidence.
-- The source target is complete and reviewed. The documentation/handover changes require a fresh exact-commit review before the next source change.
+- The source target is complete and reviewed. The first documentation commit had one low-severity exact-review finding; this correction addresses it. No source work should start until a fresh exact-commit review of the corrective docs commit passes.
 
 ## Why work continues
 
