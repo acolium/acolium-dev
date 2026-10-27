@@ -2,7 +2,69 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (out-of-range object-position percentages)
+## Latest handover — 2026-10-27 (object-position keyword subset)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- `b10cae1` (`style: support object-position keywords`) is the source head for this handover. A fresh GPT-6 Luna High review of exact commit `b10cae14688d113647d1ac1a6c9fbd4821d95236` found no actionable findings.
+- `bff72e1` (`docs: clarify object-position handover history`) is the preceding handover commit; its fresh GPT-6 Luna High exact-commit review found no actionable findings. It records that `35c901d` had a P2 for omitting its identity, `3ac9bdd` attempted to fix it but retained the same gap, and `bff72e1` correctly identifies both. Do not repeat that handover-history omission.
+- The prior source baseline `5e8dc29` and earlier docs commit `f02bc9a` received fresh reviews. The source review found no actionable findings; the docs review found no actionable findings and documented the object-position subset and record-size cost requested by the `25ceabb` review.
+- This update records the completed keyword slice and next bounded target. Review this exact handover commit with a fresh GPT-6 Luna High agent before producing the next implementation commit.
+- No pull request exists. Do not push or create one without explicit authorization.
+
+### Target pursued and completed
+
+- Decoded raster `<img>` `object-position` accepts case-insensitive `left`, `right`, `top`, `bottom` and `center` as a single keyword or in a two-keyword pair that assigns separate axes in either order. `center` fills the other axis; `center center` is accepted. Two horizontal or two vertical directions are rejected.
+- Accepted keywords map into the existing percentage-based `ObjectPosition`; parser/cascade and paint geometry/UV tests cover the axis mapping, reversed order, one-keyword defaults, clipping and unchanged full image/link hit bounds. The source adds no per-node fields, retained allocations or renderer vertices.
+- CSS object-fit evidence, architecture, roadmap, testing strategy and min/max sizing docs now state the supported keyword subset and remaining gaps. They cite the CSS Values Level 3 position grammar used by CSS Images Level 3.
+
+### Verification actually performed
+
+- Focused tests passed: 2 style object-position tests, 5 paint object-position tests and 4 layout object-fit tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0 with 230 style, 206 layout, 56 paint and 198 interactive-demo tests passing, plus workspace checks and strict Clippy.
+- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` matched its trace fixtures. `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed; `.github/workflows/` remains absent.
+- `CARGO_NET_OFFLINE=true scripts/native-render-smoke.sh`, run with the user's authorized host app access, matched all nine checked-in RGB baselines plus the zoomed-overlay and block-scroll probes. Tracked evidence was unchanged. The current native fixture uses percentage positions, so there is no keyword-specific native screenshot.
+- The fresh exact review of `b10cae1` found no actionable findings and confirmed W3C axis semantics, subset documentation, unchanged hit bounds and no new retained allocation.
+
+### Verification not performed
+
+- A native screenshot that uses the newly accepted keyword spellings, native physical input, browser interoperability, Windows/Linux runtime, allocator/RSS or latency measurement, broad accessibility behavior, or complete CSS 3.0 / ES2026 conformance.
+
+### Before/after observations
+
+- Before `b10cae1`, `object-position` accepted percentages only. After it, common edge/center keywords resolve to the same percentage representation and produce deterministic crop/placement results without changing the element box or hit regions.
+- Full local checks, render traces, native baseline/probe capture and exact review pass. The native image fixture does not yet include keyword syntax.
+
+### Known limitations / risks
+
+- Mixed keyword/percentage pairs, lengths, three/four-component edge-offset forms and `calc()` remain unsupported. Only decoded raster `<img>` is covered; this bounded subset is not general replaced-element or browser conformance.
+- Native runtime, cross-platform behavior, process memory effects and latency remain unverified or unmeasured. The current bounded position representation adds no storage beyond the previously measured `ComputedStyle` and `ImageFragment` fields.
+
+### Why this bounded target ended
+
+- The common one/two-keyword forms are implemented, deterministic geometry and UV behavior is covered, docs match the parser, the full local/native checks pass and the exact source review found no actionable findings. Continue the broader readiness goal with a small extension of the same standards grammar.
+
+### Next bounded target
+
+Add the unambiguous two-value mixed percentage/keyword forms in the CSS Values Level 3 `<position>` grammar while retaining the existing percentage representation: an initial horizontal keyword (`left`, `center`, or `right`) followed by a percentage sets the horizontal keyword and vertical percentage; a percentage followed by a vertical keyword (`top`, `center`, or `bottom`) sets the horizontal percentage and vertical keyword. Preserve out-of-range finite percentages and axis semantics. Keep vertical keywords in first position with a percentage second, horizontal keywords in second position with a percentage first, lengths, three/four-component edge-offset forms and `calc()` unsupported in this slice. Add parser/cascade and paint UV/hit tests for all axis assignments, `center` ambiguity, case handling, out-of-range values, invalid orientations and atomic omission.
+
+### Invariants and planned sequence
+
+- Preserve percentage behavior, all current keyword mappings and keyword-only order flexibility, the centered initial value, non-inheritance, clipping, finite-extreme handling, unresolved placeholders, full element/image/link hit bounds and the six-vertex quad.
+- Resolve supported mixed pairs into the existing two-percentage `ObjectPosition`; do not add record fields, per-node allocations or renderer vertices.
+- Recheck CSS Values Level 3 `<position>` and CSS Backgrounds Level 3 `background-position` before editing. Inspect the parser in `crates/acro-style/src/css.rs`, cascade tests in `crates/acro-style/src/lib.rs` and geometry/UV tests in `crates/acro-paint/src/lib.rs`. Test both valid axis-oriented mixed forms and invalid reversed/same-axis forms.
+- Update CSS object-fit evidence, architecture, roadmap, testing strategy and min/max sizing evidence to match only the implemented forms. Keep native screenshot claims limited to the actual percentage-based fixture.
+- Run focused style/paint/layout tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, native render smoke when available, formatting, `git diff --check` and `scripts/assert-no-ci.sh`.
+- Inspect the complete diff and have a fresh GPT-6 Luna High agent review every exact commit before creating the next commit. Record findings and fixes in the following handover.
+- Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
+
+### PR / CI constraints
+
+- Do not create a new PR without explicit human instruction.
+- Do not add hosted CI without explicit human instruction.
+
+## Historical handover — 2026-10-27 (out-of-range object-position percentages)
 
 ### Repository state
 
