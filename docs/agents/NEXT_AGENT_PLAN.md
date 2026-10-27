@@ -2,61 +2,61 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (object-fit scale-down)
+## Latest handover — 2026-10-27 (bounded object-position percentages)
 
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- The preceding implementation `a37bc60` (`style: support intrinsic object-fit none`) had no source review findings; its fresh GPT-6 Luna High review found a P2 stale-handover issue, corrected in `1dab44f`. Reviews then found a P3 ambiguity in the scale-down test plan, corrected in `2708172` and refined in `7df5ac5`. A fresh GPT-6 Luna High review accepted `7df5ac5` with no findings.
-- Source commit `19ee630` (`style: support object-fit scale-down`) follows `7df5ac5`. A fresh GPT-6 Luna High exact-commit review accepted it with no findings and confirmed the selection semantics, unchanged adjacent values, full-UV centered painting, hit bounds, unresolved fallback and evidence limits. This handover records that review and the next bounded target; review it before any later source commit.
-- The review of `77bfd62` identified the mixed-axis geometry risk in the original `none` plan. `64c7045` corrected the plan to require centered destination intersection, corresponding UVs and mixed-axis regressions; a fresh exact-commit review accepted that correction. Earlier centered `contain` and `cover` implementation commits were also accepted by fresh reviews.
+- `19ee630` (`style: support object-fit scale-down`) and `25ceabb` (`style: support object-position percentages`) are the latest source commits. Fresh GPT-6 Luna High exact-commit reviews examined both. The `25ceabb` review found no geometry or behavior defect and confirmed paint propagation, source UVs, hit bounds and default behavior; it raised a medium documentation request to state the deliberately limited syntax and a low request to record the two added `f32` fields' measured storage costs. This handover resolves both requests. The next syntax-expansion commit still needs a fresh exact-commit review before any later commit.
+- Earlier object-fit review history remains in preceding handovers: `a37bc60`'s stale-plan finding was corrected in `1dab44f`; `2708172` and `7df5ac5` clarified the scale-down test plan; `77bfd62`'s mixed-axis geometry risk was addressed by `64c7045`. Those fixes received fresh exact-commit reviews.
 - No pull request exists. Do not push or create one without explicit authorization.
 
 ### Target pursued and completed
 
-- Decoded raster `<img>` now supports the bounded CSS Images Level 3 `object-fit:fill|contain|cover|none|scale-down` subset. `scale-down` chooses the smaller concrete size from decoded intrinsic dimensions and the contain result. It selects the intrinsic size in an 80×36 box, the contain size in a 16×8 box, and the shared size at the 32×16 equality boundary for the 32×16 fixture.
-- The selected scale-down object fits inside its element's content box and is centered with the full source UV rectangle. Element sizing and image/link hit regions remain unchanged; images without decoded intrinsic dimensions retain full-box placeholder geometry.
-- Style parsing/cascade, layout, paint placement, deterministic tests and CSS evidence were updated. No source UV, renderer, or retained image-fragment field was added for this value.
+- Decoded raster `<img>` supports the bounded CSS Images Level 3 `object-fit:fill|contain|cover|none|scale-down` values and an `object-position` subset accepting exactly two finite percentages in the inclusive 0%–100% range, initially `50% 50%` and non-inherited. The supported position subset is narrower than the standard `<position>` grammar.
+- Object positioning offsets each concrete object by `(content size - object size) × percentage / 100`. Paint clips overflow to the content box and derives corresponding source UVs. The `fill` geometry, full element/image/link hit rectangles, unresolved-image placeholder and six renderer vertices remain unchanged.
+- The 32×16 fixture covers non-centered contain and scale-down placement, bottom-aligned cover cropping and mixed-axis `none` crops. Style, layout and paint tests cover defaults, cascade, geometry, UVs and hits.
 
 ### Verification actually performed
 
-- Focused style parser/cascade tests (2), layout object-fit tests (4), paint object-fit tests (2), and the unresolved-image fallback test (1) passed.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0, including workspace tests, 198 interactive-demo tests, two native-render unit tests, strict Clippy, formatting and local policy checks.
-- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` passed with “render traces match fixtures.” `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed; `.github/workflows/` remains absent.
-- Native screenshot refresh was attempted. `scripts/native-render-smoke.sh` compiled the example, then LaunchServices failed to open its app with `kLSServerCommunicationErr` (-10822). Direct execution of the loose example emitted macOS service errors and did not capture; direct execution from `target/Acrolium.app/Contents/MacOS/native_render` exited 134. No native captures or native evidence records were refreshed. The existing checked-in capture remains the previous revision's evidence and does not show `scale-down`.
+- Focused style object tests (4), layout object-fit tests (4) and paint object-fit tests (4) passed.
+- The first `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` run had one interactive-demo worker timeout (197/198 passed); that test passed in isolation. A full rerun passed, including all 198 demo tests and strict Clippy.
+- The first render smoke showed only the expected new default `object_position: 50% 50%` trace field. After regenerating the three affected traces, removing only that field produced empty diffs against the prior fixtures. `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` then passed. Formatting, `git diff --check` and `scripts/assert-no-ci.sh` passed; `.github/workflows/` remains absent.
+- `CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench flex_layout` measured `ComputedStyle` at 320 bytes versus 312 on the parent and `ImageFragment` at 72 versus 64. At 65,536 nodes, each added two-`f32` field represents up to 512 KiB of record payload (style plus image-fragment upper case: 1 MiB); spare capacity and allocator metadata are excluded. No latency or whole-process memory claim is made.
+- `scripts/native-render-smoke.sh` failed before capture because LaunchServices returned `kLSServerCommunicationErr` (-10822). No updated native appearance or renderer integration is claimed.
 
 ### Verification not performed
 
-- Native screenshot/render integration for `scale-down`, native physical input, browser interoperability, Windows/Linux runtime, allocation/latency benchmarking, broad accessibility behavior, and complete CSS 3.0 / ES2026 conformance.
+- Native screenshot/render integration after `object-fit` and `object-position`, native physical input, browser interoperability, Windows/Linux runtime, whole-process memory and latency effects, broad accessibility behavior, and complete CSS 3.0 / ES2026 conformance.
 - This is a bounded decoded-raster CSS subset, not full browser readiness or broad standards conformance.
 
 ### Before/after observations
 
-- Before `19ee630`, `object-fit:scale-down` was ignored by the parser. After it, the 32×16 decoded image stays 32×16 in an 80×36 box, becomes 16×8 in a 16×8 box, and remains 32×16 at equality. Paint centers each selected size and uses full UVs. Image/link hit regions preserve their original element rectangles.
-- Deterministic tests and render traces pass. Native visual output is not claimed because this environment could not run the capture app.
+- Before `19ee630`, `scale-down` was ignored; after it, the 32×16 image selects 32×16, 16×8 or 32×16 in the tested boxes. Before `25ceabb`, non-default `object-position` was ignored; after it, supported in-range two-value positions change object placement or selected source UVs without changing element or hit bounds.
+- Normalized render traces match after the fixture schema update. Native visual output is not claimed because this environment could not run the capture app.
 
 ### Known limitations / risks
 
-- Only decoded raster `<img>` is covered. Non-default `object-position`, other replaced elements and rounded image-content clipping remain unsupported; native and cross-platform behavior remains unverified.
-- The existing object-size field is reused. No allocation or latency improvement is claimed or benchmarked.
-- The fresh exact review accepted `19ee630`; the planned `object-position` slice still needs its own fresh exact-commit review before another commit.
+- Only decoded raster `<img>` is covered. The current `object-position` parser accepts exactly two finite 0%–100% percentages; keywords, lengths, one/three/four components, out-of-range values and `calc()` remain unsupported. Other replaced elements and rounded image-content clipping remain unsupported; native and cross-platform behavior remains unverified.
+- `ObjectPosition` adds 8 bytes to each measured `ComputedStyle` and `ImageFragment` record on Apple arm64 with Rust 1.95.0. The resulting record-payload upper bound is documented; allocator/RSS and latency effects are unmeasured.
+- The fresh exact review accepted `25ceabb`'s geometry and defaults, with the syntax-limit and storage-documentation requests resolved here. The next syntax-expansion implementation needs its own exact-commit review.
 
 ### Why this bounded target ended
 
-- The bounded value is implemented with parser, cascade, layout, paint/hit and fallback coverage; the full local gate and trace smoke pass. Fresh exact review accepted `19ee630`. Native capture could not run after two launch paths. This handover records the review and plans the next CSS slice.
+- The bounded positioning value is implemented across parser, cascade, layout, paint, hit testing and UV propagation. Focused checks, the full local gate, render smoke, format and policy checks pass; field sizes are measured. The exact review accepted the geometry and defaults, and this documentation records its two requests. Native capture could not run. Continue with the next bounded CSS slice.
 
 ### Next bounded target
 
-Add a bounded CSS Images Level 3 `object-position` subset for decoded raster `<img>`: exactly two finite percentage components, each from 0% through 100%, with the initial value `50% 50%`. Keep position non-inherited. For each axis, place the object at `(content size - object size) × percentage`; then intersect overflowed destinations with the content box and derive source UVs from that intersection. This supports alignment within the box for contain/scale-down and source selection for cover/none while preserving the full element and hit rectangles.
+Expand decoded raster `<img>` `object-position` parsing to accept one or two finite percentage components, including values outside 0%–100%, as a bounded next slice of CSS Images Level 3 `<position>`. A single percentage sets the horizontal position and defaults vertical position to 50%; two values set horizontal and vertical. Keep it non-inherited with the initial value `50% 50%`. Preserve finite, deterministic geometry for large magnitudes and retain current placement/UV/hit behavior for all existing in-range two-value cases. This slice does not claim keyword, length, `calc()` or full grammar support.
 
 ### Invariants and planned sequence
 
-- Re-read this handover and inspect the CSS object-fit evidence, render architecture, current percentage parsing and style/cascade APIs, `ImageFragment`, paint geometry, and WGPU UV propagation before editing. Confirm content-box coordinates and all object-size paths.
-- Add parser/cascade tests for the initial centered value, two-value finite percentages in range, non-inheritance and invalid/unsupported forms. Add deterministic paint tests for non-centered contain and scale-down placement, plus cover and mixed-axis none crops with matching UVs. Assert the centered default is pixel/geometry unchanged and image/link hits remain the full element rectangle.
-- Preserve `fill`, all existing object-fit behavior, unresolved-image placeholders, invalid-geometry guards and six renderer vertices. Do not add keywords, pixel lengths, one/three/four-value syntax, `calc()`, other replaced elements or broad conformance claims in this slice.
-- Update CSS object-fit evidence, architecture, roadmap and test docs. Include the current native-launch limitation if it persists; do not claim performance gains without a relevant benchmark.
-- Run focused tests and `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`; run `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, formatting, `git diff --check` and `scripts/assert-no-ci.sh`. Attempt native smoke if the app launch service is available and report the actual result.
-- After each commit, have a fresh GPT-6 Luna High subagent review that exact commit before creating the next commit. Record review findings and corrections in the following handover.
+- Confirm current parser and paint behavior in `crates/acro-style/src/css.rs`, style/cascade tests, `crates/acro-paint/src/lib.rs`, layout fragment propagation and WGPU UV tests. Read the CSS Images Level 3 `object-position` grammar and confirm percentage position semantics before editing.
+- Add parser/cascade tests for single-value horizontal positioning with a centered vertical default, two-value positions, finite out-of-range values, preserved initial/default and non-inheritance. Add geometry/UV tests for out-of-range placement across contained and overflowed objects, including very large finite percentages; assert no NaN/infinite emitted coordinates and unchanged complete element/hit bounds.
+- Preserve all currently supported in-range results, `fill`, unresolved placeholders, clipping and source UV contracts, invalid-geometry handling and six renderer vertices. Do not add keywords, lengths, `calc()`, other replaced elements or full grammar claims in this slice. Avoid new per-node fields or allocations.
+- Update CSS object-fit evidence, architecture, roadmap and testing docs to describe the expanded bounded subset and remaining syntax gaps. Carry forward native-launch limitation; make no latency claim without a relevant benchmark.
+- Run focused style/layout/paint tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh`. Attempt native smoke if the app launch service is available and record the actual result.
+- Have a fresh GPT-6 Luna High subagent review each exact commit before creating the next commit. Record its findings and any fixes in the following handover.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
 
 ### PR / CI constraints
