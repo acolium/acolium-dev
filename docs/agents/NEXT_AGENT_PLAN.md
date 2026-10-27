@@ -5,47 +5,48 @@ Date: 2026-10-27
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest source commit: `3dd1015d10cbf95f0413d45f227e68635521371f` (`script: support structural child selectors`), parent `7fb0c8c1e4788f049d4402975ce64afd1f16a504`. A fresh GPT-6 Luna High reviewer inspected this exact commit and found no actionable findings; it independently passed the focused structural-selector test and `git diff --check`.
-- The preceding correction `7fb0c8c1e4788f049d4402975ce64afd1f16a504` (`docs: correct general sibling query support`), parent `35e68bcf57c71f3368c30e5cea3aab0644ce5088`, received a fresh GPT-6 Luna High exact-commit review with no actionable findings.
+- Latest source commit: `99b44c3a913b8913addab274fff70cbc0b1bd60b` (`script: support nth-child An+B selectors`), parent `e9cdb72c04641b726d813ffb6d6cfcf77cb47a9d`. A fresh GPT-6 Luna High reviewer inspected this exact commit and found no actionable findings; the focused test and `git diff --check` passed.
+- The preceding selector documentation commit `e9cdb72c04641b726d813ffb6d6cfcf77cb47a9d` (`docs: record structural child selectors`) received a fresh exact-commit GPT-6 Luna High review with no actionable findings.
 - No pull request is attached or otherwise known. Do not push or create one without explicit authorization. `.github/workflows/` remains absent; preserve the local-only CI policy.
 
-## Target completed — structural child-position selectors in trusted-fixture DOM APIs
+## Target completed — `:nth-child(An+B)` in trusted-fixture DOM selectors
 
-All six trusted-fixture selector methods accept `:first-child`, `:last-child` and `:only-child` in the shared bounded selector-list grammar. Position counts element siblings only, ignoring interleaved text nodes. Elements without element siblings, including detached elements, match all three. The rules compose with type/ID/class/attribute terms and descendant, child, adjacent-sibling and general-sibling relations. Pseudo-class names compare ASCII-case-insensitively; malformed or unsupported pseudos reject the full selector list. Existing query order, strict-descendant scope, receiver/ancestor matching, static `NodeList` membership and current-tree mutation behavior remain intact.
+All six trusted-fixture selector methods support `:nth-child()` through the shared bounded selector-list grammar. Formula arguments accept an integer, `odd`, `even`, signed 64-bit coefficients and offsets, and CSS-permitted whitespace; matching uses one-based element-sibling positions and requires an integer solution `n >= 0`. Interleaved text nodes do not change the position. Pseudo names are ASCII-case-insensitive. The formula composes with existing type/ID/class/attribute terms and descendant, child, adjacent-sibling and general-sibling relations. Malformed formulas or overflow reject the full selector list before matching. `matches()` and `closest()` use current sibling links, so mutations are visible; `querySelectorAll()` retains its static membership snapshot.
 
-The existing input and parser bounds remain unchanged: 1,024 UTF-16 code units, 4,096 UTF-8 bytes, eight branches, four compounds per branch, 16 compounds, 128 aggregate terms, 32 terms per category in a compound, and a parser representation no larger than 64 KiB. The selector frame size remains 12 bytes, with at most 768 KiB logical payload at the 65,536-node cap. Child-position checks read live sibling links and retain no position cache or per-candidate allocation.
+Existing input and parser limits remain: 1,024 UTF-16 code units, 4,096 UTF-8 bytes, eight branches, four compounds per branch, 16 compounds, 128 aggregate terms, 32 terms per category in a compound and a parser representation no larger than 64 KiB. Query traversal frames are 16 bytes, with at most 1 MiB logical payload at the 65,536-node cap. Formula state is fixed-capacity and query-local; it adds no retained document cache or per-candidate heap allocation.
 
 ### Changes and review
 
-- Source commit `3dd1015d10cbf95f0413d45f227e68635521371f` adds all-six-API structural selector support, live scoped mutation and malformed/cap tests, and synthetic sibling/deep-chain benchmarks. Its fresh exact-commit GPT-6 Luna High review found no actionable findings.
-- This documentation/handover update is a separate commit. A fresh GPT-6 Luna High subagent must review that exact commit before the next implementation commit.
+- Source commit `99b44c3a913b8913addab274fff70cbc0b1bd60b` adds formula parsing/matching across all six APIs, mutation/scope/combinator/error coverage and sibling-count benchmarks. Its fresh exact-commit GPT-6 Luna High review found no actionable findings and independently passed the focused test and `git diff --check`; the reviewer did not rerun the full suite or benchmarks.
+- This documentation/handover update is a separate commit. A fresh GPT-6 Luna High subagent must review that exact commit before the next source commit.
 
 ### Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-script --locked` passed 164 tests.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed the workspace checks, workspace and example tests, strict Clippy and local policy gates; the interactive demo passed all 206 tests. The first full-gate attempt found a strict-Clippy too-many-arguments warning; grouping the query flags fixed it, and the final gate passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script nth_child_selectors_match_bounded_an_plus_b_formulas_across_dom_methods -- --nocapture` passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed all 165 tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed with exit code 0: workspace checks and tests, strict Clippy, examples and local policy checks; the interactive demo passed all 206 tests.
 - `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No hosted CI configuration exists.
-- An optimized arm64 Darwin single-run evaluation benchmark measured `button:last-child` query-one at 11,117 ns/query for 256 siblings, 28,781 for 1,024 and 101,204 for 4,096. A no-match `button:only-child` query-all measured 13,160, 31,987 and 109,580 ns/query. A 1,024-level deep-chain last-child query measured 58,886 ns/query. The 16x sibling increase produced about 9.1x and 8.3x measured query time; these synthetic single-run results include QuickJS evaluation and traversal, and exclude allocator/RSS, other platforms and real-page latency.
+- One optimized arm64 Darwin benchmark run measured `button:nth-child(N)` query-one, with `N` equal to each sibling count for an exact-last match, at 11,859, 31,134 and 107,665 ns/query over 256, 1,024 and 4,096 siblings. A no-match `button:nth-child(0n)` query-all measured 13,658, 32,075 and 110,526 ns/query. Same-run `:last-child` and `:only-child` controls were 10,914/29,104/101,691 and 14,264/31,337/108,078 ns/query. A 16-fold sibling increase produced 9.1-fold and 8.1-fold measured time increases. These synthetic single-run figures include QuickJS evaluation and traversal, but exclude allocator/RSS, other platforms and real-page latency; they establish no speedup or broad performance claim.
 
 ### Before/after, limits and stop point
 
-- Before this slice, all six methods rejected pseudo-classes. They now support the three structural child-position pseudos while counting element siblings and reading the current tree.
-- Browser interoperability, broad CSS 3.0 or ES2026 conformance, external-page behavior, allocator/RSS, real-page performance, physical input and cross-platform runtime behavior remain unproven. The change does not alter rendering, so render/pixel smoke was not run. The DOM model has no comment node kind, so comment interleaving could not be constructed; text-node interleaving is covered.
-- This structural-selector target is complete and reviewed. Continue with the next bounded CSS/DOM slice; do not infer full browser readiness from trusted-fixture selector coverage.
+- Before this slice, all six selector methods rejected `:nth-child()`. They now evaluate the bounded Selectors Level 3 formula subset over live element-sibling positions.
+- Browser interoperability, broad CSS 3.0 or ES2026 conformance, external-page behavior, allocator/RSS, real-page latency, physical input and cross-platform runtime behavior remain unproven. This DOM binding change does not alter rendering, so render/pixel smoke was not run. The DOM has no comment node kind; text-node interleaving is covered.
+- This bounded selector target is complete and reviewed. Continue with the next target below; do not infer full browser readiness from trusted-fixture coverage.
 
 ## Why work continues
 
-The product goal is broad CSS 3.0 behavior, ES2026 JavaScript and usable page interaction. This repository provides substantial but deliberately bounded engine and trusted-fixture behavior; it does not establish general web compatibility or full standards conformance. Continue in small, locally verifiable increments.
+The product goal is broad CSS 3.0 behavior, ES2026 JavaScript and usable page interaction. Acrolium has substantial but deliberately bounded engine and trusted-fixture behavior; it does not establish general web compatibility or full standards conformance. Continue through small, locally verifiable increments.
 
-## Next bounded target — `:nth-child(An+B)` in trusted-fixture DOM selectors
+## Next bounded target — `:nth-last-child(An+B)` in trusted-fixture DOM selectors
 
-Inspect the shared bounded parser/matcher and current sibling-link APIs, then add only `:nth-child(An+B)` across the same six selector methods. Follow Selectors Level 3 formula semantics for integer, `odd`, `even`, signed coefficients/offsets and allowed CSS whitespace; require a nonnegative integer solution `n`, reject overflow and malformed function syntax atomically, and compare pseudo names case-insensitively. Preserve current selector caps and all query/matches/closest scope and ordering behavior. Count element siblings only and observe live insertion/removal.
+Add `:nth-last-child(An+B)` across the same six selector methods, reusing the accepted formula grammar, integer bounds, CSS whitespace rules and error mapping. Count element siblings from the end, ignore non-element siblings and reflect current insertions/removals for matching calls. Preserve selector input/list/compound/term limits, formula-pool limits, tree order, strict query scope, static `NodeList` membership, wrapper identity and receiver/ancestor matching.
 
-Plan the matcher so query-all over a long sibling list does not recompute every candidate's index by rescanning the full sibling prefix (quadratic work). Keep any position state query-local and document-bounded; add no retained document cache. Add parser/matching tests for positive and negative A/B values, zero, odd/even, mixed element types, text interleaving, compound/combinator composition, no matching solution, root/detached behavior, live mutations, all six methods, malformed syntax and bounds. Benchmark query-one/query-all at multiple sibling counts and record the actual complexity evidence and limitations. Obtain a fresh GPT-6 Luna High exact-commit review before creating the following commit, then make and separately review the documentation/handover commit.
+Plan the traversal so a query over many siblings does not rescan each candidate's full sibling list. Keep reverse-position state query-local and document-bounded; inspect the existing frame and seed paths before selecting the smallest linear-work design. Cover positive/negative/zero/odd/even formulas, element types and text interleaving, document/detached roots, all six APIs, sibling/ancestor combinators, duplicate formula intersections, live mutation and malformed/overflow/cap behavior. Benchmark query-one and query-all at multiple sibling counts, report complexity evidence and limitations, run the local gate, inspect the complete diff and have a fresh GPT-6 Luna High subagent review the exact source commit before creating a documentation commit.
 
 ## Invariants and PR / CI constraints
 
-- Preserve the Rust 1.87 floor, selector input/list/compound/term caps and parser representation ceiling, attribute semantics, scoped matching, strict-descendant results, tree order, static `NodeList` behavior, indexed-property traps, wrapper identity, generation validation and owner-thread access.
+- Preserve the Rust 1.87 floor, selector input/list/compound/term and formula-pool caps, parser representation ceiling, attribute semantics, scoped matching, strict-descendant results, tree order, static `NodeList` behavior, indexed-property traps, wrapper identity, generation validation and owner-thread access.
 - Keep `.github/workflows/` absent. Do not add unsafe Rust, push or create a pull request without explicit authorization.
 - Before stopping, update and commit this handover with exact hashes, review outcomes, checks actually performed and skipped, before/after observations, known limits, stop reason and the next bounded target.
 
