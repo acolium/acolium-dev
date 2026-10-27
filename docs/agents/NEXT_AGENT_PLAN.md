@@ -49,6 +49,8 @@ Date: 2026-10-27
 
 Extend decoded raster `<img>` `object-position` with pixel lengths and unitless zero in the one/two-value CSS Values Level 3 `<position>` forms. Preserve existing percentage/keyword behavior and support lengths as absolute horizontal/vertical offsets, including their valid combinations with axis keywords and contextual `center`. Keep nonzero unitless numbers, non-pixel/relative units, three/four-component edge-offset forms and `calc()` out of this slice. Before editing, verify the grammar and offset semantics against CSS Values Level 3, CSS Backgrounds Level 3 and CSS Images Level 3, inspect the current `parse_length` and `ObjectPosition` representation, and measure relevant `ComputedStyle`/`ImageFragment` sizes so any representation expansion and 65,536-node capacity cost are explicit and justified.
 
+Baseline command `CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench flex_layout` completed before source edits at `f658174`: `ComputedStyle` measured 320 bytes and `ImageFragment` 72 bytes. Re-run the same benchmark after the change and report any size and capacity deltas; its synthetic layout timings are not a whole-browser performance claim.
+
 ### Invariants and planned sequence
 
 - Preserve all one/two-percentage behavior including finite extremes, the current single/two keyword mappings, mixed keyword/percentage forms, centered initial value, non-inheritance, clipping, full element/image/link hit bounds, unresolved placeholders and the six-vertex image quad.
