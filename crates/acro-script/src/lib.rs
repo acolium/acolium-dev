@@ -2742,11 +2742,6 @@ mod tests {
         );
         assert_throws_named(
             &mut runtime,
-            "document.querySelector('button, span')",
-            "SyntaxError",
-        );
-        assert_throws_named(
-            &mut runtime,
             "document.querySelector('.item'.repeat(33))",
             "SyntaxError",
         );
@@ -3012,6 +3007,83 @@ mod tests {
     }
 
     #[test]
+    fn selector_lists_are_bounded_and_shared_by_dom_query_apis() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const first = document.querySelector('#shared');
+                  const second = document.querySelectorAll('button')[1];
+                  const span = document.createElement('span');
+                  span.setAttribute('data-label', 'red,blue');
+                  first.appendChild(span);
+                  const snapshot = document.querySelectorAll('button, span');
+                  globalThis.selectorSnapshot = snapshot;
+                  globalThis.selectorSnapshotSpan = span;
+                  const all = document.querySelectorAll('button, #main, button');
+                  const deduplicated = first.querySelectorAll('[data-label="red,blue"], span');
+                  const exactTermLimit = Array(4).fill('#shared'.repeat(32)).join(',');
+                  const checks = [
+                    ['document first match', document.querySelector('button, #main') === main],
+                    ['document list length', document.querySelectorAll('button, #shared').length === 2],
+                    ['document list order', document.querySelectorAll('button, #shared')[0] === first && document.querySelectorAll('button, #shared')[1] === second],
+                    ['union order and deduplication', all.length === 3 && all[0] === main && all[1] === first && all[2] === second],
+                    ['element query excludes receiver', main.querySelector('button, #main') === first],
+                    ['element list excludes receiver', main.querySelectorAll('button, #main').length === 2],
+                    ['element first match', first.querySelector('span, button') === span],
+                    ['quoted comma and deduplication', deduplicated.length === 1 && deduplicated[0] === span],
+                    ['matches', main.matches('button, main') && span.matches('[data-label="red,blue"], em')],
+                    ['closest', span.closest('main, button') === first && span.closest('span, main') === span],
+                    ['aggregate term limit', document.querySelectorAll(exactTermLimit).length === 2],
+                    ['branch limit', document.querySelectorAll(Array(8).fill('button').join(',')).length === 2],
+                    ['static list tree order', snapshot.length === 3 && snapshot[1] === span && snapshot[2] === second]
+                  ];
+                  return checks.filter(([, ok]) => !ok).map(([name]) => name).join(',');
+                })()"#
+            ),
+            Ok(ScriptValue::String(String::new())),
+            "selector lists preserve tree order and scope, deduplicate results, and accept quoted commas"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const main = document.querySelector('main'); const first = document.querySelector('#shared'); const span = first.querySelector('span'); first.removeChild(span); return document.querySelectorAll('button, span').length === 2 && main.querySelectorAll('button, main').length === 2 && selectorSnapshot.length === 3 && selectorSnapshot[1] === selectorSnapshotSpan; })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "selector-list queries observe later mutations while existing lists remain static"
+        );
+
+        for selector in [",button", "button,", "button,,span"] {
+            let expression = format!("document.querySelector({selector:?})");
+            assert_throws_named(&mut runtime, &expression, "SyntaxError");
+        }
+        for expression in [
+            "document.querySelector('button, > span')",
+            "document.querySelectorAll('button, > span')",
+            "document.querySelector('main').querySelector('button, > span')",
+            "document.querySelector('main').querySelectorAll('button, > span')",
+            "document.querySelector('button').matches('button, > span')",
+            "document.querySelector('button').closest('button, > span')",
+        ] {
+            assert_throws_named(&mut runtime, expression, "SyntaxError");
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelectorAll(Array(9).fill('button').join(','))",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelectorAll(Array(5).fill('#x'.repeat(32)).join(','))",
+            "SyntaxError",
+        );
+    }
+
+    #[test]
     fn attribute_query_selectors_are_bounded_and_shared_by_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
@@ -3203,11 +3275,6 @@ mod tests {
         assert_throws_named(
             &mut runtime,
             "matchButton.matches('button > span')",
-            "SyntaxError",
-        );
-        assert_throws_named(
-            &mut runtime,
-            "matchButton.matches('button, span')",
             "SyntaxError",
         );
         assert_throws_named(

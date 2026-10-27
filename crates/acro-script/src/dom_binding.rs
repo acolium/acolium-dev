@@ -24,6 +24,8 @@ pub const MAX_CLICK_LISTENERS: usize = MAX_EVENT_LISTENERS_PER_DOCUMENT;
 pub const MAX_PENDING_SELECT_EVENTS: usize = 64;
 const MAX_QUERY_SELECTOR_BYTES: usize = 4_096;
 const MAX_QUERY_SELECTOR_TERMS: usize = 32;
+const MAX_QUERY_SELECTOR_LIST_BRANCHES: usize = 8;
+const MAX_QUERY_SELECTOR_LIST_TERMS: usize = 128;
 
 #[derive(Clone, Copy)]
 struct SimpleQuerySelector<'a> {
@@ -195,6 +197,85 @@ impl<'a> SimpleQuerySelector<'a> {
                     })
                 })
     }
+
+    fn term_count(&self) -> usize {
+        self.id_count
+            + self.class_count
+            + self.attribute_count
+            + usize::from(self.tag_name.is_some() || self.universal)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct QuerySelectorList<'a> {
+    branches: [Option<SimpleQuerySelector<'a>>; MAX_QUERY_SELECTOR_LIST_BRANCHES],
+    branch_count: usize,
+}
+
+impl<'a> QuerySelectorList<'a> {
+    fn parse(source: &'a str) -> Option<Self> {
+        let mut list = Self {
+            branches: [None; MAX_QUERY_SELECTOR_LIST_BRANCHES],
+            branch_count: 0,
+        };
+        let mut branch_start = 0;
+        let mut total_terms = 0_usize;
+
+        loop {
+            let separator = next_query_selector_list_separator(source, branch_start);
+            let branch_end = separator.unwrap_or(source.len());
+            let branch = SimpleQuerySelector::parse(&source[branch_start..branch_end])?;
+            total_terms = total_terms.checked_add(branch.term_count())?;
+            if total_terms > MAX_QUERY_SELECTOR_LIST_TERMS {
+                return None;
+            }
+            *list.branches.get_mut(list.branch_count)? = Some(branch);
+            list.branch_count += 1;
+
+            match separator {
+                Some(separator) => branch_start = separator + 1,
+                None => break,
+            }
+        }
+
+        Some(list)
+    }
+
+    fn matches(&self, element: &ElementData) -> bool {
+        self.branches[..self.branch_count]
+            .iter()
+            .flatten()
+            .any(|branch| branch.matches(element))
+    }
+}
+
+fn next_query_selector_list_separator(source: &str, start: usize) -> Option<usize> {
+    let mut in_attribute = false;
+    let mut quote = None;
+
+    for (index, byte) in source.as_bytes().iter().copied().enumerate().skip(start) {
+        if in_attribute {
+            if let Some(active_quote) = quote {
+                if byte == active_quote {
+                    quote = None;
+                }
+            } else {
+                match byte {
+                    b'\'' | b'"' => quote = Some(byte),
+                    b']' => in_attribute = false,
+                    _ => {}
+                }
+            }
+        } else {
+            match byte {
+                b'[' => in_attribute = true,
+                b',' => return Some(index),
+                _ => {}
+            }
+        }
+    }
+
+    None
 }
 
 fn query_selector_whitespace(character: u8) -> bool {
@@ -3257,7 +3338,7 @@ fn query_elements_by_selector_within(
     if source.len() > MAX_QUERY_SELECTOR_BYTES {
         return Ok(QuerySelectorAllLookup::TooLong);
     }
-    let Some(selector) = SimpleQuerySelector::parse(source) else {
+    let Some(selector) = QuerySelectorList::parse(source) else {
         return Ok(QuerySelectorAllLookup::Invalid);
     };
 
@@ -3304,7 +3385,7 @@ fn matches_element_by_selector(
     if source.len() > MAX_QUERY_SELECTOR_BYTES {
         return Ok(QuerySelectorTest::TooLong);
     }
-    let Some(selector) = SimpleQuerySelector::parse(source) else {
+    let Some(selector) = QuerySelectorList::parse(source) else {
         return Ok(QuerySelectorTest::Invalid);
     };
 
@@ -3324,7 +3405,7 @@ fn lookup_closest_element_by_selector(
     if source.len() > MAX_QUERY_SELECTOR_BYTES {
         return Ok(QuerySelectorLookup::TooLong);
     }
-    let Some(selector) = SimpleQuerySelector::parse(source) else {
+    let Some(selector) = QuerySelectorList::parse(source) else {
         return Ok(QuerySelectorLookup::Invalid);
     };
 
@@ -3359,7 +3440,7 @@ fn lookup_element_by_selector_within(
     if source.len() > MAX_QUERY_SELECTOR_BYTES {
         return Ok(QuerySelectorLookup::TooLong);
     }
-    let Some(selector) = SimpleQuerySelector::parse(source) else {
+    let Some(selector) = QuerySelectorList::parse(source) else {
         return Ok(QuerySelectorLookup::Invalid);
     };
 
@@ -4864,8 +4945,35 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
 
 #[cfg(test)]
 mod tests {
-    use super::{DocumentBindingError, DomBinding, NodeHandle};
+    use super::{DocumentBindingError, DomBinding, NodeHandle, QuerySelectorList};
     use acro_dom::{Attribute, Document, DocumentLimits, DomError};
+
+    #[test]
+    fn selector_lists_are_bounded_and_keep_quoted_commas_inside_branches() {
+        let selectors = QuerySelectorList::parse(r#"[data-label="red,blue"], button.action"#)
+            .expect("quoted commas are part of attribute values");
+        assert_eq!(selectors.branch_count, 2);
+        assert!(QuerySelectorList::parse(",button").is_none());
+        assert!(QuerySelectorList::parse("button,").is_none());
+        assert!(QuerySelectorList::parse("button,,span").is_none());
+        assert!(QuerySelectorList::parse("button, > span").is_none());
+
+        let eight_branches = std::iter::repeat_n("button", 8)
+            .collect::<Vec<_>>()
+            .join(",");
+        assert!(QuerySelectorList::parse(&eight_branches).is_some());
+        let nine_branches = std::iter::repeat_n("button", 9)
+            .collect::<Vec<_>>()
+            .join(",");
+        assert!(QuerySelectorList::parse(&nine_branches).is_none());
+
+        let id_terms = "#shared".repeat(32);
+        let exact_term_limit = [id_terms.as_str(); 4].join(",");
+        assert!(QuerySelectorList::parse(&exact_term_limit).is_some());
+        let over_term_limit = [id_terms.as_str(); 5].join(",");
+        assert!(QuerySelectorList::parse(&over_term_limit).is_none());
+        assert!(std::mem::size_of::<QuerySelectorList<'static>>() <= 24 * 1024);
+    }
 
     fn document_with_text(text: &str) -> (DomBinding, NodeHandle, NodeHandle) {
         let mut document = Document::new();
