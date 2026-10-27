@@ -28,6 +28,7 @@ const MAX_QUERY_SELECTOR_BYTES: usize = 4_096;
 const MAX_QUERY_SELECTOR_TERMS: usize = 32;
 const MAX_QUERY_SELECTOR_LIST_BRANCHES: usize = 8;
 const MAX_QUERY_SELECTOR_LIST_TERMS: usize = 128;
+const MAX_QUERY_SELECTOR_NEGATIONS: usize = MAX_QUERY_SELECTOR_LIST_TERMS / 2;
 const MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH: usize = 4;
 const MAX_QUERY_SELECTOR_LIST_COMPOUNDS: usize = 16;
 const QUERY_SELECTOR_LANGUAGE_SOURCE_READY_BITS: usize = u64::BITS as usize;
@@ -103,6 +104,8 @@ struct QuerySelectorMatchTerms<'query, 'source> {
     classes: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
     attributes: &'query [Option<AttributeQueryTerm<'source>>; MAX_QUERY_SELECTOR_LIST_TERMS],
     language_tags: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    negated_selectors:
+        &'query [Option<QuerySelectorNegation<'source>>; MAX_QUERY_SELECTOR_NEGATIONS],
     language_source_cache: &'query RefCell<QuerySelectorLanguageSourceCache>,
     checked_option_cache: &'query RefCell<QuerySelectorCheckedOptionCache>,
     disabled_state_cache: &'query RefCell<QuerySelectorDisabledStateCache>,
@@ -371,10 +374,13 @@ struct SimpleQuerySelector<'a> {
     id_start: usize,
     term_count: usize,
     id_count: usize,
+    id_category_count: usize,
     class_start: usize,
     class_count: usize,
+    class_category_count: usize,
     attribute_start: usize,
     attribute_count: usize,
+    attribute_category_count: usize,
     pseudo_class_flags: u16,
     nth_child_start: usize,
     nth_child_count: usize,
@@ -386,6 +392,55 @@ struct SimpleQuerySelector<'a> {
     nth_last_of_type_count: usize,
     language_tag_start: usize,
     language_tag_count: usize,
+    negated_selector_start: usize,
+    negated_selector_count: usize,
+}
+
+#[derive(Clone, Copy)]
+enum QuerySelectorNegation<'a> {
+    Type(&'a str),
+    Universal,
+    Id(&'a str),
+    Class(&'a str),
+    Attribute(AttributeQueryTerm<'a>),
+    PseudoClass(u16),
+    NthChild(NthChildFormula),
+    NthLastChild(NthChildFormula),
+    NthOfType(NthChildFormula),
+    NthLastOfType(NthChildFormula),
+    Language(&'a str),
+}
+
+#[derive(Clone, Copy, Default)]
+struct QuerySelectorSubjectRequirements {
+    pseudo_class_flags: u16,
+    nth_child: bool,
+    nth_last_child: bool,
+    nth_of_type: bool,
+    nth_last_of_type: bool,
+}
+
+impl QuerySelectorSubjectRequirements {
+    fn include(&mut self, other: Self) {
+        self.pseudo_class_flags |= other.pseudo_class_flags;
+        self.nth_child |= other.nth_child;
+        self.nth_last_child |= other.nth_last_child;
+        self.nth_of_type |= other.nth_of_type;
+        self.nth_last_of_type |= other.nth_last_of_type;
+    }
+
+    fn has_position_pseudo_class(self) -> bool {
+        self.pseudo_class_flags
+            & (QUERY_SELECTOR_FIRST_CHILD
+                | QUERY_SELECTOR_LAST_CHILD
+                | QUERY_SELECTOR_FIRST_OF_TYPE
+                | QUERY_SELECTOR_LAST_OF_TYPE)
+            != 0
+            || self.nth_child
+            || self.nth_last_child
+            || self.nth_of_type
+            || self.nth_last_of_type
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -423,6 +478,9 @@ struct QuerySelectorTermPool<'storage, 'source> {
     nth_last_of_type_formula_count: &'storage mut usize,
     language_tags: &'storage mut [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
     language_tag_count: &'storage mut usize,
+    negated_selectors:
+        &'storage mut [Option<QuerySelectorNegation<'source>>; MAX_QUERY_SELECTOR_NEGATIONS],
+    negated_selector_count: &'storage mut usize,
     total_terms: &'storage mut usize,
 }
 
@@ -495,9 +553,10 @@ impl QuerySelectorTypePositions {
             .iter()
             .flatten()
         {
-            if compound.nth_of_type_count == 0
-                && compound.nth_last_of_type_count == 0
-                && compound.pseudo_class_flags
+            let requirements = compound.subject_requirements(&selector.negated_selectors);
+            if !requirements.nth_of_type
+                && !requirements.nth_last_of_type
+                && requirements.pseudo_class_flags
                     & (QUERY_SELECTOR_FIRST_OF_TYPE | QUERY_SELECTOR_LAST_OF_TYPE)
                     == 0
             {
@@ -917,7 +976,11 @@ impl AttributeQueryTerm<'_> {
 }
 
 impl<'a> SimpleQuerySelector<'a> {
-    fn parse(source: &'a str, terms: &mut QuerySelectorTermPool<'_, 'a>) -> Option<Self> {
+    fn parse(
+        source: &'a str,
+        terms: &mut QuerySelectorTermPool<'_, 'a>,
+        allow_negation: bool,
+    ) -> Option<Self> {
         let source = source
             .trim_matches(|character| matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' '));
         let bytes = source.as_bytes();
@@ -931,10 +994,13 @@ impl<'a> SimpleQuerySelector<'a> {
             term_count: 0,
             id_start: *terms.id_term_count,
             id_count: 0,
+            id_category_count: 0,
             class_start: *terms.class_term_count,
             class_count: 0,
+            class_category_count: 0,
             attribute_start: *terms.attribute_term_count,
             attribute_count: 0,
+            attribute_category_count: 0,
             pseudo_class_flags: 0,
             nth_child_start: *terms.nth_child_formula_count,
             nth_child_count: 0,
@@ -946,6 +1012,8 @@ impl<'a> SimpleQuerySelector<'a> {
             nth_last_of_type_count: 0,
             language_tag_start: *terms.language_tag_count,
             language_tag_count: 0,
+            negated_selector_start: *terms.negated_selector_count,
+            negated_selector_count: 0,
         };
         let mut cursor = 0;
         if bytes[0] == b'*' {
@@ -966,32 +1034,35 @@ impl<'a> SimpleQuerySelector<'a> {
                     let start = cursor.checked_add(1)?;
                     let end = consume_query_selector_identifier(bytes, start)?;
                     if marker == b'#' {
-                        if selector.id_count == MAX_QUERY_SELECTOR_TERMS {
+                        if selector.id_category_count == MAX_QUERY_SELECTOR_TERMS {
                             return None;
                         }
                         *terms.ids.get_mut(*terms.id_term_count)? = Some(&source[start..end]);
                         *terms.id_term_count = (*terms.id_term_count).checked_add(1)?;
                         selector.id_count += 1;
+                        selector.id_category_count += 1;
                     } else {
-                        if selector.class_count == MAX_QUERY_SELECTOR_TERMS {
+                        if selector.class_category_count == MAX_QUERY_SELECTOR_TERMS {
                             return None;
                         }
                         *terms.classes.get_mut(*terms.class_term_count)? =
                             Some(&source[start..end]);
                         *terms.class_term_count = (*terms.class_term_count).checked_add(1)?;
                         selector.class_count += 1;
+                        selector.class_category_count += 1;
                     }
                     selector.term_count += 1;
                     cursor = end;
                 }
                 b'[' => {
                     let (end, term) = consume_query_selector_attribute(source, cursor)?;
-                    if selector.attribute_count == MAX_QUERY_SELECTOR_TERMS {
+                    if selector.attribute_category_count == MAX_QUERY_SELECTOR_TERMS {
                         return None;
                     }
                     *terms.attributes.get_mut(*terms.attribute_term_count)? = Some(term);
                     *terms.attribute_term_count = (*terms.attribute_term_count).checked_add(1)?;
                     selector.attribute_count += 1;
+                    selector.attribute_category_count += 1;
                     selector.term_count += 1;
                     cursor = end;
                 }
@@ -999,6 +1070,48 @@ impl<'a> SimpleQuerySelector<'a> {
                     let start = cursor.checked_add(1)?;
                     let end = consume_query_selector_identifier(bytes, start)?;
                     let pseudo_class = &source[start..end];
+                    if pseudo_class.eq_ignore_ascii_case("not") {
+                        if !allow_negation || bytes.get(end) != Some(&b'(') {
+                            return None;
+                        }
+                        let argument_start = end.checked_add(1)?;
+                        let close = consume_query_selector_function_close(bytes, end)?;
+                        let argument = &source[argument_start..close];
+                        let negated = Self::parse(argument, terms, false)?;
+                        if negated.term_count() != 1 {
+                            return None;
+                        }
+                        let argument_term = negated.into_negation(terms)?;
+                        let id_category_count = selector
+                            .id_category_count
+                            .checked_add(negated.id_category_count)?;
+                        let class_category_count = selector
+                            .class_category_count
+                            .checked_add(negated.class_category_count)?;
+                        let attribute_category_count = selector
+                            .attribute_category_count
+                            .checked_add(negated.attribute_category_count)?;
+                        if id_category_count > MAX_QUERY_SELECTOR_TERMS
+                            || class_category_count > MAX_QUERY_SELECTOR_TERMS
+                            || attribute_category_count > MAX_QUERY_SELECTOR_TERMS
+                        {
+                            return None;
+                        }
+                        *terms
+                            .negated_selectors
+                            .get_mut(*terms.negated_selector_count)? = Some(argument_term);
+                        *terms.negated_selector_count =
+                            terms.negated_selector_count.checked_add(1)?;
+                        selector.negated_selector_count =
+                            selector.negated_selector_count.checked_add(1)?;
+                        selector.id_category_count = id_category_count;
+                        selector.class_category_count = class_category_count;
+                        selector.attribute_category_count = attribute_category_count;
+                        selector.term_count =
+                            selector.term_count.checked_add(1 + negated.term_count())?;
+                        cursor = close.checked_add(1)?;
+                        continue;
+                    }
                     let nth_last_child = pseudo_class.eq_ignore_ascii_case("nth-last-child");
                     let nth_child = pseudo_class.eq_ignore_ascii_case("nth-child");
                     let nth_of_type = pseudo_class.eq_ignore_ascii_case("nth-of-type");
@@ -1117,8 +1230,114 @@ impl<'a> SimpleQuerySelector<'a> {
             || selector.nth_last_child_count != 0
             || selector.nth_of_type_count != 0
             || selector.nth_last_of_type_count != 0
-            || selector.language_tag_count != 0)
+            || selector.language_tag_count != 0
+            || selector.negated_selector_count != 0)
             .then_some(selector)
+    }
+
+    fn into_negation(
+        self,
+        terms: &mut QuerySelectorTermPool<'_, 'a>,
+    ) -> Option<QuerySelectorNegation<'a>> {
+        if let Some(tag_name) = self.tag_name {
+            return Some(QuerySelectorNegation::Type(tag_name));
+        }
+        if self.universal {
+            return Some(QuerySelectorNegation::Universal);
+        }
+        if self.id_count == 1 {
+            let id = terms.ids.get(self.id_start).copied().flatten()?;
+            if self.id_start.checked_add(1)? != *terms.id_term_count {
+                return None;
+            }
+            *terms.id_term_count = self.id_start;
+            return Some(QuerySelectorNegation::Id(id));
+        }
+        if self.class_count == 1 {
+            let class = terms.classes.get(self.class_start).copied().flatten()?;
+            if self.class_start.checked_add(1)? != *terms.class_term_count {
+                return None;
+            }
+            *terms.class_term_count = self.class_start;
+            return Some(QuerySelectorNegation::Class(class));
+        }
+        if self.attribute_count == 1 {
+            let attribute = terms
+                .attributes
+                .get(self.attribute_start)
+                .copied()
+                .flatten()?;
+            if self.attribute_start.checked_add(1)? != *terms.attribute_term_count {
+                return None;
+            }
+            *terms.attribute_term_count = self.attribute_start;
+            return Some(QuerySelectorNegation::Attribute(attribute));
+        }
+        if self.nth_child_count == 1 {
+            let formula = terms
+                .nth_child_formulas
+                .get(self.nth_child_start)
+                .copied()
+                .flatten()?;
+            if self.nth_child_start.checked_add(1)? != *terms.nth_child_formula_count {
+                return None;
+            }
+            *terms.nth_child_formula_count = self.nth_child_start;
+            return Some(QuerySelectorNegation::NthChild(formula));
+        }
+        if self.nth_last_child_count == 1 {
+            let formula = terms
+                .nth_last_child_formulas
+                .get(self.nth_last_child_start)
+                .copied()
+                .flatten()?;
+            if self.nth_last_child_start.checked_add(1)? != *terms.nth_last_child_formula_count {
+                return None;
+            }
+            *terms.nth_last_child_formula_count = self.nth_last_child_start;
+            return Some(QuerySelectorNegation::NthLastChild(formula));
+        }
+        if self.nth_of_type_count == 1 {
+            let formula = terms
+                .nth_of_type_formulas
+                .get(self.nth_of_type_start)
+                .copied()
+                .flatten()?;
+            if self.nth_of_type_start.checked_add(1)? != *terms.nth_of_type_formula_count {
+                return None;
+            }
+            *terms.nth_of_type_formula_count = self.nth_of_type_start;
+            return Some(QuerySelectorNegation::NthOfType(formula));
+        }
+        if self.nth_last_of_type_count == 1 {
+            let formula = terms
+                .nth_last_of_type_formulas
+                .get(self.nth_last_of_type_start)
+                .copied()
+                .flatten()?;
+            if self.nth_last_of_type_start.checked_add(1)? != *terms.nth_last_of_type_formula_count
+            {
+                return None;
+            }
+            *terms.nth_last_of_type_formula_count = self.nth_last_of_type_start;
+            return Some(QuerySelectorNegation::NthLastOfType(formula));
+        }
+        if self.language_tag_count == 1 {
+            let language = terms
+                .language_tags
+                .get(self.language_tag_start)
+                .copied()
+                .flatten()?;
+            if self.language_tag_start.checked_add(1)? != *terms.language_tag_count {
+                return None;
+            }
+            *terms.language_tag_count = self.language_tag_start;
+            return Some(QuerySelectorNegation::Language(language));
+        }
+        if self.pseudo_class_flags != 0 {
+            return Some(QuerySelectorNegation::PseudoClass(self.pseudo_class_flags));
+        }
+        None
     }
 
     fn matches(
@@ -1138,6 +1357,7 @@ impl<'a> SimpleQuerySelector<'a> {
             classes,
             attributes,
             language_tags,
+            negated_selectors,
             language_source_cache,
             checked_option_cache,
             disabled_state_cache,
@@ -1296,6 +1516,16 @@ impl<'a> SimpleQuerySelector<'a> {
                 return Ok(false);
             }
         }
+        for negated in negated_selectors
+            [self.negated_selector_start..self.negated_selector_start + self.negated_selector_count]
+            .iter()
+            .flatten()
+            .copied()
+        {
+            if negated.matches(candidate, terms, formula_pools)? {
+                return Ok(false);
+            }
+        }
         Ok(true)
     }
 
@@ -1303,17 +1533,123 @@ impl<'a> SimpleQuerySelector<'a> {
         self.term_count
     }
 
-    fn has_position_pseudo_class(&self) -> bool {
-        self.pseudo_class_flags
-            & (QUERY_SELECTOR_FIRST_CHILD
-                | QUERY_SELECTOR_LAST_CHILD
-                | QUERY_SELECTOR_FIRST_OF_TYPE
-                | QUERY_SELECTOR_LAST_OF_TYPE)
-            != 0
-            || self.nth_child_count != 0
-            || self.nth_last_child_count != 0
-            || self.nth_of_type_count != 0
-            || self.nth_last_of_type_count != 0
+    fn subject_requirements(
+        &self,
+        negated_selectors: &[Option<QuerySelectorNegation<'a>>; MAX_QUERY_SELECTOR_NEGATIONS],
+    ) -> QuerySelectorSubjectRequirements {
+        let mut requirements = QuerySelectorSubjectRequirements {
+            pseudo_class_flags: self.pseudo_class_flags,
+            nth_child: self.nth_child_count != 0,
+            nth_last_child: self.nth_last_child_count != 0,
+            nth_of_type: self.nth_of_type_count != 0,
+            nth_last_of_type: self.nth_last_of_type_count != 0,
+        };
+        for negated in negated_selectors
+            [self.negated_selector_start..self.negated_selector_start + self.negated_selector_count]
+            .iter()
+            .flatten()
+            .copied()
+        {
+            requirements.include(negated.subject_requirements());
+        }
+        requirements
+    }
+
+    fn pseudo_class_only(pseudo_class_flags: u16) -> Self {
+        Self {
+            tag_name: None,
+            universal: false,
+            id_start: 0,
+            term_count: 1,
+            id_count: 0,
+            id_category_count: 0,
+            class_start: 0,
+            class_count: 0,
+            class_category_count: 0,
+            attribute_start: 0,
+            attribute_count: 0,
+            attribute_category_count: 0,
+            pseudo_class_flags,
+            nth_child_start: 0,
+            nth_child_count: 0,
+            nth_last_child_start: 0,
+            nth_last_child_count: 0,
+            nth_of_type_start: 0,
+            nth_of_type_count: 0,
+            nth_last_of_type_start: 0,
+            nth_last_of_type_count: 0,
+            language_tag_start: 0,
+            language_tag_count: 0,
+            negated_selector_start: 0,
+            negated_selector_count: 0,
+        }
+    }
+}
+
+impl QuerySelectorNegation<'_> {
+    fn subject_requirements(self) -> QuerySelectorSubjectRequirements {
+        let mut requirements = QuerySelectorSubjectRequirements::default();
+        match self {
+            Self::PseudoClass(flags) => requirements.pseudo_class_flags = flags,
+            Self::NthChild(_) => requirements.nth_child = true,
+            Self::NthLastChild(_) => requirements.nth_last_child = true,
+            Self::NthOfType(_) => requirements.nth_of_type = true,
+            Self::NthLastOfType(_) => requirements.nth_last_of_type = true,
+            Self::Type(_)
+            | Self::Universal
+            | Self::Id(_)
+            | Self::Class(_)
+            | Self::Attribute(_)
+            | Self::Language(_) => {}
+        }
+        requirements
+    }
+
+    fn matches(
+        self,
+        candidate: QuerySelectorMatchCandidate<'_>,
+        terms: QuerySelectorMatchTerms<'_, '_>,
+        formula_pools: QuerySelectorFormulaPools<'_>,
+    ) -> Result<bool, DocumentBindingError> {
+        let QuerySelectorMatchCandidate {
+            document,
+            node_id,
+            element,
+            state,
+        } = candidate;
+        match self {
+            Self::Type(expected) => Ok(element.tag_name.eq_ignore_ascii_case(expected)),
+            Self::Universal => Ok(true),
+            Self::Id(expected) => Ok(element.attributes.iter().any(|attribute| {
+                attribute.name.as_ref() == "id" && attribute.value.as_ref() == expected
+            })),
+            Self::Class(expected) => Ok(element.attributes.iter().any(|attribute| {
+                attribute.name.as_ref() == "class"
+                    && attribute
+                        .value
+                        .split_ascii_whitespace()
+                        .any(|token| token == expected)
+            })),
+            Self::Attribute(term) => Ok(element.attributes.iter().any(|attribute| {
+                attribute.name.as_ref().eq_ignore_ascii_case(term.name)
+                    && term.matches_value(attribute.value.as_ref())
+            })),
+            Self::PseudoClass(flags) => SimpleQuerySelector::pseudo_class_only(flags).matches(
+                candidate,
+                terms,
+                formula_pools,
+            ),
+            Self::NthChild(formula) => Ok(formula.matches(state.element_index)),
+            Self::NthLastChild(formula) => Ok(formula.matches(state.element_index_from_end)),
+            Self::NthOfType(formula) => Ok(formula.matches(state.element_type_index)),
+            Self::NthLastOfType(formula) => Ok(formula.matches(state.element_type_index_from_end)),
+            Self::Language(expected) => query_selector_language_matches(
+                document,
+                node_id,
+                expected,
+                terms.language_source_cache,
+            ),
+        }
     }
 }
 
@@ -1351,6 +1687,8 @@ struct QuerySelectorList<'a> {
     nth_last_of_type_formula_count: usize,
     language_tags: [Option<&'a str>; MAX_QUERY_SELECTOR_LIST_TERMS],
     language_tag_count: usize,
+    negated_selectors: [Option<QuerySelectorNegation<'a>>; MAX_QUERY_SELECTOR_NEGATIONS],
+    negated_selector_count: usize,
     language_source_cache: RefCell<QuerySelectorLanguageSourceCache>,
     checked_option_cache: RefCell<QuerySelectorCheckedOptionCache>,
     disabled_state_cache: RefCell<QuerySelectorDisabledStateCache>,
@@ -1404,7 +1742,8 @@ impl<'a> ParsedQuerySelectorBranch<'a> {
                 cursor += 1;
             }
 
-            let compound = SimpleQuerySelector::parse(&source[compound_start..cursor], terms)?;
+            let compound =
+                SimpleQuerySelector::parse(&source[compound_start..cursor], terms, true)?;
             *terms.total_terms = terms.total_terms.checked_add(compound.term_count())?;
             if *terms.total_terms > MAX_QUERY_SELECTOR_LIST_TERMS {
                 return None;
@@ -1483,6 +1822,8 @@ impl<'a> QuerySelectorList<'a> {
             nth_last_of_type_formula_count: 0,
             language_tags: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
             language_tag_count: 0,
+            negated_selectors: [None; MAX_QUERY_SELECTOR_NEGATIONS],
+            negated_selector_count: 0,
             language_source_cache: RefCell::new(QuerySelectorLanguageSourceCache::default()),
             checked_option_cache: RefCell::new(QuerySelectorCheckedOptionCache::default()),
             disabled_state_cache: RefCell::new(QuerySelectorDisabledStateCache::default()),
@@ -1511,6 +1852,8 @@ impl<'a> QuerySelectorList<'a> {
                     nth_last_of_type_formula_count: &mut list.nth_last_of_type_formula_count,
                     language_tags: &mut list.language_tags,
                     language_tag_count: &mut list.language_tag_count,
+                    negated_selectors: &mut list.negated_selectors,
+                    negated_selector_count: &mut list.negated_selector_count,
                     total_terms: &mut total_terms,
                 };
                 ParsedQuerySelectorBranch::parse(&source[branch_start..branch_end], &mut terms)?
@@ -1528,22 +1871,23 @@ impl<'a> QuerySelectorList<'a> {
                 list.compounds[compound_start + index] = parsed_branch.compounds[index];
                 let compound = parsed_branch.compounds[index]
                     .expect("parsed selector branches contain every compound");
+                let requirements = compound.subject_requirements(&list.negated_selectors);
                 list.has_first_child_pseudo_class |=
-                    compound.pseudo_class_flags & QUERY_SELECTOR_FIRST_CHILD != 0;
+                    requirements.pseudo_class_flags & QUERY_SELECTOR_FIRST_CHILD != 0;
                 list.has_last_child_pseudo_class |=
-                    compound.pseudo_class_flags & QUERY_SELECTOR_LAST_CHILD != 0;
+                    requirements.pseudo_class_flags & QUERY_SELECTOR_LAST_CHILD != 0;
                 list.has_empty_pseudo_class |=
-                    compound.pseudo_class_flags & QUERY_SELECTOR_EMPTY != 0;
+                    requirements.pseudo_class_flags & QUERY_SELECTOR_EMPTY != 0;
                 list.has_root_pseudo_class |=
-                    compound.pseudo_class_flags & QUERY_SELECTOR_ROOT != 0;
-                list.has_nth_child_pseudo_class |= compound.nth_child_count != 0;
-                list.has_nth_last_child_pseudo_class |= compound.nth_last_child_count != 0;
-                list.has_nth_of_type_pseudo_class |= compound.nth_of_type_count != 0;
-                list.has_nth_last_of_type_pseudo_class |= compound.nth_last_of_type_count != 0;
+                    requirements.pseudo_class_flags & QUERY_SELECTOR_ROOT != 0;
+                list.has_nth_child_pseudo_class |= requirements.nth_child;
+                list.has_nth_last_child_pseudo_class |= requirements.nth_last_child;
+                list.has_nth_of_type_pseudo_class |= requirements.nth_of_type;
+                list.has_nth_last_of_type_pseudo_class |= requirements.nth_last_of_type;
                 list.has_first_of_type_pseudo_class |=
-                    compound.pseudo_class_flags & QUERY_SELECTOR_FIRST_OF_TYPE != 0;
+                    requirements.pseudo_class_flags & QUERY_SELECTOR_FIRST_OF_TYPE != 0;
                 list.has_last_of_type_pseudo_class |=
-                    compound.pseudo_class_flags & QUERY_SELECTOR_LAST_OF_TYPE != 0;
+                    requirements.pseudo_class_flags & QUERY_SELECTOR_LAST_OF_TYPE != 0;
                 if index + 1 < parsed_branch.compound_count {
                     list.combinators[compound_start + index] = parsed_branch.combinators[index];
                 }
@@ -1561,7 +1905,11 @@ impl<'a> QuerySelectorList<'a> {
             let has_position_pseudo_class = parsed_branch.compounds[..parsed_branch.compound_count]
                 .iter()
                 .flatten()
-                .any(SimpleQuerySelector::has_position_pseudo_class);
+                .any(|compound| {
+                    compound
+                        .subject_requirements(&list.negated_selectors)
+                        .has_position_pseudo_class()
+                });
             *list.branches.get_mut(list.branch_count)? = Some(QuerySelectorBranch {
                 compound_start,
                 compound_count: parsed_branch.compound_count,
@@ -1602,6 +1950,7 @@ impl<'a> QuerySelectorList<'a> {
             classes: &self.classes,
             attributes: &self.attributes,
             language_tags: &self.language_tags,
+            negated_selectors: &self.negated_selectors,
             language_source_cache: &self.language_source_cache,
             checked_option_cache: &self.checked_option_cache,
             disabled_state_cache: &self.disabled_state_cache,
@@ -1898,20 +2247,21 @@ impl<'a> QuerySelectorList<'a> {
         let NodeKind::Element(element) = node.kind() else {
             return Ok(false);
         };
-        let element_index = if compound.nth_child_count == 0 {
+        let requirements = compound.subject_requirements(&self.negated_selectors);
+        let element_index = if !requirements.nth_child {
             1
         } else {
             element_sibling_index(document, node_id)?
         };
-        let element_index_from_end = if compound.nth_last_child_count == 0 {
+        let element_index_from_end = if !requirements.nth_last_child {
             1
         } else {
             element_sibling_index_from_end(document, node_id)?
         };
-        let from_type_start = compound.nth_of_type_count != 0
-            || compound.pseudo_class_flags & QUERY_SELECTOR_FIRST_OF_TYPE != 0;
-        let from_type_end = compound.nth_last_of_type_count != 0
-            || compound.pseudo_class_flags & QUERY_SELECTOR_LAST_OF_TYPE != 0;
+        let from_type_start = requirements.nth_of_type
+            || requirements.pseudo_class_flags & QUERY_SELECTOR_FIRST_OF_TYPE != 0;
+        let from_type_end = requirements.nth_last_of_type
+            || requirements.pseudo_class_flags & QUERY_SELECTOR_LAST_OF_TYPE != 0;
         let (element_type_index, element_type_index_from_end) = if from_type_start || from_type_end
         {
             element_type_sibling_positions(document, node_id, from_type_start, from_type_end)?
@@ -1919,13 +2269,13 @@ impl<'a> QuerySelectorList<'a> {
             (0, 0)
         };
         let element_state = QuerySelectorElementState {
-            is_first_child: compound.pseudo_class_flags & QUERY_SELECTOR_FIRST_CHILD == 0
+            is_first_child: requirements.pseudo_class_flags & QUERY_SELECTOR_FIRST_CHILD == 0
                 || previous_element_sibling(document, node_id)?.is_none(),
-            is_last_child: compound.pseudo_class_flags & QUERY_SELECTOR_LAST_CHILD == 0
+            is_last_child: requirements.pseudo_class_flags & QUERY_SELECTOR_LAST_CHILD == 0
                 || next_element_sibling(document, node_id)?.is_none(),
-            is_empty: compound.pseudo_class_flags & QUERY_SELECTOR_EMPTY == 0
+            is_empty: requirements.pseudo_class_flags & QUERY_SELECTOR_EMPTY == 0
                 || element_is_empty(document, node_id)?,
-            is_root: compound.pseudo_class_flags & QUERY_SELECTOR_ROOT == 0
+            is_root: requirements.pseudo_class_flags & QUERY_SELECTOR_ROOT == 0
                 || self.document_element == Some(node_id),
             element_index,
             element_index_from_end,
@@ -2283,6 +2633,44 @@ fn next_query_selector_list_separator(source: &str, start: usize) -> Option<usiz
         }
     }
 
+    None
+}
+
+fn consume_query_selector_function_close(bytes: &[u8], open: usize) -> Option<usize> {
+    if bytes.get(open) != Some(&b'(') {
+        return None;
+    }
+    let mut function_depth = 1_usize;
+    let mut attribute_depth = 0_usize;
+    let mut quote = None;
+    for (index, byte) in bytes.iter().copied().enumerate().skip(open.checked_add(1)?) {
+        if attribute_depth != 0 {
+            if let Some(active_quote) = quote {
+                if byte == active_quote {
+                    quote = None;
+                }
+            } else {
+                match byte {
+                    b'\'' | b'"' => quote = Some(byte),
+                    b'[' => attribute_depth = attribute_depth.checked_add(1)?,
+                    b']' => attribute_depth = attribute_depth.checked_sub(1)?,
+                    _ => {}
+                }
+            }
+        } else {
+            match byte {
+                b'[' => attribute_depth = 1,
+                b'(' => function_depth = function_depth.checked_add(1)?,
+                b')' => {
+                    function_depth = function_depth.checked_sub(1)?;
+                    if function_depth == 0 {
+                        return Some(index);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
     None
 }
 
@@ -7316,6 +7704,10 @@ mod tests {
             QuerySelectorList::parse(r#"[data~="token"]"#)
                 .is_some_and(|selector| selector.compound_count == 1)
         );
+    }
+
+    #[test]
+    fn selector_pseudo_classes_are_supported_and_reject_invalid_forms() {
         let structural =
             QuerySelectorList::parse("main > button:FIRST-CHILD, .item:last-child, :only-child")
                 .expect(
@@ -7413,6 +7805,10 @@ mod tests {
                 "unsupported or malformed pseudo-class {invalid:?} is rejected"
             );
         }
+    }
+
+    #[test]
+    fn selector_parser_enforces_term_branch_and_compound_limits() {
         let exact_pseudo_term_limit = ":first-child".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
         assert!(QuerySelectorList::parse(&exact_pseudo_term_limit).is_some());
         let exact_empty_term_limit = ":empty".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
@@ -7472,6 +7868,47 @@ mod tests {
         let over_term_limit = [id_terms.as_str(); 5].join(",");
         assert!(QuerySelectorList::parse(&over_term_limit).is_none());
         assert!(std::mem::size_of::<QuerySelectorList<'static>>() <= 64 * 1024);
+    }
+
+    #[test]
+    fn not_selector_arguments_are_simple_bounded_and_quote_aware() {
+        let multiple = QuerySelectorList::parse(
+            r#"button.action:not(#skip):not([data-label="left, (middle)"])"#,
+        )
+        .expect(":not() accepts independent simple-selector arguments with quoted punctuation");
+        assert_eq!(multiple.compound_count, 1);
+        let functional = QuerySelectorList::parse(
+            ":not(:lang(en)), :not(:nth-child(2n + 1)), :not(:nth-last-of-type(2))",
+        )
+        .expect(":not() accepts supported functional pseudo-classes");
+        assert!(functional.has_nth_child_pseudo_class);
+        assert!(functional.has_nth_last_of_type_pseudo_class);
+        assert!(functional.has_frame_matching_branches());
+        for invalid in [
+            ":not()",
+            ":not(.a.b)",
+            ":not(div.foo)",
+            ":not(#one#two)",
+            ":not([data-x], [data-y])",
+            ":not(div > span)",
+            ":not(::before)",
+            ":not(:not(.nested))",
+            ":not(.open",
+            ":not(.closed))",
+        ] {
+            assert!(
+                QuerySelectorList::parse(invalid).is_none(),
+                "unsupported or malformed negation argument {invalid:?} is rejected"
+            );
+        }
+        assert!(QuerySelectorList::parse(&":not(:empty)".repeat(64)).is_some());
+        assert!(QuerySelectorList::parse(&":not(:empty)".repeat(65)).is_none());
+        assert!(QuerySelectorList::parse(&":not(.class)".repeat(32)).is_some());
+        assert!(QuerySelectorList::parse(&":not(.class)".repeat(33)).is_none());
+        assert!(QuerySelectorList::parse(&":not(#id)".repeat(32)).is_some());
+        assert!(QuerySelectorList::parse(&":not(#id)".repeat(33)).is_none());
+        assert!(QuerySelectorList::parse(&":not([data])".repeat(32)).is_some());
+        assert!(QuerySelectorList::parse(&":not([data])".repeat(33)).is_none());
     }
 
     #[test]

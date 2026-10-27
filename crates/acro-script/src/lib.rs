@@ -4225,6 +4225,95 @@ mod tests {
     }
 
     #[test]
+    fn not_selectors_match_live_simple_selector_negations_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const [first, second] = main.querySelectorAll('button');
+                  const child = document.createElement('span');
+                  first.appendChild(child);
+                  const snapshot = main.querySelectorAll('button:not(.disabled)');
+                  const checks = {
+                    documentQueryOne: document.querySelector(':not(main)') === first,
+                    documentQueryAll: document.querySelectorAll('button:not(.primary)').length === 1 &&
+                      document.querySelectorAll('button:not(.primary)')[0] === second,
+                    elementQueryOne: main.querySelector('button:not(.primary)') === second,
+                    elementQueryAll: main.querySelectorAll('button:not(.disabled)').length === 2,
+                    multipleNegations: first.matches('button:not(#other):not([data-state="missing"])'),
+                    classRange: first.matches('button.action:not(.missing).primary'),
+                    idRange: first.matches('button#shared:not(#other)#shared'),
+                    attributeRange: first.matches('button[data-state="ready"]:not([data-missing])[data-empty]'),
+                    typeAndUniversal: !first.matches(':not(button)') && main.matches(':not(button)') &&
+                      !first.matches(':not(*)'),
+                    rootAndEmpty: first.matches(':not(:empty)') && !main.matches(':not(:root)') &&
+                      first.matches(':not(:root)'),
+                    classAndLanguage: second.matches(':not(.primary)') &&
+                      !first.matches(':not(:lang(en))') && second.matches(':not(:lang(en))'),
+                    childPosition: second.matches(':not(:nth-child(1))') &&
+                      !first.matches(':not(:nth-child(1))') &&
+                      main.querySelectorAll('button:not(:nth-child(1))')[0] === second &&
+                      first.matches(':not(:first-child)') === false &&
+                      second.matches(':not(:first-child)'),
+                    typePosition: second.matches(':not(:nth-of-type(1))') &&
+                      !first.matches(':not(:nth-of-type(1))') &&
+                      document.querySelectorAll('button:not(:nth-of-type(1))')[0] === second,
+                    reversePosition: first.matches(':not(:nth-last-child(1))') &&
+                      !second.matches(':not(:nth-last-child(1))') &&
+                      first.matches(':not(:nth-last-of-type(1))') &&
+                      !second.matches(':not(:nth-last-of-type(1))') &&
+                      document.querySelectorAll('button:not(:nth-last-child(1))')[0] === first,
+                    listAndCombinator: document.querySelector('main:not(.shell), button:not(.primary)') === second &&
+                      second.matches('main > button:not(.primary)'),
+                    closest: child.closest('button:not(.disabled)') === first,
+                    snapshot: snapshot.length === 2 && snapshot[0] === first && snapshot[1] === second
+                  };
+                  const initial = Object.values(checks).every(Boolean);
+                  first.setAttribute('data-label', 'left, (middle)');
+                  const quoted = first.matches('button:not([data-label="other"])') &&
+                    !first.matches('button:not([data-label="left, (middle)"])');
+                  second.className = 'action disabled';
+                  const live = !second.matches(':not(.disabled)') &&
+                    main.querySelectorAll('button:not(.disabled)').length === 1 &&
+                    snapshot.length === 2 && snapshot[1] === second;
+                  return initial && quoted && live;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":not() should match its one supported simple selector across all six DOM selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":not()",
+            ":not(.a.b)",
+            ":not(div.foo)",
+            ":not(.a, .b)",
+            ":not(div > span)",
+            ":not(::before)",
+            ":not(:not(.nested))",
+            ":not(.open",
+            ":not(.valid), :not(.a, .b)",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':not(:empty)'.repeat(65))",
+            "SyntaxError",
+        );
+    }
+
+    #[test]
     fn empty_selectors_match_live_child_content_across_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
