@@ -3876,6 +3876,20 @@ fn parse_object_position(source: &str) -> Option<ObjectPosition> {
         ) => (horizontal, vertical),
         (
             ObjectPositionComponent::Horizontal(horizontal),
+            ObjectPositionComponent::Percentage(vertical),
+        ) => (horizontal, vertical),
+        (
+            ObjectPositionComponent::Percentage(horizontal),
+            ObjectPositionComponent::Vertical(vertical),
+        ) => (horizontal, vertical),
+        (ObjectPositionComponent::Center, ObjectPositionComponent::Percentage(vertical)) => {
+            (50.0, vertical)
+        }
+        (ObjectPositionComponent::Percentage(horizontal), ObjectPositionComponent::Center) => {
+            (horizontal, 50.0)
+        }
+        (
+            ObjectPositionComponent::Horizontal(horizontal),
             ObjectPositionComponent::Vertical(vertical),
         )
         | (
@@ -5781,10 +5795,10 @@ mod tests {
     }
 
     #[test]
-    fn parses_one_or_two_object_position_percentages_and_keywords_and_ignores_other_forms() {
+    fn parses_object_position_percentages_and_keywords_and_ignores_other_forms() {
         assert_eq!(
             parse_declarations(
-                "object-position: 50%; object-position: 50% 50%; object-position: 12.5% 100%; object-position: -100% 200%; object-position: 3.4028235e38% 50%; object-position: left; object-position: RIGHT; object-position: top; object-position: bottom; object-position: center; object-position: left top; object-position: top left; object-position: right bottom; object-position: bottom right; object-position: center left; object-position: left center; object-position: center top; object-position: top center; object-position: center center; object-position: left right; object-position: top bottom; object-position: left 20%; object-position: 20% top; object-position: 50px 50%; object-position: calc(50%) 50%; object-position: 0% 50% 100%; object-position: NaN% 0%; object-position: Infinity% 50%;"
+                "object-position: 50%; object-position: 50% 50%; object-position: 12.5% 100%; object-position: -100% 200%; object-position: 3.4028235e38% 50%; object-position: left; object-position: RIGHT; object-position: top; object-position: bottom; object-position: center; object-position: left top; object-position: top left; object-position: right bottom; object-position: bottom right; object-position: center left; object-position: left center; object-position: center top; object-position: top center; object-position: center center; object-position: left 20%; object-position: CENTER 20%; object-position: 20% TOP; object-position: 20% center; object-position: left -50%; object-position: 150% bottom; object-position: left right; object-position: top bottom; object-position: top 20%; object-position: 20% left; object-position: 50px 50%; object-position: calc(50%) 50%; object-position: 0% 50% 100%; object-position: NaN% 0%; object-position: Infinity% 50%;"
             ),
             [
                 Property::ObjectPosition(ObjectPosition::new(50.0, 50.0)),
@@ -5806,6 +5820,12 @@ mod tests {
                 Property::ObjectPosition(ObjectPosition::new(50.0, 0.0)),
                 Property::ObjectPosition(ObjectPosition::new(50.0, 0.0)),
                 Property::ObjectPosition(ObjectPosition::CENTER),
+                Property::ObjectPosition(ObjectPosition::new(0.0, 20.0)),
+                Property::ObjectPosition(ObjectPosition::new(50.0, 20.0)),
+                Property::ObjectPosition(ObjectPosition::new(20.0, 0.0)),
+                Property::ObjectPosition(ObjectPosition::new(20.0, 50.0)),
+                Property::ObjectPosition(ObjectPosition::new(0.0, -50.0)),
+                Property::ObjectPosition(ObjectPosition::new(150.0, 100.0)),
             ]
         );
     }

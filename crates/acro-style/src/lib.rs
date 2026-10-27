@@ -6086,7 +6086,7 @@ mod tests {
     #[test]
     fn object_position_defaults_to_center_is_non_inherited_and_cascades() {
         let document = parse(
-            "<style>#parent { object-position: 10% 90%; } #author { object-position: 12.5% 75%; } #horizontal { object-position: 20%; } #keyword { object-position: top right; } #reversed-keyword { object-position: bottom left; } #important { object-position: 100% 0% !important; } #important { object-position: 25% 25%; }</style><div id='parent'><img id='child'></div><img id='default'><img id='author'><img id='inline' style='object-position: 80% 40%'><img id='horizontal'><img id='keyword'><img id='reversed-keyword'><img id='important' style='object-position: 0% 100%'>",
+            "<style>#parent { object-position: 10% 90%; } #author { object-position: 12.5% 75%; } #horizontal { object-position: 20%; } #keyword { object-position: top right; } #reversed-keyword { object-position: bottom left; } #mixed-horizontal { object-position: left 20%; } #mixed-vertical { object-position: 20% bottom; } #invalid-mixed { object-position: 20% 80%; object-position: top 25%; } #important { object-position: 100% 0% !important; } #important { object-position: 25% 25%; }</style><div id='parent'><img id='child'></div><img id='default'><img id='author'><img id='inline' style='object-position: 80% 40%'><img id='horizontal'><img id='keyword'><img id='reversed-keyword'><img id='mixed-horizontal'><img id='mixed-vertical'><img id='invalid-mixed'><img id='important' style='object-position: 0% 100%'>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6136,6 +6136,24 @@ mod tests {
                 .get(node_with_id(&document, "reversed-keyword"))
                 .object_position,
             ObjectPosition::new(0.0, 100.0)
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "mixed-horizontal"))
+                .object_position,
+            ObjectPosition::new(0.0, 20.0)
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "mixed-vertical"))
+                .object_position,
+            ObjectPosition::new(20.0, 100.0)
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "invalid-mixed"))
+                .object_position,
+            ObjectPosition::new(20.0, 80.0)
         );
         assert_eq!(
             styles

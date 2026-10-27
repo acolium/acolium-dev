@@ -3184,7 +3184,7 @@ mod tests {
     }
 
     #[test]
-    fn keyword_object_positions_assign_axes_and_preserve_hit_bounds() {
+    fn keyword_and_mixed_object_positions_assign_axes_and_preserve_hit_bounds() {
         let mut builder = ImageResourcesBuilder::default();
         builder
             .push_encoded(
@@ -3194,7 +3194,7 @@ mod tests {
             .unwrap();
         let images = builder.finish();
         let document = parse(
-            "<p><a href='/single'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:bottom'></a></p><p><a href='/reversed'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:left bottom'></a></p><p><a href='/center-right'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:center right'></a></p>",
+            "<p><a href='/single'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:bottom'></a></p><p><a href='/reversed'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:left bottom'></a></p><p><a href='/center-right'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:center right'></a></p><p><a href='/left-half'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:left 50%'></a></p><p><a href='/center-vertical'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:center 20%'></a></p><p><a href='/percent-top'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:20% top'></a></p><p><a href='/percent-center'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:20% center'></a></p><p><a href='/negative-bottom'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:-50% bottom'></a></p><p><a href='/overflow-vertical'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:left 150%'></a></p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -3216,7 +3216,7 @@ mod tests {
             })
             .collect();
 
-        assert_eq!(draws.len(), 3);
+        assert_eq!(draws.len(), 9);
         assert_eq!(
             draws[0],
             (
@@ -3251,6 +3251,78 @@ mod tests {
                     16.0,
                 ),
                 Rect::new(0.5, 0.0, 0.5, 1.0),
+            )
+        );
+        assert_eq!(
+            draws[3],
+            (
+                Rect::new(
+                    layout.images[3].rect.origin.x,
+                    layout.images[3].rect.origin.y + 4.0,
+                    16.0,
+                    16.0,
+                ),
+                Rect::new(0.0, 0.0, 0.5, 1.0),
+            )
+        );
+        assert_eq!(
+            draws[4],
+            (
+                Rect::new(
+                    layout.images[4].rect.origin.x,
+                    layout.images[4].rect.origin.y + 1.6,
+                    16.0,
+                    16.0,
+                ),
+                Rect::new(0.25, 0.0, 0.5, 1.0),
+            )
+        );
+        assert_eq!(
+            draws[5],
+            (
+                Rect::new(
+                    layout.images[5].rect.origin.x,
+                    layout.images[5].rect.origin.y,
+                    16.0,
+                    16.0,
+                ),
+                Rect::new(0.1, 0.0, 0.5, 1.0),
+            )
+        );
+        assert_eq!(
+            draws[6],
+            (
+                Rect::new(
+                    layout.images[6].rect.origin.x,
+                    layout.images[6].rect.origin.y + 4.0,
+                    16.0,
+                    16.0,
+                ),
+                Rect::new(0.1, 0.0, 0.5, 1.0),
+            )
+        );
+        assert_eq!(
+            draws[7],
+            (
+                Rect::new(
+                    layout.images[7].rect.origin.x + 8.0,
+                    layout.images[7].rect.origin.y + 8.0,
+                    8.0,
+                    16.0,
+                ),
+                Rect::new(0.0, 0.0, 0.25, 1.0),
+            )
+        );
+        assert_eq!(
+            draws[8],
+            (
+                Rect::new(
+                    layout.images[8].rect.origin.x,
+                    layout.images[8].rect.origin.y + 12.0,
+                    16.0,
+                    12.0,
+                ),
+                Rect::new(0.0, 0.0, 0.5, 0.75),
             )
         );
         assert_eq!(
