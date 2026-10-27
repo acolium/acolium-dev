@@ -138,6 +138,7 @@ fn benchmark_query_selector() {
     benchmark_query_selector_position();
     benchmark_query_selector_language();
     benchmark_query_selector_checked_options();
+    benchmark_query_selector_disabled_state();
 }
 
 fn benchmark_query_selector_language() {
@@ -245,6 +246,53 @@ fn benchmark_query_selector_checked_options() {
         "query_selector_all_options={option_count} case=single-select checked match queries={queries} elapsed_ns={} ns_per_query={nanos_per_query}",
         elapsed.as_nanos()
     );
+}
+
+fn benchmark_query_selector_disabled_state() {
+    for depth in [0, 64, 1_024] {
+        let mut document = Document::new();
+        let root = document
+            .create_element("main", Vec::new())
+            .expect("disabled-state benchmark root fits document limits");
+        let fieldset = document
+            .create_element("fieldset", vec![Attribute::new("disabled", "")])
+            .expect("disabled-state benchmark fieldset fits document limits");
+        document
+            .append_child(document.root(), root)
+            .expect("disabled-state benchmark root is detached");
+        document
+            .append_child(root, fieldset)
+            .expect("disabled-state benchmark fieldset is detached");
+
+        let mut parent = fieldset;
+        for _ in 0..depth {
+            let nested = document
+                .create_element("div", Vec::new())
+                .expect("disabled-state benchmark ancestor fits document limits");
+            document
+                .append_child(parent, nested)
+                .expect("disabled-state benchmark ancestor is detached");
+            parent = nested;
+        }
+        for _ in 0..QUERY_DOCUMENT_BUTTONS {
+            let button = document
+                .create_element("button", Vec::new())
+                .expect("disabled-state benchmark button fits document limits");
+            document
+                .append_child(parent, button)
+                .expect("disabled-state benchmark button is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        let name = format!("inherited disabled state across {depth} ancestor levels");
+        benchmark_query_selector_all_case(
+            &mut runtime,
+            "button:disabled",
+            QUERY_DOCUMENT_BUTTONS,
+            &name,
+        );
+    }
 }
 
 fn benchmark_query_selector_position() {

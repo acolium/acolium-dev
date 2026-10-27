@@ -95,6 +95,8 @@ The CSS relative line-height subset delays line-height resolution until same-ele
 ## Measurement gates
 Major data-structure, invalidation, scene, text, cache, networking, parser-state and tab-lifecycle changes should record before/after wall time, allocation/retained-memory observations, representative workload, and hardware/OS when local runtime measurement is available.
 
+The trusted-fixture DOM `:enabled`/`:disabled` matcher uses lazy query-local state scratch with the bounds described in [DOM selector evidence](../evidence/dom-query-selector-all.md). One optimized arm64 Darwin run of 4,096 disabled buttons measured 15.40 ms/query at depth 0, 14.98 ms/query at depth 64, and 11.06 ms/query at depth 1,024. These synthetic results vary non-monotonically and provide no before/after comparison; they do not support a depth-related improvement or a real-page, allocator/RSS, or cross-platform performance claim.
+
 The trusted-fixture timeout scheduler stores at most 64 active callbacks in a fixed array and uses bounded timer IDs plus monotonic deadlines. Cancellation, firing, navigation replacement and runtime teardown release callback roots. The owner worker parks until the earliest deadline, and input or shutdown unparks it. This adds no recurring timers or per-frame polling; no timer-latency benchmark is recorded.
 
 Adding `box-sizing` to `ComputedStyle` did not increase its measured size on macOS arm64 with Rust 1.95.0: it remains 140 bytes, matching the prior target-specific observation. This measurement does not include the `StyleTree` vector header or allocator overhead.

@@ -32,16 +32,19 @@ const MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH: usize = 4;
 const MAX_QUERY_SELECTOR_LIST_COMPOUNDS: usize = 16;
 const QUERY_SELECTOR_LANGUAGE_SOURCE_READY_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_LANGUAGE_CACHE_WARMUP_LOOKUPS: usize = 8;
-const QUERY_SELECTOR_FIRST_CHILD: u8 = 1 << 0;
-const QUERY_SELECTOR_LAST_CHILD: u8 = 1 << 1;
-const QUERY_SELECTOR_EMPTY: u8 = 1 << 2;
-const QUERY_SELECTOR_ROOT: u8 = 1 << 3;
-const QUERY_SELECTOR_FIRST_OF_TYPE: u8 = 1 << 4;
-const QUERY_SELECTOR_LAST_OF_TYPE: u8 = 1 << 5;
-const QUERY_SELECTOR_CHECKED: u8 = 1 << 6;
-const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = u64::BITS as usize;
-const QUERY_SELECTOR_ONLY_CHILD: u8 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
-const QUERY_SELECTOR_ONLY_OF_TYPE: u8 = QUERY_SELECTOR_FIRST_OF_TYPE | QUERY_SELECTOR_LAST_OF_TYPE;
+const QUERY_SELECTOR_FIRST_CHILD: u16 = 1 << 0;
+const QUERY_SELECTOR_LAST_CHILD: u16 = 1 << 1;
+const QUERY_SELECTOR_EMPTY: u16 = 1 << 2;
+const QUERY_SELECTOR_ROOT: u16 = 1 << 3;
+const QUERY_SELECTOR_FIRST_OF_TYPE: u16 = 1 << 4;
+const QUERY_SELECTOR_LAST_OF_TYPE: u16 = 1 << 5;
+const QUERY_SELECTOR_CHECKED: u16 = 1 << 6;
+const QUERY_SELECTOR_ENABLED: u16 = 1 << 7;
+const QUERY_SELECTOR_DISABLED: u16 = 1 << 8;
+const QUERY_SELECTOR_NODE_STATE_BITS: usize = u64::BITS as usize;
+const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = QUERY_SELECTOR_NODE_STATE_BITS;
+const QUERY_SELECTOR_ONLY_CHILD: u16 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
+const QUERY_SELECTOR_ONLY_OF_TYPE: u16 = QUERY_SELECTOR_FIRST_OF_TYPE | QUERY_SELECTOR_LAST_OF_TYPE;
 
 #[derive(Clone, Copy)]
 struct QuerySelectorElementState {
@@ -99,6 +102,7 @@ struct QuerySelectorMatchTerms<'query, 'source> {
     language_tags: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
     language_source_cache: &'query RefCell<QuerySelectorLanguageSourceCache>,
     checked_option_cache: &'query RefCell<QuerySelectorCheckedOptionCache>,
+    disabled_state_cache: &'query RefCell<QuerySelectorDisabledStateCache>,
 }
 
 #[derive(Default)]
@@ -233,6 +237,130 @@ impl QuerySelectorCheckedOptionCache {
     }
 }
 
+#[derive(Default)]
+struct QuerySelectorDisabledStateCache {
+    disabled_fieldset_ancestors: Vec<u64>,
+    nearest_disabled_select_ancestors: Vec<u64>,
+    nearest_disabled_optgroup_ancestors: Vec<u64>,
+    stack: Vec<NodeId>,
+    ready: bool,
+}
+
+impl QuerySelectorDisabledStateCache {
+    fn is_disabled(&mut self, document: &Document, node_id: NodeId, element: &ElementData) -> bool {
+        if has_query_selector_disabled_attribute(element) {
+            return true;
+        }
+        self.ensure(document);
+        if element.tag_name.eq_ignore_ascii_case("option") {
+            query_selector_bit_is_set(&self.nearest_disabled_select_ancestors, node_id)
+                || query_selector_bit_is_set(&self.nearest_disabled_optgroup_ancestors, node_id)
+        } else if element.tag_name.eq_ignore_ascii_case("optgroup") {
+            query_selector_bit_is_set(&self.nearest_disabled_select_ancestors, node_id)
+        } else {
+            query_selector_bit_is_set(&self.disabled_fieldset_ancestors, node_id)
+        }
+    }
+
+    fn ensure(&mut self, document: &Document) {
+        if self.ready {
+            return;
+        }
+
+        let word_count = document.len().div_ceil(QUERY_SELECTOR_NODE_STATE_BITS);
+        self.disabled_fieldset_ancestors.resize(word_count, 0);
+        self.disabled_fieldset_ancestors.fill(0);
+        self.nearest_disabled_select_ancestors.resize(word_count, 0);
+        self.nearest_disabled_select_ancestors.fill(0);
+        self.nearest_disabled_optgroup_ancestors
+            .resize(word_count, 0);
+        self.nearest_disabled_optgroup_ancestors.fill(0);
+        self.stack.clear();
+        self.stack.extend(document.node_ids().filter(|node_id| {
+            document
+                .node(*node_id)
+                .is_some_and(|node| node.parent().is_none())
+        }));
+
+        while let Some(parent_id) = self.stack.pop() {
+            let Some(parent_node) = document.node(parent_id) else {
+                continue;
+            };
+            let parent_fieldset_ancestor_disabled =
+                query_selector_bit_is_set(&self.disabled_fieldset_ancestors, parent_id);
+            let (
+                parent_is_disabled_fieldset,
+                parent_is_select,
+                parent_is_disabled_select,
+                parent_is_optgroup,
+                parent_is_disabled_optgroup,
+            ) = match parent_node.kind() {
+                NodeKind::Element(element) => {
+                    let is_fieldset = element.tag_name.eq_ignore_ascii_case("fieldset");
+                    let is_select = element.tag_name.eq_ignore_ascii_case("select");
+                    let is_optgroup = element.tag_name.eq_ignore_ascii_case("optgroup");
+                    (
+                        is_fieldset
+                            && (has_query_selector_disabled_attribute(element)
+                                || parent_fieldset_ancestor_disabled),
+                        is_select,
+                        is_select
+                            && (has_query_selector_disabled_attribute(element)
+                                || parent_fieldset_ancestor_disabled),
+                        is_optgroup,
+                        is_optgroup && has_query_selector_disabled_attribute(element),
+                    )
+                }
+                NodeKind::Document | NodeKind::Text(_) => (false, false, false, false, false),
+            };
+            let mut first_legend_pending = parent_is_disabled_fieldset;
+
+            for child_id in document.children(parent_id) {
+                let is_first_legend = if first_legend_pending {
+                    let is_legend = document.node(child_id).is_some_and(|child| {
+                        matches!(child.kind(), NodeKind::Element(element)
+                            if element.tag_name.eq_ignore_ascii_case("legend"))
+                    });
+                    if is_legend {
+                        first_legend_pending = false;
+                    }
+                    is_legend
+                } else {
+                    false
+                };
+                set_query_selector_bit(
+                    &mut self.disabled_fieldset_ancestors,
+                    child_id,
+                    parent_fieldset_ancestor_disabled
+                        || (parent_is_disabled_fieldset && !is_first_legend),
+                );
+                let child_select_ancestor_disabled = if parent_is_select {
+                    parent_is_disabled_select
+                } else {
+                    query_selector_bit_is_set(&self.nearest_disabled_select_ancestors, parent_id)
+                };
+                set_query_selector_bit(
+                    &mut self.nearest_disabled_select_ancestors,
+                    child_id,
+                    child_select_ancestor_disabled,
+                );
+                let child_optgroup_ancestor_disabled = if parent_is_optgroup {
+                    parent_is_disabled_optgroup
+                } else {
+                    query_selector_bit_is_set(&self.nearest_disabled_optgroup_ancestors, parent_id)
+                };
+                set_query_selector_bit(
+                    &mut self.nearest_disabled_optgroup_ancestors,
+                    child_id,
+                    child_optgroup_ancestor_disabled,
+                );
+                self.stack.push(child_id);
+            }
+        }
+        self.ready = true;
+    }
+}
+
 #[derive(Clone, Copy)]
 struct SimpleQuerySelector<'a> {
     tag_name: Option<&'a str>,
@@ -244,7 +372,7 @@ struct SimpleQuerySelector<'a> {
     class_count: usize,
     attribute_start: usize,
     attribute_count: usize,
-    pseudo_class_flags: u8,
+    pseudo_class_flags: u16,
     nth_child_start: usize,
     nth_child_count: usize,
     nth_last_child_start: usize,
@@ -943,6 +1071,10 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_ROOT
                     } else if pseudo_class.eq_ignore_ascii_case("checked") {
                         QUERY_SELECTOR_CHECKED
+                    } else if pseudo_class.eq_ignore_ascii_case("enabled") {
+                        QUERY_SELECTOR_ENABLED
+                    } else if pseudo_class.eq_ignore_ascii_case("disabled") {
+                        QUERY_SELECTOR_DISABLED
                     } else if pseudo_class.eq_ignore_ascii_case("first-child") {
                         QUERY_SELECTOR_FIRST_CHILD
                     } else if pseudo_class.eq_ignore_ascii_case("last-child") {
@@ -999,6 +1131,7 @@ impl<'a> SimpleQuerySelector<'a> {
             language_tags,
             language_source_cache,
             checked_option_cache,
+            disabled_state_cache,
         } = terms;
         if self.pseudo_class_flags & QUERY_SELECTOR_EMPTY != 0 && !element_state.is_empty {
             return Ok(false);
@@ -1008,6 +1141,22 @@ impl<'a> SimpleQuerySelector<'a> {
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_CHECKED != 0
             && !query_selector_checked(document, node_id, element, checked_option_cache)
+        {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_ENABLED != 0
+            && !query_selector_enabled_state(document, node_id, element, true, disabled_state_cache)
+        {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_DISABLED != 0
+            && !query_selector_enabled_state(
+                document,
+                node_id,
+                element,
+                false,
+                disabled_state_cache,
+            )
         {
             return Ok(false);
         }
@@ -1182,6 +1331,7 @@ struct QuerySelectorList<'a> {
     language_tag_count: usize,
     language_source_cache: RefCell<QuerySelectorLanguageSourceCache>,
     checked_option_cache: RefCell<QuerySelectorCheckedOptionCache>,
+    disabled_state_cache: RefCell<QuerySelectorDisabledStateCache>,
 }
 
 const _: () = assert!(MAX_QUERY_SELECTOR_LIST_COMPOUNDS <= u16::BITS as usize);
@@ -1313,6 +1463,7 @@ impl<'a> QuerySelectorList<'a> {
             language_tag_count: 0,
             language_source_cache: RefCell::new(QuerySelectorLanguageSourceCache::default()),
             checked_option_cache: RefCell::new(QuerySelectorCheckedOptionCache::default()),
+            disabled_state_cache: RefCell::new(QuerySelectorDisabledStateCache::default()),
         };
         let mut branch_start = 0;
         let mut total_terms = 0_usize;
@@ -1431,6 +1582,7 @@ impl<'a> QuerySelectorList<'a> {
             language_tags: &self.language_tags,
             language_source_cache: &self.language_source_cache,
             checked_option_cache: &self.checked_option_cache,
+            disabled_state_cache: &self.disabled_state_cache,
         }
     }
 
@@ -1808,6 +1960,53 @@ fn query_selector_checked(
         && checked_option_cache
             .borrow_mut()
             .contains(document, node_id)
+}
+
+fn query_selector_enabled_state(
+    document: &Document,
+    node_id: NodeId,
+    element: &ElementData,
+    enabled: bool,
+    disabled_state_cache: &RefCell<QuerySelectorDisabledStateCache>,
+) -> bool {
+    if ![
+        "button", "input", "select", "textarea", "fieldset", "optgroup", "option",
+    ]
+    .iter()
+    .any(|tag| element.tag_name.eq_ignore_ascii_case(tag))
+    {
+        return false;
+    }
+    disabled_state_cache
+        .borrow_mut()
+        .is_disabled(document, node_id, element)
+        != enabled
+}
+
+fn has_query_selector_disabled_attribute(element: &ElementData) -> bool {
+    element
+        .attributes
+        .iter()
+        .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
+}
+
+fn query_selector_bit_is_set(bits: &[u64], node_id: NodeId) -> bool {
+    bits.get(node_id.index() / QUERY_SELECTOR_NODE_STATE_BITS)
+        .is_some_and(|word| {
+            word & (1_u64 << (node_id.index() % QUERY_SELECTOR_NODE_STATE_BITS)) != 0
+        })
+}
+
+fn set_query_selector_bit(bits: &mut [u64], node_id: NodeId, value: bool) {
+    let Some(word) = bits.get_mut(node_id.index() / QUERY_SELECTOR_NODE_STATE_BITS) else {
+        return;
+    };
+    let mask = 1_u64 << (node_id.index() % QUERY_SELECTOR_NODE_STATE_BITS);
+    if value {
+        *word |= mask;
+    } else {
+        *word &= !mask;
+    }
 }
 
 fn query_selector_language_matches(

@@ -3828,6 +3828,175 @@ mod tests {
     }
 
     #[test]
+    fn enabled_disabled_selectors_follow_live_html_control_state_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const make = (tag, id, disabled = false) => {
+                    const element = document.createElement(tag);
+                    if (id) element.setAttribute('id', id);
+                    if (disabled) element.setAttribute('disabled', 'false');
+                    return element;
+                  };
+
+                  const outer = make('fieldset', 'outer-disabled-fieldset', true);
+                  outer.appendChild(document.createElement('span'));
+                  const firstLegend = make('legend', 'first-legend');
+                  const legendInput = make('input', 'legend-input');
+                  firstLegend.appendChild(legendInput);
+                  const legendFieldset = make('fieldset', 'legend-fieldset');
+                  const legendFieldsetInput = make('input', 'legend-fieldset-input');
+                  legendFieldset.appendChild(legendFieldsetInput);
+                  firstLegend.appendChild(legendFieldset);
+                  outer.appendChild(firstLegend);
+
+                  const outerButton = make('button', 'outer-disabled-button');
+                  outer.appendChild(outerButton);
+                  const secondLegend = make('legend', 'second-legend');
+                  const secondLegendInput = make('input', 'second-legend-input');
+                  secondLegend.appendChild(secondLegendInput);
+                  outer.appendChild(secondLegend);
+
+                  const nestedFieldset = make('fieldset', 'nested-inherited-fieldset');
+                  const nestedLegend = make('legend', 'nested-first-legend');
+                  const nestedLegendInput = make('input', 'nested-legend-input');
+                  nestedLegend.appendChild(nestedLegendInput);
+                  nestedFieldset.appendChild(nestedLegend);
+                  const nestedInput = make('input', 'nested-disabled-input');
+                  nestedFieldset.appendChild(nestedInput);
+                  outer.appendChild(nestedFieldset);
+                  main.appendChild(outer);
+
+                  const directButton = make('button', 'direct-disabled-button', true);
+                  const hiddenButton = make('button', 'hidden-enabled-button');
+                  hiddenButton.setAttribute('style', 'display:none; visibility:hidden');
+                  const enabledTextarea = make('textarea', 'enabled-textarea');
+                  const disabledTextarea = make('textarea', 'disabled-textarea', true);
+                  const nonControl = make('div', 'disabled-non-control', true);
+                  main.appendChild(directButton);
+                  main.appendChild(hiddenButton);
+                  main.appendChild(enabledTextarea);
+                  main.appendChild(disabledTextarea);
+                  main.appendChild(nonControl);
+
+                  const disabledMultiple = make('select', 'disabled-multiple-select', true);
+                  disabledMultiple.setAttribute('multiple', '');
+                  const multipleGroup = make('optgroup', 'multiple-select-group');
+                  const multipleOption = make('option', 'multiple-select-option');
+                  multipleGroup.appendChild(multipleOption);
+                  disabledMultiple.appendChild(multipleGroup);
+                  main.appendChild(disabledMultiple);
+
+                  const enabledSelect = make('select', 'enabled-select');
+                  const disabledGroup = make('optgroup', 'direct-disabled-group', true);
+                  const groupOption = make('option', 'group-disabled-option');
+                  disabledGroup.appendChild(groupOption);
+                  enabledSelect.appendChild(disabledGroup);
+                  const directOption = make('option', 'direct-disabled-option', true);
+                  enabledSelect.appendChild(directOption);
+                  main.appendChild(enabledSelect);
+
+                  const malformedDisabledSelect = make('select', 'malformed-disabled-select', true);
+                  const malformedEnabledSelect = make('select', 'malformed-enabled-select');
+                  const malformedSelectOption = make('option', 'malformed-select-option');
+                  malformedEnabledSelect.appendChild(malformedSelectOption);
+                  malformedDisabledSelect.appendChild(malformedEnabledSelect);
+                  main.appendChild(malformedDisabledSelect);
+                  const malformedDisabledGroup = make('optgroup', 'malformed-disabled-group', true);
+                  const malformedEnabledGroup = make('optgroup', 'malformed-enabled-group');
+                  const malformedGroupOption = make('option', 'malformed-group-option');
+                  malformedEnabledGroup.appendChild(malformedGroupOption);
+                  malformedDisabledGroup.appendChild(malformedEnabledGroup);
+                  enabledSelect.appendChild(malformedDisabledGroup);
+
+                  const initialSnapshot = main.querySelectorAll('button:disabled, input:disabled');
+                  const disabledOptions = document.querySelectorAll('option:disabled');
+                  const initial =
+                    document.querySelector('fieldset:disabled') === outer &&
+                    document.querySelectorAll('#outer-disabled-fieldset:disabled').length === 1 &&
+                    main.querySelector('fieldset#outer-disabled-fieldset:disabled') === outer &&
+                    main.querySelectorAll('button:disabled').length === 2 &&
+                    legendInput.matches('input:enabled') &&
+                    legendFieldset.matches('fieldset:enabled') &&
+                    legendFieldsetInput.matches('input:enabled') &&
+                    nestedFieldset.matches('fieldset:disabled') &&
+                    nestedInput.closest('fieldset:disabled') === nestedFieldset &&
+                    secondLegendInput.matches('input:disabled') &&
+                    outerButton.matches('button:disabled') &&
+                    outerButton.closest('fieldset:disabled') === outer &&
+                    directButton.disabled && directButton.matches(':disabled') &&
+                    hiddenButton.matches(':enabled') && !nonControl.matches(':enabled') &&
+                    !nonControl.matches(':disabled') &&
+                    enabledTextarea.matches('textarea:enabled') &&
+                    disabledTextarea.matches('textarea:disabled') &&
+                    disabledMultiple.matches('select:disabled') &&
+                    multipleGroup.matches('optgroup:disabled') &&
+                    multipleOption.matches('option:disabled') && !multipleOption.disabled &&
+                    enabledSelect.matches('select:enabled') &&
+                    disabledGroup.matches('optgroup:disabled') &&
+                    groupOption.matches('option:disabled') &&
+                    directOption.matches('option:disabled') &&
+                    malformedDisabledSelect.matches('select:disabled') &&
+                    malformedEnabledSelect.matches('select:enabled') &&
+                    malformedSelectOption.matches('option:enabled') &&
+                    malformedDisabledGroup.matches('optgroup:disabled') &&
+                    malformedEnabledGroup.matches('optgroup:enabled') &&
+                    malformedGroupOption.matches('option:enabled') &&
+                    main.querySelector('fieldset:disabled > button:disabled') === outerButton &&
+                    main.querySelectorAll('button:disabled, input:disabled').length === 5 &&
+                    initialSnapshot.length === 5 && initialSnapshot[0] === outerButton &&
+                    disabledOptions.length === 3;
+
+                  outer.removeAttribute('disabled');
+                  directButton.removeAttribute('DISABLED');
+                  disabledMultiple.removeAttribute('disabled');
+                  const live =
+                    outer.matches('fieldset:enabled') &&
+                    nestedFieldset.matches('fieldset:enabled') &&
+                    outerButton.matches('button:enabled') &&
+                    secondLegendInput.matches('input:enabled') &&
+                    nestedInput.matches('input:enabled') &&
+                    directButton.matches('button:enabled') &&
+                    disabledMultiple.matches('select:enabled') &&
+                    multipleGroup.matches('optgroup:enabled') &&
+                    multipleOption.matches('option:enabled') &&
+                    groupOption.matches('option:disabled') &&
+                    directOption.matches('option:disabled') &&
+                    initialSnapshot.length === 5 && initialSnapshot[0] === outerButton &&
+                    disabledOptions.length === 3 && disabledOptions[0] === multipleOption;
+                  return initial && live;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":enabled and :disabled follow live HTML control state and fieldset/select inheritance across all six DOM selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":enabled()",
+            ":disabled(value)",
+            "button:disabled, :enabled()",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':disabled'.repeat(129))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn empty_selectors_match_live_child_content_across_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
