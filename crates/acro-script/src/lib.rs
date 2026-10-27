@@ -3442,6 +3442,112 @@ mod tests {
     }
 
     #[test]
+    fn empty_selectors_match_live_child_content_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const [first, second] = main.querySelectorAll('button');
+                  const emptyTextElement = document.createElement('div');
+                  const emptyTextNode = document.createTextNode('');
+                  emptyTextElement.appendChild(emptyTextNode);
+                  main.appendChild(emptyTextElement);
+                  const whitespaceElement = document.createElement('div');
+                  whitespaceElement.appendChild(document.createTextNode(' '));
+                  main.appendChild(whitespaceElement);
+                  const childElement = document.createElement('div');
+                  childElement.appendChild(document.createElement('span'));
+                  main.appendChild(childElement);
+                  const adjacentEmpty = document.createElement('aside');
+                  const adjacentTarget = document.createElement('button');
+                  adjacentTarget.appendChild(document.createTextNode('target content'));
+                  main.appendChild(adjacentEmpty);
+                  main.appendChild(adjacentTarget);
+                  const detached = document.createElement('aside');
+                  const emptySnapshot = main.querySelectorAll('button:empty');
+                  const initial = [
+                    document.querySelector(':EMPTY') === first,
+                    document.querySelectorAll('button:empty').length === 2,
+                    main.querySelector('button:empty') === first,
+                    main.querySelectorAll('button:empty')[1] === second,
+                    first.matches('main > button:empty') &&
+                      second.closest('main > button:empty') === second,
+                    emptyTextElement.matches('div:EmPtY'),
+                    !whitespaceElement.matches(':empty') && !childElement.matches(':empty'),
+                    detached.matches(':empty') && detached.closest(':empty') === detached,
+                    document.querySelector('aside:empty + button') === adjacentTarget &&
+                      main.querySelectorAll('aside:empty ~ button').length === 1 &&
+                      adjacentTarget.matches('aside:empty + button') &&
+                      adjacentTarget.closest('aside:empty + button') === adjacentTarget,
+                    emptySnapshot.length === 2 &&
+                      emptySnapshot[0] === first && emptySnapshot[1] === second
+                  ];
+                  const liveText = document.createTextNode('');
+                  first.appendChild(liveText);
+                  const emptyTextAppend = first.matches(':empty');
+                  liveText.nodeValue = 'content';
+                  const textMutation = !first.matches(':empty') &&
+                    main.querySelectorAll('button:empty').length === 1 &&
+                    emptySnapshot[0] === first;
+                  first.removeChild(liveText);
+                  const textRemoval = first.matches(':empty');
+                  const child = document.createElement('span');
+                  second.appendChild(child);
+                  const elementAppend = !second.matches(':empty');
+                  second.removeChild(child);
+                  const elementRemoval = second.matches(':empty');
+                  emptyTextNode.nodeValue = '';
+                  const zeroLengthTextMatches = emptyTextElement.matches(':empty');
+                  emptyTextNode.nodeValue = ' ';
+                  const whitespaceMutation = !emptyTextElement.matches(':empty');
+                  emptyTextNode.nodeValue = '';
+                  const restoredEmpty = emptyTextElement.matches(':empty');
+                  const detachedText = document.createTextNode('detached content');
+                  detached.appendChild(detachedText);
+                  const detachedMutation = !detached.matches(':empty');
+                  detached.removeChild(detachedText);
+                  return initial.every(Boolean) && emptyTextAppend && textMutation &&
+                    textRemoval && elementAppend && elementRemoval && zeroLengthTextMatches &&
+                    whitespaceMutation && restoredEmpty && detachedMutation &&
+                    detached.matches(':empty');
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":empty matches only elements without element or non-empty text children across all six DOM selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":",
+            "::empty",
+            ":empty()",
+            ":emptying",
+            "button:empty, :empty()",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':empty'.repeat(129))",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':empty'.repeat(171))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn selector_lists_are_bounded_and_shared_by_dom_query_apis() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

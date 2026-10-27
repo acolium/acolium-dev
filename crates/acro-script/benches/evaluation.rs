@@ -159,6 +159,14 @@ fn benchmark_query_selector_position() {
             document
                 .append_child(root, button)
                 .expect("position benchmark button is detached");
+            if index + 1 != button_count {
+                let text = document
+                    .create_text("content")
+                    .expect("position benchmark text fits document limits");
+                document
+                    .append_child(button, text)
+                    .expect("position benchmark text is detached");
+            }
         }
 
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -210,6 +218,58 @@ fn benchmark_query_selector_position() {
             "button:nth-last-child(0n)",
             0,
             "nth-last-child querySelectorAll no match",
+        );
+        benchmark_query_selector_position_case(
+            &mut runtime,
+            button_count,
+            "button:empty",
+            "expectedPositionLast",
+            "empty querySelector last match",
+        );
+        benchmark_query_selector_position_all_case(
+            &mut runtime,
+            button_count,
+            "button:empty",
+            1,
+            "empty querySelectorAll single match",
+        );
+    }
+
+    benchmark_query_selector_empty_no_match();
+}
+
+fn benchmark_query_selector_empty_no_match() {
+    for button_count in [256, 1_024, QUERY_DOCUMENT_BUTTONS] {
+        let mut document = Document::new();
+        let root = document
+            .create_element("main", Vec::new())
+            .expect("empty benchmark root fits document limits");
+        document
+            .append_child(document.root(), root)
+            .expect("empty benchmark root is detached");
+        for _ in 0..button_count {
+            let button = document
+                .create_element("button", Vec::new())
+                .expect("empty benchmark button fits document limits");
+            let text = document
+                .create_text("content")
+                .expect("empty benchmark text fits document limits");
+            document
+                .append_child(root, button)
+                .expect("empty benchmark button is detached");
+            document
+                .append_child(button, text)
+                .expect("empty benchmark text is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        benchmark_query_selector_position_all_case(
+            &mut runtime,
+            button_count,
+            "button:empty",
+            0,
+            "empty querySelectorAll no match",
         );
     }
 }
