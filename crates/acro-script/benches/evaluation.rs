@@ -136,6 +136,48 @@ fn benchmark_query_selector() {
     benchmark_query_selector_all_case(&mut runtime, "button.missing", 0, "no match");
     benchmark_query_selector_comb();
     benchmark_query_selector_position();
+    benchmark_query_selector_language();
+}
+
+fn benchmark_query_selector_language() {
+    for depth in [64, 1_024] {
+        let mut document = Document::new();
+        let root = document
+            .create_element("main", vec![Attribute::new("lang", "ja")])
+            .expect("language benchmark root fits document limits");
+        document
+            .append_child(document.root(), root)
+            .expect("language benchmark root is detached");
+
+        let mut parent = root;
+        for _ in 0..depth {
+            let nested = document
+                .create_element("section", Vec::new())
+                .expect("language benchmark ancestor fits document limits");
+            document
+                .append_child(parent, nested)
+                .expect("language benchmark ancestor is detached");
+            parent = nested;
+        }
+        for _ in 0..QUERY_DOCUMENT_BUTTONS {
+            let button = document
+                .create_element("button", Vec::new())
+                .expect("language benchmark button fits document limits");
+            document
+                .append_child(parent, button)
+                .expect("language benchmark button is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        let name = format!("inherited language across {depth} ancestor levels");
+        benchmark_query_selector_all_case(
+            &mut runtime,
+            "button:lang(ja)",
+            QUERY_DOCUMENT_BUTTONS,
+            &name,
+        );
+    }
 }
 
 fn benchmark_query_selector_position() {

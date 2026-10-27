@@ -30,6 +30,8 @@ const MAX_QUERY_SELECTOR_LIST_BRANCHES: usize = 8;
 const MAX_QUERY_SELECTOR_LIST_TERMS: usize = 128;
 const MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH: usize = 4;
 const MAX_QUERY_SELECTOR_LIST_COMPOUNDS: usize = 16;
+const QUERY_SELECTOR_LANGUAGE_SOURCE_READY_BITS: usize = u64::BITS as usize;
+const QUERY_SELECTOR_LANGUAGE_CACHE_WARMUP_LOOKUPS: usize = 8;
 const QUERY_SELECTOR_FIRST_CHILD: u8 = 1 << 0;
 const QUERY_SELECTOR_LAST_CHILD: u8 = 1 << 1;
 const QUERY_SELECTOR_EMPTY: u8 = 1 << 2;
@@ -80,6 +82,116 @@ struct QuerySelectorFormulaPools<'a> {
 }
 
 #[derive(Clone, Copy)]
+struct QuerySelectorMatchCandidate<'a> {
+    document: &'a Document,
+    node_id: NodeId,
+    element: &'a ElementData,
+    state: QuerySelectorElementState,
+}
+
+#[derive(Clone, Copy)]
+struct QuerySelectorMatchTerms<'query, 'source> {
+    ids: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    classes: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    attributes: &'query [Option<AttributeQueryTerm<'source>>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    language_tags: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    language_source_cache: &'query RefCell<QuerySelectorLanguageSourceCache>,
+}
+
+#[derive(Default)]
+struct QuerySelectorLanguageSourceCache {
+    sources: Vec<Option<NodeId>>,
+    ready: Vec<u64>,
+    uncached_lookups: usize,
+}
+
+impl QuerySelectorLanguageSourceCache {
+    fn source_for(
+        &mut self,
+        document: &Document,
+        node_id: NodeId,
+    ) -> Result<Option<NodeId>, DocumentBindingError> {
+        if self.sources.len() != document.len() {
+            if self.uncached_lookups < QUERY_SELECTOR_LANGUAGE_CACHE_WARMUP_LOOKUPS {
+                self.uncached_lookups += 1;
+                return query_selector_language_source(document, node_id);
+            }
+            self.sources.clear();
+            self.sources.resize(document.len(), None);
+            self.ready.clear();
+            self.ready.resize(
+                document
+                    .len()
+                    .div_ceil(QUERY_SELECTOR_LANGUAGE_SOURCE_READY_BITS),
+                0,
+            );
+        }
+
+        let mut current = Some(node_id);
+        let mut source = None;
+        let mut boundary = None;
+        let mut boundary_is_cached = false;
+        while let Some(ancestor_id) = current {
+            let index = ancestor_id.index();
+            if self.is_ready(index) {
+                source = self.sources[index];
+                boundary = Some(ancestor_id);
+                boundary_is_cached = true;
+                break;
+            }
+            let node = document
+                .node(ancestor_id)
+                .ok_or(DocumentBindingError::InvalidNode)?;
+            if matches!(node.kind(), NodeKind::Element(element)
+                if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("lang")))
+            {
+                source = Some(ancestor_id);
+                boundary = Some(ancestor_id);
+                break;
+            }
+            current = node.parent();
+        }
+
+        let mut current = Some(node_id);
+        while let Some(ancestor_id) = current {
+            if Some(ancestor_id) == boundary && boundary_is_cached {
+                break;
+            }
+            let index = ancestor_id.index();
+            if !self.is_ready(index) {
+                self.sources[index] = source;
+                self.mark_ready(index);
+            }
+            if Some(ancestor_id) == boundary {
+                break;
+            }
+            current = document
+                .node(ancestor_id)
+                .ok_or(DocumentBindingError::InvalidNode)?
+                .parent();
+        }
+        Ok(source)
+    }
+
+    fn is_ready(&self, node_index: usize) -> bool {
+        self.ready
+            .get(node_index / QUERY_SELECTOR_LANGUAGE_SOURCE_READY_BITS)
+            .is_some_and(|bits| {
+                bits & (1_u64 << (node_index % QUERY_SELECTOR_LANGUAGE_SOURCE_READY_BITS)) != 0
+            })
+    }
+
+    fn mark_ready(&mut self, node_index: usize) {
+        if let Some(bits) = self
+            .ready
+            .get_mut(node_index / QUERY_SELECTOR_LANGUAGE_SOURCE_READY_BITS)
+        {
+            *bits |= 1_u64 << (node_index % QUERY_SELECTOR_LANGUAGE_SOURCE_READY_BITS);
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 struct SimpleQuerySelector<'a> {
     tag_name: Option<&'a str>,
     universal: bool,
@@ -99,6 +211,8 @@ struct SimpleQuerySelector<'a> {
     nth_of_type_count: usize,
     nth_last_of_type_start: usize,
     nth_last_of_type_count: usize,
+    language_tag_start: usize,
+    language_tag_count: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -134,6 +248,8 @@ struct QuerySelectorTermPool<'storage, 'source> {
     nth_last_of_type_formulas:
         &'storage mut [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
     nth_last_of_type_formula_count: &'storage mut usize,
+    language_tags: &'storage mut [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    language_tag_count: &'storage mut usize,
     total_terms: &'storage mut usize,
 }
 
@@ -525,13 +641,17 @@ impl QuerySelectorMatchFrame {
                     element_type_index_from_end,
                 )?;
                 selector.matching_prefixes(
-                    element,
+                    QuerySelectorMatchCandidate {
+                        document,
+                        node_id,
+                        element,
+                        state: element_state,
+                    },
                     parent.map_or(0, |frame| frame.matching_prefixes),
                     ancestor_prefixes,
                     parent.map_or(0, |frame| frame.previous_element_prefixes),
                     parent.map_or(0, |frame| frame.preceding_element_prefixes),
-                    element_state,
-                )
+                )?
             }
             NodeKind::Document | NodeKind::Text(_) => 0,
         };
@@ -651,6 +771,8 @@ impl<'a> SimpleQuerySelector<'a> {
             nth_of_type_count: 0,
             nth_last_of_type_start: *terms.nth_last_of_type_formula_count,
             nth_last_of_type_count: 0,
+            language_tag_start: *terms.language_tag_count,
+            language_tag_count: 0,
         };
         let mut cursor = 0;
         if bytes[0] == b'*' {
@@ -708,6 +830,27 @@ impl<'a> SimpleQuerySelector<'a> {
                     let nth_child = pseudo_class.eq_ignore_ascii_case("nth-child");
                     let nth_of_type = pseudo_class.eq_ignore_ascii_case("nth-of-type");
                     let nth_last_of_type = pseudo_class.eq_ignore_ascii_case("nth-last-of-type");
+                    let language = pseudo_class.eq_ignore_ascii_case("lang");
+                    if language {
+                        if bytes.get(end) != Some(&b'(') {
+                            return None;
+                        }
+                        let argument_start = end.checked_add(1)?;
+                        let close_offset = source[argument_start..].find(')')?;
+                        let close = argument_start.checked_add(close_offset)?;
+                        let argument = source[argument_start..close].trim_matches(|character| {
+                            matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' ')
+                        });
+                        if consume_query_selector_css21_identifier(argument)? != argument.len() {
+                            return None;
+                        }
+                        *terms.language_tags.get_mut(*terms.language_tag_count)? = Some(argument);
+                        *terms.language_tag_count = terms.language_tag_count.checked_add(1)?;
+                        selector.language_tag_count = selector.language_tag_count.checked_add(1)?;
+                        selector.term_count += 1;
+                        cursor = close.checked_add(1)?;
+                        continue;
+                    }
                     if nth_last_child || nth_child || nth_of_type || nth_last_of_type {
                         if bytes.get(end) != Some(&b'(') {
                             return None;
@@ -788,39 +931,50 @@ impl<'a> SimpleQuerySelector<'a> {
             || selector.nth_child_count != 0
             || selector.nth_last_child_count != 0
             || selector.nth_of_type_count != 0
-            || selector.nth_last_of_type_count != 0)
+            || selector.nth_last_of_type_count != 0
+            || selector.language_tag_count != 0)
             .then_some(selector)
     }
 
     fn matches(
         &self,
-        element: &ElementData,
-        ids: &[Option<&str>; MAX_QUERY_SELECTOR_LIST_TERMS],
-        classes: &[Option<&str>; MAX_QUERY_SELECTOR_LIST_TERMS],
-        attributes: &[Option<AttributeQueryTerm<'_>>; MAX_QUERY_SELECTOR_LIST_TERMS],
+        candidate: QuerySelectorMatchCandidate<'_>,
+        terms: QuerySelectorMatchTerms<'_, '_>,
         formula_pools: QuerySelectorFormulaPools<'_>,
-        element_state: QuerySelectorElementState,
-    ) -> bool {
+    ) -> Result<bool, DocumentBindingError> {
+        let QuerySelectorMatchCandidate {
+            document,
+            node_id,
+            element,
+            state: element_state,
+        } = candidate;
+        let QuerySelectorMatchTerms {
+            ids,
+            classes,
+            attributes,
+            language_tags,
+            language_source_cache,
+        } = terms;
         if self.pseudo_class_flags & QUERY_SELECTOR_EMPTY != 0 && !element_state.is_empty {
-            return false;
+            return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_ROOT != 0 && !element_state.is_root {
-            return false;
+            return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_FIRST_OF_TYPE != 0
             && element_state.element_type_index != 1
         {
-            return false;
+            return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_LAST_OF_TYPE != 0
             && element_state.element_type_index_from_end != 1
         {
-            return false;
+            return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_FIRST_CHILD != 0
             && !element_state.is_first_child
         {
-            return false;
+            return Ok(false);
         }
         if !formula_pools.nth_last_child
             [self.nth_last_child_start..self.nth_last_child_start + self.nth_last_child_count]
@@ -829,11 +983,11 @@ impl<'a> SimpleQuerySelector<'a> {
             .copied()
             .all(|formula| formula.matches(element_state.element_index_from_end))
         {
-            return false;
+            return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_LAST_CHILD != 0 && !element_state.is_last_child
         {
-            return false;
+            return Ok(false);
         }
         if !formula_pools.nth_child
             [self.nth_child_start..self.nth_child_start + self.nth_child_count]
@@ -842,7 +996,7 @@ impl<'a> SimpleQuerySelector<'a> {
             .copied()
             .all(|formula| formula.matches(element_state.element_index))
         {
-            return false;
+            return Ok(false);
         }
         if !formula_pools.nth_of_type
             [self.nth_of_type_start..self.nth_of_type_start + self.nth_of_type_count]
@@ -857,13 +1011,13 @@ impl<'a> SimpleQuerySelector<'a> {
                 .copied()
                 .all(|formula| formula.matches(element_state.element_type_index_from_end))
         {
-            return false;
+            return Ok(false);
         }
         if self
             .tag_name
             .is_some_and(|tag| !element.tag_name.eq_ignore_ascii_case(tag))
         {
-            return false;
+            return Ok(false);
         }
 
         if ids[self.id_start..self.id_start + self.id_count]
@@ -876,7 +1030,7 @@ impl<'a> SimpleQuerySelector<'a> {
                 })
             })
         {
-            return false;
+            return Ok(false);
         }
 
         if !classes[self.class_start..self.class_start + self.class_count]
@@ -893,10 +1047,10 @@ impl<'a> SimpleQuerySelector<'a> {
                 })
             })
         {
-            return false;
+            return Ok(false);
         }
 
-        attributes[self.attribute_start..self.attribute_start + self.attribute_count]
+        if !attributes[self.attribute_start..self.attribute_start + self.attribute_count]
             .iter()
             .flatten()
             .copied()
@@ -906,6 +1060,22 @@ impl<'a> SimpleQuerySelector<'a> {
                         && term.matches_value(attribute.value.as_ref())
                 })
             })
+        {
+            return Ok(false);
+        }
+
+        for expected in language_tags
+            [self.language_tag_start..self.language_tag_start + self.language_tag_count]
+            .iter()
+            .flatten()
+            .copied()
+        {
+            if !query_selector_language_matches(document, node_id, expected, language_source_cache)?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     fn term_count(&self) -> usize {
@@ -926,7 +1096,6 @@ impl<'a> SimpleQuerySelector<'a> {
     }
 }
 
-#[derive(Clone, Copy)]
 struct QuerySelectorList<'a> {
     branches: [Option<QuerySelectorBranch>; MAX_QUERY_SELECTOR_LIST_BRANCHES],
     branch_count: usize,
@@ -959,6 +1128,9 @@ struct QuerySelectorList<'a> {
     nth_of_type_formula_count: usize,
     nth_last_of_type_formulas: [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
     nth_last_of_type_formula_count: usize,
+    language_tags: [Option<&'a str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    language_tag_count: usize,
+    language_source_cache: RefCell<QuerySelectorLanguageSourceCache>,
 }
 
 const _: () = assert!(MAX_QUERY_SELECTOR_LIST_COMPOUNDS <= u16::BITS as usize);
@@ -1086,6 +1258,9 @@ impl<'a> QuerySelectorList<'a> {
             nth_of_type_formula_count: 0,
             nth_last_of_type_formulas: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
             nth_last_of_type_formula_count: 0,
+            language_tags: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
+            language_tag_count: 0,
+            language_source_cache: RefCell::new(QuerySelectorLanguageSourceCache::default()),
         };
         let mut branch_start = 0;
         let mut total_terms = 0_usize;
@@ -1109,6 +1284,8 @@ impl<'a> QuerySelectorList<'a> {
                     nth_of_type_formula_count: &mut list.nth_of_type_formula_count,
                     nth_last_of_type_formulas: &mut list.nth_last_of_type_formulas,
                     nth_last_of_type_formula_count: &mut list.nth_last_of_type_formula_count,
+                    language_tags: &mut list.language_tags,
+                    language_tag_count: &mut list.language_tag_count,
                     total_terms: &mut total_terms,
                 };
                 ParsedQuerySelectorBranch::parse(&source[branch_start..branch_end], &mut terms)?
@@ -1194,6 +1371,16 @@ impl<'a> QuerySelectorList<'a> {
         };
     }
 
+    fn match_terms<'query>(&'query self) -> QuerySelectorMatchTerms<'query, 'a> {
+        QuerySelectorMatchTerms {
+            ids: &self.ids,
+            classes: &self.classes,
+            attributes: &self.attributes,
+            language_tags: &self.language_tags,
+            language_source_cache: &self.language_source_cache,
+        }
+    }
+
     fn has_frame_matching_branches(&self) -> bool {
         self.branches[..self.branch_count]
             .iter()
@@ -1249,13 +1436,12 @@ impl<'a> QuerySelectorList<'a> {
 
     fn matching_prefixes(
         &self,
-        element: &ElementData,
+        candidate: QuerySelectorMatchCandidate<'_>,
         parent_prefixes: u16,
         ancestor_prefixes: u16,
         previous_element_prefixes: u16,
         preceding_element_prefixes: u16,
-        element_state: QuerySelectorElementState,
-    ) -> u16 {
+    ) -> Result<u16, DocumentBindingError> {
         let mut matching_prefixes = 0;
         for branch in self.branches[..self.branch_count].iter().flatten() {
             if branch.has_adjacent_sibling
@@ -1269,18 +1455,15 @@ impl<'a> QuerySelectorList<'a> {
                 let compound = self.compounds[selector_index]
                     .expect("parsed selector branches contain every compound");
                 if !compound.matches(
-                    element,
-                    &self.ids,
-                    &self.classes,
-                    &self.attributes,
+                    candidate,
+                    self.match_terms(),
                     QuerySelectorFormulaPools {
                         nth_child: &self.nth_child_formulas,
                         nth_last_child: &self.nth_last_child_formulas,
                         nth_of_type: &self.nth_of_type_formulas,
                         nth_last_of_type: &self.nth_last_of_type_formulas,
                     },
-                    element_state,
-                ) {
+                )? {
                     continue;
                 }
                 let relation_matches = if compound_index == 0 {
@@ -1307,7 +1490,7 @@ impl<'a> QuerySelectorList<'a> {
                 }
             }
         }
-        matching_prefixes
+        Ok(matching_prefixes)
     }
 
     fn matches_frame(&self, frame: QuerySelectorMatchFrame) -> bool {
@@ -1522,19 +1705,21 @@ impl<'a> QuerySelectorList<'a> {
             element_type_index,
             element_type_index_from_end,
         };
-        Ok(compound.matches(
-            element,
-            &self.ids,
-            &self.classes,
-            &self.attributes,
+        compound.matches(
+            QuerySelectorMatchCandidate {
+                document,
+                node_id,
+                element,
+                state: element_state,
+            },
+            self.match_terms(),
             QuerySelectorFormulaPools {
                 nth_child: &self.nth_child_formulas,
                 nth_last_child: &self.nth_last_child_formulas,
                 nth_of_type: &self.nth_of_type_formulas,
                 nth_last_of_type: &self.nth_last_of_type_formulas,
             },
-            element_state,
-        ))
+        )
     }
 }
 
@@ -1555,6 +1740,56 @@ fn element_is_empty(document: &Document, node_id: NodeId) -> Result<bool, Docume
         child = child_node.next_sibling();
     }
     Ok(true)
+}
+
+fn query_selector_language_matches(
+    document: &Document,
+    node_id: NodeId,
+    expected: &str,
+    source_cache: &RefCell<QuerySelectorLanguageSourceCache>,
+) -> Result<bool, DocumentBindingError> {
+    let Some(source_id) = source_cache.borrow_mut().source_for(document, node_id)? else {
+        return Ok(false);
+    };
+    let node = document
+        .node(source_id)
+        .ok_or(DocumentBindingError::InvalidNode)?;
+    let NodeKind::Element(element) = node.kind() else {
+        return Ok(false);
+    };
+    let Some(language) = element
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case("lang"))
+        .map(|attribute| attribute.value.as_ref())
+    else {
+        return Ok(false);
+    };
+
+    Ok(language.eq_ignore_ascii_case(expected)
+        || language.get(..expected.len()).is_some_and(|prefix| {
+            prefix.eq_ignore_ascii_case(expected)
+                && language.as_bytes().get(expected.len()) == Some(&b'-')
+        }))
+}
+
+fn query_selector_language_source(
+    document: &Document,
+    node_id: NodeId,
+) -> Result<Option<NodeId>, DocumentBindingError> {
+    let mut current = Some(node_id);
+    while let Some(ancestor_id) = current {
+        let node = document
+            .node(ancestor_id)
+            .ok_or(DocumentBindingError::InvalidNode)?;
+        if matches!(node.kind(), NodeKind::Element(element)
+            if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("lang")))
+        {
+            return Ok(Some(ancestor_id));
+        }
+        current = node.parent();
+    }
+    Ok(None)
 }
 
 fn element_child_count(document: &Document, node_id: NodeId) -> Result<u16, DocumentBindingError> {
@@ -1926,6 +2161,39 @@ fn consume_query_selector_identifier(bytes: &[u8], start: usize) -> Option<usize
         cursor += 1;
     }
     Some(cursor)
+}
+
+fn consume_query_selector_css21_identifier(source: &str) -> Option<usize> {
+    let mut chars = source.char_indices();
+    let (_, first) = chars.next()?;
+    let start = if first == '-' {
+        let (next_index, next) = chars.next()?;
+        if next_index != 1 || !query_selector_css21_name_start(next) {
+            return None;
+        }
+        next_index + next.len_utf8()
+    } else if query_selector_css21_name_start(first) {
+        first.len_utf8()
+    } else {
+        return None;
+    };
+
+    let mut end = start;
+    for (index, character) in chars {
+        if !query_selector_css21_name_character(character) {
+            break;
+        }
+        end = index + character.len_utf8();
+    }
+    Some(end)
+}
+
+fn query_selector_css21_name_start(character: char) -> bool {
+    character.is_ascii_alphabetic() || character == '_' || character >= '\u{00a0}'
+}
+
+fn query_selector_css21_name_character(character: char) -> bool {
+    query_selector_css21_name_start(character) || character.is_ascii_digit() || character == '-'
 }
 
 enum QuerySelectorLookup {
@@ -5078,7 +5346,6 @@ fn matches_element_by_selector(
     let Some(mut selector) = QuerySelectorList::parse(source) else {
         return Ok(QuerySelectorTest::Invalid);
     };
-
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
     selector.bind_document(document);
@@ -6759,6 +7026,9 @@ mod tests {
         assert!(of_type.has_nth_of_type_pseudo_class);
         assert!(of_type.has_nth_last_of_type_pseudo_class);
         assert!(of_type.has_frame_matching_branches());
+        let language = QuerySelectorList::parse("button:LANG( en-US ), :lang(日本語)")
+            .expect("language selector names and arguments accept the bounded form");
+        assert_eq!(language.language_tag_count, 2);
         let empty_adjacent = QuerySelectorList::parse("div:empty + button")
             .expect(":empty composes with the adjacent-sibling matcher");
         assert!(empty_adjacent.has_adjacent_sibling_branches);
@@ -6779,6 +7049,18 @@ mod tests {
             ":first-of-type()",
             ":last-of-type()",
             ":only-of-type()",
+            ":lang",
+            ":lang()",
+            ":lang('en')",
+            ":lang(\"en\")",
+            ":lang(2en)",
+            ":lang(-)",
+            ":lang(--en)",
+            ":lang(en US)",
+            ":lang(en,fr)",
+            r":lang(en\-US)",
+            ":lang(\u{0080})",
+            ":lang(en)tail",
             ":last-childish",
             "button::only-child",
         ] {
@@ -6795,6 +7077,10 @@ mod tests {
         assert!(QuerySelectorList::parse(&exact_root_term_limit).is_some());
         let exact_of_type_term_limit = ":nth-of-type(1)".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
         assert!(QuerySelectorList::parse(&exact_of_type_term_limit).is_some());
+        let exact_language_term_limit = ":lang(a)".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
+        assert!(QuerySelectorList::parse(&exact_language_term_limit).is_some());
+        let over_language_term_limit = ":lang(a)".repeat(MAX_QUERY_SELECTOR_LIST_TERMS + 1);
+        assert!(QuerySelectorList::parse(&over_language_term_limit).is_none());
         let over_pseudo_term_limit = ":first-child".repeat(MAX_QUERY_SELECTOR_LIST_TERMS + 1);
         assert!(QuerySelectorList::parse(&over_pseudo_term_limit).is_none());
         let over_of_type_term_limit =

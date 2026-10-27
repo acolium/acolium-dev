@@ -3645,6 +3645,97 @@ mod tests {
     }
 
     #[test]
+    fn language_selectors_match_inherited_html_lang_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const [first, second] = main.querySelectorAll('button');
+                  const initial =
+                    document.querySelector('button:LaNg( en )') === first &&
+                    document.querySelectorAll('button:lang(en)').length === 1 &&
+                    document.querySelector('button:lang(en-US)') === first &&
+                    document.querySelector('button:lang(e)') === null &&
+                    document.querySelector('button:lang(en-U)') === null &&
+                    document.querySelector('button:lang(fr)') === null &&
+                    first.matches('button:lang(EN-us)') &&
+                    first.closest('main > button:lang(en)') === first &&
+                    !main.matches(':lang(en)');
+
+                  main.setAttribute('LANG', 'fr-CA');
+                  const inherited =
+                    document.querySelector('button:lang(fr)') === second &&
+                    main.matches(':lang(fr-CA)') &&
+                    second.matches('main:lang(fr) > button:lang(FR)') &&
+                    second.closest('main[lang]:lang(fr)') === main;
+                  const snapshot = document.querySelectorAll(
+                    'button:lang(fr), button:lang(en), button:lang(fr)'
+                  );
+                  const orderedAndDeduplicated = snapshot.length === 2 &&
+                    snapshot[0] === first && snapshot[1] === second;
+                  const scoped = main.querySelector('button:lang(fr)') === second &&
+                    main.querySelectorAll('button:lang(fr)').length === 1;
+
+                  main.setAttribute('lang', '');
+                  const emptyOverride = !second.matches(':lang(fr)') &&
+                    !second.matches(':lang(en)') && first.matches(':lang(en)');
+                  main.removeAttribute('lang');
+                  main.setAttribute('xml:lang', 'en');
+                  first.removeAttribute('lang');
+                  const noHtmlLanguage = !first.matches(':lang(en)') &&
+                    !second.matches(':lang(en)');
+
+                  first.setAttribute('lang', 'fr');
+                  main.setAttribute('lang', '日本語-JP');
+                  const unicodeBoundary = second.matches(':lang(日本語)') &&
+                    document.querySelector('button:lang(日本語)') === second;
+                  first.setAttribute('LANG', 'de');
+                  const liveMutation = first.matches(':lang(DE)') &&
+                    !first.matches(':lang(fr)') && snapshot.length === 2 &&
+                    snapshot[0] === first && snapshot[1] === second;
+                  return initial && inherited && orderedAndDeduplicated && scoped &&
+                    emptyOverride && noHtmlLanguage && unicodeBoundary && liveMutation;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":lang inherits the nearest HTML lang attribute across all six DOM selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":lang",
+            ":lang()",
+            ":lang('en')",
+            r#":lang("en")"#,
+            ":lang(2en)",
+            ":lang(-)",
+            ":lang(--en)",
+            ":lang(en US)",
+            ":lang(en,fr)",
+            r":lang(en\-US)",
+            ":lang(\u{0080})",
+            ":lang(en)tail",
+            "button:lang(en), :lang()",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':lang(a)'.repeat(129))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn empty_selectors_match_live_child_content_across_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
