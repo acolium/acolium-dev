@@ -2,46 +2,46 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (textarea placeholder worker-snapshot interaction)
+## Latest handover — 2026-10-27 (bounded `Document.querySelector()` and linear tree scan)
 
 ### Repository state and review gate
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Source head: `a1b246042284ea195f95039e8e95cba88f504ede` (`test: cover textarea placeholder worker snapshots`), parent `9d5f093c20a8972af8e4f88d138e1796a5acda51`.
-- A fresh GPT-6 Luna High review of exact source commit `a1b246042284ea195f95039e8e95cba88f504ede` found no actionable test or product-code findings. It confirmed the real task-to-worker-to-snapshot flow, snapshot wake ordering, empty/filled/empty assertions, and worker cleanup. The reviewer independently passed the focused regression and `git diff --check`. It found one P2 handover issue: this file still named the completed regression as future work and omitted its verification. This update corrects that issue.
-- The preceding docs commit is `9d5f093c20a8972af8e4f88d138e1796a5acda51` (`docs: hand over textarea placeholder work`), parent `f2470835c2f5dc195edef04f9e8401247974f6d3`; its fresh exact GPT-6 Luna High review found no actionable findings. The source commit `f2470835c2f5dc195edef04f9e8401247974f6d3` and its review are recorded in the historical handovers below. Review this exact handover correction before making another implementation commit; record its SHA in the next handover because a commit cannot embed its own SHA.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Source head: `96162f3ce1bfff3e8342eafccbe6ec61dc25c8ef` (`perf: keep selector scans linear on deep trees`), parent `f00796b7e969997dacd1f9842eb4ebb6fe706a76`.
+- Feature commit `f00796b7e969997dacd1f9842eb4ebb6fe706a76` (`feat: add bounded document querySelector`), parent `60a99a1d5f3901d51a273f5568d35070bd948f3b`, received a fresh GPT-6 Luna High review with no actionable findings.
+- The exact review of `96162f3ce1bfff3e8342eafccbe6ec61dc25c8ef` against its actual parent `f00796b7e969997dacd1f9842eb4ebb6fe706a76` initially questioned whether the deep-comb benchmark target was shallow. Follow-up verification of `Document::append_child` tail insertion and the nested tree order established that the target is the root's trailing sibling, visited after the complete 1,024-level subtree. The reviewer withdrew the finding and confirmed no remaining concrete issue. The cursor's nested/sibling transitions and empty-boundary behavior were also reviewed.
 - No pull request is attached or otherwise known. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
 ### Target pursued and completed
 
-- Add an interactive-demo regression that starts from a focused empty textarea with `:placeholder-shown` host styling and `::placeholder` text styling, then sends committed text through the page worker, applies the resulting document snapshot, sends Backspace through the worker, and applies the return-to-empty snapshot.
-- Verify live `.value`, caret offsets, recomputed host color, hint source and paint, placeholder disappearance/restoration, page-text hit exclusion and copy exclusion across the empty/filled/empty transition.
-- Keep the change to the deterministic demo integration test and matching evidence, roadmap and testing claims. No production behavior, user-facing fixture, or native pixel baseline changed.
+- Added trusted-fixture `Document.querySelector()` for one simple compound over existing document descendants: optional type or universal selector plus up to 32 unescaped ID and 32 class terms. The result is the first matching element in tree order or `null`; live class/ID/tree mutations are visible and existing generation-scoped wrappers are reused.
+- The implementation caps selector input at 1,024 UTF-16 code units and 4,096 UTF-8 bytes, parses into fixed stack arrays, and documents the unsupported selector grammar. Invalid/out-of-subset input throws an Error named `SyntaxError`, length excess throws `RangeError`, and this runtime still has no `DOMException`.
+- The exact feature review found an avoidable quadratic walk on deep comb-shaped documents. Commit `96162f3` replaced repeated parent climbing with a constant-state cursor that advances across each tree edge a bounded number of times. It adds a checked deep-comb benchmark for both last-node match and no-match cases.
 
 ### Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo focused_textarea_placeholder_tracks_worker_edit_snapshots` passed the focused regression. The fresh reviewer independently ran it again and it passed.
-- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0 with workspace/example tests, strict Clippy, formatting and local policy gates; the full gate included 206 interactive-demo tests.
-- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched render traces.
-- `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed.
-- Native pixel smoke was not run for this worker-only regression; it has no integration-specific pixel fixture.
+- `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-script document_query_selector_matches_bounded_simple_compounds_in_tree_order` passed after both the feature and traversal correction; the correction reviewer independently passed this focused regression.
+- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0 after the traversal correction, including workspace and example tests, strict Clippy, formatting, and local policy gates; the interactive demo suite had 206 passing tests.
+- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` reported that render traces match fixtures. `LC_ALL=C cargo fmt --all -- --check`, `git diff --check`, and `LC_ALL=C ./scripts/assert-no-ci.sh` passed.
+- Three final optimized benchmark runs on arm64 Darwin measured 46.1–46.8 μs/query for a last-node hit and 86.7–87.3 μs/query for no match in a 4,096-button document. A 1,024-level comb with 2,048 descendants measured 19.4–19.6 μs/query for a last-node hit and 15.9–16.4 μs/query for no match. Each case ran 8,192 queries and checked its expected result; measurements include QuickJS evaluation and JavaScript-loop overhead, not allocator/RSS or real-page latency.
+- No native pixel smoke was run because rendering output did not change.
 
 ### Before/after, limits and stop point
 
-- Before this regression, deterministic tests covered textarea placeholder DOM/style/layout/paint behavior but did not prove that a committed edit and deletion propagated through the interactive demo's worker snapshots. The new test covers both transitions without directly mutating the worker-owned document.
-- Physical native keyboard/IME acceptance, textarea-specific native pixels, cross-platform rendering, browser interoperability, and complete CSS Level 3 / ES2026 conformance remain unproven. Existing worker/snapshot bounds and placeholder display-only semantics remain unchanged.
-- The source target is complete and reviewed. This handover correction records the review finding and next bounded target; the broader product-readiness goal remains active.
+- Before this slice, the trusted script bridge had `getElementById` but no selector API. It now supports the bounded simple-compound `Document.querySelector()` contract with immediate tree/ID/class mutation visibility, stable generation-scoped wrapper identity, and a scan that does not repeatedly climb ancestors on deep trees.
+- Selector lists, combinators, attribute selectors, pseudo-selectors, namespaces, escaped identifiers, `querySelectorAll`, `Element.querySelector`, `matches()`, CSSOM and external-page scripts remain unsupported. Full CSS selector/DOM conformance, full CSS Level 3 / ES2026 conformance, physical native input, browser interoperability, allocator/RSS and real-page latency remain unproven.
+- The bounded target is complete and both exact source commits have been reviewed. The handover commit itself must receive a fresh GPT-6 Luna High review before the next implementation commit; record its hash in the following handover because a commit cannot embed its own hash.
 
-### Next bounded target — trusted-fixture `Document.querySelector()` subset
+### Next bounded target — trusted-fixture `Element.querySelector()` subset
 
-Advance script-driven DOM discovery beyond `getElementById` with a bounded `Document.querySelector(selector)` implementation over existing document elements. First inspect the Acrolium-owned CSS selector parser/matcher and bind only a grammar subset that can be matched consistently without computed-style or platform state; start with simple type, ID and class compounds. Return the first match in document tree order, return `null` when no element matches, and report malformed or unsupported selectors through the runtime's existing bounded binding error path. Keep selector input and scratch bounded by explicit limits.
+Expose `Element.querySelector(selector)` on existing trusted-fixture element wrappers using the same simple-compound parser, selector/code-unit limits, errors and linear cursor as `Document.querySelector()`. Search only the receiver's descendants in tree order; exclude the receiver itself and all siblings/outside nodes; return the first matching wrapper or `null`. Reflect current descendants and class/ID mutations on each call.
 
-Do not include `querySelectorAll`, `Element.querySelector`, live/static `NodeList`, `matches()`, pseudo-state-dependent matching, CSSOM or external-page script execution in this slice. Add deterministic tests for tree order, compound matching, class/attribute mutation visibility where supported, no-match, invalid input, and document-generation handle identity. Update runtime evidence and architecture only to the implemented subset and its remaining gaps.
+Add deterministic coverage for receiver exclusion, deep and shallow descendants, sibling exclusion, first-match tree order, no match, mutation visibility, stable wrapper identity, stale generations, invalid/out-of-subset selectors and input bounds. Keep `querySelectorAll`, `NodeList`, `matches()`, pseudo-state matching, CSSOM and external-page scripts out of scope. Update architecture, DOM evidence, roadmap, performance and testing claims only for the implemented subset.
 
 ### Invariants and PR / CI constraints
 
-- Reuse or expose only Acrolium-owned selector logic; preserve source-order tree semantics, document generation checks, stable wrapper identity, parser/resource budgets and owner-thread execution. Do not create unbounded selector strings, result arrays or retained query caches.
-- Run focused script/DOM tests, the full local gate, render smoke, formatting, `git diff --check` and `scripts/assert-no-ci.sh`; review the full diff before committing. A fresh GPT-6 Luna High subagent must review every exact commit before work advances to the next commit.
-- Keep `.github/workflows/` absent. Do not push or create a PR without explicit human authorization.
+- Reuse the bounded Acrolium-owned selector representation and allocation-free cursor. Preserve owner-thread execution, tree preorder, runtime/document generation validation, weak wrapper identity, selector term/string caps and constant traversal state. `Element.querySelector()` must never test the receiver itself or traverse outside its subtree.
+- Read the current handover, JavaScript runtime architecture, DOM binding evidence, DOM/script tests, `Document` node-link APIs and the DOM Standard `ParentNode.querySelector()` contract before editing. Run focused tests, `./scripts/check-local.sh`, `./scripts/render-smoke.sh`, formatting, `git diff --check` and `scripts/assert-no-ci.sh`. Inspect the complete diff and have a fresh GPT-6 Luna High subagent review each exact commit before creating the next commit.
+- Keep `.github/workflows/` absent. Do not push or create a pull request without explicit human authorization.
 
 ## Historical handover — 2026-10-27 (object-position keyword subset)
 
