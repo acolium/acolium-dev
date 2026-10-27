@@ -4640,6 +4640,155 @@ mod tests {
     }
 
     #[test]
+    fn focus_within_selectors_follow_the_owner_focus_across_dom_methods() {
+        let mut document = document_with_query_targets();
+        let detached = document
+            .create_element("aside", vec![Attribute::new("id", "detached-focus")])
+            .expect("detached element fits the fixture");
+        let targets: Vec<_> = document
+            .node_ids()
+            .filter(|node_id| {
+                matches!(
+                    document.node(*node_id).map(Node::kind),
+                    Some(NodeKind::Element(element))
+                        if element.tag_name.as_ref() == "button"
+                )
+            })
+            .collect();
+        assert_eq!(targets.len(), 2, "the fixture has two focus candidates");
+        let first_focus = targets[0];
+        let second_focus = targets[1];
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const first = document.querySelector('button');
+                  return document.querySelector(':FoCuS-WiThIn') === null &&
+                    document.querySelectorAll(':focus-within').length === 0 &&
+                    main.querySelector(':focus-within') === null &&
+                    main.querySelectorAll(':focus-within').length === 0 &&
+                    first.matches(':focus-within') === false &&
+                    first.closest(':focus-within') === null &&
+                    document.querySelectorAll(':not(:focus-within)').length === 3;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":focus-within is valid with no current owner target; exception: {:?}",
+            runtime.last_exception_details()
+        );
+        for selector in [
+            ":focus-within()",
+            ":focus-within-parent",
+            "button, :focus-within()",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+
+        runtime
+            .set_document_focus_target(Some(first_focus))
+            .expect("the owner supplies a connected focused element");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const buttons = document.querySelectorAll('button');
+                  const first = buttons[0];
+                  const second = buttons[1];
+                  globalThis.focusWithinSnapshot = document.querySelectorAll(':focus-within');
+                  const selectorList = document.querySelectorAll(':focus-within, button#shared');
+                  return document.querySelector(':focus-within') === main &&
+                    focusWithinSnapshot.length === 2 &&
+                    focusWithinSnapshot[0] === main && focusWithinSnapshot[1] === first &&
+                    main.querySelector(':FoCuS-WiThIn') === first &&
+                    main.querySelectorAll(':focus-within').length === 1 &&
+                    main.querySelectorAll(':focus-within')[0] === first &&
+                    first.matches(':focus-within') && first.closest(':focus-within') === first &&
+                    !second.matches(':focus-within') && second.closest(':focus-within') === main &&
+                    document.querySelectorAll(':not(:focus-within)').length === 1 &&
+                    main.querySelectorAll(':not(:focus-within)').length === 1 &&
+                    selectorList.length === 3 && selectorList[0] === main &&
+                    selectorList[1] === first && selectorList[2] === second;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":focus-within follows the focused element and its ancestors across all six selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_focus_target(Some(second_focus))
+            .expect("the owner may update the focused element");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const buttons = document.querySelectorAll('button');
+                  const current = document.querySelectorAll(':focus-within');
+                  return current.length === 2 && current[0] === main && current[1] === buttons[1] &&
+                    focusWithinSnapshot.length === 2 && focusWithinSnapshot[0] === main &&
+                    focusWithinSnapshot[1] === buttons[0] &&
+                    buttons[0].matches(':not(:focus-within)') &&
+                    buttons[1].matches(':focus-within');
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "focus changes are live while querySelectorAll results stay static; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        assert_eq!(
+            runtime.set_document_focus_target(Some(detached)),
+            Err(DocumentBindingError::InvalidNode)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "document.querySelectorAll(':focus-within').length === 0 && document.querySelectorAll(':not(:focus-within)').length === 3"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "an invalid focus update clears the prior owner target; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_focus_target(Some(first_focus))
+            .expect("focus is restored before tree mutation");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const first = document.querySelector('button');
+                  main.removeChild(first);
+                  const cleared = document.querySelectorAll(':focus-within').length === 0;
+                  main.appendChild(first);
+                  return cleared && document.querySelectorAll(':focus-within').length === 0;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "removing the focused subtree clears owner state; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        runtime
+            .set_document_focus_target(Some(second_focus))
+            .expect("focus is set before document extraction");
+        let document = runtime.take_document().expect("document is returned");
+        runtime.bind_document(document).expect("document rebinds");
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll(':focus-within').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "document extraction and rebinding clear focus; exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
     fn hover_selectors_follow_the_owner_element_and_its_ancestors_across_dom_methods() {
         let mut document = Document::new();
         let main = document

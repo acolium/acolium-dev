@@ -52,6 +52,7 @@ const QUERY_SELECTOR_TARGET: u32 = 1 << 15;
 const QUERY_SELECTOR_FOCUS: u32 = 1 << 16;
 const QUERY_SELECTOR_HOVER: u32 = 1 << 17;
 const QUERY_SELECTOR_ACTIVE: u32 = 1 << 18;
+const QUERY_SELECTOR_FOCUS_WITHIN: u32 = 1 << 19;
 const QUERY_SELECTOR_NODE_STATE_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = QUERY_SELECTOR_NODE_STATE_BITS;
 const QUERY_SELECTOR_ONLY_CHILD: u32 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
@@ -117,6 +118,7 @@ struct QuerySelectorMatchTerms<'query, 'source> {
     target_target: Option<NodeId>,
     hovered_elements: &'query [u64],
     active_elements: &'query [u64],
+    focus_within_elements: &'query [u64],
     language_source_cache: &'query RefCell<QuerySelectorLanguageSourceCache>,
     checked_option_cache: &'query RefCell<QuerySelectorCheckedOptionCache>,
     disabled_state_cache: &'query RefCell<QuerySelectorDisabledStateCache>,
@@ -1214,6 +1216,8 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_TARGET
                     } else if pseudo_class.eq_ignore_ascii_case("focus") {
                         QUERY_SELECTOR_FOCUS
+                    } else if pseudo_class.eq_ignore_ascii_case("focus-within") {
+                        QUERY_SELECTOR_FOCUS_WITHIN
                     } else if pseudo_class.eq_ignore_ascii_case("hover") {
                         QUERY_SELECTOR_HOVER
                     } else if pseudo_class.eq_ignore_ascii_case("active") {
@@ -1387,6 +1391,7 @@ impl<'a> SimpleQuerySelector<'a> {
             target_target,
             hovered_elements,
             active_elements,
+            focus_within_elements,
             language_source_cache,
             checked_option_cache,
             disabled_state_cache,
@@ -1398,6 +1403,11 @@ impl<'a> SimpleQuerySelector<'a> {
             return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_FOCUS != 0 && focus_target != Some(node_id) {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_FOCUS_WITHIN != 0
+            && !query_selector_node_is_focus_within(focus_within_elements, node_id)
+        {
             return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_HOVER != 0
@@ -1723,11 +1733,13 @@ struct QuerySelectorList<'a> {
     has_focus_pseudo_class: bool,
     has_hover_pseudo_class: bool,
     has_active_pseudo_class: bool,
+    has_focus_within_pseudo_class: bool,
     document_element: Option<NodeId>,
     target_target: Option<NodeId>,
     focus_target: Option<NodeId>,
     hovered_elements: Vec<u64>,
     active_elements: Vec<u64>,
+    focus_within_elements: Vec<u64>,
     has_nth_child_pseudo_class: bool,
     has_nth_last_child_pseudo_class: bool,
     has_nth_of_type_pseudo_class: bool,
@@ -1866,11 +1878,13 @@ impl<'a> QuerySelectorList<'a> {
             has_focus_pseudo_class: false,
             has_hover_pseudo_class: false,
             has_active_pseudo_class: false,
+            has_focus_within_pseudo_class: false,
             document_element: None,
             target_target: None,
             focus_target: None,
             hovered_elements: Vec::new(),
             active_elements: Vec::new(),
+            focus_within_elements: Vec::new(),
             has_nth_child_pseudo_class: false,
             has_nth_last_child_pseudo_class: false,
             has_nth_of_type_pseudo_class: false,
@@ -1962,6 +1976,8 @@ impl<'a> QuerySelectorList<'a> {
                     requirements.pseudo_class_flags & QUERY_SELECTOR_HOVER != 0;
                 list.has_active_pseudo_class |=
                     requirements.pseudo_class_flags & QUERY_SELECTOR_ACTIVE != 0;
+                list.has_focus_within_pseudo_class |=
+                    requirements.pseudo_class_flags & QUERY_SELECTOR_FOCUS_WITHIN != 0;
                 list.has_nth_child_pseudo_class |= requirements.nth_child;
                 list.has_nth_last_child_pseudo_class |= requirements.nth_last_child;
                 list.has_nth_of_type_pseudo_class |= requirements.nth_of_type;
@@ -2026,7 +2042,7 @@ impl<'a> QuerySelectorList<'a> {
         } else {
             None
         };
-        self.focus_target = if self.has_focus_pseudo_class {
+        self.focus_target = if self.has_focus_pseudo_class || self.has_focus_within_pseudo_class {
             focus_target.filter(|focus| query_selector_node_is_connected(document, *focus))
         } else {
             None
@@ -2069,6 +2085,25 @@ impl<'a> QuerySelectorList<'a> {
                 }
             }
         }
+        self.focus_within_elements.clear();
+        if self.has_focus_within_pseudo_class {
+            if let Some(focus_target) = self.focus_target {
+                if matches!(
+                    document.node(focus_target).map(Node::kind),
+                    Some(NodeKind::Element(_))
+                ) {
+                    self.focus_within_elements
+                        .resize(document.len().div_ceil(QUERY_SELECTOR_NODE_STATE_BITS), 0);
+                    if !query_selector_mark_focus_within_elements(
+                        document,
+                        focus_target,
+                        &mut self.focus_within_elements,
+                    ) {
+                        self.focus_within_elements.fill(0);
+                    }
+                }
+            }
+        }
         self.document_element = if self.has_root_pseudo_class {
             document.children(document.root()).find(|child_id| {
                 matches!(
@@ -2092,6 +2127,7 @@ impl<'a> QuerySelectorList<'a> {
             target_target: self.target_target,
             hovered_elements: &self.hovered_elements,
             active_elements: &self.active_elements,
+            focus_within_elements: &self.focus_within_elements,
             language_source_cache: &self.language_source_cache,
             checked_option_cache: &self.checked_option_cache,
             disabled_state_cache: &self.disabled_state_cache,
@@ -2497,6 +2533,14 @@ fn query_selector_node_is_active(active_elements: &[u64], node_id: NodeId) -> bo
         })
 }
 
+fn query_selector_node_is_focus_within(focus_within_elements: &[u64], node_id: NodeId) -> bool {
+    focus_within_elements
+        .get(node_id.index() / QUERY_SELECTOR_NODE_STATE_BITS)
+        .is_some_and(|bits| {
+            bits & (1_u64 << (node_id.index() % QUERY_SELECTOR_NODE_STATE_BITS)) != 0
+        })
+}
+
 fn query_selector_mark_active_elements(
     document: &Document,
     active_target: NodeId,
@@ -2516,6 +2560,35 @@ fn query_selector_mark_active_elements(
         if matches!(node.kind(), NodeKind::Element(_)) {
             let index = node_id.index();
             let Some(bits) = active_elements.get_mut(index / QUERY_SELECTOR_NODE_STATE_BITS) else {
+                return false;
+            };
+            *bits |= 1_u64 << (index % QUERY_SELECTOR_NODE_STATE_BITS);
+        }
+        current = node.parent();
+    }
+    false
+}
+
+fn query_selector_mark_focus_within_elements(
+    document: &Document,
+    focus_target: NodeId,
+    focus_within_elements: &mut [u64],
+) -> bool {
+    let mut current = Some(focus_target);
+    for _ in 0..document.len() {
+        let Some(node_id) = current else {
+            return false;
+        };
+        if node_id == document.root() {
+            return true;
+        }
+        let Some(node) = document.node(node_id) else {
+            return false;
+        };
+        if matches!(node.kind(), NodeKind::Element(_)) {
+            let index = node_id.index();
+            let Some(bits) = focus_within_elements.get_mut(index / QUERY_SELECTOR_NODE_STATE_BITS)
+            else {
                 return false;
             };
             *bits |= 1_u64 << (index % QUERY_SELECTOR_NODE_STATE_BITS);
@@ -8076,9 +8149,9 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
 mod tests {
     use super::{
         DocumentBindingError, DomBinding, MAX_QUERY_SELECTOR_LIST_TERMS, NodeHandle,
-        QUERY_SELECTOR_FOCUS, QUERY_SELECTOR_LINK, QUERY_SELECTOR_OPTIONAL,
-        QUERY_SELECTOR_READ_ONLY, QUERY_SELECTOR_READ_WRITE, QUERY_SELECTOR_REQUIRED,
-        QUERY_SELECTOR_VISITED, QuerySelectorList, query_selector_link,
+        QUERY_SELECTOR_FOCUS, QUERY_SELECTOR_FOCUS_WITHIN, QUERY_SELECTOR_LINK,
+        QUERY_SELECTOR_OPTIONAL, QUERY_SELECTOR_READ_ONLY, QUERY_SELECTOR_READ_WRITE,
+        QUERY_SELECTOR_REQUIRED, QUERY_SELECTOR_VISITED, QuerySelectorList, query_selector_link,
     };
     use acro_dom::{Attribute, Document, DocumentLimits, DomError, ElementData};
 
@@ -8153,6 +8226,16 @@ mod tests {
                 .pseudo_class_flags
                 & QUERY_SELECTOR_FOCUS,
             QUERY_SELECTOR_FOCUS
+        );
+        let focus_within = QuerySelectorList::parse(":FoCuS-WiThIn")
+            .expect(":focus-within is accepted case-insensitively");
+        assert!(focus_within.has_focus_within_pseudo_class);
+        assert_eq!(
+            focus_within.compounds[0]
+                .expect("focus-within selector has one compound")
+                .pseudo_class_flags
+                & QUERY_SELECTOR_FOCUS_WITHIN,
+            QUERY_SELECTOR_FOCUS_WITHIN
         );
         let required = QuerySelectorList::parse("input:ReQuIrEd")
             .expect(":required is accepted case-insensitively");

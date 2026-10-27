@@ -1348,21 +1348,25 @@ mod tests {
                 let focused = runtime.evaluate(
                     "var focused = document.querySelector(':focus'); focused === null ? null : focused.getAttribute('id')",
                 );
+                let focused_within = runtime.evaluate(
+                    "document.querySelector('body').matches(':focus-within')",
+                );
                 observed_sender
-                    .send(focused)
+                    .send((focused, focused_within))
                     .expect("the test observes each dispatched task");
             },
         )
         .expect("worker runtime starts");
 
-        for (focus_target, expected) in [
-            (Some(first), ScriptValue::String("first".into())),
-            (Some(second), ScriptValue::String("second".into())),
-            (None, ScriptValue::Null),
-            (Some(document_root), ScriptValue::Null),
+        for (focus_target, expected, expected_within) in [
+            (Some(first), ScriptValue::String("first".into()), true),
+            (Some(second), ScriptValue::String("second".into()), true),
+            (None, ScriptValue::Null, false),
+            (Some(document_root), ScriptValue::Null, false),
             (
                 Some(NodeId::from_index(65_535).expect("invalid focus ID fits")),
                 ScriptValue::Null,
+                false,
             ),
         ] {
             worker.set_document_focus_target(focus_target);
@@ -1377,7 +1381,7 @@ mod tests {
                 observed_receiver
                     .recv_timeout(Duration::from_secs(5))
                     .expect("task observes the latest focus target"),
-                Ok(expected)
+                (Ok(expected), Ok(ScriptValue::Boolean(expected_within)))
             );
         }
 
