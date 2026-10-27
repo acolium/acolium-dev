@@ -5284,6 +5284,19 @@ mod demo {
             if !focus_changed {
                 return Ok(false);
             }
+            let menu_focus_lost = self
+                .single_select_menu
+                .as_ref()
+                .is_some_and(|menu| self.focus_target() != Some(menu.select));
+            let menu_changed = if menu_focus_lost {
+                if let Some(metrics) = self.metrics {
+                    self.close_single_select_menu(metrics.logical_viewport())
+                } else {
+                    self.single_select_menu.take().is_some()
+                }
+            } else {
+                false
+            };
             let style_changed = if self.focus_target() != focused_before {
                 self.apply_pending_interaction_restyle(font)?
             } else {
@@ -5291,7 +5304,13 @@ mod demo {
             };
             let address_changed = self.refresh_address_chrome(font)?;
             let overlay_changed = self.update_selection_overlay();
-            Ok(style_changed || overlay_changed || focus_changed || address_changed)
+            Ok(
+                style_changed
+                    || overlay_changed
+                    || focus_changed
+                    || address_changed
+                    || menu_changed,
+            )
         }
 
         fn tab_default_is_current(
@@ -14038,7 +14057,64 @@ mod demo {
         }
 
         #[test]
-        fn prevented_tab_keydown_keeps_the_focused_control() {
+        fn tabbing_away_closes_collapsed_select_menu_after_focus_changes() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let select = element_with_id(
+                &application.model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select",
+            )
+            .unwrap();
+            tab_to_keyboard_control(&mut application.model, select);
+            reveal_single_select_face(&mut application.model);
+            let viewport = application.model.metrics.unwrap().logical_viewport();
+            assert!(application.model.open_single_select_menu(select, viewport));
+
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Tab,
+                    shift: false,
+                },
+            );
+            assert_eq!(application.model.focus_target(), Some(select));
+            assert!(application.model.single_select_menu.is_some());
+            assert_eq!(application.pending_tab_defaults.len(), 1);
+
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.pending_tab_defaults.is_empty()
+                    && application.model.focus_target() != Some(select)
+                    && application.model.single_select_menu.is_none()
+            });
+            assert_eq!(
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .select_selected_index(select),
+                Some(0)
+            );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn prevented_tab_keydown_keeps_the_focused_select_menu_open() {
             let mut application = InteractiveDemo {
                 model: rendered_model(800.0),
                 ..InteractiveDemo::default()
@@ -14079,7 +14155,15 @@ mod demo {
             application.page_worker = Some(LivePageWorker { generation, worker });
             application.next_dispatch_result_id = Some(0);
 
-            let button = focus_fixture_keyboard_button(&mut application.model);
+            let select = element_with_id(
+                &application.model.retained_document.as_ref().unwrap().1,
+                "fixture-single-select",
+            )
+            .unwrap();
+            tab_to_keyboard_control(&mut application.model, select);
+            reveal_single_select_face(&mut application.model);
+            let viewport = application.model.metrics.unwrap().logical_viewport();
+            assert!(application.model.open_single_select_menu(select, viewport));
             let effects = application
                 .model
                 .event(
@@ -14091,7 +14175,7 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert_eq!(application.model.focus_target(), Some(button));
+            assert_eq!(application.model.focus_target(), Some(select));
             application.submit_page_effects(
                 Some(generation),
                 effects.page_keydown_task,
@@ -14105,7 +14189,24 @@ mod demo {
                 .recv_timeout(Duration::from_secs(5))
                 .expect("preventDefault publishes a correlated Tab keydown result");
             application.consume_page_updates(Some(&TestMeasurer));
-            assert_eq!(application.model.focus_target(), Some(button));
+            assert_eq!(application.model.focus_target(), Some(select));
+            assert!(
+                application
+                    .model
+                    .single_select_menu
+                    .as_ref()
+                    .is_some_and(|menu| menu.select == select)
+            );
+            assert_eq!(
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .select_selected_index(select),
+                Some(0)
+            );
             assert!(application.pending_tab_defaults.is_empty());
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
