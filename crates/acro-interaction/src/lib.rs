@@ -18,7 +18,9 @@ use acro_image::ImageResourceId;
 use acro_paint::{HitTestItem, ImageHitRegion, TextHitRegion};
 use acro_platform::{CursorStyle, DEFAULT_PAGE_ZOOM, MAX_PAGE_ZOOM, MIN_PAGE_ZOOM, PointerButton};
 use acro_scene::{OverlayRect, Scene, SceneGeneration};
-use acro_text::{ShapedText, TextDirection, TextRange, TextResourceId};
+use acro_text::{
+    ShapedText, TextDirection, TextRange, TextResourceId, is_zero_width_formatting_text,
+};
 use unicode_segmentation::UnicodeSegmentation;
 
 const DRAG_CANCEL_DISTANCE: f32 = 4.0;
@@ -2421,7 +2423,7 @@ pub fn hit_text_input_caret(
     let offset = shaped_text
         .and_then(|shaped_id| scene.shaped_text(shaped_id))
         .and_then(|shaped| shaped_caret_offset(shaped, range, local_x))
-        .or_else(|| fallback_caret_offset(text, start, text_width, local_x))?;
+        .or_else(|| fallback_caret_offset(text, start, text_width, local_x, 0.0))?;
     let offset = nearest_grapheme_boundary(source, offset, start, end)?;
     (source.is_char_boundary(offset)).then_some((region.node, offset))
 }
@@ -2497,7 +2499,7 @@ pub fn text_input_visual_vertical_target(
             .shaped_text
             .and_then(|shaped_id| scene.shaped_text(shaped_id))
             .and_then(|shaped| shaped_caret_offset(shaped, target_line.range, local_x))
-            .or_else(|| fallback_caret_offset(text, start, target_line.text_width, local_x))?;
+            .or_else(|| fallback_caret_offset(text, start, target_line.text_width, local_x, 0.0))?;
         nearest_grapheme_boundary(source, offset, start, end)?
     };
     let target_visual_line = region.first_visual_line_index.saturating_add(target_index);
@@ -2556,7 +2558,15 @@ fn text_caret_for_region_with_policy(
         .shaped_text
         .and_then(|shaped_id| scene.shaped_text(shaped_id))
         .and_then(|shaped| shaped_caret_offset(shaped, region.range, local_x))
-        .or_else(|| fallback_caret_offset(text, start, region.rect.size.width, local_x))?;
+        .or_else(|| {
+            fallback_caret_offset(
+                text,
+                start,
+                region.rect.size.width,
+                local_x,
+                region.letter_spacing,
+            )
+        })?;
     let offset = nearest_grapheme_boundary(source, offset, start, end)?;
     let offset = u32::try_from(offset).ok()?;
     source.is_char_boundary(offset as usize).then_some((
@@ -2796,55 +2806,39 @@ fn visit_caret_stops_in_region(
         }
     } else {
         let text = &source[range_start..range_end];
-        let count = text.graphemes(true).count();
-        if count == 0 {
-            return false;
-        }
-        let cell_width = region.rect.size.width / count as f32;
-        let mut offset = range_start;
-        for (index, grapheme) in text.graphemes(true).enumerate() {
-            let x = region.rect.origin.x + index as f32 * cell_width;
-            if x.is_finite()
-                && region.rect.origin.y.is_finite()
-                && caret_stop_is_visible(region, x)
-                && visit(CaretStop {
-                    position: TextPosition {
-                        node: region.node,
-                        source: region.source,
-                        offset: offset as u32,
-                        scene_generation: scene.generation(),
-                    },
-                    x,
-                    line_y: region.rect.origin.y,
-                    line_height: region.rect.size.height,
-                    clip_rect: region.clip_rect,
-                    clip_context_id: region.clip_context_id,
-                    is_range_start: offset == range_start,
-                    is_range_end: offset == range_end,
-                })
-            {
-                return true;
-            }
-            offset += grapheme.len();
-        }
-        let x = region.rect.origin.x + region.rect.size.width;
-        if x.is_finite() && region.rect.origin.y.is_finite() && caret_stop_is_visible(region, x) {
-            return visit(CaretStop {
-                position: TextPosition {
-                    node: region.node,
-                    source: region.source,
-                    offset: range_end as u32,
-                    scene_generation: scene.generation(),
-                },
-                x,
-                line_y: region.rect.origin.y,
-                line_height: region.rect.size.height,
-                clip_rect: region.clip_rect,
-                clip_context_id: region.clip_context_id,
-                is_range_start: range_end == range_start,
-                is_range_end: true,
-            });
-        }
+        return visit_fallback_grapheme_cells(
+            text,
+            range_start,
+            region.rect.size.width,
+            region.letter_spacing,
+            |start, end, left, right| {
+                for (offset, x) in [(start, left), (end, right)] {
+                    let x = region.rect.origin.x + x;
+                    if x.is_finite()
+                        && region.rect.origin.y.is_finite()
+                        && caret_stop_is_visible(region, x)
+                        && visit(CaretStop {
+                            position: TextPosition {
+                                node: region.node,
+                                source: region.source,
+                                offset: offset as u32,
+                                scene_generation: scene.generation(),
+                            },
+                            x,
+                            line_y: region.rect.origin.y,
+                            line_height: region.rect.size.height,
+                            clip_rect: region.clip_rect,
+                            clip_context_id: region.clip_context_id,
+                            is_range_start: offset == range_start,
+                            is_range_end: offset == range_end,
+                        })
+                    {
+                        return true;
+                    }
+                }
+                false
+            },
+        );
     }
     false
 }
@@ -3193,32 +3187,74 @@ fn consider_caret(nearest: &mut Option<(f32, usize)>, x: f32, offset: usize, tar
     }
 }
 
-fn fallback_caret_offset(text: &str, source_start: usize, width: f32, x: f32) -> Option<usize> {
-    let grapheme_count = text.graphemes(true).count();
-    if grapheme_count == 0 {
-        return Some(source_start);
+fn fallback_caret_offset(
+    text: &str,
+    source_start: usize,
+    width: f32,
+    x: f32,
+    letter_spacing: f32,
+) -> Option<usize> {
+    let mut nearest = None;
+    visit_fallback_grapheme_cells(
+        text,
+        source_start,
+        width,
+        letter_spacing,
+        |start, end, left, right| {
+            consider_caret(&mut nearest, left, start, x);
+            consider_caret(&mut nearest, right, end, x);
+            false
+        },
+    );
+    nearest.map(|(_, offset)| offset).or(Some(source_start))
+}
+
+fn visit_fallback_grapheme_cells(
+    text: &str,
+    source_start: usize,
+    width: f32,
+    letter_spacing: f32,
+    mut visit: impl FnMut(usize, usize, f32, f32) -> bool,
+) -> bool {
+    let visible_count = text
+        .graphemes(true)
+        .filter(|grapheme| !is_zero_width_formatting_text(grapheme))
+        .count();
+    if visible_count == 0 {
+        return false;
     }
-    let cell_width = width / grapheme_count as f32;
-    let mut nearest = (f32::INFINITY, source_start);
-    let mut x_position = 0.0;
-    let mut byte_position = source_start;
-    for (index, grapheme) in text.graphemes(true).enumerate() {
-        let next_x = if index + 1 == grapheme_count {
-            width
+    let spacing = if letter_spacing.is_finite() {
+        letter_spacing
+    } else {
+        0.0
+    };
+    let base_width = ((width - spacing * visible_count.saturating_sub(1) as f32)
+        / visible_count as f32)
+        .max(0.0);
+    let mut x = 0.0;
+    let mut visible_index = 0;
+    let mut byte_offset = source_start;
+    for grapheme in text.graphemes(true) {
+        let next_offset = byte_offset + grapheme.len();
+        if is_zero_width_formatting_text(grapheme) {
+            if visit(byte_offset, next_offset, x, x) {
+                return true;
+            }
         } else {
-            x_position + cell_width
-        };
-        let next_byte = byte_position + grapheme.len();
-        if (x - x_position).abs() < nearest.0 {
-            nearest = ((x - x_position).abs(), byte_position);
+            let left = x;
+            let mut right = left + base_width;
+            if visible_index + 1 < visible_count {
+                right += spacing;
+            }
+            x = right;
+            if visit(byte_offset, next_offset, left, right) {
+                return true;
+            }
+            visible_index += 1;
         }
-        if (x - next_x).abs() < nearest.0 {
-            nearest = ((x - next_x).abs(), next_byte);
-        }
-        x_position = next_x;
-        byte_position = next_byte;
+        byte_offset = next_offset;
     }
-    Some(nearest.1)
+    false
 }
 
 #[cfg(test)]
@@ -3507,20 +3543,19 @@ fn selection_rect_for_region(
             run_origin += run_advance;
         }
     } else {
-        let count = text.graphemes(true).count();
-        if count == 0 {
-            return None;
-        }
-        let cell_width = region.rect.size.width / count as f32;
-        let mut offset = start;
-        for (index, grapheme) in text.graphemes(true).enumerate() {
-            let next_offset = offset + grapheme.len();
-            if offset < selected_end && selected_start < next_offset {
-                min_x = min_x.min(index as f32 * cell_width);
-                max_x = max_x.max((index + 1) as f32 * cell_width);
-            }
-            offset = next_offset;
-        }
+        visit_fallback_grapheme_cells(
+            text,
+            start,
+            region.rect.size.width,
+            region.letter_spacing,
+            |cell_start, cell_end, left, right| {
+                if cell_start < selected_end && selected_start < cell_end {
+                    min_x = min_x.min(left);
+                    max_x = max_x.max(right);
+                }
+                false
+            },
+        );
     }
     (min_x.is_finite() && max_x > min_x).then_some(Rect::new(
         region.rect.origin.x + min_x,
@@ -3629,6 +3664,7 @@ mod tests {
                     clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
                     selection_enabled: true,
+                    letter_spacing: 0.0,
                 });
             }
         }
@@ -3643,6 +3679,39 @@ mod tests {
     fn scene_with_text(nodes: &[(usize, &str, Rect, u32)]) -> Scene {
         let mut scene = Scene::default();
         scene.replace(&text_display_list(nodes));
+        scene
+    }
+
+    fn scene_with_spaced_text(text: &str, width: f32, letter_spacing: f32) -> Scene {
+        let mut resources = TextResourcesBuilder::default();
+        let source = resources.push(text).unwrap();
+        let node = NodeId::from_index(1).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node,
+                source,
+                range: TextRange {
+                    start: 0,
+                    len: text.len() as u32,
+                },
+                shaped_text: None,
+                rect: Rect::new(0.0, 0.0, width, 10.0),
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                cursor: Cursor::Auto,
+                selection_enabled: true,
+                letter_spacing,
+            }],
+            copy_text_nodes: vec![CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: 0,
+                selection_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
         scene
     }
 
@@ -3665,6 +3734,7 @@ mod tests {
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
                 selection_enabled: true,
+                letter_spacing: 0.0,
             })
             .collect();
         let mut scene = Scene::default();
@@ -4296,6 +4366,7 @@ mod tests {
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
                 selection_enabled: true,
+                letter_spacing: 0.0,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: image_node,
@@ -4748,6 +4819,206 @@ mod tests {
     }
 
     #[test]
+    fn fallback_letter_spacing_aligns_pointer_caret_and_selection_geometry() {
+        let scene = scene_with_spaced_text("AB", 20.0, 4.0);
+        let node = scene.text_hit_regions()[0].node;
+        let source = scene.text_hit_regions()[0].source;
+        let position = |offset| TextPosition {
+            node,
+            source,
+            offset,
+            scene_generation: scene.generation(),
+        };
+
+        assert_eq!(
+            hit_text_position(&scene, viewport(), Point::new(10.0, 5.0))
+                .unwrap()
+                .offset,
+            1
+        );
+
+        let mut rects = Vec::new();
+        let mut clip_context_ids = Vec::new();
+        build_selection_rects(
+            &scene,
+            TextSelection {
+                anchor: position(0),
+                focus: position(1),
+            },
+            None,
+            &mut rects,
+            &mut clip_context_ids,
+        );
+        assert_eq!(rects, [Rect::new(0.0, 0.0, 12.0, 10.0)]);
+        assert_eq!(clip_context_ids, [acro_paint::NO_CLIP_CONTEXT_ID]);
+
+        rects.clear();
+        clip_context_ids.clear();
+        build_selection_rects(
+            &scene,
+            TextSelection {
+                anchor: position(1),
+                focus: position(2),
+            },
+            None,
+            &mut rects,
+            &mut clip_context_ids,
+        );
+        assert_eq!(rects, [Rect::new(12.0, 0.0, 8.0, 10.0)]);
+
+        rects.clear();
+        clip_context_ids.clear();
+        build_selection_rects(
+            &scene,
+            TextSelection {
+                anchor: position(1),
+                focus: position(1),
+            },
+            None,
+            &mut rects,
+            &mut clip_context_ids,
+        );
+        assert_eq!(rects[0].origin.x, 12.0);
+        assert_eq!(rects[0].size.width, 1.0);
+
+        let formatted = scene_with_spaced_text("A\u{200b}B", 20.0, 4.0);
+        assert_eq!(
+            hit_text_position(&formatted, viewport(), Point::new(10.0, 5.0))
+                .unwrap()
+                .offset,
+            1
+        );
+        assert_eq!(
+            hit_text_position(&formatted, viewport(), Point::new(18.0, 5.0))
+                .unwrap()
+                .offset,
+            5
+        );
+    }
+
+    #[test]
+    fn shaped_letter_spacing_aligns_pointer_caret_and_selection_geometry() {
+        let mut resources = TextResourcesBuilder::default();
+        let source = resources.push("AB").unwrap();
+        let mut shaped = ShapedText {
+            runs: vec![ShapedRun {
+                font_face: FontFaceId::new(1).unwrap(),
+                direction: TextDirection::LeftToRight,
+                source_range: TextRange { start: 0, len: 2 },
+                glyphs: vec![
+                    ShapedGlyph {
+                        glyph_id: 1,
+                        cluster: TextRange { start: 0, len: 1 },
+                        x_advance: 12.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                    ShapedGlyph {
+                        glyph_id: 2,
+                        cluster: TextRange { start: 1, len: 1 },
+                        x_advance: 8.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                ],
+            }],
+            advance: 20.0,
+            line_height: 10.0,
+            ascent: 8.0,
+            descent: 2.0,
+            primary_ascent: 8.0,
+            primary_descent: 2.0,
+        };
+        assert!(acro_text::apply_shaped_letter_spacing(
+            &mut shaped,
+            "AB",
+            4.0
+        ));
+        assert_eq!(shaped.runs[0].glyphs[0].x_advance, 16.0);
+        assert_eq!(shaped.advance, 24.0);
+        let shaped = resources.push_shaped(Arc::new(shaped)).unwrap();
+        let node = NodeId::from_index(1).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node,
+                source,
+                range: TextRange { start: 0, len: 2 },
+                shaped_text: Some(shaped),
+                rect: Rect::new(0.0, 0.0, 24.0, 10.0),
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                cursor: Cursor::Auto,
+                selection_enabled: true,
+                letter_spacing: 0.0,
+            }],
+            copy_text_nodes: vec![CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: 0,
+                selection_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let position = |offset| TextPosition {
+            node,
+            source,
+            offset,
+            scene_generation: scene.generation(),
+        };
+
+        assert_eq!(
+            hit_text_position(&scene, viewport(), Point::new(14.0, 5.0))
+                .unwrap()
+                .offset,
+            1
+        );
+
+        let mut rects = Vec::new();
+        let mut clip_context_ids = Vec::new();
+        build_selection_rects(
+            &scene,
+            TextSelection {
+                anchor: position(0),
+                focus: position(1),
+            },
+            None,
+            &mut rects,
+            &mut clip_context_ids,
+        );
+        assert_eq!(rects, [Rect::new(0.0, 0.0, 16.0, 10.0)]);
+
+        rects.clear();
+        clip_context_ids.clear();
+        build_selection_rects(
+            &scene,
+            TextSelection {
+                anchor: position(1),
+                focus: position(2),
+            },
+            None,
+            &mut rects,
+            &mut clip_context_ids,
+        );
+        assert_eq!(rects, [Rect::new(16.0, 0.0, 8.0, 10.0)]);
+
+        rects.clear();
+        clip_context_ids.clear();
+        build_selection_rects(
+            &scene,
+            TextSelection {
+                anchor: position(1),
+                focus: position(1),
+            },
+            None,
+            &mut rects,
+            &mut clip_context_ids,
+        );
+        assert_eq!(rects[0].origin.x, 16.0);
+    }
+
+    #[test]
     fn text_input_pointer_hits_choose_nearest_shaped_cluster_boundary() {
         let shaped = ShapedText {
             runs: vec![ShapedRun {
@@ -4976,6 +5247,7 @@ mod tests {
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
                 selection_enabled: true,
+                letter_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
@@ -5081,6 +5353,7 @@ mod tests {
                     clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
                     selection_enabled: true,
+                    letter_spacing: 0.0,
                 },
                 TextHitRegion {
                     node,
@@ -5092,6 +5365,7 @@ mod tests {
                     clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                     cursor: Cursor::Auto,
                     selection_enabled: true,
+                    letter_spacing: 0.0,
                 },
             ],
             copy_text_nodes: vec![CopyTextNode {
@@ -5168,6 +5442,7 @@ mod tests {
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
                 selection_enabled: true,
+                letter_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
@@ -6117,6 +6392,7 @@ mod tests {
                 clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
                 cursor: Cursor::Auto,
                 selection_enabled: true,
+                letter_spacing: 0.0,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: NodeId::from_index(2).unwrap(),

@@ -16,15 +16,21 @@ use acro_style::{
     TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
-    LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
-    TextDirection, TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
-    TextWrapMode, WordBreakMode, is_break_spaces_separator,
-    plan_text_lines_with_edge_widths_and_modes,
+    LetterSpacingMetric, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText,
+    ShapedTextId, TextDirection, TextLinePlanScratch, TextResourceId, TextResources,
+    TextResourcesBuilder, TextWrapMode, WordBreakMode, effective_letter_spacing,
+    is_break_spaces_separator, is_zero_width_formatting_text, plan_text_lines_with_letter_spacing,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub use acro_text::TextRange;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LetterSpacingRequest {
+    pub value: f32,
+    pub apply_to_glyphs: bool,
+}
 
 pub trait TextMeasurer {
     fn measure(&self, text: &str, font_size: f32) -> Size;
@@ -38,6 +44,29 @@ pub trait TextMeasurer {
         _direction: TextDirection,
     ) -> Option<Arc<ShapedText>> {
         None
+    }
+
+    fn shape_styled_for_letter_spacing(
+        &self,
+        text: &str,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+        direction: TextDirection,
+        letter_spacing: LetterSpacingRequest,
+    ) -> Option<Arc<ShapedText>> {
+        let mut shaped = self.shape_styled(text, font_size, font_weight, italic, direction)?;
+        if letter_spacing.apply_to_glyphs
+            && letter_spacing.value != 0.0
+            && !acro_text::apply_shaped_letter_spacing(
+                Arc::make_mut(&mut shaped),
+                text,
+                letter_spacing.value,
+            )
+        {
+            return None;
+        }
+        Some(shaped)
     }
 
     fn measure_styled(&self, text: &str, font_size: f32, _font_weight: u16, _italic: bool) -> Size {
@@ -112,6 +141,8 @@ pub struct TextFragment {
     pub font_size: f32,
     pub font_weight: u16,
     pub italic: bool,
+    /// Used only when shaping is unavailable and paint emits unshaped glyphs.
+    pub letter_spacing: f32,
     pub text_decoration_line: TextDecorationLine,
     pub text_decoration_style: TextDecorationStyle,
     pub text_decoration_color: Color,
@@ -2087,6 +2118,7 @@ fn layout_document_with_tab_refinement_limit(
                                         font_size: style.font_size,
                                         font_weight: style.font_weight,
                                         italic: style.italic,
+                                        letter_spacing: 0.0,
                                         link_target: link_target
                                             .as_ref()
                                             .map(|link| Arc::clone(&link.target)),
@@ -2178,6 +2210,7 @@ fn layout_document_with_tab_refinement_limit(
                             style.font_weight,
                             style.italic,
                             style.word_spacing,
+                            style.letter_spacing,
                             style.white_space,
                             style.tab_size,
                             style.overflow_wrap,
@@ -3543,13 +3576,16 @@ fn plan_textarea_visual_rows(
             style.font_size,
             style.font_weight,
             style.italic,
+            0.0,
             measurer,
             &mut scratch.cluster_metrics,
+            &mut scratch.letter_spacing_metrics,
             &mut scratch.prepared_segments,
         )?;
         let planned_lines = plan_layout_text_lines(
             source_line,
             &scratch.cluster_metrics,
+            &[],
             None,
             None,
             None,
@@ -3882,6 +3918,7 @@ fn append_text_input_fragment(
                 font_size: context.style.font_size,
                 font_weight: context.style.font_weight,
                 italic: context.style.italic,
+                letter_spacing: 0.0,
                 link_target: None,
                 link_node: None,
             });
@@ -3932,6 +3969,7 @@ fn append_text_input_fragment(
         font_size: context.style.font_size,
         font_weight: context.style.font_weight,
         italic: context.style.italic,
+        letter_spacing: 0.0,
         link_target: None,
         link_node: None,
     });
@@ -4980,6 +5018,7 @@ fn append_image_alt_text(
         font_size: style.font_size,
         font_weight: style.font_weight,
         italic: style.italic,
+        letter_spacing: 0.0,
         link_target: None,
         link_node: None,
     });
@@ -5169,6 +5208,7 @@ struct PendingTextSegment {
     shaped: Option<Arc<ShapedText>>,
     size: Size,
     metrics: InlineMetrics,
+    letter_spacing: f32,
 }
 
 struct PreparedTextSegment {
@@ -5185,6 +5225,7 @@ struct LayoutTextScratch {
     textarea_visual_rows: Vec<TextareaVisualRow>,
     planner_text: String,
     cluster_metrics: Vec<ShapedClusterMetric>,
+    letter_spacing_metrics: Vec<LetterSpacingMetric>,
     prepared_segments: Vec<PreparedTextSegment>,
     space_width: Option<f32>,
     words: Vec<(usize, usize, bool)>,
@@ -5252,6 +5293,7 @@ fn layout_text(
     font_weight: u16,
     italic: bool,
     word_spacing: f32,
+    letter_spacing: f32,
     white_space: WhiteSpace,
     tab_size: TabSize,
     overflow_wrap: OverflowWrap,
@@ -5269,6 +5311,11 @@ fn layout_text(
 ) -> Result<(), LayoutError> {
     normalize_planner_whitespace(text, white_space, &mut scratch.planner_text);
     let preserves_whitespace = preserves_whitespace(white_space);
+    let letter_spacing = if preserves_whitespace {
+        0.0
+    } else {
+        letter_spacing
+    };
     let bidi_text = if preserves_whitespace {
         scratch.planner_text.as_str()
     } else {
@@ -5349,8 +5396,10 @@ fn layout_text(
         font_weight,
         italic,
         word_spacing,
+        letter_spacing,
         measurer,
         &mut scratch.cluster_metrics,
+        &mut scratch.letter_spacing_metrics,
         &mut scratch.prepared_segments,
         &mut scratch.space_width,
     )?;
@@ -5427,6 +5476,7 @@ fn layout_text(
     let mut planned_lines = plan_layout_text_lines(
         &scratch.planner_text,
         &scratch.cluster_metrics,
+        &scratch.letter_spacing_metrics,
         first_line_width,
         last_line_width,
         first_and_last_line_width,
@@ -5448,6 +5498,7 @@ fn layout_text(
         planned_lines = plan_layout_text_lines(
             &scratch.planner_text,
             &scratch.cluster_metrics,
+            &scratch.letter_spacing_metrics,
             first_line_width,
             last_line_width,
             first_and_last_line_width,
@@ -5475,6 +5526,7 @@ fn layout_text(
             planned_lines = plan_layout_text_lines(
                 &scratch.planner_text,
                 &scratch.cluster_metrics,
+                &scratch.letter_spacing_metrics,
                 first_line_width,
                 last_line_width,
                 first_and_last_line_width,
@@ -5496,6 +5548,7 @@ fn layout_text(
                 planned_lines = plan_layout_text_lines(
                     &scratch.planner_text,
                     &scratch.cluster_metrics,
+                    &scratch.letter_spacing_metrics,
                     first_line_width,
                     last_line_width,
                     first_and_last_line_width,
@@ -5596,6 +5649,7 @@ fn layout_text(
                 selection_enabled,
                 font_weight,
                 italic,
+                letter_spacing,
                 text_decoration_line,
                 text_decoration_style,
                 wrap_mode,
@@ -5664,6 +5718,7 @@ fn layout_text(
 fn plan_layout_text_lines<'a>(
     text: &str,
     clusters: &[ShapedClusterMetric],
+    letter_spacing: &[LetterSpacingMetric],
     first_line_width: Option<f32>,
     last_line_width: Option<f32>,
     first_and_last_line_width: Option<f32>,
@@ -5672,9 +5727,10 @@ fn plan_layout_text_lines<'a>(
     word_break_mode: WordBreakMode,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LayoutError> {
-    plan_text_lines_with_edge_widths_and_modes(
+    plan_text_lines_with_letter_spacing(
         text,
         clusters,
+        letter_spacing,
         first_line_width,
         last_line_width,
         first_and_last_line_width,
@@ -5764,6 +5820,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
     let lines = plan_layout_text_lines(
         text,
         clusters,
+        &[],
         first_line_width,
         last_line_width,
         first_and_last_line_width,
@@ -5776,6 +5833,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
     plan_layout_text_lines(
         text,
         clusters,
+        &[],
         first_line_width,
         last_line_width,
         first_and_last_line_width,
@@ -5816,12 +5874,15 @@ fn collect_cluster_metrics(
     font_weight: u16,
     italic: bool,
     word_spacing: f32,
+    letter_spacing: f32,
     measurer: &dyn TextMeasurer,
     metrics: &mut Vec<ShapedClusterMetric>,
+    letter_spacing_metrics: &mut Vec<LetterSpacingMetric>,
     prepared_segments: &mut Vec<PreparedTextSegment>,
     space_width: &mut Option<f32>,
 ) -> Result<(), LayoutError> {
     metrics.clear();
+    letter_spacing_metrics.clear();
     prepared_segments.clear();
     *space_width = None;
     let preserves_whitespace = preserves_whitespace(white_space);
@@ -5962,8 +6023,10 @@ fn collect_cluster_metrics(
                     font_size,
                     font_weight,
                     italic,
+                    letter_spacing,
                     measurer,
                     metrics,
+                    letter_spacing_metrics,
                     prepared_segments,
                 )?;
             }
@@ -5975,8 +6038,10 @@ fn collect_cluster_metrics(
                     font_size,
                     font_weight,
                     italic,
+                    letter_spacing,
                     measurer,
                     metrics,
+                    letter_spacing_metrics,
                     prepared_segments,
                 )?;
                 covered_end = segment_end;
@@ -5990,8 +6055,10 @@ fn collect_cluster_metrics(
                 font_size,
                 font_weight,
                 italic,
+                letter_spacing,
                 measurer,
                 metrics,
+                letter_spacing_metrics,
                 prepared_segments,
             )?;
         }
@@ -6005,6 +6072,7 @@ fn collect_cluster_metrics(
             }
         }
     }
+    letter_spacing_metrics.sort_unstable_by_key(|metric| (metric.range.start, metric.range.len));
     Ok(())
 }
 
@@ -6016,14 +6084,26 @@ fn append_segment_cluster_metrics(
     font_size: f32,
     font_weight: u16,
     italic: bool,
+    letter_spacing: f32,
     measurer: &dyn TextMeasurer,
     metrics: &mut Vec<ShapedClusterMetric>,
+    letter_spacing_metrics: &mut Vec<LetterSpacingMetric>,
     prepared_segments: &mut Vec<PreparedTextSegment>,
 ) -> Result<(), LayoutError> {
     let source = text
         .get(range.clone())
         .ok_or(LayoutError::InvalidTextMetrics)?;
-    let shaped = measurer.shape_styled(source, font_size, font_weight, italic, direction);
+    let shaped = measurer.shape_styled_for_letter_spacing(
+        source,
+        font_size,
+        font_weight,
+        italic,
+        direction,
+        LetterSpacingRequest {
+            value: letter_spacing,
+            apply_to_glyphs: false,
+        },
+    );
     let size = shaped.as_ref().map_or_else(
         || measurer.measure_styled(source, font_size, font_weight, italic),
         |shaped| Size::new(shaped.advance, shaped.line_height),
@@ -6040,29 +6120,100 @@ fn append_segment_cluster_metrics(
     });
 
     if let Some(shaped) = shaped {
+        #[derive(Clone, Copy)]
+        struct TrackingGroup {
+            range: TextRange,
+            carrier_advance: f32,
+        }
+
+        let mut previous_group: Option<TrackingGroup> = None;
         for run in &shaped.runs {
-            for glyph in &run.glyphs {
-                if glyph.cluster.len == 0 {
+            let mut glyph_index = 0;
+            while glyph_index < run.glyphs.len() {
+                let cluster = run.glyphs[glyph_index].cluster;
+                let mut advance = 0.0;
+                let mut carrier_advance = 0.0;
+                while glyph_index < run.glyphs.len() && run.glyphs[glyph_index].cluster == cluster {
+                    let glyph_advance = run.glyphs[glyph_index].x_advance.abs();
+                    advance += glyph_advance;
+                    if glyph_advance > 0.0 {
+                        carrier_advance = glyph_advance;
+                    }
+                    glyph_index += 1;
+                }
+                if cluster.len == 0 {
                     continue;
+                }
+                let relative_start = cluster.start as usize;
+                let relative_end = relative_start
+                    .checked_add(cluster.len as usize)
+                    .ok_or(LayoutError::TextNodeTooLarge)?;
+                if relative_end > source.len() {
+                    return Err(LayoutError::InvalidTextMetrics);
                 }
                 let start = range
                     .start
-                    .checked_add(glyph.cluster.start as usize)
+                    .checked_add(relative_start)
                     .ok_or(LayoutError::TextNodeTooLarge)?;
-                let end = start
-                    .checked_add(glyph.cluster.len as usize)
+                let end = range
+                    .start
+                    .checked_add(relative_end)
                     .ok_or(LayoutError::TextNodeTooLarge)?;
-                if start < range.start || end > range.end {
+                if !advance.is_finite() || start < range.start || end > range.end {
                     return Err(LayoutError::InvalidTextMetrics);
                 }
-                let advance = glyph.x_advance.abs();
-                if !advance.is_finite() {
-                    return Err(LayoutError::InvalidTextMetrics);
-                }
+                let cluster_range = cluster_range(start, end)?;
                 metrics.push(ShapedClusterMetric {
-                    range: cluster_range(start, end)?,
+                    range: cluster_range,
                     advance,
                 });
+
+                let cluster_text = &source[relative_start..relative_end];
+                if advance == 0.0 && is_zero_width_formatting_text(cluster_text) {
+                    continue;
+                }
+                let current_group = TrackingGroup {
+                    range: cluster_range,
+                    carrier_advance,
+                };
+                if let Some(mut previous) = previous_group {
+                    let previous_end = previous.range.start.saturating_add(previous.range.len);
+                    let current_end = current_group
+                        .range
+                        .start
+                        .saturating_add(current_group.range.len);
+                    if current_group.range.start < previous_end
+                        && previous.range.start < current_end
+                    {
+                        let union_start = previous.range.start.min(current_group.range.start);
+                        let union_end = previous_end.max(current_end);
+                        previous.range = TextRange {
+                            start: union_start,
+                            len: union_end.saturating_sub(union_start),
+                        };
+                        if current_group.carrier_advance > 0.0 {
+                            previous.carrier_advance = current_group.carrier_advance;
+                        }
+                        previous_group = Some(previous);
+                    } else {
+                        let gap =
+                            effective_letter_spacing(previous.carrier_advance, letter_spacing);
+                        if gap != 0.0 {
+                            let gap_start = previous.range.start.min(current_group.range.start);
+                            let gap_end = previous_end.max(current_end);
+                            letter_spacing_metrics.push(LetterSpacingMetric {
+                                range: TextRange {
+                                    start: gap_start,
+                                    len: gap_end.saturating_sub(gap_start),
+                                },
+                                advance: gap,
+                            });
+                        }
+                        previous_group = Some(current_group);
+                    }
+                } else {
+                    previous_group = Some(current_group);
+                }
             }
         }
         for (relative_start, grapheme) in source.grapheme_indices(true) {
@@ -6073,6 +6224,52 @@ fn append_segment_cluster_metrics(
             });
         }
     } else {
+        if letter_spacing != 0.0 {
+            let visible_count = source
+                .graphemes(true)
+                .filter(|grapheme| !is_zero_width_formatting_text(grapheme))
+                .count();
+            let carrier_advance = if visible_count == 0 {
+                0.0
+            } else {
+                size.width / visible_count as f32
+            };
+            let gap = effective_letter_spacing(carrier_advance, letter_spacing);
+            let mut previous_range: Option<usize> = None;
+            for (relative_start, grapheme) in source.grapheme_indices(true) {
+                if is_zero_width_formatting_text(grapheme) {
+                    metrics.push(ShapedClusterMetric {
+                        range: cluster_range(
+                            range.start + relative_start,
+                            range.start + relative_start + grapheme.len(),
+                        )?,
+                        advance: 0.0,
+                    });
+                    continue;
+                }
+                let start = range.start + relative_start;
+                let end = start + grapheme.len();
+                metrics.push(ShapedClusterMetric {
+                    range: cluster_range(start, end)?,
+                    advance: carrier_advance,
+                });
+                if let Some(previous_start) = previous_range {
+                    if gap != 0.0 {
+                        letter_spacing_metrics.push(LetterSpacingMetric {
+                            range: TextRange {
+                                start: u32::try_from(previous_start)
+                                    .map_err(|_| LayoutError::TextNodeTooLarge)?,
+                                len: u32::try_from(end - previous_start)
+                                    .map_err(|_| LayoutError::TextNodeTooLarge)?,
+                            },
+                            advance: gap,
+                        });
+                    }
+                }
+                previous_range = Some(start);
+            }
+            return Ok(());
+        }
         let total_weight = source.chars().count();
         let mut remaining_weight = total_weight;
         let mut remaining_advance = size.width;
@@ -6102,6 +6299,24 @@ fn cluster_range(start: usize, end: usize) -> Result<TextRange, LayoutError> {
         start: u32::try_from(start).map_err(|_| LayoutError::TextNodeTooLarge)?,
         len: u32::try_from(end - start).map_err(|_| LayoutError::TextNodeTooLarge)?,
     })
+}
+
+fn fallback_letter_spacing_and_width(
+    text: &str,
+    base_width: f32,
+    letter_spacing: f32,
+) -> (f32, f32) {
+    let visible_groups = text
+        .graphemes(true)
+        .filter(|grapheme| !is_zero_width_formatting_text(grapheme))
+        .count();
+    if visible_groups < 2 {
+        return (0.0, base_width);
+    }
+    let carrier_advance = base_width / visible_groups as f32;
+    let spacing = effective_letter_spacing(carrier_advance, letter_spacing);
+    let width = base_width + spacing * (visible_groups - 1) as f32;
+    (spacing, width.max(0.0))
 }
 
 fn collect_line_words(
@@ -6417,6 +6632,7 @@ fn emit_directional_word(
     selection_enabled: bool,
     font_weight: u16,
     italic: bool,
+    letter_spacing: f32,
     text_decoration_line: TextDecorationLine,
     text_decoration_style: TextDecorationStyle,
     wrap_mode: TextWrapMode,
@@ -6458,11 +6674,36 @@ fn emit_directional_word(
                 .all(is_break_spaces_separator)
         });
     for segment in segments {
+        let segment_text = &text[segment.start..segment.end];
         let prepared = find_prepared_segment(prepared_segments, *segment);
-        let (shaped, mut size) = if let Some(prepared) = prepared {
-            (prepared.shaped.clone(), prepared.size)
+        let (shaped, mut size, fallback_letter_spacing) = if letter_spacing != 0.0 {
+            let shaped = measurer.shape_styled_for_letter_spacing(
+                segment_text,
+                font_size,
+                font_weight,
+                italic,
+                segment.direction,
+                LetterSpacingRequest {
+                    value: letter_spacing,
+                    apply_to_glyphs: true,
+                },
+            );
+            let mut size = shaped.as_ref().map_or_else(
+                || measurer.measure_styled(segment_text, font_size, font_weight, italic),
+                |shaped| Size::new(shaped.advance, shaped.line_height),
+            );
+            let fallback_letter_spacing = if shaped.is_none() {
+                let (used_spacing, width) =
+                    fallback_letter_spacing_and_width(segment_text, size.width, letter_spacing);
+                size.width = width;
+                used_spacing
+            } else {
+                0.0
+            };
+            (shaped, size, fallback_letter_spacing)
+        } else if let Some(prepared) = prepared {
+            (prepared.shaped.clone(), prepared.size, 0.0)
         } else {
-            let segment_text = &text[segment.start..segment.end];
             let shaped = measurer.shape_styled(
                 segment_text,
                 font_size,
@@ -6474,7 +6715,7 @@ fn emit_directional_word(
                 || measurer.measure_styled(segment_text, font_size, font_weight, italic),
                 |shaped| Size::new(shaped.advance, shaped.line_height),
             );
-            (shaped, size)
+            (shaped, size, 0.0)
         };
         if preserved_tab_word {
             let (tab_space_width, tab_line_height, tab_ch_width) =
@@ -6499,6 +6740,7 @@ fn emit_directional_word(
             shaped,
             size,
             metrics,
+            letter_spacing: fallback_letter_spacing,
         });
     }
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
@@ -6561,6 +6803,11 @@ fn emit_directional_word(
             font_size,
             font_weight,
             italic,
+            letter_spacing: if shaped_text.is_none() {
+                pending.letter_spacing
+            } else {
+                0.0
+            },
             text_decoration_line,
             text_decoration_style,
             link_target: link_target.map(|link| Arc::clone(&link.target)),
@@ -10029,6 +10276,7 @@ mod tests {
     }
 
     struct FixedMeasurer;
+    struct ZeroWidthFormatMeasurer;
     struct TabBoundaryMeasurer;
     struct LigatureMeasurer {
         prefix_width: f32,
@@ -11217,6 +11465,7 @@ mod tests {
         let mut logical_runs = Vec::new();
         collect_logical_visual_runs(&bidi, &mut logical_runs);
         let mut cluster_metrics = Vec::new();
+        let mut letter_spacing_metrics = Vec::new();
         let mut prepared_segments = Vec::new();
         let mut space_width = None;
         collect_cluster_metrics(
@@ -11230,8 +11479,10 @@ mod tests {
             400,
             false,
             0.0,
+            0.0,
             &FixedMeasurer,
             &mut cluster_metrics,
+            &mut letter_spacing_metrics,
             &mut prepared_segments,
             &mut space_width,
         )
@@ -11250,6 +11501,7 @@ mod tests {
         let lines = plan_layout_text_lines(
             text,
             &cluster_metrics,
+            &[],
             None,
             None,
             None,
@@ -11272,6 +11524,7 @@ mod tests {
         let lines = plan_layout_text_lines(
             text,
             &cluster_metrics,
+            &[],
             None,
             None,
             None,
@@ -11560,6 +11813,102 @@ mod tests {
                 TextRange { start: 0, len: 3 },
                 TextRange { start: 3, len: 2 }
             ]
+        );
+    }
+
+    #[test]
+    fn letter_spacing_reaches_shaped_paint_and_fallback_line_planning() {
+        let document = parse(
+            "<span style='letter-spacing:2px'>AB</span><span style='letter-spacing:normal'>AB</span><span>AB</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 80.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect.size.width)
+                .collect::<Vec<_>>(),
+            [18.0, 16.0, 16.0]
+        );
+        assert!(
+            layout
+                .text
+                .iter()
+                .all(|fragment| fragment.shaped_text.is_some())
+        );
+        assert!(
+            layout
+                .text
+                .iter()
+                .all(|fragment| fragment.letter_spacing == 0.0)
+        );
+        let tracked = &layout.text[0];
+        let shaped = layout
+            .text_sources
+            .shaped_text(tracked.shaped_text.unwrap())
+            .unwrap();
+        assert_eq!(shaped.advance, 18.0);
+        assert_eq!(shaped.runs[0].glyphs[0].x_advance, 10.0);
+
+        let document = parse(
+            "<span style='letter-spacing:2px'>AB</span><span style='letter-spacing:2px'>A&#8203;B</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 80.0),
+            &ZeroWidthFormatMeasurer,
+        )
+        .unwrap();
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect.size.width)
+                .collect::<Vec<_>>(),
+            [18.0, 18.0]
+        );
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.range.len)
+                .collect::<Vec<_>>(),
+            [2, 5]
+        );
+
+        let document =
+            parse("<div style='width:17px;overflow-wrap:anywhere;letter-spacing:2px'>AB</div>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.rect.size.width)
+                .collect::<Vec<_>>(),
+            [8.0, 8.0]
+        );
+        assert!(layout.text[1].rect.origin.y > layout.text[0].rect.origin.y);
+        assert!(
+            layout
+                .text
+                .iter()
+                .all(|fragment| fragment.letter_spacing == 0.0)
         );
     }
 
@@ -12029,6 +12378,16 @@ mod tests {
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {
             Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
+
+    impl TextMeasurer for ZeroWidthFormatMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            let visible_count = text
+                .chars()
+                .filter(|character| *character != '\u{200b}')
+                .count();
+            Size::new(visible_count as f32 * font_size * 0.5, font_size)
         }
     }
 

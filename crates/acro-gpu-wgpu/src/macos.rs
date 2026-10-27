@@ -13,8 +13,9 @@ use acro_paint::{DisplayCommand, ViewportOverlayError, viewport_overlay_start};
 use acro_platform::{PhysicalSize, SurfaceMetrics};
 use acro_scene::Scene;
 use acro_style::Color;
-use acro_text::{ShapedText, TextDirection};
+use acro_text::{ShapedText, TextDirection, is_zero_width_formatting_text};
 use bytemuck::{Pod, Zeroable};
+use unicode_segmentation::UnicodeSegmentation;
 use wgpu::util::DeviceExt;
 use winit::dpi::LogicalSize;
 use winit::window::Window;
@@ -1675,6 +1676,7 @@ impl WgpuRenderer {
                     font_size,
                     font_weight,
                     italic,
+                    letter_spacing,
                 } => {
                     let started = Instant::now();
                     text_metrics.command_count += 1;
@@ -1711,6 +1713,7 @@ impl WgpuRenderer {
                             *font_size,
                             *font_weight,
                             *italic,
+                            *letter_spacing,
                             scale_factor,
                             viewport,
                         )?;
@@ -1738,6 +1741,7 @@ impl WgpuRenderer {
                         *font_size,
                         *font_weight,
                         *italic,
+                        0.0,
                         scale_factor,
                         viewport,
                     )?;
@@ -1806,6 +1810,7 @@ impl WgpuRenderer {
                         *font_size,
                         *font_weight,
                         *italic,
+                        0.0,
                         frame.scale_factor,
                         frame.logical_viewport,
                     )?;
@@ -1888,6 +1893,7 @@ impl WgpuRenderer {
         font_size: f32,
         font_weight: u16,
         italic: bool,
+        letter_spacing: f32,
         scale_factor: f32,
         viewport: Size,
     ) -> Result<(), WgpuRendererError> {
@@ -1902,16 +1908,31 @@ impl WgpuRenderer {
             .round()
             .clamp(1.0, f32::from(u16::MAX)) as u16;
         let linear_color = color_to_linear_array(color);
+        let mut graphemes = text.grapheme_indices(true).peekable();
+        let mut previous_visible_grapheme = false;
+        let mut added_spacing = 0.0;
         self.font.visit_unshaped_glyphs(
             text,
             font_size,
             font_weight,
             italic,
-            |_source_offset, font, maybe_id, advance| {
+            |source_offset, font, maybe_id, advance| {
+                if graphemes
+                    .peek()
+                    .is_some_and(|(start, _)| *start == source_offset)
+                {
+                    let (_, grapheme) = graphemes.next().expect("peeked grapheme exists");
+                    if !is_zero_width_formatting_text(grapheme) {
+                        if previous_visible_grapheme {
+                            added_spacing += letter_spacing;
+                        }
+                        previous_visible_grapheme = true;
+                    }
+                }
                 let Some(id) = maybe_id else {
                     return Ok(());
                 };
-                let cursor_x = origin.x + advance;
+                let cursor_x = origin.x + advance + added_spacing;
                 if let Some(glyph) = self.atlas.glyph(&font.raster, id, pixel_size, font.id)? {
                     let rect = Rect::new(
                         cursor_x + glyph.bearing_x / scale_factor,

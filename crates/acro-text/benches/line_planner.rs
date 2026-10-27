@@ -3,10 +3,10 @@ use std::mem::size_of;
 use std::time::Instant;
 
 use acro_text::{
-    PlannedTextLine, ShapedClusterMetric, TextLinePlanScratch, TextRange, TextWrapMode,
-    WordBreakMode, line_break_opportunities, plan_text_lines,
+    LetterSpacingMetric, PlannedTextLine, ShapedClusterMetric, TextLinePlanScratch, TextRange,
+    TextWrapMode, WordBreakMode, line_break_opportunities, plan_text_lines,
     plan_text_lines_with_edge_widths_and_modes, plan_text_lines_with_edge_widths_and_wrap_mode,
-    plan_text_lines_with_scratch,
+    plan_text_lines_with_letter_spacing, plan_text_lines_with_scratch,
 };
 
 const SOURCE_SIZES: [usize; 2] = [4 * 1024, 64 * 1024];
@@ -51,7 +51,8 @@ fn main() {
                 latin_advance,
             ),
         ] {
-            print_measurement(fixture);
+            print_measurement(&fixture);
+            print_letter_spacing_measurement(&fixture);
         }
         print_preserved_whitespace_measurement(source_size);
         print_overflow_wrap_measurement(source_size);
@@ -122,7 +123,7 @@ fn grapheme_fixture(target_bytes: usize) -> Fixture {
     }
 }
 
-fn print_measurement(fixture: Fixture) {
+fn print_measurement(fixture: &Fixture) {
     let opportunities = line_break_opportunities(&fixture.source).count();
     let output = plan_text_lines(&fixture.source, &fixture.clusters, MAX_WIDTH)
         .expect("synthetic clusters cover the source");
@@ -171,7 +172,7 @@ fn print_measurement(fixture: Fixture) {
 
     print_row(
         "convenience",
-        &fixture,
+        fixture,
         opportunities,
         output.len(),
         iterations,
@@ -183,11 +184,88 @@ fn print_measurement(fixture: Fixture) {
     );
     print_row(
         "reused-scratch",
-        &fixture,
+        fixture,
         opportunities,
         output.len(),
         iterations,
         scratch_samples[SAMPLE_COUNT / 2] / 1_000.0,
+        (
+            workspace_capacity_lower_bound_bytes,
+            scratch.retained_capacity_bytes(),
+        ),
+    );
+}
+
+fn print_letter_spacing_measurement(fixture: &Fixture) {
+    let spacing = fixture
+        .clusters
+        .windows(2)
+        .map(|pair| {
+            let start = pair[0].range.start;
+            let end = pair[1].range.start + pair[1].range.len;
+            LetterSpacingMetric {
+                range: TextRange {
+                    start,
+                    len: end - start,
+                },
+                advance: 0.1,
+            }
+        })
+        .collect::<Vec<_>>();
+    let opportunities = line_break_opportunities(&fixture.source).count();
+    let iterations = if fixture.source.len() < SOURCE_SIZES[1] {
+        24
+    } else {
+        2
+    };
+    let mut scratch = TextLinePlanScratch::default();
+    let lines = plan_text_lines_with_letter_spacing(
+        &fixture.source,
+        &fixture.clusters,
+        &spacing,
+        None,
+        None,
+        None,
+        MAX_WIDTH,
+        TextWrapMode::Wrap,
+        WordBreakMode::Normal,
+        &mut scratch,
+    )
+    .expect("synthetic clusters cover the source")
+    .len();
+    let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+    for _ in 0..SAMPLE_COUNT {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            black_box(
+                plan_text_lines_with_letter_spacing(
+                    black_box(&fixture.source),
+                    black_box(&fixture.clusters),
+                    black_box(&spacing),
+                    None,
+                    None,
+                    None,
+                    black_box(MAX_WIDTH),
+                    TextWrapMode::Wrap,
+                    WordBreakMode::Normal,
+                    black_box(&mut scratch),
+                )
+                .expect("synthetic clusters cover the source"),
+            );
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / iterations as f64);
+    }
+    samples.sort_by(f64::total_cmp);
+    let workspace_capacity_lower_bound_bytes = fixture.clusters.len()
+        * (size_of::<ShapedClusterMetric>() + size_of::<(u32, f32)>() + size_of::<u32>())
+        + spacing.len() * (size_of::<LetterSpacingMetric>() + size_of::<f32>());
+    print_row(
+        "reused-scratch-letter-spacing",
+        fixture,
+        opportunities,
+        lines,
+        iterations,
+        samples[SAMPLE_COUNT / 2] / 1_000.0,
         (
             workspace_capacity_lower_bound_bytes,
             scratch.retained_capacity_bytes(),

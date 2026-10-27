@@ -57,6 +57,7 @@ pub enum DisplayCommand {
         font_size: f32,
         font_weight: u16,
         italic: bool,
+        letter_spacing: f32,
     },
     /// Draws text in viewport coordinates. This command is valid only after
     /// `BeginViewportOverlay` and intentionally uses an owned, bounded label.
@@ -210,6 +211,8 @@ pub struct TextHitRegion {
     pub clip_context_id: u32,
     pub cursor: Cursor,
     pub selection_enabled: bool,
+    /// Nonzero only when the renderer uses its unshaped fallback path.
+    pub letter_spacing: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -765,6 +768,7 @@ pub fn build_display_list_with_images(
                         clip_context_id: encoded_clip_context_id(clip_state.context_id),
                         cursor: fragment.cursor,
                         selection_enabled: fragment.selection_enabled,
+                        letter_spacing: fragment.letter_spacing,
                     });
                     Some(text_hit_regions.len() - 1)
                 } else {
@@ -908,6 +912,7 @@ pub fn build_display_list_with_images(
                         font_size: fragment.font_size,
                         font_weight: fragment.font_weight,
                         italic: fragment.italic,
+                        letter_spacing: fragment.letter_spacing,
                     });
                     if line_through_rects[1].is_some() {
                         if can_defer_line_through {

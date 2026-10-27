@@ -286,6 +286,7 @@ impl TextDecorationLine {
 pub const MAX_OUTLINE_WIDTH_PX: f32 = 4_096.0;
 pub const MAX_OUTLINE_OFFSET_PX: f32 = 4_096.0;
 pub const MAX_WORD_SPACING_PX: f32 = 4_096.0;
+pub const MAX_LETTER_SPACING_PX: f32 = 4_096.0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Outline {
@@ -959,6 +960,7 @@ pub struct ComputedStyle {
     pub text_align_last: TextAlignLast,
     pub text_indent: LengthPercentage,
     pub word_spacing: f32,
+    pub letter_spacing: f32,
     pub white_space: WhiteSpace,
     pub tab_size: TabSize,
     pub overflow_wrap: OverflowWrap,
@@ -1039,6 +1041,7 @@ impl Default for ComputedStyle {
             text_align_last: TextAlignLast::Auto,
             text_indent: LengthPercentage::Length(0.0),
             word_spacing: 0.0,
+            letter_spacing: 0.0,
             white_space: WhiteSpace::Normal,
             tab_size: TabSize::default(),
             overflow_wrap: OverflowWrap::Normal,
@@ -2410,6 +2413,7 @@ fn apply_property(
         Property::TextAlignLast(value) => style.text_align_last = value,
         Property::TextIndent(value) => style.text_indent = value,
         Property::WordSpacing(value) => style.word_spacing = value,
+        Property::LetterSpacing(value) => style.letter_spacing = value,
         Property::WhiteSpace(value) => style.white_space = value,
         Property::TabSize(value) => style.tab_size = value,
         Property::OverflowWrap(value) => style.overflow_wrap = value,
@@ -2558,6 +2562,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         text_align_last: inherited.text_align_last,
         text_indent: inherited.text_indent,
         word_spacing: inherited.word_spacing,
+        letter_spacing: inherited.letter_spacing,
         white_space: inherited.white_space,
         tab_size: inherited.tab_size,
         overflow_wrap: inherited.overflow_wrap,
@@ -5627,6 +5632,33 @@ mod tests {
         assert_eq!(style_for("invalid").word_spacing, 6.0);
         assert_eq!(style_for("override").word_spacing, -4.0);
         assert_eq!(style_for("initial").word_spacing, 0.0);
+    }
+
+    #[test]
+    fn letter_spacing_inherits_and_accepts_normal_and_signed_lengths() {
+        let document = parse(
+            "<style>#parent { letter-spacing: 6px; } #override { letter-spacing: -4px; } #reset { letter-spacing: normal; } #invalid { letter-spacing: 2em; }</style><div id='parent'><span id='inherited'>text</span><b id='deep'>text</b><span id='reset'>text</span><span id='invalid'>text</span></div><div id='override'>text</div><p id='initial'>text</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node)
+        };
+
+        assert_eq!(style_for("parent").letter_spacing, 6.0);
+        assert_eq!(style_for("inherited").letter_spacing, 6.0);
+        assert_eq!(style_for("deep").letter_spacing, 6.0);
+        assert_eq!(style_for("reset").letter_spacing, 0.0);
+        assert_eq!(style_for("invalid").letter_spacing, 6.0);
+        assert_eq!(style_for("override").letter_spacing, -4.0);
+        assert_eq!(style_for("initial").letter_spacing, 0.0);
     }
 
     #[test]

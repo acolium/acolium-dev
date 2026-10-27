@@ -110,6 +110,14 @@ pub struct ShapedClusterMetric {
     pub advance: f32,
 }
 
+/// The extra advance between adjacent typographic units, covering both units and any ignored
+/// zero-width formatting characters between them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LetterSpacingMetric {
+    pub range: TextRange,
+    pub advance: f32,
+}
+
 /// A source-ordered line range selected from Unicode opportunities.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlannedTextLine {
@@ -129,6 +137,7 @@ pub struct PlannedTextLine {
 pub struct TextLinePlanScratch {
     ordered_clusters: Vec<ShapedClusterMetric>,
     prefix: Vec<(u32, f32)>,
+    letter_spacing_prefix: Vec<f32>,
     max_ends: Vec<u32>,
     lines: Vec<PlannedTextLine>,
 }
@@ -146,6 +155,11 @@ impl TextLinePlanScratch {
                     .saturating_mul(core::mem::size_of::<(u32, f32)>()),
             )
             .saturating_add(
+                self.letter_spacing_prefix
+                    .capacity()
+                    .saturating_mul(core::mem::size_of::<f32>()),
+            )
+            .saturating_add(
                 self.max_ends
                     .capacity()
                     .saturating_mul(core::mem::size_of::<u32>()),
@@ -161,10 +175,12 @@ impl TextLinePlanScratch {
     pub fn trim_to_fit(&mut self) {
         self.ordered_clusters.clear();
         self.prefix.clear();
+        self.letter_spacing_prefix.clear();
         self.max_ends.clear();
         self.lines.clear();
         self.ordered_clusters.shrink_to_fit();
         self.prefix.shrink_to_fit();
+        self.letter_spacing_prefix.shrink_to_fit();
         self.max_ends.shrink_to_fit();
         self.lines.shrink_to_fit();
     }
@@ -207,6 +223,7 @@ pub fn plan_text_lines(
         None,
         TextWrapMode::Wrap,
         WordBreakMode::Normal,
+        &[],
         &mut scratch,
     )?;
     Ok(std::mem::take(&mut scratch.lines))
@@ -231,6 +248,7 @@ pub fn plan_text_lines_with_scratch<'a>(
         None,
         TextWrapMode::Wrap,
         WordBreakMode::Normal,
+        &[],
         scratch,
     )?;
     Ok(&scratch.lines)
@@ -256,6 +274,7 @@ pub fn plan_text_lines_with_first_line_width<'a>(
         None,
         TextWrapMode::Wrap,
         WordBreakMode::Normal,
+        &[],
         scratch,
     )?;
     Ok(&scratch.lines)
@@ -346,6 +365,36 @@ pub fn plan_text_lines_with_edge_widths_and_modes<'a>(
         first_and_last_line_width,
         wrap_mode,
         word_break_mode,
+        &[],
+        scratch,
+    )?;
+    Ok(&scratch.lines)
+}
+
+/// Plan line ranges with inter-unit letter spacing that is omitted at each selected line edge.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_text_lines_with_letter_spacing<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    letter_spacing: &[LetterSpacingMetric],
+    first_line_width: Option<f32>,
+    last_line_width: Option<f32>,
+    first_and_last_line_width: Option<f32>,
+    max_width: f32,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
+    plan_text_lines_in_scratch(
+        text,
+        clusters,
+        max_width,
+        first_line_width,
+        last_line_width,
+        first_and_last_line_width,
+        wrap_mode,
+        word_break_mode,
+        letter_spacing,
         scratch,
     )?;
     Ok(&scratch.lines)
@@ -361,10 +410,12 @@ fn plan_text_lines_in_scratch(
     first_and_last_line_width: Option<f32>,
     wrap_mode: TextWrapMode,
     word_break_mode: WordBreakMode,
+    letter_spacing: &[LetterSpacingMetric],
     scratch: &mut TextLinePlanScratch,
 ) -> Result<(), LineBreakPlanError> {
     scratch.ordered_clusters.clear();
     scratch.prefix.clear();
+    scratch.letter_spacing_prefix.clear();
     scratch.max_ends.clear();
     scratch.lines.clear();
     if !max_width.is_finite()
@@ -415,6 +466,34 @@ fn plan_text_lines_in_scratch(
         return Err(LineBreakPlanError::InvalidCluster);
     }
 
+    let letter_spacing_prefix = &mut scratch.letter_spacing_prefix;
+    let mut letter_spacing_total = 0.0_f32;
+    let mut previous_start = None;
+    let mut previous_end = None;
+    for metric in letter_spacing {
+        let start = metric.range.start as usize;
+        let end = start
+            .checked_add(metric.range.len as usize)
+            .ok_or(LineBreakPlanError::InvalidCluster)?;
+        if start >= end
+            || end > text.len()
+            || !text.is_char_boundary(start)
+            || !text.is_char_boundary(end)
+            || !metric.advance.is_finite()
+            || previous_start.is_some_and(|value| value > start)
+            || previous_end.is_some_and(|value| value > end)
+        {
+            return Err(LineBreakPlanError::InvalidCluster);
+        }
+        letter_spacing_total += metric.advance;
+        if !letter_spacing_total.is_finite() {
+            return Err(LineBreakPlanError::InvalidCluster);
+        }
+        letter_spacing_prefix.push(letter_spacing_total);
+        previous_start = Some(start);
+        previous_end = Some(end);
+    }
+
     let prefix = &mut scratch.prefix;
     prefix.extend(
         ordered_clusters
@@ -446,6 +525,24 @@ fn plan_text_lines_in_scratch(
         let index = prefix.partition_point(|(end, _)| *end <= offset as u32);
         if index == 0 { 0.0 } else { prefix[index - 1].1 }
     };
+    let letter_spacing_between = |start: usize, end: usize| {
+        if letter_spacing.is_empty() {
+            return 0.0;
+        }
+        let first = letter_spacing.partition_point(|metric| metric.range.start < start as u32);
+        let past = letter_spacing
+            .partition_point(|metric| metric.range.start + metric.range.len <= end as u32);
+        if past <= first {
+            0.0
+        } else {
+            let before = if first == 0 {
+                0.0
+            } else {
+                letter_spacing_prefix[first - 1]
+            };
+            letter_spacing_prefix[past - 1] - before
+        }
+    };
     let is_cluster_boundary = |offset: usize| {
         let offset = offset as u32;
         let preceding_clusters =
@@ -463,10 +560,14 @@ fn plan_text_lines_in_scratch(
             if start >= visible_end {
                 return (0.0, false);
             }
+            let width_between = |line_start, line_end| {
+                width_through(line_end) - width_through(line_start)
+                    + letter_spacing_between(line_start, line_end)
+            };
             return if is_cluster_boundary(start) && is_cluster_boundary(visible_end) {
-                (width_through(visible_end) - width_through(start), true)
+                (width_between(start, visible_end), true)
             } else {
-                (width_through(end) - width_through(start), true)
+                (width_between(start, end), true)
             };
         }
         let visible_start = start
@@ -481,35 +582,25 @@ fn plan_text_lines_in_scratch(
         if visible_start >= visible_end {
             return (0.0, false);
         }
+        let width_between = |line_start, line_end| {
+            width_through(line_end) - width_through(line_start)
+                + letter_spacing_between(line_start, line_end)
+        };
         if is_cluster_boundary(visible_start) && is_cluster_boundary(visible_end) {
-            (
-                width_through(visible_end) - width_through(visible_start),
-                true,
-            )
+            (width_between(visible_start, visible_end), true)
         } else {
-            (width_through(end) - width_through(start), true)
+            (width_between(start, end), true)
         }
     };
     let find_anywhere_break = |start: usize, before: usize, width_limit: f32| {
         let mut first_content_boundary = None;
         let mut last_fitting_boundary = None;
-        let mut has_collapsible_whitespace = false;
-        let mut prefix_index = prefix.partition_point(|(end, _)| *end <= start as u32);
-        let width_before_start = if prefix_index == 0 {
-            0.0
-        } else {
-            prefix[prefix_index - 1].1
-        };
         let mut cluster_index =
             ordered_clusters.partition_point(|cluster| cluster.range.start < start as u32);
         for (relative_start, grapheme) in text[start..before].grapheme_indices(true) {
             let candidate = start + relative_start + grapheme.len();
             if candidate > before {
                 continue;
-            }
-            has_collapsible_whitespace |= grapheme.chars().any(is_collapsible_line_edge_whitespace);
-            while prefix_index < prefix.len() && prefix[prefix_index].0 <= candidate as u32 {
-                prefix_index += 1;
             }
             while cluster_index < ordered_clusters.len()
                 && ordered_clusters[cluster_index].range.start < candidate as u32
@@ -519,16 +610,7 @@ fn plan_text_lines_in_scratch(
             if cluster_index != 0 && max_ends[cluster_index - 1] > candidate as u32 {
                 continue;
             }
-            let (width, has_content) = if has_collapsible_whitespace {
-                line_fit_width(start, candidate)
-            } else {
-                let width_through_candidate = if prefix_index == 0 {
-                    0.0
-                } else {
-                    prefix[prefix_index - 1].1
-                };
-                (width_through_candidate - width_before_start, true)
-            };
+            let (width, has_content) = line_fit_width(start, candidate);
             if !has_content {
                 continue;
             }
@@ -1216,6 +1298,152 @@ pub struct ShapedText {
     pub primary_descent: f32,
 }
 
+/// Whether a non-empty string contains only Unicode format characters.
+#[must_use]
+pub fn is_zero_width_formatting_text(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|character| get_general_category(character) == GeneralCategory::Format)
+}
+
+/// Clamp negative tracking so the glyph advance that carries a gap stays nonnegative.
+#[must_use]
+pub fn effective_letter_spacing(carrier_advance: f32, letter_spacing: f32) -> f32 {
+    if !carrier_advance.is_finite() || carrier_advance < 0.0 || !letter_spacing.is_finite() {
+        return 0.0;
+    }
+    if letter_spacing < 0.0 {
+        letter_spacing.max(-carrier_advance)
+    } else {
+        letter_spacing
+    }
+}
+
+/// Apply tracking to shaped advances without splitting source ranges or glyph clusters.
+pub fn apply_shaped_letter_spacing(
+    shaped: &mut ShapedText,
+    text: &str,
+    letter_spacing: f32,
+) -> bool {
+    if !letter_spacing.is_finite() {
+        return false;
+    }
+    if letter_spacing == 0.0 {
+        return true;
+    }
+
+    #[derive(Clone, Copy)]
+    struct PendingGroup {
+        range: TextRange,
+        carrier_run: usize,
+        carrier_glyph: usize,
+        carrier_advance: f32,
+        direction: TextDirection,
+    }
+
+    let mut previous: Option<PendingGroup> = None;
+    for run_index in 0..shaped.runs.len() {
+        let run_direction = shaped.runs[run_index].direction;
+        let glyph_count = shaped.runs[run_index].glyphs.len();
+        let mut glyph_index = 0;
+        while glyph_index < glyph_count {
+            let (cluster, advance, carrier, carrier_advance, group_end) = {
+                let glyphs = &shaped.runs[run_index].glyphs;
+                let group_start = glyph_index;
+                let cluster = glyphs[glyph_index].cluster;
+                let mut advance = 0.0;
+                let mut carrier = glyph_index;
+                let mut carrier_advance = 0.0;
+                while glyph_index < glyph_count && glyphs[glyph_index].cluster == cluster {
+                    let glyph_advance = glyphs[glyph_index].x_advance.abs();
+                    advance += glyph_advance;
+                    if glyph_advance > 0.0 {
+                        carrier = glyph_index;
+                        carrier_advance = glyph_advance;
+                    }
+                    glyph_index += 1;
+                }
+                if carrier_advance == 0.0 {
+                    carrier = glyph_index.saturating_sub(1).max(group_start);
+                }
+                (cluster, advance, carrier, carrier_advance, glyph_index)
+            };
+            if cluster.len == 0 || !advance.is_finite() {
+                continue;
+            }
+            let start = cluster.start as usize;
+            let end = start.saturating_add(cluster.len as usize);
+            let cluster_text = text.get(start..end);
+            if advance == 0.0 && cluster_text.is_some_and(is_zero_width_formatting_text) {
+                continue;
+            }
+            let current = PendingGroup {
+                range: cluster,
+                carrier_run: run_index,
+                carrier_glyph: carrier,
+                carrier_advance,
+                direction: run_direction,
+            };
+            if let Some(mut preceding) = previous {
+                let current_start = current.range.start;
+                let current_end = current_start.saturating_add(current.range.len);
+                let preceding_end = preceding.range.start.saturating_add(preceding.range.len);
+                let overlaps = current_start < preceding_end && preceding.range.start < current_end;
+                if overlaps {
+                    preceding.range.start = preceding.range.start.min(current_start);
+                    let combined_end = preceding_end.max(current_end);
+                    preceding.range.len = combined_end.saturating_sub(preceding.range.start);
+                    if current.carrier_advance > 0.0 {
+                        preceding.carrier_run = current.carrier_run;
+                        preceding.carrier_glyph = current.carrier_glyph;
+                        preceding.carrier_advance = current.carrier_advance;
+                    }
+                    previous = Some(preceding);
+                    continue;
+                }
+                if preceding.direction != current.direction {
+                    previous = Some(current);
+                    glyph_index = group_end;
+                    continue;
+                }
+                let gap = effective_letter_spacing(preceding.carrier_advance, letter_spacing);
+                let Some(glyph) = shaped
+                    .runs
+                    .get_mut(preceding.carrier_run)
+                    .and_then(|run| run.glyphs.get_mut(preceding.carrier_glyph))
+                else {
+                    return false;
+                };
+                let adjusted = (glyph.x_advance.abs() + gap).max(0.0);
+                glyph.x_advance = if glyph.x_advance.is_sign_negative()
+                    || preceding.direction == TextDirection::RightToLeft
+                {
+                    -adjusted
+                } else {
+                    adjusted
+                };
+                previous = Some(current);
+            } else {
+                previous = Some(current);
+            }
+            glyph_index = group_end;
+        }
+    }
+
+    let mut total_advance = 0.0_f32;
+    for run in &shaped.runs {
+        for glyph in &run.glyphs {
+            total_advance += glyph.x_advance.abs();
+        }
+    }
+    if !total_advance.is_finite() {
+        return false;
+    }
+    shaped.advance = total_advance;
+    true
+}
+
 /// A shaped-run slot scoped to one immutable `TextResources` collection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ShapedTextId(NonZeroU32);
@@ -1440,13 +1668,14 @@ impl TextResourcesBuilder {
 #[cfg(test)]
 mod tests {
     use super::{
-        FontFaceId, LineBreakKind, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric,
-        ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextLinePlanScratch, TextRange,
-        TextResourceMemoryStats, TextResourcesBuilder, TextSource, TextWrapMode, WordBreakMode,
-        is_break_spaces_separator, is_keep_all_unit, keep_all_fallback_opportunities,
-        line_break_opportunities, line_break_opportunities_for_mode, plan_text_lines,
-        plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_modes,
-        plan_text_lines_with_edge_widths_and_wrap_mode, plan_text_lines_with_first_line_width,
+        FontFaceId, LetterSpacingMetric, LineBreakKind, LineBreakPlanError, PlannedTextLine,
+        ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, TextDirection,
+        TextLinePlanScratch, TextRange, TextResourceMemoryStats, TextResourcesBuilder, TextSource,
+        TextWrapMode, WordBreakMode, apply_shaped_letter_spacing, is_break_spaces_separator,
+        is_keep_all_unit, keep_all_fallback_opportunities, line_break_opportunities,
+        line_break_opportunities_for_mode, plan_text_lines, plan_text_lines_with_edge_widths,
+        plan_text_lines_with_edge_widths_and_modes, plan_text_lines_with_edge_widths_and_wrap_mode,
+        plan_text_lines_with_first_line_width, plan_text_lines_with_letter_spacing,
         plan_text_lines_with_scratch,
     };
     use std::sync::Arc;
@@ -1714,6 +1943,258 @@ mod tests {
         );
         assert!(lines.iter().all(|line| !line.overflows));
         assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn letter_spacing_affects_only_internal_line_gaps() {
+        let text = "AB";
+        let clusters = one_cluster_per_character(text);
+        let spacing = [LetterSpacingMetric {
+            range: TextRange { start: 0, len: 2 },
+            advance: 1.0,
+        }];
+        let mut scratch = TextLinePlanScratch::default();
+
+        let lines = plan_text_lines_with_letter_spacing(
+            text,
+            &clusters,
+            &spacing,
+            None,
+            None,
+            None,
+            2.0,
+            TextWrapMode::Anywhere,
+            WordBreakMode::Normal,
+            &mut scratch,
+        )
+        .unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 1 },
+                TextRange { start: 1, len: 1 }
+            ]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert!(scratch.retained_capacity_bytes() >= std::mem::size_of::<f32>());
+
+        let lines = plan_text_lines_with_letter_spacing(
+            text,
+            &clusters,
+            &spacing,
+            None,
+            None,
+            None,
+            3.0,
+            TextWrapMode::Anywhere,
+            WordBreakMode::Normal,
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [TextRange { start: 0, len: 2 }]
+        );
+
+        scratch.trim_to_fit();
+        assert_eq!(scratch.retained_capacity_bytes(), 0);
+    }
+
+    #[test]
+    fn shaped_letter_spacing_skips_format_controls_and_floors_carriers() {
+        let text = "A\u{200b}B";
+        let mut shaped = ShapedText {
+            runs: vec![ShapedRun {
+                font_face: FontFaceId::new(1).unwrap(),
+                direction: TextDirection::LeftToRight,
+                source_range: TextRange {
+                    start: 0,
+                    len: text.len() as u32,
+                },
+                glyphs: vec![
+                    ShapedGlyph {
+                        glyph_id: 1,
+                        cluster: TextRange { start: 0, len: 1 },
+                        x_advance: 5.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                    ShapedGlyph {
+                        glyph_id: 2,
+                        cluster: TextRange { start: 1, len: 3 },
+                        x_advance: 0.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                    ShapedGlyph {
+                        glyph_id: 3,
+                        cluster: TextRange { start: 4, len: 1 },
+                        x_advance: 4.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                ],
+            }],
+            advance: 9.0,
+            line_height: 16.0,
+            ascent: 12.0,
+            descent: 4.0,
+            primary_ascent: 12.0,
+            primary_descent: 4.0,
+        };
+
+        let untracked = shaped.clone();
+        assert!(apply_shaped_letter_spacing(&mut shaped, text, 0.0));
+        assert_eq!(shaped, untracked);
+        assert!(apply_shaped_letter_spacing(&mut shaped, text, 2.0));
+        assert_eq!(
+            shaped.runs[0]
+                .glyphs
+                .iter()
+                .map(|glyph| glyph.x_advance)
+                .collect::<Vec<_>>(),
+            [7.0, 0.0, 4.0]
+        );
+        assert_eq!(shaped.advance, 11.0);
+
+        let mut plain = shaped.clone();
+        plain.runs[0].glyphs.remove(1);
+        plain.runs[0].source_range.len = 2;
+        plain.runs[0].glyphs[0].x_advance = 5.0;
+        plain.runs[0].glyphs[1].cluster.start = 1;
+        plain.advance = 9.0;
+        assert!(apply_shaped_letter_spacing(&mut plain, "AB", 2.0));
+        assert_eq!(
+            shaped.runs[0]
+                .glyphs
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != 1)
+                .map(|(_, glyph)| glyph.x_advance)
+                .collect::<Vec<_>>(),
+            plain.runs[0]
+                .glyphs
+                .iter()
+                .map(|glyph| glyph.x_advance)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(shaped.advance, plain.advance);
+
+        let mut all_zero = ShapedText {
+            runs: vec![ShapedRun {
+                font_face: FontFaceId::new(1).unwrap(),
+                direction: TextDirection::LeftToRight,
+                source_range: TextRange { start: 0, len: 2 },
+                glyphs: vec![
+                    ShapedGlyph {
+                        glyph_id: 1,
+                        cluster: TextRange { start: 0, len: 1 },
+                        x_advance: 0.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                    ShapedGlyph {
+                        glyph_id: 2,
+                        cluster: TextRange { start: 0, len: 1 },
+                        x_advance: 0.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                    ShapedGlyph {
+                        glyph_id: 3,
+                        cluster: TextRange { start: 1, len: 1 },
+                        x_advance: 4.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                ],
+            }],
+            advance: 4.0,
+            line_height: 16.0,
+            ascent: 12.0,
+            descent: 4.0,
+            primary_ascent: 12.0,
+            primary_descent: 4.0,
+        };
+        assert!(apply_shaped_letter_spacing(&mut all_zero, "AB", 1.0));
+        assert_eq!(all_zero.runs[0].glyphs[0].x_advance, 0.0);
+        assert_eq!(all_zero.runs[0].glyphs[1].x_advance, 1.0);
+        assert_eq!(all_zero.advance, 5.0);
+
+        all_zero.runs[0].glyphs[1].x_advance = 0.0;
+        assert!(apply_shaped_letter_spacing(&mut all_zero, "AB", -2.0));
+        assert_eq!(all_zero.runs[0].glyphs[1].x_advance, 0.0);
+        assert_eq!(all_zero.advance, 4.0);
+
+        let mut multi_glyph = ShapedText {
+            runs: vec![ShapedRun {
+                font_face: FontFaceId::new(1).unwrap(),
+                direction: TextDirection::LeftToRight,
+                source_range: TextRange { start: 0, len: 2 },
+                glyphs: vec![
+                    ShapedGlyph {
+                        glyph_id: 1,
+                        cluster: TextRange { start: 0, len: 1 },
+                        x_advance: 1.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                    ShapedGlyph {
+                        glyph_id: 2,
+                        cluster: TextRange { start: 0, len: 1 },
+                        x_advance: 3.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                    ShapedGlyph {
+                        glyph_id: 3,
+                        cluster: TextRange { start: 1, len: 1 },
+                        x_advance: 4.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    },
+                ],
+            }],
+            advance: 8.0,
+            line_height: 16.0,
+            ascent: 12.0,
+            descent: 4.0,
+            primary_ascent: 12.0,
+            primary_descent: 4.0,
+        };
+        assert!(apply_shaped_letter_spacing(&mut multi_glyph, "AB", -8.0));
+        assert_eq!(multi_glyph.runs[0].glyphs[0].x_advance, 1.0);
+        assert_eq!(multi_glyph.runs[0].glyphs[1].x_advance, 0.0);
+        assert_eq!(multi_glyph.advance, 5.0);
+
+        let mut required_cluster = ShapedText {
+            runs: vec![ShapedRun {
+                font_face: FontFaceId::new(1).unwrap(),
+                direction: TextDirection::LeftToRight,
+                source_range: TextRange { start: 0, len: 2 },
+                glyphs: vec![ShapedGlyph {
+                    glyph_id: 1,
+                    cluster: TextRange { start: 0, len: 2 },
+                    x_advance: 8.0,
+                    x_offset: 0.0,
+                    y_offset: 0.0,
+                }],
+            }],
+            advance: 8.0,
+            line_height: 16.0,
+            ascent: 12.0,
+            descent: 4.0,
+            primary_ascent: 12.0,
+            primary_descent: 4.0,
+        };
+        assert!(apply_shaped_letter_spacing(
+            &mut required_cluster,
+            "fi",
+            2.0
+        ));
+        assert_eq!(required_cluster.runs[0].glyphs[0].x_advance, 8.0);
+        assert_eq!(required_cluster.advance, 8.0);
     }
 
     #[test]

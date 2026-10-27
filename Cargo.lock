@@ -95,6 +95,7 @@ dependencies = [
  "harfrust",
  "naga",
  "pollster",
+ "unicode-segmentation",
  "wgpu",
  "winit",
 ]

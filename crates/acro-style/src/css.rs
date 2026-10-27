@@ -7,11 +7,12 @@ use acro_foundation::{Cursor, NodeId};
 use crate::{
     AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
-    MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MAX_WORD_SPACING_PX, MediaViewport, ObjectFit,
-    ObjectPosition, OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior,
-    OverscrollBehaviorValue, PointerEvents, Position, RadiusPair, ScrollbarColorValue,
-    ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
-    TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    MAX_LETTER_SPACING_PX, MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MAX_WORD_SPACING_PX,
+    MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
+    OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, RadiusPair,
+    ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast,
+    TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace,
+    WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -102,6 +103,7 @@ pub(super) enum Property {
     TextAlignLast(TextAlignLast),
     TextIndent(LengthPercentage),
     WordSpacing(f32),
+    LetterSpacing(f32),
     WhiteSpace(WhiteSpace),
     TabSize(TabSize),
     OverflowWrap(OverflowWrap),
@@ -3627,6 +3629,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::WordSpacing)
                 .into_iter()
                 .collect(),
+            "letter-spacing" => parse_letter_spacing(value)
+                .map(Property::LetterSpacing)
+                .into_iter()
+                .collect(),
             "white-space" => match value.to_ascii_lowercase().as_str() {
                 "normal" => Some(Property::WhiteSpace(WhiteSpace::Normal)),
                 "nowrap" => Some(Property::WhiteSpace(WhiteSpace::NoWrap)),
@@ -4627,6 +4633,14 @@ fn parse_word_spacing(source: &str) -> Option<f32> {
         return Some(0.0);
     }
     parse_length(source, true).filter(|value| value.abs() <= MAX_WORD_SPACING_PX)
+}
+
+fn parse_letter_spacing(source: &str) -> Option<f32> {
+    let source = trim_css_whitespace(source);
+    if source.eq_ignore_ascii_case("normal") {
+        return Some(0.0);
+    }
+    parse_length(source, true).filter(|value| value.abs() <= MAX_LETTER_SPACING_PX)
 }
 
 fn parse_font_size(source: &str) -> Option<FontSizeValue> {
@@ -6883,6 +6897,24 @@ mod tests {
                 Property::WordSpacing(0.0),
                 Property::WordSpacing(4096.0),
                 Property::WordSpacing(-4096.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_letter_spacing_lengths_and_normal() {
+        assert_eq!(
+            parse_declarations(
+                "letter-spacing: normal; letter-spacing: 4px; letter-spacing: -2px; letter-spacing: 0; letter-spacing: +0; letter-spacing: 1em; letter-spacing: 5%; letter-spacing: calc(2px); letter-spacing: NaNpx; letter-spacing: 4097px; letter-spacing: -4097px; letter-spacing: 4096px; letter-spacing: -4096px;"
+            ),
+            [
+                Property::LetterSpacing(0.0),
+                Property::LetterSpacing(4.0),
+                Property::LetterSpacing(-2.0),
+                Property::LetterSpacing(0.0),
+                Property::LetterSpacing(0.0),
+                Property::LetterSpacing(4096.0),
+                Property::LetterSpacing(-4096.0),
             ]
         );
     }
