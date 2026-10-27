@@ -4,6 +4,7 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`. Latest implementation commit before this handover: `29eb540` (`dom: expose owner-resolved focus-visible selectors`), parent `54d6a12`.
 - A fresh GPT-6 Luna High review of exact implementation commit `29eb540` against `54d6a12` found no actionable findings. It reviewed parser/matcher behavior, all six DOM methods, owner focus identity validation, invalid/disconnected clearing, document lifecycle, and worker propagation; it did not rerun tests.
+- Documentation commit `ebb0a2f` (`docs: record trusted fixture focus-visible selectors`), parent `29eb540`, received a fresh exact-commit GPT-6 Luna High review with no actionable findings. A follow-on cross-document search found legacy architecture, evidence and test-summary sentences that still excluded DOM `:focus-visible`; this commit corrects those statements.
 - The correction commit `54d6a12` (`docs: clarify focus-visible owner handover`), parent `7946687`, received an exact fresh GPT-6 Luna High review with no actionable findings. The reviewer confirmed the style-owner wording correction.
 - Docs commit `7946687` (`docs: record trusted fixture focus-visible selectors`) initially received one low-severity wording finding: it called the fixture model a style owner. Commit `54d6a12` corrected that phrase and passed exact review.
 - The branch is local. No pull request is attached or authorized. Hosted CI is prohibited; keep `.github/workflows/` absent. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the following commit. Do not push or create a pull request without explicit authorization.
@@ -21,7 +22,7 @@ The six trusted-fixture selector methods now accept case-insensitive `:focus-vis
 - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0 after the implementation, including workspace and example tests and strict Clippy; all 210 interactive-demo tests passed.
 - `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed after the source change. No hosted CI configuration is present.
 - Earlier full-gate attempts had a timeout in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` and a shutdown assertion in `worker_applies_owner_resolved_target_before_each_task`; each exact test passed in isolation, and the final complete gate passed. The timing cause was not determined.
-- The source reviewer did not rerun tests. This documentation/handover commit still needs its own fresh exact-commit review before implementation continues.
+- The source reviewer did not rerun tests. The exact review of docs commit `ebb0a2f` found no actionable findings; this correction commit needs its own fresh exact-commit review before implementation continues.
 
 ## Verification not performed and limits
 
