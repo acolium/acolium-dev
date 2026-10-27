@@ -1,73 +1,41 @@
-# Next Agent Plan — CSS, ES2026 JavaScript, and User Interactivity
+# Next Agent Plan — CSS 3.0, ES2026 JavaScript, and User Interactivity
 
 ## Current repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Latest source commit is `40ae6b53259cfeba7cb77145d1ca4225465ed9d2` (`script: support bounded link selectors`), parent `22ffe10c95186a8e810652063896142f3ec08934`. It is a local-only branch; no push or pull request is authorized.
-- Fresh GPT-6 Luna High review of `40ae6b53259cfeba7cb77145d1ca4225465ed9d2` against its exact parent found no actionable findings. The reviewer checked the full source/test/docs change, confirmed all six selector methods and the unvisited fixture model, and independently passed the focused `:link` test, exact diff check and no-CI guard. It did not run the full workspace gate, benchmarks or native checks.
-- Review of handover commit `4efe9e3b189da8ccbfb2c15e089c61cb6918848f` found one low-severity clarity issue: the next `:not()` plan omitted the numeric selector limits. This correction states each limit explicitly so aggregate-term accounting can be reviewed against the existing contract.
-- The preceding documentation correction `22ffe10c95186a8e810652063896142f3ec08934` (`docs: define link selector state`), parent `8350c369aff93f6ec790f2dedfe449ede2c8db07`, received a fresh exact-commit GPT-6 Luna High review with no actionable findings. The earlier review of `8350c369aff93f6ec790f2dedfe449ede2c8db07` found the visited-state omission that this correction resolves.
-- Source commit `400c807df101535973e0b76918ff552e0ba92ccf` (`script: support required control selectors`) and handover commit `11f658764f96fbd6147c11f13d494591739d25e` both received fresh GPT-6 Luna High exact-commit reviews with no actionable findings. The handover reviewer independently checked the planned consolidation and reported focused evidence.
-- Hosted CI is prohibited; `.github/workflows/` must remain absent. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Do not push or create a pull request without explicit authorization.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Latest implementation commit: `43441c183e95ec640c7b1e623b4984e60351ca49` (`script: support privacy-safe visited selectors`), parent `d9a98e66046b5219b2e97d64677840075fed2536`. The branch is local; no push or pull request is authorized.
+- A fresh GPT-6 Luna High review of the exact implementation commit found one P2: this handover still named the earlier `:link` commit and said DOM `:visited` was unsupported. The reviewer found no implementation or subsystem-documentation issues, confirmed the privacy behavior and `:not()` interaction, and passed `git diff --check`; it ran no tests. This handover correction resolves that finding. Review this documentation commit with a fresh GPT-6 Luna High agent before any following implementation commit.
+- The preceding `:read-only` / `:read-write` implementation commit `d9a98e66046b5219b2e97d64677840075fed2536` received an exact-commit GPT-6 Luna High review with no actionable findings.
+- Hosted CI is prohibited; keep `.github/workflows/` absent. Review each exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Do not push or create a pull request without explicit authorization.
 
-## Completed bounded target — `:link` in trusted-fixture DOM selectors
+## Completed bounded target — DOM `:visited` selector support
 
-`40ae6b53259cfeba7cb77145d1ca4225465ed9d2` adds no-argument `:link` matching to all six trusted-fixture DOM selector APIs. Only HTML `a` and `area` elements with a live `href` attribute match; an empty value counts, and unrelated elements with `href` do not. Since this fixture runtime has no visited-link history, all such supported source anchors are modeled as unvisited and `:visited` remains unsupported. The matcher reads current tag/attribute data directly and adds no retained history, selector cache, scratch allocation or stored state.
+Commit `43441c183e95ec640c7b1e623b4984e60351ca49` makes `:visited` valid in all six trusted-fixture DOM selector methods and always unmatched. The fixture does not track visit history and treats supported hyperlinks as unvisited, consistent with the existing author-CSS privacy model. Matching uses one parser flag and an immediate false result; it adds no history state, cache, query scratch, or retained DOM data. `:not(:visited)` therefore matches every element, and `:link:visited` matches none. Selector input, term, branch, compound, traversal, result and wrapper bounds are unchanged.
 
-Focused integration coverage checks both tags, ASCII-insensitive HTML names, empty/missing/live-mutated `href`, non-link elements, all six APIs, tree order, selector lists, combinators, static snapshots, malformed/unsupported syntax and selector limits. The parser's existing input, branch, compound and aggregate-term bounds remain unchanged.
+The integration test `link_selectors_match_live_html_hyperlinks_across_dom_methods` covers case-insensitive parsing, all six methods, `:not(:visited)`, composition with `:link`, and comma-separated lists. The parser test checks the visited flag and rejects malformed `:visited()` and `:visiteding`.
 
-## Verification actually performed for `:link`
+## Verification actually performed for DOM `:visited`
 
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script link_ -- --nocapture` passed two tests.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script selector_lists_are_bounded_and_keep_quoted_commas_inside_branches -- --nocapture` passed.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed all 176 tests.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed with exit code 0, including workspace/all-target checks, workspace and example tests, strict Clippy, local policy checks and all 206 interactive-demo tests. The script invoked the installed default Cargo toolchain; this run is not evidence that its full gate ran on Rust 1.87.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `.github/workflows/` remains absent.
-- The exact-commit reviewer independently passed the focused `:link` integration test, `git diff --check` for the commit and the no-CI guard. It did not rerun the full gate.
+- Before implementation, the new six-method integration test failed with `SyntaxError`, and the parser test failed because `:visited` was rejected.
+- Focused integration and pseudo-class parser tests passed after implementation.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed all 181 tests and doc tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0, including workspace checks, strict Clippy, workspace/doc/example tests and all 206 interactive-demo tests.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed; the no-CI guard reported no hosted CI configuration.
 
-## Verification not performed for `:link`
+## Verification not performed and limits
 
-No selector benchmark, allocator/RSS measurement, render trace, source-bound native interaction or cross-platform/browser interoperability run was performed. The matcher adds no query scratch or retained allocation by source inspection; no latency claim follows. The packaged application keyboard observation below used a build whose source identity was not tied to this commit.
+No benchmark, allocator/RSS measurement, renderer smoke, native application run, physical input run, or cross-platform browser interoperability run was performed for this selector-only change. No performance improvement or broad CSS 3.0, ES2026, DOM/WebIDL, or browser-conformance claim follows. The CSS privacy behavior is permitted by Selectors Level 3; visit-history tracking remains absent.
 
-## Earlier completed target in this work session — `:required` and `:optional` selectors
+## Next bounded target — trusted-fixture DOM `:target`
 
-`400c807df101535973e0b76918ff552e0ba92ccf` (`script: support required control selectors`), parent `70700e01fb9c7c86edb175a78986a834c6efa57e`, added bounded `:required` and `:optional` matching to all six trusted-fixture DOM selector methods. Its fresh GPT-6 Luna High exact-commit review found no actionable findings and did not rerun tests. Focused selector and parser-bound tests passed, as did `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, Rust 1.87 formatting, diff hygiene and the no-CI guard. A single optimized 4,096-control benchmark run measured 15,646,427 ns/query for `input:required` and 16,040,074 ns/query for `input:optional`; it had no baseline and does not establish real-page or cross-platform performance. `11f658764f96fbd6147c11f13d494591739d25e` (`docs: hand over required selector review`) recorded that slice and selected the shared applicability helper as its next target; its exact review found no actionable findings.
+Bring the existing CSS 3.0 `:target` behavior into the six trusted-fixture DOM selector APIs. The author-CSS path already consumes the fragment-resolved target element supplied to the style pass, and the interactive fixture updates it during initial rendering and same-document fragment navigation. Before implementation, trace that authoritative target from the fixture navigation resolver through style/snapshot updates and compare it with the owner-thread `ScriptRuntime` query path. Reuse the resolved current target identity; do not add a second URL/fragment parser or expose a new general navigation API for this slice.
 
-## Completed target — shared required-control applicability
+Preserve exact fragment resolution and case-sensitive ID behavior from the existing resolver. The current target must follow fragment changes, disappear for no/unknown fragments, and never leak across reload, cross-page generations, or document replacement. Keep the selector parser bounded, compose with `:not()`, and preserve all six API scopes, tree order, static NodeList membership, wrapper identity and stale-generation checks. Add deterministic coverage for initial target state, fragment changes, missing/unknown target, `:not(:target)`, selector lists and all six methods; test worker snapshots if the existing owner path crosses them. If the script runtime has no safe owner-supplied target identity at the query boundary, first add the smallest explicit owner-thread contract that shares the style pass's resolved target, then test that contract. Do not benchmark unless the chosen representation adds work on a measured hot path; do not claim full CSS conformance.
 
-`ElementData::required_attribute_applies()` in `acro-dom` now owns the input/select/textarea applicability rule shared by the author-CSS matcher and trusted-fixture DOM selector matcher. Missing, empty and invalid input types default to text; hidden, range, color, submit, image, reset and button are excluded; select and textarea are eligible. Both consumers continue checking their own live `required` attribute presence. The helper adds no state or allocation and does not perform constraint validation.
+Before editing, read the current URL/fragment, style-target, runtime and DOM-selector contracts and their relevant tests. Run focused tests followed by `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, formatting, `git diff --check` and the no-CI guard. Inspect the complete diff; get a fresh GPT-6 Luna High review of the exact commit before creating another commit.
 
-## Verification actually performed for shared required applicability
+## Handover rule
 
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-dom required_attribute_applicability_matches_supported_html_controls -- --nocapture` passed.
-- Focused style tests passed: `cargo +1.87.0 test --locked -p acro-style required_selector -- --nocapture`, `required_matches_only`, and `optional_` (2 tests each for the latter).
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script required_optional_selectors_follow_html_attribute_applicability_across_dom_methods -- --nocapture` passed.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed with exit code 0, including workspace/examples, strict Clippy, all 206 interactive-demo tests and local policy checks.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `.github/workflows/` remains absent.
-- The exact-commit reviewer found no actionable issues but did not rerun tests, the full gate, benchmarks or application checks.
-
-## Native application observation
-
-With the user-authorized Application Run, CUA bound to the running `AcroliumPreview` window titled “Acrolium Interactive Demo — Acrolium interactive demo”. Tab visibly focused the page links; Return on “Jump to the image on this page” navigated to `#picture`, and Return on the trusted JavaScript fixture link navigated to `#script-action`. The fixture status acquired its green `script-ran` style, confirming its click handler ran; subsequent pointer movement overwrote the status text. This verifies a narrow keyboard path in the running packaged app, whose build identity was not tied to this source commit. The app exposed only its window in the accessibility tree. A complete pointer-click, text-entry, assistive-technology or physical-device acceptance result is not claimed.
-
-## Earlier shared-applicability before/after and limits
-
-The two consumers previously encoded duplicate input-type applicability lists; they now call one allocation-free `acro-dom` helper with exhaustive direct coverage. No selector semantics, cached state, allocation behavior or runtime performance claim changed. Native keyboard link and fixture activation were observed in the packaged preview, but source/build identity, pointer activation, text entry, cross-platform input and full CSS/ES2026/browser conformance remain unverified.
-
-The shared-policy target and the later `:link` target are complete and reviewed. Continue the product-readiness goal with the next bounded target below.
-
-## Next bounded target — bounded `:not()` in trusted-fixture DOM selectors
-
-Add bounded `:not(simple-selector)` support to all six trusted-fixture DOM selector APIs. Match the current element when it does not match the argument; support exactly one simple-selector argument from the existing DOM selector subset, including a type or universal selector, ID, class, supported attribute selector, or supported pseudo-class with its existing functional form. Reject combined argument sequences such as `:not(div.foo)` and `.a.b`, selector lists, combinators, pseudo-elements, empty arguments, malformed functions and nested negation. Preserve the existing outer selector-list, ordering, scope, static `NodeList`, wrapper-identity and generation behavior.
-
-Before editing, inspect the Selectors Level 3 `:not()` contract, `docs/architecture/02-dom-and-html.md`, `docs/testing/00-testing-strategy.md`, `docs/evidence/dom-query-selector-all.md`, the existing `:not()` parser and matcher in `crates/acro-style/src/css.rs`, and the bounded parser/matcher/tests in `crates/acro-script/src/dom_binding.rs`. Mirror the author selector's non-nested, one-simple-selector argument boundary without copying unrelated internals. Parse functional arguments with bounded delimiter/quote handling so parentheses and commas inside supported quoted attribute values remain data. Count `:not()` and its argument against the 128 aggregate simple-selector terms. Retain the 1,024 UTF-16 code-unit and 4,096 UTF-8 byte input limits, eight branches, four compounds per branch, 16 compounds total, and 32 ID, class and attribute terms of each category per compound. Use fixed storage and avoid per-candidate allocation or retained query state.
-
-Add focused tests across all six APIs for positive/negative matches, each supported argument category (including functional pseudos), multiple independent negations, selector lists and combinators, live mutations, tree order and static snapshots. Reject combined/list/nested/malformed arguments atomically while preserving quoted punctuation within attributes, and verify the term and input caps. Update architecture, selector evidence, tests and roadmap only for this subset. Run focused tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, formatting, `git diff --check` and the no-CI guard. Inspect the complete diff and have a fresh GPT-6 Luna High subagent review the exact commit before creating the next commit.
-
-Keep the Rust 1.87 floor, current selector grammar outside the negation argument, bounded storage/input/term counts, live matching, tree order, static result semantics, wrapper identity, generation checks and owner-thread access. Do not add unsafe Rust, hosted CI or external scripts. Do not push or create a pull request without explicit authorization.
-
-## Handover commit rule
-
-This handover is being updated before continuing. Its own commit hash and exact review outcome must be recorded in the following handover. Before stopping for any reason, keep this file current and committed with exact hashes, review outcomes, checks performed and skipped, before/after observations, known risks, stop reason and the next bounded target.
+This file must remain current and committed before stopping. The following update must record this handover correction commit's exact hash and review, the `:target` before/after state, checks actually performed and not performed, known risks, stop reason, and next bounded target. Continue the active product-readiness goal; this handover does not mark the goal complete.
 
 ## Previous handover — 2026-10-27 (bounded attribute value operators)
 
