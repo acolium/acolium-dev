@@ -1265,6 +1265,32 @@ mod tests {
         }
     }
 
+    fn wait_for_requested_dispatch_result(
+        worker: &PageWorker,
+        wake_receiver: &mpsc::Receiver<()>,
+        expected_id: u64,
+    ) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "the worker publishes the requested dispatch result"
+            );
+            wake_receiver
+                .recv_timeout(remaining)
+                .expect("the requested dispatch result wakes the owner");
+            let mut received = false;
+            worker.take_dispatch_results(|result| {
+                assert_eq!(result.task.dispatch_result_id(), Some(expected_id));
+                received = true;
+            });
+            if received {
+                return;
+            }
+        }
+    }
+
     #[test]
     fn worker_applies_owner_resolved_target_before_each_task() {
         let generation = generation();
@@ -1289,7 +1315,8 @@ mod tests {
             })
             .expect("second target exists");
         let (observed_sender, observed_receiver) = mpsc::channel();
-        let worker = PageWorker::spawn(
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let worker = PageWorker::spawn_with_update_wakeup(
             generation,
             document,
             ScriptLimits::default(),
@@ -1302,10 +1329,13 @@ mod tests {
                     .send(target)
                     .expect("the test observes each dispatched task");
             },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
         )
         .expect("worker runtime starts");
 
-        for (target, expected) in [
+        for (index, (target, expected)) in [
             (Some(first), ScriptValue::String("first".into())),
             (Some(second), ScriptValue::String("second".into())),
             (None, ScriptValue::Null),
@@ -1313,13 +1343,16 @@ mod tests {
                 Some(NodeId::from_index(65_535).expect("invalid document target ID fits")),
                 ScriptValue::Null,
             ),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dispatch_result_id = u64::try_from(index + 1).expect("test result ID fits");
             worker.set_document_target(target);
+            let task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: first })
+                .with_dispatch_result_id(dispatch_result_id);
             assert_eq!(
-                submit_after_transient_contention(
-                    &worker,
-                    BrowserTask::new(generation, BrowserTaskEvent::Click { target: first }),
-                ),
+                submit_after_transient_contention(&worker, task),
                 PageWorkerSubmitOutcome::Queued
             );
             assert_eq!(
@@ -1328,6 +1361,7 @@ mod tests {
                     .expect("task observes the latest target"),
                 Ok(expected)
             );
+            wait_for_requested_dispatch_result(&worker, &wake_receiver, dispatch_result_id);
         }
 
         assert!(matches!(
@@ -1364,7 +1398,8 @@ mod tests {
             .expect("second focus target exists");
         let document_root = document.root();
         let (observed_sender, observed_receiver) = mpsc::channel();
-        let worker = PageWorker::spawn(
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let worker = PageWorker::spawn_with_update_wakeup(
             generation,
             document,
             ScriptLimits::default(),
@@ -1383,61 +1418,68 @@ mod tests {
                     .send((focused, focused_within, focused_visible))
                     .expect("the test observes each dispatched task");
             },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
         )
         .expect("worker runtime starts");
 
-        for (focus_target, visible_target, expected, expected_within, expected_visible) in [
-            (
-                Some(first),
-                Some(first),
-                ScriptValue::String("first".into()),
-                true,
-                ScriptValue::String("first".into()),
-            ),
-            (
-                Some(second),
-                Some(second),
-                ScriptValue::String("second".into()),
-                true,
-                ScriptValue::String("second".into()),
-            ),
-            (
-                Some(first),
-                Some(second),
-                ScriptValue::String("first".into()),
-                true,
-                ScriptValue::Null,
-            ),
-            (
-                Some(second),
-                None,
-                ScriptValue::String("second".into()),
-                true,
-                ScriptValue::Null,
-            ),
-            (None, None, ScriptValue::Null, false, ScriptValue::Null),
-            (
-                Some(document_root),
-                Some(document_root),
-                ScriptValue::Null,
-                false,
-                ScriptValue::Null,
-            ),
-            (
-                Some(NodeId::from_index(65_535).expect("invalid focus ID fits")),
-                Some(NodeId::from_index(65_535).expect("invalid visible focus ID fits")),
-                ScriptValue::Null,
-                false,
-                ScriptValue::Null,
-            ),
-        ] {
+        for (index, (focus_target, visible_target, expected, expected_within, expected_visible)) in
+            [
+                (
+                    Some(first),
+                    Some(first),
+                    ScriptValue::String("first".into()),
+                    true,
+                    ScriptValue::String("first".into()),
+                ),
+                (
+                    Some(second),
+                    Some(second),
+                    ScriptValue::String("second".into()),
+                    true,
+                    ScriptValue::String("second".into()),
+                ),
+                (
+                    Some(first),
+                    Some(second),
+                    ScriptValue::String("first".into()),
+                    true,
+                    ScriptValue::Null,
+                ),
+                (
+                    Some(second),
+                    None,
+                    ScriptValue::String("second".into()),
+                    true,
+                    ScriptValue::Null,
+                ),
+                (None, None, ScriptValue::Null, false, ScriptValue::Null),
+                (
+                    Some(document_root),
+                    Some(document_root),
+                    ScriptValue::Null,
+                    false,
+                    ScriptValue::Null,
+                ),
+                (
+                    Some(NodeId::from_index(65_535).expect("invalid focus ID fits")),
+                    Some(NodeId::from_index(65_535).expect("invalid visible focus ID fits")),
+                    ScriptValue::Null,
+                    false,
+                    ScriptValue::Null,
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+        {
+            let dispatch_result_id = u64::try_from(index + 1).expect("test result ID fits");
             worker.set_document_focus_target(focus_target);
             worker.set_document_focus_visible_target(visible_target);
+            let task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: first })
+                .with_dispatch_result_id(dispatch_result_id);
             assert_eq!(
-                submit_after_transient_contention(
-                    &worker,
-                    BrowserTask::new(generation, BrowserTaskEvent::Click { target: first }),
-                ),
+                submit_after_transient_contention(&worker, task),
                 PageWorkerSubmitOutcome::Queued
             );
             assert_eq!(
@@ -1450,6 +1492,7 @@ mod tests {
                     Ok(expected_visible)
                 )
             );
+            wait_for_requested_dispatch_result(&worker, &wake_receiver, dispatch_result_id);
         }
 
         assert!(matches!(
@@ -1489,7 +1532,8 @@ mod tests {
             .expect("detached element fits the fixture");
         let document_root = document.root();
         let (observed_sender, observed_receiver) = mpsc::channel();
-        let worker = PageWorker::spawn(
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let worker = PageWorker::spawn_with_update_wakeup(
             generation,
             document,
             ScriptLimits::default(),
@@ -1502,10 +1546,13 @@ mod tests {
                     .send(hovered)
                     .expect("the test observes each dispatched task");
             },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
         )
         .expect("worker runtime starts");
 
-        for (hover_target, expected) in [
+        for (index, (hover_target, expected)) in [
             (Some(first), ScriptValue::String("5:first".into())),
             (Some(second), ScriptValue::String("4:second".into())),
             (None, ScriptValue::String("0:none".into())),
@@ -1515,13 +1562,16 @@ mod tests {
                 Some(NodeId::from_index(65_535).expect("invalid hover ID fits")),
                 ScriptValue::String("0:none".into()),
             ),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dispatch_result_id = u64::try_from(index + 1).expect("test result ID fits");
             worker.set_document_hover_target(hover_target);
+            let task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: first })
+                .with_dispatch_result_id(dispatch_result_id);
             assert_eq!(
-                submit_after_transient_contention(
-                    &worker,
-                    BrowserTask::new(generation, BrowserTaskEvent::Click { target: first }),
-                ),
+                submit_after_transient_contention(&worker, task),
                 PageWorkerSubmitOutcome::Queued
             );
             assert_eq!(
@@ -1530,6 +1580,7 @@ mod tests {
                     .expect("task observes the latest hover target"),
                 Ok(expected)
             );
+            wait_for_requested_dispatch_result(&worker, &wake_receiver, dispatch_result_id);
         }
 
         assert!(matches!(
@@ -1569,7 +1620,8 @@ mod tests {
             .expect("detached element fits the fixture");
         let document_root = document.root();
         let (observed_sender, observed_receiver) = mpsc::channel();
-        let worker = PageWorker::spawn(
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let worker = PageWorker::spawn_with_update_wakeup(
             generation,
             document,
             ScriptLimits::default(),
@@ -1582,10 +1634,13 @@ mod tests {
                     .send(active)
                     .expect("the test observes each dispatched task");
             },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
         )
         .expect("worker runtime starts");
 
-        for (active_target, expected) in [
+        for (index, (active_target, expected)) in [
             (Some(first), ScriptValue::String("5:first".into())),
             (Some(second), ScriptValue::String("4:second".into())),
             (None, ScriptValue::String("0:none".into())),
@@ -1595,13 +1650,16 @@ mod tests {
                 Some(NodeId::from_index(65_535).expect("invalid active ID fits")),
                 ScriptValue::String("0:none".into()),
             ),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dispatch_result_id = u64::try_from(index + 1).expect("test result ID fits");
             worker.set_document_active_target(active_target);
+            let task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: first })
+                .with_dispatch_result_id(dispatch_result_id);
             assert_eq!(
-                submit_after_transient_contention(
-                    &worker,
-                    BrowserTask::new(generation, BrowserTaskEvent::Click { target: first }),
-                ),
+                submit_after_transient_contention(&worker, task),
                 PageWorkerSubmitOutcome::Queued
             );
             assert_eq!(
@@ -1610,6 +1668,7 @@ mod tests {
                     .expect("task observes the latest active target"),
                 Ok(expected)
             );
+            wait_for_requested_dispatch_result(&worker, &wake_receiver, dispatch_result_id);
         }
 
         assert!(matches!(
