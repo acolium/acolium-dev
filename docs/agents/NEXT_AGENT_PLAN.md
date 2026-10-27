@@ -2,66 +2,56 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (mixed object-position values)
+## Latest handover — 2026-10-27 (pixel object-position offsets)
 
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- `f658174` (`style: support mixed object-position values`) is the source head for this handover. A fresh GPT-6 Luna High review of exact commit `f658174c9a54a3759029c909c0d5ac7237ba19af` found no actionable findings. The review confirmed the CSS Values Level 3 axis grammar and center disambiguation, invalid orientation rejection, cascade omission, paint UV/hit behavior, unchanged storage and accurate docs.
-- `4553363` (`docs: record mixed object-position handover`) is the preceding full handover; a fresh GPT-6 Luna High exact-commit review found no actionable findings.
-- `eae02d9` (`docs: record object-position size baseline`) is the baseline supplement. Its fresh GPT-6 Luna High review of exact commit `eae02d9aa4d2caf6b9834777e0b18a6c61bebb9e` found one P2 because that supplement omitted its own identity and review outcome; the reviewer confirmed the baseline measurements and `git diff --check eae02d9^ eae02d9`. This update records that commit and its finding so the handover chain remains complete.
-- `ce8a154` (`docs: complete object-position baseline handover`) is the correction for `eae02d9`. A fresh GPT-6 Luna High review of exact commit `ce8a154a39417a8036129cf71f5ef719e4a4c32d` found one P2 because it omitted its own identity and review outcome; the reviewer verified the parent chain and `git diff --check ce8a154^ ce8a154`. This update records that exact correction and finding. The current correction's planned commit summary is `docs: complete object-position handover chain`; record its resulting hash in the next handover.
-- `b10cae1` (`style: support object-position keywords`) was the prior source head and received a clean exact-commit review. Its implementation and evidence are preserved in the historical handover below.
-- This update records the completed mixed-value slice and the next bounded target. Review this exact handover commit with a fresh GPT-6 Luna High agent before producing the next implementation commit.
+- Source commit `12073ab8819ba384e2fe926db64d2c1a8f491c3f` (`style: support pixel object-position offsets`), parent `bd0ad99d3038e07e611491cc42b144b28298b0ef`, is the current source head. A fresh GPT-6 Luna High review found two P2 documentation findings and no parser or paint correctness defect: the handover omitted the measured record-size cost, and `ImageFragment.object_position` still described percentages only. This handover records the sizes and limits; this commit corrects the field comment. Record this correction commit's identity and review result in the next handover.
+- `f658174c9a54a3759029c909c0d5ac7237ba19af` (`style: support mixed object-position values`) and its exact review had no actionable findings. Earlier object-position review history remains below.
 - No pull request exists. Do not push or create one without explicit authorization.
 
 ### Target pursued and completed
 
-- Decoded raster `<img>` `object-position` accepts a horizontal keyword followed by a percentage and a percentage followed by a vertical keyword. `center` selects the horizontal axis in first position or the vertical axis in second position. Existing percentage and keyword-only syntax is unchanged; reversed and same-axis mixed forms remain invalid.
-- Parser tests cover case-insensitive forms, both center orientations, negative and above-100% finite percentages, and rejection of unsupported/reversed forms. Cascade tests verify supported mapping and that an invalid later declaration does not displace an earlier valid declaration. Paint tests verify the axis assignments, cropped UVs, and full image/link hit bounds.
-- The implementation maps all new values into existing two-percentage `ObjectPosition`; it adds no retained fields, per-node allocations, renderer vertices, or record-size cost. CSS object-fit evidence, architecture, roadmap, testing strategy and min/max sizing evidence match the implemented subset.
+- Decoded raster `<img>` `object-position` now accepts pixel lengths and unitless zero in supported one/two-value forms, including valid axis-keyword mixtures and contextual `center`. Percentages retain free-space-relative positioning; lengths are absolute offsets from the content-box origin. Nonzero unitless values, non-pixel units, three/four-component edge-offset forms and `calc()` remain unsupported.
+- Tests cover parsing, cascade atomic omission, both-axis geometry, mixed keywords, unitless zero, clipped UVs, positive free-space positioning and preserved image/link hit bounds. The public layout field comment now describes percentage and pixel-length alignment.
 
 ### Verification actually performed
 
-- Focused parser and cascade tests passed (one each), the expanded paint test passed, and all four object-fit layout tests passed. Initial focused runs exposed a missing explicit `center` mixed mapping and then an incorrect test expectation for the cropped object height; both were corrected and the tests rerun successfully.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0: 230 style, 206 layout, 56 paint and 198 interactive-demo tests passed, along with workspace checks and strict Clippy.
-- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` matched trace fixtures. `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed; `.github/workflows/` remains absent.
-- With the user's authorized host app access, `CARGO_NET_OFFLINE=true scripts/native-render-smoke.sh` matched all nine checked-in visual baselines plus zoomed-overlay and block-scroll probes, and reported tracked evidence unchanged. The native fixture still uses percentage positions and has no screenshot for the new mixed syntax.
-- The fresh exact review of `f658174` found no actionable findings and confirmed standards axis semantics, paint UV/hit behavior, no storage growth and accurate scope documentation.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` passed on the final source state, including workspace checks, tests, strict Clippy, formatting and local policy gates.
+- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` matched trace fixtures. Focused tests passed: three style/cascade cases, six paint object-position cases and four layout object-fit cases. `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed; `.github/workflows/` remains absent.
+- `CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench flex_layout` measured `ObjectPosition` at 12 bytes, `ComputedStyle` at 324 bytes (baseline 320) and `ImageFragment` at 80 bytes (baseline 72). At the 65,536-node limit the retained-record deltas are 256 KiB for computed styles and up to 512 KiB for image fragments, up to 768 KiB combined if every node has an image fragment. Spare vector capacity and allocator overhead are excluded; benchmark timings are not a whole-browser latency claim.
+- The exact review of `12073ab` checked CSS Values Level 3 and CSS Images Level 3 semantics, found the two documentation findings above, and found no parser or paint correctness defect.
 
 ### Verification not performed
 
-- A native screenshot using mixed keyword/percentage syntax, physical input, browser interoperability, Windows/Linux runtime, allocator/RSS or latency measurement, broad accessibility behavior, or complete CSS Level 3 / ES2026 conformance.
+- The native render smoke could not launch the app: `/usr/bin/open` returned LaunchServices `kLSServerCommunicationErr` (-10822), and direct launch reported unavailable `com.apple.hiservices-xpcservice`. No new native image evidence was produced.
+- No physical input, browser interoperability, Windows/Linux runtime, allocator/RSS or latency measurement, broad accessibility verification, or complete CSS Level 3 / ES2026 conformance was performed.
 
 ### Before/after observations
 
-- Before `f658174`, all mixed keyword/percentage forms were omitted by the parser. After it, the two unambiguous axis-oriented forms map to percentage positions and produce clipped source UVs without changing element or hit bounds.
-- The workspace, deterministic render traces, native baselines/probes and exact source review pass. Native pixels do not yet exercise the newly accepted spelling.
+- Before `12073ab`, object positioning supported percentages and keyword mixtures only. It now resolves supported pixel offsets without collapsing them into percentages, preserving clipping and full element/image/link hit bounds. The added representation increases `ComputedStyle` by 4 bytes and `ImageFragment` by 8 bytes.
+- Focused and full local checks and deterministic render traces pass. Native pixels do not exercise the new length syntax because the host app could not launch.
 
 ### Known limitations / risks
 
-- Pixel lengths, three/four-component edge-offset forms and `calc()` remain unsupported. Only decoded raster `<img>` is covered; this is not general replaced-element or browser conformance.
-- Native keyword/mixed-value appearance, cross-platform behavior, process memory effects and latency remain unverified or unmeasured. Mixed values reuse the existing percentage representation and do not increase retained record sizes.
+- Only decoded raster `<img>` is covered; this is not general replaced-element or browser conformance. Relative/non-pixel units, `calc()` and three/four-component edge-offset forms remain unsupported.
+- The measured record growth is explicit above, but allocator/RSS effects and latency have not been measured. Native appearance, physical input and cross-platform behavior remain unverified for this syntax.
 
 ### Why this bounded target ended
 
-- The planned axis-oriented mixed forms are implemented, focused and full local checks pass, render/native baselines remain stable, documentation matches behavior and the exact source review found no actionable findings. Continue the broader CSS/ES2026 and interaction readiness goal with a separately measurable `<position>` extension.
+- The planned pixel-length slice is implemented and its focused/full local evidence passes. The exact review identified documentation-only corrections, which are included in this handover and field comment. Continue the broader CSS, ES2026 and interaction readiness goal with a separate position-grammar slice.
 
 ### Next bounded target
 
-Extend decoded raster `<img>` `object-position` with pixel lengths and unitless zero in the one/two-value CSS Values Level 3 `<position>` forms. Preserve existing percentage/keyword behavior and support lengths as absolute horizontal/vertical offsets, including their valid combinations with axis keywords and contextual `center`. Keep nonzero unitless numbers, non-pixel/relative units, three/four-component edge-offset forms and `calc()` out of this slice. Before editing, verify the grammar and offset semantics against CSS Values Level 3, CSS Backgrounds Level 3 and CSS Images Level 3, inspect the current `parse_length` and `ObjectPosition` representation, and measure relevant `ComputedStyle`/`ImageFragment` sizes so any representation expansion and 65,536-node capacity cost are explicit and justified.
-
-Baseline command `CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench flex_layout` completed before source edits at `f658174`: `ComputedStyle` measured 320 bytes and `ImageFragment` 72 bytes. Re-run the same benchmark after the change and report any size and capacity deltas; its synthetic layout timings are not a whole-browser performance claim.
+Extend decoded raster `<img>` `object-position` with a narrowly bounded CSS Values Level 3 edge-offset form. First confirm the valid three/four-component grammar and resolution against CSS Values Level 3 and CSS Images Level 3, then implement one coherent form using supported pixel lengths while preserving current percentage, keyword, pixel and unitless-zero behavior. Reject unsupported or malformed forms atomically. Add parser/cascade, paint geometry/UV/hit tests, update only evidence describing the implemented subset, and measure `ComputedStyle`/`ImageFragment` sizes plus 65,536-node capacity cost if representation changes. Keep `calc()`, relative units and other edge-offset combinations out unless source inspection proves they fit a separately bounded safe extension.
 
 ### Invariants and planned sequence
 
-- Preserve all one/two-percentage behavior including finite extremes, the current single/two keyword mappings, mixed keyword/percentage forms, centered initial value, non-inheritance, clipping, full element/image/link hit bounds, unresolved placeholders and the six-vertex image quad.
-- Keep percentage offsets relative to the free space on each axis; resolve supported pixel lengths as absolute offsets from the content-box origin. Do not collapse computed lengths to percentages before the object size is known.
-- Inspect `LengthPercentage` and `ObjectPosition` in `crates/acro-style/src/lib.rs`, token parsing in `crates/acro-style/src/css.rs`, style/cascade tests, `positioned_object_rect` and finite/out-of-range clipping in `crates/acro-paint/src/lib.rs`, and the existing layout benchmark used to report record sizes. Prefer a compact representation only when its meaning remains explicit; report measured before/after sizes and capacity cost.
-- Add parser/cascade tests for single and two-value pixel/unitless-zero forms, mixed keywords on each axis, negative lengths if allowed by the grammar, invalid units and atomic omission. Add geometry/UV/hit tests for each axis and verify percentage behavior remains unchanged.
-- Update CSS object-fit evidence, architecture, roadmap, testing strategy and min/max sizing evidence only to the forms implemented. Keep native screenshot claims limited to their actual inputs; add a keyword/length native capture only if the test fixture is deliberately changed and baselines are regenerated from expected output.
-- Run focused style/paint/layout tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, native render smoke when available, formatting, `git diff --check` and `scripts/assert-no-ci.sh`.
-- Inspect the complete diff and have a fresh GPT-6 Luna High agent review every exact commit before creating the next commit. Record findings and fixes in the following handover.
+- Preserve one/two-percentage behavior (including finite extremes), single/two keyword mappings, mixed keyword/percentage forms, supported pixel/unitless-zero forms, centered initial value, non-inheritance, clipping, full element/image/link hit bounds, unresolved placeholders and the six-vertex image quad.
+- Verify grammar and resolution before editing; inspect `ObjectPosition`, token parsing, cascade tests, paint positioning/clipping and the layout record-size benchmark. Keep malformed declarations atomic and avoid per-node allocations.
+- Add deterministic parser/cascade and geometry/UV/hit tests. Run focused style/paint/layout checks, the local workspace gate, deterministic render smoke, native smoke when available, formatting, `git diff --check` and `scripts/assert-no-ci.sh`. State any unavailable evidence explicitly.
+- Inspect the complete diff and have a fresh GPT-6 Luna High agent review every exact commit before creating the next commit. Record exact hashes, review findings and corrections in the following handover.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
 
 ### PR / CI constraints
