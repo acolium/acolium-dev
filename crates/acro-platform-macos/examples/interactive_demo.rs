@@ -1675,6 +1675,11 @@ mod demo {
             let focused_listbox = self.focus_target().is_some_and(|target| {
                 self.focusable_control_kind(target) == Some(PageFocusKind::Select)
             });
+            let focused_single_select_menu = matches!(event, PlatformEvent::KeyDown { .. })
+                && self
+                    .single_select_menu
+                    .as_ref()
+                    .is_some_and(|menu| self.focus_target() == Some(menu.select));
             let focused_address = matches!(event, PlatformEvent::KeyDown { .. })
                 && self.chrome_focus == Some(ChromeControl::Address);
             match event {
@@ -2582,8 +2587,10 @@ mod demo {
                                 && self.update_selection_overlay();
                     }
                     KeyboardKey::PageUp if focused_address => {}
+                    KeyboardKey::PageUp if focused_single_select_menu => {}
                     KeyboardKey::PageUp => effects.redraw = self.scroll_page(-1.0, font)?,
                     KeyboardKey::PageDown if focused_address => {}
+                    KeyboardKey::PageDown if focused_single_select_menu => {}
                     KeyboardKey::PageDown => effects.redraw = self.scroll_page(1.0, font)?,
                     KeyboardKey::ZoomIn => {
                         self.cancel_scrollbar_pointer_capture();
@@ -3183,11 +3190,15 @@ mod demo {
             &self,
             select: acro_foundation::NodeId,
             key: BrowserKey,
+            page_step: usize,
         ) -> Option<(usize, acro_foundation::NodeId)> {
             let menu = self
                 .single_select_menu
                 .as_ref()
                 .filter(|menu| menu.select == select)?;
+            if menu.options.is_empty() {
+                return None;
+            }
             let (_, document) = self.retained_document.as_ref()?;
             let anchor = menu
                 .active_option
@@ -3219,6 +3230,23 @@ mod demo {
                     Some(anchor) => (0..anchor).rev().find(is_enabled),
                     None => (0..menu.options.len()).rev().find(is_enabled),
                 },
+                BrowserKey::PageDown => {
+                    let anchor = anchor.unwrap_or(0);
+                    let target = anchor
+                        .saturating_add(page_step.max(1))
+                        .min(menu.options.len().saturating_sub(1));
+                    (target..menu.options.len())
+                        .find(is_enabled)
+                        .or_else(|| (anchor.saturating_add(1)..target).rev().find(is_enabled))
+                }
+                BrowserKey::PageUp => {
+                    let anchor = anchor.unwrap_or(menu.options.len().saturating_sub(1));
+                    let target = anchor.saturating_sub(page_step.max(1));
+                    (0..=target)
+                        .rev()
+                        .find(is_enabled)
+                        .or_else(|| (target.saturating_add(1)..anchor).find(is_enabled))
+                }
                 _ => None,
             }?;
             Some((index, *menu.options.get(index)?))
@@ -3271,14 +3299,15 @@ mod demo {
             select: acro_foundation::NodeId,
             key: BrowserKey,
         ) -> bool {
-            let Some((index, option)) = self.single_select_menu_navigation_target(select, key)
-            else {
-                return false;
-            };
             let Some(viewport) = self.metrics.map(SurfaceMetrics::logical_viewport) else {
                 return false;
             };
             let Some((_, _, visible_rows)) = self.single_select_menu_layout(viewport) else {
+                return false;
+            };
+            let Some((index, option)) =
+                self.single_select_menu_navigation_target(select, key, visible_rows)
+            else {
                 return false;
             };
             let Some(menu) = self
@@ -3437,6 +3466,8 @@ mod demo {
                     }
                     BrowserKey::ArrowUp
                     | BrowserKey::ArrowDown
+                    | BrowserKey::PageUp
+                    | BrowserKey::PageDown
                     | BrowserKey::Home
                     | BrowserKey::End => Some((
                         target,
@@ -18084,6 +18115,41 @@ mod demo {
             assert!(completed.event_matches);
             assert!(!completed.allowed);
 
+            let page_down = BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::PageDown,
+                shift: false,
+            };
+            let pending = PendingSingleSelectMenuDefault {
+                dispatch_result_id: 45,
+                generation,
+                event_target: select,
+                event: page_down,
+                action: SingleSelectMenuDefaultAction::MoveActive {
+                    select,
+                    key: BrowserKey::PageDown,
+                },
+            };
+            let prevented = PageWorkerDispatchResult {
+                task: BrowserTask::new(generation, page_down).with_dispatch_result_id(45),
+                outcome: PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome {
+                        default_prevented: true,
+                        ..acro_script::ScriptKeyDownDispatchOutcome::default()
+                    }),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            };
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed = take_completed_single_select_menu_default(
+                &mut pending_defaults,
+                generation,
+                prevented,
+            )
+            .expect("the correlated popup page navigation resolves");
+            assert!(completed.event_matches);
+            assert!(!completed.allowed);
+
             let option = element_with_id(
                 &model.retained_document.as_ref().unwrap().1,
                 "fixture-single-select-option-ja",
@@ -18178,6 +18244,9 @@ mod demo {
                 (KeyboardKey::End, french),
                 (KeyboardKey::ArrowDown, french),
                 (KeyboardKey::ArrowUp, japanese),
+                (KeyboardKey::PageDown, french),
+                (KeyboardKey::PageDown, french),
+                (KeyboardKey::PageUp, english),
             ] {
                 dispatch_demo_model_event(
                     &mut application,
@@ -18334,8 +18403,13 @@ mod demo {
             let options = (0..12)
                 .map(|index| {
                     format!(
-                        "<option{}>Item {index}</option>",
-                        if index == 0 { " selected" } else { "" }
+                        "<option{}{}>Item {index}</option>",
+                        if index == 0 { " selected" } else { "" },
+                        if index == 8 || index == 9 {
+                            " disabled"
+                        } else {
+                            ""
+                        }
                     )
                 })
                 .collect::<String>();
@@ -18349,6 +18423,7 @@ mod demo {
             )
             .unwrap();
             let viewport = model.metrics.unwrap().logical_viewport();
+            tab_to_keyboard_control(&mut model, select);
             assert!(model.open_single_select_menu(select, viewport));
             let last_option = *model
                 .single_select_menu
@@ -18358,7 +18433,50 @@ mod demo {
                 .last()
                 .unwrap();
 
+            let initial_scroll = model.scroll_offset.y;
+            let pending_page_down = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::PageDown,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(pending_page_down.page_keydown_task.is_some());
+            assert_eq!(model.scroll_offset.y, initial_scroll);
+
+            let tenth_option = model.single_select_menu.as_ref().unwrap().options[10];
+            assert!(model.move_single_select_menu_active(select, BrowserKey::PageDown));
+            let menu = model.single_select_menu.as_ref().unwrap();
+            assert_eq!(menu.first_visible, 3);
+            assert_eq!(menu.active_option, Some(tenth_option));
+            assert_eq!(
+                model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .select_selected_index(select),
+                Some(0)
+            );
+
+            let second_option = model.single_select_menu.as_ref().unwrap().options[2];
+            assert!(model.move_single_select_menu_active(select, BrowserKey::PageUp));
+            assert_eq!(
+                model.single_select_menu.as_ref().unwrap().active_option,
+                Some(second_option)
+            );
+            assert!(model.move_single_select_menu_active(select, BrowserKey::PageUp));
+            assert_eq!(
+                model.single_select_menu.as_ref().unwrap().active_option,
+                Some(model.single_select_menu.as_ref().unwrap().options[0])
+            );
+            assert!(!model.move_single_select_menu_active(select, BrowserKey::PageUp));
+
             assert!(model.move_single_select_menu_active(select, BrowserKey::End));
+            assert!(!model.move_single_select_menu_active(select, BrowserKey::PageDown));
             let menu = model.single_select_menu.as_ref().unwrap();
             assert_eq!(menu.first_visible, 4);
             assert_eq!(menu.active_option, Some(last_option));

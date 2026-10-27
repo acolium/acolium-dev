@@ -7401,6 +7401,34 @@ mod tests {
             )),
             Ok((Some(0), Some("Ready|key:ArrowDown".to_owned())))
         );
+
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyDown {
+                target: select,
+                key: BrowserKey::PageDown,
+                shift: false,
+            },
+        )
+        .with_suppressed_select_key_default();
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(0), Some("Ready|key:ArrowDown|key:PageDown".to_owned())))
+        );
     }
 
     #[test]
