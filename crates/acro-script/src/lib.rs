@@ -3334,6 +3334,114 @@ mod tests {
     }
 
     #[test]
+    fn nth_last_child_selectors_match_bounded_an_plus_b_formulas_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const [first, second] = document.querySelectorAll('button');
+                  main.insertBefore(document.createTextNode('interleaved'), second);
+                  const third = document.createElement('span');
+                  main.appendChild(third);
+                  main.appendChild(document.createTextNode('between elements'));
+                  const fourth = document.createElement('button');
+                  main.appendChild(fourth);
+                  const fifth = document.createElement('button');
+                  main.appendChild(fifth);
+                  const sixth = document.createElement('span');
+                  main.appendChild(sixth);
+                  const detached = document.createElement('aside');
+                  const staticOddButtons = main.querySelectorAll('button:nth-last-child(odd)');
+                  const initial = [
+                    document.querySelector('span:nth-last-child(+1)') === sixth,
+                    main.querySelector('button:nth-last-child(2)') === fifth,
+                    main.querySelectorAll('button:nth-last-child(even)').length === 2 &&
+                      main.querySelectorAll('button:nth-last-child(even)')[0] === first &&
+                      main.querySelectorAll('button:nth-last-child(even)')[1] === fifth,
+                    main.querySelectorAll('button:nth-last-child(odd)').length === 2 &&
+                      staticOddButtons[0] === second && staticOddButtons[1] === fourth,
+                    main.querySelectorAll('button:nth-last-child(2n - 1)').length === 2,
+                    main.querySelectorAll('button:nth-last-child(+3n-2)').length === 0,
+                    main.querySelectorAll('button:nth-last-child(-n + 3)').length === 2,
+                    main.querySelectorAll('button:nth-last-child(-2n+4)').length === 1,
+                    main.querySelectorAll('button:nth-last-child(0n+5)').length === 1 &&
+                      main.querySelector('button:nth-last-child(0n+5)') === second,
+                    main.querySelectorAll('button:nth-last-child(0n)').length === 0,
+                    main.querySelectorAll('button:nth-last-child(1):nth-last-child(2)').length === 0,
+                    main.querySelectorAll('button:Nth-Last-Child(ODD)').length === 2,
+                    main.querySelector('main:nth-last-child(1) > button:nth-last-child(2)') === fifth,
+                    main.querySelector('button:nth-last-child(3) + button:nth-last-child(2)') === fifth,
+                    main.querySelector('button:nth-last-child(6) ~ span:nth-last-child(1)') === sixth,
+                    main.querySelector('button:nth-last-child(6) ~ span:nth-last-child(1), span:nth-last-child(4)') === third,
+                    !main.querySelector('button:nth-last-child(7)'),
+                    fifth.matches('button:nth-last-child(2)') &&
+                      second.matches('button:nth-last-child(-2n+5)') &&
+                      !second.matches('button:nth-last-child(2)'),
+                    third.matches('span:nth-last-child(0n + 4)') &&
+                      !sixth.matches('span:nth-last-child(0n + 4)'),
+                    fifth.closest('main:nth-last-child(1)') === main,
+                    detached.matches(':nth-last-child(1)') &&
+                      !detached.matches(':nth-last-child(2)'),
+                    document.querySelectorAll(
+                      'button:nth-last-child(odd), button:nth-last-child(2n - 1)'
+                    ).length === 2
+                  ];
+                  const inserted = document.createElement('header');
+                  main.insertBefore(inserted, sixth);
+                  const liveInsert = first.matches('button:nth-last-child(7)') &&
+                    second.matches('button:nth-last-child(6)') &&
+                    main.querySelector('button:nth-last-child(7)') === first &&
+                    main.querySelectorAll('button:nth-last-child(odd)').length === 2 &&
+                    main.querySelectorAll('button:nth-last-child(odd)')[0] === first &&
+                    staticOddButtons.length === 2 && staticOddButtons[0] === second;
+                  main.removeChild(inserted);
+                  const liveRemoval = first.matches('button:nth-last-child(6)') &&
+                    second.matches('button:nth-last-child(5)') &&
+                    sixth.matches('span:nth-last-child(1)');
+                  return initial.every(Boolean) && liveInsert && liveRemoval;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "nth-last-child formulas match reverse element positions and current tree mutations; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":nth-last-child",
+            ":nth-last-child()",
+            ":nth-last-child(n+-1)",
+            ":nth-last-child(3 n)",
+            ":nth-last-child(+ 2n)",
+            ":nth-last-child(+ 2)",
+            ":nth-last-child(1,2)",
+            ":nth-last-child((2))",
+            ":nth-last-child(n)tail",
+            ":nth-last-child(1",
+            ":nth-last-child(1))",
+            ":nth-last-child(9223372036854775808)",
+            ":nth-last-child(-9223372036854775809n)",
+            ":nth-last-child(1n-9223372036854775809)",
+            "button:nth-last-child(odd), :nth-last-child(1,2)",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':nth-last-child(1)'.repeat(80))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn selector_lists_are_bounded_and_shared_by_dom_query_apis() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

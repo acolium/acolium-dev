@@ -197,6 +197,20 @@ fn benchmark_query_selector_position() {
             0,
             "nth-child querySelectorAll no match",
         );
+        benchmark_query_selector_position_case(
+            &mut runtime,
+            button_count,
+            "button:nth-last-child(1)",
+            "expectedPositionLast",
+            "nth-last-child querySelector last match",
+        );
+        benchmark_query_selector_position_all_case(
+            &mut runtime,
+            button_count,
+            "button:nth-last-child(0n)",
+            0,
+            "nth-last-child querySelectorAll no match",
+        );
     }
 }
 
