@@ -43,6 +43,7 @@ const QUERY_SELECTOR_ENABLED: u16 = 1 << 7;
 const QUERY_SELECTOR_DISABLED: u16 = 1 << 8;
 const QUERY_SELECTOR_REQUIRED: u16 = 1 << 9;
 const QUERY_SELECTOR_OPTIONAL: u16 = 1 << 10;
+const QUERY_SELECTOR_LINK: u16 = 1 << 11;
 const QUERY_SELECTOR_NODE_STATE_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = QUERY_SELECTOR_NODE_STATE_BITS;
 const QUERY_SELECTOR_ONLY_CHILD: u16 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
@@ -1081,6 +1082,8 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_REQUIRED
                     } else if pseudo_class.eq_ignore_ascii_case("optional") {
                         QUERY_SELECTOR_OPTIONAL
+                    } else if pseudo_class.eq_ignore_ascii_case("link") {
+                        QUERY_SELECTOR_LINK
                     } else if pseudo_class.eq_ignore_ascii_case("first-child") {
                         QUERY_SELECTOR_FIRST_CHILD
                     } else if pseudo_class.eq_ignore_ascii_case("last-child") {
@@ -1174,6 +1177,9 @@ impl<'a> SimpleQuerySelector<'a> {
         if self.pseudo_class_flags & QUERY_SELECTOR_OPTIONAL != 0
             && !query_selector_required_state(element, false)
         {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_LINK != 0 && !query_selector_link(element) {
             return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_FIRST_OF_TYPE != 0
@@ -1988,6 +1994,14 @@ fn query_selector_required_state(element: &ElementData, required: bool) -> bool 
         .iter()
         .any(|attribute| attribute.name.eq_ignore_ascii_case("required"));
     has_required_attribute == required
+}
+
+fn query_selector_link(element: &ElementData) -> bool {
+    (element.tag_name.eq_ignore_ascii_case("a") || element.tag_name.eq_ignore_ascii_case("area"))
+        && element
+            .attributes
+            .iter()
+            .any(|attribute| attribute.name.eq_ignore_ascii_case("href"))
 }
 
 fn query_selector_enabled_state(
@@ -7254,9 +7268,10 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
 mod tests {
     use super::{
         DocumentBindingError, DomBinding, MAX_QUERY_SELECTOR_LIST_TERMS, NodeHandle,
-        QUERY_SELECTOR_OPTIONAL, QUERY_SELECTOR_REQUIRED, QuerySelectorList,
+        QUERY_SELECTOR_LINK, QUERY_SELECTOR_OPTIONAL, QUERY_SELECTOR_REQUIRED, QuerySelectorList,
+        query_selector_link,
     };
-    use acro_dom::{Attribute, Document, DocumentLimits, DomError};
+    use acro_dom::{Attribute, Document, DocumentLimits, DomError, ElementData};
 
     #[test]
     fn selector_lists_are_bounded_and_keep_quoted_commas_inside_branches() {
@@ -7334,6 +7349,14 @@ mod tests {
                 & QUERY_SELECTOR_OPTIONAL,
             QUERY_SELECTOR_OPTIONAL
         );
+        let link = QuerySelectorList::parse(":LiNk").expect(":link is accepted case-insensitively");
+        assert_eq!(
+            link.compounds[0]
+                .expect("link selector has one compound")
+                .pseudo_class_flags
+                & QUERY_SELECTOR_LINK,
+            QUERY_SELECTOR_LINK
+        );
         let of_type = QuerySelectorList::parse("p:nth-of-type(odd), P:nth-last-of-type(2)")
             .expect("same-type positional pseudo-classes are case-insensitive");
         assert!(of_type.has_nth_of_type_pseudo_class);
@@ -7358,6 +7381,10 @@ mod tests {
             ":required()",
             ":optional(value)",
             ":requireding",
+            ":link()",
+            ":linking",
+            ":visited",
+            ":any-link",
             ":nth-of-type",
             ":nth-of-type()",
             ":nth-last-of-type(1n+)",
@@ -7379,6 +7406,7 @@ mod tests {
             ":lang(en)tail",
             ":last-childish",
             "button::only-child",
+            "::link",
         ] {
             assert!(
                 QuerySelectorList::parse(invalid).is_none(),
@@ -7391,6 +7419,10 @@ mod tests {
         assert!(QuerySelectorList::parse(&exact_empty_term_limit).is_some());
         let exact_root_term_limit = ":root".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
         assert!(QuerySelectorList::parse(&exact_root_term_limit).is_some());
+        let exact_link_term_limit = ":link".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
+        assert!(QuerySelectorList::parse(&exact_link_term_limit).is_some());
+        let over_link_term_limit = ":link".repeat(MAX_QUERY_SELECTOR_LIST_TERMS + 1);
+        assert!(QuerySelectorList::parse(&over_link_term_limit).is_none());
         let exact_required_optional_term_limit = format!(
             "{}{}",
             ":required".repeat(MAX_QUERY_SELECTOR_LIST_TERMS / 2),
@@ -7440,6 +7472,31 @@ mod tests {
         let over_term_limit = [id_terms.as_str(); 5].join(",");
         assert!(QuerySelectorList::parse(&over_term_limit).is_none());
         assert!(std::mem::size_of::<QuerySelectorList<'static>>() <= 64 * 1024);
+    }
+
+    #[test]
+    fn link_matcher_uses_ascii_insensitive_html_names_and_href_presence() {
+        let anchor = ElementData {
+            tag_name: "A".into(),
+            attributes: vec![Attribute::new("HREF", "")],
+        };
+        let area = ElementData {
+            tag_name: "AREA".into(),
+            attributes: vec![Attribute::new("href", "map")],
+        };
+        let anchor_without_href = ElementData {
+            tag_name: "a".into(),
+            attributes: vec![],
+        };
+        let unrelated_with_href = ElementData {
+            tag_name: "div".into(),
+            attributes: vec![Attribute::new("href", "target")],
+        };
+
+        assert!(query_selector_link(&anchor));
+        assert!(query_selector_link(&area));
+        assert!(!query_selector_link(&anchor_without_href));
+        assert!(!query_selector_link(&unrelated_with_href));
     }
 
     fn document_with_text(text: &str) -> (DomBinding, NodeHandle, NodeHandle) {

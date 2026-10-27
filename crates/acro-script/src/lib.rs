@@ -4139,6 +4139,92 @@ mod tests {
     }
 
     #[test]
+    fn link_selectors_match_live_html_hyperlinks_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const makeElement = (tag, id, href) => {
+                    const element = document.createElement(tag);
+                    element.setAttribute('id', id);
+                    if (href !== null) element.setAttribute('HREF', href);
+                    return element;
+                  };
+                  const anchor = makeElement('a', 'empty-href', '');
+                  const nested = document.createElement('span');
+                  anchor.appendChild(nested);
+                  const area = makeElement('area', 'area-link', 'map');
+                  const noHrefAnchor = makeElement('a', 'no-href-anchor', null);
+                  const noHrefArea = makeElement('area', 'no-href-area', null);
+                  const unrelated = makeElement('div', 'unrelated-href', 'target');
+                  main.appendChild(anchor);
+                  main.appendChild(document.createTextNode('between links'));
+                  main.appendChild(area);
+                  main.appendChild(noHrefAnchor);
+                  main.appendChild(noHrefArea);
+                  main.appendChild(unrelated);
+
+                  const snapshot = document.querySelectorAll(':link');
+                  const initial =
+                    document.querySelector('A:LiNk') === anchor &&
+                    document.querySelectorAll(':link').length === 2 &&
+                    snapshot[0] === anchor && snapshot[1] === area &&
+                    main.querySelector('a:link') === anchor &&
+                    main.querySelector('area:link') === area &&
+                    main.querySelectorAll('A:link, AREA:LINK').length === 2 &&
+                    document.querySelector('a:link + area:link') === area &&
+                    anchor.matches(':link') && area.matches('AREA:LINK') &&
+                    nested.closest(':link') === anchor &&
+                    !noHrefAnchor.matches(':link') && !noHrefArea.matches(':link') &&
+                    !unrelated.matches(':link');
+
+                  anchor.removeAttribute('href');
+                  noHrefAnchor.setAttribute('href', '');
+                  const live =
+                    !anchor.matches(':link') && noHrefAnchor.matches(':link') &&
+                    nested.closest(':link') === null &&
+                    document.querySelectorAll(':link').length === 2 &&
+                    document.querySelectorAll(':link')[0] === area &&
+                    document.querySelectorAll(':link')[1] === noHrefAnchor &&
+                    snapshot.length === 2 && snapshot[0] === anchor && snapshot[1] === area;
+                  area.removeAttribute('HREF');
+                  const removal = !area.matches(':link') &&
+                    document.querySelectorAll(':link').length === 1 &&
+                    document.querySelector(':link') === noHrefAnchor;
+                  return initial && live && removal;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":link follows live href presence across all six DOM selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":link()",
+            ":linking",
+            ":visited",
+            ":any-link",
+            ":link, :visited",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':link'.repeat(205))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn empty_selectors_match_live_child_content_across_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
