@@ -1342,6 +1342,7 @@ impl StyleTree {
         self.styles == other.styles
             && self.placeholder_colors == other.placeholder_colors
             && self.placeholder_decorations == other.placeholder_decorations
+            && self.overscroll_overrides == other.overscroll_overrides
     }
 
     #[must_use]

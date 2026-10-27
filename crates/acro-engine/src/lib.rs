@@ -1541,6 +1541,50 @@ mod tests {
     }
 
     #[test]
+    fn hover_preflight_detects_overscroll_sidecar_changes() {
+        let document = acro_html::parse(
+            "<style>#target:hover { overscroll-behavior-y: contain; }</style><div id='target'>Target</div>",
+        )
+        .unwrap();
+        let target = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "target"))
+            })
+            .unwrap();
+        let viewport = Size::new(320.0, 200.0);
+        let base = render_document_with_linked_stylesheets_and_images_with_hover_target(
+            document.clone(),
+            &[],
+            viewport,
+            &FixedMeasurer,
+            &Default::default(),
+            None,
+        )
+        .unwrap();
+
+        let hovered =
+            render_document_with_linked_stylesheets_and_images_with_hover_target_if_styles_changed(
+                &document,
+                &[],
+                viewport,
+                &FixedMeasurer,
+                &Default::default(),
+                Some(target),
+                &base.styles,
+            )
+            .unwrap()
+            .expect("overscroll-only hover style changes the computed tree");
+
+        assert_eq!(
+            hovered.styles.overscroll_behavior(&document, target).y,
+            acro_style::OverscrollBehavior::Contain
+        );
+        assert!(!hovered.styles.has_same_computed_values(&base.styles));
+    }
+
+    #[test]
     fn supplied_linked_stylesheet_text_reaches_layout_and_paint() {
         let document = acro_html::parse(
             "<html><head><link rel='stylesheet' href='site.css'></head><body><p id='target'>hidden by linked CSS</p></body></html>",
