@@ -3997,6 +3997,148 @@ mod tests {
     }
 
     #[test]
+    fn required_optional_selectors_follow_html_attribute_applicability_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const form = document.createElement('form');
+                  main.appendChild(form);
+                  const makeInput = (id, type, required) => {
+                    const input = document.createElement('input');
+                    input.setAttribute('id', id);
+                    if (type !== null) input.setAttribute('TYPE', type);
+                    if (required) input.setAttribute('REQUIRED', 'false');
+                    form.appendChild(input);
+                    return input;
+                  };
+                  const supportedTypes = [
+                    'text', 'search', 'tel', 'url', 'EMAIL', 'password', 'date',
+                    'month', 'week', 'time', 'datetime-local', 'number', 'checkbox',
+                    'radio', 'file'
+                  ];
+                  const requiredTypedInputs = supportedTypes.map((type, index) =>
+                    makeInput(`required-type-${index}`, type, true));
+                  const excludedInputs = [
+                    'hidden', 'range', 'color', 'submit', 'image', 'reset', 'button'
+                  ].map((type, index) => makeInput(`excluded-type-${index}`, type, true));
+                  const requiredDefaultInputs = [
+                    makeInput('required-missing-type', null, true),
+                    makeInput('required-empty-type', '', true),
+                    makeInput('required-invalid-type', 'not-a-type', true)
+                  ];
+                  const optionalDefaultInputs = [
+                    makeInput('optional-missing-type', null, false),
+                    makeInput('optional-empty-type', '', false),
+                    makeInput('optional-invalid-type', 'not-a-type', false)
+                  ];
+                  const optionalEmail = makeInput('optional-email', 'email', false);
+                  const requiredSelect = document.createElement('select');
+                  requiredSelect.setAttribute('required', '');
+                  const optionalSelect = document.createElement('select');
+                  const requiredTextarea = document.createElement('textarea');
+                  requiredTextarea.setAttribute('required', '');
+                  const optionalTextarea = document.createElement('textarea');
+                  form.appendChild(requiredSelect);
+                  form.appendChild(optionalSelect);
+                  form.appendChild(requiredTextarea);
+                  form.appendChild(optionalTextarea);
+                  const requiredDiv = document.createElement('div');
+                  requiredDiv.setAttribute('required', '');
+                  const requiredButton = document.createElement('button');
+                  requiredButton.setAttribute('required', '');
+                  form.appendChild(requiredDiv);
+                  form.appendChild(requiredButton);
+
+                  const inputSnapshot = document.querySelectorAll('input:required');
+                  const allRequiredSnapshot = document.querySelectorAll(':required');
+                  const initial =
+                    requiredTypedInputs.length === 15 &&
+                    requiredTypedInputs.every(input => input.matches(':required') &&
+                      !input.matches(':optional')) &&
+                    excludedInputs.every(input => !input.matches(':required') &&
+                      !input.matches(':optional')) &&
+                    requiredDefaultInputs.every(input => input.matches(':required')) &&
+                    optionalDefaultInputs.every(input => input.matches(':optional')) &&
+                    optionalEmail.matches('input:optional') &&
+                    requiredSelect.matches(':required') && optionalSelect.matches(':optional') &&
+                    requiredTextarea.matches(':required') && optionalTextarea.matches(':optional') &&
+                    !requiredDiv.matches(':required') && !requiredDiv.matches(':optional') &&
+                    !requiredButton.matches(':required') && !requiredButton.matches(':optional') &&
+                    document.querySelector('input:required') === requiredTypedInputs[0] &&
+                    document.querySelector('input:optional') === optionalDefaultInputs[0] &&
+                    main.querySelector('input:required') === requiredTypedInputs[0] &&
+                    main.querySelectorAll('input:required').length === 18 &&
+                    document.querySelectorAll('input:optional').length === 4 &&
+                    main.querySelectorAll('form > input:required').length === 18 &&
+                    main.querySelectorAll('form > input:optional').length === 4 &&
+                    document.querySelectorAll(
+                      'input:required, select:required, textarea:required'
+                    ).length === 20 &&
+                    document.querySelectorAll('input:required, input:required').length === 18 &&
+                    document.querySelectorAll('input:required:optional').length === 0 &&
+                    requiredTypedInputs[0].matches('input:REQUIRED') &&
+                    requiredTypedInputs[0].closest('form > input:required') ===
+                      requiredTypedInputs[0] &&
+                    inputSnapshot.length === 18 && allRequiredSnapshot.length === 20;
+
+                  const mutable = requiredTypedInputs[1];
+                  mutable.removeAttribute('required');
+                  const removal = mutable.matches(':optional') && !mutable.matches(':required');
+                  mutable.setAttribute('required', '');
+                  const addition = mutable.matches(':required') && !mutable.matches(':optional');
+                  mutable.setAttribute('type', 'hidden');
+                  const excludedTypeMutation = !mutable.matches(':required') &&
+                    !mutable.matches(':optional');
+                  mutable.setAttribute('type', 'invalid-type');
+                  const invalidTypeMutation = mutable.matches(':required');
+                  mutable.removeAttribute('required');
+                  const optionalInvalidTypeMutation = mutable.matches(':optional');
+                  mutable.setAttribute('required', 'true');
+                  mutable.setAttribute('type', 'BUTTON');
+                  const excludedUppercaseTypeMutation = !mutable.matches(':required') &&
+                    !mutable.matches(':optional');
+                  mutable.setAttribute('type', 'text');
+                  const restoredTypeMutation = mutable.matches(':required');
+                  return initial && removal && addition && excludedTypeMutation &&
+                    invalidTypeMutation && optionalInvalidTypeMutation &&
+                    excludedUppercaseTypeMutation && restoredTypeMutation &&
+                    inputSnapshot.length === 18 && inputSnapshot[1] === mutable &&
+                    allRequiredSnapshot.length === 20 &&
+                    allRequiredSnapshot[1] === mutable;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":required and :optional follow live HTML required-attribute applicability across all six DOM selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":required()",
+            ":optional(value)",
+            "input:required, :optional()",
+            ":requireding",
+            "::required",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':required'.repeat(114))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn empty_selectors_match_live_child_content_across_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

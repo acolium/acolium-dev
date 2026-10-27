@@ -41,6 +41,8 @@ const QUERY_SELECTOR_LAST_OF_TYPE: u16 = 1 << 5;
 const QUERY_SELECTOR_CHECKED: u16 = 1 << 6;
 const QUERY_SELECTOR_ENABLED: u16 = 1 << 7;
 const QUERY_SELECTOR_DISABLED: u16 = 1 << 8;
+const QUERY_SELECTOR_REQUIRED: u16 = 1 << 9;
+const QUERY_SELECTOR_OPTIONAL: u16 = 1 << 10;
 const QUERY_SELECTOR_NODE_STATE_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = QUERY_SELECTOR_NODE_STATE_BITS;
 const QUERY_SELECTOR_ONLY_CHILD: u16 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
@@ -1075,6 +1077,10 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_ENABLED
                     } else if pseudo_class.eq_ignore_ascii_case("disabled") {
                         QUERY_SELECTOR_DISABLED
+                    } else if pseudo_class.eq_ignore_ascii_case("required") {
+                        QUERY_SELECTOR_REQUIRED
+                    } else if pseudo_class.eq_ignore_ascii_case("optional") {
+                        QUERY_SELECTOR_OPTIONAL
                     } else if pseudo_class.eq_ignore_ascii_case("first-child") {
                         QUERY_SELECTOR_FIRST_CHILD
                     } else if pseudo_class.eq_ignore_ascii_case("last-child") {
@@ -1157,6 +1163,16 @@ impl<'a> SimpleQuerySelector<'a> {
                 false,
                 disabled_state_cache,
             )
+        {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_REQUIRED != 0
+            && !query_selector_required_state(element, true)
+        {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_OPTIONAL != 0
+            && !query_selector_required_state(element, false)
         {
             return Ok(false);
         }
@@ -1960,6 +1976,35 @@ fn query_selector_checked(
         && checked_option_cache
             .borrow_mut()
             .contains(document, node_id)
+}
+
+fn query_selector_required_state(element: &ElementData, required: bool) -> bool {
+    let applicable = if element.tag_name.eq_ignore_ascii_case("input") {
+        let input_type = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+            .map_or("text", |attribute| attribute.value.as_ref());
+        ![
+            "hidden", "range", "color", "submit", "image", "reset", "button",
+        ]
+        .iter()
+        .any(|input_type_without_required| {
+            input_type.eq_ignore_ascii_case(input_type_without_required)
+        })
+    } else {
+        element.tag_name.eq_ignore_ascii_case("select")
+            || element.tag_name.eq_ignore_ascii_case("textarea")
+    };
+    if !applicable {
+        return false;
+    }
+
+    let has_required_attribute = element
+        .attributes
+        .iter()
+        .any(|attribute| attribute.name.eq_ignore_ascii_case("required"));
+    has_required_attribute == required
 }
 
 fn query_selector_enabled_state(
@@ -7226,7 +7271,7 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
 mod tests {
     use super::{
         DocumentBindingError, DomBinding, MAX_QUERY_SELECTOR_LIST_TERMS, NodeHandle,
-        QuerySelectorList,
+        QUERY_SELECTOR_OPTIONAL, QUERY_SELECTOR_REQUIRED, QuerySelectorList,
     };
     use acro_dom::{Attribute, Document, DocumentLimits, DomError};
 
@@ -7288,6 +7333,24 @@ mod tests {
         let root = QuerySelectorList::parse(":ROOT").expect(":root is accepted case-insensitively");
         assert!(root.has_root_pseudo_class);
         assert!(!root.has_frame_matching_branches());
+        let required = QuerySelectorList::parse("input:ReQuIrEd")
+            .expect(":required is accepted case-insensitively");
+        assert_eq!(
+            required.compounds[0]
+                .expect("required selector has one compound")
+                .pseudo_class_flags
+                & QUERY_SELECTOR_REQUIRED,
+            QUERY_SELECTOR_REQUIRED
+        );
+        let optional = QuerySelectorList::parse("textarea:OPTIONAL")
+            .expect(":optional is accepted case-insensitively");
+        assert_eq!(
+            optional.compounds[0]
+                .expect("optional selector has one compound")
+                .pseudo_class_flags
+                & QUERY_SELECTOR_OPTIONAL,
+            QUERY_SELECTOR_OPTIONAL
+        );
         let of_type = QuerySelectorList::parse("p:nth-of-type(odd), P:nth-last-of-type(2)")
             .expect("same-type positional pseudo-classes are case-insensitive");
         assert!(of_type.has_nth_of_type_pseudo_class);
@@ -7309,6 +7372,9 @@ mod tests {
             "::root",
             ":root()",
             ":rooting",
+            ":required()",
+            ":optional(value)",
+            ":requireding",
             ":nth-of-type",
             ":nth-of-type()",
             ":nth-last-of-type(1n+)",
@@ -7342,6 +7408,15 @@ mod tests {
         assert!(QuerySelectorList::parse(&exact_empty_term_limit).is_some());
         let exact_root_term_limit = ":root".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
         assert!(QuerySelectorList::parse(&exact_root_term_limit).is_some());
+        let exact_required_optional_term_limit = format!(
+            "{}{}",
+            ":required".repeat(MAX_QUERY_SELECTOR_LIST_TERMS / 2),
+            ":root".repeat(MAX_QUERY_SELECTOR_LIST_TERMS / 2)
+        );
+        assert!(QuerySelectorList::parse(&exact_required_optional_term_limit).is_some());
+        let over_required_optional_term_limit =
+            format!("{exact_required_optional_term_limit}:optional");
+        assert!(QuerySelectorList::parse(&over_required_optional_term_limit).is_none());
         let exact_of_type_term_limit = ":nth-of-type(1)".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
         assert!(QuerySelectorList::parse(&exact_of_type_term_limit).is_some());
         let exact_language_term_limit = ":lang(a)".repeat(MAX_QUERY_SELECTOR_LIST_TERMS);
