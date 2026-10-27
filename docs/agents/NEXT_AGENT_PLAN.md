@@ -8,7 +8,8 @@ Date: 2026-10-27
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - `f658174` (`style: support mixed object-position values`) is the source head for this handover. A fresh GPT-6 Luna High review of exact commit `f658174c9a54a3759029c909c0d5ac7237ba19af` found no actionable findings. The review confirmed the CSS Values Level 3 axis grammar and center disambiguation, invalid orientation rejection, cascade omission, paint UV/hit behavior, unchanged storage and accurate docs.
-- `bf7ca42` (`docs: record object-position keyword handover`) is the preceding handover commit; its fresh GPT-6 Luna High exact-commit review found no actionable findings.
+- `4553363` (`docs: record mixed object-position handover`) is the preceding full handover; a fresh GPT-6 Luna High exact-commit review found no actionable findings.
+- `eae02d9` (`docs: record object-position size baseline`) is the baseline supplement. Its fresh GPT-6 Luna High review of exact commit `eae02d9aa4d2caf6b9834777e0b18a6c61bebb9e` found one P2 because that supplement omitted its own identity and review outcome; the reviewer confirmed the baseline measurements and `git diff --check eae02d9^ eae02d9`. This update records that commit and its finding so the handover chain remains complete.
 - `b10cae1` (`style: support object-position keywords`) was the prior source head and received a clean exact-commit review. Its implementation and evidence are preserved in the historical handover below.
 - This update records the completed mixed-value slice and the next bounded target. Review this exact handover commit with a fresh GPT-6 Luna High agent before producing the next implementation commit.
 - No pull request exists. Do not push or create one without explicit authorization.
