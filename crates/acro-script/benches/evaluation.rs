@@ -12,6 +12,9 @@ const QUERY_COMB_DEPTH: usize = 1_024;
 const QUERIES_PER_EVALUATION: usize = 64;
 const QUERY_WARMUP_EVALUATIONS: usize = 16;
 const QUERY_MEASURED_EVALUATIONS: usize = 128;
+const QUERY_ALL_PER_EVALUATION: usize = 8;
+const QUERY_ALL_WARMUP_EVALUATIONS: usize = 4;
+const QUERY_ALL_MEASURED_EVALUATIONS: usize = 16;
 
 fn main() {
     let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -79,6 +82,13 @@ fn benchmark_query_selector() {
         "last-node match",
     );
     benchmark_query_selector_case(&mut runtime, "button.item.missing", "null", "no match");
+    benchmark_query_selector_all_case(
+        &mut runtime,
+        "button",
+        QUERY_DOCUMENT_BUTTONS,
+        "all matches",
+    );
+    benchmark_query_selector_all_case(&mut runtime, "button.missing", 0, "no match");
     benchmark_query_selector_comb();
 }
 
@@ -164,6 +174,47 @@ fn benchmark_query_selector_case(
     let nanos_per_query = elapsed.as_nanos() / queries as u128;
     println!(
         "query_selector_buttons={QUERY_DOCUMENT_BUTTONS} case={name} queries={queries} elapsed_ns={} ns_per_query={nanos_per_query}",
+        elapsed.as_nanos()
+    );
+}
+
+fn benchmark_query_selector_all_case(
+    runtime: &mut ScriptRuntime,
+    selector: &str,
+    expected_length: usize,
+    name: &str,
+) {
+    let query_fixture = format!(
+        "(() => {{ for (let i = 0; i < {QUERY_ALL_PER_EVALUATION}; i++) globalThis.queryAllResult = document.querySelectorAll('{selector}'); return queryAllResult.length === {expected_length}; }})()"
+    );
+    for _ in 0..QUERY_ALL_WARMUP_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("querySelectorAll benchmark fixture evaluates"),
+        );
+    }
+    assert_eq!(
+        runtime
+            .evaluate(black_box(&query_fixture))
+            .expect("querySelectorAll benchmark fixture evaluates"),
+        ScriptValue::Boolean(true),
+        "querySelectorAll benchmark result matches its expected collection size"
+    );
+
+    let start = Instant::now();
+    for _ in 0..QUERY_ALL_MEASURED_EVALUATIONS {
+        black_box(
+            runtime
+                .evaluate(black_box(&query_fixture))
+                .expect("querySelectorAll benchmark fixture evaluates"),
+        );
+    }
+    let elapsed = start.elapsed();
+    let queries = QUERY_ALL_MEASURED_EVALUATIONS * QUERY_ALL_PER_EVALUATION;
+    let nanos_per_query = elapsed.as_nanos() / queries as u128;
+    println!(
+        "query_selector_all_buttons={QUERY_DOCUMENT_BUTTONS} case={name} queries={queries} elapsed_ns={} ns_per_query={nanos_per_query}",
         elapsed.as_nanos()
     );
 }

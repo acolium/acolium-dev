@@ -2839,6 +2839,102 @@ mod tests {
     }
 
     #[test]
+    fn document_query_selector_all_returns_static_tree_ordered_node_lists() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const buttons = document.querySelectorAll('button'); const first = document.getElementById('shared'); const second = buttons[1]; const all = document.querySelectorAll('*'); const iterated = Array.from(buttons); return buttons.length === 2 && buttons[0] === first && buttons.item(0) === first && buttons.item(1) === second && buttons.item(2) === null && buttons.item(-1) === null && buttons[2] === undefined && all.length === 3 && all[0] === document.querySelector('main') && all[1] === first && all[2] === second && iterated.length === 2 && iterated[0] === first && iterated[1] === second; })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "document results are static NodeLists in element tree order"
+        );
+        assert_eq!(
+            runtime.evaluate("document.querySelectorAll('article').length === 0"),
+            Ok(ScriptValue::Boolean(true)),
+            "an empty result is still a NodeList"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const snapshot = document.querySelectorAll('button'); const main = document.querySelector('main'); const first = snapshot[0]; const second = snapshot[1]; first.className = 'inactive'; main.removeChild(second); const added = document.createElement('button'); added.className = 'action'; main.appendChild(added); const current = document.querySelectorAll('button.action'); return snapshot.length === 2 && snapshot[0] === first && snapshot.item(1) === second && current.length === 1 && current[0] === added; })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "querySelectorAll snapshots do not change after attribute or tree mutations"
+        );
+        assert_throws_named(&mut runtime, "document.querySelectorAll('')", "SyntaxError");
+        assert_throws_named(
+            &mut runtime,
+            "Object.getPrototypeOf(document.querySelectorAll('button')).item.call({}, 0)",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelectorAll('button > span')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelectorAll('.item'.repeat(33))",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelectorAll('a'.repeat(1025))",
+            "RangeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelectorAll(Symbol('selector'))",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.evaluate("globalThis.oldQueryList = document.querySelectorAll('button'); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("replacement document binds");
+        assert_eq!(
+            runtime
+                .evaluate("oldQueryList.length === 2 && oldQueryList.item(0) === oldQueryList[0]"),
+            Ok(ScriptValue::Boolean(true)),
+            "a retained list preserves its static membership across document rebinding"
+        );
+        assert_throws_named(&mut runtime, "oldQueryList[0].nodeName", "TypeError");
+    }
+
+    #[test]
+    fn element_query_selector_all_matches_only_current_descendants() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const main = document.querySelector('main'); const first = document.querySelector('#shared'); const second = document.querySelectorAll('button')[1]; const span = document.createElement('span'); span.className = 'hit'; const nested = document.createElement('em'); nested.className = 'hit'; first.appendChild(span); span.appendChild(nested); const descendants = main.querySelectorAll('*'); const matches = first.querySelectorAll('.hit'); const text = document.createTextNode('text'); return descendants.length === 4 && descendants[0] === first && descendants[1] === span && descendants[2] === nested && descendants[3] === second && matches.length === 2 && matches[0] === span && matches[1] === nested && first.querySelectorAll('button').length === 0 && main.querySelectorAll('main').length === 0 && text.querySelectorAll === undefined; })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "element results exclude the receiver and contain only descendants in tree order"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const first = document.querySelector('#shared'); const matches = first.querySelectorAll('.hit'); const span = matches[0]; const nested = matches[1]; span.className = 'changed'; first.removeChild(span); return matches.length === 2 && matches[0] === span && matches.item(1) === nested && first.querySelectorAll('.hit').length === 0; })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "an element result remains a static snapshot after descendant mutations"
+        );
+        assert_throws_named(
+            &mut runtime,
+            "Object.getPrototypeOf(document.querySelector('button')).querySelectorAll.call(document.createTextNode('x'), '*')",
+            "TypeError",
+        );
+    }
+
+    #[test]
     fn attribute_query_selectors_are_bounded_and_shared_by_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

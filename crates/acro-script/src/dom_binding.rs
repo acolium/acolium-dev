@@ -12,8 +12,8 @@ use acro_dom::{
 };
 use acro_foundation::NodeId;
 use rquickjs::{
-    Context, Ctx, Exception, Function, Object, Persistent, Result as JsResult, String as JsString,
-    Value, object::Property,
+    Array, Context, Ctx, Exception, Function, Object, Persistent, Result as JsResult,
+    String as JsString, Value, object::Property,
 };
 
 const BRIDGE_GLOBAL: &str = "__acrolium_dom_bridge";
@@ -311,6 +311,15 @@ enum QuerySelectorLookup {
     Match(Option<NodeHandle>),
 }
 
+enum QuerySelectorAllLookup {
+    Invalid,
+    TooLong,
+    Match {
+        generation: DocumentGeneration,
+        node_ids: Vec<NodeId>,
+    },
+}
+
 enum QuerySelectorTest {
     Invalid,
     TooLong,
@@ -398,6 +407,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const reflectGet = Reflect.get;
   const reflectHas = Reflect.has;
   const reflectSet = Reflect.set;
+  const symbolIterator = Symbol.iterator;
   const stringify = String;
   const stringCharCodeAt = String.prototype.charCodeAt;
   const stringCodePointAt = String.prototype.codePointAt;
@@ -1012,6 +1022,66 @@ const DOM_BOOTSTRAP: &str = r#"
     return node;
   };
 
+  const nodeListLengths = new WeakMap();
+  const nodeListLength = collection => {
+    const length = apply(weakMapGet, nodeListLengths, [collection]);
+    if (length === undefined) throw new TypeErrorCtor("Invalid NodeList receiver");
+    return length;
+  };
+  const nodeListPrototype = objectCreate(null);
+  const nodeListProperties = {
+    item: {
+      value(index) {
+        const length = nodeListLength(this);
+        const converted = toUnsignedLong(index);
+        return converted < length ? reflectGet(this, converted) : null;
+      },
+      writable: true,
+      enumerable: true,
+      configurable: true
+    },
+    length: {
+      get() { return nodeListLength(this); },
+      enumerable: true,
+      configurable: true
+    }
+  };
+  nodeListProperties[symbolIterator] = {
+    value: function* () {
+      const length = nodeListLength(this);
+      for (let index = 0; index < length; index++) {
+        yield reflectGet(this, index);
+      }
+    },
+    writable: true,
+    enumerable: true,
+    configurable: true
+  };
+  objectDefineProperties(nodeListPrototype, nodeListProperties);
+  freeze(nodeListPrototype);
+
+  const querySelectorAllResult = result => {
+    if (result === false) {
+      throw namedError("SyntaxError", "selector is invalid or outside the supported subset");
+    }
+    if (result === true) {
+      throw namedError("RangeError", "selector exceeds the supported byte limit");
+    }
+
+    const collection = objectCreate(nodeListPrototype);
+    const nodeIds = result.nodeIds;
+    const length = nodeIds.length;
+    apply(weakMapSet, nodeListLengths, [collection, length]);
+    for (let index = 0; index < length; index++) {
+      collection[index] = wrap({
+        runtime: result.runtime,
+        generation: result.generation,
+        node: nodeIds[index]
+      });
+    }
+    return freeze(collection);
+  };
+
   const querySelectorArgument = selectors => {
     const selector = requireUtf8DomString(toDOMString(selectors));
     if (selector.length > maxQuerySelectorCodeUnits) {
@@ -1316,6 +1386,15 @@ const DOM_BOOTSTRAP: &str = r#"
         throw new TypeErrorCtor("querySelector requires an element receiver");
       }
       return querySelectorResult(bridge.querySelectorFrom(handle, querySelectorArgument(selectors)));
+    } },
+    querySelectorAll: { value(selectors) {
+      const handle = handleFor(this);
+      if (bridge.nodeType(handle) !== 1) {
+        throw new TypeErrorCtor("querySelectorAll requires an element receiver");
+      }
+      return querySelectorAllResult(
+        bridge.querySelectorAllFrom(handle, querySelectorArgument(selectors))
+      );
     } }
   });
   freeze(elementPrototype);
@@ -1446,6 +1525,11 @@ const DOM_BOOTSTRAP: &str = r#"
     getElementById(id) { return wrap(bridge.getElementById(String(id))); },
     querySelector(selectors) {
       return querySelectorResult(bridge.querySelector(querySelectorArgument(selectors)));
+    },
+    querySelectorAll(selectors) {
+      return querySelectorAllResult(
+        bridge.querySelectorAll(querySelectorArgument(selectors))
+      );
     },
     createElement(localName, options) {
       if (arguments.length === 0) throw new TypeErrorCtor("createElement requires a local name");
@@ -2007,6 +2091,47 @@ impl DomBinding {
                             Ok(make_token(ctx, handle)?.into_value())
                         }
                     }
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "querySelectorAll",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, selectors: JsString<'js>| -> JsResult<Value<'js>> {
+                    let selectors = selectors.to_cstring()?;
+                    let result = if selectors.len() > MAX_QUERY_SELECTOR_BYTES {
+                        QuerySelectorAllLookup::TooLong
+                    } else {
+                        query_elements_by_selector(&state, selectors.as_str())
+                            .map_err(|error| throw_binding_error(&ctx, error))?
+                    };
+                    make_query_selector_all_result(ctx, result)
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "querySelectorAllFrom",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      token: Object<'js>,
+                      selectors: JsString<'js>|
+                      -> JsResult<Value<'js>> {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let selectors = selectors.to_cstring()?;
+                    let result = if selectors.len() > MAX_QUERY_SELECTOR_BYTES {
+                        QuerySelectorAllLookup::TooLong
+                    } else {
+                        query_elements_by_selector_from(&state, handle, selectors.as_str())
+                            .map_err(|error| throw_binding_error(&ctx, error))?
+                    };
+                    make_query_selector_all_result(ctx, result)
                 },
             )?,
         )?;
@@ -3057,6 +3182,68 @@ fn lookup_element_by_selector_from(
     source: &str,
 ) -> Result<QuerySelectorLookup, DocumentBindingError> {
     lookup_element_by_selector_within(state, Some(boundary), source)
+}
+
+fn query_elements_by_selector(
+    state: &Rc<RefCell<BindingState>>,
+    source: &str,
+) -> Result<QuerySelectorAllLookup, DocumentBindingError> {
+    query_elements_by_selector_within(state, None, source)
+}
+
+fn query_elements_by_selector_from(
+    state: &Rc<RefCell<BindingState>>,
+    boundary: NodeHandle,
+    source: &str,
+) -> Result<QuerySelectorAllLookup, DocumentBindingError> {
+    query_elements_by_selector_within(state, Some(boundary), source)
+}
+
+fn query_elements_by_selector_within(
+    state: &Rc<RefCell<BindingState>>,
+    boundary: Option<NodeHandle>,
+    source: &str,
+) -> Result<QuerySelectorAllLookup, DocumentBindingError> {
+    if source.len() > MAX_QUERY_SELECTOR_BYTES {
+        return Ok(QuerySelectorAllLookup::TooLong);
+    }
+    let Some(selector) = SimpleQuerySelector::parse(source) else {
+        return Ok(QuerySelectorAllLookup::Invalid);
+    };
+
+    let state = state.borrow();
+    let document = match boundary {
+        Some(handle) => checked_document(&state, handle)?,
+        None => bound_document(&state)?,
+    };
+    let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
+    let root = boundary.map_or_else(|| document.root(), |handle| handle.node_id);
+    if boundary.is_some()
+        && !matches!(
+            document.node(root).map(Node::kind),
+            Some(NodeKind::Element(_))
+        )
+    {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+
+    let mut node_ids = Vec::new();
+    let mut cursor = DescendantCursor::new(root);
+    while let Some(node_id) = cursor.next(document) {
+        let node = document
+            .node(node_id)
+            .ok_or(DocumentBindingError::InvalidNode)?;
+        if let NodeKind::Element(element) = node.kind() {
+            if selector.matches(element) {
+                node_ids.push(node_id);
+            }
+        }
+    }
+
+    Ok(QuerySelectorAllLookup::Match {
+        generation,
+        node_ids,
+    })
 }
 
 fn matches_element_by_selector(
@@ -4569,6 +4756,31 @@ fn make_token<'js>(ctx: Ctx<'js>, handle: NodeHandle) -> JsResult<Object<'js>> {
     token.set("generation", handle.generation.sequence.to_string())?;
     token.set("node", handle.node_id.index())?;
     Ok(token)
+}
+
+fn make_query_selector_all_result<'js>(
+    ctx: Ctx<'js>,
+    result: QuerySelectorAllLookup,
+) -> JsResult<Value<'js>> {
+    match result {
+        QuerySelectorAllLookup::Invalid => Ok(Value::new_bool(ctx, false)),
+        QuerySelectorAllLookup::TooLong => Ok(Value::new_bool(ctx, true)),
+        QuerySelectorAllLookup::Match {
+            generation,
+            node_ids,
+        } => {
+            let nodes = Array::new(ctx.clone())?;
+            for (index, node_id) in node_ids.into_iter().enumerate() {
+                nodes.set(index, node_id.index())?;
+            }
+
+            let result = Object::new(ctx.clone())?;
+            result.set("runtime", generation.runtime_id.to_string())?;
+            result.set("generation", generation.sequence.to_string())?;
+            result.set("nodeIds", nodes)?;
+            Ok(result.into_value())
+        }
+    }
 }
 
 fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::Error {
