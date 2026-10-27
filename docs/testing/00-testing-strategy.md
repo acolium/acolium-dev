@@ -2,7 +2,7 @@
 
 Every behavior should be reachable through deterministic tests below the platform layer whenever the contract permits it.
 
-- **Element selector receiver tests:** `Element.matches()` covers positive and negative type, ID and class compounds, current ID/class mutations, generic and name-reflecting wrappers, specialized select and option wrappers, receiver-only behavior, text and wrong-kind receivers, stale generations, malformed/out-of-subset selectors, input bounds and Symbol conversion.
+- **Trusted-fixture selector tests:** `Document.querySelector()`, `Element.querySelector()` and `Element.matches()` cover simple type/ID/class compounds plus bounded attribute presence and quoted exact-value terms, including ASCII-insensitive HTML attribute names, case-sensitive values, empty values, live mutations, element subtree boundaries and receiver-only matching. Tests also cover generic and specialized element wrappers, text/wrong-kind receivers, stale generations, malformed quoting and operators, fixed term/input bounds and Symbol conversion.
 
 - **Trusted-fixture node construction:** `acro-script` verifies `createElement` name conversion, HTML ASCII-lowercasing, invalid names, unsupported options, `createTextNode` conversion, missing arguments, Symbol rejection, wrapper identity, append return identity, generation scoping, text-parent and already-parented rejection, mutation revisions, and atomic node/string-budget failures. The `acro-browser` integration test covers snapshot publication through `PageTaskRunner` and `LatestDocumentSnapshot`, withholding publication during a pending 256-job microtask slice and exposing the final tree after all 300 chained jobs.
 
