@@ -11,9 +11,9 @@ use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
-    ObjectFit, ObjectPosition, Outline, Overflow, OverflowWrap, PointerEvents, Position, StyleTree,
-    TabSize, TextAlign, TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect,
-    VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    MAX_WORD_SPACING_PX, ObjectFit, ObjectPosition, Outline, Overflow, OverflowWrap, PointerEvents,
+    Position, StyleTree, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+    TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
     LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId,
@@ -972,14 +972,14 @@ fn layout_document_with_tab_refinement_limit(
                         let closing_edge_width =
                             closing_inline_edge_width(&events, &flow, document, styles);
                         let space_width = if flow.pending_space && flow.x > flow.line_start_x {
-                            measurer
-                                .measure_styled(
-                                    " ",
-                                    style.font_size,
-                                    style.font_weight,
-                                    style.italic,
-                                )
-                                .width
+                            pending_collapsed_space_width(
+                                flow.pending_space_width,
+                                measurer,
+                                style.font_size,
+                                style.font_weight,
+                                style.italic,
+                                style.word_spacing,
+                            )?
                         } else {
                             0.0
                         };
@@ -1368,6 +1368,7 @@ fn layout_document_with_tab_refinement_limit(
                             return Err(LayoutError::InvalidTextMetrics);
                         }
                         flow.pending_space = false;
+                        flow.pending_space_width = None;
                     }
                     NodeKind::Element(element)
                         if element.tag_name.as_ref() == "tr"
@@ -1732,7 +1733,7 @@ fn layout_document_with_tab_refinement_limit(
                             &mut output.images,
                             &mut output.boxes,
                             closing_edge_width,
-                        );
+                        )?;
                         flow.mark_inline_content();
                         output.images.push(ImageFragment {
                             node: node_id,
@@ -2123,7 +2124,7 @@ fn layout_document_with_tab_refinement_limit(
                                 &mut output.text,
                                 &mut output.images,
                                 &mut output.boxes,
-                            );
+                            )?;
                             events.push(Event::ExitInline);
                         }
                         if let Some(child) = node.first_child() {
@@ -2176,6 +2177,7 @@ fn layout_document_with_tab_refinement_limit(
                             style.user_select != UserSelect::None,
                             style.font_weight,
                             style.italic,
+                            style.word_spacing,
                             style.white_space,
                             style.tab_size,
                             style.overflow_wrap,
@@ -4997,11 +4999,16 @@ fn place_inline_image(
     image_fragments: &mut [ImageFragment],
     boxes: &mut Vec<BoxFragment>,
     closing_edge_width: f32,
-) -> Rect {
+) -> Result<Rect, LayoutError> {
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
-        measurer
-            .measure_styled(" ", style.font_size, style.font_weight, style.italic)
-            .width
+        pending_collapsed_space_width(
+            flow.pending_space_width,
+            measurer,
+            style.font_size,
+            style.font_weight,
+            style.italic,
+            style.word_spacing,
+        )?
     } else {
         0.0
     };
@@ -5087,7 +5094,49 @@ fn place_inline_image(
         );
     flow.x += left_advance + width + right_advance;
     flow.pending_space = false;
-    rect
+    flow.pending_space_width = None;
+    Ok(rect)
+}
+
+fn measured_collapsed_space_width(
+    measurer: &dyn TextMeasurer,
+    font_size: f32,
+    font_weight: u16,
+    italic: bool,
+    word_spacing: f32,
+) -> Result<f32, LayoutError> {
+    if !word_spacing.is_finite() || word_spacing.abs() > MAX_WORD_SPACING_PX {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    let font_space_width = measurer
+        .measure_styled(" ", font_size, font_weight, italic)
+        .width;
+    if !font_space_width.is_finite() || font_space_width < 0.0 {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    let used_width = (f64::from(font_space_width) + f64::from(word_spacing))
+        .clamp(0.0, f64::from(f32::MAX)) as f32;
+    if !used_width.is_finite() {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    Ok(used_width)
+}
+
+fn pending_collapsed_space_width(
+    pending_width: Option<f32>,
+    measurer: &dyn TextMeasurer,
+    font_size: f32,
+    font_weight: u16,
+    italic: bool,
+    word_spacing: f32,
+) -> Result<f32, LayoutError> {
+    if let Some(width) = pending_width {
+        if !width.is_finite() || width < 0.0 {
+            return Err(LayoutError::InvalidTextMetrics);
+        }
+        return Ok(width);
+    }
+    measured_collapsed_space_width(measurer, font_size, font_weight, italic, word_spacing)
 }
 
 fn list_marker_label(
@@ -5202,6 +5251,7 @@ fn layout_text(
     selection_enabled: bool,
     font_weight: u16,
     italic: bool,
+    word_spacing: f32,
     white_space: WhiteSpace,
     tab_size: TabSize,
     overflow_wrap: OverflowWrap,
@@ -5230,9 +5280,14 @@ fn layout_text(
     let initial_line_advance = if preserves_whitespace {
         let mut advance = (flow.x - flow.line_start_x).max(0.0);
         if flow.pending_space && flow.x > flow.line_start_x {
-            let pending_space = measurer
-                .measure_styled(" ", font_size, font_weight, italic)
-                .width;
+            let pending_space = pending_collapsed_space_width(
+                flow.pending_space_width,
+                measurer,
+                font_size,
+                font_weight,
+                italic,
+                word_spacing,
+            )?;
             if !pending_space.is_finite() || pending_space < 0.0 {
                 return Err(LayoutError::InvalidTextMetrics);
             }
@@ -5293,6 +5348,7 @@ fn layout_text(
         font_size,
         font_weight,
         italic,
+        word_spacing,
         measurer,
         &mut scratch.cluster_metrics,
         &mut scratch.prepared_segments,
@@ -5303,9 +5359,13 @@ fn layout_text(
         && (flow.pending_space
             || (!preserves_whitespace && text.chars().any(is_collapsible_whitespace)))
     {
-        let width = measurer
-            .measure_styled(" ", font_size, font_weight, italic)
-            .width;
+        let width = if preserves_whitespace {
+            measurer
+                .measure_styled(" ", font_size, font_weight, italic)
+                .width
+        } else {
+            measured_collapsed_space_width(measurer, font_size, font_weight, italic, word_spacing)?
+        };
         if !width.is_finite() || width < 0.0 {
             return Err(LayoutError::InvalidTextMetrics);
         }
@@ -5316,7 +5376,14 @@ fn layout_text(
     let starts_midline = flow.x > flow.line_start_x;
     let first_line_width = if starts_midline {
         let pending_space_width = if flow.pending_space {
-            scratch.space_width.unwrap_or(0.0)
+            pending_collapsed_space_width(
+                flow.pending_space_width,
+                measurer,
+                font_size,
+                font_weight,
+                italic,
+                word_spacing,
+            )?
         } else {
             0.0
         };
@@ -5569,8 +5636,13 @@ fn layout_text(
             );
         }
     }
-    if !preserves_whitespace && text.chars().last().is_some_and(is_collapsible_whitespace) {
+    if !preserves_whitespace
+        && text.chars().last().is_some_and(is_collapsible_whitespace)
+        && !flow.pending_space
+    {
         flow.pending_space = true;
+        flow.pending_space_width =
+            Some(scratch.space_width.ok_or(LayoutError::InvalidTextMetrics)?);
     }
     if matches!(
         white_space,
@@ -5743,6 +5815,7 @@ fn collect_cluster_metrics(
     font_size: f32,
     font_weight: u16,
     italic: bool,
+    word_spacing: f32,
     measurer: &dyn TextMeasurer,
     metrics: &mut Vec<ShapedClusterMetric>,
     prepared_segments: &mut Vec<PreparedTextSegment>,
@@ -5809,12 +5882,13 @@ fn collect_cluster_metrics(
             let space_advance = if let Some(width) = *space_width {
                 width
             } else {
-                let width = measurer
-                    .measure_styled(" ", font_size, font_weight, italic)
-                    .width;
-                if !width.is_finite() || width < 0.0 {
-                    return Err(LayoutError::InvalidTextMetrics);
-                }
+                let width = measured_collapsed_space_width(
+                    measurer,
+                    font_size,
+                    font_weight,
+                    italic,
+                    word_spacing,
+                )?;
                 *space_width = Some(width);
                 width
             };
@@ -6360,8 +6434,9 @@ fn emit_directional_word(
     tab_metrics: Option<(f32, f32, f32)>,
     pending_segments: &mut Vec<PendingTextSegment>,
 ) -> Result<(), LayoutError> {
-    if space_before {
+    if space_before && !flow.pending_space {
         flow.pending_space = true;
+        flow.pending_space_width = Some(collapsed_space_width);
     }
 
     pending_segments.clear();
@@ -6406,7 +6481,7 @@ fn emit_directional_word(
                 tab_metrics.ok_or(LayoutError::InvalidTextMetrics)?;
             let line_advance = (flow.x - flow.line_start_x).max(0.0)
                 + if flow.pending_space && flow.x > flow.line_start_x {
-                    collapsed_space_width
+                    flow.pending_space_width.unwrap_or(collapsed_space_width)
                 } else {
                     0.0
                 };
@@ -6427,7 +6502,7 @@ fn emit_directional_word(
         });
     }
     let space_width = if flow.pending_space && flow.x > flow.line_start_x {
-        collapsed_space_width
+        flow.pending_space_width.unwrap_or(collapsed_space_width)
     } else {
         0.0
     };
@@ -6494,6 +6569,7 @@ fn emit_directional_word(
         flow.x += pending.size.width;
     }
     flow.pending_space = false;
+    flow.pending_space_width = None;
     Ok(())
 }
 
@@ -6729,6 +6805,7 @@ struct Flow {
     line_box_start: Option<usize>,
     invalid_text_metrics: bool,
     pending_space: bool,
+    pending_space_width: Option<f32>,
     block_depth: usize,
     pending_block_margin: Option<(usize, MarginStrut)>,
     blocks: Vec<BlockContext>,
@@ -7003,6 +7080,7 @@ impl Flow {
             line_box_start: None,
             invalid_text_metrics: false,
             pending_space: false,
+            pending_space_width: None,
             block_depth: 0,
             pending_block_margin: None,
             blocks: Vec::new(),
@@ -7065,6 +7143,7 @@ impl Flow {
             self.x = item.x;
             self.width = item.x + context.content_width;
             self.pending_space = false;
+            self.pending_space_width = None;
             self.line_height = 0.0;
             self.line_box = None;
             self.line_text_start = None;
@@ -7124,6 +7203,7 @@ impl Flow {
             self.x = context.content_start_x;
             self.width = context.content_start_x + context.content_width;
             self.pending_space = false;
+            self.pending_space_width = None;
             self.line_height = 0.0;
             self.line_box = None;
             self.line_text_start = None;
@@ -7145,6 +7225,7 @@ impl Flow {
         self.x = context.content_start_x;
         self.width = context.content_start_x + context.content_width;
         self.pending_space = false;
+        self.pending_space_width = None;
         self.line_height = 0.0;
         self.line_box = None;
         self.line_text_start = None;
@@ -7434,6 +7515,7 @@ impl Flow {
         self.line_image_start = None;
         self.line_box_start = None;
         self.pending_space = false;
+        self.pending_space_width = None;
         self.justify_opportunities.clear();
         self.line_justify_eligible = true;
         for index in 0..self.inline_boxes.len() {
@@ -7621,17 +7703,23 @@ impl Flow {
         text: &mut [TextFragment],
         images: &mut [ImageFragment],
         boxes: &mut Vec<BoxFragment>,
-    ) {
+    ) -> Result<(), LayoutError> {
         let mut consumed_space = false;
         if self.pending_space {
             if self.x > self.line_start_x {
-                let space_width = measurer
-                    .measure_styled(" ", style.font_size, style.font_weight, style.italic)
-                    .width;
+                let space_width = pending_collapsed_space_width(
+                    self.pending_space_width,
+                    measurer,
+                    style.font_size,
+                    style.font_weight,
+                    style.italic,
+                    style.word_spacing,
+                )?;
                 self.x += space_width;
                 consumed_space = true;
             }
             self.pending_space = false;
+            self.pending_space_width = None;
         }
 
         let [_, _, _, border_left] = style.border.used_widths();
@@ -7674,6 +7762,7 @@ impl Flow {
                     .capacity()
                     .saturating_mul(std::mem::size_of::<InlineBoxContext>()),
             );
+        Ok(())
     }
 
     fn finish_inline(&mut self, boxes: &mut [BoxFragment]) {
@@ -10389,6 +10478,98 @@ mod tests {
     }
 
     #[test]
+    fn word_spacing_updates_collapsed_gaps_wrapping_and_inline_placements() {
+        let document = parse(
+            "<div id='normal'>aa bb</div><div id='positive' style='word-spacing:6px'>aa bb</div><div id='negative' style='word-spacing:-4px'>aa bb</div><div id='compressed' style='word-spacing:-4096px'>aa bb</div><div id='preserved-baseline' style='white-space:pre'>aa bb</div><div id='preserved' style='white-space:pre;word-spacing:6px'>aa bb</div><div id='wrapped' style='width:44px;word-spacing:6px'>aa bb</div><div id='preline' style='white-space:pre-line;word-spacing:6px'>aa\nbb</div><div id='inline' style='word-spacing:6px'>aa <span style='border-left:1px solid red'>bb</span></div><div id='boundary' style='word-spacing:6px'>aa <span style='word-spacing:-4px'>bb</span></div><div id='image' style='word-spacing:6px'>aa <img width='8' height='8'></div><div id='control' style='word-spacing:6px'>aa <input id='field' size='1'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 300.0), &FixedMeasurer).unwrap();
+        let fragment_for = |container: &str, value: &str| {
+            let container_node = node_with_id(&document, container);
+            output
+                .text
+                .iter()
+                .find(|fragment| {
+                    let source = output.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    if source.get(start..end) != Some(value) {
+                        return false;
+                    }
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            return true;
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    false
+                })
+                .unwrap_or_else(|| panic!("missing {value:?} in {container:?}"))
+        };
+        let word_x = |container, value| fragment_for(container, value).rect.origin.x;
+        let text_geometry = |container: &str| {
+            let container_node = node_with_id(&document, container);
+            output
+                .text
+                .iter()
+                .filter_map(|fragment| {
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            return Some((fragment.rect.origin.x, fragment.rect.size));
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    None
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(word_x("normal", "bb"), 24.0);
+        assert_eq!(word_x("positive", "bb"), 30.0);
+        assert_eq!(word_x("negative", "bb"), 20.0);
+        assert_eq!(word_x("compressed", "bb"), 16.0);
+        assert_eq!(
+            text_geometry("preserved"),
+            text_geometry("preserved-baseline")
+        );
+        assert!(
+            fragment_for("wrapped", "bb").rect.origin.y
+                > fragment_for("wrapped", "aa").rect.origin.y
+        );
+        assert_eq!(word_x("preline", "bb"), 0.0);
+        assert!(
+            fragment_for("preline", "bb").rect.origin.y
+                > fragment_for("preline", "aa").rect.origin.y
+        );
+        assert_eq!(word_x("inline", "bb"), 31.0);
+        assert_eq!(word_x("boundary", "bb"), 30.0);
+        assert_eq!(output.images[0].rect.origin.x, 30.0);
+        assert_eq!(
+            output
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, "field"))
+                .unwrap()
+                .rect
+                .origin
+                .x,
+            30.0
+        );
+        assert_eq!(
+            output
+                .copy_text_nodes
+                .iter()
+                .filter_map(|copy_node| output.text_sources.source(copy_node.source))
+                .find(|source| *source == "aa bb"),
+            Some("aa bb")
+        );
+    }
+
+    #[test]
     fn nowrap_suppresses_soft_wraps_across_inline_descendants_and_keeps_br_breaks() {
         let document = parse(
             "<div id='normal'>aa bb cc</div><div style='white-space:nowrap'>xx <span>yy zz</span><span id='reset' style='white-space:normal'>aa bb cc</span><br>dd ee</div>",
@@ -11048,6 +11229,7 @@ mod tests {
             16.0,
             400,
             false,
+            0.0,
             &FixedMeasurer,
             &mut cluster_metrics,
             &mut prepared_segments,

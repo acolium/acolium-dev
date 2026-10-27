@@ -1,52 +1,44 @@
 # Next Agent Plan — CSS 3.0, ES2026 JavaScript, and User Interactivity
 
-## Current repository state
+## Current handover — bounded collapsed CSS `word-spacing`
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Latest source commit before this handover is `18e86aa78093151846c5cd205154296882f5efda` (`test: wait for worker dispatch completion`), parent `62d7bf617be9c5f554ab6784451d63ad39966e79`.
-- A fresh GPT-6 Luna High review of exact commit `18e86aa78093151846c5cd205154296882f5efda` found no actionable findings. It checked the four owner-state tests' expected cases and confirmed they wait for the matching post-checkpoint dispatch result before changing owner state or shutting down; the reviewer did not rerun tests.
-- Documentation commit `e244b60e95d39b2bad528ec1f6be3ea70b578637` (`docs: record generic tabindex focusability`), parent `db9ede0c9c14921306df1828c5c043732434ef7c`, received a fresh exact-commit review with no actionable findings.
-- Documentation commit `78e28e958ce470618944c14af51694ce23a333b8` (`docs: record generic focus snapshot lifecycle`), parent `e1e51f48ea5aafb2a6aee19b21d173a1c4de6eb5`, received a fresh exact-commit GPT-6 Luna High review with one P3 wording finding: its evidence described owner keydown-task generation as key dispatch. The source test does not submit the task to `PageWorker`; this corrective documentation commit narrows that claim. The review found no other actionable issues and did not run tests.
-- Corrective documentation commit `62d7bf617be9c5f554ab6784451d63ad39966e79` (`docs: clarify generic keyboard evidence`), parent `78e28e958ce470618944c14af51694ce23a333b8`, received a fresh GPT-6 Luna High exact-commit review with no actionable findings. It narrows the evidence to owner-generated keydown-task creation and target correlation.
-- The branch is local. No pull request is attached or authorized. Hosted CI is prohibited; keep `.github/workflows/` absent. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the following commit. Do not push or create a pull request without explicit authorization.
-- Generic keydown/keyup worker tests in `interactive_demo.rs` are the next test-only concern and remain a separate commit from the worker-test synchronization fix.
+### Repository state and review gate
 
-## Completed bounded target — deterministic worker interaction-state tests
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Parent source commit: `c7d774de5045a9d42990a9e8099e36985866af22` (`test: verify generic keyboard worker dispatch`). A fresh GPT-6 Luna High review of that exact commit found no actionable findings.
+- This handover is being committed with the bounded `word-spacing` implementation, tests, render traces and supporting docs. Its commit hash cannot be recorded in itself; the next handover must record the exact hash and fresh review result before another implementation commit.
+- The branch is local. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the following commit.
 
-Four `PageWorker` owner-state tests now wait for a requested dispatch result after their callback-side observation. The result arrives after the task and microtask checkpoint, so the test can update focus/target/hover/active state for the next task and assert clean shutdown without racing the worker's active-task boundary. This changes tests only; worker production behavior and interaction state are unchanged.
+### Target completed — inherited collapsed `word-spacing`
 
-## Verification actually performed
+**Target and scope:** implement inherited CSS Text Level 3 `word-spacing` for `normal`, unitless zero and finite signed pixel lengths from -4096px through 4096px. Adjust supported collapsed whitespace runs and carry each run's measured width through text wrapping, inline boundaries, inline boxes, images and controls so layout and link hit geometry agree.
 
-- All four `worker_applies_owner_resolved_*_before_each_task` tests passed with the requested-result barrier.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0 after the stabilization change; it passed 219 interactive-demo tests, 2 native-render tests, workspace tests and strict Clippy.
-- Before the barrier was added, full-gate attempts intermittently failed in the existing listbox worker-wakeup test and `worker_applies_owner_resolved_target_before_each_task` shutdown assertion. Both exact tests passed in isolation. The callback had notified the test before the worker completed its task; waiting for the correlated dispatch result removes that race for the four owner-state tests. The listbox timeout's cause remains unknown.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No hosted CI configuration is present.
-- No benchmark, render smoke, native physical input or external-browser interoperability check was performed; no production behavior changed.
+**Invariants and limits:** default spacing remains zero. Pending separators retain the width from the run that created them across differing inline styles. Negative gaps floor at zero. Preserved whitespace (`pre`, `pre-wrap`, `break-spaces`), non-collapsed separators, relative/functional units, and spacing within editable input/textarea values or placeholders remain unsupported. This is a bounded subset, not full CSS Text conformance.
 
-## Before/after and stop point
+### Verification actually performed
 
-Before the change, the callback-side channel only proved the callback began/computed its value; a following `shutdown()` could still interrupt the active task and nondeterministically report it discarded. The tests now observe PageWorker's post-checkpoint result before asserting shutdown state. This test-only stabilization makes no broader timing or runtime-performance claim.
+- `cargo +1.87.0 fmt --all` completed; `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- Focused tests passed: `cargo +1.87.0 test -p acro-style -p acro-layout -p acro-scene word_spacing` (2 style, 1 layout and 1 scene test).
+- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed. The three updated default trace fixtures differ from their prior versions only by the new default `ComputedStyle.word_spacing` field; default layout geometry is unchanged. A new explicit-spacing trace fixture captures both positive and negative values.
+- `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0, including workspace tests, 219 interactive-demo tests, 2 native-render tests and strict Clippy. The first strict-Clippy attempt identified a collapsible nested condition, which was corrected before the passing full rerun.
+- The `flex_layout` benchmark reports `ComputedStyle` at 324 bytes before and 328 bytes after on Apple arm64 with Rust 1.87.0. The additional 4 bytes per style record amount to up to 256 KiB for 65,536 records, excluding vector spare capacity and allocator metadata. The pending width is one `Option<f32>` in the existing flow state; no new heap buffer was added. A matched timing comparison, allocator/RSS measurement and relevant text-layout benchmark were not recorded, so no latency claim is supported.
 
-## Completed bounded target — generic focused keyboard event delivery
+### Before/after observations and stop point
 
-**Target and scope:** exercise owner-generated keydown and keyup tasks from a rendered generic `tabindex` target through a same-generation `PageWorker`, and observe listener-written target/key/Shift fields in the worker snapshot applied to the owner model. The test-only slice is in `crates/acro-platform-macos/examples/interactive_demo.rs`; it adds no production state or behavior.
+Before this slice, author `word-spacing` declarations were ignored and collapsed gaps used the measured space width without the property. The supported subset now parses and cascades the property, adjusts collapsed gap geometry, preserves separator ownership across style boundaries, wraps on the adjusted width, and keeps an expanded linked gap interactive. Tests and render traces show default output geometry is unchanged.
 
-**Invariants and non-goals:** worker tasks stay on the worker owner thread; task, snapshot and model generations remain aligned; generic Enter creates no activation task; existing stale-generation rejection remains unchanged. This does not test physical keyboard delivery, external-page scripts, or the production app's native event path, and it does not claim broad keyboard/browser conformance.
-
-**Verification:** the two focused `generic_focus_key*` tests passed. `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed with 219 interactive-demo tests, 2 native-render tests, workspace tests and strict Clippy. `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No render smoke or physical-device input test was run. Earlier full-gate attempts had intermittent listbox wakeup and owner-target shutdown timeouts; the latest complete gate passed after adding the post-checkpoint dispatch barrier to four owner-state tests, while the listbox timeout's cause remains unknown.
-
-**Stop condition:** commit the test and handover as one test-only concern after the complete diff and checks pass; obtain a fresh GPT-6 Luna High review of that exact commit before any following commit. A reviewer finding must be corrected in a separate commit and reviewed before continuing.
+No native pixel capture, physical pointer-input check, external-browser interoperability run or cross-platform measurement was performed. Full CSS Text, CSS 3.0, ES2026 and product-readiness conformance remain unproven. This bounded target is complete; continue with the next target below.
 
 ## Next bounded target — inherited CSS Text Level 3 `letter-spacing`
 
-**Target and scope:** add a bounded `letter-spacing` subset for `normal`, unitless zero and finite signed pixel lengths, inheriting through the existing cascade. Before editing, verify the current CSS Text Level 3 contract and the repository's parser, shaping, inline-layout, hit-testing and performance contracts. Carry the used spacing through shaped and fallback text layout so paint and interaction geometry agree.
+**Target and scope:** add a bounded `letter-spacing` subset for `normal`, unitless zero and finite signed pixel lengths, inheriting through the existing cascade. Verify the CSS Text Level 3 contract and the repository's parser, shaping, inline-layout, hit-testing and performance contracts. Carry the used spacing through shaped and fallback text layout so paint and interaction geometry agree.
 
 **Invariants:** preserve source byte ranges, bidi ordering, grapheme boundaries and shaping-cluster integrity; do not split clusters or add unbounded per-character storage. Existing `normal` output and default spacing remain unchanged. Reject non-finite or over-budget values using existing bounded CSS scalar conventions. Keep line wrapping, hit testing, caret/selection mapping and painted fragment positions consistent.
 
-**Evidence:** deterministic parsing/cascade/inheritance tests plus layout/paint tests for positive, negative, zero and `normal` spacing, wrapped text, shaped clusters, and the supported fallback path. Compare baseline geometry for `normal`; measure the smallest relevant text-layout path if runtime cost changes. Run focused tests, the full local gate, formatting, diff and no-CI checks; run a render smoke if a pixel baseline is affected.
+**Evidence:** deterministic parsing, cascade and inheritance tests plus layout/paint tests for positive, negative, zero and `normal` spacing, wrapped text, shaped clusters and the supported fallback path. Compare baseline geometry for `normal`; measure the smallest relevant text-layout path if runtime cost changes. Run focused tests, the full local gate, formatting, diff and no-CI checks; run render smoke if a pixel baseline is affected.
 
 **Non-goals:** `calc()`, relative/font-relative lengths, animation, vertical writing modes, full shaping-engine letter-spacing behavior, external-browser conformance and a full CSS 3.0 claim.
 
-**Stop condition:** the supported grammar and its limits are documented, deterministic geometry and interaction tests pass without cluster splitting, existing default output is unchanged, and all available local gates pass. Then update this handover with exact commit/review state and select the next bounded target.
+**Stop condition:** the supported grammar and limits are documented, deterministic geometry and interaction tests pass without cluster splitting, existing default output is unchanged, and all available local gates pass. Then record the exact commit and review state here before selecting the next bounded target.
 
 ## Handover and publication constraints
 

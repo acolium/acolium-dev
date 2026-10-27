@@ -7,11 +7,11 @@ use acro_foundation::{Cursor, NodeId};
 use crate::{
     AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color,
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
-    MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MediaViewport, ObjectFit, ObjectPosition,
-    OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorValue,
-    PointerEvents, Position, RadiusPair, ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue,
-    TabSize, TextAlign, TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect,
-    VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MAX_WORD_SPACING_PX, MediaViewport, ObjectFit,
+    ObjectPosition, OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior,
+    OverscrollBehaviorValue, PointerEvents, Position, RadiusPair, ScrollbarColorValue,
+    ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+    TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -101,6 +101,7 @@ pub(super) enum Property {
     TextAlignJustifyAll,
     TextAlignLast(TextAlignLast),
     TextIndent(LengthPercentage),
+    WordSpacing(f32),
     WhiteSpace(WhiteSpace),
     TabSize(TabSize),
     OverflowWrap(OverflowWrap),
@@ -3622,6 +3623,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::TextIndent)
                 .into_iter()
                 .collect(),
+            "word-spacing" => parse_word_spacing(value)
+                .map(Property::WordSpacing)
+                .into_iter()
+                .collect(),
             "white-space" => match value.to_ascii_lowercase().as_str() {
                 "normal" => Some(Property::WhiteSpace(WhiteSpace::Normal)),
                 "nowrap" => Some(Property::WhiteSpace(WhiteSpace::NoWrap)),
@@ -4614,6 +4619,14 @@ fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
     let value = number.parse::<f32>().ok()?;
     (value.is_finite() && (has_px || value == 0.0) && (allow_negative || value >= 0.0))
         .then_some(value)
+}
+
+fn parse_word_spacing(source: &str) -> Option<f32> {
+    let source = trim_css_whitespace(source);
+    if source.eq_ignore_ascii_case("normal") {
+        return Some(0.0);
+    }
+    parse_length(source, true).filter(|value| value.abs() <= MAX_WORD_SPACING_PX)
 }
 
 fn parse_font_size(source: &str) -> Option<FontSizeValue> {
@@ -6852,6 +6865,24 @@ mod tests {
                 Property::TextIndent(LengthPercentage::Percentage(25.0)),
                 Property::TextIndent(LengthPercentage::Percentage(-10.0)),
                 Property::TextIndent(LengthPercentage::Length(0.0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_word_spacing_lengths_and_normal() {
+        assert_eq!(
+            parse_declarations(
+                "word-spacing: normal; word-spacing: 4px; word-spacing: -2px; word-spacing: 0; word-spacing: +0; word-spacing: 1em; word-spacing: 5%; word-spacing: calc(2px); word-spacing: NaNpx; word-spacing: 4097px; word-spacing: -4097px; word-spacing: 4096px; word-spacing: -4096px;"
+            ),
+            [
+                Property::WordSpacing(0.0),
+                Property::WordSpacing(4.0),
+                Property::WordSpacing(-2.0),
+                Property::WordSpacing(0.0),
+                Property::WordSpacing(0.0),
+                Property::WordSpacing(4096.0),
+                Property::WordSpacing(-4096.0),
             ]
         );
     }

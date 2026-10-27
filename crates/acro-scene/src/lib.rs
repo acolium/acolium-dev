@@ -3309,6 +3309,39 @@ mod tests {
     }
 
     #[test]
+    fn word_spacing_keeps_the_expanded_link_gap_interactive() {
+        let document = parse("<a href='/target' style='word-spacing:8px'>aa bb</a>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 40.0), &FixedMeasurer).unwrap();
+        let word_rect = |value: &str| {
+            layout
+                .text
+                .iter()
+                .find_map(|fragment| {
+                    let source = layout.text_sources.source(fragment.source)?;
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    (source.get(start..end) == Some(value)).then_some(fragment.rect)
+                })
+                .unwrap()
+        };
+        let first = word_rect("aa");
+        let second = word_rect("bb");
+        assert_eq!(second.origin.x - first.origin.x, 32.0);
+
+        let mut scene = Scene::default();
+        scene.replace(&build_display_list(&layout));
+        let gap_point = Point::new(
+            first.origin.x + first.size.width + 8.0,
+            first.origin.y + 1.0,
+        );
+        let (link, cursor) = scene.hit_test_link_and_cursor(gap_point, Point::default());
+        assert_eq!(link.map(|region| region.target.as_ref()), Some("/target"));
+        assert_eq!(cursor, Cursor::Pointer);
+    }
+
+    #[test]
     fn canvas_cursor_applies_to_misses_and_defaults_when_root_has_no_box() {
         let document = parse("<html style='cursor:none'><body></body></html>").unwrap();
         let styles = compute_styles(&document);

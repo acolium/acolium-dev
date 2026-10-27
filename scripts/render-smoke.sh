@@ -8,11 +8,14 @@ cd "$root"
 actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-render-smoke.XXXXXX")
 gap_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-flex-gap-render-smoke.XXXXXX")
 textarea_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-textarea-render-smoke.XXXXXX")
-trap 'rm -f "$actual" "$gap_actual" "$textarea_actual"' EXIT HUP INT TERM
+word_spacing_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-word-spacing-render-smoke.XXXXXX")
+trap 'rm -f "$actual" "$gap_actual" "$textarea_actual" "$word_spacing_actual"' EXIT HUP INT TERM
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/basic.html --dump >"$actual"
 diff -u tests/fixtures/basic.trace "$actual"
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/flex-gap-percent.html --dump >"$gap_actual"
 diff -u tests/fixtures/flex-gap-percent.trace "$gap_actual"
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/textarea.html --dump >"$textarea_actual"
 diff -u tests/fixtures/textarea.trace "$textarea_actual"
+cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/word-spacing.html --dump >"$word_spacing_actual"
+diff -u tests/fixtures/word-spacing.trace "$word_spacing_actual"
 printf 'render traces match fixtures\n'
