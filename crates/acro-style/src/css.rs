@@ -3856,20 +3856,74 @@ fn parse_length_percentage(source: &str, allow_negative: bool) -> Option<LengthP
 
 fn parse_object_position(source: &str) -> Option<ObjectPosition> {
     let mut components = source.split_ascii_whitespace();
-    let horizontal_percent = parse_object_position_component(components.next()?)?;
-    let vertical_percent = match components.next() {
-        Some(component) => parse_object_position_component(component)?,
-        None => 50.0,
+    let first = parse_object_position_component(components.next()?)?;
+    let Some(second) = components.next() else {
+        return Some(match first {
+            ObjectPositionComponent::Percentage(value)
+            | ObjectPositionComponent::Horizontal(value) => ObjectPosition::new(value, 50.0),
+            ObjectPositionComponent::Vertical(value) => ObjectPosition::new(50.0, value),
+            ObjectPositionComponent::Center => ObjectPosition::CENTER,
+        });
     };
     if components.next().is_some() {
         return None;
     }
+    let second = parse_object_position_component(second)?;
+    let (horizontal_percent, vertical_percent) = match (first, second) {
+        (
+            ObjectPositionComponent::Percentage(horizontal),
+            ObjectPositionComponent::Percentage(vertical),
+        ) => (horizontal, vertical),
+        (
+            ObjectPositionComponent::Horizontal(horizontal),
+            ObjectPositionComponent::Vertical(vertical),
+        )
+        | (
+            ObjectPositionComponent::Vertical(vertical),
+            ObjectPositionComponent::Horizontal(horizontal),
+        ) => (horizontal, vertical),
+        (ObjectPositionComponent::Horizontal(horizontal), ObjectPositionComponent::Center)
+        | (ObjectPositionComponent::Center, ObjectPositionComponent::Horizontal(horizontal)) => {
+            (horizontal, 50.0)
+        }
+        (ObjectPositionComponent::Vertical(vertical), ObjectPositionComponent::Center)
+        | (ObjectPositionComponent::Center, ObjectPositionComponent::Vertical(vertical)) => {
+            (50.0, vertical)
+        }
+        (ObjectPositionComponent::Center, ObjectPositionComponent::Center) => (50.0, 50.0),
+        _ => return None,
+    };
     Some(ObjectPosition::new(horizontal_percent, vertical_percent))
 }
 
-fn parse_object_position_component(source: &str) -> Option<f32> {
+#[derive(Clone, Copy)]
+enum ObjectPositionComponent {
+    Percentage(f32),
+    Horizontal(f32),
+    Vertical(f32),
+    Center,
+}
+
+fn parse_object_position_component(source: &str) -> Option<ObjectPositionComponent> {
+    if source.eq_ignore_ascii_case("left") {
+        return Some(ObjectPositionComponent::Horizontal(0.0));
+    }
+    if source.eq_ignore_ascii_case("right") {
+        return Some(ObjectPositionComponent::Horizontal(100.0));
+    }
+    if source.eq_ignore_ascii_case("top") {
+        return Some(ObjectPositionComponent::Vertical(0.0));
+    }
+    if source.eq_ignore_ascii_case("bottom") {
+        return Some(ObjectPositionComponent::Vertical(100.0));
+    }
+    if source.eq_ignore_ascii_case("center") {
+        return Some(ObjectPositionComponent::Center);
+    }
     let value = source.strip_suffix('%')?.parse::<f32>().ok()?;
-    value.is_finite().then_some(value)
+    value
+        .is_finite()
+        .then_some(ObjectPositionComponent::Percentage(value))
 }
 
 fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
@@ -5727,10 +5781,10 @@ mod tests {
     }
 
     #[test]
-    fn parses_one_or_two_finite_object_position_percentages_and_ignores_other_forms() {
+    fn parses_one_or_two_object_position_percentages_and_keywords_and_ignores_other_forms() {
         assert_eq!(
             parse_declarations(
-                "object-position: 50%; object-position: 50% 50%; object-position: 12.5% 100%; object-position: -100% 200%; object-position: 3.4028235e38% 50%; object-position: 50px 50%; object-position: calc(50%) 50%; object-position: 0% 50% 100%; object-position: NaN% 0%; object-position: Infinity% 50%;"
+                "object-position: 50%; object-position: 50% 50%; object-position: 12.5% 100%; object-position: -100% 200%; object-position: 3.4028235e38% 50%; object-position: left; object-position: RIGHT; object-position: top; object-position: bottom; object-position: center; object-position: left top; object-position: top left; object-position: right bottom; object-position: bottom right; object-position: center left; object-position: left center; object-position: center top; object-position: top center; object-position: center center; object-position: left right; object-position: top bottom; object-position: left 20%; object-position: 20% top; object-position: 50px 50%; object-position: calc(50%) 50%; object-position: 0% 50% 100%; object-position: NaN% 0%; object-position: Infinity% 50%;"
             ),
             [
                 Property::ObjectPosition(ObjectPosition::new(50.0, 50.0)),
@@ -5738,6 +5792,20 @@ mod tests {
                 Property::ObjectPosition(ObjectPosition::new(12.5, 100.0)),
                 Property::ObjectPosition(ObjectPosition::new(-100.0, 200.0)),
                 Property::ObjectPosition(ObjectPosition::new(f32::MAX, 50.0)),
+                Property::ObjectPosition(ObjectPosition::new(0.0, 50.0)),
+                Property::ObjectPosition(ObjectPosition::new(100.0, 50.0)),
+                Property::ObjectPosition(ObjectPosition::new(50.0, 0.0)),
+                Property::ObjectPosition(ObjectPosition::new(50.0, 100.0)),
+                Property::ObjectPosition(ObjectPosition::CENTER),
+                Property::ObjectPosition(ObjectPosition::new(0.0, 0.0)),
+                Property::ObjectPosition(ObjectPosition::new(0.0, 0.0)),
+                Property::ObjectPosition(ObjectPosition::new(100.0, 100.0)),
+                Property::ObjectPosition(ObjectPosition::new(100.0, 100.0)),
+                Property::ObjectPosition(ObjectPosition::new(0.0, 50.0)),
+                Property::ObjectPosition(ObjectPosition::new(0.0, 50.0)),
+                Property::ObjectPosition(ObjectPosition::new(50.0, 0.0)),
+                Property::ObjectPosition(ObjectPosition::new(50.0, 0.0)),
+                Property::ObjectPosition(ObjectPosition::CENTER),
             ]
         );
     }

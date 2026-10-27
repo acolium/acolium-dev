@@ -3184,6 +3184,102 @@ mod tests {
     }
 
     #[test]
+    fn keyword_object_positions_assign_axes_and_preserve_hit_bounds() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:positioned-keyword.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<p><a href='/single'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:bottom'></a></p><p><a href='/reversed'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:left bottom'></a></p><p><a href='/center-right'><img src='memory:positioned-keyword.png' style='width:16px;height:24px;object-fit:none;object-position:center right'></a></p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 120.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let display = build_display_list_with_images(&layout, &images);
+        let draws: Vec<_> = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::DrawImage { rect, uv_rect, .. } => Some((*rect, *uv_rect)),
+                _ => None,
+            })
+            .collect();
+
+        assert_eq!(draws.len(), 3);
+        assert_eq!(
+            draws[0],
+            (
+                Rect::new(
+                    layout.images[0].rect.origin.x,
+                    layout.images[0].rect.origin.y + 8.0,
+                    16.0,
+                    16.0,
+                ),
+                Rect::new(0.25, 0.0, 0.5, 1.0),
+            )
+        );
+        assert_eq!(
+            draws[1],
+            (
+                Rect::new(
+                    layout.images[1].rect.origin.x,
+                    layout.images[1].rect.origin.y + 8.0,
+                    16.0,
+                    16.0,
+                ),
+                Rect::new(0.0, 0.0, 0.5, 1.0),
+            )
+        );
+        assert_eq!(
+            draws[2],
+            (
+                Rect::new(
+                    layout.images[2].rect.origin.x,
+                    layout.images[2].rect.origin.y + 4.0,
+                    16.0,
+                    16.0,
+                ),
+                Rect::new(0.5, 0.0, 0.5, 1.0),
+            )
+        );
+        assert_eq!(
+            display
+                .image_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            display
+                .link_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn large_finite_object_position_clips_without_nonfinite_geometry() {
         let element_rect = Rect::new(10.0, 20.0, 300.0, 80.0);
         let (draw_rect, uv_rect) = image_draw_geometry(
