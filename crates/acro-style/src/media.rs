@@ -306,9 +306,10 @@ fn viewport_aspect_ratio(viewport: MediaViewport) -> Result<f64, ()> {
 
 fn parse_ratio(value: &str) -> Result<f64, ()> {
     let value = trim_css_whitespace(value);
-    let (numerator, denominator) = value.split_once('/').map_or((value, "1"), |(n, d)| (n, d));
-    let numerator = parse_nonnegative_number(numerator)?;
-    let denominator = parse_nonnegative_number(denominator)?;
+    let (numerator_text, denominator_text) =
+        value.split_once('/').map_or((value, "1"), |(n, d)| (n, d));
+    let numerator = parse_nonnegative_number(numerator_text)?;
+    let denominator = parse_nonnegative_number(denominator_text)?;
     if denominator == 0.0 {
         return Ok(if numerator == 0.0 {
             f64::NAN
@@ -316,7 +317,10 @@ fn parse_ratio(value: &str) -> Result<f64, ()> {
             f64::INFINITY
         });
     }
-    Ok(numerator / denominator)
+    if numerator == 0.0 {
+        return Ok(0.0);
+    }
+    Ok(decimal_ratio(numerator_text, denominator_text).unwrap_or(numerator / denominator))
 }
 
 fn parse_nonnegative_number(value: &str) -> Result<f64, ()> {
@@ -326,6 +330,108 @@ fn parse_nonnegative_number(value: &str) -> Result<f64, ()> {
     } else {
         Err(())
     }
+}
+
+fn decimal_ratio(numerator: &str, denominator: &str) -> Option<f64> {
+    let (mut numerator, numerator_scale) = decimal_component(numerator)?;
+    let (mut denominator, denominator_scale) = decimal_component(denominator)?;
+    if numerator == 0 || denominator == 0 {
+        return None;
+    }
+    let exponent = numerator_scale.checked_sub(denominator_scale)?;
+    let power = exponent.checked_abs()?;
+    if power > 38 {
+        return None;
+    }
+
+    let common = greatest_common_divisor(numerator, denominator);
+    numerator /= common;
+    denominator /= common;
+    if exponent > 0 {
+        let mut factor = 10_u128.checked_pow(power as u32)?;
+        let common = greatest_common_divisor(denominator, factor);
+        denominator /= common;
+        factor /= common;
+        numerator = numerator.checked_mul(factor)?;
+    } else if exponent < 0 {
+        let mut factor = 10_u128.checked_pow(power as u32)?;
+        let common = greatest_common_divisor(numerator, factor);
+        numerator /= common;
+        factor /= common;
+        denominator = denominator.checked_mul(factor)?;
+    }
+    Some(numerator as f64 / denominator as f64)
+}
+
+fn decimal_component(value: &str) -> Option<(u128, i32)> {
+    let value = trim_css_whitespace(value);
+    let value = if let Some(unsigned) = value.strip_prefix('+') {
+        unsigned
+    } else if let Some(unsigned) = value.strip_prefix('-') {
+        if value.parse::<f64>().ok()? != 0.0 {
+            return None;
+        }
+        unsigned
+    } else {
+        value
+    };
+    let (significand, exponent) = if let Some(index) = value.find(['e', 'E']) {
+        let (significand, exponent) = value.split_at(index);
+        (significand, exponent.get(1..)?.parse::<i32>().ok()?)
+    } else {
+        (value, 0)
+    };
+
+    let mut coefficient = 0_u128;
+    let mut fraction_digits = 0_i32;
+    let mut trailing_zeros = 0_i32;
+    let mut has_decimal_point = false;
+    let mut has_digit = false;
+    let mut has_nonzero = false;
+    for byte in significand.bytes() {
+        if byte == b'.' && !has_decimal_point {
+            has_decimal_point = true;
+            continue;
+        }
+        if !byte.is_ascii_digit() {
+            return None;
+        }
+        has_digit = true;
+        if has_decimal_point {
+            fraction_digits = fraction_digits.checked_add(1)?;
+        }
+        let digit = u128::from(byte - b'0');
+        if !has_nonzero && digit == 0 {
+            continue;
+        }
+        has_nonzero = true;
+        if digit == 0 {
+            trailing_zeros = trailing_zeros.checked_add(1)?;
+            continue;
+        }
+        for _ in 0..trailing_zeros {
+            coefficient = coefficient.checked_mul(10)?;
+        }
+        trailing_zeros = 0;
+        coefficient = coefficient.checked_mul(10)?.checked_add(digit)?;
+    }
+    if !has_digit {
+        return None;
+    }
+    if !has_nonzero {
+        return Some((0, 0));
+    }
+    let scale = exponent
+        .checked_sub(fraction_digits)?
+        .checked_add(trailing_zeros)?;
+    Some((coefficient, scale))
+}
+
+fn greatest_common_divisor(mut left: u128, mut right: u128) -> u128 {
+    while right != 0 {
+        (left, right) = (right, left % right);
+    }
+    left
 }
 
 #[derive(Clone, Copy)]
@@ -484,6 +590,10 @@ mod tests {
         assert!(matches_link_media(
             Some("(aspect-ratio: 1.6e1 / 1e0)"),
             viewport(1600.0, 100.0)
+        ));
+        assert!(matches_link_media(
+            Some("(aspect-ratio: 1.2/0.8)"),
+            viewport(3.0, 2.0)
         ));
     }
 
