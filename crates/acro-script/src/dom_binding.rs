@@ -1047,6 +1047,13 @@ const DOM_BOOTSTRAP: &str = r#"
       bridge.appendChild(handleFor(this), handleFor(child));
       return child;
     } },
+    removeChild: { value(child) {
+      if (arguments.length === 0) throw new TypeErrorCtor("removeChild requires a node argument");
+      if (!bridge.removeChild(handleFor(this), handleFor(child))) {
+        throw namedError("NotFoundError", "The node to be removed is not a child of this node");
+      }
+      return child;
+    } },
     reset: { value() {
       const handle = handleFor(this);
       if (!bridge.isForm(handle)) throw new TypeErrorCtor("reset requires a form element");
@@ -2003,6 +2010,22 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "removeChild",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, parent: Object<'js>, child: Object<'js>| {
+                    let parent =
+                        parse_token(&parent).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let child =
+                        parse_token(&child).map_err(|error| throw_binding_error(&ctx, error))?;
+                    remove_child(&state, parent, child)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "eventTarget",
             Function::new(
                 ctx.clone(),
@@ -2868,6 +2891,26 @@ fn append_child(
     document
         .append_child(parent.node_id, child.node_id)
         .map_err(DocumentBindingError::Dom)
+}
+
+fn remove_child(
+    state: &Rc<RefCell<BindingState>>,
+    parent: NodeHandle,
+    child: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    if parent.generation != child.generation {
+        return Err(DocumentBindingError::StaleHandle);
+    }
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, parent)?;
+    if document.node(child.node_id).is_none() {
+        return Err(DocumentBindingError::InvalidNode);
+    }
+    match document.remove_child(parent.node_id, child.node_id) {
+        Ok(()) => Ok(true),
+        Err(DomError::NotFoundChild) => Ok(false),
+        Err(error) => Err(DocumentBindingError::Dom(error)),
+    }
 }
 
 fn get_attribute(

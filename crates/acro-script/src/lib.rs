@@ -3030,6 +3030,95 @@ mod tests {
     }
 
     #[test]
+    fn remove_child_returns_stable_wrapper_and_keeps_detached_subtree_traversable() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const main = document.querySelector('#main');
+                  const button = document.querySelector('.primary');
+                  const sibling = main.firstChild.nextSibling;
+                  const group = document.createElement('div');
+                  group.className = 'detached';
+                  const leaf = document.createElement('span');
+                  leaf.className = 'leaf';
+                  button.appendChild(group);
+                  group.appendChild(leaf);
+                  const removed = main.removeChild(button);
+                  const detached = removed === button
+                    && main.firstChild === sibling
+                    && sibling.nextSibling === null
+                    && main.querySelector('.primary') === null
+                    && button.firstChild === group
+                    && group.firstChild === leaf
+                    && leaf.closest('.detached') === group
+                    && leaf.closest('.primary') === button;
+                  const reattached = main.appendChild(removed) === button
+                    && main.querySelector('.primary') === button
+                    && main.firstChild === sibling
+                    && sibling.nextSibling === button
+                    && button.firstChild === group;
+                  return detached && reattached;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn remove_child_reports_not_found_and_rejects_missing_or_stale_arguments() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.status = document.getElementById('status'); globalThis.detached = document.createElement('span'); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        let before_wrong_parent = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_throws_named(
+            &mut runtime,
+            "status.removeChild(detached)",
+            "NotFoundError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "status.firstChild.removeChild(detached)",
+            "NotFoundError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_wrong_parent),
+            "rejected removals leave the tree revision unchanged"
+        );
+        assert_throws_named(&mut runtime, "status.removeChild()", "TypeError");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.attached = document.createElement('span'); status.appendChild(attached) === attached"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        runtime
+            .bind_document(document_with_status("Fresh"))
+            .expect("replacement document binds");
+        assert_eq!(
+            runtime.evaluate("globalThis.newChild = document.createElement('span'); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_throws_named(&mut runtime, "attached.removeChild(newChild)", "TypeError");
+    }
+
+    #[test]
     fn trusted_node_creation_respects_aggregate_document_limits() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         let document = Document::with_limits(DocumentLimits {

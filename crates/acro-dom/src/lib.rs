@@ -222,6 +222,7 @@ pub enum DomError {
     InvalidTextInputCaretOffset,
     AlreadyParented,
     InvalidParent,
+    NotFoundChild,
     InvalidNode,
     TextDataTooLarge,
 }
@@ -4755,6 +4756,115 @@ impl Document {
         }
     }
 
+    fn recompute_textarea_ancestor_state_for_subtree(&mut self, subtree_root: NodeId) {
+        let mut current = Some(subtree_root);
+        while let Some(id) = current {
+            let has_textarea_ancestor = self.nodes[id.index()].parent.is_some_and(|parent_id| {
+                let parent = &self.nodes[parent_id.index()];
+                parent.has_textarea_ancestor
+                    || matches!(&parent.kind, NodeKind::Element(element) if is_textarea(element))
+            });
+            self.nodes[id.index()].has_textarea_ancestor = has_textarea_ancestor;
+            current = self.next_node_within_subtree(id, subtree_root);
+        }
+    }
+
+    fn normalize_radio_subtree_after_tree_removal(&mut self, subtree_root: NodeId) {
+        let mut checked_groups: HashMap<RadioGroupScope, HashSet<Box<str>>> = HashMap::new();
+        let mut current = Some(subtree_root);
+        while let Some(id) = current {
+            if self.input_checkedness(id) == Some(true) {
+                if let Some((tree_root, form_owner, name)) = self.radio_group_key(id) {
+                    let scope = RadioGroupScope {
+                        tree_root,
+                        form_owner,
+                    };
+                    if !checked_groups.entry(scope).or_default().insert(name.into()) {
+                        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+                        self.checkedness_states.resize(state_bytes, 0);
+                        set_checkedness_state(
+                            &mut self.checkedness_states,
+                            id.index(),
+                            CHECKEDNESS_DIRTY_UNCHECKED,
+                        );
+                    }
+                }
+            }
+            current = self.next_node_within_subtree(id, subtree_root);
+        }
+    }
+
+    fn subtree_affects_connected_radio_groups(&self, subtree_root: NodeId) -> bool {
+        let Some(index) = self.radio_index.as_ref() else {
+            return false;
+        };
+        if !index.form_owner_index_valid && !index.explicit_form_radios.is_empty() {
+            return true;
+        }
+        let track_referenced_ids = !index.form_owner_references.is_empty();
+        let mut current = Some(subtree_root);
+        while let Some(id) = current {
+            if let Some(NodeKind::Element(element)) = self.node(id).map(Node::kind) {
+                if is_radio_input(element) {
+                    return true;
+                }
+                if track_referenced_ids
+                    && element_attribute_value(element, "id")
+                        .is_some_and(|value| index.form_owner_references.contains_key(value))
+                {
+                    return true;
+                }
+            }
+            current = self.next_node_within_subtree(id, subtree_root);
+        }
+        false
+    }
+
+    /// Detaches a direct child while preserving its node IDs and internal subtree links.
+    pub fn remove_child(&mut self, parent: NodeId, child: NodeId) -> Result<(), DomError> {
+        if parent.index() >= self.nodes.len() || child.index() >= self.nodes.len() {
+            return Err(DomError::InvalidNode);
+        }
+        if self.nodes[child.index()].parent != Some(parent) {
+            return Err(DomError::NotFoundChild);
+        }
+        let rebuild_radio_groups = self.tree_root(parent) == Some(self.root())
+            && self.subtree_affects_connected_radio_groups(child);
+
+        let mut previous = None;
+        let mut current = self.nodes[parent.index()].first_child;
+        while current != Some(child) {
+            let Some(current_id) = current else {
+                return Err(DomError::InvalidParent);
+            };
+            previous = Some(current_id);
+            current = self.nodes[current_id.index()].next_sibling;
+        }
+
+        let next_revision = self.next_mutation_revision()?;
+        let next_sibling = self.nodes[child.index()].next_sibling;
+        if let Some(previous) = previous {
+            self.nodes[previous.index()].next_sibling = next_sibling;
+        } else {
+            self.nodes[parent.index()].first_child = next_sibling;
+        }
+        if self.nodes[parent.index()].last_child == Some(child) {
+            self.nodes[parent.index()].last_child = previous;
+        }
+        self.nodes[child.index()].parent = None;
+        self.nodes[child.index()].next_sibling = None;
+        self.mutation_revision = next_revision;
+
+        self.invalidate_textarea_value_revisions_for_ancestors(Some(parent), next_revision);
+        self.reset_clean_textarea_carets_for_ancestors(Some(parent));
+        self.recompute_textarea_ancestor_state_for_subtree(child);
+        if rebuild_radio_groups {
+            self.rebuild_connected_radio_groups();
+        }
+        self.normalize_radio_subtree_after_tree_removal(child);
+        Ok(())
+    }
+
     pub fn append_child(&mut self, parent: NodeId, child: NodeId) -> Result<(), DomError> {
         if parent.index() >= self.nodes.len() || child.index() >= self.nodes.len() {
             return Err(DomError::InvalidNode);
@@ -5396,7 +5506,8 @@ impl Iterator for SelectOptionNodes<'_> {
 mod tests {
     use super::{
         Attribute, CHECKEDNESS_STATES_PER_BYTE, Document, DocumentLimits, DomError,
-        MAX_TEXT_NODE_DATA_BYTES, NodeKind, TextInputCaretMove, TextInputSelectionDirection,
+        MAX_TEXT_NODE_DATA_BYTES, NodeId, NodeKind, TextInputCaretMove,
+        TextInputSelectionDirection,
     };
     use std::borrow::Cow;
     use std::sync::Arc;
@@ -11192,5 +11303,221 @@ mod tests {
             Err(DomError::InvalidParent)
         );
         assert_eq!(document.node(child).unwrap().parent(), None);
+    }
+
+    #[test]
+    fn remove_child_preserves_subtrees_and_repairs_parent_sibling_links() {
+        let mut document = Document::new();
+        let parent = document.create_element("parent", vec![]).unwrap();
+        let first = document.create_element("first", vec![]).unwrap();
+        let middle = document.create_element("middle", vec![]).unwrap();
+        let nested = document.create_element("nested", vec![]).unwrap();
+        let last = document.create_element("last", vec![]).unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        document.append_child(parent, first).unwrap();
+        document.append_child(parent, middle).unwrap();
+        document.append_child(middle, nested).unwrap();
+        document.append_child(parent, last).unwrap();
+
+        let before_revision = document.mutation_revision();
+        document.remove_child(parent, middle).unwrap();
+        assert_eq!(document.mutation_revision(), before_revision + 1);
+        assert_eq!(
+            document.children(parent).collect::<Vec<_>>(),
+            vec![first, last]
+        );
+        assert_eq!(document.node(first).unwrap().next_sibling(), Some(last));
+        assert_eq!(document.node(last).unwrap().next_sibling(), None);
+        assert_eq!(document.node(middle).unwrap().parent(), None);
+        assert_eq!(document.node(middle).unwrap().next_sibling(), None);
+        assert_eq!(document.node(middle).unwrap().first_child(), Some(nested));
+        assert_eq!(document.node(nested).unwrap().parent(), Some(middle));
+
+        document.remove_child(parent, first).unwrap();
+        assert_eq!(document.node(parent).unwrap().first_child(), Some(last));
+        assert_eq!(document.node(parent).unwrap().last_child, Some(last));
+        document.remove_child(parent, last).unwrap();
+        assert_eq!(document.node(parent).unwrap().first_child(), None);
+        assert_eq!(document.node(parent).unwrap().last_child, None);
+
+        let only = document.create_element("only", vec![]).unwrap();
+        document.append_child(parent, only).unwrap();
+        document.remove_child(parent, only).unwrap();
+        assert_eq!(document.node(parent).unwrap().first_child(), None);
+        assert_eq!(document.node(parent).unwrap().last_child, None);
+    }
+
+    #[test]
+    fn remove_child_rejects_nonchildren_and_revision_exhaustion_atomically() {
+        let mut document = Document::new();
+        let parent = document.create_element("parent", vec![]).unwrap();
+        let other_parent = document.create_element("other", vec![]).unwrap();
+        let child = document.create_element("child", vec![]).unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        document
+            .append_child(document.root(), other_parent)
+            .unwrap();
+        document.append_child(parent, child).unwrap();
+        let revision = document.mutation_revision();
+
+        assert_eq!(
+            document.remove_child(other_parent, child),
+            Err(DomError::NotFoundChild)
+        );
+        assert_eq!(
+            document.remove_child(parent, document.root()),
+            Err(DomError::NotFoundChild)
+        );
+        assert_eq!(
+            document.remove_child(parent, NodeId::from_index(10_000).unwrap()),
+            Err(DomError::InvalidNode)
+        );
+        assert_eq!(document.mutation_revision(), revision);
+        assert_eq!(document.node(child).unwrap().parent(), Some(parent));
+        assert_eq!(document.node(parent).unwrap().first_child(), Some(child));
+
+        document.mutation_revision = u64::MAX;
+        assert_eq!(
+            document.remove_child(parent, child),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(document.mutation_revision(), u64::MAX);
+        assert_eq!(document.node(child).unwrap().parent(), Some(parent));
+        assert_eq!(document.node(parent).unwrap().first_child(), Some(child));
+    }
+
+    #[test]
+    fn removing_subtree_recomputes_textarea_ancestor_state_and_invalidates_value_cache() {
+        let mut document = Document::new();
+        let outer = document.create_element("textarea", vec![]).unwrap();
+        let wrapper = document.create_element("div", vec![]).unwrap();
+        let text = document.create_text("value").unwrap();
+        let nested = document.create_element("textarea", vec![]).unwrap();
+        let nested_text = document.create_text("inner").unwrap();
+        document.append_child(document.root(), outer).unwrap();
+        document.append_child(outer, wrapper).unwrap();
+        document.append_child(wrapper, text).unwrap();
+        document.append_child(wrapper, nested).unwrap();
+        document.append_child(nested, nested_text).unwrap();
+        document.set_text_input_caret_offset(outer, 1).unwrap();
+        assert_eq!(document.text_input_caret_offset(outer), Some(1));
+        assert!(document.node(text).unwrap().has_textarea_ancestor);
+        assert!(document.node(nested_text).unwrap().has_textarea_ancestor);
+
+        document.remove_child(outer, wrapper).unwrap();
+        let revision = document.mutation_revision();
+        assert_eq!(document.text_input_caret_offset(outer), Some(0));
+        assert_eq!(document.text_input_value(outer).as_deref(), Some(""));
+        assert_eq!(
+            document
+                .textarea_value_revisions
+                .as_ref()
+                .and_then(|revisions| revisions.values.get(&outer)),
+            Some(&revision)
+        );
+        assert!(!document.node(wrapper).unwrap().has_textarea_ancestor);
+        assert!(!document.node(text).unwrap().has_textarea_ancestor);
+        assert!(!document.node(nested).unwrap().has_textarea_ancestor);
+        assert!(document.node(nested_text).unwrap().has_textarea_ancestor);
+    }
+
+    #[test]
+    fn removal_normalizes_disconnected_radio_groups_and_rebuilds_referenced_form_owners() {
+        let mut document = Document::new();
+        let first_form = document
+            .create_element("form", vec![Attribute::new("id", "first")])
+            .unwrap();
+        let second_form = document
+            .create_element("form", vec![Attribute::new("id", "second")])
+            .unwrap();
+        let wrapper = document.create_element("div", vec![]).unwrap();
+        let first_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "group"),
+                    Attribute::new("form", "first"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let second_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "group"),
+                    Attribute::new("form", "second"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), first_form).unwrap();
+        document.append_child(document.root(), second_form).unwrap();
+        document.append_child(document.root(), wrapper).unwrap();
+        document.append_child(wrapper, first_radio).unwrap();
+        document.append_child(wrapper, second_radio).unwrap();
+        assert_eq!(document.input_checkedness(first_radio), Some(true));
+        assert_eq!(document.input_checkedness(second_radio), Some(true));
+
+        document.remove_child(document.root(), wrapper).unwrap();
+        assert_eq!(document.input_checkedness(first_radio), Some(true));
+        assert_eq!(document.input_checkedness(second_radio), Some(false));
+
+        let mut owner_document = Document::new();
+        let first_owner = owner_document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let next_owner = owner_document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let radio = owner_document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "group"),
+                    Attribute::new("form", "owner"),
+                ],
+            )
+            .unwrap();
+        owner_document
+            .append_child(owner_document.root(), first_owner)
+            .unwrap();
+        owner_document
+            .append_child(owner_document.root(), next_owner)
+            .unwrap();
+        owner_document
+            .append_child(owner_document.root(), radio)
+            .unwrap();
+        assert_eq!(
+            owner_document.radio_group_key(radio).unwrap().1,
+            Some(first_owner)
+        );
+        owner_document
+            .remove_child(owner_document.root(), first_owner)
+            .unwrap();
+        assert_eq!(
+            owner_document.radio_group_key(radio).unwrap().1,
+            Some(next_owner)
+        );
+    }
+
+    #[test]
+    fn removing_and_reattaching_option_updates_clean_selectedness() {
+        let mut document = Document::new();
+        let select = document.create_element("select", vec![]).unwrap();
+        let option = document
+            .create_element("option", vec![Attribute::new("selected", "")])
+            .unwrap();
+        document.append_child(document.root(), select).unwrap();
+        document.append_child(select, option).unwrap();
+        assert_eq!(document.select_selected_option(select), Some(option));
+
+        document.remove_child(select, option).unwrap();
+        assert_eq!(document.select_selected_option(select), None);
+        document.append_child(select, option).unwrap();
+        assert_eq!(document.select_selected_option(select), Some(option));
     }
 }
