@@ -33,6 +33,14 @@ struct SimpleQuerySelector<'a> {
     id_count: usize,
     classes: [Option<&'a str>; MAX_QUERY_SELECTOR_TERMS],
     class_count: usize,
+    attributes: [Option<AttributeQueryTerm<'a>>; MAX_QUERY_SELECTOR_TERMS],
+    attribute_count: usize,
+}
+
+#[derive(Clone, Copy)]
+struct AttributeQueryTerm<'a> {
+    name: &'a str,
+    value: Option<&'a str>,
 }
 
 impl<'a> SimpleQuerySelector<'a> {
@@ -51,6 +59,8 @@ impl<'a> SimpleQuerySelector<'a> {
             id_count: 0,
             classes: [None; MAX_QUERY_SELECTOR_TERMS],
             class_count: 0,
+            attributes: [None; MAX_QUERY_SELECTOR_TERMS],
+            attribute_count: 0,
         };
         let mut cursor = 0;
         if bytes[0] == b'*' {
@@ -64,27 +74,37 @@ impl<'a> SimpleQuerySelector<'a> {
 
         while cursor < bytes.len() {
             let marker = bytes[cursor];
-            if marker != b'#' && marker != b'.' {
-                return None;
+            match marker {
+                b'#' | b'.' => {
+                    let start = cursor.checked_add(1)?;
+                    let end = consume_query_selector_identifier(bytes, start)?;
+                    if marker == b'#' {
+                        let slot = selector.ids.get_mut(selector.id_count)?;
+                        *slot = Some(&source[start..end]);
+                        selector.id_count += 1;
+                    } else {
+                        let slot = selector.classes.get_mut(selector.class_count)?;
+                        *slot = Some(&source[start..end]);
+                        selector.class_count += 1;
+                    }
+                    cursor = end;
+                }
+                b'[' => {
+                    let (end, term) = consume_query_selector_attribute(source, cursor)?;
+                    let slot = selector.attributes.get_mut(selector.attribute_count)?;
+                    *slot = Some(term);
+                    selector.attribute_count += 1;
+                    cursor = end;
+                }
+                _ => return None,
             }
-            let start = cursor.checked_add(1)?;
-            let end = consume_query_selector_identifier(bytes, start)?;
-            if marker == b'#' {
-                let slot = selector.ids.get_mut(selector.id_count)?;
-                *slot = Some(&source[start..end]);
-                selector.id_count += 1;
-            } else {
-                let slot = selector.classes.get_mut(selector.class_count)?;
-                *slot = Some(&source[start..end]);
-                selector.class_count += 1;
-            }
-            cursor = end;
         }
 
         (selector.tag_name.is_some()
             || selector.universal
             || selector.id_count != 0
-            || selector.class_count != 0)
+            || selector.class_count != 0
+            || selector.attribute_count != 0)
             .then_some(selector)
     }
 
@@ -122,7 +142,86 @@ impl<'a> SimpleQuerySelector<'a> {
                             .any(|token| token == expected)
                 })
             })
+            && self.attributes[..self.attribute_count]
+                .iter()
+                .flatten()
+                .copied()
+                .all(|term| {
+                    element.attributes.iter().any(|attribute| {
+                        attribute.name.as_ref().eq_ignore_ascii_case(term.name)
+                            && term
+                                .value
+                                .is_none_or(|expected| attribute.value.as_ref() == expected)
+                    })
+                })
     }
+}
+
+fn query_selector_whitespace(byte: u8) -> bool {
+    matches!(byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ')
+}
+
+fn skip_query_selector_whitespace(bytes: &[u8], mut cursor: usize) -> usize {
+    while bytes
+        .get(cursor)
+        .is_some_and(|byte| query_selector_whitespace(*byte))
+    {
+        cursor += 1;
+    }
+    cursor
+}
+
+fn consume_query_selector_attribute(
+    source: &str,
+    start: usize,
+) -> Option<(usize, AttributeQueryTerm<'_>)> {
+    let bytes = source.as_bytes();
+    if bytes.get(start) != Some(&b'[') {
+        return None;
+    }
+
+    let name_start = skip_query_selector_whitespace(bytes, start.checked_add(1)?);
+    let name_end = consume_query_selector_identifier(bytes, name_start)?;
+    let name = &source[name_start..name_end];
+    let mut cursor = skip_query_selector_whitespace(bytes, name_end);
+    if bytes.get(cursor) == Some(&b']') {
+        return Some((
+            cursor.checked_add(1)?,
+            AttributeQueryTerm { name, value: None },
+        ));
+    }
+    if bytes.get(cursor) != Some(&b'=') {
+        return None;
+    }
+
+    cursor = skip_query_selector_whitespace(bytes, cursor.checked_add(1)?);
+    let quote = *bytes.get(cursor)?;
+    if quote != b'\'' && quote != b'"' {
+        return None;
+    }
+    let value_start = cursor.checked_add(1)?;
+    cursor = value_start;
+    while let Some(byte) = bytes.get(cursor).copied() {
+        if byte == quote {
+            let value = &source[value_start..cursor];
+            cursor = skip_query_selector_whitespace(bytes, cursor.checked_add(1)?);
+            if bytes.get(cursor) != Some(&b']') {
+                return None;
+            }
+            return Some((
+                cursor.checked_add(1)?,
+                AttributeQueryTerm {
+                    name,
+                    value: Some(value),
+                },
+            ));
+        }
+        if matches!(byte, b'\\' | b'\n' | b'\x0c' | b'\r' | 0) {
+            return None;
+        }
+        cursor += 1;
+    }
+    None
 }
 
 fn query_selector_ident_start(byte: u8) -> bool {

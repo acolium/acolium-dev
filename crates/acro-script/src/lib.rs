@@ -1642,6 +1642,8 @@ mod tests {
                 vec![
                     Attribute::new("id", "shared"),
                     Attribute::new("class", "action primary"),
+                    Attribute::new("DATA-state", "ready"),
+                    Attribute::new("data-empty", ""),
                 ],
             )
             .expect("first button fits default document limits");
@@ -2644,6 +2646,78 @@ mod tests {
     }
 
     #[test]
+    fn attribute_query_selectors_are_bounded_and_shared_by_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const main = document.querySelector('main'); const button = document.querySelector('button.action'); return document.querySelector('[DATA-state]') === button && document.querySelector('button.action[data-state=\"ready\"]#shared') === button && main.querySelector('[ data-state = \"ready\" ]') === button && main.querySelector(\"[ data-state = 'ready' ]\") === button && button.matches('[DATA-state=\"ready\"]') && button.matches('[data-empty=\"\"]') && !button.matches('[data-state=\"READY\"]') && !button.matches('[missing]'); })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "document, subtree and receiver matching share presence and quoted exact-value selectors; exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const main = document.querySelector('main'); const button = document.querySelector('button.action'); button.setAttribute('data-state', 'busy'); return document.querySelector('[data-state=\"busy\"]') === button && main.querySelector('[data-state=\"busy\"]') === button && button.matches('[DATA-state=\"busy\"]') && !button.matches('[data-state=\"ready\"]'); })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "all three APIs observe current attribute values"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const main = document.querySelector('main'); const button = document.querySelector('button.action'); button.removeAttribute('data-state'); return document.querySelector('[data-state]') === null && main.querySelector('[data-state]') === null && !button.matches('[data-state]') && button.matches('[data-empty]'); })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "all three APIs observe removed attributes while empty values remain present"
+        );
+
+        assert_eq!(
+            runtime.evaluate("document.querySelector('[data-empty]'.repeat(32)) !== null"),
+            Ok(ScriptValue::Boolean(true)),
+            "32 fixed-capacity attribute terms parse and match"
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('[data-empty]'.repeat(33))",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('[data-state=ready]')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('[data-state=\"ready]')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('[data-state=\"ready\" i]')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('[data-state~=\"ready\"]')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('[data-state=\"rea' + String.fromCharCode(92) + 'dy\"]')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector('a'.repeat(1025))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn element_matches_tests_only_the_current_receiver_element() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         let mut document = document_with_query_targets();
@@ -2667,7 +2741,7 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
-                "(() => { const main = document.querySelector('#main'); const button = document.querySelector('#shared'); const generic = document.createElement('x-widget'); generic.setAttribute('id', 'generic'); generic.className = 'custom token'; const select = document.querySelector('#match-select'); const option = document.querySelector('#match-option'); const text = document.createTextNode('text'); button.appendChild(generic); globalThis.matchMain = main; globalThis.matchButton = button; globalThis.matchGeneric = generic; globalThis.matchSelect = select; globalThis.matchOption = option; globalThis.matchText = text; return main.matches('MAIN') && main.matches('*') && main.matches('.page.shell#main') && !main.matches('section') && button.matches('BUTTON.action#shared') && !button.matches('.page') && !button.matches('x-widget') && generic.matches('X-WIDGET#generic.custom') && generic.matches('*') && !generic.matches('button') && select.matches('SELECT') && option.matches('option') && typeof text.matches === 'undefined'; })()"
+                "(() => { const main = document.querySelector('#main'); const button = document.querySelector('#shared'); const generic = document.createElement('x-widget'); generic.setAttribute('id', 'generic'); generic.setAttribute('data-state', 'nested'); generic.className = 'custom token'; const select = document.querySelector('#match-select'); const option = document.querySelector('#match-option'); const text = document.createTextNode('text'); button.appendChild(generic); globalThis.matchMain = main; globalThis.matchButton = button; globalThis.matchGeneric = generic; globalThis.matchSelect = select; globalThis.matchOption = option; globalThis.matchText = text; return main.matches('MAIN') && main.matches('*') && main.matches('.page.shell#main') && !main.matches('section') && button.matches('BUTTON.action#shared') && !button.matches('.page') && !button.matches('x-widget') && !button.matches('[data-state=\"nested\"]') && generic.matches('X-WIDGET#generic.custom') && generic.matches('*') && !generic.matches('button') && select.matches('SELECT') && option.matches('option') && typeof text.matches === 'undefined'; })()"
             ),
             Ok(ScriptValue::Boolean(true)),
             "matches checks generic, name-reflecting, select and option element wrappers"
