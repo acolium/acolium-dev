@@ -124,8 +124,8 @@ pub struct ImageFragment {
     pub node: NodeId,
     pub resource: Option<ImageResourceId>,
     pub alt_text: Option<TextResourceId>,
-    /// Concrete size of the replaced object inside `rect`, centered using the initial
-    /// `object-position` value. Hit testing and the element's layout continue to use `rect`.
+    /// Concrete object size for `object-fit`; cover may exceed `rect` and be cropped
+    /// by paint. Hit testing and the element's layout continue to use `rect`.
     pub object_size: Size,
     pub rect: Rect,
     pub cursor: Cursor,
@@ -2888,9 +2888,30 @@ fn image_object_size(rect: Rect, object_fit: ObjectFit, image_info: Option<Image
     let intrinsic_height = f64::from(image_info.height);
     let box_width = f64::from(rect.size.width);
     let box_height = f64::from(rect.size.height);
-    let scale = (box_width / intrinsic_width).min(box_height / intrinsic_height);
-    let width = (intrinsic_width * scale).min(box_width) as f32;
-    let height = (intrinsic_height * scale).min(box_height) as f32;
+    let (scale, covers_box) = match object_fit {
+        ObjectFit::Fill => return rect.size,
+        ObjectFit::Contain => (
+            (box_width / intrinsic_width).min(box_height / intrinsic_height),
+            false,
+        ),
+        ObjectFit::Cover => (
+            (box_width / intrinsic_width).max(box_height / intrinsic_height),
+            true,
+        ),
+    };
+    let scaled_width = intrinsic_width * scale;
+    let scaled_height = intrinsic_height * scale;
+    let (width, height) = if covers_box {
+        (
+            (scaled_width as f32).max(rect.size.width),
+            (scaled_height as f32).max(rect.size.height),
+        )
+    } else {
+        (
+            scaled_width.min(box_width) as f32,
+            scaled_height.min(box_height) as f32,
+        )
+    };
     if width.is_finite() && height.is_finite() {
         Size::new(width, height)
     } else {
@@ -15913,6 +15934,35 @@ mod tests {
         assert_eq!(layout.images.len(), 1);
         assert_eq!(layout.images[0].rect.size, Size::new(80.0, 36.0));
         assert_eq!(layout.images[0].object_size, Size::new(72.0, 36.0));
+    }
+
+    #[test]
+    fn object_fit_cover_uses_cover_constraint_without_changing_element_box() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:covered.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<img id='picture' src='memory:covered.png' style='width:80px;height:36px;object-fit:cover'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+
+        assert_eq!(layout.images.len(), 1);
+        assert_eq!(layout.images[0].rect.size, Size::new(80.0, 36.0));
+        assert_eq!(layout.images[0].object_size, Size::new(80.0, 40.0));
     }
 
     #[test]

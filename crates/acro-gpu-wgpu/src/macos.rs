@@ -1629,7 +1629,11 @@ impl WgpuRenderer {
                         return Err(WgpuRendererError::SceneTooLarge);
                     }
                 }
-                DisplayCommand::DrawImage { resource, rect } => {
+                DisplayCommand::DrawImage {
+                    resource,
+                    rect,
+                    uv_rect,
+                } => {
                     let image = scene
                         .image_resource(*resource)
                         .ok_or(WgpuRendererError::MissingImageResource)?;
@@ -1637,7 +1641,12 @@ impl WgpuRenderer {
                     if !append_quad(
                         &mut self.vertices,
                         *rect,
-                        [0.0, 0.0, 1.0, 1.0],
+                        [
+                            uv_rect.origin.x,
+                            uv_rect.origin.y,
+                            uv_rect.origin.x + uv_rect.size.width,
+                            uv_rect.origin.y + uv_rect.size.height,
+                        ],
                         Color::WHITE,
                         2.0,
                         viewport,
@@ -3466,12 +3475,12 @@ mod tests {
     use super::{
         BatchTexture, GPU_BLOCK_SCROLL_OFFSET_BYTES, GPU_CLIP_CONTEXT_BYTES, GpuBlockScrollOffset,
         GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES, MAX_RENDER_VERTEX_BYTES,
-        MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS, SceneTransform, append_rounded_border,
-        append_rounded_fill, append_rounded_fill_with_limit, block_scroll_offset_ndc_y,
-        clip_scissor, color_to_linear_array, color_to_wgpu, image_texture_plan,
-        next_vertex_buffer_capacity, push_selection_draw_batch, rounded_border_side,
-        rounded_outline, rounded_segments, scene_transform, selection_clip_instance,
-        viewport_clip_scissor,
+        MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS, SceneTransform, append_quad,
+        append_rounded_border, append_rounded_fill, append_rounded_fill_with_limit,
+        block_scroll_offset_ndc_y, clip_scissor, color_to_linear_array, color_to_wgpu,
+        image_texture_plan, next_vertex_buffer_capacity, push_selection_draw_batch,
+        rounded_border_side, rounded_outline, rounded_segments, scene_transform,
+        selection_clip_instance, viewport_clip_scissor,
     };
 
     fn image_display_list(resource: ImageResourceId, images: ImageResources) -> DisplayList {
@@ -3479,6 +3488,7 @@ mod tests {
             commands: vec![DisplayCommand::DrawImage {
                 resource,
                 rect: Rect::new(0.0, 0.0, 32.0, 16.0),
+                uv_rect: Rect::new(0.0, 0.0, 1.0, 1.0),
             }],
             image_resources: images,
             ..DisplayList::default()
@@ -3494,6 +3504,32 @@ mod tests {
             next_vertex_buffer_capacity(262_144, MAX_RENDER_VERTEX_BYTES),
             MAX_RENDER_VERTEX_BYTES
         );
+    }
+
+    #[test]
+    fn cropped_image_uvs_reach_the_quad_vertices() {
+        let mut vertices = Vec::new();
+        let uv_rect = Rect::new(0.0, 0.05, 1.0, 0.9);
+
+        assert!(append_quad(
+            &mut vertices,
+            Rect::new(10.0, 20.0, 80.0, 36.0),
+            [
+                uv_rect.origin.x,
+                uv_rect.origin.y,
+                uv_rect.origin.x + uv_rect.size.width,
+                uv_rect.origin.y + uv_rect.size.height,
+            ],
+            Color::WHITE,
+            2.0,
+            Size::new(100.0, 100.0),
+        ));
+
+        assert_eq!(vertices.len(), 6);
+        assert_eq!(vertices[0].uv, [0.0, 0.05]);
+        assert_eq!(vertices[1].uv, [0.0, 0.95]);
+        assert_eq!(vertices[2].uv, [1.0, 0.05]);
+        assert_eq!(vertices[5].uv, [1.0, 0.95]);
     }
 
     #[test]

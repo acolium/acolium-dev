@@ -43,6 +43,7 @@ pub enum DisplayCommand {
     DrawImage {
         resource: ImageResourceId,
         rect: Rect,
+        uv_rect: Rect,
     },
     DrawText {
         source: TextResourceId,
@@ -660,9 +661,11 @@ pub fn build_display_list_with_images(
                     .resource
                     .filter(|resource| image_resources.get(*resource).is_some())
                 {
+                    let (rect, uv_rect) = image_draw_geometry(fragment.rect, fragment.object_size);
                     commands.push(DisplayCommand::DrawImage {
                         resource,
-                        rect: centered_object_rect(fragment.rect, fragment.object_size),
+                        rect,
+                        uv_rect,
                     });
                 } else {
                     commands.push(DisplayCommand::FillRect {
@@ -1286,6 +1289,40 @@ fn centered_object_rect(element_rect: Rect, object_size: acro_geometry::Size) ->
     )
 }
 
+fn image_draw_geometry(element_rect: Rect, object_size: acro_geometry::Size) -> (Rect, Rect) {
+    let full_uv_rect = Rect::new(0.0, 0.0, 1.0, 1.0);
+    if object_size.width <= element_rect.size.width
+        && object_size.height <= element_rect.size.height
+    {
+        return (
+            centered_object_rect(element_rect, object_size),
+            full_uv_rect,
+        );
+    }
+
+    if !object_size.width.is_finite()
+        || !object_size.height.is_finite()
+        || object_size.width <= 0.0
+        || object_size.height <= 0.0
+        || !element_rect.size.width.is_finite()
+        || !element_rect.size.height.is_finite()
+        || element_rect.size.width < 0.0
+        || element_rect.size.height < 0.0
+    {
+        return (element_rect, full_uv_rect);
+    }
+
+    let visible_width = (element_rect.size.width / object_size.width).clamp(0.0, 1.0);
+    let visible_height = (element_rect.size.height / object_size.height).clamp(0.0, 1.0);
+    let uv_rect = Rect::new(
+        (1.0 - visible_width) * 0.5,
+        (1.0 - visible_height) * 0.5,
+        visible_width,
+        visible_height,
+    );
+    (element_rect, uv_rect)
+}
+
 fn is_hittable_rect(rect: Rect) -> bool {
     rect.origin.x.is_finite()
         && rect.origin.y.is_finite()
@@ -1518,6 +1555,7 @@ mod tests {
 
     use super::{
         AxisClip, DisplayCommand, HitTestItem, build_display_list, build_display_list_with_images,
+        image_draw_geometry,
     };
 
     struct FixedMeasurer;
@@ -2599,6 +2637,60 @@ mod tests {
         )));
         assert_eq!(display.image_hit_regions[0].rect, image.rect);
         assert_eq!(display.link_hit_regions[0].rect, image.rect);
+    }
+
+    #[test]
+    fn covered_image_crops_centered_source_while_hits_keep_element_bounds() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:covered.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<a href='/image'><img src='memory:covered.png' style='width:80px;height:36px;object-fit:cover'></a>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let image = &layout.images[0];
+        let display = build_display_list_with_images(&layout, &images);
+        let expected_uv = Rect::new(0.0, 0.05, 1.0, 0.9);
+        let draw = display.commands.iter().find_map(|command| match command {
+            DisplayCommand::DrawImage { rect, uv_rect, .. } => Some((*rect, *uv_rect)),
+            _ => None,
+        });
+
+        let (draw_rect, uv_rect) = draw.expect("decoded image emits a draw command");
+        assert_eq!(draw_rect, image.rect);
+        assert!((uv_rect.origin.x - expected_uv.origin.x).abs() < 0.000_01);
+        assert!((uv_rect.origin.y - expected_uv.origin.y).abs() < 0.000_01);
+        assert!((uv_rect.size.width - expected_uv.size.width).abs() < 0.000_01);
+        assert!((uv_rect.size.height - expected_uv.size.height).abs() < 0.000_01);
+        assert_eq!(display.image_hit_regions[0].rect, image.rect);
+        assert_eq!(display.link_hit_regions[0].rect, image.rect);
+    }
+
+    #[test]
+    fn cover_geometry_crops_the_wider_source_axis() {
+        let element_rect = Rect::new(10.0, 20.0, 36.0, 80.0);
+        let (draw_rect, uv_rect) =
+            image_draw_geometry(element_rect, acro_geometry::Size::new(160.0, 80.0));
+
+        assert_eq!(draw_rect, element_rect);
+        assert!((uv_rect.origin.x - 0.3875).abs() < 0.000_01);
+        assert_eq!(uv_rect.origin.y, 0.0);
+        assert!((uv_rect.size.width - 0.225).abs() < 0.000_01);
+        assert_eq!(uv_rect.size.height, 1.0);
     }
 
     #[test]
@@ -4065,8 +4157,13 @@ mod tests {
 
         assert!(display.commands.iter().any(|command| matches!(
             command,
-            DisplayCommand::DrawImage { resource: found, rect }
+            DisplayCommand::DrawImage {
+                resource: found,
+                rect,
+                uv_rect,
+            }
                 if *found == resource && *rect == layout.images[0].rect
+                    && *uv_rect == Rect::new(0.0, 0.0, 1.0, 1.0)
         )));
         assert!(display.commands.iter().all(|command| !matches!(
             command,

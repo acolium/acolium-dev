@@ -3446,6 +3446,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "object-fit" => match value.to_ascii_lowercase().as_str() {
                 "fill" => Some(Property::ObjectFit(ObjectFit::Fill)),
                 "contain" => Some(Property::ObjectFit(ObjectFit::Contain)),
+                "cover" => Some(Property::ObjectFit(ObjectFit::Cover)),
                 _ => None,
             }
             .into_iter()
@@ -5685,7 +5686,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_object_fit_fill_and_contain_and_ignores_other_values() {
+    fn parses_object_fit_fill_contain_and_cover_and_ignores_other_values() {
         assert_eq!(
             parse_declarations(
                 "object-fit: CONTAIN; object-fit: fill; object-fit: cover; object-fit: none; object-fit: scale-down;"
@@ -5693,6 +5694,7 @@ mod tests {
             [
                 Property::ObjectFit(ObjectFit::Contain),
                 Property::ObjectFit(ObjectFit::Fill),
+                Property::ObjectFit(ObjectFit::Cover),
             ]
         );
     }

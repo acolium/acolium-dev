@@ -519,6 +519,7 @@ pub enum ObjectFit {
     #[default]
     Fill,
     Contain,
+    Cover,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -6023,14 +6024,14 @@ mod tests {
     #[test]
     fn object_fit_is_non_inherited_and_author_cascade_wins() {
         let document = parse(
-            "<style>#parent { object-fit: contain; } #author { object-fit: contain; } #important { object-fit: contain !important; } #important { object-fit: fill; }</style><div id='parent'><img id='child'></div><img id='author'><img id='inline' style='object-fit: contain'><img id='important' style='object-fit: fill'>",
+            "<style>#parent { object-fit: cover; } #author { object-fit: contain; } #important { object-fit: contain !important; } #important { object-fit: fill; }</style><div id='parent'><img id='child'></div><img id='author'><img id='inline' style='object-fit: contain'><img id='important' style='object-fit: fill'>",
         )
         .unwrap();
         let styles = compute_styles(&document);
 
         assert_eq!(
             styles.get(node_with_id(&document, "parent")).object_fit,
-            ObjectFit::Contain
+            ObjectFit::Cover
         );
         assert_eq!(
             styles.get(node_with_id(&document, "child")).object_fit,
