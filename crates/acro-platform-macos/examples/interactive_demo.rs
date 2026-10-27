@@ -4120,8 +4120,16 @@ mod demo {
                     .find(|port| port.node == node_id)
                     .copied();
                 if let Some(port) = port {
-                    let consumes_x = requested_x && port.max_scroll_x > 0.0;
-                    let consumes_y = requested_y;
+                    let (scrolls_x, scrolls_y) =
+                        self.styles.as_ref().map_or((false, false), |styles| {
+                            let style = styles.get(port.node);
+                            (
+                                matches!(style.overflow_x, Overflow::Auto | Overflow::Scroll),
+                                matches!(style.overflow_y, Overflow::Auto | Overflow::Scroll),
+                            )
+                        });
+                    let consumes_x = requested_x && scrolls_x && port.max_scroll_x > 0.0;
+                    let consumes_y = requested_y && scrolls_y;
                     if self
                         .scene
                         .block_scroll_port_for_clip_context(port.clip_context_id)
@@ -21807,6 +21815,50 @@ mod demo {
                     .scroll_offset_x,
                 port.max_scroll_x
             );
+        }
+
+        #[test]
+        fn horizontal_only_scrollport_preserves_vertical_page_wheel_fallback() {
+            let html = "<div id='port' style='width:120px;height:48px;overflow-x:auto;overflow-y:hidden'><div style='width:420px;height:96px'>wide content</div></div><div style='height:600px'>page overflow</div>";
+            let mut model = rendered_model_with_html(html, 300.0);
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let port_node = element_with_id(document, "port").expect("the port exists");
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .copied()
+                .expect("the horizontal block scrollport is retained");
+            assert!(port.max_scroll_y > 0.0);
+            let window_position = test_window_position_for_page_point(
+                &model,
+                Point::new(
+                    port.viewport_rect.origin.x + 8.0,
+                    port.viewport_rect.origin.y + 10.0,
+                ),
+            );
+            model.hover_position = Some(window_position);
+
+            let effects = model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 20.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(effects.redraw);
+            assert_eq!(model.scroll_offset.y, 20.0);
+            let port = model
+                .scene
+                .block_scroll_ports()
+                .iter()
+                .find(|port| port.node == port_node)
+                .unwrap();
+            assert_eq!(port.scroll_offset_y, 0.0);
         }
 
         #[test]
