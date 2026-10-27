@@ -4,72 +4,70 @@ Date: 2026-10-27
 
 ## Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`
-- Head at this checkpoint: `c58f0ff4c3ff80b67ff7e18b1b493da6641f4e65` (`style: resolve relative font sizes`), parent `7c673f36ecbe0da5f7aa3b7c09abcf484aa55b40`
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Feature checkpoint: `588855067ae702cb5d4bb6673d9248d897c87984` (`style: resolve relative line heights`), parent `1c55ad11f01cdbc319980a8335091552cd63b45a`.
 - No pull request is known or attached. Do not push or create one without explicit authorization.
 - `.github/workflows/` remains absent; preserve the local-only CI policy.
 
 ## Target completed
 
-Add parent-relative percentage and `em` values to the existing CSS `font-size` subset. Resolve them to finite absolute `f32` values in the existing parent-first cascade without adding retained computed-style state.
+Add CSS `line-height` percentages and `em` to the existing subset. Resolve them against the element's final computed font size, independent of declaration order, and store them as absolute lengths. Preserve inherited unitless numbers as multipliers and keep the existing `LineHeight` and computed-style representations unchanged.
 
 ## Changes and commits
 
-- `c58f0ff4c3ff80b67ff7e18b1b493da6641f4e65` (`style: resolve relative font sizes`) adds parsing and parent-relative resolution for non-negative percentages and `em`, preserves pixel and unitless-zero behavior, and skips values whose results exceed finite `f32` range. Style tests cover nested resolution, rejection, overflow fallback and `!important`; layout confirms a 150% child of a 20px parent measures at 30px. Architecture, testing, performance, roadmap and evidence docs record the subset and its limits.
-- The exact feature commit received a fresh GPT-6 Luna High review with no actionable findings. The reviewer confirmed the parent binding and clean worktree, independently passed both focused tests, and verified `git show --check`.
-- Its parent `7c673f36ecbe0da5f7aa3b7c09abcf484aa55b40` records the completed `Node.textContent` slice and received a fresh GPT-6 Luna High review with no actionable findings. The preceding `e23ac38708f203e6fb3492eaa4dab244fd4b897c` script feature commit and `ecded375a682d00fc18568f7045da2d77ee6c076` DOM primitive commit were also reviewed as recorded in earlier handovers.
+- `588855067ae702cb5d4bb6673d9248d897c87984` (`style: resolve relative line heights`), parent `1c55ad11f01cdbc319980a8335091552cd63b45a`, adds parsing and finite resolution for percentages and `em`. It defers the winning line-height until all same-element font-size candidates are applied, then scans earlier cascade candidates if a relative result cannot fit in `f32`. Style tests cover declaration order, absolute versus multiplier inheritance, source order, stylesheet/inline `!important`, and overflow fallback; layout confirms 150% at 20px produces 30px line spacing. Architecture, testing, performance, roadmap and evidence docs describe the bounded subset.
+- A fresh GPT-6 Luna High review of the exact feature commit reported no actionable findings. The reviewer verified the SHA and parent, the final-size resolution, inheritance, cascade and fallback; focused checks passed.
+- `1c55ad11f01cdbc319980a8335091552cd63b45a` (`docs: hand over relative font sizes`) records the preceding font-size slice and its exact GPT-6 Luna High review. That handover commit also received a fresh exact-commit review with no actionable findings.
 
 ## Verification actually performed
 
-- `CARGO_NET_OFFLINE=true cargo test -p acro-style font_size -- --nocapture` passed both focused style tests.
-- `CARGO_NET_OFFLINE=true cargo test -p acro-layout relative_font_size_reaches_text_layout_metrics -- --nocapture` passed the layout test.
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0: workspace checks and tests, all example tests including 206 interactive-demo tests, strict Clippy, formatting and the no-hosted-CI guard passed.
-- `./scripts/render-smoke.sh` exited 0 and matched all three trace fixtures.
-- `cargo fmt --all -- --check` and `git diff --check` passed before commit. `.github/workflows/` is absent.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-style line_height -- --nocapture` passed all three matching tests. Separate focused parser and relative-style tests also passed.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-layout relative_line_height_reaches_text_line_spacing -- --nocapture` passed.
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0 on the final feature tree, including workspace/example tests, all 206 interactive-demo tests, strict Clippy, formatting and the no-hosted-CI guard.
+- `./scripts/render-smoke.sh` exited 0; all three CPU trace fixtures matched.
+- `./scripts/native-render-smoke.sh` first failed in the sandbox with LaunchServices `NSOSStatusErrorDomain -10822`. Retried outside the sandbox with normal GUI access; it exited 0, matched all nine tracked visual baselines, the zoomed overlay and block-scroll/single-axis clip probes, and left tracked evidence unchanged. Native fixtures do not specifically target relative line-height.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
 
 ## Verification not performed
 
-- `./scripts/native-render-smoke.sh` exited 1 because macOS LaunchServices could not open the test app (`NSOSStatusErrorDomain -10822`, server unavailable). Running `target/debug/examples/native_render` directly produced `com.apple.hiservices-xpcservice` connection errors and no fresh capture; that process was stopped. Native visual output for this slice is unverified.
-- No parser/style latency benchmark, allocator/RSS measurement, external-browser comparison or physical-input acceptance was performed. This is a bounded CSS Fonts slice, not complete CSS Level 3, ES2026 or browser conformance.
+- No dedicated relative-line-height native pixel fixture, external-browser comparison, parser/style latency benchmark, allocator/RSS measurement or physical-input acceptance was performed.
+- This slice is not complete CSS Inline Layout Level 3, CSS 3.0, ES2026 or browser-conformance evidence.
 
 ## Before/after observations
 
-Before this slice, `font-size` accepted pixel lengths and unitless zero only. It now accepts non-negative percentages and `em`, resolving against the already-computed parent size. The resolved value remains in the existing scalar; style records gain no fields, cache or scratch capacity. Layout tests show the resolved size affects text measurement and fragment width.
+Before this slice, `line-height` accepted `normal`, non-negative unitless numbers and pixel lengths. It now also accepts non-negative percentages and case-insensitive `em` units. Those values resolve against final computed font size and inherit as absolute lengths; numbers remain inherited multipliers. No computed-style field, layout representation, cache or scratch buffer was added.
 
 ## Known limitations and risks
 
-- `rem`, other relative units, font-size keywords, CSS-wide keywords and broader CSS Fonts behavior remain unsupported.
-- The renderer smoke fixtures do not exercise relative font sizes. Native app capture was blocked by the local LaunchServices failure.
-- External-page JavaScript remains disabled; neither this slice nor its tests establish ES2026 conformance or complete user interaction.
+- Other line-height units, `calc()`, CSS-wide keywords and broader inline-layout behavior remain unsupported.
+- The native smoke validates existing renderer fixtures, not a relative-line-height-specific pixel change. Parsing/resolution cost has not been benchmarked; elements with line-height declarations perform a bounded reverse scan of the cascade candidates.
+- External-page JavaScript remains disabled. Full CSS, ES2026 and browser readiness remain open.
 
 ## Why work stops at this checkpoint
 
-The bounded `font-size` target is implemented, locally verified, committed and reviewed. Continue the active product-readiness goal at the next bounded target below.
+The bounded line-height target is implemented, locally verified, committed and reviewed. Continue the active product-readiness goal with the next bounded target below.
 
 ## Next bounded target
 
-Extend `line-height` to accept non-negative percentage and `em` values alongside `normal`, unitless non-negative numbers and pixel lengths. Resolve percentages and `em` against the element's final computed font size, then store them as absolute finite lengths so descendants inherit those lengths; preserve unitless numbers as inherited multipliers. Keep the existing `LineHeight` representation and computed-style record size unchanged. Ignore negative, non-finite and unrepresentable results. Other length units and broader CSS Inline/Layout conformance remain out of scope.
-
-Read the CSS style architecture, parser and cascade, existing line-height tests, and layout consumers before editing. Consult [CSS Inline Layout Level 3, line-height](https://www.w3.org/TR/css-inline-3/). Add tests for same-element font-size declaration order, percent/em resolution, absolute-length inheritance across a changed child font size, source order and `!important`, invalid/overflow values, and a layout metric effect. Update architecture, testing, evidence, performance and roadmap records. Run focused tests, the full local gate and render smoke; retry native render smoke, recording any LaunchServices limitation precisely.
-
-Commit plan: make one coherent implementation/tests/evidence commit named `style: resolve relative line heights`; obtain a fresh GPT-6 Luna High review of that exact commit before any next commit. Then update and commit this mandatory handover as a separate docs commit, and obtain a fresh exact-commit review before further commits. Amend only the local feature commit if review finds a defect, rerun affected checks, and review the corrected exact commit.
+Add CSS Fonts Level 3 absolute `font-size` keywords `xx-small`, `x-small`, `small`, `medium`, `large`, `x-large` and `xx-large`. Use the standard Level 3 scaling guidance relative to a 16px `medium` baseline: 3/5, 3/4, 8/9, 1, 6/5, 3/2 and 2. Resolve each keyword directly to the existing finite computed `font_size` scalar in the parent-first style pass, with no retained record growth. Keep `larger`/`smaller`, `xxx-large`, `rem` and other relative units outside this slice. Consult [CSS Fonts Level 3, `font-size`](https://www.w3.org/TR/css-fonts-3/#font-size-prop). Test case-insensitive parsing, all table entries, inheritance, cascade/source order and `!important`, finite results, and layout metrics. Update architecture, testing, evidence, performance and roadmap records; run focused tests, the full local gate, render smoke and native-render smoke. Create one implementation/tests/evidence commit named `style: support absolute font size keywords`; review that exact commit with a fresh GPT-6 Luna High agent before making any following commit. Then update and separately commit this handover, and review its exact commit before further work.
 
 ## Invariants to preserve
 
-- Compute `%` and `em` from the element's final computed `font_size`, independent of declaration order. Relative lengths become absolute computed lengths and therefore inherit without being recomputed from a descendant's font size; unitless values remain multipliers.
-- Keep arithmetic finite and non-negative within representable `f32` range, with no computed-style record growth, new per-node sidecar or unbounded scratch.
-- Preserve existing `normal`, pixel-length and unitless-number semantics, source/declaration order and `!important` precedence. Do not add unsafe Rust, hosted CI, a PR or a push.
+- Keep percentage/`em` `font-size` parent-relative behavior and the line-height final-font-size behavior just recorded.
+- Use the CSS Fonts Level 3 scale factors with `medium` at 16px; finite nonnegative results only. Preserve cascade precedence and existing `ComputedStyle` size.
+- Do not add unsafe Rust, hosted CI, a PR or a push. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit.
 
 ## Recommended first actions
 
-1. Verify this handover commit and obtain its fresh GPT-6 Luna High exact-commit review before starting the next code commit.
-2. Inspect `parse_line_height`, `LineHeight`, `apply_sorted_candidates`, `user_agent_style`, line-height consumers in `acro-layout`, and nearby tests; establish baseline behavior before edits.
-3. Add parser, cascade, inheritance and layout tests before changing parser or style resolution.
+1. Confirm this handover commit's parent, branch and clean worktree; verify its exact-commit review.
+2. Read the style value parser/cascade, font-size tests, current architecture/testing/performance contracts, and the relevant CSS Fonts Level 3 section.
+3. Add parser, cascade/inheritance and layout-metric tests before changing font-size keyword resolution.
 
 ## Do not assume
 
-- Do not assume native rendering passed: LaunchServices was unavailable and no new native capture was produced.
-- Do not claim full CSS Level 3, ES2026, WebIDL or browser compatibility from this slice.
+- Acrolium’s planned table uses CSS Fonts Level 3 scaling guidance with an explicit `medium=16px` baseline. The specification permits user agents to tune the factors; this slice intentionally fixes the table to that chosen baseline. Do not claim support for relative-size keywords.
+- The native renderer smoke passed, but its fixtures do not specifically exercise keyword font sizes or relative line-height.
+- Do not claim full CSS 3.0, ES2026, WebIDL or browser compatibility from these bounded slices.
 - Do not push, publish, create a PR or add `.github/workflows/` without explicit authorization.
 
 ## Previous handover — 2026-10-27 (bounded attribute value operators)
