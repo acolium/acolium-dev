@@ -113,7 +113,7 @@ pub(super) enum Property {
     Bottom(Option<f32>),
     FontSize(FontSizeValue),
     LineHeight(LineHeightValue),
-    FontWeight(u16),
+    FontWeight(FontWeightValue),
     Italic(bool),
     Width(Option<LengthPercentage>),
     Height(Option<f32>),
@@ -138,6 +138,13 @@ pub(super) enum FontSizeValue {
     Em(f32),
     AbsoluteKeyword(AbsoluteFontSizeKeyword),
     RelativeKeyword(RelativeFontSizeKeyword),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum FontWeightValue {
+    Number(u16),
+    Bolder,
+    Lighter,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -4689,13 +4696,16 @@ fn parse_tab_size(source: &str) -> Option<TabSize> {
     parse_length(source, false).and_then(TabSize::length)
 }
 
-fn parse_font_weight(source: &str) -> Option<u16> {
+fn parse_font_weight(source: &str) -> Option<FontWeightValue> {
     match source.to_ascii_lowercase().as_str() {
-        "normal" => Some(400),
-        "bold" => Some(700),
+        "normal" => Some(FontWeightValue::Number(400)),
+        "bold" => Some(FontWeightValue::Number(700)),
+        "bolder" => Some(FontWeightValue::Bolder),
+        "lighter" => Some(FontWeightValue::Lighter),
         _ => {
             let weight = source.parse::<u16>().ok()?;
-            ((100..=900).contains(&weight) && weight % 100 == 0).then_some(weight)
+            ((100..=900).contains(&weight) && weight % 100 == 0)
+                .then_some(FontWeightValue::Number(weight))
         }
     }
 }
@@ -5265,7 +5275,7 @@ fn hex_digit(byte: u8) -> Option<u8> {
 mod tests {
     use super::{
         AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
-        LineHeightValue, NthChild, Property, RelativeFontSizeKeyword, RuleIndex,
+        FontWeightValue, LineHeightValue, NthChild, Property, RelativeFontSizeKeyword, RuleIndex,
         SelectorMatchScratch, parse_color, parse_declarations, parse_declarations_with_importance,
         parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
@@ -5702,6 +5712,28 @@ mod tests {
             ]
         );
         assert!(parse_declarations("font-size: -1px; font-size: -1%; font-size: -1em; font-size: NaN%; font-size: 1e100em").is_empty());
+    }
+
+    #[test]
+    fn parses_relative_font_weight_keywords_case_insensitively() {
+        assert_eq!(
+            parse_declarations(
+                "font-weight: BOLDER; font-weight: LiGhTeR; font-weight: normal; font-weight: bold; font-weight: 600"
+            ),
+            [
+                Property::FontWeight(FontWeightValue::Bolder),
+                Property::FontWeight(FontWeightValue::Lighter),
+                Property::FontWeight(FontWeightValue::Number(400)),
+                Property::FontWeight(FontWeightValue::Number(700)),
+                Property::FontWeight(FontWeightValue::Number(600)),
+            ]
+        );
+        assert!(
+            parse_declarations(
+                "font-weight: 0; font-weight: 950; font-weight: 101; font-weight: 700.0"
+            )
+            .is_empty()
+        );
     }
 
     #[test]

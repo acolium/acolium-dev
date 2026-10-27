@@ -151,6 +151,10 @@ Browser task tests preserve the target and finite Enter/Space activation key. Ru
 
 Style tests cover pixel, zero, percentage and `em` parsing; case-insensitive parsing and scaling of all seven absolute-size keywords plus `larger` and `smaller`; absolute keyword inheritance independent of the parent size; nearest-table rounding and lower-entry tie resolution for relative keywords; table-bound extrapolation; invalid negative, non-finite and overflowing values; and source-order and `!important` cascade precedence. Layout verifies relative sizing, absolute keywords and relative keywords reach text measurement and fragment width. See [font-size evidence](../evidence/css-relative-font-size.md).
 
+## CSS relative font-weight coverage
+
+Style tests cover case-insensitive `bolder`/`lighter` parsing, all nine inherited-weight mapping rows, nested relative weights, source order and `!important`. Layout verifies the resolved weight reaches text measurement and fragment metrics on element style targets; font-weight overrides on the bounded `::placeholder` target remain unsupported. See [relative font-weight evidence](../evidence/css-relative-font-weight.md).
+
 ## CSS relative line-height coverage
 
 Style tests cover `normal`, numbers, pixel lengths, percentages and `em`; same-element declaration-order independence from `font-size`; percentage/em conversion to absolute inherited lengths; unitless multiplier inheritance; source-order and `!important` precedence; and finite overflow fallback. Layout verifies a 150% line-height on 20px text produces 30px line spacing. See [relative line-height evidence](../evidence/css-relative-line-height.md).

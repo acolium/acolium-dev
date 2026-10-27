@@ -1696,7 +1696,10 @@ fn compute_styles_with_resolver(
                 }
                 apply_sorted_candidates(
                     &mut computed,
-                    inherited.font_size,
+                    FontValueBasis {
+                        font_size: inherited.font_size,
+                        font_weight: inherited.font_weight,
+                    },
                     &mut candidates,
                     &mut position_offsets,
                     &mut text_decoration_color,
@@ -1747,7 +1750,10 @@ fn compute_styles_with_resolver(
                         let mut placeholder_text_decoration_color = None;
                         apply_sorted_candidates(
                             &mut placeholder,
-                            computed.font_size,
+                            FontValueBasis {
+                                font_size: computed.font_size,
+                                font_weight: computed.font_weight,
+                            },
                             &mut candidates,
                             &mut placeholder_position_offsets,
                             &mut placeholder_text_decoration_color,
@@ -2085,9 +2091,15 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
+struct FontValueBasis {
+    font_size: f32,
+    font_weight: u16,
+}
+
 fn apply_sorted_candidates(
     style: &mut ComputedStyle,
-    font_size_basis: f32,
+    font_basis: FontValueBasis,
     candidates: &mut [CascadeCandidate],
     position_offsets: &mut PositionOffsetScratch,
     text_decoration_color: &mut Option<Option<Color>>,
@@ -2111,7 +2123,7 @@ fn apply_sorted_candidates(
         }
         apply_property(
             style,
-            font_size_basis,
+            font_basis,
             candidate.property,
             position_offsets,
             text_decoration_color,
@@ -2217,6 +2229,25 @@ fn resolve_relative_font_size(
     }
 }
 
+fn resolve_font_weight(value: css::FontWeightValue, inherited_weight: u16) -> u16 {
+    use css::FontWeightValue;
+    match value {
+        FontWeightValue::Number(weight) => weight,
+        FontWeightValue::Bolder => match inherited_weight {
+            100 | 200 | 300 => 400,
+            400 | 500 => 700,
+            600 | 700 | 800 | 900 => 900,
+            _ => inherited_weight,
+        },
+        FontWeightValue::Lighter => match inherited_weight {
+            100 | 200 | 300 | 400 | 500 => 100,
+            600 | 700 => 400,
+            800 | 900 => 700,
+            _ => inherited_weight,
+        },
+    }
+}
+
 fn resolve_line_height(value: css::LineHeightValue, font_size: f32) -> Option<LineHeight> {
     match value {
         css::LineHeightValue::Normal => Some(LineHeight::Normal),
@@ -2278,7 +2309,7 @@ fn append_matching_rule_candidates(
 
 fn apply_property(
     style: &mut ComputedStyle,
-    font_size_basis: f32,
+    font_basis: FontValueBasis,
     property: css::Property,
     position_offsets: &mut PositionOffsetScratch,
     text_decoration_color: &mut Option<Option<Color>>,
@@ -2386,12 +2417,14 @@ fn apply_property(
         Property::Top(value) => position_offsets.top = value,
         Property::Bottom(value) => position_offsets.bottom = value,
         Property::FontSize(value) => {
-            if let Some(value) = resolve_font_size(value, font_size_basis) {
+            if let Some(value) = resolve_font_size(value, font_basis.font_size) {
                 style.font_size = value;
             }
         }
         Property::LineHeight(_) => unreachable!("line-height resolves after font-size candidates"),
-        Property::FontWeight(value) => style.font_weight = value,
+        Property::FontWeight(value) => {
+            style.font_weight = resolve_font_weight(value, font_basis.font_weight)
+        }
         Property::Italic(value) => style.italic = value,
         Property::Width(value) => {
             style.width = value;
@@ -4551,6 +4584,83 @@ mod tests {
                 .font_size,
             16.0
         );
+    }
+
+    #[test]
+    fn relative_font_weight_keywords_follow_the_parent_mapping() {
+        let mappings = [
+            (100, 400, 100),
+            (200, 400, 100),
+            (300, 400, 100),
+            (400, 700, 100),
+            (500, 700, 100),
+            (600, 900, 400),
+            (700, 900, 400),
+            (800, 900, 700),
+            (900, 900, 700),
+        ];
+        let mut markup = String::from("<main>");
+        for (parent, _, _) in mappings {
+            markup.push_str(&format!(
+                "<div style='font-weight:{parent}'><span id='bolder-{parent}' style='font-weight:bolder'></span><span id='lighter-{parent}' style='font-weight:lighter'></span></div>"
+            ));
+        }
+        markup.push_str(
+            "<div style='font-weight:500'><span id='nested-parent' style='font-weight:bolder'><i id='nested-child' style='font-weight:bolder'></i></span></div>",
+        );
+        markup.push_str("</main>");
+        let document = parse(&markup).unwrap();
+        let styles = compute_styles(&document);
+
+        for (parent, expected_bolder, expected_lighter) in mappings {
+            let bolder_id = format!("bolder-{parent}");
+            let lighter_id = format!("lighter-{parent}");
+            assert_eq!(
+                styles.get(node_with_id(&document, &bolder_id)).font_weight,
+                expected_bolder,
+                "bolder from {parent}"
+            );
+            assert_eq!(
+                styles.get(node_with_id(&document, &lighter_id)).font_weight,
+                expected_lighter,
+                "lighter from {parent}"
+            );
+        }
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "nested-parent"))
+                .font_weight,
+            700
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "nested-child"))
+                .font_weight,
+            900
+        );
+    }
+
+    #[test]
+    fn relative_font_weight_keywords_follow_cascade_order_and_importance() {
+        let document = parse(
+            "<style>#sheet-important { font-weight:bolder !important; } #inline-important { font-weight:bolder !important; }</style><div style='font-weight:500'><span id='source-order' style='font-weight:bolder;font-weight:lighter'></span><span id='important' style='font-weight:bolder !important;font-weight:lighter'></span><span id='sheet-important' style='font-weight:100'></span><span id='inline-important' style='font-weight:lighter !important'></span><span id='invalid' style='font-weight:bolder;font-weight:invalid'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        for (id, expected) in [
+            ("source-order", 100),
+            ("important", 700),
+            ("sheet-important", 700),
+            ("inline-important", 100),
+            ("invalid", 700),
+        ] {
+            assert_eq!(
+                styles.get(node_with_id(&document, id)).font_weight,
+                expected,
+                "{id}"
+            );
+        }
     }
 
     #[test]

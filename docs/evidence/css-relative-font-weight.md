@@ -1,0 +1,37 @@
+# CSS relative font-weight evidence
+
+## Supported subset
+
+The trusted style path accepts numeric `font-weight` values from 100 through 900 in 100-unit steps, `normal`, `bold`, `bolder` and `lighter`. `normal` and `bold` continue to resolve to 400 and 700. Relative keywords resolve from the inherited parent computed weight using the CSS Fonts Level 3 table:
+
+| Inherited weight | `bolder` | `lighter` |
+| ---: | ---: | ---: |
+| 100 | 400 | 100 |
+| 200 | 400 | 100 |
+| 300 | 400 | 100 |
+| 400 | 700 | 100 |
+| 500 | 700 | 100 |
+| 600 | 900 | 400 |
+| 700 | 900 | 400 |
+| 800 | 900 | 700 |
+| 900 | 900 | 700 |
+
+The mapping follows [CSS Fonts Level 3, `font-weight`](https://www.w3.org/TR/css-fonts-3/#font-weight-prop). Relative resolution uses the parent computed weight even when the same element has several declarations; normal cascade order and `!important` select the winning declaration.
+
+## Implementation and coverage
+
+The parser stores relative values as a small enum alongside the existing numeric values. Cascade application resolves them against the inherited `u16` weight. No computed-style field or per-node sidecar was added. The resolved value continues through the existing element text measurement, fragment and paint paths. The separate bounded `::placeholder` target retains its current color/text-decoration-only behavior; font-weight and other font-metric overrides do not reach placeholder text.
+
+Deterministic style tests cover case-insensitive parsing, unchanged numeric/`normal`/`bold` parsing, rejected values, every mapping row, nested relative weights, source order and stylesheet/inline `!important` precedence. A layout test checks that the resolved 700 and 100 weights reach text measurement and fragment width.
+
+## Scope limits
+
+This does not implement font-family selection, variable-font weights, numeric weights outside 100–900, or general CSS Fonts conformance. The mapping test verifies computed metrics, not native pixel output. No parser/style latency, allocation or RSS benchmark is claimed.
+
+## Verification
+
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed, including workspace and example tests, all 206 interactive-demo tests, strict Clippy and local policy gates.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 check --workspace --all-targets` passed.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; the checked-in CPU render traces matched their fixtures. Those fixtures do not specifically exercise relative font weights.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` could not launch because macOS Launch Services reported that its server process was unavailable. No new native capture was produced, so native pixel output for `bolder`/`lighter` remains unverified.
