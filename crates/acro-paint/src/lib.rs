@@ -2762,6 +2762,81 @@ mod tests {
     }
 
     #[test]
+    fn object_fit_scale_down_centers_the_selected_size_without_clipping_or_changing_hits() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:scaled-down.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<p><a href='/intrinsic'><img src='memory:scaled-down.png' style='width:80px;height:36px;object-fit:scale-down'></a></p><p><a href='/contained'><img src='memory:scaled-down.png' style='width:16px;height:8px;object-fit:scale-down'></a></p><p><a href='/equal'><img src='memory:scaled-down.png' style='width:32px;height:16px;object-fit:scale-down'></a></p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+        let display = build_display_list_with_images(&layout, &images);
+        let draws: Vec<_> = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::DrawImage { rect, uv_rect, .. } => Some((*rect, *uv_rect)),
+                _ => None,
+            })
+            .collect();
+        let full_uv = Rect::new(0.0, 0.0, 1.0, 1.0);
+
+        assert_eq!(draws.len(), 3);
+        assert_eq!(
+            draws[0],
+            (
+                Rect::new(
+                    layout.images[0].rect.origin.x + 24.0,
+                    layout.images[0].rect.origin.y + 10.0,
+                    32.0,
+                    16.0,
+                ),
+                full_uv,
+            )
+        );
+        assert_eq!(draws[1], (layout.images[1].rect, full_uv));
+        assert_eq!(draws[2], (layout.images[2].rect, full_uv));
+        assert_eq!(
+            display
+                .image_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            display
+                .link_hit_regions
+                .iter()
+                .map(|region| region.rect)
+                .collect::<Vec<_>>(),
+            layout
+                .images
+                .iter()
+                .map(|image| image.rect)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn cover_geometry_crops_the_wider_source_axis() {
         let element_rect = Rect::new(10.0, 20.0, 36.0, 80.0);
         let (draw_rect, uv_rect) =

@@ -2,62 +2,60 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (intrinsic object-fit none)
+## Latest handover — 2026-10-27 (object-fit scale-down)
 
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source commit `a37bc60` (`style: support intrinsic object-fit none`) follows handover correction `64c7045` (`docs: clarify object-fit none plan`). A fresh GPT-6 Luna High exact-commit review found no implementation findings. It found one P2 handover issue: this file still described `none` as future work. This handover commit corrects that stale status; review it before any later commit.
-- Fresh GPT-6 Luna High review of handover commit `1dab44f` found one P3 planning ambiguity: its proposed `scale-down` tests mentioned clipping, although the selected size is no larger than the `contain` result, which fits the content box. The `none` candidate itself can exceed that box. This correction removes the impossible selected-size clipping case and pins centered placement and full source UVs.
-- The review of `77bfd62` identified the mixed-axis geometry risk in the original `none` plan. `64c7045` corrected the plan to require centered destination intersection, corresponding UVs and mixed-axis regressions; a fresh exact-commit review accepted that correction.
-- Earlier implementation commits `b8b2f71` (centered `contain`) and `6eb0fc3` (centered `cover`) were accepted by fresh GPT-6 Luna High reviews. The cover capture was pixel-identical because its fixture rows were identical; it proves renderer integration, not a visible crop.
+- The preceding implementation `a37bc60` (`style: support intrinsic object-fit none`) had no source review findings; its fresh GPT-6 Luna High review found a P2 stale-handover issue, corrected in `1dab44f`. Reviews then found a P3 ambiguity in the scale-down test plan, corrected in `2708172` and refined in `7df5ac5`. A fresh GPT-6 Luna High review accepted `7df5ac5` with no findings.
+- The scale-down implementation, its evidence updates and this handover are in the current source commit. Obtain a fresh GPT-6 Luna High review of that exact commit before creating any following commit; update this handover with the commit hash and review result.
+- The review of `77bfd62` identified the mixed-axis geometry risk in the original `none` plan. `64c7045` corrected the plan to require centered destination intersection, corresponding UVs and mixed-axis regressions; a fresh exact-commit review accepted that correction. Earlier centered `contain` and `cover` implementation commits were also accepted by fresh reviews.
 - No pull request exists. Do not push or create one without explicit authorization.
 
 ### Target pursued and completed
 
-- Decoded raster `<img>` now supports the bounded CSS Images Level 3 `object-fit:fill|contain|cover|none` subset. For `none`, decoded intrinsic width and height determine object size at the current CSS-pixel scale. The intrinsic-sized object is centered, its destination is intersected with the content box, and matching source UV bounds are derived from that same intersection. Mixed-axis overflow therefore preserves intrinsic scale on the non-overflowing axis.
-- The element's used box and image/link hit regions remain unchanged. Unresolved-image placeholders remain full-box. Style parsing and non-inherited cascade, layout object size, paint geometry, WGPU UV propagation and deterministic tests cover the new value.
-- The native fixture now visibly shows the centered mixed-axis crop of a two-color 32×16 image in a 16×24 box. Architecture, roadmap, CSS evidence, testing/performance docs and native-render records describe this bounded subset and its evidence limits.
+- Decoded raster `<img>` now supports the bounded CSS Images Level 3 `object-fit:fill|contain|cover|none|scale-down` subset. `scale-down` chooses the smaller concrete size from decoded intrinsic dimensions and the contain result. It selects the intrinsic size in an 80×36 box, the contain size in a 16×8 box, and the shared size at the 32×16 equality boundary for the 32×16 fixture.
+- The selected scale-down object fits inside its element's content box and is centered with the full source UV rectangle. Element sizing and image/link hit regions remain unchanged; images without decoded intrinsic dimensions retain full-box placeholder geometry.
+- Style parsing/cascade, layout, paint placement, deterministic tests and CSS evidence were updated. No source UV, renderer, or retained image-fragment field was added for this value.
 
 ### Verification actually performed
 
-- Focused style parser/cascade tests (2), layout `object-fit` tests (3), the mixed-axis paint test (1), and WGPU cropped-UV vertex test (1) passed.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` completed through workspace and example tests, 198 interactive-demo tests, two native-render tests, strict Clippy, formatting and local policy checks. The wrapper did not retain an explicit exit-code field; subsequent focused and native checks independently passed.
-- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` passed. `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed; `.github/workflows/` remains absent.
-- Native evidence refresh first exposed the old expected images-frame draw count (6); the smoke expectation was updated to 8 and the update run then passed all nine captures, resource metrics and block-scroll probes. A normal native run matched all nine frames and probes with tracked evidence unchanged. The README table matched all nine refreshed frame records.
-- Visual comparison of the refreshed `images-440x540.png` against the prior frame found the expected new crop and following-content shift: 119,864 changed pixels (12.61195%), MAE 8.2407, SSIM 0.914841 at 880×1080. The image has distinct color halves, so this capture visibly distinguishes the crop.
+- Focused style parser/cascade tests (2), layout object-fit tests (4), paint object-fit tests (2), and the unresolved-image fallback test (1) passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0, including workspace tests, 198 interactive-demo tests, two native-render unit tests, strict Clippy, formatting and local policy checks.
+- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` passed with “render traces match fixtures.” `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed; `.github/workflows/` remains absent.
+- Native screenshot refresh was attempted. `scripts/native-render-smoke.sh` compiled the example, then LaunchServices failed to open its app with `kLSServerCommunicationErr` (-10822). Direct execution of the loose example emitted macOS service errors and did not capture; direct execution from `target/Acrolium.app/Contents/MacOS/native_render` exited 134. No native captures or native evidence records were refreshed. The existing checked-in capture remains the previous revision's evidence and does not show `scale-down`.
 
 ### Verification not performed
 
-- No allocation/latency benchmark was run. Native physical input, browser interoperability, Windows/Linux runtime, broad accessibility behavior, and complete CSS 3.0 / ES2026 conformance remain unverified.
+- Native screenshot/render integration for `scale-down`, native physical input, browser interoperability, Windows/Linux runtime, allocation/latency benchmarking, broad accessibility behavior, and complete CSS 3.0 / ES2026 conformance.
 - This is a bounded decoded-raster CSS subset, not full browser readiness or broad standards conformance.
 
 ### Before/after observations
 
-- Before `a37bc60`, decoded raster `<img>` supported fill, centered contain and centered cover. After it, `none` uses intrinsic size and a centered clipped destination with corresponding UVs. Both mixed-axis orientations are covered by assertions; the 32×16 image in a 16×24 box renders a centered 16×16 crop while the element and hit bounds stay 16×24.
-- The native image capture now visibly contains the two-color crop and the expected content shift. Resource and draw-count checks pass with the refreshed records.
+- Before the current source change, `object-fit:scale-down` was ignored by the parser. After it, the 32×16 decoded image stays 32×16 in an 80×36 box, becomes 16×8 in a 16×8 box, and remains 32×16 at equality. Paint centers each selected size and uses full UVs. Image/link hit regions preserve their original element rectangles.
+- Deterministic tests and render traces pass. Native visual output is not claimed because this environment could not run the capture app.
 
 ### Known limitations / risks
 
-- Only decoded raster `<img>` is covered. `scale-down`, non-default `object-position`, other replaced elements, rounded image-content clipping, native input and cross-platform behavior remain unsupported or unverified.
-- The image paint command already carries object size and source UV bounds; no allocation or latency improvement is claimed or benchmarked.
-- `a37bc60` had no implementation review findings; the one P2 finding was the stale handover corrected here.
+- Only decoded raster `<img>` is covered. Non-default `object-position`, other replaced elements and rounded image-content clipping remain unsupported; native and cross-platform behavior remains unverified.
+- The existing object-size field is reused. No allocation or latency improvement is claimed or benchmarked.
+- Current source-commit review is still required before the next commit. Do not treat the earlier documentation reviews as implementation approval.
 
 ### Why this bounded target ended
 
-- The implementation, deterministic geometry coverage, visible native fixture and refreshed evidence are complete. Focused checks, render smoke and native smoke passed, and the fresh exact-commit review found no source issue. This documentation update closes the handover finding and defines the next slice.
+- The bounded value is implemented with parser, cascade, layout, paint/hit and fallback coverage; the full local gate and trace smoke pass. Native capture could not run after two launch paths. Continue only after exact review of the current source commit and a handover update recording its result.
 
 ### Next bounded target
 
-Implement CSS Images Level 3 `object-fit:scale-down` for decoded raster `<img>` only. Compute the concrete object size as if `none` and `contain` were specified, then use whichever produces the smaller concrete size. Use decoded intrinsic raster dimensions and the existing CSS-pixel model. Preserve the element box, default fill, centered contain/cover/none paths, full element hit regions, and full-box unresolved placeholders.
+Add a bounded CSS Images Level 3 `object-position` subset for decoded raster `<img>`: exactly two finite percentage components, each from 0% through 100%, with the initial value `50% 50%`. Keep position non-inherited. For each axis, place the object at `(content size - object size) × percentage`; then intersect overflowed destinations with the content box and derive source UVs from that intersection. This supports alignment within the box for contain/scale-down and source selection for cover/none while preserving the full element and hit rectangles.
 
 ### Invariants and planned sequence
 
-- Re-read this handover and inspect the object-fit evidence, rendering architecture and relevant style, layout, image-fragment, paint and WGPU UV code before editing. Confirm current `ImageInfo` units and fallback behavior.
-- Add style parser, cascade and non-inheritance tests. Add deterministic `scale-down` cases where intrinsic size is smaller than the contain result (choose `none`, e.g. 32×16 in 80×36), where contain is smaller (choose `contain`, e.g. 32×16 in 16×8), and at the equality boundary. Assert the chosen size always fits the content box, centered paint placement with the full source UV rectangle, unchanged element and hit bounds, and full-box unresolved-image behavior. `scale-down` must not produce a clipped destination.
-- Keep `fill` as the default and preserve current contain, cover and none behavior, zero/invalid geometry guards, and centered initial `object-position`. Do not add CSS-wide values, non-default `object-position`, other replaced elements or broad conformance claims in this slice.
-- Update CSS object-fit evidence, architecture, roadmap and relevant test documentation. State implementation and verification limits accurately; do not claim a performance improvement without a relevant benchmark.
-- Run focused tests and `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`; run render smoke for rendering changes and native smoke if fixtures/captures change. Run formatting, `git diff --check` and `scripts/assert-no-ci.sh`; inspect the complete diff before committing one coherent concern.
+- Re-read this handover and inspect the CSS object-fit evidence, render architecture, current percentage parsing and style/cascade APIs, `ImageFragment`, paint geometry, and WGPU UV propagation before editing. Confirm content-box coordinates and all object-size paths.
+- Add parser/cascade tests for the initial centered value, two-value finite percentages in range, non-inheritance and invalid/unsupported forms. Add deterministic paint tests for non-centered contain and scale-down placement, plus cover and mixed-axis none crops with matching UVs. Assert the centered default is pixel/geometry unchanged and image/link hits remain the full element rectangle.
+- Preserve `fill`, all existing object-fit behavior, unresolved-image placeholders, invalid-geometry guards and six renderer vertices. Do not add keywords, pixel lengths, one/three/four-value syntax, `calc()`, other replaced elements or broad conformance claims in this slice.
+- Update CSS object-fit evidence, architecture, roadmap and test docs. Include the current native-launch limitation if it persists; do not claim performance gains without a relevant benchmark.
+- Run focused tests and `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`; run `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, formatting, `git diff --check` and `scripts/assert-no-ci.sh`. Attempt native smoke if the app launch service is available and report the actual result.
 - After each commit, have a fresh GPT-6 Luna High subagent review that exact commit before creating the next commit. Record review findings and corrections in the following handover.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
 

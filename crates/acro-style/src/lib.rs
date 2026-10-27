@@ -521,6 +521,7 @@ pub enum ObjectFit {
     Contain,
     Cover,
     None,
+    ScaleDown,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -6025,7 +6026,7 @@ mod tests {
     #[test]
     fn object_fit_is_non_inherited_and_author_cascade_wins() {
         let document = parse(
-            "<style>#parent { object-fit: none; } #author { object-fit: none; } #important { object-fit: none !important; } #important { object-fit: cover; }</style><div id='parent'><img id='child'></div><img id='author'><img id='inline' style='object-fit: none'><img id='important' style='object-fit: cover'>",
+            "<style>#parent { object-fit: none; } #author { object-fit: scale-down; } #important { object-fit: scale-down !important; } #important { object-fit: cover; }</style><div id='parent'><img id='child'></div><img id='author'><img id='inline' style='object-fit: scale-down'><img id='important' style='object-fit: cover'>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6040,15 +6041,15 @@ mod tests {
         );
         assert_eq!(
             styles.get(node_with_id(&document, "author")).object_fit,
-            ObjectFit::None
+            ObjectFit::ScaleDown
         );
         assert_eq!(
             styles.get(node_with_id(&document, "inline")).object_fit,
-            ObjectFit::None
+            ObjectFit::ScaleDown
         );
         assert_eq!(
             styles.get(node_with_id(&document, "important")).object_fit,
-            ObjectFit::None
+            ObjectFit::ScaleDown
         );
     }
 }

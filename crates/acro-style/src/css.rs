@@ -3448,6 +3448,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 "contain" => Some(Property::ObjectFit(ObjectFit::Contain)),
                 "cover" => Some(Property::ObjectFit(ObjectFit::Cover)),
                 "none" => Some(Property::ObjectFit(ObjectFit::None)),
+                "scale-down" => Some(Property::ObjectFit(ObjectFit::ScaleDown)),
                 _ => None,
             }
             .into_iter()
@@ -5687,16 +5688,17 @@ mod tests {
     }
 
     #[test]
-    fn parses_object_fit_fill_contain_cover_and_none_and_ignores_other_values() {
+    fn parses_object_fit_values_and_ignores_unsupported_values() {
         assert_eq!(
             parse_declarations(
-                "object-fit: CONTAIN; object-fit: fill; object-fit: cover; object-fit: none; object-fit: scale-down;"
+                "object-fit: CONTAIN; object-fit: fill; object-fit: cover; object-fit: none; object-fit: SCALE-DOWN; object-fit: unsupported;"
             ),
             [
                 Property::ObjectFit(ObjectFit::Contain),
                 Property::ObjectFit(ObjectFit::Fill),
                 Property::ObjectFit(ObjectFit::Cover),
                 Property::ObjectFit(ObjectFit::None),
+                Property::ObjectFit(ObjectFit::ScaleDown),
             ]
         );
     }

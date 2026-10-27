@@ -2895,6 +2895,12 @@ fn image_object_size(rect: Rect, object_fit: ObjectFit, image_info: Option<Image
             (box_width / intrinsic_width).min(box_height / intrinsic_height),
             false,
         ),
+        ObjectFit::ScaleDown => (
+            (box_width / intrinsic_width)
+                .min(box_height / intrinsic_height)
+                .min(1.0),
+            false,
+        ),
         ObjectFit::Cover => (
             (box_width / intrinsic_width).max(box_height / intrinsic_height),
             true,
@@ -16002,6 +16008,40 @@ mod tests {
     }
 
     #[test]
+    fn object_fit_scale_down_chooses_the_smaller_size_without_changing_element_boxes() {
+        let mut builder = ImageResourcesBuilder::default();
+        builder
+            .push_encoded(
+                "memory:scaled-down.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = builder.finish();
+        let document = parse(
+            "<img src='memory:scaled-down.png' style='width:80px;height:36px;object-fit:scale-down'><img src='memory:scaled-down.png' style='width:16px;height:8px;object-fit:scale-down'><img src='memory:scaled-down.png' style='width:32px;height:16px;object-fit:scale-down'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document_with_images(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+            &images,
+        )
+        .unwrap();
+
+        assert_eq!(layout.images.len(), 3);
+        assert_eq!(layout.images[0].rect.size, Size::new(80.0, 36.0));
+        assert_eq!(layout.images[0].object_size, Size::new(32.0, 16.0));
+        assert_eq!(layout.images[1].rect.size, Size::new(16.0, 8.0));
+        assert_eq!(layout.images[1].object_size, Size::new(16.0, 8.0));
+        assert_eq!(layout.images[2].rect.size, Size::new(32.0, 16.0));
+        assert_eq!(layout.images[2].object_size, Size::new(32.0, 16.0));
+        assert!(layout.images.iter().all(|image| image.resource.is_some()));
+    }
+
+    #[test]
     fn image_min_max_constraints_preserve_intrinsic_ratio_when_both_dimensions_are_auto() {
         let mut builder = ImageResourcesBuilder::default();
         builder
@@ -16030,8 +16070,10 @@ mod tests {
 
     #[test]
     fn failed_image_keeps_placeholder_geometry_and_emits_alt_text() {
-        let document =
-            parse("<img id='picture' src='memory:missing' alt='unavailable image'>").unwrap();
+        let document = parse(
+            "<img id='picture' src='memory:missing' alt='unavailable image' style='object-fit:scale-down'>",
+        )
+        .unwrap();
         let image = node_with_id(&document, "picture");
         let NodeKind::Element(element) = document.node(image).unwrap().kind() else {
             panic!("expected an image element");
@@ -16057,6 +16099,7 @@ mod tests {
 
         assert_eq!(layout.images.len(), 1);
         assert_eq!(layout.images[0].rect.size, Size::new(300.0, 150.0));
+        assert_eq!(layout.images[0].object_size, layout.images[0].rect.size);
         assert_eq!(layout.images[0].resource, None);
         let alt_text = layout
             .text
