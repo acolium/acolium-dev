@@ -1320,6 +1320,34 @@ fn positioned_object_rect(
     )
 }
 
+fn rect_has_finite_bounds(rect: Rect) -> bool {
+    rect.origin.x.is_finite()
+        && rect.origin.y.is_finite()
+        && rect.size.width.is_finite()
+        && rect.size.height.is_finite()
+        && rect.size.width >= 0.0
+        && rect.size.height >= 0.0
+        && (rect.origin.x + rect.size.width).is_finite()
+        && (rect.origin.y + rect.size.height).is_finite()
+}
+
+fn empty_rect_at_finite_origin(rect: Rect) -> Rect {
+    Rect::new(
+        if rect.origin.x.is_finite() {
+            rect.origin.x
+        } else {
+            0.0
+        },
+        if rect.origin.y.is_finite() {
+            rect.origin.y
+        } else {
+            0.0
+        },
+        0.0,
+        0.0,
+    )
+}
+
 fn valid_position_percent(value: f32) -> f32 {
     if value.is_finite() { value } else { 50.0 }
 }
@@ -1337,6 +1365,9 @@ fn image_draw_geometry(
     object_position: ObjectPosition,
 ) -> (Rect, Rect) {
     let full_uv_rect = Rect::new(0.0, 0.0, 1.0, 1.0);
+    if !rect_has_finite_bounds(element_rect) {
+        return (empty_rect_at_finite_origin(element_rect), full_uv_rect);
+    }
     let horizontal_percent = position_percent(object_position.horizontal());
     let vertical_percent = position_percent(object_position.vertical());
     let position_is_within_box =
@@ -1349,10 +1380,10 @@ fn image_draw_geometry(
         && object_size.width <= element_rect.size.width
         && object_size.height <= element_rect.size.height
     {
-        return (
-            positioned_object_rect(element_rect, object_size, object_position),
-            full_uv_rect,
-        );
+        let object_rect = positioned_object_rect(element_rect, object_size, object_position);
+        if rect_has_finite_bounds(object_rect) {
+            return (object_rect, full_uv_rect);
+        }
     }
 
     if !object_size.width.is_finite()
@@ -1376,13 +1407,7 @@ fn image_draw_geometry(
     let element_bottom = element_rect.origin.y + element_rect.size.height;
     let object_right = object_rect.origin.x + object_rect.size.width;
     let object_bottom = object_rect.origin.y + object_rect.size.height;
-    if !element_right.is_finite()
-        || !element_bottom.is_finite()
-        || !object_rect.origin.x.is_finite()
-        || !object_rect.origin.y.is_finite()
-        || !object_right.is_finite()
-        || !object_bottom.is_finite()
-    {
+    if !rect_has_finite_bounds(object_rect) {
         return (element_rect, full_uv_rect);
     }
 
@@ -1711,7 +1736,7 @@ mod tests {
 
     use super::{
         AxisClip, DisplayCommand, HitTestItem, build_display_list, build_display_list_with_images,
-        image_draw_geometry,
+        image_draw_geometry, positioned_object_rect, rect_has_finite_bounds,
     };
 
     struct FixedMeasurer;
@@ -3310,16 +3335,31 @@ mod tests {
     }
 
     #[test]
-    fn object_position_full_percentage_keeps_extreme_finite_free_space_finite() {
-        let (positioned, uv_rect) = image_draw_geometry(
+    fn object_position_full_percentage_keeps_extreme_free_space_finite() {
+        let object_rect = positioned_object_rect(
             Rect::new(0.0, 0.0, f32::MAX, 80.0),
             Size::new(16.0, 16.0),
             ObjectPosition::new(100.0, 50.0),
         );
+        assert_eq!(object_rect.origin.x, f32::MAX);
+        assert_eq!(object_rect.origin.y, 32.0);
+        assert!(object_rect.origin.x.is_finite());
+    }
 
-        assert_eq!(positioned.origin.x, f32::MAX);
-        assert_eq!(positioned.origin.y, 32.0);
-        assert!(positioned.origin.x.is_finite());
+    #[test]
+    fn object_position_falls_back_when_extreme_quad_edge_overflows() {
+        let element_rect = Rect::new(2.0_f32.powi(102), 0.0, f32::MAX, 80.0);
+        let object_size = Size::new(f32::MAX * 0.5, 16.0);
+        let object_rect =
+            positioned_object_rect(element_rect, object_size, ObjectPosition::new(100.0, 50.0));
+        assert!(object_rect.origin.x.is_finite());
+        assert!(!(object_rect.origin.x + object_rect.size.width).is_finite());
+
+        let (draw_rect, uv_rect) =
+            image_draw_geometry(element_rect, object_size, ObjectPosition::new(100.0, 50.0));
+
+        assert_eq!(draw_rect, element_rect);
+        assert!(rect_has_finite_bounds(draw_rect));
         assert_eq!(uv_rect, Rect::new(0.0, 0.0, 1.0, 1.0));
     }
 
