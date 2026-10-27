@@ -36,6 +36,27 @@ const QUERY_SELECTOR_ONLY_CHILD: u8 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTO
 struct QuerySelectorChildPosition {
     is_first_child: bool,
     is_last_child: bool,
+    element_index: u16,
+}
+
+#[derive(Clone, Copy)]
+struct NthChildFormula {
+    a: i64,
+    b: i64,
+}
+
+impl NthChildFormula {
+    fn matches(self, element_index: u16) -> bool {
+        let index = i128::from(element_index);
+        let a = i128::from(self.a);
+        let b = i128::from(self.b);
+        if a == 0 {
+            return index == b;
+        }
+
+        let difference = index - b;
+        difference % a == 0 && difference / a >= 0
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -50,6 +71,8 @@ struct SimpleQuerySelector<'a> {
     attribute_start: usize,
     attribute_count: usize,
     child_position_pseudo_classes: u8,
+    nth_child_start: usize,
+    nth_child_count: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -66,6 +89,7 @@ struct QuerySelectorBranch {
     compound_count: usize,
     has_adjacent_sibling: bool,
     has_general_sibling: bool,
+    has_child_position_pseudo_class: bool,
 }
 
 struct QuerySelectorTermPool<'storage, 'source> {
@@ -75,6 +99,8 @@ struct QuerySelectorTermPool<'storage, 'source> {
     class_term_count: &'storage mut usize,
     attributes: &'storage mut [Option<AttributeQueryTerm<'source>>; MAX_QUERY_SELECTOR_LIST_TERMS],
     attribute_term_count: &'storage mut usize,
+    nth_child_formulas: &'storage mut [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    nth_child_formula_count: &'storage mut usize,
     total_terms: &'storage mut usize,
 }
 
@@ -93,9 +119,10 @@ struct QuerySelectorMatchFrame {
     ancestor_prefixes: u16,
     previous_element_prefixes: u16,
     preceding_element_prefixes: u16,
+    element_children_seen: u16,
 }
 
-const _: () = assert!(std::mem::size_of::<QuerySelectorMatchFrame>() <= 12);
+const _: () = assert!(std::mem::size_of::<QuerySelectorMatchFrame>() <= 16);
 
 #[derive(Clone, Copy)]
 struct QuerySelectorBacktrackFrame {
@@ -123,9 +150,21 @@ impl QuerySelectorMatchFrame {
             .ok_or(DocumentBindingError::InvalidNode)?;
         let ancestor_prefixes =
             parent.map_or(0, |frame| frame.ancestor_prefixes | frame.matching_prefixes);
+        let element_index =
+            if selector.has_nth_child_pseudo_class && matches!(node.kind(), NodeKind::Element(_)) {
+                parent.map_or(Ok(1), |frame| {
+                    frame
+                        .element_children_seen
+                        .checked_add(1)
+                        .ok_or(DocumentBindingError::InvalidNode)
+                })?
+            } else {
+                0
+            };
         let matching_prefixes = match node.kind() {
             NodeKind::Element(element) => {
-                let child_position = selector.child_position_matches(document, node_id)?;
+                let child_position =
+                    selector.child_position_matches(document, node_id, element_index)?;
                 selector.matching_prefixes(
                     element,
                     parent.map_or(0, |frame| frame.matching_prefixes),
@@ -144,12 +183,16 @@ impl QuerySelectorMatchFrame {
             ancestor_prefixes,
             previous_element_prefixes: 0,
             preceding_element_prefixes: 0,
+            element_children_seen: 0,
         })
     }
 
-    fn record_element_child(&mut self, matching_prefixes: u16) {
+    fn record_element_child(&mut self, matching_prefixes: u16, count_element_index: bool) {
         self.previous_element_prefixes = matching_prefixes;
         self.preceding_element_prefixes |= matching_prefixes;
+        if count_element_index {
+            self.element_children_seen += 1;
+        }
     }
 }
 
@@ -221,6 +264,8 @@ impl<'a> SimpleQuerySelector<'a> {
             attribute_start: *terms.attribute_term_count,
             attribute_count: 0,
             child_position_pseudo_classes: 0,
+            nth_child_start: *terms.nth_child_formula_count,
+            nth_child_count: 0,
         };
         let mut cursor = 0;
         if bytes[0] == b'*' {
@@ -274,6 +319,24 @@ impl<'a> SimpleQuerySelector<'a> {
                     let start = cursor.checked_add(1)?;
                     let end = consume_query_selector_identifier(bytes, start)?;
                     let pseudo_class = &source[start..end];
+                    if pseudo_class.eq_ignore_ascii_case("nth-child") {
+                        if bytes.get(end) != Some(&b'(') {
+                            return None;
+                        }
+                        let argument_start = end.checked_add(1)?;
+                        let close_offset = source[argument_start..].find(')')?;
+                        let close = argument_start.checked_add(close_offset)?;
+                        let formula = parse_nth_child_formula(&source[argument_start..close])?;
+                        *terms
+                            .nth_child_formulas
+                            .get_mut(*terms.nth_child_formula_count)? = Some(formula);
+                        *terms.nth_child_formula_count =
+                            terms.nth_child_formula_count.checked_add(1)?;
+                        selector.nth_child_count = selector.nth_child_count.checked_add(1)?;
+                        selector.term_count += 1;
+                        cursor = close.checked_add(1)?;
+                        continue;
+                    }
                     let pseudo_class_flag = if pseudo_class.eq_ignore_ascii_case("first-child") {
                         QUERY_SELECTOR_FIRST_CHILD
                     } else if pseudo_class.eq_ignore_ascii_case("last-child") {
@@ -296,7 +359,8 @@ impl<'a> SimpleQuerySelector<'a> {
             || selector.id_count != 0
             || selector.class_count != 0
             || selector.attribute_count != 0
-            || selector.child_position_pseudo_classes != 0)
+            || selector.child_position_pseudo_classes != 0
+            || selector.nth_child_count != 0)
             .then_some(selector)
     }
 
@@ -306,6 +370,7 @@ impl<'a> SimpleQuerySelector<'a> {
         ids: &[Option<&str>; MAX_QUERY_SELECTOR_LIST_TERMS],
         classes: &[Option<&str>; MAX_QUERY_SELECTOR_LIST_TERMS],
         attributes: &[Option<AttributeQueryTerm<'_>>; MAX_QUERY_SELECTOR_LIST_TERMS],
+        nth_child_formulas: &[Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
         child_position: QuerySelectorChildPosition,
     ) -> bool {
         if self.child_position_pseudo_classes & QUERY_SELECTOR_FIRST_CHILD != 0
@@ -315,6 +380,14 @@ impl<'a> SimpleQuerySelector<'a> {
         }
         if self.child_position_pseudo_classes & QUERY_SELECTOR_LAST_CHILD != 0
             && !child_position.is_last_child
+        {
+            return false;
+        }
+        if !nth_child_formulas[self.nth_child_start..self.nth_child_start + self.nth_child_count]
+            .iter()
+            .flatten()
+            .copied()
+            .all(|formula| formula.matches(child_position.element_index))
         {
             return false;
         }
@@ -372,7 +445,7 @@ impl<'a> SimpleQuerySelector<'a> {
     }
 
     fn has_child_position_pseudo_class(&self) -> bool {
-        self.child_position_pseudo_classes != 0
+        self.child_position_pseudo_classes != 0 || self.nth_child_count != 0
     }
 }
 
@@ -383,6 +456,7 @@ struct QuerySelectorList<'a> {
     has_adjacent_sibling_branches: bool,
     has_first_child_pseudo_class: bool,
     has_last_child_pseudo_class: bool,
+    has_nth_child_pseudo_class: bool,
     compounds: [Option<SimpleQuerySelector<'a>>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
     combinators: [Option<QuerySelectorCombinator>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
     compound_count: usize,
@@ -392,6 +466,8 @@ struct QuerySelectorList<'a> {
     class_term_count: usize,
     attributes: [Option<AttributeQueryTerm<'a>>; MAX_QUERY_SELECTOR_LIST_TERMS],
     attribute_term_count: usize,
+    nth_child_formulas: [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    nth_child_formula_count: usize,
 }
 
 const _: () = assert!(MAX_QUERY_SELECTOR_LIST_COMPOUNDS <= u16::BITS as usize);
@@ -407,6 +483,7 @@ impl<'a> ParsedQuerySelectorBranch<'a> {
             compound_count: 0,
         };
         let mut cursor = skip_query_selector_whitespace(bytes, 0);
+        let mut function_depth = 0_usize;
         if cursor == bytes.len() {
             return None;
         }
@@ -431,8 +508,10 @@ impl<'a> ParsedQuerySelectorBranch<'a> {
                 } else {
                     match byte {
                         b'[' => in_attribute = true,
-                        b'>' | b'+' | b'~' => break,
-                        byte if query_selector_whitespace(byte) => break,
+                        b'(' => function_depth += 1,
+                        b')' if function_depth != 0 => function_depth -= 1,
+                        b'>' | b'+' | b'~' if function_depth == 0 => break,
+                        byte if query_selector_whitespace(byte) && function_depth == 0 => break,
                         _ => {}
                     }
                 }
@@ -490,6 +569,7 @@ impl<'a> QuerySelectorList<'a> {
             has_adjacent_sibling_branches: false,
             has_first_child_pseudo_class: false,
             has_last_child_pseudo_class: false,
+            has_nth_child_pseudo_class: false,
             compounds: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
             combinators: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
             compound_count: 0,
@@ -499,6 +579,8 @@ impl<'a> QuerySelectorList<'a> {
             class_term_count: 0,
             attributes: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
             attribute_term_count: 0,
+            nth_child_formulas: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
+            nth_child_formula_count: 0,
         };
         let mut branch_start = 0;
         let mut total_terms = 0_usize;
@@ -514,6 +596,8 @@ impl<'a> QuerySelectorList<'a> {
                     class_term_count: &mut list.class_term_count,
                     attributes: &mut list.attributes,
                     attribute_term_count: &mut list.attribute_term_count,
+                    nth_child_formulas: &mut list.nth_child_formulas,
+                    nth_child_formula_count: &mut list.nth_child_formula_count,
                     total_terms: &mut total_terms,
                 };
                 ParsedQuerySelectorBranch::parse(&source[branch_start..branch_end], &mut terms)?
@@ -535,6 +619,7 @@ impl<'a> QuerySelectorList<'a> {
                     compound.child_position_pseudo_classes & QUERY_SELECTOR_FIRST_CHILD != 0;
                 list.has_last_child_pseudo_class |=
                     compound.child_position_pseudo_classes & QUERY_SELECTOR_LAST_CHILD != 0;
+                list.has_nth_child_pseudo_class |= compound.nth_child_count != 0;
                 if index + 1 < parsed_branch.compound_count {
                     list.combinators[compound_start + index] = parsed_branch.combinators[index];
                 }
@@ -549,13 +634,20 @@ impl<'a> QuerySelectorList<'a> {
                 .iter()
                 .flatten()
                 .any(|combinator| matches!(combinator, QuerySelectorCombinator::GeneralSibling));
+            let has_child_position_pseudo_class = parsed_branch.compounds
+                [..parsed_branch.compound_count]
+                .iter()
+                .flatten()
+                .any(SimpleQuerySelector::has_child_position_pseudo_class);
             *list.branches.get_mut(list.branch_count)? = Some(QuerySelectorBranch {
                 compound_start,
                 compound_count: parsed_branch.compound_count,
                 has_adjacent_sibling,
                 has_general_sibling,
+                has_child_position_pseudo_class,
             });
-            list.has_adjacent_sibling_branches |= has_adjacent_sibling && !has_general_sibling;
+            list.has_adjacent_sibling_branches |=
+                has_adjacent_sibling && !has_general_sibling && !has_child_position_pseudo_class;
             list.branch_count += 1;
             list.compound_count = next_compound_count;
 
@@ -573,11 +665,9 @@ impl<'a> QuerySelectorList<'a> {
             .iter()
             .flatten()
             .any(|branch| {
-                branch.compound_count > 1
-                    && (!branch.has_adjacent_sibling || branch.has_general_sibling)
-                    || branch.compound_count == 1
-                        && self.compounds[branch.compound_start]
-                            .is_some_and(|compound| compound.has_child_position_pseudo_class())
+                branch.has_child_position_pseudo_class
+                    || branch.compound_count > 1
+                        && (!branch.has_adjacent_sibling || branch.has_general_sibling)
             })
     }
 
@@ -585,6 +675,7 @@ impl<'a> QuerySelectorList<'a> {
         &self,
         document: &Document,
         node_id: NodeId,
+        element_index: u16,
     ) -> Result<QuerySelectorChildPosition, DocumentBindingError> {
         let is_first_child = !self.has_first_child_pseudo_class
             || previous_element_sibling(document, node_id)?.is_none();
@@ -593,6 +684,7 @@ impl<'a> QuerySelectorList<'a> {
         Ok(QuerySelectorChildPosition {
             is_first_child,
             is_last_child,
+            element_index,
         })
     }
 
@@ -608,9 +700,11 @@ impl<'a> QuerySelectorList<'a> {
                             &self.ids,
                             &self.classes,
                             &self.attributes,
+                            &self.nth_child_formulas,
                             QuerySelectorChildPosition {
                                 is_first_child: true,
                                 is_last_child: true,
+                                element_index: 1,
                             },
                         )
                     })
@@ -628,7 +722,10 @@ impl<'a> QuerySelectorList<'a> {
     ) -> u16 {
         let mut matching_prefixes = 0;
         for branch in self.branches[..self.branch_count].iter().flatten() {
-            if branch.has_adjacent_sibling && !branch.has_general_sibling {
+            if branch.has_adjacent_sibling
+                && !branch.has_general_sibling
+                && !branch.has_child_position_pseudo_class
+            {
                 continue;
             }
             for compound_index in 0..branch.compound_count {
@@ -640,6 +737,7 @@ impl<'a> QuerySelectorList<'a> {
                     &self.ids,
                     &self.classes,
                     &self.attributes,
+                    &self.nth_child_formulas,
                     child_position,
                 ) {
                     continue;
@@ -676,7 +774,10 @@ impl<'a> QuerySelectorList<'a> {
             .iter()
             .flatten()
             .any(|branch| {
-                if branch.has_adjacent_sibling && !branch.has_general_sibling {
+                if branch.has_adjacent_sibling
+                    && !branch.has_general_sibling
+                    && !branch.has_child_position_pseudo_class
+                {
                     return false;
                 }
                 let last_prefix = 1_u16 << (branch.compound_start + branch.compound_count - 1);
@@ -692,6 +793,7 @@ impl<'a> QuerySelectorList<'a> {
         for branch in self.branches[..self.branch_count].iter().flatten() {
             if branch.has_adjacent_sibling
                 && !branch.has_general_sibling
+                && !branch.has_child_position_pseudo_class
                 && self.matches_adjacent_sibling_branch(document, *branch, subject)?
             {
                 return Ok(true);
@@ -845,21 +947,51 @@ impl<'a> QuerySelectorList<'a> {
         let NodeKind::Element(element) = node.kind() else {
             return Ok(false);
         };
+        let element_index = if compound.nth_child_count == 0 {
+            1
+        } else {
+            element_sibling_index(document, node_id)?
+        };
         let child_position = QuerySelectorChildPosition {
             is_first_child: compound.child_position_pseudo_classes & QUERY_SELECTOR_FIRST_CHILD
                 == 0
                 || previous_element_sibling(document, node_id)?.is_none(),
             is_last_child: compound.child_position_pseudo_classes & QUERY_SELECTOR_LAST_CHILD == 0
                 || next_element_sibling(document, node_id)?.is_none(),
+            element_index,
         };
         Ok(compound.matches(
             element,
             &self.ids,
             &self.classes,
             &self.attributes,
+            &self.nth_child_formulas,
             child_position,
         ))
     }
+}
+
+fn element_sibling_index(
+    document: &Document,
+    node_id: NodeId,
+) -> Result<u16, DocumentBindingError> {
+    let mut index = 1_u16;
+    let mut previous = document
+        .node(node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?
+        .previous_sibling();
+    while let Some(previous_id) = previous {
+        let node = document
+            .node(previous_id)
+            .ok_or(DocumentBindingError::InvalidNode)?;
+        if matches!(node.kind(), NodeKind::Element(_)) {
+            index = index
+                .checked_add(1)
+                .ok_or(DocumentBindingError::InvalidNode)?;
+        }
+        previous = node.previous_sibling();
+    }
+    Ok(index)
 }
 
 fn previous_element_sibling(
@@ -905,6 +1037,7 @@ fn next_element_sibling(
 fn next_query_selector_list_separator(source: &str, start: usize) -> Option<usize> {
     let mut in_attribute = false;
     let mut quote = None;
+    let mut function_depth = 0_usize;
 
     for (index, byte) in source.as_bytes().iter().copied().enumerate().skip(start) {
         if in_attribute {
@@ -922,7 +1055,9 @@ fn next_query_selector_list_separator(source: &str, start: usize) -> Option<usiz
         } else {
             match byte {
                 b'[' => in_attribute = true,
-                b',' => return Some(index),
+                b'(' => function_depth += 1,
+                b')' if function_depth != 0 => function_depth -= 1,
+                b',' if function_depth == 0 => return Some(index),
                 _ => {}
             }
         }
@@ -943,6 +1078,84 @@ fn skip_query_selector_whitespace(bytes: &[u8], mut cursor: usize) -> usize {
         cursor += 1;
     }
     cursor
+}
+
+fn parse_nth_child_formula(source: &str) -> Option<NthChildFormula> {
+    let bytes = source.as_bytes();
+    let start = skip_query_selector_whitespace(bytes, 0);
+    let mut end = bytes.len();
+    while end > start && query_selector_whitespace(bytes[end - 1]) {
+        end -= 1;
+    }
+    let expression = &source[start..end];
+    if expression.eq_ignore_ascii_case("odd") {
+        return Some(NthChildFormula { a: 2, b: 1 });
+    }
+    if expression.eq_ignore_ascii_case("even") {
+        return Some(NthChildFormula { a: 2, b: 0 });
+    }
+
+    let expression_bytes = expression.as_bytes();
+    let Some(n_index) = expression_bytes
+        .iter()
+        .position(|byte| matches!(byte, b'n' | b'N'))
+    else {
+        return Some(NthChildFormula {
+            a: 0,
+            b: parse_nth_child_integer(expression_bytes)?,
+        });
+    };
+
+    let coefficient = &expression_bytes[..n_index];
+    let a = match coefficient {
+        [] | [b'+'] => 1,
+        [b'-'] => -1,
+        _ => parse_nth_child_integer(coefficient)?,
+    };
+
+    let suffix_start = skip_query_selector_whitespace(expression_bytes, n_index + 1);
+    if suffix_start == expression_bytes.len() {
+        return Some(NthChildFormula { a, b: 0 });
+    }
+    let sign = match expression_bytes[suffix_start] {
+        b'+' => 1_i8,
+        b'-' => -1_i8,
+        _ => return None,
+    };
+    let digits_start = skip_query_selector_whitespace(expression_bytes, suffix_start + 1);
+    let digits = &expression_bytes[digits_start..];
+    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let magnitude = std::str::from_utf8(digits).ok()?.parse::<u64>().ok()?;
+    let signed_offset = if sign < 0 {
+        -i128::from(magnitude)
+    } else {
+        i128::from(magnitude)
+    };
+    let b = i64::try_from(signed_offset).ok()?;
+    Some(NthChildFormula { a, b })
+}
+
+fn parse_nth_child_integer(bytes: &[u8]) -> Option<i64> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let (sign, digits) = match bytes[0] {
+        b'+' => (1_i8, &bytes[1..]),
+        b'-' => (-1_i8, &bytes[1..]),
+        _ => (1_i8, bytes),
+    };
+    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let magnitude = std::str::from_utf8(digits).ok()?.parse::<u64>().ok()?;
+    let value = if sign < 0 {
+        -i128::from(magnitude)
+    } else {
+        i128::from(magnitude)
+    };
+    i64::try_from(value).ok()
 }
 
 fn consume_query_selector_attribute(
@@ -4001,6 +4214,7 @@ fn seed_query_selector_match_frames(
             ancestor_prefixes: 0,
             previous_element_prefixes: 0,
             preceding_element_prefixes: 0,
+            element_children_seen: 0,
         });
         current = node.parent();
     }
@@ -4030,7 +4244,10 @@ fn seed_query_selector_match_frames(
                 Some(parent_frame),
             )?;
             if matches!(child_node.kind(), NodeKind::Element(_)) {
-                parent_frame.record_element_child(child_frame.matching_prefixes);
+                parent_frame.record_element_child(
+                    child_frame.matching_prefixes,
+                    selector.has_nth_child_pseudo_class,
+                );
             }
             if child_id == child_on_path {
                 path_child_frame = Some(child_frame);
@@ -4067,7 +4284,8 @@ fn append_query_selector_match_frame(
         Some(NodeKind::Element(_))
     ) {
         if let Some(parent_frame) = frames.last_mut() {
-            parent_frame.record_element_child(frame.matching_prefixes);
+            parent_frame
+                .record_element_child(frame.matching_prefixes, selector.has_nth_child_pseudo_class);
         }
     }
     frames.push(frame);
