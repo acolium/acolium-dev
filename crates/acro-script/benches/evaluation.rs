@@ -122,11 +122,17 @@ fn benchmark_query_selector_comb() {
             .expect("query comb tooth is detached");
         branch = nested;
     }
+    let deep_target = document
+        .create_element("span", vec![Attribute::new("id", "comb-deep-target")])
+        .expect("deep query target fits document limits");
+    document
+        .append_child(branch, deep_target)
+        .expect("deep query target is detached");
 
     let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
     runtime.bind_document(document).expect("document binds");
     runtime
-        .evaluate("globalThis.expectedCombTarget = document.getElementById('comb-target'); true")
+        .evaluate("globalThis.expectedCombTarget = document.getElementById('comb-target'); globalThis.expectedDeepCombTarget = document.getElementById('comb-deep-target'); true")
         .expect("query comb target is stored");
     benchmark_query_selector_case(
         &mut runtime,
@@ -135,6 +141,30 @@ fn benchmark_query_selector_comb() {
         "deep-comb last-node match",
     );
     benchmark_query_selector_case(&mut runtime, "button.missing", "null", "deep-comb no match");
+    benchmark_query_selector_case(
+        &mut runtime,
+        "main div div span#comb-deep-target",
+        "expectedDeepCombTarget",
+        "deep descendant chain",
+    );
+    benchmark_query_selector_case(
+        &mut runtime,
+        "main > div div span#comb-deep-target",
+        "expectedDeepCombTarget",
+        "deep mixed relation chain",
+    );
+    benchmark_query_selector_case(
+        &mut runtime,
+        "main div div span.missing",
+        "null",
+        "deep combinator no match",
+    );
+    benchmark_query_selector_all_case(
+        &mut runtime,
+        "main div div span.missing",
+        0,
+        "deep combinator no match",
+    );
 }
 
 fn benchmark_query_selector_case(

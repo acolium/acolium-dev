@@ -1687,6 +1687,82 @@ mod tests {
         document
     }
 
+    fn document_with_query_combinator_targets() -> Document {
+        let mut document = Document::new();
+        let body = document
+            .create_element("body", Vec::new())
+            .expect("body fits default document limits");
+        let main = document
+            .create_element("main", vec![Attribute::new("id", "query-root")])
+            .expect("main fits default document limits");
+        let direct_button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "direct"),
+                    Attribute::new("data-note", "a > b, c"),
+                ],
+            )
+            .expect("direct button fits default document limits");
+        let section = document
+            .create_element("section", Vec::new())
+            .expect("section fits default document limits");
+        let nested_button = document
+            .create_element("button", vec![Attribute::new("id", "nested")])
+            .expect("nested button fits default document limits");
+        let outer_div = document
+            .create_element("div", Vec::new())
+            .expect("outer div fits default document limits");
+        let matching_section = document
+            .create_element("section", Vec::new())
+            .expect("matching section fits default document limits");
+        let nearer_section = document
+            .create_element("section", Vec::new())
+            .expect("nearer section fits default document limits");
+        let backtracking_span = document
+            .create_element("span", vec![Attribute::new("id", "backtracking")])
+            .expect("backtracking span fits default document limits");
+        let aside = document
+            .create_element("aside", Vec::new())
+            .expect("aside fits default document limits");
+        let outside_button = document
+            .create_element("button", vec![Attribute::new("id", "outside")])
+            .expect("outside button fits default document limits");
+
+        document
+            .append_child(document.root(), body)
+            .expect("body is detached");
+        document.append_child(body, main).expect("main is detached");
+        document
+            .append_child(main, direct_button)
+            .expect("direct button is detached");
+        document
+            .append_child(main, section)
+            .expect("section is detached");
+        document
+            .append_child(section, nested_button)
+            .expect("nested button is detached");
+        document
+            .append_child(main, outer_div)
+            .expect("outer div is detached");
+        document
+            .append_child(outer_div, matching_section)
+            .expect("matching section is detached");
+        document
+            .append_child(matching_section, nearer_section)
+            .expect("nearer section is detached");
+        document
+            .append_child(nearer_section, backtracking_span)
+            .expect("backtracking span is detached");
+        document
+            .append_child(body, aside)
+            .expect("aside is detached");
+        document
+            .append_child(aside, outside_button)
+            .expect("outside button is detached");
+        document
+    }
+
     fn assert_throws_named(runtime: &mut ScriptRuntime, source: &str, name: &str) {
         assert_eq!(runtime.evaluate(source), Err(ScriptError::EvaluationFailed));
         assert_eq!(
@@ -2737,7 +2813,7 @@ mod tests {
         assert_throws_named(&mut runtime, "document.querySelector('#')", "SyntaxError");
         assert_throws_named(
             &mut runtime,
-            "document.querySelector('button > span')",
+            "document.querySelector('button + span')",
             "SyntaxError",
         );
         assert_throws_named(
@@ -2808,7 +2884,7 @@ mod tests {
         assert_throws_named(&mut runtime, "queryFirst.querySelector('')", "SyntaxError");
         assert_throws_named(
             &mut runtime,
-            "queryFirst.querySelector('button > span')",
+            "queryFirst.querySelector('button + span')",
             "SyntaxError",
         );
         assert_throws_named(
@@ -2874,7 +2950,7 @@ mod tests {
         );
         assert_throws_named(
             &mut runtime,
-            "document.querySelectorAll('button > span')",
+            "document.querySelectorAll('button + span')",
             "SyntaxError",
         );
         assert_throws_named(
@@ -3068,6 +3144,18 @@ mod tests {
             "document.querySelector('main').querySelectorAll('button, > span')",
             "document.querySelector('button').matches('button, > span')",
             "document.querySelector('button').closest('button, > span')",
+            "document.querySelector('> button')",
+            "document.querySelectorAll('button >')",
+            "document.querySelector('main').querySelector('button > > span')",
+            "document.querySelector('main').querySelectorAll('button > > span')",
+            "document.querySelector('button').matches('button > > span')",
+            "document.querySelector('button').closest('button > > span')",
+            "document.querySelector('button a b c d')",
+            "document.querySelectorAll('button a b c d')",
+            "document.querySelector('main').querySelector('button a b c d')",
+            "document.querySelector('main').querySelectorAll('button a b c d')",
+            "document.querySelector('button').matches('button a b c d')",
+            "document.querySelector('button').closest('button a b c d')",
         ] {
             assert_throws_named(&mut runtime, expression, "SyntaxError");
         }
@@ -3080,6 +3168,85 @@ mod tests {
             &mut runtime,
             "document.querySelectorAll(Array(5).fill('#x'.repeat(32)).join(','))",
             "SyntaxError",
+        );
+    }
+
+    #[test]
+    fn selector_combinators_match_dom_relations_and_scoped_queries() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_combinator_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('#query-root');
+                  const direct = document.querySelector('#direct');
+                  const nested = document.querySelector('#nested');
+                  const backtracking = document.querySelector('#backtracking');
+                  const strictDescendants = main.querySelectorAll('main, button');
+                  const overlapping = document.querySelectorAll('button, body main > button');
+                  const mixedDepth = document.querySelectorAll('div > section span, body main > button');
+                  const checks = [
+                    ['document descendant and child', document.querySelector('body main > button') === direct],
+                    ['ancestor above query root', main.querySelector('body main > button') === direct],
+                    ['query root participates as ancestor', main.querySelector('main > section > button') === nested],
+                    ['child combinator requires a direct child', main.querySelectorAll('main > button').length === 1 && main.querySelector('main > button') === direct],
+                    ['mixed relations and whitespace', main.querySelector('body \t> main \n section > button') === nested],
+                    ['all child relations', document.querySelector('body > main > section > button') === nested],
+                    ['descendant backtracks to farther matching ancestor', document.querySelector('div > section span') === backtracking],
+                    ['matches uses receiver as subject', direct.matches('body main > button') && !nested.matches('body main > button')],
+                    ['closest checks each element subject', backtracking.closest('div > section span') === backtracking && nested.closest('body main section > button') === nested],
+                    ['strict descendant filtering excludes query root', main.querySelector('main') === null && strictDescendants.length === 2 && strictDescendants[0] === direct && strictDescendants[1] === nested],
+                    ['quoted combinator and comma stay in attribute value', main.querySelector('button[data-note="a > b, c"]') === direct],
+                    ['query all deduplicates and preserves tree order', overlapping.length === 3 && overlapping[0] === direct && overlapping[1] === nested && overlapping[2] === document.querySelector('#outside')],
+                    ['query one ignores branch order', document.querySelector('div > section span, body main > button') === direct],
+                    ['mixed-depth branches stay tree ordered', mixedDepth.length === 2 && mixedDepth[0] === direct && mixedDepth[1] === backtracking]
+                  ];
+                  return checks.filter(([, ok]) => !ok).map(([name]) => name).join(',');
+                })()"#
+            ),
+            Ok(ScriptValue::String(String::new())),
+            "descendant and child combinators preserve selector subjects, scoping and tree order; exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
+    fn selector_combinator_matching_handles_deep_trees_iteratively() {
+        let mut document = Document::new();
+        let main = document
+            .create_element("main", Vec::new())
+            .expect("main fits default document limits");
+        document
+            .append_child(document.root(), main)
+            .expect("main is detached");
+        let mut parent = main;
+        for _ in 0..4_096 {
+            let child = document
+                .create_element("div", Vec::new())
+                .expect("deep div fits default document limits");
+            document
+                .append_child(parent, child)
+                .expect("deep div is detached");
+            parent = child;
+        }
+        let target = document
+            .create_element("button", vec![Attribute::new("id", "deep-target")])
+            .expect("deep target fits default document limits");
+        document
+            .append_child(parent, target)
+            .expect("deep target is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "(() => { const target = document.getElementById('deep-target'); const selector = 'main div div button#deep-target'; return document.querySelector(selector) === target && document.querySelectorAll(selector).length === 1 && document.querySelector('main').querySelector(selector) === target && target.matches(selector) && target.closest(selector) === target; })()"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "query matching walks deep ancestry without native recursion"
         );
     }
 
@@ -3199,7 +3366,7 @@ mod tests {
         assert_throws_named(&mut runtime, "closestChild.closest('')", "SyntaxError");
         assert_throws_named(
             &mut runtime,
-            "closestChild.closest('span > button')",
+            "closestChild.closest('span + button')",
             "SyntaxError",
         );
         assert_throws_named(
@@ -3274,7 +3441,7 @@ mod tests {
         assert_throws_named(&mut runtime, "matchButton.matches('')", "SyntaxError");
         assert_throws_named(
             &mut runtime,
-            "matchButton.matches('button > span')",
+            "matchButton.matches('button + span')",
             "SyntaxError",
         );
         assert_throws_named(

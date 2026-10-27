@@ -26,17 +26,89 @@ const MAX_QUERY_SELECTOR_BYTES: usize = 4_096;
 const MAX_QUERY_SELECTOR_TERMS: usize = 32;
 const MAX_QUERY_SELECTOR_LIST_BRANCHES: usize = 8;
 const MAX_QUERY_SELECTOR_LIST_TERMS: usize = 128;
+const MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH: usize = 4;
+const MAX_QUERY_SELECTOR_LIST_COMPOUNDS: usize = 16;
+const MAX_QUERY_SELECTOR_LIST_REPRESENTATION_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Copy)]
 struct SimpleQuerySelector<'a> {
     tag_name: Option<&'a str>,
     universal: bool,
-    ids: [Option<&'a str>; MAX_QUERY_SELECTOR_TERMS],
+    id_start: usize,
+    term_count: usize,
     id_count: usize,
-    classes: [Option<&'a str>; MAX_QUERY_SELECTOR_TERMS],
+    class_start: usize,
     class_count: usize,
-    attributes: [Option<AttributeQueryTerm<'a>>; MAX_QUERY_SELECTOR_TERMS],
+    attribute_start: usize,
     attribute_count: usize,
+}
+
+#[derive(Clone, Copy)]
+enum QuerySelectorCombinator {
+    Descendant,
+    Child,
+}
+
+#[derive(Clone, Copy)]
+struct QuerySelectorBranch {
+    compound_start: usize,
+    compound_count: usize,
+}
+
+struct QuerySelectorTermPool<'storage, 'source> {
+    ids: &'storage mut [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    id_term_count: &'storage mut usize,
+    classes: &'storage mut [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    class_term_count: &'storage mut usize,
+    attributes: &'storage mut [Option<AttributeQueryTerm<'source>>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    attribute_term_count: &'storage mut usize,
+    total_terms: &'storage mut usize,
+}
+
+#[derive(Clone, Copy)]
+struct ParsedQuerySelectorBranch<'a> {
+    compounds: [Option<SimpleQuerySelector<'a>>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH],
+    combinators:
+        [Option<QuerySelectorCombinator>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH - 1],
+    compound_count: usize,
+}
+
+#[derive(Clone, Copy)]
+struct QuerySelectorMatchFrame {
+    node_id: NodeId,
+    matching_prefixes: u16,
+    ancestor_prefixes: u16,
+}
+
+const _: () = assert!(std::mem::size_of::<QuerySelectorMatchFrame>() <= 8);
+
+impl QuerySelectorMatchFrame {
+    fn for_node(
+        document: &Document,
+        selector: &QuerySelectorList<'_>,
+        node_id: NodeId,
+        parent: Option<Self>,
+    ) -> Result<Self, DocumentBindingError> {
+        let node = document
+            .node(node_id)
+            .ok_or(DocumentBindingError::InvalidNode)?;
+        let ancestor_prefixes =
+            parent.map_or(0, |frame| frame.ancestor_prefixes | frame.matching_prefixes);
+        let matching_prefixes = match node.kind() {
+            NodeKind::Element(element) => selector.matching_prefixes(
+                element,
+                parent.map_or(0, |frame| frame.matching_prefixes),
+                ancestor_prefixes,
+            ),
+            NodeKind::Document | NodeKind::Text(_) => 0,
+        };
+
+        Ok(Self {
+            node_id,
+            matching_prefixes,
+            ancestor_prefixes,
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -88,7 +160,7 @@ impl AttributeQueryTerm<'_> {
 }
 
 impl<'a> SimpleQuerySelector<'a> {
-    fn parse(source: &'a str) -> Option<Self> {
+    fn parse(source: &'a str, terms: &mut QuerySelectorTermPool<'_, 'a>) -> Option<Self> {
         let source = source
             .trim_matches(|character| matches!(character, '\t' | '\n' | '\u{000c}' | '\r' | ' '));
         let bytes = source.as_bytes();
@@ -99,20 +171,23 @@ impl<'a> SimpleQuerySelector<'a> {
         let mut selector = Self {
             tag_name: None,
             universal: false,
-            ids: [None; MAX_QUERY_SELECTOR_TERMS],
+            term_count: 0,
+            id_start: *terms.id_term_count,
             id_count: 0,
-            classes: [None; MAX_QUERY_SELECTOR_TERMS],
+            class_start: *terms.class_term_count,
             class_count: 0,
-            attributes: [None; MAX_QUERY_SELECTOR_TERMS],
+            attribute_start: *terms.attribute_term_count,
             attribute_count: 0,
         };
         let mut cursor = 0;
         if bytes[0] == b'*' {
             selector.universal = true;
+            selector.term_count += 1;
             cursor = 1;
         } else if query_selector_ident_start(bytes[0]) || bytes[0] == b'-' {
             let end = consume_query_selector_identifier(bytes, 0)?;
             selector.tag_name = Some(&source[..end]);
+            selector.term_count += 1;
             cursor = end;
         }
 
@@ -123,21 +198,33 @@ impl<'a> SimpleQuerySelector<'a> {
                     let start = cursor.checked_add(1)?;
                     let end = consume_query_selector_identifier(bytes, start)?;
                     if marker == b'#' {
-                        let slot = selector.ids.get_mut(selector.id_count)?;
-                        *slot = Some(&source[start..end]);
+                        if selector.id_count == MAX_QUERY_SELECTOR_TERMS {
+                            return None;
+                        }
+                        *terms.ids.get_mut(*terms.id_term_count)? = Some(&source[start..end]);
+                        *terms.id_term_count = (*terms.id_term_count).checked_add(1)?;
                         selector.id_count += 1;
                     } else {
-                        let slot = selector.classes.get_mut(selector.class_count)?;
-                        *slot = Some(&source[start..end]);
+                        if selector.class_count == MAX_QUERY_SELECTOR_TERMS {
+                            return None;
+                        }
+                        *terms.classes.get_mut(*terms.class_term_count)? =
+                            Some(&source[start..end]);
+                        *terms.class_term_count = (*terms.class_term_count).checked_add(1)?;
                         selector.class_count += 1;
                     }
+                    selector.term_count += 1;
                     cursor = end;
                 }
                 b'[' => {
                     let (end, term) = consume_query_selector_attribute(source, cursor)?;
-                    let slot = selector.attributes.get_mut(selector.attribute_count)?;
-                    *slot = Some(term);
+                    if selector.attribute_count == MAX_QUERY_SELECTOR_TERMS {
+                        return None;
+                    }
+                    *terms.attributes.get_mut(*terms.attribute_term_count)? = Some(term);
+                    *terms.attribute_term_count = (*terms.attribute_term_count).checked_add(1)?;
                     selector.attribute_count += 1;
+                    selector.term_count += 1;
                     cursor = end;
                 }
                 _ => return None,
@@ -152,7 +239,13 @@ impl<'a> SimpleQuerySelector<'a> {
             .then_some(selector)
     }
 
-    fn matches(&self, element: &ElementData) -> bool {
+    fn matches(
+        &self,
+        element: &ElementData,
+        ids: &[Option<&str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+        classes: &[Option<&str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+        attributes: &[Option<AttributeQueryTerm<'_>>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    ) -> bool {
         if self
             .tag_name
             .is_some_and(|tag| !element.tag_name.eq_ignore_ascii_case(tag))
@@ -160,7 +253,7 @@ impl<'a> SimpleQuerySelector<'a> {
             return false;
         }
 
-        if self.ids[..self.id_count]
+        if ids[self.id_start..self.id_start + self.id_count]
             .iter()
             .flatten()
             .copied()
@@ -173,7 +266,7 @@ impl<'a> SimpleQuerySelector<'a> {
             return false;
         }
 
-        self.classes[..self.class_count]
+        if !classes[self.class_start..self.class_start + self.class_count]
             .iter()
             .flatten()
             .copied()
@@ -186,30 +279,125 @@ impl<'a> SimpleQuerySelector<'a> {
                             .any(|token| token == expected)
                 })
             })
-            && self.attributes[..self.attribute_count]
-                .iter()
-                .flatten()
-                .copied()
-                .all(|term| {
-                    element.attributes.iter().any(|attribute| {
-                        attribute.name.as_ref().eq_ignore_ascii_case(term.name)
-                            && term.matches_value(attribute.value.as_ref())
-                    })
+        {
+            return false;
+        }
+
+        attributes[self.attribute_start..self.attribute_start + self.attribute_count]
+            .iter()
+            .flatten()
+            .copied()
+            .all(|term| {
+                element.attributes.iter().any(|attribute| {
+                    attribute.name.as_ref().eq_ignore_ascii_case(term.name)
+                        && term.matches_value(attribute.value.as_ref())
                 })
+            })
     }
 
     fn term_count(&self) -> usize {
-        self.id_count
-            + self.class_count
-            + self.attribute_count
-            + usize::from(self.tag_name.is_some() || self.universal)
+        self.term_count
     }
 }
 
 #[derive(Clone, Copy)]
 struct QuerySelectorList<'a> {
-    branches: [Option<SimpleQuerySelector<'a>>; MAX_QUERY_SELECTOR_LIST_BRANCHES],
+    branches: [Option<QuerySelectorBranch>; MAX_QUERY_SELECTOR_LIST_BRANCHES],
     branch_count: usize,
+    compounds: [Option<SimpleQuerySelector<'a>>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
+    combinators: [Option<QuerySelectorCombinator>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
+    compound_count: usize,
+    ids: [Option<&'a str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    id_term_count: usize,
+    classes: [Option<&'a str>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    class_term_count: usize,
+    attributes: [Option<AttributeQueryTerm<'a>>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    attribute_term_count: usize,
+}
+
+const _: () = assert!(MAX_QUERY_SELECTOR_LIST_COMPOUNDS <= u16::BITS as usize);
+
+const _: () = assert!(
+    std::mem::size_of::<QuerySelectorList<'static>>()
+        <= MAX_QUERY_SELECTOR_LIST_REPRESENTATION_BYTES
+);
+
+impl<'a> ParsedQuerySelectorBranch<'a> {
+    fn parse(source: &'a str, terms: &mut QuerySelectorTermPool<'_, 'a>) -> Option<Self> {
+        let bytes = source.as_bytes();
+        let mut branch = Self {
+            compounds: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH],
+            combinators: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH - 1],
+            compound_count: 0,
+        };
+        let mut cursor = skip_query_selector_whitespace(bytes, 0);
+        if cursor == bytes.len() {
+            return None;
+        }
+
+        loop {
+            let compound_start = cursor;
+            let mut in_attribute = false;
+            let mut quote = None;
+            while let Some(byte) = bytes.get(cursor).copied() {
+                if in_attribute {
+                    if let Some(active_quote) = quote {
+                        if byte == active_quote {
+                            quote = None;
+                        }
+                    } else {
+                        match byte {
+                            b'\'' | b'"' => quote = Some(byte),
+                            b']' => in_attribute = false,
+                            _ => {}
+                        }
+                    }
+                } else {
+                    match byte {
+                        b'[' => in_attribute = true,
+                        b'>' => break,
+                        byte if query_selector_whitespace(byte) => break,
+                        _ => {}
+                    }
+                }
+                cursor += 1;
+            }
+
+            let compound = SimpleQuerySelector::parse(&source[compound_start..cursor], terms)?;
+            *terms.total_terms = terms.total_terms.checked_add(compound.term_count())?;
+            if *terms.total_terms > MAX_QUERY_SELECTOR_LIST_TERMS {
+                return None;
+            }
+            let slot = branch.compounds.get_mut(branch.compound_count)?;
+            *slot = Some(compound);
+            branch.compound_count += 1;
+
+            let next = skip_query_selector_whitespace(bytes, cursor);
+            if next == bytes.len() {
+                break;
+            }
+
+            let (combinator, next_compound) = if bytes[next] == b'>' {
+                (
+                    QuerySelectorCombinator::Child,
+                    skip_query_selector_whitespace(bytes, next.checked_add(1)?),
+                )
+            } else if next > cursor {
+                (QuerySelectorCombinator::Descendant, next)
+            } else {
+                return None;
+            };
+            if next_compound == bytes.len() {
+                return None;
+            }
+            *branch
+                .combinators
+                .get_mut(branch.compound_count.checked_sub(1)?)? = Some(combinator);
+            cursor = next_compound;
+        }
+
+        Some(branch)
+    }
 }
 
 impl<'a> QuerySelectorList<'a> {
@@ -217,6 +405,15 @@ impl<'a> QuerySelectorList<'a> {
         let mut list = Self {
             branches: [None; MAX_QUERY_SELECTOR_LIST_BRANCHES],
             branch_count: 0,
+            compounds: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
+            combinators: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
+            compound_count: 0,
+            ids: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
+            id_term_count: 0,
+            classes: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
+            class_term_count: 0,
+            attributes: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
+            attribute_term_count: 0,
         };
         let mut branch_start = 0;
         let mut total_terms = 0_usize;
@@ -224,13 +421,39 @@ impl<'a> QuerySelectorList<'a> {
         loop {
             let separator = next_query_selector_list_separator(source, branch_start);
             let branch_end = separator.unwrap_or(source.len());
-            let branch = SimpleQuerySelector::parse(&source[branch_start..branch_end])?;
-            total_terms = total_terms.checked_add(branch.term_count())?;
-            if total_terms > MAX_QUERY_SELECTOR_LIST_TERMS {
+            let parsed_branch = {
+                let mut terms = QuerySelectorTermPool {
+                    ids: &mut list.ids,
+                    id_term_count: &mut list.id_term_count,
+                    classes: &mut list.classes,
+                    class_term_count: &mut list.class_term_count,
+                    attributes: &mut list.attributes,
+                    attribute_term_count: &mut list.attribute_term_count,
+                    total_terms: &mut total_terms,
+                };
+                ParsedQuerySelectorBranch::parse(&source[branch_start..branch_end], &mut terms)?
+            };
+            let next_compound_count = list
+                .compound_count
+                .checked_add(parsed_branch.compound_count)?;
+            if total_terms > MAX_QUERY_SELECTOR_LIST_TERMS
+                || next_compound_count > MAX_QUERY_SELECTOR_LIST_COMPOUNDS
+            {
                 return None;
             }
-            *list.branches.get_mut(list.branch_count)? = Some(branch);
+            let compound_start = list.compound_count;
+            for index in 0..parsed_branch.compound_count {
+                list.compounds[compound_start + index] = parsed_branch.compounds[index];
+                if index + 1 < parsed_branch.compound_count {
+                    list.combinators[compound_start + index] = parsed_branch.combinators[index];
+                }
+            }
+            *list.branches.get_mut(list.branch_count)? = Some(QuerySelectorBranch {
+                compound_start,
+                compound_count: parsed_branch.compound_count,
+            });
             list.branch_count += 1;
+            list.compound_count = next_compound_count;
 
             match separator {
                 Some(separator) => branch_start = separator + 1,
@@ -241,11 +464,69 @@ impl<'a> QuerySelectorList<'a> {
         Some(list)
     }
 
-    fn matches(&self, element: &ElementData) -> bool {
+    fn has_combinators(&self) -> bool {
         self.branches[..self.branch_count]
             .iter()
             .flatten()
-            .any(|branch| branch.matches(element))
+            .any(|branch| branch.compound_count > 1)
+    }
+
+    fn matches_single_compounds(&self, element: &ElementData) -> bool {
+        self.branches[..self.branch_count]
+            .iter()
+            .flatten()
+            .any(|branch| {
+                branch.compound_count == 1
+                    && self.compounds[branch.compound_start].is_some_and(|compound| {
+                        compound.matches(element, &self.ids, &self.classes, &self.attributes)
+                    })
+            })
+    }
+
+    fn matching_prefixes(
+        &self,
+        element: &ElementData,
+        parent_prefixes: u16,
+        ancestor_prefixes: u16,
+    ) -> u16 {
+        let mut matching_prefixes = 0;
+        for branch in self.branches[..self.branch_count].iter().flatten() {
+            for compound_index in 0..branch.compound_count {
+                let selector_index = branch.compound_start + compound_index;
+                let compound = self.compounds[selector_index]
+                    .expect("parsed selector branches contain every compound");
+                if !compound.matches(element, &self.ids, &self.classes, &self.attributes) {
+                    continue;
+                }
+                let relation_matches = if compound_index == 0 {
+                    true
+                } else {
+                    let previous_prefix = 1_u16 << (selector_index - 1);
+                    match self.combinators[selector_index - 1]
+                        .expect("parsed selector compounds have a relation")
+                    {
+                        QuerySelectorCombinator::Descendant => {
+                            ancestor_prefixes & previous_prefix != 0
+                        }
+                        QuerySelectorCombinator::Child => parent_prefixes & previous_prefix != 0,
+                    }
+                };
+                if relation_matches {
+                    matching_prefixes |= 1_u16 << selector_index;
+                }
+            }
+        }
+        matching_prefixes
+    }
+
+    fn matches_frame(&self, frame: QuerySelectorMatchFrame) -> bool {
+        self.branches[..self.branch_count]
+            .iter()
+            .flatten()
+            .any(|branch| {
+                let last_prefix = 1_u16 << (branch.compound_start + branch.compound_count - 1);
+                frame.matching_prefixes & last_prefix != 0
+            })
     }
 }
 
@@ -3330,6 +3611,60 @@ fn query_elements_by_selector_from(
     query_elements_by_selector_within(state, Some(boundary), source)
 }
 
+fn seed_query_selector_match_frames(
+    document: &Document,
+    selector: &QuerySelectorList<'_>,
+    node_id: NodeId,
+    frames: &mut Vec<QuerySelectorMatchFrame>,
+) -> Result<(), DocumentBindingError> {
+    frames.clear();
+    let mut current = Some(node_id);
+    while let Some(current_id) = current {
+        let node = document
+            .node(current_id)
+            .ok_or(DocumentBindingError::InvalidNode)?;
+        frames.push(QuerySelectorMatchFrame {
+            node_id: current_id,
+            matching_prefixes: 0,
+            ancestor_prefixes: 0,
+        });
+        current = node.parent();
+    }
+    frames.reverse();
+
+    for index in 0..frames.len() {
+        let frame = frames[index];
+        let parent = index
+            .checked_sub(1)
+            .map(|parent_index| frames[parent_index]);
+        frames[index] =
+            QuerySelectorMatchFrame::for_node(document, selector, frame.node_id, parent)?;
+    }
+    Ok(())
+}
+
+fn append_query_selector_match_frame(
+    document: &Document,
+    selector: &QuerySelectorList<'_>,
+    node_id: NodeId,
+    frames: &mut Vec<QuerySelectorMatchFrame>,
+) -> Result<QuerySelectorMatchFrame, DocumentBindingError> {
+    let parent_id = document
+        .node(node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?
+        .parent();
+    while frames
+        .last()
+        .is_some_and(|frame| Some(frame.node_id) != parent_id)
+    {
+        frames.pop();
+    }
+    let parent = frames.last().copied();
+    let frame = QuerySelectorMatchFrame::for_node(document, selector, node_id, parent)?;
+    frames.push(frame);
+    Ok(frame)
+}
+
 fn query_elements_by_selector_within(
     state: &Rc<RefCell<BindingState>>,
     boundary: Option<NodeHandle>,
@@ -3359,15 +3694,25 @@ fn query_elements_by_selector_within(
     }
 
     let mut node_ids = Vec::new();
+    let has_combinators = selector.has_combinators();
+    let mut match_frames = Vec::new();
+    if has_combinators {
+        seed_query_selector_match_frames(document, &selector, root, &mut match_frames)?;
+    }
     let mut cursor = DescendantCursor::new(root);
     while let Some(node_id) = cursor.next(document) {
         let node = document
             .node(node_id)
             .ok_or(DocumentBindingError::InvalidNode)?;
-        if let NodeKind::Element(element) = node.kind() {
-            if selector.matches(element) {
-                node_ids.push(node_id);
-            }
+        let matches = if has_combinators {
+            let frame =
+                append_query_selector_match_frame(document, &selector, node_id, &mut match_frames)?;
+            selector.matches_frame(frame)
+        } else {
+            matches!(node.kind(), NodeKind::Element(element) if selector.matches_single_compounds(element))
+        };
+        if matches {
+            node_ids.push(node_id);
         }
     }
 
@@ -3394,7 +3739,19 @@ fn matches_element_by_selector(
     let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    Ok(QuerySelectorTest::Match(selector.matches(element)))
+    if !selector.has_combinators() {
+        return Ok(QuerySelectorTest::Match(
+            selector.matches_single_compounds(element),
+        ));
+    }
+
+    let mut frames = Vec::new();
+    seed_query_selector_match_frames(document, &selector, handle.node_id, &mut frames)?;
+    let frame = frames
+        .last()
+        .copied()
+        .ok_or(DocumentBindingError::InvalidNode)?;
+    Ok(QuerySelectorTest::Match(selector.matches_frame(frame)))
 }
 
 fn lookup_closest_element_by_selector(
@@ -3412,22 +3769,42 @@ fn lookup_closest_element_by_selector(
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
-    let mut current = Some(handle.node_id);
-    while let Some(node_id) = current {
-        let node = document
-            .node(node_id)
-            .ok_or(DocumentBindingError::InvalidNode)?;
-        let parent = node.parent();
-        if let NodeKind::Element(element) = node.kind() {
-            if selector.matches(element) {
-                return Ok(QuerySelectorLookup::Match(Some(NodeHandle {
-                    generation,
-                    node_id,
-                    _owner_thread_bound: PhantomData,
-                })));
+    if !selector.has_combinators() {
+        let mut current = Some(handle.node_id);
+        while let Some(node_id) = current {
+            let node = document
+                .node(node_id)
+                .ok_or(DocumentBindingError::InvalidNode)?;
+            let parent = node.parent();
+            if let NodeKind::Element(element) = node.kind() {
+                if selector.matches_single_compounds(element) {
+                    return Ok(QuerySelectorLookup::Match(Some(NodeHandle {
+                        generation,
+                        node_id,
+                        _owner_thread_bound: PhantomData,
+                    })));
+                }
             }
+            current = parent;
         }
-        current = parent;
+        return Ok(QuerySelectorLookup::Match(None));
+    }
+
+    let mut frames = Vec::new();
+    seed_query_selector_match_frames(document, &selector, handle.node_id, &mut frames)?;
+    for frame in frames.into_iter().rev() {
+        if selector.matches_frame(frame)
+            && matches!(
+                document.node(frame.node_id).map(Node::kind),
+                Some(NodeKind::Element(_))
+            )
+        {
+            return Ok(QuerySelectorLookup::Match(Some(NodeHandle {
+                generation,
+                node_id: frame.node_id,
+                _owner_thread_bound: PhantomData,
+            })));
+        }
     }
     Ok(QuerySelectorLookup::Match(None))
 }
@@ -3459,16 +3836,29 @@ fn lookup_element_by_selector_within(
     {
         return Err(DocumentBindingError::WrongNodeKind);
     }
+    let has_combinators = selector.has_combinators();
+    let mut match_frames = Vec::new();
+    if has_combinators {
+        seed_query_selector_match_frames(document, &selector, root, &mut match_frames)?;
+    }
     let mut cursor = DescendantCursor::new(root);
     while let Some(node_id) = cursor.next(document) {
-        if let Some(NodeKind::Element(element)) = document.node(node_id).map(Node::kind) {
-            if selector.matches(element) {
-                return Ok(QuerySelectorLookup::Match(Some(NodeHandle {
-                    generation,
-                    node_id,
-                    _owner_thread_bound: PhantomData,
-                })));
-            }
+        let node = document
+            .node(node_id)
+            .ok_or(DocumentBindingError::InvalidNode)?;
+        let matches = if has_combinators {
+            let frame =
+                append_query_selector_match_frame(document, &selector, node_id, &mut match_frames)?;
+            selector.matches_frame(frame)
+        } else {
+            matches!(node.kind(), NodeKind::Element(element) if selector.matches_single_compounds(element))
+        };
+        if matches {
+            return Ok(QuerySelectorLookup::Match(Some(NodeHandle {
+                generation,
+                node_id,
+                _owner_thread_bound: PhantomData,
+            })));
         }
     }
     Ok(QuerySelectorLookup::Match(None))
@@ -4945,7 +5335,10 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
 
 #[cfg(test)]
 mod tests {
-    use super::{DocumentBindingError, DomBinding, NodeHandle, QuerySelectorList};
+    use super::{
+        DocumentBindingError, DomBinding, MAX_QUERY_SELECTOR_LIST_REPRESENTATION_BYTES, NodeHandle,
+        QuerySelectorList,
+    };
     use acro_dom::{Attribute, Document, DocumentLimits, DomError};
 
     #[test]
@@ -4953,10 +5346,37 @@ mod tests {
         let selectors = QuerySelectorList::parse(r#"[data-label="red,blue"], button.action"#)
             .expect("quoted commas are part of attribute values");
         assert_eq!(selectors.branch_count, 2);
+        assert_eq!(selectors.compound_count, 2);
         assert!(QuerySelectorList::parse(",button").is_none());
         assert!(QuerySelectorList::parse("button,").is_none());
         assert!(QuerySelectorList::parse("button,,span").is_none());
         assert!(QuerySelectorList::parse("button, > span").is_none());
+
+        let combinators = QuerySelectorList::parse(" main \t>\n section \r button ")
+            .expect("CSS whitespace may surround child and descendant combinators");
+        assert_eq!(combinators.compound_count, 3);
+        assert!(QuerySelectorList::parse("button >").is_none());
+        assert!(QuerySelectorList::parse("> button").is_none());
+        assert!(QuerySelectorList::parse("button >> span").is_none());
+        assert!(QuerySelectorList::parse("button > > span").is_none());
+        let quoted_combinators = QuerySelectorList::parse(
+            r#"[data-label="red > blue, green"] > button[data-note='a b']"#,
+        )
+        .expect("combinator characters, spaces and commas inside quoted values remain data");
+        assert_eq!(quoted_combinators.compound_count, 2);
+
+        let four_compounds = QuerySelectorList::parse("a b > c d")
+            .expect("four compounds are accepted in one branch");
+        assert_eq!(four_compounds.compound_count, 4);
+        assert!(QuerySelectorList::parse("a b c d e").is_none());
+        let sixteen_compounds = std::iter::repeat_n("a b > c d", 4)
+            .collect::<Vec<_>>()
+            .join(",");
+        assert!(QuerySelectorList::parse(&sixteen_compounds).is_some());
+        let over_compounds = std::iter::repeat_n("a b > c d", 5)
+            .collect::<Vec<_>>()
+            .join(",");
+        assert!(QuerySelectorList::parse(&over_compounds).is_none());
 
         let eight_branches = std::iter::repeat_n("button", 8)
             .collect::<Vec<_>>()
@@ -4972,7 +5392,10 @@ mod tests {
         assert!(QuerySelectorList::parse(&exact_term_limit).is_some());
         let over_term_limit = [id_terms.as_str(); 5].join(",");
         assert!(QuerySelectorList::parse(&over_term_limit).is_none());
-        assert!(std::mem::size_of::<QuerySelectorList<'static>>() <= 24 * 1024);
+        assert!(
+            std::mem::size_of::<QuerySelectorList<'static>>()
+                <= MAX_QUERY_SELECTOR_LIST_REPRESENTATION_BYTES
+        );
     }
 
     fn document_with_text(text: &str) -> (DomBinding, NodeHandle, NodeHandle) {
