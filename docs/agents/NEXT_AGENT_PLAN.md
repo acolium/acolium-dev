@@ -7,10 +7,10 @@ Date: 2026-10-27
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- `35c901d` (`docs: record object-position percentage handover`) is the current handover commit. It updates the CSS object-fit evidence, render-pipeline architecture, testing strategy, roadmap and min/max sizing evidence for the one/two finite-percentage subset, and records the completed source slice plus next target.
+- `35c901d` (`docs: record object-position percentage handover`) is the preceding handover commit. It updates the CSS object-fit evidence, render-pipeline architecture, testing strategy, roadmap and min/max sizing evidence for the one/two finite-percentage subset, and records the completed source slice plus next target.
+- `3ac9bdd` (`docs: complete object-position handover`) is the reviewed correction commit. It identifies `35c901d` and records the review finding and correction; a fresh GPT-6 Luna High review of exact commit `3ac9bdd380b0c67cebde3aa157007350201d7ff0` found one P2 because `35c901d` was still mislabeled current and `3ac9bdd` was not identified. This update corrects those labels; the reviewer found no other actionable issue.
 - `5e8dc29` (`style: expand object-position percentages`) is the source baseline for this handover. Its fresh GPT-6 Luna High exact-commit review found no actionable findings. The prior source commit `25ceabb` and handover commit `f02bc9a` were also reviewed before this continuation; the handover review found no actionable findings and `f02bc9a` resolved the syntax-limit and record-size requests from the `25ceabb` review.
-- A fresh GPT-6 Luna High review of exact commit `35c901d` found one P2 handover-completeness issue: the plan omitted its own commit identity and summary. This correction records both. The reviewer found no other actionable issues in the documentation, standards wording, or PR/CI constraints.
-- This correction must receive its own fresh GPT-6 Luna High exact-commit review before implementation work produces another commit.
+- A fresh GPT-6 Luna High review of exact commit `35c901d3a026a6d0bc1b61468044b72545efd294` found one P2 handover-completeness issue: the plan omitted its own commit identity and summary. Commit `3ac9bdd` attempted to correct it; review of that exact commit found the prior commit was still mislabeled and the correction itself was still omitted. This update records both commit identities and the complete finding chain. It must receive a fresh exact-commit review before implementation work produces another commit.
 - No pull request exists. Do not push or create one without explicit authorization.
 
 ### Target pursued and completed
