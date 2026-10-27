@@ -9442,7 +9442,9 @@ mod demo {
             ApplicationHandler, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId,
         };
         use acro_scene::Scene;
-        use acro_script::{ClickEventDetail, ScriptError, ScriptLimits, ScriptValue};
+        use acro_script::{
+            ClickEventDetail, ScriptError, ScriptLimits, ScriptRuntime, ScriptValue,
+        };
         use acro_style::Color;
         use std::collections::VecDeque;
         use std::sync::Arc;
@@ -15362,6 +15364,55 @@ mod demo {
             assert!(model.focus_next_keyboard_target(true));
             assert_eq!(model.focus_target(), None);
             assert_eq!(model.chrome_focus, Some(ChromeControl::Address));
+        }
+
+        #[test]
+        fn tabindex_property_updates_script_driven_keyboard_order() {
+            let mut model = rendered_model_with_html(
+                r#"<main>
+                    <button id="first">First</button>
+                    <button id="middle">Middle</button>
+                    <button id="last">Last</button>
+                </main>"#,
+                800.0,
+            );
+            model.refresh_page_focus_candidates();
+
+            let document = model.retained_document.as_ref().unwrap().1.clone();
+            let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+            runtime.bind_document(document).expect("document binds");
+            assert_eq!(
+                runtime.evaluate(
+                    r#"(() => {
+                      document.querySelector('#last').tabIndex = 1;
+                      document.querySelector('#first').tabIndex = 2;
+                      document.querySelector('#middle').tabIndex = -1;
+                      return document.querySelector('#last').getAttribute('tabindex') === '1' &&
+                        document.querySelector('#first').getAttribute('tabindex') === '2' &&
+                        document.querySelector('#middle').getAttribute('tabindex') === '-1';
+                    })()"#
+                ),
+                Ok(ScriptValue::Boolean(true)),
+                "tabIndex writes the content attribute used by focus ordering; exception: {:?}",
+                runtime.last_exception_details()
+            );
+
+            model.retained_document.as_mut().unwrap().1 = runtime
+                .take_document()
+                .expect("script document is returned");
+            model.refresh_page_focus_candidates();
+            let expected = {
+                let document = &model.retained_document.as_ref().unwrap().1;
+                ["last", "first"].map(|id| element_with_id(document, id).unwrap())
+            };
+
+            model.chrome_focus = Some(ChromeControl::Address);
+            for expected_target in expected {
+                assert!(model.focus_next_keyboard_target(false));
+                assert_eq!(model.focus_target(), Some(expected_target));
+            }
+            assert!(model.focus_next_keyboard_target(false));
+            assert_eq!(model.focus_target(), None);
         }
 
         #[test]

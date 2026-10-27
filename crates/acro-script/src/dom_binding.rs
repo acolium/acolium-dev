@@ -4412,7 +4412,11 @@ const DOM_BOOTSTRAP: &str = r#"
       return querySelectorAllResult(
         bridge.querySelectorAllFrom(handle, querySelectorArgument(selectors))
       );
-    } }
+    } },
+    tabIndex: {
+      get() { return bridge.tabIndex(handleFor(this)); },
+      set(value) { bridge.setTabIndex(handleFor(this), toLong(value)); }
+    }
   });
   freeze(elementPrototype);
 
@@ -6167,6 +6171,30 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "tabIndex",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_tab_index(&state, handle).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setTabIndex",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, tab_index: i32| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    set_tab_index(&state, handle, tab_index)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "inputSelectionDirection",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -7537,6 +7565,115 @@ fn read_disabled_attribute(
         .attributes
         .iter()
         .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled")))
+}
+
+fn read_tab_index(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<i32, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if let Some(tab_index) = element
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case("tabindex"))
+        .and_then(|attribute| parse_tab_index_long(&attribute.value))
+    {
+        return Ok(tab_index);
+    }
+
+    let tag_name = element.tag_name.as_ref();
+    let default_is_zero = [
+        "a", "area", "button", "frame", "iframe", "input", "object", "select", "textarea",
+    ]
+    .iter()
+    .any(|name| tag_name.eq_ignore_ascii_case(name))
+        || (tag_name.eq_ignore_ascii_case("summary")
+            && is_first_summary_child_of_details(document, handle.node_id));
+    Ok(if default_is_zero { 0 } else { -1 })
+}
+
+fn set_tab_index(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    tab_index: i32,
+) -> Result<(), DocumentBindingError> {
+    set_attribute(state, handle, "tabindex", &tab_index.to_string())
+}
+
+fn parse_tab_index_long(value: &str) -> Option<i32> {
+    let bytes = value.as_bytes();
+    let mut position = 0;
+    while bytes
+        .get(position)
+        .is_some_and(|byte| matches!(*byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' '))
+    {
+        position += 1;
+    }
+
+    let negative = match bytes.get(position) {
+        Some(b'-') => {
+            position += 1;
+            true
+        }
+        Some(b'+') => {
+            position += 1;
+            false
+        }
+        _ => false,
+    };
+    let digits_start = position;
+    let magnitude_limit = if negative {
+        i32::MAX as u32 + 1
+    } else {
+        i32::MAX as u32
+    };
+    let mut magnitude = 0u32;
+    while let Some(byte @ b'0'..=b'9') = bytes.get(position).copied() {
+        magnitude = magnitude
+            .checked_mul(10)?
+            .checked_add(u32::from(byte - b'0'))?;
+        if magnitude > magnitude_limit {
+            return None;
+        }
+        position += 1;
+    }
+    if position == digits_start {
+        return None;
+    }
+
+    if negative {
+        if magnitude == i32::MAX as u32 + 1 {
+            Some(i32::MIN)
+        } else {
+            Some(-(magnitude as i32))
+        }
+    } else {
+        Some(magnitude as i32)
+    }
+}
+
+fn is_first_summary_child_of_details(document: &Document, summary: NodeId) -> bool {
+    let Some(parent) = document.node(summary).and_then(Node::parent) else {
+        return false;
+    };
+    let Some(NodeKind::Element(parent_element)) = document.node(parent).map(Node::kind) else {
+        return false;
+    };
+    if !parent_element.tag_name.eq_ignore_ascii_case("details") {
+        return false;
+    }
+
+    document.children(parent).find(|child| {
+        matches!(
+            document.node(*child).map(Node::kind),
+            Some(NodeKind::Element(element))
+                if element.tag_name.eq_ignore_ascii_case("summary")
+        )
+    }) == Some(summary)
 }
 
 fn set_disabled_attribute(

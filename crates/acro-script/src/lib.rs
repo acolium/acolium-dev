@@ -5255,6 +5255,110 @@ mod tests {
     }
 
     #[test]
+    fn element_tab_index_reflects_html_defaults_and_long_attributes() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('#main');
+                  const button = document.querySelector('button');
+                  const defaults = ['a', 'area', 'button', 'frame', 'iframe', 'input', 'object', 'select', 'textarea']
+                    .every(tag => document.createElement(tag).tabIndex === 0);
+                  const generic = document.createElement('div');
+                  const details = document.createElement('details');
+                  const firstSummary = document.createElement('summary');
+                  const secondSummary = document.createElement('summary');
+                  details.appendChild(firstSummary);
+                  details.appendChild(secondSummary);
+                  main.appendChild(details);
+
+                  let prototype = Object.getPrototypeOf(button);
+                  while (prototype && !Object.prototype.hasOwnProperty.call(prototype, 'tabIndex')) {
+                    prototype = Object.getPrototypeOf(prototype);
+                  }
+                  const descriptor = Object.getOwnPropertyDescriptor(prototype, 'tabIndex');
+                  let receiverRejected = false;
+                  try { descriptor.get.call({}); } catch (error) { receiverRejected = error instanceof TypeError; }
+
+                  button.setAttribute('tabindex', '  +0002');
+                  const plusAndWhitespace = button.tabIndex === 2;
+                  button.setAttribute('tabindex', '1trailing');
+                  const digitPrefix = button.tabIndex === 1;
+                  button.setAttribute('tabindex', '-7');
+                  const negative = button.tabIndex === -7;
+                  button.setAttribute('tabindex', '0');
+                  const zero = button.tabIndex === 0;
+                  button.setAttribute('tabindex', '2147483647');
+                  const longMaximum = button.tabIndex === 2147483647;
+                  button.setAttribute('tabindex', '-2147483648');
+                  const longMinimum = button.tabIndex === -2147483648;
+                  button.setAttribute('tabindex', '2147483648');
+                  const positiveOverflowUsesDefault = button.tabIndex === 0;
+                  button.setAttribute('tabindex', '-2147483649');
+                  const negativeOverflowUsesDefault = button.tabIndex === 0;
+                  button.setAttribute('tabindex', '\u000b2');
+                  const verticalTabIsNotHtmlWhitespace = button.tabIndex === 0;
+                  button.setAttribute('tabindex', 'not-an-integer');
+                  const invalidUsesDefault = button.tabIndex === 0;
+                  button.tabIndex = -1.9;
+                  const longSetterTruncates = button.tabIndex === -1 && button.getAttribute('tabindex') === '-1';
+                  button.tabIndex = 4294967299;
+                  const longSetterWraps = button.tabIndex === 3 && button.getAttribute('tabindex') === '3';
+                  button.tabIndex = NaN;
+                  const longSetterCoercesNaN = button.tabIndex === 0 && button.getAttribute('tabindex') === '0';
+                  button.removeAttribute('tabindex');
+                  const missingUsesDefault = button.tabIndex === 0;
+                  generic.setAttribute('tabindex', '2147483648');
+
+                  return defaults && generic.tabIndex === -1 && firstSummary.tabIndex === 0 &&
+                    secondSummary.tabIndex === -1 && plusAndWhitespace && digitPrefix && negative && zero &&
+                    longMaximum && longMinimum && positiveOverflowUsesDefault && negativeOverflowUsesDefault &&
+                    verticalTabIsNotHtmlWhitespace && invalidUsesDefault && longSetterTruncates &&
+                    longSetterWraps && longSetterCoercesNaN && missingUsesDefault &&
+                    generic.tabIndex === -1 && typeof descriptor.get === 'function' &&
+                    typeof descriptor.set === 'function' && receiverRejected;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "tabIndex reflects HTML defaults, signed-long parsing and WebIDL setter conversion; exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
+    fn element_tab_index_wrappers_are_generation_bound() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.savedTabIndexTarget = document.querySelector('button'); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        let document = runtime.take_document().expect("document is returned");
+        runtime.bind_document(document).expect("document rebinds");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  try { void savedTabIndexTarget.tabIndex; return false; } catch (error) {
+                    return error instanceof TypeError;
+                  }
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "tabIndex rejects a wrapper from the previous document generation; exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
     fn active_selectors_follow_the_owner_element_and_its_ancestors_across_dom_methods() {
         let mut document = Document::new();
         let main = document
