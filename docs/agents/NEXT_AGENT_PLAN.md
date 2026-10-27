@@ -6,10 +6,10 @@ Date: 2026-10-27
 
 ### Repository state and exact-commit reviews
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. The branch HEAD before this target was documentation commit `8f65c6b10eb4678bb128b752fdf7e8fb37b2a426` (`docs: document node contains support`), parent `f45c9863f8564ac343efec016dd6af096d2da79f`; the working tree now contains the `Node.isConnected` implementation and its supporting docs.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Source commit `2df6735c9d0913f99fbb87b683ad33911dfbbbb9` (`script: expose node connection state`), parent `8f65c6b10eb4678bb128b752fdf7e8fb37b2a426`, is the latest implementation commit.
 - A fresh GPT-6 Luna High review checked the exact `8f65c6b` diff, source/evidence claims, links and next-target handover. It found no actionable findings and ran `git diff --check`, `./scripts/assert-no-ci.sh` and ancestry verification; it ran no tests.
 - Source commit `f45c986` (`script: add bounded node contains`), reviewed before its documentation commit, also received a fresh exact-commit review with no actionable findings; that reviewer did not run tests. Earlier docs commits `d983655` and `438050e` record reverse traversal and its removal-revision correction; the correction received a clean exact-commit review.
-- This increment adds `Node.isConnected` and its tests/evidence. Its exact commit hash and fresh review outcome must be recorded in the next handover. Review every commit with a fresh GPT-6 Luna High subagent before creating another commit. No pull request is attached or known; do not push or create one without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
+- The exact review of `2df6735` found no actionable implementation issues and one low-severity handover wording issue: it instructed the next agent to commit work that was already committed. This docs correction fixes that sentence. The reviewer independently passed both focused `isConnected` tests, `scripts/check-local.sh`, `git diff --check` and `scripts/assert-no-ci.sh`. Review this correction commit with a fresh GPT-6 Luna High subagent before creating another commit. No pull request is attached or known; do not push or create one without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
 ### Target completed
 
@@ -27,7 +27,7 @@ Date: 2026-10-27
 
 - No render smoke, native UI or physical-input acceptance, browser interoperability, allocation/RSS profile, standalone latency benchmark, or complete CSS Level 3 / ES2026 conformance run was performed for this getter.
 - The runtime does not support shadow trees or cross-realm platform wrappers. The parent-chain check proves connectedness only for the currently supported bound document tree.
-- This bounded target is implemented and locally green. Commit it after final diff checks; its fresh exact-commit review is required before the following commit.
+- This bounded target is committed as `2df6735` and locally green. The exact review found no implementation issues; the handover wording issue is corrected here. Continue after this correction commit receives its required fresh exact-commit review.
 
 ### Next bounded target — trusted-fixture `Node.parentElement`
 
