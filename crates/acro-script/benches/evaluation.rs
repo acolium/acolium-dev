@@ -53,6 +53,27 @@ fn benchmark_query_selector() {
     document
         .append_child(document.root(), root)
         .expect("query benchmark root is detached");
+    let near_sibling_before = document
+        .create_element(
+            "aside",
+            vec![Attribute::new("class", "near-sibling-before")],
+        )
+        .expect("near sibling predecessor fits document limits");
+    let near_sibling_text = document
+        .create_text("text between adjacent elements")
+        .expect("near sibling text fits document limits");
+    let near_sibling_target = document
+        .create_element("aside", vec![Attribute::new("id", "near-sibling-target")])
+        .expect("near sibling target fits document limits");
+    document
+        .append_child(root, near_sibling_before)
+        .expect("near sibling predecessor is detached");
+    document
+        .append_child(root, near_sibling_text)
+        .expect("near sibling text is detached");
+    document
+        .append_child(root, near_sibling_target)
+        .expect("near sibling target is detached");
     for index in 0..QUERY_DOCUMENT_BUTTONS {
         let is_target = index + 1 == QUERY_DOCUMENT_BUTTONS;
         let mut attributes = vec![Attribute::new(
@@ -73,8 +94,20 @@ fn benchmark_query_selector() {
     let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
     runtime.bind_document(document).expect("document binds");
     runtime
-        .evaluate("globalThis.expectedQueryTarget = document.getElementById('query-target'); true")
+        .evaluate("globalThis.expectedQueryTarget = document.getElementById('query-target'); globalThis.expectedNearSiblingTarget = document.getElementById('near-sibling-target'); true")
         .expect("query benchmark target is stored");
+    benchmark_query_selector_case(
+        &mut runtime,
+        "#near-sibling-target",
+        "expectedNearSiblingTarget",
+        "near-sibling simple baseline",
+    );
+    benchmark_query_selector_case(
+        &mut runtime,
+        ".near-sibling-before + #near-sibling-target",
+        "expectedNearSiblingTarget",
+        "near adjacent-sibling match",
+    );
     benchmark_query_selector_case(
         &mut runtime,
         "button.item.active#query-target",
@@ -128,12 +161,36 @@ fn benchmark_query_selector_comb() {
     document
         .append_child(branch, deep_target)
         .expect("deep query target is detached");
+    let deep_sibling_before = document
+        .create_element("span", vec![Attribute::new("id", "deep-sibling-before")])
+        .expect("deep sibling predecessor fits document limits");
+    let deep_sibling_target = document
+        .create_element("span", vec![Attribute::new("id", "deep-sibling-target")])
+        .expect("deep sibling target fits document limits");
+    document
+        .append_child(branch, deep_sibling_before)
+        .expect("deep sibling predecessor is detached");
+    document
+        .append_child(branch, deep_sibling_target)
+        .expect("deep sibling target is detached");
 
     let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
     runtime.bind_document(document).expect("document binds");
     runtime
-        .evaluate("globalThis.expectedCombTarget = document.getElementById('comb-target'); globalThis.expectedDeepCombTarget = document.getElementById('comb-deep-target'); true")
+        .evaluate("globalThis.expectedCombTarget = document.getElementById('comb-target'); globalThis.expectedDeepCombTarget = document.getElementById('comb-deep-target'); globalThis.expectedDeepSiblingTarget = document.getElementById('deep-sibling-target'); true")
         .expect("query comb target is stored");
+    benchmark_query_selector_case(
+        &mut runtime,
+        "#deep-sibling-target",
+        "expectedDeepSiblingTarget",
+        "deep-sibling simple baseline",
+    );
+    benchmark_query_selector_case(
+        &mut runtime,
+        "main div #deep-sibling-before + #deep-sibling-target",
+        "expectedDeepSiblingTarget",
+        "deep adjacent-sibling match",
+    );
     benchmark_query_selector_case(
         &mut runtime,
         "span#comb-target",

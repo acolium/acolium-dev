@@ -1695,6 +1695,27 @@ mod tests {
         let main = document
             .create_element("main", vec![Attribute::new("id", "query-root")])
             .expect("main fits default document limits");
+        let adjacent_before = document
+            .create_element(
+                "aside",
+                vec![
+                    Attribute::new("id", "adjacent-before"),
+                    Attribute::new("class", "adjacent-before"),
+                ],
+            )
+            .expect("adjacent predecessor fits default document limits");
+        let adjacent_text = document
+            .create_text("text between adjacent elements")
+            .expect("adjacent text fits default document limits");
+        let adjacent_target = document
+            .create_element("aside", vec![Attribute::new("id", "adjacent-target")])
+            .expect("adjacent target fits default document limits");
+        let adjacent_gap = document
+            .create_element("aside", Vec::new())
+            .expect("adjacent gap fits default document limits");
+        let adjacent_far = document
+            .create_element("aside", vec![Attribute::new("id", "adjacent-far")])
+            .expect("non-adjacent target fits default document limits");
         let direct_button = document
             .create_element(
                 "button",
@@ -1710,6 +1731,21 @@ mod tests {
         let nested_button = document
             .create_element("button", vec![Attribute::new("id", "nested")])
             .expect("nested button fits default document limits");
+        let nested_section = document
+            .create_element("section", Vec::new())
+            .expect("nested section fits default document limits");
+        let sibling_backtrack_target = document
+            .create_element(
+                "span",
+                vec![Attribute::new("id", "sibling-backtrack-target")],
+            )
+            .expect("sibling backtracking target fits default document limits");
+        let nested_adjacent_before = document
+            .create_element("aside", vec![Attribute::new("class", "adjacent-prefix")])
+            .expect("nested adjacent predecessor fits default document limits");
+        let nested_adjacent_text = document
+            .create_text("text between nested siblings")
+            .expect("nested adjacent text fits default document limits");
         let outer_div = document
             .create_element("div", Vec::new())
             .expect("outer div fits default document limits");
@@ -1737,11 +1773,38 @@ mod tests {
             .append_child(main, direct_button)
             .expect("direct button is detached");
         document
+            .append_child(main, adjacent_before)
+            .expect("adjacent predecessor is detached");
+        document
+            .append_child(main, adjacent_text)
+            .expect("adjacent text is detached");
+        document
+            .append_child(main, adjacent_target)
+            .expect("adjacent target is detached");
+        document
+            .append_child(main, adjacent_gap)
+            .expect("adjacent gap is detached");
+        document
+            .append_child(main, adjacent_far)
+            .expect("non-adjacent target is detached");
+        document
             .append_child(main, section)
             .expect("section is detached");
         document
+            .append_child(section, nested_adjacent_before)
+            .expect("nested adjacent predecessor is detached");
+        document
+            .append_child(section, nested_adjacent_text)
+            .expect("nested adjacent text is detached");
+        document
             .append_child(section, nested_button)
             .expect("nested button is detached");
+        document
+            .append_child(section, nested_section)
+            .expect("nested section is detached");
+        document
+            .append_child(nested_section, sibling_backtrack_target)
+            .expect("sibling backtracking target is detached");
         document
             .append_child(main, outer_div)
             .expect("outer div is detached");
@@ -2813,7 +2876,7 @@ mod tests {
         assert_throws_named(&mut runtime, "document.querySelector('#')", "SyntaxError");
         assert_throws_named(
             &mut runtime,
-            "document.querySelector('button + span')",
+            "document.querySelector('button ~ span')",
             "SyntaxError",
         );
         assert_throws_named(
@@ -2884,7 +2947,7 @@ mod tests {
         assert_throws_named(&mut runtime, "queryFirst.querySelector('')", "SyntaxError");
         assert_throws_named(
             &mut runtime,
-            "queryFirst.querySelector('button + span')",
+            "queryFirst.querySelector('button ~ span')",
             "SyntaxError",
         );
         assert_throws_named(
@@ -2950,7 +3013,7 @@ mod tests {
         );
         assert_throws_named(
             &mut runtime,
-            "document.querySelectorAll('button + span')",
+            "document.querySelectorAll('button ~ span')",
             "SyntaxError",
         );
         assert_throws_named(
@@ -3202,7 +3265,18 @@ mod tests {
                     ['quoted combinator and comma stay in attribute value', main.querySelector('button[data-note="a > b, c"]') === direct],
                     ['query all deduplicates and preserves tree order', overlapping.length === 3 && overlapping[0] === direct && overlapping[1] === nested && overlapping[2] === document.querySelector('#outside')],
                     ['query one ignores branch order', document.querySelector('div > section span, body main > button') === direct],
-                    ['mixed-depth branches stay tree ordered', mixedDepth.length === 2 && mixedDepth[0] === direct && mixedDepth[1] === backtracking]
+                    ['mixed-depth branches stay tree ordered', mixedDepth.length === 2 && mixedDepth[0] === direct && mixedDepth[1] === backtracking],
+                    ['adjacent selector skips text nodes', document.querySelector('#adjacent-before + #adjacent-target') === document.querySelector('#adjacent-target')],
+                    ['adjacent selector composes with child and descendant prefixes', document.querySelector('body main > .adjacent-before + aside#adjacent-target') === document.querySelector('#adjacent-target')],
+                    ['adjacent selector backtracks across farther descendant candidates', document.querySelector('#adjacent-far + section #sibling-backtrack-target') === document.querySelector('#sibling-backtrack-target')],
+                    ['element query uses ancestors above its scope', main.querySelector('body main > .adjacent-before + #adjacent-target') === document.querySelector('#adjacent-target')],
+                    ['element query excludes first child without a preceding element', main.querySelector('.adjacent-before + #direct') === null],
+                    ['adjacent selector rejects a non-adjacent preceding element', main.querySelector('#adjacent-before + #adjacent-far') === null],
+                    ['adjacent selector rejects a match under another parent', main.querySelector('#outside + #adjacent-target') === null],
+                    ['query all deduplicates overlapping adjacent branches', document.querySelectorAll('#adjacent-before + #adjacent-target, body main > .adjacent-before + #adjacent-target').length === 1],
+                    ['scoped query all keeps adjacent result in tree order', main.querySelectorAll('body main > .adjacent-before + #adjacent-target, #adjacent-before + #adjacent-target').length === 1],
+                    ['matches evaluates the receiver in sibling context', document.querySelector('#adjacent-target').matches('body main > .adjacent-before + #adjacent-target')],
+                    ['closest evaluates ancestor subjects in sibling context', (() => { const child = document.createElement('span'); nested.appendChild(child); return child.closest('aside.adjacent-prefix + button#nested') === nested; })()]
                   ];
                   return checks.filter(([, ok]) => !ok).map(([name]) => name).join(',');
                 })()"#
@@ -3366,7 +3440,7 @@ mod tests {
         assert_throws_named(&mut runtime, "closestChild.closest('')", "SyntaxError");
         assert_throws_named(
             &mut runtime,
-            "closestChild.closest('span + button')",
+            "closestChild.closest('span ~ button')",
             "SyntaxError",
         );
         assert_throws_named(
@@ -3441,7 +3515,7 @@ mod tests {
         assert_throws_named(&mut runtime, "matchButton.matches('')", "SyntaxError");
         assert_throws_named(
             &mut runtime,
-            "matchButton.matches('button + span')",
+            "matchButton.matches('button ~ span')",
             "SyntaxError",
         );
         assert_throws_named(

@@ -47,12 +47,14 @@ struct SimpleQuerySelector<'a> {
 enum QuerySelectorCombinator {
     Descendant,
     Child,
+    AdjacentSibling,
 }
 
 #[derive(Clone, Copy)]
 struct QuerySelectorBranch {
     compound_start: usize,
     compound_count: usize,
+    has_adjacent_sibling: bool,
 }
 
 struct QuerySelectorTermPool<'storage, 'source> {
@@ -81,6 +83,20 @@ struct QuerySelectorMatchFrame {
 }
 
 const _: () = assert!(std::mem::size_of::<QuerySelectorMatchFrame>() <= 8);
+
+#[derive(Clone, Copy)]
+struct QuerySelectorBacktrackFrame {
+    relation_index: u8,
+    next_ancestor: Option<NodeId>,
+}
+
+const _: () = assert!(std::mem::size_of::<QuerySelectorBacktrackFrame>() <= 16);
+const _: () = assert!(
+    std::mem::size_of::<
+        [Option<QuerySelectorBacktrackFrame>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH - 1],
+    >() <= 48
+);
+const _: () = assert!(MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH - 1 <= u8::MAX as usize);
 
 impl QuerySelectorMatchFrame {
     fn for_node(
@@ -304,6 +320,7 @@ impl<'a> SimpleQuerySelector<'a> {
 struct QuerySelectorList<'a> {
     branches: [Option<QuerySelectorBranch>; MAX_QUERY_SELECTOR_LIST_BRANCHES],
     branch_count: usize,
+    has_adjacent_sibling_branches: bool,
     compounds: [Option<SimpleQuerySelector<'a>>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
     combinators: [Option<QuerySelectorCombinator>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
     compound_count: usize,
@@ -355,7 +372,7 @@ impl<'a> ParsedQuerySelectorBranch<'a> {
                 } else {
                     match byte {
                         b'[' => in_attribute = true,
-                        b'>' => break,
+                        b'>' | b'+' => break,
                         byte if query_selector_whitespace(byte) => break,
                         _ => {}
                     }
@@ -377,9 +394,14 @@ impl<'a> ParsedQuerySelectorBranch<'a> {
                 break;
             }
 
-            let (combinator, next_compound) = if bytes[next] == b'>' {
+            let (combinator, next_compound) = if matches!(bytes[next], b'>' | b'+') {
+                let combinator = if bytes[next] == b'>' {
+                    QuerySelectorCombinator::Child
+                } else {
+                    QuerySelectorCombinator::AdjacentSibling
+                };
                 (
-                    QuerySelectorCombinator::Child,
+                    combinator,
                     skip_query_selector_whitespace(bytes, next.checked_add(1)?),
                 )
             } else if next > cursor {
@@ -405,6 +427,7 @@ impl<'a> QuerySelectorList<'a> {
         let mut list = Self {
             branches: [None; MAX_QUERY_SELECTOR_LIST_BRANCHES],
             branch_count: 0,
+            has_adjacent_sibling_branches: false,
             compounds: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
             combinators: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
             compound_count: 0,
@@ -451,7 +474,17 @@ impl<'a> QuerySelectorList<'a> {
             *list.branches.get_mut(list.branch_count)? = Some(QuerySelectorBranch {
                 compound_start,
                 compound_count: parsed_branch.compound_count,
+                has_adjacent_sibling: parsed_branch.combinators
+                    [..parsed_branch.compound_count.saturating_sub(1)]
+                    .iter()
+                    .flatten()
+                    .any(|combinator| {
+                        matches!(combinator, QuerySelectorCombinator::AdjacentSibling)
+                    }),
             });
+            list.has_adjacent_sibling_branches |= list.branches[list.branch_count]
+                .expect("parsed branch is stored")
+                .has_adjacent_sibling;
             list.branch_count += 1;
             list.compound_count = next_compound_count;
 
@@ -464,11 +497,11 @@ impl<'a> QuerySelectorList<'a> {
         Some(list)
     }
 
-    fn has_combinators(&self) -> bool {
+    fn has_frame_matching_branches(&self) -> bool {
         self.branches[..self.branch_count]
             .iter()
             .flatten()
-            .any(|branch| branch.compound_count > 1)
+            .any(|branch| branch.compound_count > 1 && !branch.has_adjacent_sibling)
     }
 
     fn matches_single_compounds(&self, element: &ElementData) -> bool {
@@ -491,6 +524,9 @@ impl<'a> QuerySelectorList<'a> {
     ) -> u16 {
         let mut matching_prefixes = 0;
         for branch in self.branches[..self.branch_count].iter().flatten() {
+            if branch.has_adjacent_sibling {
+                continue;
+            }
             for compound_index in 0..branch.compound_count {
                 let selector_index = branch.compound_start + compound_index;
                 let compound = self.compounds[selector_index]
@@ -509,6 +545,7 @@ impl<'a> QuerySelectorList<'a> {
                             ancestor_prefixes & previous_prefix != 0
                         }
                         QuerySelectorCombinator::Child => parent_prefixes & previous_prefix != 0,
+                        QuerySelectorCombinator::AdjacentSibling => false,
                     }
                 };
                 if relation_matches {
@@ -524,10 +561,197 @@ impl<'a> QuerySelectorList<'a> {
             .iter()
             .flatten()
             .any(|branch| {
+                if branch.has_adjacent_sibling {
+                    return false;
+                }
                 let last_prefix = 1_u16 << (branch.compound_start + branch.compound_count - 1);
                 frame.matching_prefixes & last_prefix != 0
             })
     }
+
+    fn matches_adjacent_sibling_branches(
+        &self,
+        document: &Document,
+        subject: NodeId,
+    ) -> Result<bool, DocumentBindingError> {
+        for branch in self.branches[..self.branch_count].iter().flatten() {
+            if branch.has_adjacent_sibling
+                && self.matches_adjacent_sibling_branch(document, *branch, subject)?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn matches_adjacent_sibling_branch(
+        &self,
+        document: &Document,
+        branch: QuerySelectorBranch,
+        subject: NodeId,
+    ) -> Result<bool, DocumentBindingError> {
+        let mut current_node = subject;
+        let mut compound_index = branch.compound_count - 1;
+        let mut backtracks = [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH - 1];
+        let mut backtrack_count = 0;
+
+        'matching: loop {
+            let compound = self.compounds[branch.compound_start + compound_index]
+                .expect("parsed selector branches contain every compound");
+            if self.compound_matches_node(compound, document, current_node)? {
+                if compound_index == 0 {
+                    return Ok(true);
+                }
+
+                let relation_index = compound_index;
+                let relation = self.combinators[branch.compound_start + relation_index - 1]
+                    .expect("parsed selector compounds have a relation");
+                match relation {
+                    QuerySelectorCombinator::Child => {
+                        let parent = document
+                            .node(current_node)
+                            .ok_or(DocumentBindingError::InvalidNode)?
+                            .parent();
+                        if let Some(parent) = parent {
+                            let previous_compound = self.compounds
+                                [branch.compound_start + relation_index - 1]
+                                .expect("parsed selector branches contain every compound");
+                            if self.compound_matches_node(previous_compound, document, parent)? {
+                                current_node = parent;
+                                compound_index -= 1;
+                                continue;
+                            }
+                        }
+                    }
+                    QuerySelectorCombinator::AdjacentSibling => {
+                        if let Some(previous) = previous_element_sibling(document, current_node)? {
+                            let previous_compound = self.compounds
+                                [branch.compound_start + relation_index - 1]
+                                .expect("parsed selector branches contain every compound");
+                            if self.compound_matches_node(previous_compound, document, previous)? {
+                                current_node = previous;
+                                compound_index -= 1;
+                                continue;
+                            }
+                        }
+                    }
+                    QuerySelectorCombinator::Descendant => {
+                        let previous_compound = self.compounds
+                            [branch.compound_start + relation_index - 1]
+                            .expect("parsed selector branches contain every compound");
+                        let mut ancestor = document
+                            .node(current_node)
+                            .ok_or(DocumentBindingError::InvalidNode)?
+                            .parent();
+                        while let Some(ancestor_id) = ancestor {
+                            if self.compound_matches_node(
+                                previous_compound,
+                                document,
+                                ancestor_id,
+                            )? {
+                                let next_ancestor = document
+                                    .node(ancestor_id)
+                                    .ok_or(DocumentBindingError::InvalidNode)?
+                                    .parent();
+                                if next_ancestor.is_some() {
+                                    backtracks[backtrack_count] =
+                                        Some(QuerySelectorBacktrackFrame {
+                                            relation_index: relation_index as u8,
+                                            next_ancestor,
+                                        });
+                                    backtrack_count += 1;
+                                }
+                                current_node = ancestor_id;
+                                compound_index -= 1;
+                                continue 'matching;
+                            }
+                            ancestor = document
+                                .node(ancestor_id)
+                                .ok_or(DocumentBindingError::InvalidNode)?
+                                .parent();
+                        }
+                    }
+                }
+            }
+
+            let mut resumed = false;
+            while backtrack_count > 0 {
+                let frame = backtracks[backtrack_count - 1]
+                    .as_mut()
+                    .expect("active selector backtracking frames are initialized");
+                let relation_index = usize::from(frame.relation_index);
+                let previous_compound = self.compounds[branch.compound_start + relation_index - 1]
+                    .expect("parsed selector branches contain every compound");
+                let mut ancestor = frame.next_ancestor;
+                let mut matching_ancestor = None;
+                while let Some(ancestor_id) = ancestor {
+                    if self.compound_matches_node(previous_compound, document, ancestor_id)? {
+                        matching_ancestor = Some(ancestor_id);
+                        break;
+                    }
+                    ancestor = document
+                        .node(ancestor_id)
+                        .ok_or(DocumentBindingError::InvalidNode)?
+                        .parent();
+                }
+
+                if let Some(ancestor_id) = matching_ancestor {
+                    frame.next_ancestor = document
+                        .node(ancestor_id)
+                        .ok_or(DocumentBindingError::InvalidNode)?
+                        .parent();
+                    current_node = ancestor_id;
+                    compound_index = relation_index - 1;
+                    resumed = true;
+                    break;
+                }
+                backtracks[backtrack_count - 1] = None;
+                backtrack_count -= 1;
+            }
+            if !resumed {
+                return Ok(false);
+            }
+        }
+    }
+
+    fn compound_matches_node(
+        &self,
+        compound: SimpleQuerySelector<'_>,
+        document: &Document,
+        node_id: NodeId,
+    ) -> Result<bool, DocumentBindingError> {
+        let node = document
+            .node(node_id)
+            .ok_or(DocumentBindingError::InvalidNode)?;
+        Ok(
+            matches!(node.kind(), NodeKind::Element(element) if compound.matches(
+                element,
+                &self.ids,
+                &self.classes,
+                &self.attributes,
+            )),
+        )
+    }
+}
+
+fn previous_element_sibling(
+    document: &Document,
+    node_id: NodeId,
+) -> Result<Option<NodeId>, DocumentBindingError> {
+    let mut previous = document
+        .node(node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?
+        .previous_sibling();
+    while let Some(previous_id) = previous {
+        let node = document
+            .node(previous_id)
+            .ok_or(DocumentBindingError::InvalidNode)?;
+        if matches!(node.kind(), NodeKind::Element(_)) {
+            return Ok(Some(previous_id));
+        }
+        previous = node.previous_sibling();
+    }
+    Ok(None)
 }
 
 fn next_query_selector_list_separator(source: &str, start: usize) -> Option<usize> {
@@ -3665,6 +3889,28 @@ fn append_query_selector_match_frame(
     Ok(frame)
 }
 
+fn matches_query_selector_candidate(
+    selector: &QuerySelectorList<'_>,
+    document: &Document,
+    node_id: NodeId,
+    frame: Option<QuerySelectorMatchFrame>,
+) -> Result<bool, DocumentBindingError> {
+    let node = document
+        .node(node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?;
+    let frame_match = match node.kind() {
+        NodeKind::Element(element) => frame.map_or_else(
+            || selector.matches_single_compounds(element),
+            |frame| selector.matches_frame(frame),
+        ),
+        NodeKind::Document | NodeKind::Text(_) => false,
+    };
+    if frame_match || !selector.has_adjacent_sibling_branches {
+        return Ok(frame_match);
+    }
+    selector.matches_adjacent_sibling_branches(document, node_id)
+}
+
 fn query_elements_by_selector_within(
     state: &Rc<RefCell<BindingState>>,
     boundary: Option<NodeHandle>,
@@ -3694,23 +3940,24 @@ fn query_elements_by_selector_within(
     }
 
     let mut node_ids = Vec::new();
-    let has_combinators = selector.has_combinators();
+    let has_frame_matching_branches = selector.has_frame_matching_branches();
     let mut match_frames = Vec::new();
-    if has_combinators {
+    if has_frame_matching_branches {
         seed_query_selector_match_frames(document, &selector, root, &mut match_frames)?;
     }
     let mut cursor = DescendantCursor::new(root);
     while let Some(node_id) = cursor.next(document) {
-        let node = document
-            .node(node_id)
-            .ok_or(DocumentBindingError::InvalidNode)?;
-        let matches = if has_combinators {
-            let frame =
-                append_query_selector_match_frame(document, &selector, node_id, &mut match_frames)?;
-            selector.matches_frame(frame)
+        let frame = if has_frame_matching_branches {
+            Some(append_query_selector_match_frame(
+                document,
+                &selector,
+                node_id,
+                &mut match_frames,
+            )?)
         } else {
-            matches!(node.kind(), NodeKind::Element(element) if selector.matches_single_compounds(element))
+            None
         };
+        let matches = matches_query_selector_candidate(&selector, document, node_id, frame)?;
         if matches {
             node_ids.push(node_id);
         }
@@ -3736,22 +3983,22 @@ fn matches_element_by_selector(
 
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
-    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+    let Some(NodeKind::Element(_)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    if !selector.has_combinators() {
-        return Ok(QuerySelectorTest::Match(
-            selector.matches_single_compounds(element),
-        ));
-    }
-
-    let mut frames = Vec::new();
-    seed_query_selector_match_frames(document, &selector, handle.node_id, &mut frames)?;
-    let frame = frames
-        .last()
-        .copied()
-        .ok_or(DocumentBindingError::InvalidNode)?;
-    Ok(QuerySelectorTest::Match(selector.matches_frame(frame)))
+    let frame = if selector.has_frame_matching_branches() {
+        let mut frames = Vec::new();
+        seed_query_selector_match_frames(document, &selector, handle.node_id, &mut frames)?;
+        Some(*frames.last().ok_or(DocumentBindingError::InvalidNode)?)
+    } else {
+        None
+    };
+    Ok(QuerySelectorTest::Match(matches_query_selector_candidate(
+        &selector,
+        document,
+        handle.node_id,
+        frame,
+    )?))
 }
 
 fn lookup_closest_element_by_selector(
@@ -3769,21 +4016,19 @@ fn lookup_closest_element_by_selector(
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
-    if !selector.has_combinators() {
+    if !selector.has_frame_matching_branches() {
         let mut current = Some(handle.node_id);
         while let Some(node_id) = current {
             let node = document
                 .node(node_id)
                 .ok_or(DocumentBindingError::InvalidNode)?;
             let parent = node.parent();
-            if let NodeKind::Element(element) = node.kind() {
-                if selector.matches_single_compounds(element) {
-                    return Ok(QuerySelectorLookup::Match(Some(NodeHandle {
-                        generation,
-                        node_id,
-                        _owner_thread_bound: PhantomData,
-                    })));
-                }
+            if matches_query_selector_candidate(&selector, document, node_id, None)? {
+                return Ok(QuerySelectorLookup::Match(Some(NodeHandle {
+                    generation,
+                    node_id,
+                    _owner_thread_bound: PhantomData,
+                })));
             }
             current = parent;
         }
@@ -3793,7 +4038,7 @@ fn lookup_closest_element_by_selector(
     let mut frames = Vec::new();
     seed_query_selector_match_frames(document, &selector, handle.node_id, &mut frames)?;
     for frame in frames.into_iter().rev() {
-        if selector.matches_frame(frame)
+        if matches_query_selector_candidate(&selector, document, frame.node_id, Some(frame))?
             && matches!(
                 document.node(frame.node_id).map(Node::kind),
                 Some(NodeKind::Element(_))
@@ -3836,23 +4081,24 @@ fn lookup_element_by_selector_within(
     {
         return Err(DocumentBindingError::WrongNodeKind);
     }
-    let has_combinators = selector.has_combinators();
+    let has_frame_matching_branches = selector.has_frame_matching_branches();
     let mut match_frames = Vec::new();
-    if has_combinators {
+    if has_frame_matching_branches {
         seed_query_selector_match_frames(document, &selector, root, &mut match_frames)?;
     }
     let mut cursor = DescendantCursor::new(root);
     while let Some(node_id) = cursor.next(document) {
-        let node = document
-            .node(node_id)
-            .ok_or(DocumentBindingError::InvalidNode)?;
-        let matches = if has_combinators {
-            let frame =
-                append_query_selector_match_frame(document, &selector, node_id, &mut match_frames)?;
-            selector.matches_frame(frame)
+        let frame = if has_frame_matching_branches {
+            Some(append_query_selector_match_frame(
+                document,
+                &selector,
+                node_id,
+                &mut match_frames,
+            )?)
         } else {
-            matches!(node.kind(), NodeKind::Element(element) if selector.matches_single_compounds(element))
+            None
         };
+        let matches = matches_query_selector_candidate(&selector, document, node_id, frame)?;
         if matches {
             return Ok(QuerySelectorLookup::Match(Some(NodeHandle {
                 generation,
@@ -5359,11 +5605,19 @@ mod tests {
         assert!(QuerySelectorList::parse("> button").is_none());
         assert!(QuerySelectorList::parse("button >> span").is_none());
         assert!(QuerySelectorList::parse("button > > span").is_none());
+        assert!(QuerySelectorList::parse("button +").is_none());
+        assert!(QuerySelectorList::parse("+ button").is_none());
+        assert!(QuerySelectorList::parse("button ++ span").is_none());
+        assert!(QuerySelectorList::parse("button + + span").is_none());
+        assert!(QuerySelectorList::parse("button > + span").is_none());
         let quoted_combinators = QuerySelectorList::parse(
-            r#"[data-label="red > blue, green"] > button[data-note='a b']"#,
+            r#"[data-label="red > blue + green, yellow"] > button[data-note='a + b']"#,
         )
         .expect("combinator characters, spaces and commas inside quoted values remain data");
         assert_eq!(quoted_combinators.compound_count, 2);
+        let adjacent_combinator = QuerySelectorList::parse("main > .before + span")
+            .expect("adjacent sibling can compose with a child prefix");
+        assert_eq!(adjacent_combinator.compound_count, 3);
 
         let four_compounds = QuerySelectorList::parse("a b > c d")
             .expect("four compounds are accepted in one branch");
