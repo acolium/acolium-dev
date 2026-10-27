@@ -312,7 +312,7 @@ fn is_label_element(document: &Document, target: NodeId) -> bool {
     )
 }
 
-fn clicked_listbox_option(document: &Document, target: NodeId) -> Option<(NodeId, i32)> {
+fn clicked_select_option(document: &Document, target: NodeId) -> Option<(NodeId, i32)> {
     let option = document.node(target)?;
     let NodeKind::Element(element) = option.kind() else {
         return None;
@@ -332,7 +332,9 @@ fn clicked_listbox_option(document: &Document, target: NodeId) -> Option<(NodeId
     } else {
         return None;
     };
-    if document.select_is_listbox(select) != Some(true) {
+    if document.select_is_listbox(select) != Some(true)
+        && document.select_is_display_size_one(select) != Some(true)
+    {
         return None;
     }
     if document.option_is_disabled(target)? {
@@ -1481,7 +1483,7 @@ impl PageTaskRunner {
             let select_change = if !activation_click_canceled {
                 if let Some(target) = click_target {
                     runtime
-                        .with_document(|document| clicked_listbox_option(document, target))
+                        .with_document(|document| clicked_select_option(document, target))
                         .ok()
                         .flatten()
                 } else if keydown_default_allowed {
@@ -6766,6 +6768,112 @@ mod tests {
         assert_eq!(
             runner.with_document(|document| document.select_selected_option(select)),
             Ok(Some(first))
+        );
+    }
+
+    #[test]
+    fn size_one_select_option_click_updates_selection_after_click_and_skips_disabled_groups() {
+        let generation = generation();
+        let (mut document, select, _first, disabled, grouped, status_text) =
+            document_with_grouped_listbox_and_status();
+        document
+            .set_element_attribute_value(select, "size", "1")
+            .unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let mut listeners_registered = false;
+        let mut dispatch = |task: BrowserTask, runtime: &mut ScriptRuntime| {
+            if !listeners_registered {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const select = document.getElementById('choices'); const status = document.getElementById('status'); select.addEventListener('click', () => { status.firstChild.data = 'click:' + select.selectedIndex; }); select.addEventListener('input', () => { status.firstChild.data += '|input:' + select.selectedIndex; }); select.addEventListener('change', () => { status.firstChild.data += '|change:' + select.selectedIndex; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                listeners_registered = true;
+            }
+            dispatch_page_click(task, runtime)
+        };
+
+        let grouped_click = click(generation, grouped.index());
+        enqueue(&mut runner, grouped_click);
+        assert_eq!(
+            runner.run_next(generation, &mut dispatch),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: grouped_click,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(2), Some("click:0|input:2|change:2".to_owned())))
+        );
+
+        let disabled_click = click(generation, disabled.index());
+        enqueue(&mut runner, disabled_click);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> PageTaskDispatchOutcome {
+                panic!("an option in a disabled optgroup does not dispatch click listeners")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: disabled_click,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(2), Some("click:0|input:2|change:2".to_owned())))
+        );
+    }
+
+    #[test]
+    fn prevented_size_one_select_option_click_preserves_selection_and_events() {
+        let generation = generation();
+        let (mut document, select, _first, _disabled, third, status_text) =
+            document_with_listbox_and_status();
+        document
+            .set_element_attribute_value(select, "size", "1")
+            .unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let click_task = click(generation, third.index());
+        enqueue(&mut runner, click_task);
+        assert_eq!(
+            runner.run_next(generation, |task, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const select = document.getElementById('choices'); select.addEventListener('click', event => event.preventDefault()); select.addEventListener('input', () => { throw new Error('prevented click changed selection'); }); select.addEventListener('change', () => { throw new Error('prevented click changed selection'); });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                dispatch_page_click(task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: click_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.select_selected_index(select),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(0), Some("Ready".to_owned())))
         );
     }
 
