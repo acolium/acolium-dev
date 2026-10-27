@@ -8100,6 +8100,7 @@ mod demo {
                 return Ok(());
             };
             let document_target = self.model.current_target_target();
+            let document_focus_target = self.model.focus_target();
             if let Some(worker) = self
                 .page_worker
                 .as_ref()
@@ -8122,6 +8123,9 @@ mod demo {
                     self.deferred_single_select_menu_events.clear();
                 } else {
                     worker.worker.set_document_target(document_target);
+                    worker
+                        .worker
+                        .set_document_focus_target(document_focus_target);
                 }
                 return Ok(());
             }
@@ -8150,6 +8154,7 @@ mod demo {
             };
             let worker = spawn_fixture_worker(generation, document, event_loop_waker)?;
             worker.set_document_target(document_target);
+            worker.set_document_focus_target(document_focus_target);
             self.page_worker = Some(LivePageWorker { generation, worker });
             self.next_dispatch_result_id = Some(0);
             Ok(())
@@ -24481,6 +24486,99 @@ mod demo {
                 let worker = &live_worker.worker;
                 assert_eq!(worker.requested_document_target(), expected_target);
             }
+
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn interactive_page_worker_tracks_keyboard_and_pointer_focus() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, _wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            let generation = application.model.document_generation().unwrap();
+
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .requested_document_focus_target(),
+                None
+            );
+
+            let keyboard_target = focus_fixture_keyboard_text_input(&mut application.model);
+            assert_eq!(application.model.focus_target(), Some(keyboard_target));
+            application.sync_page_worker().unwrap();
+            let live_worker = application.page_worker.as_ref().unwrap();
+            assert_eq!(live_worker.generation, generation);
+            assert_eq!(
+                live_worker.worker.requested_document_focus_target(),
+                Some(keyboard_target)
+            );
+
+            click_link(&mut application.model, "#picture", 800.0);
+            let pointer_target = application
+                .model
+                .links
+                .focused_link()
+                .expect("pointer activation focuses the link");
+            assert_ne!(pointer_target, keyboard_target);
+            application.sync_page_worker().unwrap();
+            let live_worker = application.page_worker.as_ref().unwrap();
+            assert_eq!(live_worker.generation, generation);
+            assert_eq!(
+                live_worker.worker.requested_document_focus_target(),
+                Some(pointer_target)
+            );
+
+            application
+                .model
+                .event(
+                    PlatformEvent::FocusChanged {
+                        window: WindowId::new(1),
+                        focused: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(application.model.focus_target(), None);
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .requested_document_focus_target(),
+                None
+            );
+
+            let previous_page = application.model.navigation.location().page;
+            assert!(application.model.navigation.navigate(FixtureLocation {
+                page: FixturePage::Details,
+                fragment: None,
+            }));
+            application
+                .model
+                .apply_location(previous_page, &TestMeasurer)
+                .unwrap();
+            application.sync_page_worker().unwrap();
+            let live_worker = application.page_worker.as_ref().unwrap();
+            assert_ne!(live_worker.generation, generation);
+            assert_eq!(live_worker.worker.requested_document_focus_target(), None);
 
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),

@@ -33,26 +33,27 @@ const MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH: usize = 4;
 const MAX_QUERY_SELECTOR_LIST_COMPOUNDS: usize = 16;
 const QUERY_SELECTOR_LANGUAGE_SOURCE_READY_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_LANGUAGE_CACHE_WARMUP_LOOKUPS: usize = 8;
-const QUERY_SELECTOR_FIRST_CHILD: u16 = 1 << 0;
-const QUERY_SELECTOR_LAST_CHILD: u16 = 1 << 1;
-const QUERY_SELECTOR_EMPTY: u16 = 1 << 2;
-const QUERY_SELECTOR_ROOT: u16 = 1 << 3;
-const QUERY_SELECTOR_FIRST_OF_TYPE: u16 = 1 << 4;
-const QUERY_SELECTOR_LAST_OF_TYPE: u16 = 1 << 5;
-const QUERY_SELECTOR_CHECKED: u16 = 1 << 6;
-const QUERY_SELECTOR_ENABLED: u16 = 1 << 7;
-const QUERY_SELECTOR_DISABLED: u16 = 1 << 8;
-const QUERY_SELECTOR_REQUIRED: u16 = 1 << 9;
-const QUERY_SELECTOR_OPTIONAL: u16 = 1 << 10;
-const QUERY_SELECTOR_LINK: u16 = 1 << 11;
-const QUERY_SELECTOR_READ_ONLY: u16 = 1 << 12;
-const QUERY_SELECTOR_READ_WRITE: u16 = 1 << 13;
-const QUERY_SELECTOR_VISITED: u16 = 1 << 14;
-const QUERY_SELECTOR_TARGET: u16 = 1 << 15;
+const QUERY_SELECTOR_FIRST_CHILD: u32 = 1 << 0;
+const QUERY_SELECTOR_LAST_CHILD: u32 = 1 << 1;
+const QUERY_SELECTOR_EMPTY: u32 = 1 << 2;
+const QUERY_SELECTOR_ROOT: u32 = 1 << 3;
+const QUERY_SELECTOR_FIRST_OF_TYPE: u32 = 1 << 4;
+const QUERY_SELECTOR_LAST_OF_TYPE: u32 = 1 << 5;
+const QUERY_SELECTOR_CHECKED: u32 = 1 << 6;
+const QUERY_SELECTOR_ENABLED: u32 = 1 << 7;
+const QUERY_SELECTOR_DISABLED: u32 = 1 << 8;
+const QUERY_SELECTOR_REQUIRED: u32 = 1 << 9;
+const QUERY_SELECTOR_OPTIONAL: u32 = 1 << 10;
+const QUERY_SELECTOR_LINK: u32 = 1 << 11;
+const QUERY_SELECTOR_READ_ONLY: u32 = 1 << 12;
+const QUERY_SELECTOR_READ_WRITE: u32 = 1 << 13;
+const QUERY_SELECTOR_VISITED: u32 = 1 << 14;
+const QUERY_SELECTOR_TARGET: u32 = 1 << 15;
+const QUERY_SELECTOR_FOCUS: u32 = 1 << 16;
 const QUERY_SELECTOR_NODE_STATE_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = QUERY_SELECTOR_NODE_STATE_BITS;
-const QUERY_SELECTOR_ONLY_CHILD: u16 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
-const QUERY_SELECTOR_ONLY_OF_TYPE: u16 = QUERY_SELECTOR_FIRST_OF_TYPE | QUERY_SELECTOR_LAST_OF_TYPE;
+const QUERY_SELECTOR_ONLY_CHILD: u32 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
+const QUERY_SELECTOR_ONLY_OF_TYPE: u32 = QUERY_SELECTOR_FIRST_OF_TYPE | QUERY_SELECTOR_LAST_OF_TYPE;
 
 #[derive(Clone, Copy)]
 struct QuerySelectorElementState {
@@ -110,6 +111,7 @@ struct QuerySelectorMatchTerms<'query, 'source> {
     language_tags: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
     negated_selectors:
         &'query [Option<QuerySelectorNegation<'source>>; MAX_QUERY_SELECTOR_NEGATIONS],
+    focus_target: Option<NodeId>,
     target_target: Option<NodeId>,
     language_source_cache: &'query RefCell<QuerySelectorLanguageSourceCache>,
     checked_option_cache: &'query RefCell<QuerySelectorCheckedOptionCache>,
@@ -386,7 +388,7 @@ struct SimpleQuerySelector<'a> {
     attribute_start: usize,
     attribute_count: usize,
     attribute_category_count: usize,
-    pseudo_class_flags: u16,
+    pseudo_class_flags: u32,
     nth_child_start: usize,
     nth_child_count: usize,
     nth_last_child_start: usize,
@@ -408,7 +410,7 @@ enum QuerySelectorNegation<'a> {
     Id(&'a str),
     Class(&'a str),
     Attribute(AttributeQueryTerm<'a>),
-    PseudoClass(u16),
+    PseudoClass(u32),
     NthChild(NthChildFormula),
     NthLastChild(NthChildFormula),
     NthOfType(NthChildFormula),
@@ -418,7 +420,7 @@ enum QuerySelectorNegation<'a> {
 
 #[derive(Clone, Copy, Default)]
 struct QuerySelectorSubjectRequirements {
-    pseudo_class_flags: u16,
+    pseudo_class_flags: u32,
     nth_child: bool,
     nth_last_child: bool,
     nth_of_type: bool,
@@ -1206,6 +1208,8 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_VISITED
                     } else if pseudo_class.eq_ignore_ascii_case("target") {
                         QUERY_SELECTOR_TARGET
+                    } else if pseudo_class.eq_ignore_ascii_case("focus") {
+                        QUERY_SELECTOR_FOCUS
                     } else if pseudo_class.eq_ignore_ascii_case("read-only") {
                         QUERY_SELECTOR_READ_ONLY
                     } else if pseudo_class.eq_ignore_ascii_case("read-write") {
@@ -1371,6 +1375,7 @@ impl<'a> SimpleQuerySelector<'a> {
             attributes,
             language_tags,
             negated_selectors,
+            focus_target,
             target_target,
             language_source_cache,
             checked_option_cache,
@@ -1380,6 +1385,9 @@ impl<'a> SimpleQuerySelector<'a> {
             return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_TARGET != 0 && target_target != Some(node_id) {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_FOCUS != 0 && focus_target != Some(node_id) {
             return Ok(false);
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_EMPTY != 0 && !element_state.is_empty {
@@ -1585,7 +1593,7 @@ impl<'a> SimpleQuerySelector<'a> {
         requirements
     }
 
-    fn pseudo_class_only(pseudo_class_flags: u16) -> Self {
+    fn pseudo_class_only(pseudo_class_flags: u32) -> Self {
         Self {
             tag_name: None,
             universal: false,
@@ -1692,8 +1700,10 @@ struct QuerySelectorList<'a> {
     has_empty_pseudo_class: bool,
     has_root_pseudo_class: bool,
     has_target_pseudo_class: bool,
+    has_focus_pseudo_class: bool,
     document_element: Option<NodeId>,
     target_target: Option<NodeId>,
+    focus_target: Option<NodeId>,
     has_nth_child_pseudo_class: bool,
     has_nth_last_child_pseudo_class: bool,
     has_nth_of_type_pseudo_class: bool,
@@ -1829,8 +1839,10 @@ impl<'a> QuerySelectorList<'a> {
             has_empty_pseudo_class: false,
             has_root_pseudo_class: false,
             has_target_pseudo_class: false,
+            has_focus_pseudo_class: false,
             document_element: None,
             target_target: None,
+            focus_target: None,
             has_nth_child_pseudo_class: false,
             has_nth_last_child_pseudo_class: false,
             has_nth_of_type_pseudo_class: false,
@@ -1916,6 +1928,8 @@ impl<'a> QuerySelectorList<'a> {
                     requirements.pseudo_class_flags & QUERY_SELECTOR_ROOT != 0;
                 list.has_target_pseudo_class |=
                     requirements.pseudo_class_flags & QUERY_SELECTOR_TARGET != 0;
+                list.has_focus_pseudo_class |=
+                    requirements.pseudo_class_flags & QUERY_SELECTOR_FOCUS != 0;
                 list.has_nth_child_pseudo_class |= requirements.nth_child;
                 list.has_nth_last_child_pseudo_class |= requirements.nth_last_child;
                 list.has_nth_of_type_pseudo_class |= requirements.nth_of_type;
@@ -1967,9 +1981,19 @@ impl<'a> QuerySelectorList<'a> {
         Some(list)
     }
 
-    fn bind_document(&mut self, document: &Document, target_target: Option<NodeId>) {
+    fn bind_document(
+        &mut self,
+        document: &Document,
+        target_target: Option<NodeId>,
+        focus_target: Option<NodeId>,
+    ) {
         self.target_target = if self.has_target_pseudo_class {
             target_target.filter(|target| query_selector_node_is_connected(document, *target))
+        } else {
+            None
+        };
+        self.focus_target = if self.has_focus_pseudo_class {
+            focus_target.filter(|focus| query_selector_node_is_connected(document, *focus))
         } else {
             None
         };
@@ -1992,6 +2016,7 @@ impl<'a> QuerySelectorList<'a> {
             attributes: &self.attributes,
             language_tags: &self.language_tags,
             negated_selectors: &self.negated_selectors,
+            focus_target: self.focus_target,
             target_target: self.target_target,
             language_source_cache: &self.language_source_cache,
             checked_option_cache: &self.checked_option_cache,
@@ -2351,6 +2376,21 @@ fn query_selector_node_is_connected(document: &Document, node_id: NodeId) -> boo
         current = document.node(current_id).and_then(Node::parent);
     }
     false
+}
+
+fn clear_disconnected_focus_target(state: &mut BindingState) {
+    let Some(focus_target) = state.focus_target else {
+        return;
+    };
+    let connected_element = state.document.as_ref().is_some_and(|document| {
+        matches!(
+            document.node(focus_target).map(Node::kind),
+            Some(NodeKind::Element(_))
+        ) && query_selector_node_is_connected(document, focus_target)
+    });
+    if !connected_element {
+        state.focus_target = None;
+    }
 }
 
 fn element_is_empty(document: &Document, node_id: NodeId) -> Result<bool, DocumentBindingError> {
@@ -4524,6 +4564,7 @@ struct BindingState {
     generation: Option<DocumentGeneration>,
     document: Option<Document>,
     target_target: Option<NodeId>,
+    focus_target: Option<NodeId>,
     pending_select_events: PendingSelectEvents,
 }
 
@@ -4596,6 +4637,7 @@ impl DomBinding {
                 generation: None,
                 document: None,
                 target_target: None,
+                focus_target: None,
                 pending_select_events: PendingSelectEvents::new(),
             })),
         })
@@ -4611,6 +4653,7 @@ impl DomBinding {
         state.generation = Some(generation);
         state.document = Some(document);
         state.target_target = None;
+        state.focus_target = None;
         state.pending_select_events.clear();
         Ok(generation)
     }
@@ -4656,6 +4699,28 @@ impl DomBinding {
         Ok(())
     }
 
+    pub(crate) fn set_document_focus_target(
+        &mut self,
+        focus_target: Option<NodeId>,
+    ) -> Result<(), DocumentBindingError> {
+        let mut state = self.state.borrow_mut();
+        state.focus_target = None;
+        let document = bound_document(&state)?;
+        if let Some(focus_target) = focus_target {
+            let node = document
+                .node(focus_target)
+                .ok_or(DocumentBindingError::InvalidNode)?;
+            if !matches!(node.kind(), NodeKind::Element(_)) {
+                return Err(DocumentBindingError::WrongNodeKind);
+            }
+            if !query_selector_node_is_connected(document, focus_target) {
+                return Err(DocumentBindingError::InvalidNode);
+            }
+        }
+        state.focus_target = focus_target;
+        Ok(())
+    }
+
     pub(crate) fn event_dispatch_target(&self, node_id: NodeId) -> Option<(u64, u64, usize)> {
         let state = self.state.borrow();
         let generation = state.generation?;
@@ -4673,6 +4738,7 @@ impl DomBinding {
         let mut state = self.state.borrow_mut();
         state.generation = None;
         state.target_target = None;
+        state.focus_target = None;
         state.pending_select_events.clear();
         state
             .document
@@ -6074,7 +6140,7 @@ fn query_elements_by_selector_within(
         Some(handle) => checked_document(&state, handle)?,
         None => bound_document(&state)?,
     };
-    selector.bind_document(document, state.target_target);
+    selector.bind_document(document, state.target_target, state.focus_target);
     let type_positions = QuerySelectorTypePositions::build(document, &selector)?;
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
     let root = boundary.map_or_else(|| document.root(), |handle| handle.node_id);
@@ -6137,7 +6203,7 @@ fn matches_element_by_selector(
     };
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
-    selector.bind_document(document, state.target_target);
+    selector.bind_document(document, state.target_target, state.focus_target);
     let Some(NodeKind::Element(_)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
@@ -6170,7 +6236,7 @@ fn lookup_closest_element_by_selector(
 
     let state = state.borrow();
     let document = checked_document(&state, handle)?;
-    selector.bind_document(document, state.target_target);
+    selector.bind_document(document, state.target_target, state.focus_target);
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
     if !selector.has_frame_matching_branches() {
         let mut current = Some(handle.node_id);
@@ -6227,7 +6293,7 @@ fn lookup_element_by_selector_within(
         Some(handle) => checked_document(&state, handle)?,
         None => bound_document(&state)?,
     };
-    selector.bind_document(document, state.target_target);
+    selector.bind_document(document, state.target_target, state.focus_target);
     let type_positions = QuerySelectorTypePositions::build(document, &selector)?;
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
     let root = boundary.map_or_else(|| document.root(), |handle| handle.node_id);
@@ -6320,9 +6386,13 @@ fn append_child(
     if document.node(child.node_id).is_none() {
         return Err(DocumentBindingError::InvalidNode);
     }
-    document
+    let result = document
         .append_child(parent.node_id, child.node_id)
-        .map_err(DocumentBindingError::Dom)
+        .map_err(DocumentBindingError::Dom);
+    if result.is_ok() {
+        clear_disconnected_focus_target(&mut state);
+    }
+    result
 }
 
 fn remove_child(
@@ -6338,11 +6408,15 @@ fn remove_child(
     if document.node(child.node_id).is_none() {
         return Err(DocumentBindingError::InvalidNode);
     }
-    match document.remove_child(parent.node_id, child.node_id) {
+    let result = match document.remove_child(parent.node_id, child.node_id) {
         Ok(()) => Ok(true),
         Err(DomError::NotFoundChild) => Ok(false),
         Err(error) => Err(DocumentBindingError::Dom(error)),
+    };
+    if matches!(result, Ok(true)) {
+        clear_disconnected_focus_target(&mut state);
     }
+    result
 }
 
 fn insert_before(
@@ -6374,13 +6448,17 @@ fn insert_before(
         Some(reference) => document.insert_before(parent.node_id, reference.node_id, child.node_id),
         None => document.append_child(parent.node_id, child.node_id),
     };
-    match result {
+    let outcome = match result {
         Ok(()) => Ok(InsertBeforeResult::Inserted),
         Err(DomError::InvalidParent | DomError::AlreadyParented) => {
             Ok(InsertBeforeResult::HierarchyRequest)
         }
         Err(error) => Err(DocumentBindingError::Dom(error)),
+    };
+    if matches!(outcome, Ok(InsertBeforeResult::Inserted)) {
+        clear_disconnected_focus_target(&mut state);
     }
+    outcome
 }
 
 fn replace_child(
@@ -6398,14 +6476,19 @@ fn replace_child(
         return Err(DocumentBindingError::InvalidNode);
     }
 
-    match document.replace_child(parent.node_id, old_child.node_id, new_child.node_id) {
+    let outcome = match document.replace_child(parent.node_id, old_child.node_id, new_child.node_id)
+    {
         Ok(()) => Ok(ReplaceChildResult::Replaced),
         Err(DomError::NotFoundChild) => Ok(ReplaceChildResult::ChildNotFound),
         Err(DomError::InvalidParent | DomError::AlreadyParented) => {
             Ok(ReplaceChildResult::HierarchyRequest)
         }
         Err(error) => Err(DocumentBindingError::Dom(error)),
+    };
+    if matches!(outcome, Ok(ReplaceChildResult::Replaced)) {
+        clear_disconnected_focus_target(&mut state);
     }
+    outcome
 }
 
 fn get_attribute(
@@ -7564,10 +7647,14 @@ fn set_text_content(
     } else {
         document.replace_children_with_text(handle.node_id, text)
     };
-    result.map_err(|error| match error {
+    let result = result.map_err(|error| match error {
         DomError::InvalidNode => DocumentBindingError::WrongNodeKind,
         other => DocumentBindingError::Dom(other),
-    })
+    });
+    if result.is_ok() {
+        clear_disconnected_focus_target(&mut state);
+    }
+    result
 }
 
 fn copy_text_content(
@@ -7748,9 +7835,9 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
 mod tests {
     use super::{
         DocumentBindingError, DomBinding, MAX_QUERY_SELECTOR_LIST_TERMS, NodeHandle,
-        QUERY_SELECTOR_LINK, QUERY_SELECTOR_OPTIONAL, QUERY_SELECTOR_READ_ONLY,
-        QUERY_SELECTOR_READ_WRITE, QUERY_SELECTOR_REQUIRED, QUERY_SELECTOR_VISITED,
-        QuerySelectorList, query_selector_link,
+        QUERY_SELECTOR_FOCUS, QUERY_SELECTOR_LINK, QUERY_SELECTOR_OPTIONAL,
+        QUERY_SELECTOR_READ_ONLY, QUERY_SELECTOR_READ_WRITE, QUERY_SELECTOR_REQUIRED,
+        QUERY_SELECTOR_VISITED, QuerySelectorList, query_selector_link,
     };
     use acro_dom::{Attribute, Document, DocumentLimits, DomError, ElementData};
 
@@ -7816,6 +7903,16 @@ mod tests {
         let root = QuerySelectorList::parse(":ROOT").expect(":root is accepted case-insensitively");
         assert!(root.has_root_pseudo_class);
         assert!(!root.has_frame_matching_branches());
+        let focus =
+            QuerySelectorList::parse(":FoCuS").expect(":focus is accepted case-insensitively");
+        assert!(focus.has_focus_pseudo_class);
+        assert_eq!(
+            focus.compounds[0]
+                .expect("focus selector has one compound")
+                .pseudo_class_flags
+                & QUERY_SELECTOR_FOCUS,
+            QUERY_SELECTOR_FOCUS
+        );
         let required = QuerySelectorList::parse("input:ReQuIrEd")
             .expect(":required is accepted case-insensitively");
         assert_eq!(
@@ -7890,6 +7987,8 @@ mod tests {
             "::root",
             ":root()",
             ":rooting",
+            ":focus()",
+            ":focus-visible",
             ":required()",
             ":optional(value)",
             ":requireding",

@@ -40,6 +40,7 @@ struct PageWorkerIngress {
     state: Mutex<PageWorkerIngressState>,
     worker_thread: OnceLock<thread::Thread>,
     document_target: AtomicU32,
+    document_focus_target: AtomicU32,
     retry_requested: AtomicBool,
     retry_notification_pending: AtomicBool,
 }
@@ -60,6 +61,7 @@ impl PageWorkerIngress {
             }),
             worker_thread: OnceLock::new(),
             document_target: AtomicU32::new(0),
+            document_focus_target: AtomicU32::new(0),
             retry_requested: AtomicBool::new(false),
             retry_notification_pending: AtomicBool::new(false),
         }
@@ -328,6 +330,19 @@ impl PageWorker {
     #[must_use]
     pub fn requested_document_target(&self) -> Option<NodeId> {
         decode_document_target(self.ingress.document_target.load(Ordering::Acquire))
+    }
+
+    /// Publishes the latest owner-resolved focused element for the worker's document.
+    pub fn set_document_focus_target(&self, focus_target: Option<NodeId>) {
+        self.ingress
+            .document_focus_target
+            .store(encode_document_target(focus_target), Ordering::Release);
+    }
+
+    /// Returns the latest focused element requested by the document owner.
+    #[must_use]
+    pub fn requested_document_focus_target(&self) -> Option<NodeId> {
+        decode_document_target(self.ingress.document_focus_target.load(Ordering::Acquire))
     }
 
     fn spawn_with_wakeup<DispatchOutcome>(
@@ -822,6 +837,9 @@ where
         runner.set_document_target(decode_document_target(
             ingress.document_target.load(Ordering::Acquire),
         ));
+        runner.set_document_focus_target(decode_document_target(
+            ingress.document_focus_target.load(Ordering::Acquire),
+        ));
 
         let mut dispatch_task = true;
         let mut dispatched_outcome = None;
@@ -1247,6 +1265,82 @@ mod tests {
                 observed_receiver
                     .recv_timeout(Duration::from_secs(5))
                     .expect("task observes the latest target"),
+                Ok(expected)
+            );
+        }
+
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn worker_applies_owner_resolved_focus_before_each_task() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><button id='first'>First</button><button id='second'>Second</button></body></html>",
+        )
+        .expect("trusted fixture parses");
+        let first = document
+            .node_ids()
+            .find(|&node_id| {
+                document.node(node_id).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Element(element) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "first"))
+                })
+            })
+            .expect("first focus target exists");
+        let second = document
+            .node_ids()
+            .find(|&node_id| {
+                document.node(node_id).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Element(element) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "second"))
+                })
+            })
+            .expect("second focus target exists");
+        let document_root = document.root();
+        let (observed_sender, observed_receiver) = mpsc::channel();
+        let worker = PageWorker::spawn(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |_, runtime| {
+                let focused = runtime.evaluate(
+                    "var focused = document.querySelector(':focus'); focused === null ? null : focused.getAttribute('id')",
+                );
+                observed_sender
+                    .send(focused)
+                    .expect("the test observes each dispatched task");
+            },
+        )
+        .expect("worker runtime starts");
+
+        for (focus_target, expected) in [
+            (Some(first), ScriptValue::String("first".into())),
+            (Some(second), ScriptValue::String("second".into())),
+            (None, ScriptValue::Null),
+            (Some(document_root), ScriptValue::Null),
+            (
+                Some(NodeId::from_index(65_535).expect("invalid focus ID fits")),
+                ScriptValue::Null,
+            ),
+        ] {
+            worker.set_document_focus_target(focus_target);
+            assert_eq!(
+                submit_after_transient_contention(
+                    &worker,
+                    BrowserTask::new(generation, BrowserTaskEvent::Click { target: first }),
+                ),
+                PageWorkerSubmitOutcome::Queued
+            );
+            assert_eq!(
+                observed_receiver
+                    .recv_timeout(Duration::from_secs(5))
+                    .expect("task observes the latest focus target"),
                 Ok(expected)
             );
         }
