@@ -2742,6 +2742,62 @@ mod tests {
     }
 
     #[test]
+    fn element_closest_matches_the_receiver_then_nearest_element_ancestors() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => { const main = document.querySelector('main'); const button = document.querySelector('button.action'); const child = document.createElement('span'); child.className = 'ancestor'; button.className = 'action ancestor'; main.className = 'page ancestor'; button.appendChild(child); globalThis.closestMain = main; globalThis.closestButton = button; globalThis.closestChild = child; const select = document.createElement('select'); const option = document.createElement('option'); select.appendChild(option); globalThis.closestOption = option; globalThis.closestText = document.createTextNode('text'); return child.closest('.ancestor') === child && child.closest('#shared') === button && child.closest('.page') === main && child.closest('[data-state~="ready"]') === button && button.closest('.ancestor') === button && button.closest('body') === null && main.closest('main') === main && option.closest('select') === select && option.closest('option') === option && typeof closestText.closest === 'undefined'; })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "closest includes its receiver, selects the nearest ancestor and works on specialized wrappers; exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "closestChild.className = 'changed'; closestChild.closest('.ancestor') === closestButton && closestButton.setAttribute('data-live', 'ready-one') === undefined && closestChild.closest('[data-live|=\"ready\"]') === closestButton && closestButton.setAttribute('data-live', 'busy') === undefined && closestChild.closest('[data-live|=\"ready\"]') === null"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "closest observes current receiver and ancestor attributes"
+        );
+        assert_throws_named(&mut runtime, "closestChild.closest('')", "SyntaxError");
+        assert_throws_named(
+            &mut runtime,
+            "closestChild.closest('span > button')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "closestChild.closest('.item'.repeat(33))",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "closestChild.closest('a'.repeat(1025))",
+            "RangeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "closestChild.closest(Symbol('selector'))",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "Object.getPrototypeOf(closestButton).closest.call(closestText, '*')",
+            "TypeError",
+        );
+
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("replacement document binds");
+        assert_throws_named(&mut runtime, "closestChild.closest('*')", "TypeError");
+        assert_throws_named(&mut runtime, "closestOption.closest('*')", "TypeError");
+    }
+
+    #[test]
     fn element_matches_tests_only_the_current_receiver_element() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         let mut document = document_with_query_targets();
