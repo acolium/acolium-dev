@@ -2,7 +2,67 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (bounded object-position percentages)
+## Latest handover — 2026-10-27 (out-of-range object-position percentages)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- `5e8dc29` (`style: expand object-position percentages`) is the current source head. Its fresh GPT-6 Luna High exact-commit review found no actionable findings. The prior source commit `25ceabb` and handover commit `f02bc9a` were also reviewed before this continuation; the handover review found no actionable findings and `f02bc9a` resolved the syntax-limit and record-size requests from the `25ceabb` review.
+- This documentation update records the source result and selects the next bounded source target. Its exact commit must receive a fresh GPT-6 Luna High review before implementation work produces another commit.
+- No pull request exists. Do not push or create one without explicit authorization.
+
+### Target pursued and completed
+
+- Decoded raster `<img>` `object-position` now accepts one or two finite percentage components, with no 0%–100% range restriction. One percentage sets horizontal position and defaults vertical position to 50%; two values set both axes. The initial value remains `50% 50%`, and the property remains non-inherited.
+- Paint keeps the prior path for in-range positions. For out-of-range values it clips the positioned image to the content box and derives matching source UVs without changing element/image/link hit bounds. Finite extreme values produce finite geometry. No fields, renderer vertices, per-node allocations or retained record sizes were added in this slice.
+- `docs/evidence/css-object-fit.md`, the render-pipeline architecture, testing strategy, roadmap and min/max sizing evidence now describe the actual bounded syntax and tested behavior.
+
+### Verification actually performed
+
+- Focused tests passed: 2 style object-position tests, 4 paint object-position tests and 4 layout object-fit tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` passed on `5e8dc29`, including the workspace, 206 layout tests, 55 paint tests, 198 interactive-demo tests and strict Clippy.
+- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed. No hosted workflow was added.
+- A fresh GPT-6 Luna High exact-commit review of `5e8dc29` found no actionable findings and confirmed the clipping, UV, finite-extreme, hit-bound and allocation contracts.
+- Native smoke was not rerun in this follow-up. The earlier attempt failed before capture when LaunchServices returned `-10822`; no current native appearance claim is made.
+
+### Verification not performed
+
+- Current-head native image appearance or renderer integration, native physical input, browser interoperability, Windows/Linux runtime, allocator/RSS or latency measurement, broad accessibility behavior, or complete CSS 3.0 / ES2026 conformance.
+
+### Before/after observations
+
+- Before `5e8dc29`, parsing accepted one/two finite percentages only in range. After it, negative and greater-than-100% values select clipped source regions; a single percentage positions horizontally with vertical centering. Existing in-range output and full element/hit bounds remain covered.
+- The complete local gate and deterministic render traces pass. Native pixels and physical input remain unobserved for these changes.
+
+### Known limitations / risks
+
+- `object-position` keywords, lengths, three/four-component edge-offset forms and `calc()` remain unsupported. The behavior is a bounded CSS Images Level 3 subset for decoded raster `<img>` elements, not general replaced-element or browser conformance.
+- Native capture, cross-platform runtime, whole-process memory effects and latency remain unverified or unmeasured. The object-position fields added in the prior slice remain 8 bytes each in the measured `ComputedStyle` and `ImageFragment` records; this percentage-expansion slice adds no further storage.
+
+### Why this bounded target ended
+
+- The planned percentage grammar and clipping extension is implemented, locally verified and exact-commit reviewed. Relevant documentation is current. Continue the broader product-readiness goal with another small, independently verifiable CSS or interaction slice.
+
+### Next bounded target
+
+Extend decoded raster `<img>` `object-position` with the common `left`, `right`, `top`, `bottom` and `center` keywords. Start with single-keyword and two-keyword forms; permit either order when one keyword selects each axis, and resolve `center` to the other axis. Map accepted forms to the existing percentage representation so defaults, cascade, paint, hit bounds, memory size and renderer geometry remain unchanged. Keep mixed keyword/percentage pairs, lengths, three/four-component edge-offset forms and `calc()` unsupported unless source/spec inspection demonstrates a small safe extension. Verify the accepted subset against the current CSS Images/CSS Values position grammar, and test horizontal/vertical single-keyword defaults, both keyword orders, center combinations, duplicate-axis rejection, cascade behavior and equivalent paint/UV results.
+
+### Invariants and planned sequence
+
+- Preserve one/two finite percentage behavior, including out-of-range clipping, finite extreme handling, `50% 50%` initial value, non-inheritance, element and hit bounds, unresolved-image placeholders and the six-vertex image quad.
+- Map keywords into the existing two-percentage `ObjectPosition`; do not add per-node fields, retained allocations or renderer vertices. Keep unsupported mixed forms atomic and documented.
+- Inspect the existing parser in `crates/acro-style/src/css.rs`, computed-style defaults and cascade tests, paint alignment/UV tests in `crates/acro-paint/src/lib.rs`, and the W3C position grammar before editing. Add deterministic style/cascade and paint tests for every accepted token pattern and rejected ambiguous/unsupported forms.
+- Update the CSS object-fit evidence, architecture, roadmap and testing strategy only to the syntax actually implemented. Record native smoke outcome accurately; don't claim appearance or input acceptance without a successful observation.
+- Run focused style/paint/layout tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, formatting, `git diff --check` and `scripts/assert-no-ci.sh`. Attempt the native smoke when available and report failure/success at the correct evidence level.
+- Inspect the complete diff and have a fresh GPT-6 Luna High subagent review each exact commit before creating the next commit. Correct actionable findings in a separate reviewed commit and update this handover with exact outcomes.
+- Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
+
+### PR / CI constraints
+
+- Do not create a new PR without explicit human instruction.
+- Do not add hosted CI without explicit human instruction.
+
+## Historical handover — 2026-10-27 (bounded object-position percentages)
 
 ### Repository state
 
