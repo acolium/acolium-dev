@@ -2,40 +2,49 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (percentage edge offsets for object-position)
+## Latest handover — 2026-10-27 (placeholder-shown text inputs)
 
 ### Repository state and review gate
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. `8a4184bd5a77fcd3a7ee75bba748a879b1d1b08e` (`style: support four-value object-position edge offsets`), parent `1e8b847a1a74b06f23ac90d999c85468a9b258a3`, received a fresh GPT-6 Luna High review with no actionable findings. That review ran the focused style and paint tests and `git diff --check`.
-- `f2ddf7b67923daa3998d5a55dccef352af847508` (`style: support percentage object-position edge offsets`), parent `8a4184bd5a77fcd3a7ee75bba748a879b1d1b08e`, received a fresh GPT-6 Luna High review. It found a P2 overflow in ordinary percentage placement: multiplying finite `f32::MAX` free space by 100 before dividing returned an infinite coordinate for 100%.
-- `7a4ea9ca4183dc841418e7939550dd46217197d3` (`paint: prevent overflow in percentage positioning`), parent `f2ddf7b67923daa3998d5a55dccef352af847508`, divided before multiplying and added an origin regression. Its fresh GPT-6 Luna High review found a second P2: the origin was finite, but adding the object width overflowed the drawable right edge in the fast path.
-- `cb83ea2669594b8b4c20bccb94a27b412fa04632` (`paint: guard unrepresentable object bounds`), parent `7a4ea9ca4183dc841418e7939550dd46217197d3`, validates the whole rectangle, falls back to finite element bounds when the positioned quad cannot be represented, and tests both extreme cases. A fresh exact GPT-6 Luna High review found no geometry or functional issue; it flagged the missing commit identity in this handover (corrected here). The reviewer independently passed all 10 focused object-position paint tests and `git diff --check 7a4ea9c cb83ea2`.
-- No pull request is known. Do not push or create a pull request without explicit authorization. Keep `.github/workflows/` absent.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Source head: `c5cd0100a25890ed4e9b058ef952ce80ab908816` (`style: support placeholder-shown inputs`), parent `9e1561e32269d4b4d7d5ee18747db56ad51d3765`.
+- A fresh GPT-6 Luna High review of that exact source commit found no actionable findings. The reviewer confirmed the zero-byte DOM render-state lookup borrows without allocation, and checked matching, specificity, `:not()`, supported input types, transitions, tests, documentation and `git diff --check`.
+- No pull request is attached or otherwise known. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
-### Target, scope and invariants
+### Target pursued and completed
 
-- Extend the four-value CSS `<position>` form for decoded raster `<img>` so each `left|right` and `top|bottom` edge keyword can pair with a finite percentage, pixel length or unitless zero, in either axis-pair order.
-- CSS percentages resolve against free space (`content-box size - object size`). For a far-edge anchor, subtract the resolved percentage offset from the far edge. Preserve negative values, clipped source UVs, element dimensions and full image/link hit rectangles.
-- Reuse the existing `ObjectPosition` flags and two-float payload. Preserve existing one/two-value forms and four-value pixel/unitless-zero behavior. Three-value syntax, relative/non-pixel units, nonzero unitless numbers, `calc()`, and other replaced elements remain unsupported.
-- The rule was checked against [CSS Values and Units Level 3 `<position>`](https://www.w3.org/TR/css-values-3/#position), [CSS Backgrounds Level 3 edge-offset and percentage definitions](https://www.w3.org/TR/css-backgrounds-3/#background-position), and [CSS Images Level 3 `object-position`](https://www.w3.org/TR/css-images-3/#the-object-position).
+- Add Selectors Level 4 `:placeholder-shown` for the currently supported rendered text `<input>` subset (missing/invalid `type` and `type=text`). Matching follows the live sanitized renderer value/placeholder state through the existing borrowed DOM helper.
+- Cover parsing, pseudo-class specificity, supported `:not()` matching, empty/filled values, placeholder attribute add/remove (including an empty attribute), unsupported control types, input type changes and restyling after mutations.
+- Keep the matcher allocation-free at its zero-byte bound; add no retained DOM field or selector scratch storage. Textarea and other control types remain unsupported.
+- Update selector evidence and the CSS, testing and roadmap documentation to describe the implemented subset.
 
-### Verification performed
+### Verification actually performed
 
-- Focused style suite: `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-style object_position` passed 5 tests. Focused paint suite: `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-paint object_position` passed 8 tests.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` passed on the final run, including the workspace/example tests, strict Clippy, formatting and local policy checks. One earlier run failed once when the interactive-demo listbox test timed out waiting for a worker snapshot; the isolated test passed, and the subsequent full run passed all 198 interactive-demo tests. Record this intermittent timeout; do not claim it never occurred.
-- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` matched trace fixtures. `CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench flex_layout` reported `ComputedStyle` 324 bytes and `ImageFragment` 80 bytes, unchanged; timing does not support a performance claim. The flags reuse the existing representation and add no measured retained-record bytes.
-- `7a4ea9ca4183dc841418e7939550dd46217197d3` passed 9 focused paint object-position tests and the full local gate before its review identified the drawable-right-edge gap. `cb83ea2669594b8b4c20bccb94a27b412fa04632` passed all 10 focused paint object-position tests and `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, including strict Clippy and all 198 interactive-demo tests. `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` matched trace fixtures; `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed. Its exact review found no geometry/functional issue, passed the focused tests and exact diff check, and identified only the handover omission corrected in this documentation change.
-- The authorized native-render retry was run on `7a4ea9ca4183dc841418e7939550dd46217197d3` before `cb83ea2669594b8b4c20bccb94a27b412fa04632` and failed before capture with LaunchServices `kLSServerCommunicationErr` (-10822); no native pixels were captured for the final geometry correction.
-- `cargo fmt --all` was needed after the initial full-gate formatter check; the final `check-local.sh` passed. Run `cargo fmt --all -- --check`, `git diff --check`, and `scripts/assert-no-ci.sh` on the final staged diff.
-- `CARGO_NET_OFFLINE=true scripts/native-render-smoke.sh` failed before capture: LaunchServices returned `kLSServerCommunicationErr` (-10822). No native pixels were captured for this syntax despite the user's authorization to run the app.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-style placeholder_shown` passed all 3 focused tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0, including workspace/example checks, 205 interactive-demo tests, strict Clippy, formatting and local policy gates.
+- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` matched render traces. It ran before the final additional test assertions; production code was unchanged after that render check.
+- `cargo fmt --all -- --check`, `scripts/assert-no-ci.sh` and the exact source `git diff --check` passed. The exact-commit reviewer independently passed the focused placeholder tests and diff check.
+- No native-app screenshot, physical input, cross-platform or browser-interoperability run was performed for this selector/style-only slice.
 
 ### Before/after, limits and stop point
 
-- Before this slice, four-value edge offsets accepted only pixel lengths and unitless zero. They now accept percentages with the standard free-space basis and keep the same record sizes. The first geometry test exposed a fast path that ignored far-edge percentages. Exact reviews found two distinct extreme-value defects in the ordinary fast path: percentage multiplication could overflow the origin, and a finite origin plus object width could overflow the drawable edge. Reviewed commit `cb83ea2669594b8b4c20bccb94a27b412fa04632` checks the whole rectangle and falls back to finite element bounds; focused and full verification pass.
-- Native appearance for this syntax, physical pointer/key/clipboard behavior, browser interoperability, Windows/Linux behavior, allocator/RSS or latency, broad accessibility, and complete CSS Level 3 / ES2026 conformance remain unverified.
-- The percentage-edge slice's pre-correction full checks passed, but review of `7a4ea9ca4183dc841418e7939550dd46217197d3` found a second extreme-bound defect. Exact review of `cb83ea2669594b8b4c20bccb94a27b412fa04632` found no geometry/functional findings and required the precise commit identity in this handover. This docs correction must receive its own fresh exact-commit review before the horizontal-scroll feature commit begins.
-- **Next bounded target:** extend the current vertical block scrollport with horizontal range and input for supported non-nested blocks. Layout, paint, scene, GPU transforms and the demo currently retain only vertical offsets, so change those contracts together. Define the horizontal content-extent subset from normal-flow geometry and explicitly exclude unsupported positioned/negative overflow cases. Preserve vertical scrolling, fixed scrollport clips, owner geometry, hit/link/selection transforms and page fallbacks; keep nested ports, chaining and CSSOM scrolling out of scope. Include the horizontal overlay track/thumb plus wheel, track-click and captured-drag behavior so the slice remains user-interactive. Cover unbreakable inline runs, a wide child, no-overflow ranges, clipping, hit transforms and unchanged page/focus state; run the full local gate, render smoke and relevant bench, and state native input limits explicitly.
-- PR/CI constraints remain: no push or new PR without explicit authorization; hosted CI is prohibited and `.github/workflows/` must remain absent.
+- Before this slice, style matching did not expose whether a supported text input currently rendered its placeholder. It now reflects live value/placeholder state without storing a second state bit or allocating in the matcher. Unsupported controls and textarea remain outside the behavior.
+- The source slice is implemented, locally green and reviewed. The larger readiness objective is still active: this commit does not establish complete CSS Level 3, ES2026 JavaScript, browser interoperability, native input acceptance, broad accessibility or cross-platform runtime support.
+- This handover correction is the documentation commit following source commit `c5cd0100a25890ed4e9b058ef952ce80ab908816`; review it as an exact commit before producing another implementation commit.
+
+### Next bounded target — textarea placeholder rendering
+
+Extend placeholder presentation to `<textarea>` while keeping its value and editing semantics unchanged. Before editing, inspect the current textarea value normalization, `::placeholder` sidecar applicability, layout text source, selection/caret/copy paths, scrolling bounds and relevant architecture/testing/performance documents. Reuse existing borrowed or bounded text access where possible; do not add duplicated retained state or unbounded buffers.
+
+Test the empty and non-empty textarea value cases, placeholder attribute add/remove, `:placeholder-shown` and `::placeholder` cascade/restyle, multiline layout, and transitions while selection/caret/copy continue to observe only the actual textarea value. Preserve current input behavior and textarea geometry/scrolling. Include a no-placeholder case and ensure a hint is never inserted into the DOM value or returned by text-value APIs. If the current architecture cannot maintain those invariants, stop at a smaller safe contract and record the blocker rather than changing editing semantics implicitly.
+
+After source inspection, bound the exact DOM/style/layout files and run focused tests, the full local gate, render smoke, formatting and no-CI checks. Attempt authorized native smoke if its application bridge is available; report any capture failure without claiming visual verification. Update behavior evidence/architecture/roadmap and handover only to match demonstrated behavior.
+
+### Invariants and PR / CI constraints
+
+- Placeholder display is derived from current textarea state; it never changes `.value`, dirty state, edit/caret/selection ranges, copied text or mutation revision.
+- Preserve input behavior, existing textarea scrolling/clip bounds, document and render memory limits, safe-Rust engine boundaries and deterministic output. Do not introduce broad retained state or an unbounded placeholder buffer.
+- Review every exact commit with a fresh GPT-6 Luna High subagent before making the next commit. Keep each commit coherent and inspect its full diff.
+- Keep `.github/workflows/` absent. Do not push or create a PR without explicit human authorization.
 
 ## Historical handover — 2026-10-27 (object-position keyword subset)
 
