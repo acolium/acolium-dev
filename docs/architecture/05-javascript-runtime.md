@@ -56,7 +56,7 @@ The search reuses the fixed-state descendant cursor and fixed-capacity selector-
 
 `Element.closest(selectors)` uses the same bounded selector-list grammar, selector conversion, input limits and error mapping as the query methods. It tests the receiver against the full list first, then walks parent links toward the document root and tests each element against the full list, returning the nearest matching existing wrapper or `null`. It reads current type, ID, class and attribute values on each call; generic and specialized element wrappers inherit the method, text nodes do not expose it, and a non-element receiver throws `TypeError`. The inclusive-ancestor order follows the [DOM Standard `closest()` contract](https://dom.spec.whatwg.org/#dom-element-closest) for this selector subset.
 
-The selector list is parsed once into fixed-capacity storage. Simple-compound matching uses no per-call ancestry stack; complex matching builds one iterative, bounded stack for the receiver-to-root path and reuses it while testing candidate subjects. Traversal is bounded by the existing document node limit. Pseudo-selectors, general sibling `~` and full DOM/CSS conformance remain unsupported.
+The selector list is parsed once into fixed-capacity storage. Simple-compound matching uses no per-call ancestry stack; complex matching builds one iterative, bounded stack for the receiver-to-root path and reuses it while testing candidate subjects. Traversal is bounded by the existing document node limit. Pseudo-selectors and full DOM/CSS conformance remain unsupported.
 
 ## Trusted-fixture form reset
 
