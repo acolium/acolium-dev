@@ -2,49 +2,49 @@
 
 ## Current repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Latest source commit: `86dd0d871544b99c0f2e48ef34c146cc43a6dbd5` (`browser: propagate fragment targets to page workers`), parent `0fe58ff1d89f82b202aeb9f2b6c722b7e0a5a609`.
-- Fresh GPT-6 Luna High review of exact commit `86dd0d871544b99c0f2e48ef34c146cc43a6dbd5` found no actionable findings. It confirmed same-generation owner updates, task-boundary application, invalid-target clearing, fixed atomic storage, and accurate docs. The reviewer passed both focused worker/demo tests and `git diff --check`; an initial `--exact` invocation matched zero tests, so it reran both commands without that flag and obtained passing results.
-- The source review of parent `0fe58ff1d89f82b202aeb9f2b6c722b7e0a5a609` found one P2: the interactive page worker did not receive the fragment target already resolved by the owner. Commit `86dd0d8` closes that integration gap with tests and documentation.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Latest source commit: `0d974a0961d6a3f1684fa45b10887bd5677f7d9b` (`dom: support owner-supplied focus selectors`), parent `37e6e6d2ff5c9fc4a7536add3bc263b21e37779a`.
+- A fresh GPT-6 Luna High review of exact commit `0d974a0961d6a3f1684fa45b10887bd5677f7d9b` found no actionable correctness or regression findings. It traced all six selector APIs, focus validation/invalidation, worker task-boundary propagation and generation replacement. The reviewer did not rerun tests; the verification below was supplied as evidence.
+- The source-review loop for `:target` is recorded in the preceding handover history. This `:focus` slice adds an owner-resolved identity to the trusted-fixture selector bridge and interactive page worker.
 - The branch is local. No pull request is attached or authorized. Hosted CI is prohibited; keep `.github/workflows/` absent. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the following commit. Do not push or create a pull request without explicit authorization.
 
-## Completed bounded target — propagate CSS `:target` into fixture scripts
+## Completed bounded target — trusted-fixture DOM `:focus`
 
-Before `86dd0d8`, the six trusted-fixture DOM selector methods accepted `:target` when `ScriptRuntime` was directly given an owner-resolved `NodeId`, but the live page worker never received that value. CSS rendering already resolved the current URL fragment and updated target styling on initial render and same-document navigation.
+Before `0d974a0`, all six trusted-fixture DOM selector methods shared bounded matching for structural, link, form-state and owner-supplied `:target` pseudos, but rejected `:focus`. CSS style focus state already came from the interaction owner.
 
-The demo now publishes its resolved target when a worker starts and whenever `sync_page_worker` observes same-generation navigation state. `PageWorker` carries one latest-value atomic `u32` slot (`0` means no target; other values encode `NodeId` as index plus one) and copies it into the runtime immediately before each page task. The runtime validates the node against its bound document and clears stale state if validation fails. A new generation creates a new empty slot; the worker queue does not gain entries and selector matching gains no per-query allocation.
+The DOM selector parser now accepts case-insensitive `:focus` and composes it with `:not()` and selector lists. It matches only the exact connected element identity supplied by `DemoModel::focus_target()`; it does not match ancestors or add `document.activeElement`. The page worker stores the latest owner focus identity in a separate fixed 32-bit atomic slot and applies it to `ScriptRuntime` before each task. The runtime rejects non-elements and disconnected identities, clears stale focus after supported mutations disconnect the target, and resets focus on document extraction or rebinding. The macOS owner publishes keyboard/pointer focus updates, focus loss and empty state for a replacement generation. `:focus-visible` remains a separate style-engine heuristic and is not accepted by this DOM selector subset.
 
-`worker_applies_owner_resolved_target_before_each_task` observes successive target IDs, a cleared target, and an invalid ID failing closed in actual worker script queries. `interactive_page_worker_tracks_fragment_target_without_changing_generation` checks initial, changed, unresolved, case-mismatched, and absent fragments through the interactive-demo owner. Existing runtime selector coverage continues to cover all six APIs and `:not()`/list composition.
+`focus_selectors_follow_the_owner_supplied_element_across_dom_methods` covers all six methods, no-focus state, focused and unfocused candidates, `:not(:focus)`, selector lists, focus changes, static results, invalid targets, removal/text-replacement clearing and extraction/rebind reset. `worker_applies_owner_resolved_focus_before_each_task` checks changing, absent and invalid targets at worker task boundaries. `interactive_page_worker_tracks_keyboard_and_pointer_focus` checks owner synchronization, focus loss and generation replacement.
 
 ## Verification actually performed
 
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-browser worker_applies_owner_resolved_target_before_each_task -- --nocapture` passed (1 test).
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script target_selectors_follow_the_owner_supplied_element_across_dom_methods -- --nocapture` passed (1 test).
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo interactive_page_worker_tracks_fragment_target_without_changing_generation -- --nocapture` passed (1 test).
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0, including all workspace and example checks, strict Clippy, and all 207 interactive-demo tests. Its first attempt stopped on a rustfmt-only difference; `cargo +1.87.0 fmt --all` corrected it before the successful full run.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed. The no-CI guard reported no hosted CI configuration.
-- The exact-commit reviewer independently passed both focused integration tests and the commit diff check; it did not rerun the full local gate.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script focus_selectors_follow_the_owner_supplied_element_across_dom_methods -- --nocapture` passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-browser worker_applies_owner_resolved_focus_before_each_task -- --nocapture` passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo interactive_page_worker_tracks_keyboard_and_pointer_focus -- --nocapture` passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0 after all source changes, including workspace/example tests and local checks.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The no-CI guard reported no hosted CI configuration.
+- The fresh exact-commit reviewer found no actionable findings but did not rerun verification.
 
 ## Verification not performed and limits
 
-No benchmark, allocator/RSS measurement, render smoke, native application run, physical-device input, or external-browser interoperability check was performed. This change does not alter CSS rendering or native input routing. Fragment resolution remains the fixture owner's existing exact-ID resolver; URL decoding, external-page scripts, and general browser conformance are not established. Full CSS Level 3, ES2026, DOM/WebIDL, and browser readiness remain unproven.
+No benchmark, allocator/RSS measurement, render smoke, native application run, physical-device input, or external-browser interoperability check was performed. This selector slice does not change rendering output or native input routing. Focus identity is the current trusted-fixture owner model; general browser focusability rules, `document.activeElement`, DOM `:focus-visible`, and full CSS Level 3, ES2026, DOM/WebIDL or browser conformance are not established. The worker task-boundary and query-binding connectedness walks are proportional to tree depth and have not been benchmarked.
 
 ## Before/after and stop point
 
-- Before: script-runtime unit tests could set `:target` directly, but fixture page-worker scripts always saw no current target.
-- After: each worker task sees the latest validated owner target, including changes and clearing, while the same-page worker generation remains stable.
-- No uncommitted changes are expected after this handover update. Continue the active product-readiness goal; this bounded target does not mark it complete.
+- Before: fixture scripts could not select the focused element with `:focus`.
+- After: all six selector methods follow the latest validated owner focus identity, including updates and clearing, with invalid or replaced targets failing closed.
+- The bounded `:focus` target is complete. Continue the active product-readiness goal; it is not marked complete.
 
-## Next bounded target — trusted-fixture DOM `:focus`
+## Next bounded target — trusted-fixture DOM `:hover`
 
-Expose the CSS Level 3 `:focus` pseudo-class in all six trusted-fixture DOM selector methods. Reuse the exact current page focus identity already maintained by `DemoModel::focus_target()`; do not introduce a second focus algorithm or add `document.activeElement` in this slice. Publish the owner value to the matching page worker, apply it to `ScriptRuntime` before each task, and match only the exact focused element (not ancestors). A missing, invalid, disconnected, replaced, or cross-generation target must not leave stale focus state. Preserve the bounded parser, all six method scopes, tree order, static `NodeList` results, wrapper identity, `:not()` behavior, and selector-list bounds.
+Expose the Selectors Level 3 `:hover` user-action pseudo-class in the six trusted-fixture DOM selector methods by reusing the exact hover identity maintained by the interactive-demo owner. Verify how `hover_target` is updated and cleared around pointer movement, menu capture, pointer exit, focus loss, scene replacement and navigation before changing worker propagation. Apply the latest connected hovered element to the runtime before each dispatched task; keep matching exact-target-only in this fixture contract and document that general ancestor/flat-tree hover behavior is not established. Preserve the existing bounded parser, method scopes, tree order, static `NodeList` behavior, wrapper identity, `:not()` semantics and selector-list limits.
 
-Add deterministic tests for parser acceptance/error behavior, focused and nonfocused candidates, `:not(:focus)`, selector lists, all six APIs, focus changes and clearing at worker task boundaries, owner synchronization after keyboard/pointer focus transitions, invalid targets, and generation replacement. Update the DOM/runtime architecture, selector evidence, testing strategy, performance charter, roadmap, and this handover only to the proven subset. Do not claim full CSS conformance or a performance improvement without suitable evidence.
+Add deterministic coverage for parser acceptance/errors, focused and non-hovered candidates, `:not(:hover)`, selector-list composition, all six APIs, owner-to-worker updates before tasks, pointer enter/move/exit, invalid/disconnected identities and generation replacement. Update architecture, selector evidence, tests, performance, roadmap and this handover only to observed behavior. Do not claim general browser hover conformance or a performance gain without matching evidence.
 
-Before editing, re-read this handover and the current DOM selector/runtime, worker and focus-state contracts and tests. Run focused `acro-script`, `acro-browser`, and interactive-demo tests, then `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, formatting, `git diff --check`, and `./scripts/assert-no-ci.sh`. Inspect the full diff and have a fresh GPT-6 Luna High subagent review each exact commit before creating the next commit. Render smoke is not required unless output changes.
+Before editing, re-read this handover and the selector, `PageWorker`, owner-hover, pointer and scene-replacement contracts. Run focused `acro-script`, `acro-browser` and interactive-demo tests, then `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh`. Inspect the complete diff and have a fresh GPT-6 Luna High subagent review each exact commit before creating the following commit. Render smoke is unnecessary unless rendered output changes.
 
 ## Handover and publication constraints
 
-This plan update is its own commit and must receive a fresh exact-commit review before further implementation work. The next handover must record this docs commit's hash and review outcome, the `:focus` before/after state, actual verification, limits, and the next bounded target. Keep `.github/workflows/` absent, and do not push or create a pull request without new explicit authorization.
+This plan update is its own commit and must receive a fresh exact-commit review before any following implementation commit. The next handover must record this docs commit's hash and review outcome, the `:focus` before/after state, actual verification and limits, plus the `:hover` target's result or revised next target. Keep `.github/workflows/` absent, and do not push or create a pull request without new explicit authorization.
 
 ## Previous handover — 2026-10-27 (bounded attribute value operators)
 
