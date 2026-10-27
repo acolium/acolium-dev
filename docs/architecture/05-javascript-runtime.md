@@ -66,7 +66,7 @@ The search reuses the fixed-state descendant cursor and fixed-capacity selector-
 
 The six trusted-fixture selector methods also support `:required` and `:optional`. They apply only to `input`, `select` and `textarea`; inputs with missing, empty or invalid `type` values use the text state, while `hidden`, `range`, `color`, `submit`, `image`, `reset` and `button` types do not support the `required` attribute. Eligible controls match according to the live presence of their `required` attribute. These predicates do not perform constraint validation or retain DOM state.
 
-The selector list is parsed once into fixed-capacity storage. Simple-compound matching uses no per-call ancestry stack; complex matching builds one iterative, bounded stack for the receiver-to-root path and reuses it while testing candidate subjects. Traversal is bounded by the existing document node limit. Other pseudo-classes, pseudo-elements, namespaces, escapes and full DOM/CSS conformance remain unsupported.
+The selector list is parsed once into fixed-capacity storage. Simple-compound matching uses no per-call ancestry stack; complex matching builds one iterative, bounded stack for the receiver-to-root path and reuses it while testing candidate subjects. Traversal is bounded by the existing document node limit. The six selector methods support `:not()` with exactly one simple selector argument; selector lists, combinators, pseudo-elements and nested `:not()` are rejected inside the argument. Other pseudo-classes, pseudo-elements, namespaces, escapes and full DOM/CSS conformance remain unsupported. See the [bounded `:not()` evidence](../evidence/dom-query-selector-all.md).
 
 ## Trusted-fixture form reset
 
