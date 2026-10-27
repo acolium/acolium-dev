@@ -2,62 +2,62 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (centered object-fit cover)
+## Latest handover — 2026-10-27 (intrinsic object-fit none)
 
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source commit `6eb0fc3` (`style: support centered object-fit cover`) follows `b8b2f71` (`style: support centered object-fit contain`). A fresh GPT-6 Luna High exact-commit review accepted `6eb0fc3` with no actionable findings and confirmed `git diff --check` plus the focused style, layout, paint/hit-bounds and WGPU UV tests.
-- Handover commit `77bfd62` was reviewed by a fresh GPT-6 Luna High agent. It found one P2 gap in the planned `none` geometry: reuse of the current cover UV path could stretch the non-overflowing axis. This correction requires centered destination intersection, corresponding UVs and mixed-axis regressions. The source commit remains accepted.
-- This handover replaces stale instructions that still named the completed select-popup target. Review this correction commit before any subsequent commit.
-- No pull request exists; do not push or create one without explicit authorization.
+- Source commit `a37bc60` (`style: support intrinsic object-fit none`) follows handover correction `64c7045` (`docs: clarify object-fit none plan`). A fresh GPT-6 Luna High exact-commit review found no implementation findings. It found one P2 handover issue: this file still described `none` as future work. This handover commit corrects that stale status; review it before any later commit.
+- The review of `77bfd62` identified the mixed-axis geometry risk in the original `none` plan. `64c7045` corrected the plan to require centered destination intersection, corresponding UVs and mixed-axis regressions; a fresh exact-commit review accepted that correction.
+- Earlier implementation commits `b8b2f71` (centered `contain`) and `6eb0fc3` (centered `cover`) were accepted by fresh GPT-6 Luna High reviews. The cover capture was pixel-identical because its fixture rows were identical; it proves renderer integration, not a visible crop.
+- No pull request exists. Do not push or create one without explicit authorization.
 
 ### Target pursued and completed
 
-- Decoded raster `<img>` supports the bounded CSS Images Level 3 `object-fit:fill|contain|cover` subset. `cover` uses the maximum aspect-preserving scale, keeps the element content box unchanged, and paints a centered source crop through normalized UV bounds. Image/link hit regions remain the full element box; unresolved placeholders remain full-box.
-- Style parsing/cascade, layout sizing, paint geometry/hit bounds, WGPU UV propagation and the native fixture were updated. The architecture, roadmap, testing strategy, performance charter, block sizing evidence, border-radius limits and [CSS object-fit evidence](../evidence/css-object-fit.md) describe the boundary.
-- Existing fill and contain paths remain covered. `none`, `scale-down`, non-default `object-position`, other replaced elements, rounded image-content clipping and complete browser interoperability remain unsupported.
+- Decoded raster `<img>` now supports the bounded CSS Images Level 3 `object-fit:fill|contain|cover|none` subset. For `none`, decoded intrinsic width and height determine object size at the current CSS-pixel scale. The intrinsic-sized object is centered, its destination is intersected with the content box, and matching source UV bounds are derived from that same intersection. Mixed-axis overflow therefore preserves intrinsic scale on the non-overflowing axis.
+- The element's used box and image/link hit regions remain unchanged. Unresolved-image placeholders remain full-box. Style parsing and non-inherited cascade, layout object size, paint geometry, WGPU UV propagation and deterministic tests cover the new value.
+- The native fixture now visibly shows the centered mixed-axis crop of a two-color 32×16 image in a 16×24 box. Architecture, roadmap, CSS evidence, testing/performance docs and native-render records describe this bounded subset and its evidence limits.
 
 ### Verification actually performed
 
-- Focused style parser/cascade tests (2), layout sizing tests (2), paint image geometry/hit tests (7), and WGPU cropped-UV vertex test (1) passed. A horizontal crop helper regression passed after its missing test import was corrected.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` passed on rerun, including workspace and example tests, 198 interactive-demo tests, two native-render tests, strict Clippy, formatting and local policy checks.
-- The first full-gate attempt failed in the existing asynchronous `acro-browser::page_worker::tests::interrupted_dispatch_is_counted_and_a_new_generation_starts_clean` counter assertion. The corrected isolated invocation passed, and the complete local gate passed on rerun. The initial mistaken filtered invocation selected zero tests; it was corrected before accepting evidence.
-- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed. `.github/workflows/` remains absent.
-- Native macOS render smoke passed all nine checked-in frames and resource/scroll probes with tracked evidence unchanged after restoring unrelated run-metadata rewrites. The cover fixture's 32×16 source has identical rows, so its vertical crop is pixel-identical; this verifies renderer integration and unchanged output, not a visually discriminating crop. A visual-diff comparison reported exact pixel equality (880×1080, zero changed pixels, MAE 0, SSIM 1.0).
+- Focused style parser/cascade tests (2), layout `object-fit` tests (3), the mixed-axis paint test (1), and WGPU cropped-UV vertex test (1) passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` completed through workspace and example tests, 198 interactive-demo tests, two native-render tests, strict Clippy, formatting and local policy checks. The wrapper did not retain an explicit exit-code field; subsequent focused and native checks independently passed.
+- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` passed. `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed; `.github/workflows/` remains absent.
+- Native evidence refresh first exposed the old expected images-frame draw count (6); the smoke expectation was updated to 8 and the update run then passed all nine captures, resource metrics and block-scroll probes. A normal native run matched all nine frames and probes with tracked evidence unchanged. The README table matched all nine refreshed frame records.
+- Visual comparison of the refreshed `images-440x540.png` against the prior frame found the expected new crop and following-content shift: 119,864 changed pixels (12.61195%), MAE 8.2407, SSIM 0.914841 at 880×1080. The image has distinct color halves, so this capture visibly distinguishes the crop.
 
 ### Verification not performed
 
-- Native physical input, browser interoperability, Windows/Linux runtime, broad accessibility behavior, allocation/latency benchmarking for the new per-image UV rectangle, or complete CSS 3.0/ES2026 conformance.
-- The repository remains far from full production-browser readiness; the implemented standards subset must not be described as broad conformance.
+- No allocation/latency benchmark was run. Native physical input, browser interoperability, Windows/Linux runtime, broad accessibility behavior, and complete CSS 3.0 / ES2026 conformance remain unverified.
+- This is a bounded decoded-raster CSS subset, not full browser readiness or broad standards conformance.
 
 ### Before/after observations
 
-- Before `6eb0fc3`, decoded raster images supported fill and centered contain. After it, cover fills the unchanged element box and crops at paint time; source UV bounds reach WGPU vertices and hit bounds remain unchanged.
-- Deterministic tests prove vertical and horizontal source-crop geometry. The native checked-in image capture remained pixel-identical because the fixture pixels are uniform along the crop axis; no visible crop change is claimed.
+- Before `a37bc60`, decoded raster `<img>` supported fill, centered contain and centered cover. After it, `none` uses intrinsic size and a centered clipped destination with corresponding UVs. Both mixed-axis orientations are covered by assertions; the 32×16 image in a 16×24 box renders a centered 16×16 crop while the element and hit bounds stay 16×24.
+- The native image capture now visibly contains the two-color crop and the expected content shift. Resource and draw-count checks pass with the refreshed records.
 
 ### Known limitations / risks
 
-- The image fragment carries the already-added object size; cover adds normalized source bounds to each image paint command. The command-memory delta, allocations and latency were not benchmarked. See the performance charter and CSS object-fit evidence.
-- Only decoded raster `<img>` is covered, and `object-position` remains at its centered initial value. Native input and cross-platform behavior are unverified.
-- One asynchronous browser worker test failed once and passed in isolation and on the full rerun. If it recurs, preserve its bounded wakeup semantics and investigate before changing synchronization.
+- Only decoded raster `<img>` is covered. `scale-down`, non-default `object-position`, other replaced elements, rounded image-content clipping, native input and cross-platform behavior remain unsupported or unverified.
+- The image paint command already carries object size and source UV bounds; no allocation or latency improvement is claimed or benchmarked.
+- `a37bc60` had no implementation review findings; the one P2 finding was the stale handover corrected here.
 
 ### Why this bounded target ended
 
-- The feature and evidence are committed, focused and full local verification passed, and a fresh exact-commit review accepted `6eb0fc3`. Continue after reviewing this handover commit.
+- The implementation, deterministic geometry coverage, visible native fixture and refreshed evidence are complete. Focused checks, render smoke and native smoke passed, and the fresh exact-commit review found no source issue. This documentation update closes the handover finding and defines the next slice.
 
 ### Next bounded target
 
-Implement CSS Images Level 3 `object-fit:none` for decoded raster `<img>` only. Use decoded intrinsic pixel dimensions as the concrete object size at the current CSS pixel scale, and preserve the initial centered `object-position`. Paint the intrinsic-sized object centered in the element box, intersect its destination rectangle with the content box, and derive source UVs from that same intersection. This must preserve intrinsic scale when only one axis overflows; the current cover helper instead maps an overflowing-axis crop across the full element rectangle and would stretch the other axis. Keep element sizing, layout contribution, image/link hit regions, fill/contain/cover and unresolved-image placeholders unchanged.
+Implement CSS Images Level 3 `object-fit:scale-down` for decoded raster `<img>` only. Compute the concrete object size as if `none` and `contain` were specified, then use whichever produces the smaller concrete size. Use decoded intrinsic raster dimensions and the existing CSS-pixel model. Preserve the element box, default fill, centered contain/cover/none paths, full element hit regions, and full-box unresolved placeholders.
 
 ### Invariants and planned sequence
 
-- First inspect the master plan and this handover, then the object-fit evidence, rendering architecture, CSS Images Level 3 definitions, style enum/parser/cascade, `image_object_size`, image fragment creation, paint geometry and WGPU UV tests. Confirm existing `ImageInfo` units and the fallback behavior before editing.
-- Add parser and non-inheritance/cascade coverage for `none`, plus deterministic layout and paint cases where intrinsic dimensions are smaller than and larger than the content box. Include both mixed-axis cases (for example, 200×50 in 100×100 and 50×200 in 100×100), asserting the centered clipped destination and matching source UVs without stretching the non-overflowing axis. Also assert fully contained and both-axes-overflow geometry and full element hit bounds. Reuse the renderer UV path without adding a per-frame allocation or per-image retained field.
-- Preserve non-inherited `object-fit`, default `fill`, current centered contain/cover behavior, zero/invalid geometry guards and full-box unresolved placeholders. Do not add `scale-down`, CSS-wide values or non-default `object-position` in this slice.
-- Update object-fit evidence, architecture, roadmap and testing docs to describe `none` and its evidence limits. Assess the command-memory effect; do not claim a performance improvement without a relevant benchmark.
-- Run focused tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` if rendering output changes, formatting, `git diff --check` and `scripts/assert-no-ci.sh`. Inspect the complete diff and commit only a green, coherent concern.
-- Before creating any following commit, have a fresh GPT-6 Luna High subagent review the exact commit. Record its findings and any correction in the next handover.
+- Re-read this handover and inspect the object-fit evidence, rendering architecture and relevant style, layout, image-fragment, paint and WGPU UV code before editing. Confirm current `ImageInfo` units and fallback behavior.
+- Add style parser, cascade and non-inheritance tests. Add deterministic `scale-down` cases where intrinsic size is smaller than the contain result (choose `none`, e.g. 32×16 in 80×36), where contain is smaller (choose `contain`, e.g. 32×16 in 16×8), and at the equality boundary. Assert chosen object dimensions, centered clipping/UV geometry when applicable, unchanged element and hit bounds, and unresolved-image behavior.
+- Keep `fill` as the default and preserve current contain, cover and none behavior, zero/invalid geometry guards, and centered initial `object-position`. Do not add CSS-wide values, non-default `object-position`, other replaced elements or broad conformance claims in this slice.
+- Update CSS object-fit evidence, architecture, roadmap and relevant test documentation. State implementation and verification limits accurately; do not claim a performance improvement without a relevant benchmark.
+- Run focused tests and `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`; run render smoke for rendering changes and native smoke if fixtures/captures change. Run formatting, `git diff --check` and `scripts/assert-no-ci.sh`; inspect the complete diff before committing one coherent concern.
+- After each commit, have a fresh GPT-6 Luna High subagent review that exact commit before creating the next commit. Record review findings and corrections in the following handover.
 - Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
 
 ### PR / CI constraints
