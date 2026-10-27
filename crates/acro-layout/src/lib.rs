@@ -128,7 +128,7 @@ pub struct ImageFragment {
     /// by paint. Hit testing and the element's layout continue to use `rect`.
     pub object_size: Size,
     /// Two-axis percentage or pixel-length alignment for the concrete object within `rect`;
-    /// pixel lengths may offset from either edge.
+    /// edge offsets may be percentages or pixel lengths.
     pub object_position: ObjectPosition,
     pub rect: Rect,
     pub cursor: Cursor,

@@ -3953,9 +3953,9 @@ fn parse_four_value_object_position(
         match (first, second, third, fourth) {
             (
                 ObjectPositionComponent::Horizontal(horizontal_edge),
-                ObjectPositionComponent::Position(LengthPercentage::Length(horizontal_offset)),
+                ObjectPositionComponent::Position(horizontal_offset),
                 ObjectPositionComponent::Vertical(vertical_edge),
-                ObjectPositionComponent::Position(LengthPercentage::Length(vertical_offset)),
+                ObjectPositionComponent::Position(vertical_offset),
             ) => (
                 horizontal_edge,
                 horizontal_offset,
@@ -3964,9 +3964,9 @@ fn parse_four_value_object_position(
             ),
             (
                 ObjectPositionComponent::Vertical(vertical_edge),
-                ObjectPositionComponent::Position(LengthPercentage::Length(vertical_offset)),
+                ObjectPositionComponent::Position(vertical_offset),
                 ObjectPositionComponent::Horizontal(horizontal_edge),
-                ObjectPositionComponent::Position(LengthPercentage::Length(horizontal_offset)),
+                ObjectPositionComponent::Position(horizontal_offset),
             ) => (
                 horizontal_edge,
                 horizontal_offset,
@@ -3975,7 +3975,7 @@ fn parse_four_value_object_position(
             ),
             _ => return None,
         };
-    Some(ObjectPosition::from_edge_offsets(
+    Some(ObjectPosition::from_edge_positions(
         horizontal_offset,
         vertical_offset,
         horizontal_edge == 100.0,
@@ -5966,19 +5966,31 @@ mod tests {
     }
 
     #[test]
-    fn parses_object_position_four_value_pixel_edge_offsets() {
+    fn parses_object_position_four_value_percentage_and_pixel_edge_offsets() {
         assert_eq!(
             parse_declarations(
-                "object-position: left 8px top 4px; object-position: bottom -2px right 3px; object-position: right 0 bottom 0; object-position: top 2px left 5px; object-position: right 3.4028235e38px bottom 3.4028235e38px; object-position: left 8px top; object-position: left 8px top 4px 9px; object-position: right 4% bottom 8px; object-position: left 8px right 2px; object-position: center 8px bottom 2px; object-position: left 1em top 2px;"
+                "object-position: left 8px top 4px; object-position: bottom -2px right 3px; object-position: right 0 bottom 0; object-position: top 2px left 5px; object-position: right 25% bottom -50%; object-position: top 20% left 10%; object-position: right 3.4028235e38% bottom -3.4028235e38%; object-position: left 8px top; object-position: left 8px top 4px 9px; object-position: left 8px right 2px; object-position: center 8px bottom 2px; object-position: left 1em top 2px;"
             ),
             [
                 Property::ObjectPosition(ObjectPosition::from_edge_offsets(8.0, 4.0, false, false)),
                 Property::ObjectPosition(ObjectPosition::from_edge_offsets(3.0, -2.0, true, true)),
                 Property::ObjectPosition(ObjectPosition::from_edge_offsets(0.0, 0.0, true, true)),
                 Property::ObjectPosition(ObjectPosition::from_edge_offsets(5.0, 2.0, false, false)),
-                Property::ObjectPosition(ObjectPosition::from_edge_offsets(
-                    f32::MAX,
-                    f32::MAX,
+                Property::ObjectPosition(ObjectPosition::from_edge_positions(
+                    LengthPercentage::Percentage(25.0),
+                    LengthPercentage::Percentage(-50.0),
+                    true,
+                    true,
+                )),
+                Property::ObjectPosition(ObjectPosition::from_edge_positions(
+                    LengthPercentage::Percentage(10.0),
+                    LengthPercentage::Percentage(20.0),
+                    false,
+                    false,
+                )),
+                Property::ObjectPosition(ObjectPosition::from_edge_positions(
+                    LengthPercentage::Percentage(f32::MAX),
+                    LengthPercentage::Percentage(-f32::MAX),
                     true,
                     true,
                 )),

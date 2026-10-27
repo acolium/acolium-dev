@@ -583,21 +583,47 @@ impl ObjectPosition {
         horizontal_from_far_edge: bool,
         vertical_from_far_edge: bool,
     ) -> Self {
+        Self::from_edge_positions(
+            LengthPercentage::Length(horizontal_offset),
+            LengthPercentage::Length(vertical_offset),
+            horizontal_from_far_edge,
+            vertical_from_far_edge,
+        )
+    }
+
+    #[must_use]
+    pub const fn from_edge_positions(
+        horizontal_offset: LengthPercentage,
+        vertical_offset: LengthPercentage,
+        horizontal_from_far_edge: bool,
+        vertical_from_far_edge: bool,
+    ) -> Self {
+        let horizontal_value = match horizontal_offset {
+            LengthPercentage::Length(value) | LengthPercentage::Percentage(value) => value,
+        };
+        let vertical_value = match vertical_offset {
+            LengthPercentage::Length(value) | LengthPercentage::Percentage(value) => value,
+        };
         Self {
-            horizontal_value: horizontal_offset,
-            vertical_value: vertical_offset,
-            flags: Self::HORIZONTAL_LENGTH
-                | Self::VERTICAL_LENGTH
-                | (if horizontal_from_far_edge {
-                    Self::HORIZONTAL_FROM_FAR_EDGE
-                } else {
-                    0
-                })
-                | (if vertical_from_far_edge {
-                    Self::VERTICAL_FROM_FAR_EDGE
-                } else {
-                    0
-                }),
+            horizontal_value,
+            vertical_value,
+            flags: (if matches!(horizontal_offset, LengthPercentage::Length(_)) {
+                Self::HORIZONTAL_LENGTH
+            } else {
+                0
+            }) | (if matches!(vertical_offset, LengthPercentage::Length(_)) {
+                Self::VERTICAL_LENGTH
+            } else {
+                0
+            }) | (if horizontal_from_far_edge {
+                Self::HORIZONTAL_FROM_FAR_EDGE
+            } else {
+                0
+            }) | (if vertical_from_far_edge {
+                Self::VERTICAL_FROM_FAR_EDGE
+            } else {
+                0
+            }),
         }
     }
 
@@ -6310,9 +6336,9 @@ mod tests {
     }
 
     #[test]
-    fn object_position_four_value_edge_offsets_cascade_atomically() {
+    fn object_position_four_value_percentage_edge_offsets_cascade_atomically() {
         let document = parse(
-            "<style>#right-bottom { object-position: right 4px bottom -2px; } #bottom-right { object-position: top 3px left 5px; } #invalid-edge { object-position: right 8px bottom 4px; object-position: right 10px bottom; } #invalid-unit { object-position: left 6px top 2px; object-position: right 2% bottom 4px; }</style><img id='right-bottom'><img id='bottom-right'><img id='invalid-edge'><img id='invalid-unit'>",
+            "<style>#right-bottom { object-position: right 4px bottom -2px; } #bottom-right { object-position: top 3px left 5px; } #percentage-edge { object-position: bottom -20% left 25%; } #invalid-edge { object-position: right 8px bottom 4px; object-position: right 10px bottom; } #invalid-unit { object-position: left 6px top 2px; object-position: right 2em bottom 4px; } #invalid-percent { object-position: left 6% top 2%; object-position: left 4% top 2px left 3px; }</style><img id='right-bottom'><img id='bottom-right'><img id='percentage-edge'><img id='invalid-edge'><img id='invalid-unit'><img id='invalid-percent'>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6331,6 +6357,17 @@ mod tests {
         );
         assert_eq!(
             styles
+                .get(node_with_id(&document, "percentage-edge"))
+                .object_position,
+            ObjectPosition::from_edge_positions(
+                LengthPercentage::Percentage(25.0),
+                LengthPercentage::Percentage(-20.0),
+                false,
+                true,
+            )
+        );
+        assert_eq!(
+            styles
                 .get(node_with_id(&document, "invalid-edge"))
                 .object_position,
             ObjectPosition::from_edge_offsets(8.0, 4.0, true, true)
@@ -6340,6 +6377,17 @@ mod tests {
                 .get(node_with_id(&document, "invalid-unit"))
                 .object_position,
             ObjectPosition::from_edge_offsets(6.0, 2.0, false, false)
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "invalid-percent"))
+                .object_position,
+            ObjectPosition::from_edge_positions(
+                LengthPercentage::Percentage(6.0),
+                LengthPercentage::Percentage(2.0),
+                false,
+                false,
+            )
         );
     }
 }

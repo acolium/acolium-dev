@@ -2,36 +2,35 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (four-value object-position edge offsets)
+## Latest handover — 2026-10-27 (percentage edge offsets for object-position)
 
 ### Repository state and review gate
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. The reviewed base is `1e8b847a1a74b06f23ac90d999c85468a9b258a3` (`docs: correct handover review status`), parent `2dfc4901737aeca68e7fa61e2f26d484bd49607b`. A fresh GPT-6 Luna High review of `1e8b847` found no actionable findings, verified the handover correction and commit history, and ran no tests.
-- The preceding source commit `12073ab8819ba384e2fe926db64d2c1a8f491c3f` added pixel object-position offsets. Fresh reviews found documentation gaps in sequence: missing measured record-size cost; a stale `ImageFragment.object_position` comment; then a handover review identity omission; then imprecise “pending commit/review” wording. The corrections at `3d3aeac`, `2dfc490`, and `1e8b847` are recorded immediately below this handover. Preserve exact commit identity, parent, verification, and review outcome when recording each follow-on commit.
-- This session's four-value source and evidence changes are being committed with this handover. Their exact identity and fresh review outcome will be recorded in a subsequent handover commit **after** that review and **before** another implementation commit. Do not proceed to another commit without the fresh GPT-6 Luna High review.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. The reviewed base is `8a4184bd5a77fcd3a7ee75bba748a879b1d1b08e` (`style: support four-value object-position edge offsets`), parent `1e8b847a1a74b06f23ac90d999c85468a9b258a3`. A fresh GPT-6 Luna High review found no actionable findings. It inspected the exact diff and surrounding parser, paint, layout, tests and handover, ran the focused style and paint tests plus `git diff --check`, and confirmed the working tree was unchanged.
+- This session's percentage-edge source and evidence changes are being committed with this handover. Record their exact hash, parent, and fresh review result in the next handover after the required review and before another commit.
 - No pull request is known. Do not push or create a pull request without explicit authorization. Keep `.github/workflows/` absent.
 
 ### Target, scope and invariants
 
-- Add the bounded CSS Values and Units Level 3 four-value `<position>` form for decoded raster `<img>`: horizontal `left|right` plus pixel length or unitless zero, and vertical `top|bottom` plus pixel length or unitless zero; accept either axis-pair order.
-- Positive right/bottom offsets move inward from their edge; negative offsets move outward. Keep the existing one/two-value behavior, element layout dimensions, clipped source UV mapping, and full image/link hit rectangles unchanged.
-- Percentage edge offsets, generic three-value forms, relative/non-pixel units, nonzero unitless numbers, `calc()`, and other replaced elements remain unsupported. Four-value flags reuse the existing `ObjectPosition` mask; no record field was added.
+- Extend the four-value CSS `<position>` form for decoded raster `<img>` so each `left|right` and `top|bottom` edge keyword can pair with a finite percentage, pixel length or unitless zero, in either axis-pair order.
+- CSS percentages resolve against free space (`content-box size - object size`). For a far-edge anchor, subtract the resolved percentage offset from the far edge. Preserve negative values, clipped source UVs, element dimensions and full image/link hit rectangles.
+- Reuse the existing `ObjectPosition` flags and two-float payload. Preserve existing one/two-value forms and four-value pixel/unitless-zero behavior. Three-value syntax, relative/non-pixel units, nonzero unitless numbers, `calc()`, and other replaced elements remain unsupported.
+- The rule was checked against [CSS Values and Units Level 3 `<position>`](https://www.w3.org/TR/css-values-3/#position), [CSS Backgrounds Level 3 edge-offset and percentage definitions](https://www.w3.org/TR/css-backgrounds-3/#background-position), and [CSS Images Level 3 `object-position`](https://www.w3.org/TR/css-images-3/#the-object-position).
 
 ### Verification performed
 
-- Focused style tests: `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-style object_position` passed 5 tests.
-- Focused paint tests: `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-paint object_position` passed 7 tests.
-- `CARGO_NET_OFFLINE=true scripts/check-local.sh` passed workspace tests, strict Clippy, formatting and local policy checks. `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` matched trace fixtures.
-- `CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench flex_layout` measured `ComputedStyle` 324 bytes, `ImageFragment` 80 bytes and `ObjectPosition` 12 bytes, unchanged from the preceding pixel-offset revision. This slice adds no measured record-size increase; timing does not support a performance claim.
-- `CARGO_NET_OFFLINE=true scripts/native-render-smoke.sh` failed before capture: LaunchServices returned `kLSServerCommunicationErr` (-10822), and direct launch reported unavailable `com.apple.hiservices-xpcservice`. No native pixels were captured for this slice.
-- Before the commit, rerun `cargo fmt --all -- --check`, `git diff --check`, `scripts/assert-no-ci.sh`, inspect the complete staged diff, then commit the coherent source/docs target. The commit's fresh reviewer must inspect that exact hash and parent. Do not run another commit until its review is returned.
+- Focused style suite: `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-style object_position` passed 5 tests. Focused paint suite: `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test -p acro-paint object_position` passed 8 tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` passed on the final run, including the workspace/example tests, strict Clippy, formatting and local policy checks. One earlier run failed once when the interactive-demo listbox test timed out waiting for a worker snapshot; the isolated test passed, and the subsequent full run passed all 198 interactive-demo tests. Record this intermittent timeout; do not claim it never occurred.
+- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` matched trace fixtures. `CARGO_NET_OFFLINE=true cargo bench -p acro-layout --bench flex_layout` reported `ComputedStyle` 324 bytes and `ImageFragment` 80 bytes, unchanged; timing does not support a performance claim. The flags reuse the existing representation and add no measured retained-record bytes.
+- `cargo fmt --all` was needed after the initial full-gate formatter check; the final `check-local.sh` passed. Run `cargo fmt --all -- --check`, `git diff --check`, and `scripts/assert-no-ci.sh` on the final staged diff.
+- `CARGO_NET_OFFLINE=true scripts/native-render-smoke.sh` failed before capture: LaunchServices returned `kLSServerCommunicationErr` (-10822). No native pixels were captured for this syntax despite the user's authorization to run the app.
 
 ### Before/after, limits and stop point
 
-- Before this slice, edge offsets were unsupported. The parser now maps either pair order to compact far-edge flags, and paint positions and clips the object while retaining the full hit bounds. Measured record sizes remain unchanged from the pixel-offset revision.
-- No native appearance, physical pointer/key/clipboard behavior, browser interoperability, Windows/Linux behavior, allocator/RSS or latency, broad accessibility, or complete CSS Level 3 / ES2026 conformance was verified.
-- The source slice is complete and local deterministic evidence passes. Continue after the required review and a small handover-recording commit.
-- **Next bounded target:** add percentage lengths to the same four-value edge-offset grammar only after confirming the governing CSS Values/CSS Images percentage reference against W3C text. Keep three-value syntax and relative units out of scope. Preserve pair ordering, invalid-declaration atomicity, finite geometry, UV clipping, full hit bounds, and the compact representation; measure record sizes and run focused style/paint tests, the full local gate, render smoke, and benchmark. If the standards basis is incompatible with current storage/geometry or proof is unavailable, record that and choose a separately bounded interaction target.
+- Before this slice, four-value edge offsets accepted only pixel lengths and unitless zero. They now accept percentages with the standard free-space basis and keep the same record sizes. The first geometry test exposed a fast path that ignored far-edge percentages; the positioned-object path now uses the edge anchor, and focused plus full checks pass.
+- Native appearance for this syntax, physical pointer/key/clipboard behavior, browser interoperability, Windows/Linux behavior, allocator/RSS or latency, broad accessibility, and complete CSS Level 3 / ES2026 conformance remain unverified.
+- The percentage-edge slice is locally checked and ready for the exact-commit review. Continue only after that review is returned.
+- **Next bounded target:** add horizontal scrolling to the existing supported non-nested block `overflow-x:auto|scroll` path. Preserve vertical scroll behavior and page scroll fallbacks; keep nested block scrollports, scroll chaining and CSSOM scrolling out of scope. First inspect the scrollport data contract, paint clipping/hit offsets, retained-scene routing and the scrollbar policy, then add deterministic range, wheel, click/drag, clip and hit tests. Run the local gate, render smoke and relevant interaction/layout bench, and state native input limits explicitly.
 - PR/CI constraints remain: no push or new PR without explicit authorization; hosted CI is prohibited and `.github/workflows/` must remain absent.
 
 ## Historical handover — 2026-10-27 (object-position keyword subset)

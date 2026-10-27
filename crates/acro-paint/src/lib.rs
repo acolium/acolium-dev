@@ -1291,11 +1291,30 @@ fn positioned_object_rect(
     object_size: acro_geometry::Size,
     object_position: ObjectPosition,
 ) -> Rect {
-    let horizontal = position_percent(object_position.horizontal()).unwrap_or(50.0) / 100.0;
-    let vertical = position_percent(object_position.vertical()).unwrap_or(50.0) / 100.0;
+    let horizontal_free_space = element_rect.size.width - object_size.width;
+    let vertical_free_space = element_rect.size.height - object_size.height;
+    let horizontal_offset = if object_position.horizontal_from_far_edge() {
+        position_offset(
+            object_position.horizontal(),
+            f64::from(horizontal_free_space),
+            true,
+        ) as f32
+    } else {
+        horizontal_free_space * position_percent(object_position.horizontal()).unwrap_or(50.0)
+            / 100.0
+    };
+    let vertical_offset = if object_position.vertical_from_far_edge() {
+        position_offset(
+            object_position.vertical(),
+            f64::from(vertical_free_space),
+            true,
+        ) as f32
+    } else {
+        vertical_free_space * position_percent(object_position.vertical()).unwrap_or(50.0) / 100.0
+    };
     Rect::new(
-        element_rect.origin.x + (element_rect.size.width - object_size.width) * horizontal,
-        element_rect.origin.y + (element_rect.size.height - object_size.height) * vertical,
+        element_rect.origin.x + horizontal_offset,
+        element_rect.origin.y + vertical_offset,
         object_size.width,
         object_size.height,
     )
@@ -3262,6 +3281,35 @@ mod tests {
     }
 
     #[test]
+    fn object_position_four_value_percentage_offsets_use_available_free_space() {
+        let (inside_draw_rect, inside_uv_rect) = image_draw_geometry(
+            Rect::new(10.0, 20.0, 80.0, 40.0),
+            acro_geometry::Size::new(32.0, 16.0),
+            ObjectPosition::from_edge_positions(
+                LengthPercentage::Percentage(25.0),
+                LengthPercentage::Percentage(50.0),
+                true,
+                true,
+            ),
+        );
+        assert_eq!(inside_draw_rect, Rect::new(46.0, 32.0, 32.0, 16.0));
+        assert_eq!(inside_uv_rect, Rect::new(0.0, 0.0, 1.0, 1.0));
+
+        let (clipped_draw_rect, clipped_uv_rect) = image_draw_geometry(
+            Rect::new(10.0, 20.0, 16.0, 10.0),
+            acro_geometry::Size::new(32.0, 16.0),
+            ObjectPosition::from_edge_positions(
+                LengthPercentage::Percentage(25.0),
+                LengthPercentage::Percentage(50.0),
+                true,
+                true,
+            ),
+        );
+        assert_eq!(clipped_draw_rect, Rect::new(10.0, 20.0, 16.0, 10.0));
+        assert_eq!(clipped_uv_rect, Rect::new(0.375, 0.1875, 0.5, 0.625));
+    }
+
+    #[test]
     fn object_position_selects_cover_and_mixed_axis_none_source_regions() {
         let mut builder = ImageResourcesBuilder::default();
         builder
@@ -3666,6 +3714,31 @@ mod tests {
             ObjectPosition::from_edge_offsets(f32::MAX, 0.0, true, false),
         );
         assert_eq!(edge_draw_rect, Rect::new(10.0, 20.0, 0.0, 80.0));
+        assert!(
+            [
+                edge_draw_rect.origin.x,
+                edge_draw_rect.origin.y,
+                edge_draw_rect.size.width,
+                edge_draw_rect.size.height,
+                edge_uv_rect.origin.x,
+                edge_uv_rect.origin.y,
+                edge_uv_rect.size.width,
+                edge_uv_rect.size.height,
+            ]
+            .into_iter()
+            .all(f32::is_finite)
+        );
+
+        let (edge_draw_rect, edge_uv_rect) = image_draw_geometry(
+            element_rect,
+            acro_geometry::Size::new(600.0, 80.0),
+            ObjectPosition::from_edge_positions(
+                LengthPercentage::Percentage(f32::MAX),
+                LengthPercentage::Percentage(-f32::MAX),
+                true,
+                true,
+            ),
+        );
         assert!(
             [
                 edge_draw_rect.origin.x,
