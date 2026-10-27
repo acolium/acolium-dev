@@ -2228,6 +2228,13 @@ fn layout_document_with_tab_refinement_limit(
                             parent_clip: None,
                         });
                         if is_block_scroll_port {
+                            let max_scroll_x = (content_width - client_width).max(0.0);
+                            if !content_width.is_finite()
+                                || !client_width.is_finite()
+                                || !max_scroll_x.is_finite()
+                            {
+                                return Err(LayoutError::InvalidTextMetrics);
+                            }
                             output.block_scroll_ports.push(BlockScrollPort {
                                 node: node_id,
                                 source_box_index,
@@ -2240,7 +2247,7 @@ fn layout_document_with_tab_refinement_limit(
                                 used_content_height: client_height,
                                 used_content_width: client_width,
                                 max_scroll_y: (content_height - client_height).max(0.0),
-                                max_scroll_x: (content_width - client_width).max(0.0),
+                                max_scroll_x,
                             });
                         }
                     }
@@ -8194,8 +8201,8 @@ mod tests {
     use acro_geometry::{ClipAxes, CornerMask, CornerRadius, Point, Rect, Size};
     use acro_html::parse;
     use acro_style::{
-        Color, Display, StyleInteractionState, TextAlign, TextAlignLast, TextDecorationLine,
-        WhiteSpace, compute_styles, compute_styles_with_interaction_state,
+        Color, Display, LengthPercentage, StyleInteractionState, TextAlign, TextAlignLast,
+        TextDecorationLine, WhiteSpace, compute_styles, compute_styles_with_interaction_state,
     };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
     use unicode_bidi::BidiInfo;
@@ -15113,6 +15120,25 @@ mod tests {
         let clipped = port_for("clip-owner");
         assert_eq!(clipped.used_content_width, 20.0);
         assert_eq!(clipped.max_scroll_x, 0.0);
+    }
+
+    #[test]
+    fn block_scroll_ports_reject_unrepresentable_horizontal_ranges() {
+        let document = parse(
+            "<div style='width:1px;height:16px;margin-left:2e38px;overflow-x:auto'><div id='wide' style='width:2e38px;height:8px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let wide = node_with_id(&document, "wide");
+        assert_eq!(
+            styles.get(wide).width,
+            Some(LengthPercentage::Length(2.0e38))
+        );
+
+        assert!(matches!(
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer),
+            Err(super::LayoutError::InvalidTextMetrics)
+        ));
     }
 
     #[test]
