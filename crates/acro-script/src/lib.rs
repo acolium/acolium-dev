@@ -3158,7 +3158,7 @@ mod tests {
             .expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.status = document.getElementById('status'); globalThis.other = document.createElement('div'); globalThis.otherRef = document.createTextNode('other'); other.appendChild(otherRef); globalThis.attached = document.createElement('span'); status.appendChild(attached); globalThis.detached = document.createElement('strong'); globalThis.root = document.createElement('section'); globalThis.nested = document.createElement('article'); root.appendChild(nested); true"
+                "globalThis.status = document.getElementById('status'); globalThis.other = document.createElement('div'); globalThis.otherRef = document.createTextNode('other'); other.appendChild(otherRef); globalThis.attached = document.createElement('span'); status.appendChild(attached); globalThis.detached = document.createElement('strong'); globalThis.root = document.createElement('section'); globalThis.nested = document.createElement('article'); root.appendChild(nested); globalThis.staleChild = document.createElement('em'); globalThis.staleReference = document.createElement('b'); true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -3209,13 +3209,36 @@ mod tests {
             .bind_document(document_with_status("Fresh"))
             .expect("replacement document binds");
         assert_eq!(
-            runtime.evaluate("globalThis.fresh = document.createElement('span'); true"),
+            runtime.evaluate("globalThis.freshParent = document.getElementById('status'); globalThis.freshOriginal = freshParent.firstChild; globalThis.fresh = document.createElement('span'); freshParent.appendChild(document.createElement('i')); true"),
             Ok(ScriptValue::Boolean(true))
         );
         assert_throws_named(
             &mut runtime,
             "status.insertBefore(fresh, null)",
             "TypeError",
+        );
+        let fresh_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("replacement document remains bound");
+        assert_throws_named(
+            &mut runtime,
+            "freshParent.insertBefore(staleChild, null)",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "freshParent.insertBefore(fresh, staleReference)",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(fresh_revision),
+            "stale child and reference handles do not mutate the replacement document"
+        );
+        assert_eq!(
+            runtime.evaluate("freshParent.firstChild === freshOriginal && freshOriginal.nextSibling.nodeName === 'I'"),
+            Ok(ScriptValue::Boolean(true)),
+            "stale handles leave the new sibling links unchanged"
         );
     }
 
