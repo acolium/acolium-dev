@@ -19,6 +19,9 @@ acro-style = { path = "../acro-style" }
 acro-dom = { path = "../acro-dom" }
 acro-engine = { path = "../acro-engine" }
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+naga = { version = "26.0.0", features = ["wgsl-in"] }
+
 [[bench]]
 name = "shaped_text_retention"
 harness = false

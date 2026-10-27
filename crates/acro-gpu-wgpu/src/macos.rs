@@ -343,6 +343,7 @@ pub struct WgpuRenderer {
     cached_scene_generation: Option<u64>,
     cached_block_scroll_offset_scene_generation: Option<u64>,
     cached_block_scroll_offset_revision: Option<u64>,
+    cached_block_scroll_offset_viewport_width: Option<f32>,
     cached_block_scroll_offset_viewport_height: Option<f32>,
     cached_viewport: Option<Size>,
     cached_scale_factor: f32,
@@ -661,6 +662,7 @@ impl WgpuRenderer {
             cached_scene_generation: None,
             cached_block_scroll_offset_scene_generation: None,
             cached_block_scroll_offset_revision: None,
+            cached_block_scroll_offset_viewport_width: None,
             cached_block_scroll_offset_viewport_height: None,
             cached_viewport: None,
             cached_scale_factor: 0.0,
@@ -1462,6 +1464,7 @@ impl WgpuRenderer {
         let offset_revision = scene.block_scroll_offset_revision();
         if self.cached_block_scroll_offset_scene_generation == Some(scene_generation)
             && self.cached_block_scroll_offset_revision == Some(offset_revision)
+            && self.cached_block_scroll_offset_viewport_width == Some(viewport.width)
             && self.cached_block_scroll_offset_viewport_height == Some(viewport.height)
         {
             return Ok(());
@@ -1471,15 +1474,22 @@ impl WgpuRenderer {
         if scene.block_scroll_ports().is_empty() {
             self.cached_block_scroll_offset_scene_generation = Some(scene_generation);
             self.cached_block_scroll_offset_revision = Some(offset_revision);
+            self.cached_block_scroll_offset_viewport_width = Some(viewport.width);
             self.cached_block_scroll_offset_viewport_height = Some(viewport.height);
             return Ok(());
         }
-        if viewport.height.is_finite() && viewport.height > 0.0 {
+        if viewport.width.is_finite()
+            && viewport.width > 0.0
+            && viewport.height.is_finite()
+            && viewport.height > 0.0
+        {
             for port in scene.block_scroll_ports() {
+                let offset_ndc_x = block_scroll_offset_ndc_x(port.scroll_offset_x, viewport.width)
+                    .ok_or(WgpuRendererError::BlockScrollOffsetBufferTooLarge)?;
                 let offset_ndc_y = block_scroll_offset_ndc_y(port.scroll_offset_y, viewport.height)
                     .ok_or(WgpuRendererError::BlockScrollOffsetBufferTooLarge)?;
                 self.block_scroll_offset_records.push(GpuBlockScrollOffset {
-                    values: [0.0, offset_ndc_y, 0.0, 0.0],
+                    values: [offset_ndc_x, offset_ndc_y, 0.0, 0.0],
                 });
             }
         }
@@ -1527,6 +1537,7 @@ impl WgpuRenderer {
         self.last_upload_bytes = self.last_upload_bytes.saturating_add(required_bytes);
         self.cached_block_scroll_offset_scene_generation = Some(scene_generation);
         self.cached_block_scroll_offset_revision = Some(offset_revision);
+        self.cached_block_scroll_offset_viewport_width = Some(viewport.width);
         self.cached_block_scroll_offset_viewport_height = Some(viewport.height);
         Ok(())
     }
@@ -2630,6 +2641,7 @@ impl GpuRenderer for WgpuRenderer {
         self.cached_scene_generation = None;
         self.cached_block_scroll_offset_scene_generation = None;
         self.cached_block_scroll_offset_revision = None;
+        self.cached_block_scroll_offset_viewport_width = None;
         self.cached_block_scroll_offset_viewport_height = None;
         self.cached_viewport_overlay_revision = None;
         self.cached_viewport_overlay_viewport = None;
@@ -2719,12 +2731,20 @@ fn texture_bind_group(
     })
 }
 
+fn block_scroll_offset_ndc_x(offset_x: f32, viewport_width: f32) -> Option<f32> {
+    if !offset_x.is_finite() || !viewport_width.is_finite() || viewport_width <= 0.0 {
+        return None;
+    }
+    let offset_ndc = offset_x / viewport_width * 2.0;
+    offset_ndc.is_finite().then_some(offset_ndc)
+}
+
 fn block_scroll_offset_ndc_y(offset_y: f32, viewport_height: f32) -> Option<f32> {
     if !offset_y.is_finite() || !viewport_height.is_finite() || viewport_height <= 0.0 {
         return None;
     }
-    let offset_ndc_y = offset_y * 2.0 / viewport_height;
-    offset_ndc_y.is_finite().then_some(offset_ndc_y)
+    let offset_ndc = offset_y * 2.0 / viewport_height;
+    offset_ndc.is_finite().then_some(offset_ndc)
 }
 
 fn create_scene_pipeline(
@@ -3477,8 +3497,8 @@ mod tests {
         GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES, MAX_RENDER_VERTEX_BYTES,
         MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS, SceneTransform, append_quad,
         append_rounded_border, append_rounded_fill, append_rounded_fill_with_limit,
-        block_scroll_offset_ndc_y, clip_scissor, color_to_linear_array, color_to_wgpu,
-        image_texture_plan, next_vertex_buffer_capacity, push_selection_draw_batch,
+        block_scroll_offset_ndc_x, block_scroll_offset_ndc_y, clip_scissor, color_to_linear_array,
+        color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity, push_selection_draw_batch,
         rounded_border_side, rounded_outline, rounded_segments, scene_transform,
         selection_clip_instance, viewport_clip_scissor,
     };
@@ -3542,15 +3562,34 @@ mod tests {
     }
 
     #[test]
-    fn block_scroll_offsets_use_the_gpu_storage_stride_and_upward_clip_space_direction() {
+    fn block_scroll_offsets_use_the_gpu_storage_stride_and_axis_normalized_translation() {
         assert_eq!(
             std::mem::size_of::<GpuBlockScrollOffset>() as u64,
             GPU_BLOCK_SCROLL_OFFSET_BYTES
         );
+        assert_eq!(block_scroll_offset_ndc_x(10.0, 100.0), Some(0.2));
+        assert_eq!(block_scroll_offset_ndc_x(0.0, 100.0), Some(0.0));
+        assert_eq!(block_scroll_offset_ndc_x(10.0, 0.0), None);
+        assert_eq!(block_scroll_offset_ndc_x(f32::NAN, 100.0), None);
+        assert_eq!(block_scroll_offset_ndc_x(f32::MAX, f32::MAX), Some(2.0));
         assert_eq!(block_scroll_offset_ndc_y(10.0, 100.0), Some(0.2));
-        assert_eq!(block_scroll_offset_ndc_y(0.0, 100.0), Some(0.0));
-        assert_eq!(block_scroll_offset_ndc_y(10.0, 0.0), None);
-        assert_eq!(block_scroll_offset_ndc_y(f32::NAN, 100.0), None);
+
+        let shader = include_str!("scene.wgsl");
+        assert!(
+            shader
+                .contains("position.x -= block_scroll_offsets[input.scroll_port_index].values.x;")
+        );
+        assert!(
+            shader
+                .contains("position.y += block_scroll_offsets[input.scroll_port_index].values.y;")
+        );
+        let module = naga::front::wgsl::parse_str(shader).expect("scene WGSL must parse");
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .expect("scene WGSL must validate");
     }
 
     #[test]

@@ -82,6 +82,7 @@ pub struct PaintBlockScrollPort {
     pub clip_context_id: u32,
     pub viewport_rect: Rect,
     pub max_scroll_y: f32,
+    pub max_scroll_x: f32,
     pub command_start: usize,
     pub command_end: usize,
     pub outline_command_start: usize,
@@ -1122,6 +1123,7 @@ pub fn build_display_list_with_images(
             clip_context_id: u32::try_from(build.port.clip_context_id).unwrap_or(u32::MAX),
             viewport_rect: build.port.viewport_rect,
             max_scroll_y: build.port.max_scroll_y,
+            max_scroll_x: build.port.max_scroll_x,
             command_start: build.command_start,
             command_end: build.command_end,
             outline_command_start: build.outline_command_start,
@@ -2392,7 +2394,7 @@ mod tests {
     #[test]
     fn block_scroll_metadata_covers_descendant_paint_outline_and_hit_ranges() {
         let document = parse(
-            "<div style='width:40px;height:20px;overflow-y:auto'><div style='height:60px;outline:1px solid red'><a href='/target'>linked content</a></div></div><p>outside</p>",
+            "<div style='width:40px;height:20px;overflow:auto'><div style='height:60px;white-space:nowrap;outline:1px solid red'><a href='/target'>linked content</a></div></div><p>outside</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -2410,6 +2412,8 @@ mod tests {
         assert_eq!(metadata.clip_context_id, layout_port.clip_context_id as u32);
         assert_eq!(metadata.viewport_rect, layout_port.viewport_rect);
         assert_eq!(metadata.max_scroll_y, layout_port.max_scroll_y);
+        assert_eq!(metadata.max_scroll_x, layout_port.max_scroll_x);
+        assert!(metadata.max_scroll_x > 0.0);
         assert!(metadata.command_start < metadata.command_end);
         assert!(metadata.outline_command_start < metadata.outline_command_end);
         assert!(metadata.hit_test_item_start < metadata.hit_test_item_end);

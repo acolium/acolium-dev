@@ -90,6 +90,7 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     var output: VertexOutput;
     var position = input.position;
     if input.scroll_port_index < arrayLength(&block_scroll_offsets) {
+        position.x -= block_scroll_offsets[input.scroll_port_index].values.x;
         position.y += block_scroll_offsets[input.scroll_port_index].values.y;
     }
     output.position = vec4<f32>(position * scene_transform.scale + scene_transform.offset, 0.0, 1.0);

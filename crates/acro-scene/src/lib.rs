@@ -56,6 +56,7 @@ pub struct SceneBlockScrollPort {
     pub clip_context_id: u32,
     pub viewport_rect: Rect,
     pub max_scroll_y: f32,
+    pub max_scroll_x: f32,
     pub command_start: usize,
     pub command_end: usize,
     pub outline_command_start: usize,
@@ -64,6 +65,7 @@ pub struct SceneBlockScrollPort {
     pub hit_test_item_end: usize,
     pub owner_hit_test_item: Option<usize>,
     pub scroll_offset_y: f32,
+    pub scroll_offset_x: f32,
 }
 
 impl OverlayRect {
@@ -385,7 +387,7 @@ impl Scene {
         self.block_scroll_offset_revision
     }
 
-    /// Updates one supported vertical block-scroll offset for the current scene generation.
+    /// Updates one supported vertical block-scroll offset while preserving its horizontal offset.
     /// Nested ports and ports with descendant overflow clips remain inactive until their clip
     /// transforms can be represented independently.
     pub fn set_block_scroll_offset(
@@ -394,7 +396,25 @@ impl Scene {
         port_index: u32,
         offset_y: f32,
     ) -> bool {
-        if generation != self.generation || !offset_y.is_finite() {
+        let Some(offset_x) = usize::try_from(port_index)
+            .ok()
+            .and_then(|index| self.block_scroll_ports.get(index))
+            .map(|port| port.scroll_offset_x)
+        else {
+            return false;
+        };
+        self.set_block_scroll_offsets(generation, port_index, offset_x, offset_y)
+    }
+
+    /// Updates one supported block-scroll offset pair for the current scene generation.
+    pub fn set_block_scroll_offsets(
+        &mut self,
+        generation: SceneGeneration,
+        port_index: u32,
+        offset_x: f32,
+        offset_y: f32,
+    ) -> bool {
+        if generation != self.generation || !offset_x.is_finite() || !offset_y.is_finite() {
             return false;
         }
         let Ok(index) = usize::try_from(port_index) else {
@@ -404,10 +424,12 @@ impl Scene {
             return false;
         }
         let port = &mut self.block_scroll_ports[index];
+        let offset_x = offset_x.clamp(0.0, port.max_scroll_x);
         let offset_y = offset_y.clamp(0.0, port.max_scroll_y);
-        if port.scroll_offset_y == offset_y {
+        if port.scroll_offset_x == offset_x && port.scroll_offset_y == offset_y {
             return false;
         }
+        port.scroll_offset_x = offset_x;
         port.scroll_offset_y = offset_y;
         self.block_scroll_offset_revision = self.block_scroll_offset_revision.wrapping_add(1);
         true
@@ -1031,11 +1053,16 @@ impl Scene {
             .block_scroll_ports
             .partition_point(|port| port.hit_test_item_start <= item_index)
             .checked_sub(1);
-        let scroll_offset_y = port_index
+        let (scroll_offset_x, scroll_offset_y) = port_index
             .and_then(|index| self.block_scroll_ports.get(index))
             .filter(|port| item_index < port.hit_test_item_end)
-            .map_or(0.0, |port| port.scroll_offset_y);
-        (Point::new(point.x, point.y + scroll_offset_y), point)
+            .map_or((0.0, 0.0), |port| {
+                (port.scroll_offset_x, port.scroll_offset_y)
+            });
+        (
+            Point::new(point.x + scroll_offset_x, point.y + scroll_offset_y),
+            point,
+        )
     }
 
     #[must_use]
@@ -1214,6 +1241,8 @@ impl Scene {
                 || !valid_rect
                 || !port.max_scroll_y.is_finite()
                 || port.max_scroll_y < 0.0
+                || !port.max_scroll_x.is_finite()
+                || port.max_scroll_x < 0.0
                 || port.command_start > port.command_end
                 || port.command_end > command_count
                 || port.outline_command_start > port.outline_command_end
@@ -1236,6 +1265,7 @@ impl Scene {
                 clip_context_id: port.clip_context_id,
                 viewport_rect: port.viewport_rect,
                 max_scroll_y: port.max_scroll_y,
+                max_scroll_x: port.max_scroll_x,
                 command_start: port.command_start,
                 command_end: port.command_end,
                 outline_command_start: port.outline_command_start,
@@ -1244,6 +1274,7 @@ impl Scene {
                 hit_test_item_end: port.hit_test_item_end,
                 owner_hit_test_item: port.owner_hit_test_item,
                 scroll_offset_y: 0.0,
+                scroll_offset_x: 0.0,
             });
         }
         self.clip_contexts.clear();
@@ -1481,6 +1512,7 @@ mod tests {
             clip_context_id: paint_port.clip_context_id,
             viewport_rect: paint_port.viewport_rect,
             max_scroll_y: paint_port.max_scroll_y,
+            max_scroll_x: paint_port.max_scroll_x,
             command_start: paint_port.command_start,
             command_end: paint_port.command_end,
             outline_command_start: paint_port.outline_command_start,
@@ -1489,6 +1521,7 @@ mod tests {
             hit_test_item_end: paint_port.hit_test_item_end,
             owner_hit_test_item: paint_port.owner_hit_test_item,
             scroll_offset_y: 0.0,
+            scroll_offset_x: 0.0,
         };
         let mut scene = Scene::default();
         let first_generation = scene.replace(&display);
@@ -1567,6 +1600,27 @@ mod tests {
             let mut scene = Scene::default();
             scene.replace(&malformed);
 
+            assert!(scene.block_scroll_ports().is_empty());
+        }
+    }
+
+    #[test]
+    fn scene_rejects_invalid_horizontal_block_scroll_ranges() {
+        let document = parse(
+            "<div style='width:40px;height:20px;overflow-x:auto'><div style='width:80px;height:40px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        assert_eq!(display.block_scroll_ports.len(), 1);
+
+        for invalid_range in [f32::NAN, -1.0] {
+            let mut malformed = display.clone();
+            malformed.block_scroll_ports[0].max_scroll_x = invalid_range;
+            let mut scene = Scene::default();
+            scene.replace(&malformed);
             assert!(scene.block_scroll_ports().is_empty());
         }
     }
@@ -1683,6 +1737,76 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn horizontal_block_scroll_moves_descendant_hits_inside_a_fixed_scrollport_clip() {
+        let document = parse(
+            "<div style='width:80px;height:20px;overflow:auto'><div style='height:40px;white-space:nowrap'>prefix text long enough to overflow well beyond the scrollport <a href='/target'>target link</a></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let mut scene = Scene::default();
+        let generation = scene.replace(&display);
+        let port = scene.block_scroll_ports()[0];
+        let target = scene.link_hit_regions()[0].clone();
+        let target_center = Point::new(
+            target.rect.origin.x + target.rect.size.width * 0.5,
+            target.rect.origin.y + target.rect.size.height * 0.5,
+        );
+        let viewport_right = port.viewport_rect.origin.x + port.viewport_rect.size.width;
+        assert!(target.rect.origin.x > viewport_right);
+
+        let offset_x = target_center.x - (viewport_right - 1.0);
+        let visible_point = Point::new(target_center.x - offset_x, target_center.y);
+        assert!(offset_x > 0.0 && offset_x <= port.max_scroll_x);
+        assert!(port.viewport_rect.contains(visible_point));
+        assert!(
+            scene
+                .hit_test_link_region(visible_point, Point::default())
+                .is_none(),
+            "unscrolled offscreen content must remain outside the fixed clip"
+        );
+
+        assert!(scene.set_block_scroll_offsets(generation, port.port_index, offset_x, 0.0,));
+        assert_eq!(scene.block_scroll_ports()[0].scroll_offset_x, offset_x);
+        assert_eq!(
+            scene
+                .hit_test_link_region(visible_point, Point::default())
+                .map(|region| region.target.as_ref()),
+            Some("/target")
+        );
+        let outside_point = Point::new(viewport_right + 1.0, visible_point.y);
+        assert!(
+            scene
+                .hit_test_link_region(outside_point, Point::default())
+                .is_none()
+        );
+
+        assert!(scene.set_block_scroll_offset(generation, port.port_index, port.max_scroll_y,));
+        assert_eq!(scene.block_scroll_ports()[0].scroll_offset_x, offset_x);
+        assert_eq!(
+            scene.block_scroll_ports()[0].scroll_offset_y,
+            port.max_scroll_y
+        );
+        assert!(!scene.set_block_scroll_offsets(generation, port.port_index, f32::NAN, 0.0,));
+        assert!(scene.set_block_scroll_offsets(
+            generation,
+            port.port_index,
+            port.max_scroll_x + 1.0,
+            port.max_scroll_y + 1.0,
+        ));
+        assert_eq!(
+            scene.block_scroll_ports()[0].scroll_offset_x,
+            port.max_scroll_x
+        );
+        assert_eq!(
+            scene.block_scroll_ports()[0].scroll_offset_y,
+            port.max_scroll_y
+        );
     }
 
     #[test]
