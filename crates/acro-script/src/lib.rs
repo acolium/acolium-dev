@@ -2583,6 +2583,67 @@ mod tests {
     }
 
     #[test]
+    fn element_query_selector_matches_only_current_descendants_in_tree_order() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        let scope_result = runtime.evaluate(
+            "(() => { const main = document.querySelector('main'); const first = document.querySelector('#shared'); const nested = document.createElement('span'); nested.setAttribute('id', 'nested'); nested.className = 'hit'; const deep = document.createElement('em'); deep.className = 'hit'; first.appendChild(nested); nested.appendChild(deep); const text = document.createTextNode('text'); deep.appendChild(text); globalThis.queryRoot = main; globalThis.queryFirst = first; globalThis.queryNested = nested; globalThis.queryText = text; return main.querySelector('#main') === null && main.querySelector('button.action') === first && main.querySelector('.hit') === nested && first.querySelector('#shared') === null && first.querySelector('.page') === null && first.querySelector('em.hit') === deep && nested.querySelector('#nested') === null && first.querySelector('#nested') === nested && first.querySelector('#nested') === first.querySelector('#nested') && typeof text.querySelector === 'undefined'; })()",
+        );
+        assert_eq!(
+            scope_result,
+            Ok(ScriptValue::Boolean(true)),
+            "element queries exclude the receiver, ancestors and sibling subtrees while observing descendants in preorder; exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_throws_named(
+            &mut runtime,
+            "Object.getPrototypeOf(queryFirst).querySelector.call(queryText, '*')",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "queryNested.className = 'changed'; queryNested.setAttribute('id', 'fresh'); const appended = document.createElement('strong'); appended.className = 'live'; queryFirst.appendChild(appended); queryFirst.querySelector('.changed') === queryNested && queryFirst.querySelector('#fresh') === queryNested && queryFirst.querySelector('.live') === appended && queryRoot.querySelector('#nested') === null"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "element queries observe current ID and class values"
+        );
+        assert_eq!(
+            runtime.evaluate("queryFirst.querySelector('aside') === null"),
+            Ok(ScriptValue::Boolean(true)),
+            "element queries return null when no descendant matches"
+        );
+        assert_throws_named(&mut runtime, "queryFirst.querySelector('')", "SyntaxError");
+        assert_throws_named(
+            &mut runtime,
+            "queryFirst.querySelector('button > span')",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "queryFirst.querySelector('.item'.repeat(33))",
+            "SyntaxError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "queryFirst.querySelector('a'.repeat(1025))",
+            "RangeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "queryFirst.querySelector(Symbol('selector'))",
+            "TypeError",
+        );
+
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("replacement document binds");
+        assert_throws_named(&mut runtime, "queryRoot.querySelector('*')", "TypeError");
+    }
+
+    #[test]
     fn trusted_scripts_create_nodes_and_append_with_stable_wrapper_identity() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         let document = document_with_status("Ready");
@@ -5484,7 +5545,7 @@ mod tests {
         );
         assert_eq!(
             runtime.evaluate(
-                "const inputPrototype = Object.getPrototypeOf(Object.getPrototypeOf(input)); \
+                "const inputPrototype = Object.getPrototypeOf(Object.getPrototypeOf(Object.getPrototypeOf(input))); \
                  Object.getOwnPropertyDescriptor(inputPrototype, \
                  'selectionStart').set instanceof Function && \
                  Object.getOwnPropertyDescriptor(inputPrototype, \

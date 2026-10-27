@@ -842,16 +842,33 @@ const DOM_BOOTSTRAP: &str = r#"
     const cached = cachedRef === undefined ? undefined : apply(weakRefDeref, cachedRef, []);
     if (cached !== undefined) return cached;
 
-    const prototype = interfacePrototypeFor(handle);
+    const nodeName = bridge.nodeName(handle);
+    const prototype = interfacePrototypeFor(handle, nodeName);
     const target = objectCreate(prototype);
     handles.set(target, handle);
-    const nodeName = bridge.nodeName(handle);
     const node = nodeName === "OPTION" || nodeName === "SELECT"
       ? new ProxyCtor(target, selectionInterfaceHandler)
       : target;
     handles.set(node, handle);
     apply(cacheSet, wrappers, [handle.node, new weakRef(node)]);
     return node;
+  };
+
+  const querySelectorArgument = selectors => {
+    const selector = requireUtf8DomString(toDOMString(selectors));
+    if (selector.length > maxQuerySelectorCodeUnits) {
+      throw namedError("RangeError", "selector exceeds the supported code-unit limit");
+    }
+    return selector;
+  };
+  const querySelectorResult = result => {
+    if (result === false) {
+      throw namedError("SyntaxError", "selector is invalid or outside the supported subset");
+    }
+    if (result === true) {
+      throw namedError("RangeError", "selector exceeds the supported byte limit");
+    }
+    return wrap(result);
   };
 
   Object.defineProperties(nodePrototype, {
@@ -1030,7 +1047,19 @@ const DOM_BOOTSTRAP: &str = r#"
   });
   Object.freeze(nodePrototype);
 
-  const nameNodePrototype = objectCreate(nodePrototype);
+  const elementPrototype = objectCreate(nodePrototype);
+  Object.defineProperties(elementPrototype, {
+    querySelector: { value(selectors) {
+      const handle = handleFor(this);
+      if (bridge.nodeType(handle) !== 1) {
+        throw new TypeErrorCtor("querySelector requires an element receiver");
+      }
+      return querySelectorResult(bridge.querySelectorFrom(handle, querySelectorArgument(selectors)));
+    } }
+  });
+  freeze(elementPrototype);
+
+  const nameNodePrototype = objectCreate(elementPrototype);
   objectDefineProperties(nameNodePrototype, {
     name: {
       get() { return bridge.elementName(handleFor(this)); },
@@ -1052,7 +1081,7 @@ const DOM_BOOTSTRAP: &str = r#"
   });
   freeze(selectNodePrototype);
 
-  const optionNodePrototype = objectCreate(nodePrototype);
+  const optionNodePrototype = objectCreate(elementPrototype);
   objectDefineProperties(optionNodePrototype, {
     selected: {
       get() { return bridge.optionSelected(handleFor(this)); },
@@ -1061,11 +1090,13 @@ const DOM_BOOTSTRAP: &str = r#"
   });
   freeze(optionNodePrototype);
 
-  const interfacePrototypeFor = handle => bridge.supportsOptionSelection(handle)
-    ? optionNodePrototype
-    : bridge.supportsSelect(handle)
-      ? selectNodePrototype
-      : bridge.supportsElementName(handle) ? nameNodePrototype : nodePrototype;
+  const interfacePrototypeFor = (handle, nodeName) => nodeName !== "\u0023text"
+    ? bridge.supportsOptionSelection(handle)
+      ? optionNodePrototype
+      : bridge.supportsSelect(handle)
+        ? selectNodePrototype
+        : bridge.supportsElementName(handle) ? nameNodePrototype : elementPrototype
+    : nodePrototype;
   const defineExpando = (target, property, value) => reflectDefineProperty(target, property, {
     value,
     writable: true,
@@ -1153,18 +1184,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const document = Object.freeze({
     getElementById(id) { return wrap(bridge.getElementById(String(id))); },
     querySelector(selectors) {
-      const selector = requireUtf8DomString(toDOMString(selectors));
-      if (selector.length > maxQuerySelectorCodeUnits) {
-        throw namedError("RangeError", "selector exceeds the supported code-unit limit");
-      }
-      const result = bridge.querySelector(selector);
-      if (result === false) {
-        throw namedError("SyntaxError", "selector is invalid or outside the supported subset");
-      }
-      if (result === true) {
-        throw namedError("RangeError", "selector exceeds the supported byte limit");
-      }
-      return wrap(result);
+      return querySelectorResult(bridge.querySelector(querySelectorArgument(selectors)));
     },
     createElement(localName, options) {
       if (arguments.length === 0) throw new TypeErrorCtor("createElement requires a local name");
@@ -1666,6 +1686,35 @@ impl DomBinding {
                         return Ok(Value::new_bool(ctx, true));
                     }
                     match lookup_element_by_selector(&state, selectors.as_str())
+                        .map_err(|error| throw_binding_error(&ctx, error))?
+                    {
+                        QuerySelectorLookup::Invalid => Ok(Value::new_bool(ctx, false)),
+                        QuerySelectorLookup::TooLong => Ok(Value::new_bool(ctx, true)),
+                        QuerySelectorLookup::Match(None) => Ok(Value::new_null(ctx)),
+                        QuerySelectorLookup::Match(Some(handle)) => {
+                            Ok(make_token(ctx, handle)?.into_value())
+                        }
+                    }
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "querySelectorFrom",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      token: Object<'js>,
+                      selectors: JsString<'js>|
+                      -> JsResult<Value<'js>> {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let selectors = selectors.to_cstring()?;
+                    if selectors.len() > MAX_QUERY_SELECTOR_BYTES {
+                        return Ok(Value::new_bool(ctx, true));
+                    }
+                    match lookup_element_by_selector_from(&state, handle, selectors.as_str())
                         .map_err(|error| throw_binding_error(&ctx, error))?
                     {
                         QuerySelectorLookup::Invalid => Ok(Value::new_bool(ctx, false)),
@@ -2428,6 +2477,22 @@ fn lookup_element_by_selector(
     state: &Rc<RefCell<BindingState>>,
     source: &str,
 ) -> Result<QuerySelectorLookup, DocumentBindingError> {
+    lookup_element_by_selector_within(state, None, source)
+}
+
+fn lookup_element_by_selector_from(
+    state: &Rc<RefCell<BindingState>>,
+    boundary: NodeHandle,
+    source: &str,
+) -> Result<QuerySelectorLookup, DocumentBindingError> {
+    lookup_element_by_selector_within(state, Some(boundary), source)
+}
+
+fn lookup_element_by_selector_within(
+    state: &Rc<RefCell<BindingState>>,
+    boundary: Option<NodeHandle>,
+    source: &str,
+) -> Result<QuerySelectorLookup, DocumentBindingError> {
     if source.len() > MAX_QUERY_SELECTOR_BYTES {
         return Ok(QuerySelectorLookup::TooLong);
     }
@@ -2436,9 +2501,20 @@ fn lookup_element_by_selector(
     };
 
     let state = state.borrow();
-    let document = bound_document(&state)?;
+    let document = match boundary {
+        Some(handle) => checked_document(&state, handle)?,
+        None => bound_document(&state)?,
+    };
     let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
-    let root = document.root();
+    let root = boundary.map_or_else(|| document.root(), |handle| handle.node_id);
+    if boundary.is_some()
+        && !matches!(
+            document.node(root).map(Node::kind),
+            Some(NodeKind::Element(_))
+        )
+    {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
     let mut cursor = DescendantCursor::new(root);
     while let Some(node_id) = cursor.next(document) {
         if let Some(NodeKind::Element(element)) = document.node(node_id).map(Node::kind) {
