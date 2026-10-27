@@ -2,49 +2,50 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (bounded attribute selectors)
+## Latest handover — 2026-10-27 (bounded attribute value operators)
 
 ### Repository state and exact-commit reviews
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Attribute-selector implementation commit: `54d1eae0fd62a5477baee98bc8f57217a54b7751` (`feat: support bounded attribute query selectors`), parent `62cdcd73d2e4532b228b3925b7bee18db33cfdfa`.
-- A fresh GPT-6 Luna High review of exact commit `54d1eae0fd62a5477baee98bc8f57217a54b7751` against its parent found no actionable findings. The reviewer confirmed malformed/unsupported syntax rejection, fixed term and source bounds, UTF-8-safe slices, common matching across all three APIs and passed the focused test. The reviewer noted that Unicode selector and byte-limit edge coverage could be broader; this was not an exposed correctness issue and no change was requested.
-- Docs commit `f803092aa57573a66b7d03173b482e492547bbc2` (`docs: record attribute selector support`), parent `54d1eae0fd62a5477baee98bc8f57217a54b7751`, received a fresh GPT-6 Luna High review. It found one low-severity stale summary in `docs/testing/00-testing-strategy.md`: the DOM/script boundary bullet still described only type/ID/class selectors. This corrective commit updates that summary to include bounded attribute presence and exact-value terms; the reviewer found no other issue and independently passed the focused selector test.
-- Previous handover commit `62cdcd73d2e4532b228b3925b7bee18db33cfdfa` (`docs: hand over element matches support`) received a fresh exact-commit review with no actionable findings. The implementation sequence and two earlier specialized-wrapper test gaps are recorded below.
-- This corrective handover commit's own identity cannot be recorded within itself; the next handover must record its hash and exact review result. Review every commit with a fresh GPT-6 Luna High subagent before creating the following commit.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Attribute presence/exact-value commit `54d1eae0fd62a5477baee98bc8f57217a54b7751` (`feat: support bounded attribute query selectors`), parent `62cdcd73d2e4532b228b3925b7bee18db33cfdfa`, received a fresh GPT-6 Luna High review with no actionable findings; the review verified bounds, UTF-8-safe slices, shared matching and the focused test.
+- Docs commit `f803092aa57573a66b7d03173b482e492547bbc2` (`docs: record attribute selector support`), parent `54d1eae0fd62a5477baee98bc8f57217a54b7751`, received a fresh GPT-6 Luna High review that found one low-severity stale DOM/script test summary. Corrective commit `3c69198126750394cab5460c4f4814c7169312de` (`docs: correct selector test summary`), parent `f803092aa57573a66b7d03173b482e492547bbc2`, fixed it and received a fresh exact-commit review with no actionable findings.
+- Attribute value-operator commit `79ab3d7fe3bacb485a574900be3ac72f4f2bf92e` (`feat: support bounded attribute value operators`), parent `3c69198126750394cab5460c4f4814c7169312de`, received a fresh GPT-6 Luna High review with no actionable findings. The reviewer verified all six operators, exact CSS whitespace (TAB/LF/FF/CR/SPACE), empty operands, live three-API matching, UTF-8 boundary safety and no per-match allocation.
+- Previous handover commit `62cdcd73d2e4532b228b3925b7bee18db33cfdfa` (`docs: hand over element matches support`) received a fresh exact-commit review with no actionable findings. Earlier implementation/test review history remains below.
+- The handover commit's own identity cannot be recorded within itself; the next handover must record its hash and exact review result. Review every commit with a fresh GPT-6 Luna High subagent before creating the following commit.
 - No pull request is attached or otherwise known. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
 ### Target completed
 
-- The shared trusted-fixture selector parser now accepts up to 32 attribute terms per compound: `[name]` presence and quoted exact values using either single or double quotes. It permits CSS whitespace around the name and `=`. HTML fixture attribute names compare ASCII-case-insensitively; values compare exactly and case-sensitively. Fixed arrays retain parser terms; no per-candidate scratch or query-result cache was added.
+- The shared trusted-fixture selector parser accepts up to 32 attribute terms per compound: `[name]` presence plus quoted `=`, `~=`, `|=`, `^=`, `$=` and `*=` operators. `~=` matches whole tokens separated by exactly CSS whitespace; `|=` matches the exact value or a prefix followed by U+002D; prefix/suffix/substring operators reject empty operands. HTML fixture names compare ASCII-case-insensitively and values case-sensitively. Fixed arrays retain parser terms, and matching adds no per-candidate allocation or query-result cache.
 - `Document.querySelector()`, `Element.querySelector()` and receiver-only `Element.matches()` use the same grammar. Existing type, ID and class matching remains intact; element subtree boundaries, wrapper identity and generation checks are unchanged.
-- Added runtime tests for presence and exact values, single/double quoting, casing, empty values, compound selectors, live set/remove mutations through all APIs, term bounds, malformed quoting, unsupported operators/flags/escapes, and attribute matches staying receiver-only.
+- Tests cover all operators, every CSS whitespace character, vertical tab and a Unicode non-whitespace character whose low byte resembles SPACE, positive/negative and empty-value cases, live mutations through all three APIs, term bounds, malformed operators/quoting, flags and escapes.
 
 ### Verification actually performed
 
 - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script` passed all 129 tests.
 - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed the workspace and example tests, strict Clippy and local policy checks; the interactive-demo example passed all 206 tests.
 - `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `.github/workflows/` remains absent.
-- The fresh reviewer independently passed the focused attribute-selector test.
+- The focused `attribute_query_selectors_are_bounded_and_shared_by_dom_methods` test passed after the operator change.
+- The fresh source reviewer did not rerun tests; it independently traced all operators, limits and matching behavior and made no findings.
 
 ### Verification not performed
 
-- No attribute-selector benchmark, allocator/RSS measurement or real-page latency measurement was run. Existing query timings do not characterize the added per-term scan of a candidate element's attributes.
+- No attribute-selector operator benchmark, allocator/RSS measurement or real-page latency measurement was run. Existing query timings predate attribute terms and do not characterize the added per-term value comparisons.
 - Render smoke, native pixel, physical-input and browser-interoperability checks were not run because this binding/parser change does not alter rendering or native input routing. Cross-platform runtime and full CSS Level 3 / ES2026 conformance remain unproven.
-- New Unicode-name/value and explicit UTF-8 byte-limit edge cases are not covered by this slice; the general source limit and term limit are covered.
+- Unicode token-separator edge cases are covered; dedicated multi-byte selector-name/value and exact 4,096-byte boundary cases remain untested. The general source and term limits are covered.
 
 ### Before/after, limits and stop point
 
-- Before this slice, the three trusted-fixture selector APIs matched type/ID/class terms only. They now also match attribute presence and quoted exact values while observing current attribute mutations.
-- Other attribute operators, flags, string escapes, selector lists, combinators, pseudo-selectors, namespaces, CSSOM, external-page scripts and full DOM/WebIDL conformance remain unsupported. This is not general CSS or browser conformance.
-- The source implementation and first docs commit are reviewed. The first docs review's stale-summary finding is corrected here; this corrective docs/handover commit must receive a fresh exact-commit review before any further implementation commit.
+- Before this slice, the three trusted-fixture selector APIs handled attribute presence and exact values only. They now also handle token, dash-match, prefix, suffix and substring operators while observing current attribute mutations.
+- Attribute flags, string escapes, selector lists, combinators, pseudo-selectors, namespaces, CSSOM, external-page scripts and full DOM/WebIDL conformance remain unsupported. This is not general CSS or browser conformance.
+- The source commit has a clean fresh review. The earlier docs finding is corrected and its correction is reviewed. The current docs/handover changes need an exact-commit review before any following implementation commit.
 
-### Next bounded target — remaining attribute value operators
+### Next bounded target — trusted-fixture `Element.closest()` subset
 
-Extend the existing fixed-capacity attribute terms with `[name~="word"]`, `[name|="prefix"]`, `[name^="prefix"]`, `[name$="suffix"]` and `[name*="substring"]`, using quoted values and the existing HTML attribute-name/case-sensitive value rules. Follow Selectors Level 3 semantics: `~=` is a whole token separated by CSS whitespace; `|=` matches exact value or the value followed immediately by U+002D; prefix, suffix and substring operators match those respective positions; empty values do not match for `~=`, `^=`, `$=` or `*=`. Keep escapes, flags, selector lists, combinators and CSSOM out of scope. Recheck the W3C Selectors specification and add positive/negative, empty-value, CSS-whitespace, live-mutation and three-API tests while preserving term/input caps and receiver-only `matches()` behavior.
+Add `Element.closest(selectors)` over the existing bounded simple-compound parser. Starting with the receiver, walk parent elements and return the nearest matching existing wrapper; include the receiver in matching and stop at the document root. Return `null` when no element in that chain matches. Reuse current argument conversion, selector input/term caps, error mapping, selector semantics, owner-thread and generation validation, and the wrapper identity cache. Keep the walk allocation-free with bounded traversal. Consult the current DOM Standard `Element.closest()` contract before editing. Cover receiver and ancestor hits, nearest-of-multiple matches, no match, live attribute changes, generic/specialized wrappers, malformed/out-of-subset selectors, input bounds, Symbols, wrong-kind receivers and stale generations. Do not widen selector grammar or add query-result retention in this target.
 
 ### Invariants and PR / CI constraints
 
-- Preserve one simple compound, optional type/universal terms, exact ID/class semantics, ASCII-insensitive type and HTML attribute-name matching, case-sensitive attribute values, fixed stack storage, owner-thread execution, source/term bounds, generation checks and zero query-result retention. `Element.querySelector()` remains descendant-only and `Element.matches()` remains receiver-only.
+- Preserve one simple compound, optional type/universal terms, exact ID/class semantics, ASCII-insensitive type and HTML attribute-name matching, case-sensitive attribute values, fixed stack storage, owner-thread execution, source/term bounds, generation checks and zero query-result retention. `Element.querySelector()` remains descendant-only, `Element.matches()` remains receiver-only, and `Element.closest()` must test the receiver before its element ancestors.
 - Update the architecture, DOM evidence, testing, performance, roadmap and handover docs only to the implemented subset. Run focused script tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh`, formatting, diff checks and `scripts/assert-no-ci.sh`; no render smoke is required unless rendering changes.
 - Inspect the complete diff and have a fresh GPT-6 Luna High subagent review every exact commit before creating the next commit.
 - Keep `.github/workflows/` absent. Do not push or create a pull request without explicit authorization.
