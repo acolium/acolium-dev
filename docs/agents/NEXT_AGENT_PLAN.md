@@ -2,7 +2,50 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (bounded `Document.querySelector()` and linear tree scan)
+## Latest handover — 2026-10-27 (trusted-fixture `Element.querySelector()`)
+
+### Repository state and review gate
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Latest implementation commit: `864aeadb86ea929266d2ed7c4921a297283d8f99` (`feat: add bounded element querySelector`), parent `b7f1ce077867f28479742716e6afb23a46f56761`.
+- A fresh GPT-6 Luna High review of exact source commit `864aeadb86ea929266d2ed7c4921a297283d8f99` against parent `b7f1ce077867f28479742716e6afb23a46f56761` found no actionable findings. The reviewer confirmed element-only exposure, receiver/document-generation checks, subtree traversal, preorder matching and wrapper-cache reuse, and independently passed the focused selector test.
+- This handover commit's own hash cannot be recorded within itself; the next handover must record it and its exact review outcome. Review every commit with a fresh GPT-6 Luna High subagent before creating the following commit.
+- No pull request is attached or otherwise known. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
+
+### Target pursued and completed
+
+- Added trusted-fixture `Element.querySelector()` using the existing bounded simple-compound selector grammar, 1,024 UTF-16 code-unit and 4,096 UTF-8 byte caps, error behavior, parser and constant-state descendant cursor.
+- Element queries start at the receiver's first child, exclude the receiver and all sibling/outside subtrees, visit current descendants in preorder and return the first matching element wrapper or `null`. They observe ID/class/tree mutations and use the existing generation-scoped wrapper cache. Generic element wrappers now inherit an element prototype; text wrappers remain on the base node prototype, and a non-element receiver throws `TypeError`.
+- Added runtime tests for receiver/ancestor/sibling exclusion, nested descendant order, no match, live attribute and appended-node changes, stable wrapper identity, stale generations, non-element receivers, malformed and out-of-subset selectors, limits and Symbol conversion. Updated the existing input-prototype test for the new Element layer.
+
+### Verification actually performed
+
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script element_query_selector_matches_only_current_descendants_in_tree_order` passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed all 127 tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0 after the final source change, including workspace/example tests, strict Clippy, formatting and local policy gates; the interactive demo suite had 206 passing tests.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` reported that render traces match fixtures. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `.github/workflows/` remains absent.
+
+### Verification not performed
+
+- No separate Element query benchmark, allocator/RSS or real-page latency measurement was run. The method reuses the measured cursor, but Document-query timings do not establish Element-query latency.
+- Native pixel, physical-input and browser-interoperability checks were not run because this binding change does not alter rendering or native input routing.
+
+### Before/after, limits and stop point
+
+- Before this slice, only `Document.querySelector()` had the trusted-fixture selector subset. Element wrappers can now search only their own current descendants without exposing text nodes to the method or traversing outside the receiver's subtree.
+- Selector lists, combinators, attribute selectors, pseudo-selectors, namespaces, escaped identifiers, `querySelectorAll`, `NodeList`, `matches()`, CSSOM and external-page scripts remain unsupported. Full CSS Level 3 / ES2026 conformance, browser interoperability, physical native input, allocator/RSS and real-page latency remain unproven.
+- The bounded target is complete and the exact source commit passed review. The documentation/handover commit must receive its own fresh exact-commit review before implementation resumes.
+
+### Next bounded target — trusted-fixture `Element.matches()` subset
+
+Expose `Element.matches(selector)` using the existing simple-compound parser, input caps and error mapping. Match only the receiver element against current type, ID and class values; return a Boolean without traversing or allocating a result collection. Keep text/non-element receivers, selector lists, combinators, attributes, pseudo-selectors, `closest()`, CSSOM and external-page scripts outside this slice. Add deterministic tests for positive/negative type, ID and class matching, current mutations, generic and specialized element wrappers, stable receiver behavior, wrong-kind calls, stale generations, malformed syntax, input bounds and Symbol conversion. Update the runtime architecture, DOM evidence, testing, performance, roadmap and handover only for the implemented subset.
+
+### Invariants and PR / CI constraints
+
+- Preserve the Acrolium-owned bounded selector parser, fixed term arrays, exact ID/class matching, ASCII-insensitive type matching, owner-thread execution, runtime/document generation checks and no query-result retention. `matches()` must inspect only its receiver and must not include text nodes as match candidates.
+- Re-read the current handover and relevant architecture/evidence/tests before editing. Run focused tests, `./scripts/check-local.sh`, formatting, `git diff --check` and `scripts/assert-no-ci.sh`; run render smoke if rendering behavior changes. Inspect the complete diff and have a fresh GPT-6 Luna High subagent review every exact commit before creating the next commit.
+- Keep `.github/workflows/` absent. Do not push or create a pull request without explicit human authorization.
+
+## Historical handover — 2026-10-27 (bounded `Document.querySelector()` and linear tree scan)
 
 ### Repository state and review gate
 
