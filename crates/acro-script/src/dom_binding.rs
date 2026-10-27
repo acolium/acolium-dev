@@ -402,6 +402,10 @@ const DOM_BOOTSTRAP: &str = r#"
   const arrayPush = Array.prototype.push;
   const arraySplice = Array.prototype.splice;
   const arrayJoin = Array.prototype.join;
+  const arrayEntries = Array.prototype.entries;
+  const arrayForEach = Array.prototype.forEach;
+  const arrayKeys = Array.prototype.keys;
+  const arrayValues = Array.prototype.values;
   const apply = Reflect.apply;
   const reflectObject = Reflect;
   const reflectDefineProperty = Reflect.defineProperty;
@@ -1032,6 +1036,18 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const nodeListPrototype = objectCreate(null);
   const nodeListProperties = {
+    entries: {
+      value: arrayEntries,
+      writable: true,
+      enumerable: true,
+      configurable: true
+    },
+    forEach: {
+      value: arrayForEach,
+      writable: true,
+      enumerable: true,
+      configurable: true
+    },
     item: {
       value(index) {
         const length = nodeListLength(this);
@@ -1048,19 +1064,25 @@ const DOM_BOOTSTRAP: &str = r#"
       configurable: true
     }
   };
-  nodeListProperties[symbolIterator] = {
-    value: function* () {
-      const length = nodeListLength(this);
-      for (let index = 0; index < length; index++) {
-        yield reflectGet(this, index);
-      }
-    },
+  nodeListProperties.keys = {
+    value: arrayKeys,
     writable: true,
     enumerable: true,
     configurable: true
   };
+  nodeListProperties.values = {
+    value: arrayValues,
+    writable: true,
+    enumerable: true,
+    configurable: true
+  };
+  nodeListProperties[symbolIterator] = {
+    value: arrayValues,
+    writable: true,
+    enumerable: false,
+    configurable: true
+  };
   objectDefineProperties(nodeListPrototype, nodeListProperties);
-  freeze(nodeListPrototype);
 
   const isSupportedNodeListIndex = (property, length) => {
     if (typeof property !== "string") {

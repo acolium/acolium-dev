@@ -2914,6 +2914,76 @@ mod tests {
     }
 
     #[test]
+    fn document_query_selector_all_uses_indexed_webidl_iterable_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const list = document.querySelectorAll('button');
+                  const prototype = Object.getPrototypeOf(list);
+                  const keys = Array.from(list.keys());
+                  const values = Array.from(list.values());
+                  const entries = Array.from(list.entries());
+                  const arrayIteratorPrototype = Object.getPrototypeOf(Array.prototype.values.call([]));
+                  const thisArg = {};
+                  let callbackCount = 0;
+                  let callbackArgumentsMatch = true;
+                  list.forEach(function(value, index, collection) {
+                    callbackCount++;
+                    callbackArgumentsMatch = callbackArgumentsMatch &&
+                      value === list[index] && index === callbackCount - 1 &&
+                      collection === list && this === thisArg;
+                  }, thisArg);
+                  const empty = document.querySelectorAll('article');
+                  let emptyCallbackCount = 0;
+                  empty.forEach(() => emptyCallbackCount++);
+                  const iteratorDescriptor = Object.getOwnPropertyDescriptor(prototype, Symbol.iterator);
+                  const methodsHaveWebIdlDescriptors = ['entries', 'forEach', 'keys', 'values']
+                    .every(name => {
+                      const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+                      return descriptor.writable && descriptor.enumerable && descriptor.configurable;
+                    });
+                  const itemDescriptor = Object.getOwnPropertyDescriptor(prototype, 'item');
+                  const lengthDescriptor = Object.getOwnPropertyDescriptor(prototype, 'length');
+                  return prototype[Symbol.iterator] === prototype.values &&
+                    prototype.values === Array.prototype.values &&
+                    prototype.keys === Array.prototype.keys &&
+                    prototype.entries === Array.prototype.entries &&
+                    prototype.forEach === Array.prototype.forEach &&
+                    iteratorDescriptor.value === prototype.values &&
+                    iteratorDescriptor.writable && !iteratorDescriptor.enumerable && iteratorDescriptor.configurable &&
+                    methodsHaveWebIdlDescriptors &&
+                    itemDescriptor.writable && itemDescriptor.enumerable && itemDescriptor.configurable &&
+                    typeof lengthDescriptor.get === 'function' && lengthDescriptor.set === undefined &&
+                    lengthDescriptor.enumerable && lengthDescriptor.configurable &&
+                    Object.isExtensible(prototype) &&
+                    Object.getPrototypeOf(list.keys()) === arrayIteratorPrototype &&
+                    Object.getPrototypeOf(list.values()) === arrayIteratorPrototype &&
+                    Object.getPrototypeOf(list.entries()) === arrayIteratorPrototype &&
+                    keys.length === 2 && keys[0] === 0 && keys[1] === 1 &&
+                    values.length === 2 && values[0] === list[0] && values[1] === list[1] &&
+                    entries.length === 2 && entries[0][0] === 0 && entries[0][1] === list[0] &&
+                    entries[1][0] === 1 && entries[1][1] === list[1] &&
+                    callbackCount === 2 && callbackArgumentsMatch &&
+                    Array.from(empty.keys()).length === 0 && Array.from(empty.values()).length === 0 &&
+                    Array.from(empty.entries()).length === 0 && emptyCallbackCount === 0;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "NodeList exposes indexed iterable methods with Array behavior and Web IDL descriptors"
+        );
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelectorAll('article').forEach(null)",
+            "TypeError",
+        );
+    }
+
+    #[test]
     fn element_query_selector_all_matches_only_current_descendants() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
