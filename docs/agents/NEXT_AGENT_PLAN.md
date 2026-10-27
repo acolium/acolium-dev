@@ -2,7 +2,70 @@
 
 Date: 2026-10-27
 
-## Latest handover — 2026-10-27 (object-position keyword subset)
+## Latest handover — 2026-10-27 (mixed object-position values)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- `f658174` (`style: support mixed object-position values`) is the source head for this handover. A fresh GPT-6 Luna High review of exact commit `f658174c9a54a3759029c909c0d5ac7237ba19af` found no actionable findings. The review confirmed the CSS Values Level 3 axis grammar and center disambiguation, invalid orientation rejection, cascade omission, paint UV/hit behavior, unchanged storage and accurate docs.
+- `bf7ca42` (`docs: record object-position keyword handover`) is the preceding handover commit; its fresh GPT-6 Luna High exact-commit review found no actionable findings.
+- `b10cae1` (`style: support object-position keywords`) was the prior source head and received a clean exact-commit review. Its implementation and evidence are preserved in the historical handover below.
+- This update records the completed mixed-value slice and the next bounded target. Review this exact handover commit with a fresh GPT-6 Luna High agent before producing the next implementation commit.
+- No pull request exists. Do not push or create one without explicit authorization.
+
+### Target pursued and completed
+
+- Decoded raster `<img>` `object-position` accepts a horizontal keyword followed by a percentage and a percentage followed by a vertical keyword. `center` selects the horizontal axis in first position or the vertical axis in second position. Existing percentage and keyword-only syntax is unchanged; reversed and same-axis mixed forms remain invalid.
+- Parser tests cover case-insensitive forms, both center orientations, negative and above-100% finite percentages, and rejection of unsupported/reversed forms. Cascade tests verify supported mapping and that an invalid later declaration does not displace an earlier valid declaration. Paint tests verify the axis assignments, cropped UVs, and full image/link hit bounds.
+- The implementation maps all new values into existing two-percentage `ObjectPosition`; it adds no retained fields, per-node allocations, renderer vertices, or record-size cost. CSS object-fit evidence, architecture, roadmap, testing strategy and min/max sizing evidence match the implemented subset.
+
+### Verification actually performed
+
+- Focused parser and cascade tests passed (one each), the expanded paint test passed, and all four object-fit layout tests passed. Initial focused runs exposed a missing explicit `center` mixed mapping and then an incorrect test expectation for the cropped object height; both were corrected and the tests rerun successfully.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh` exited 0: 230 style, 206 layout, 56 paint and 198 interactive-demo tests passed, along with workspace checks and strict Clippy.
+- `CARGO_NET_OFFLINE=true scripts/render-smoke.sh` matched trace fixtures. `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed; `.github/workflows/` remains absent.
+- With the user's authorized host app access, `CARGO_NET_OFFLINE=true scripts/native-render-smoke.sh` matched all nine checked-in visual baselines plus zoomed-overlay and block-scroll probes, and reported tracked evidence unchanged. The native fixture still uses percentage positions and has no screenshot for the new mixed syntax.
+- The fresh exact review of `f658174` found no actionable findings and confirmed standards axis semantics, paint UV/hit behavior, no storage growth and accurate scope documentation.
+
+### Verification not performed
+
+- A native screenshot using mixed keyword/percentage syntax, physical input, browser interoperability, Windows/Linux runtime, allocator/RSS or latency measurement, broad accessibility behavior, or complete CSS Level 3 / ES2026 conformance.
+
+### Before/after observations
+
+- Before `f658174`, all mixed keyword/percentage forms were omitted by the parser. After it, the two unambiguous axis-oriented forms map to percentage positions and produce clipped source UVs without changing element or hit bounds.
+- The workspace, deterministic render traces, native baselines/probes and exact source review pass. Native pixels do not yet exercise the newly accepted spelling.
+
+### Known limitations / risks
+
+- Pixel lengths, three/four-component edge-offset forms and `calc()` remain unsupported. Only decoded raster `<img>` is covered; this is not general replaced-element or browser conformance.
+- Native keyword/mixed-value appearance, cross-platform behavior, process memory effects and latency remain unverified or unmeasured. Mixed values reuse the existing percentage representation and do not increase retained record sizes.
+
+### Why this bounded target ended
+
+- The planned axis-oriented mixed forms are implemented, focused and full local checks pass, render/native baselines remain stable, documentation matches behavior and the exact source review found no actionable findings. Continue the broader CSS/ES2026 and interaction readiness goal with a separately measurable `<position>` extension.
+
+### Next bounded target
+
+Extend decoded raster `<img>` `object-position` with pixel lengths and unitless zero in the one/two-value CSS Values Level 3 `<position>` forms. Preserve existing percentage/keyword behavior and support lengths as absolute horizontal/vertical offsets, including their valid combinations with axis keywords and contextual `center`. Keep nonzero unitless numbers, non-pixel/relative units, three/four-component edge-offset forms and `calc()` out of this slice. Before editing, verify the grammar and offset semantics against CSS Values Level 3, CSS Backgrounds Level 3 and CSS Images Level 3, inspect the current `parse_length` and `ObjectPosition` representation, and measure relevant `ComputedStyle`/`ImageFragment` sizes so any representation expansion and 65,536-node capacity cost are explicit and justified.
+
+### Invariants and planned sequence
+
+- Preserve all one/two-percentage behavior including finite extremes, the current single/two keyword mappings, mixed keyword/percentage forms, centered initial value, non-inheritance, clipping, full element/image/link hit bounds, unresolved placeholders and the six-vertex image quad.
+- Keep percentage offsets relative to the free space on each axis; resolve supported pixel lengths as absolute offsets from the content-box origin. Do not collapse computed lengths to percentages before the object size is known.
+- Inspect `LengthPercentage` and `ObjectPosition` in `crates/acro-style/src/lib.rs`, token parsing in `crates/acro-style/src/css.rs`, style/cascade tests, `positioned_object_rect` and finite/out-of-range clipping in `crates/acro-paint/src/lib.rs`, and the existing layout benchmark used to report record sizes. Prefer a compact representation only when its meaning remains explicit; report measured before/after sizes and capacity cost.
+- Add parser/cascade tests for single and two-value pixel/unitless-zero forms, mixed keywords on each axis, negative lengths if allowed by the grammar, invalid units and atomic omission. Add geometry/UV/hit tests for each axis and verify percentage behavior remains unchanged.
+- Update CSS object-fit evidence, architecture, roadmap, testing strategy and min/max sizing evidence only to the forms implemented. Keep native screenshot claims limited to their actual inputs; add a keyword/length native capture only if the test fixture is deliberately changed and baselines are regenerated from expected output.
+- Run focused style/paint/layout tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true scripts/check-local.sh`, `CARGO_NET_OFFLINE=true scripts/render-smoke.sh`, native render smoke when available, formatting, `git diff --check` and `scripts/assert-no-ci.sh`.
+- Inspect the complete diff and have a fresh GPT-6 Luna High agent review every exact commit before creating the next commit. Record findings and fixes in the following handover.
+- Keep `.github/workflows/` absent. Do not push or create a PR without explicit authorization.
+
+### PR / CI constraints
+
+- Do not create a new PR without explicit human instruction.
+- Do not add hosted CI without explicit human instruction.
+
+## Historical handover — 2026-10-27 (object-position keyword subset)
 
 ### Repository state
 
