@@ -1,50 +1,36 @@
 # Next Agent Plan — CSS, ES2026 JavaScript, and User Interactivity
 
-Date: 2026-10-28
-
 ## Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest source commit: `ebf7a20953a4b41879374fd8ec1202b24301574e` (`script: support root selectors`), parent `1645381c27341b67894c5ae533fd6748d6279abf`. A fresh GPT-6 Luna High review of this exact commit found no actionable findings and independently passed the focused root-selector test and `git diff --check`.
-- The preceding `:empty` source commit `a2edcf778342498c158fc7148cbba5b9882c0c3c` received a clean fresh exact-commit review. Its first docs commit `156b48119055ab70c7da50218c334498082fac10` received one low-severity finding: `Element.matches()` and `Element.closest()` wording omitted `:empty` child-link reads. Corrective docs commit `1645381c27341b67894c5ae533fd6748d6279abf` fixed the description and passed a fresh exact-commit review with no actionable findings.
-- This docs-and-handover update records the reviewed `:root` slice. Its commit hash and fresh exact-review result must be recorded in the next handover before any subsequent source commit.
-- No pull request is attached or otherwise known. Do not push or create one without explicit authorization. `.github/workflows/` remains absent; preserve the local-only CI policy.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; current source head before this documentation commit: `16d7168337c6f7a7f980461c96c62212ebdf4657`. No push or pull request is authorized.
+- The earlier root-selector docs commit `c4affaafad56a11acdcd977ffd8a39f134a962bd` received a fresh GPT-6 Luna High review with no actionable findings.
+- Source commit `2d23fd440bd522a000bc422e15a91a9df3cef3bc` (`script: support same-type position selectors`) received a fresh exact-commit GPT-6 Luna High review. It found one P2: the evaluation benchmark did not cover tagless selectors on mixed-type sibling lists. The focused selector test and `git diff --check` passed during that review.
+- Corrective/performance commit `16d7168337c6f7a7f980461c96c62212ebdf4657` (`perf: streamline mixed-tag selector indexing`) added alternating-tag benchmark coverage and removed temporary per-candidate tag-string allocation. A fresh exact-commit GPT-6 Luna High review found no actionable findings, passed the focused test and diff check, and completed the evaluation benchmark.
+- Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Record the current documentation commit identity and review outcome in a later handover.
+- Hosted CI is prohibited; `.github/workflows/` must remain absent. Do not push or create a pull request without explicit authorization.
 
-## Target completed — `:root` in trusted-fixture DOM selectors
+## Target completed — `:nth-of-type(An+B)` and `:nth-last-of-type(An+B)` in trusted-fixture DOM selectors
 
-All six trusted-fixture selector methods support ASCII-case-insensitive `:root` in the existing bounded selector-list grammar. It matches the current Document's first element child, ignoring earlier text children. Detached elements do not match. Each selector call resolves the live document element once only when a branch uses `:root`, then compares candidate NodeIds; removal or replacement is visible on the next call. The predicate composes with existing simple selectors and combinators. It adds no retained DOM state, root cache or per-candidate heap allocation; parser and traversal caps remain unchanged.
+All six trusted-fixture selector APIs now support both same-type nth forms. Matching ignores text and unlike element siblings and compares HTML tag names ASCII-case-insensitively. Detached singleton elements have position one in both directions. The selector list, parser, traversal, document-size, scoped matching, wrapper identity, generation and static `NodeList` contracts remain bounded and unchanged.
 
-### Changes and review
+The query methods build forward/reverse `u16` position vectors only for requested directions, each bounded to 128 KiB logical payload at the 65,536-node cap. Explicit tag names use fixed counters. Tagless selectors use direct ordinals for uniform siblings and a temporary borrowed-name count map for mixed types; the map is bounded by the direct-child list. The vectors/maps are released after the query. `matches()` and `closest()` scan live siblings directly.
 
-- Source commit `ebf7a20953a4b41879374fd8ec1202b24301574e` adds `:root` parsing and matching to `Document.querySelector()`, `Document.querySelectorAll()`, `Element.querySelector()`, `Element.querySelectorAll()`, `Element.matches()` and `Element.closest()`. Tests cover preceding document text, all six methods, root/non-root subjects, detached trees, selector composition, live root removal/replacement, static snapshots, malformed syntax and caps. The fresh exact-commit GPT-6 Luna High reviewer found no actionable findings and independently passed the focused test and `git diff --check`.
-- The current docs commit records the architecture, runtime/memory contract, evidence, roadmap, testing summary and this handover. Record its exact hash and review result in the next handover.
+## Verification actually performed
 
-### Verification actually performed
+- Focused test: `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script nth_of_type_selectors_match_bounded_an_plus_b_formulas_across_dom_methods -- --nocapture` passed. The package suite passed all 169 tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed with exit code 0, including workspace/example checks, all 206 interactive-demo tests, strict Clippy and local policy gates.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `CARGO_NET_OFFLINE=true cargo +1.87.0 clippy --locked -p acro-script --all-targets -- -D warnings` passed.
+- One optimized arm64 Darwin evaluation-benchmark run measured alternating `button`/`span` lists at 256 / 1,024 / 4,096 elements. No-match `:nth-of-type(0n)` query-all measured 24,881 / 77,192 / 289,522 ns/query; `:nth-last-of-type(0n)` measured 35,139 / 114,289 / 434,667 ns/query. The reviewer reran the complete evaluation benchmark after the mixed-tag correction.
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script root_selectors_match_the_current_document_element_across_dom_methods -- --nocapture` passed.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-script` passed all 168 tests before the final test-only addition for sibling-combinator composition; the subsequent full local gate passed on the final source diff.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed with exit code 0 on the final source diff, including workspace and example checks, strict Clippy, all 206 interactive-demo tests and local policy checks.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The fresh source reviewer independently ran the focused test and `git diff --check`; it did not rerun the benchmark or full local gate.
-- One optimized arm64 Darwin evaluation-benchmark run measured `main:root` query-one at 3,616 / 3,654 / 3,669 ns/query, query-all with one `main` result at 12,423 / 27,218 / 87,491 ns/query, and no-match `button:root` query-all at 11,832 / 26,540 / 85,297 ns/query for 256 / 1,024 / 4,096 sibling elements.
+## Verification not performed, limits, and stop reason
 
-### Verification not performed
+The benchmark is a synthetic single run and includes QuickJS evaluation, traversal and temporary allocations. Allocation calls/bytes, RSS, real-page latency, cross-platform performance and browser interoperability were not measured. The DOM APIs remain trusted-fixture subsets; full CSS 3.0 and ES2026 conformance, general web compatibility, rendering acceptance and physical native input acceptance remain unproven. One earlier full-gate attempt timed out in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint`; the isolated test and a subsequent full gate passed.
 
-- The benchmark is one synthetic optimized run including QuickJS evaluation and traversal. It excludes allocator/RSS, real-page latency and other platforms; it does not establish a general speedup.
-- Rendering/native pixel, physical-input, cross-platform runtime and browser-interoperability checks were not run because this binding change does not alter rendering or native input routing. Full CSS Level 3 / ES2026 conformance remains unproven.
+This same-type selector target is complete. The P2 benchmark gap was corrected and reviewed. The current documentation update is ready for its exact-commit review before the next source commit.
 
-### Before/after, limits and stop point
+## Next bounded target — first/last/only-of-type in trusted-fixture DOM selectors
 
-- Before this slice, all six trusted-fixture selector methods rejected `:root`. They now match the current document element, including its change after supported document-tree mutations.
-- The full selector API remains a trusted-fixture subset; external-page scripts, complete DOM/WebIDL behavior, broad browser interoperability, allocator/RSS, real-page latency, physical native input and full CSS/ES conformance remain outside this evidence.
-- The source target is complete and reviewed. The current docs commit still needs an exact-commit review before another implementation commit.
-
-## Why work continues
-
-The product goal is broad CSS 3.0 behavior, ES2026 JavaScript and usable page interaction. Acrolium has substantial but deliberately bounded engine and trusted-fixture behavior; these selector increments do not establish general web compatibility or full standards conformance. Continue through small, locally verifiable increments.
-
-## Next bounded target — `:nth-of-type(An+B)` and `:nth-last-of-type(An+B)` in trusted-fixture DOM selectors
-
-Add both same-type ordinal pseudo-classes to the six trusted-fixture selector methods. Before editing, inspect the existing query-frame ordinal state, DOM element-name representation, and `acro-style`'s `OfTypeSelector` matching semantics; verify the Selectors Level 3 definitions. Count only element siblings whose HTML tag names compare ASCII-case-insensitively, from the first or last matching-type sibling. Preserve detached-singleton position behavior, document-root sibling handling, `:not()` rejection rules and composition with existing compounds/combinators. Reuse the bounded `An+B` parser and fixed selector storage; keep position state query-local, avoid retained caches and per-candidate heap allocation, and preserve all input/list/term/parser/frame caps. Cover both formula directions, interleaved unlike element/text siblings, mixed-case same-type names, detached elements, all six methods, tree mutations, combinators and selector lists, static `NodeList` behavior, malformed/overflow formulas and caps. Add a synthetic benchmark for the smallest relevant sibling-heavy query path and report its limits. Preserve wrapper identity, generation validation, owner-thread access and current error mapping.
+Implement `:first-of-type`, `:last-of-type` and `:only-of-type` in all six DOM selector APIs, reusing the same HTML tag-name equality and live sibling semantics as the nth-of-type forms. Inspect the existing CSS engine implementation and Selectors Level 3 definitions before changing code. Count only element siblings of the subject's type; keep text nodes irrelevant, case-fold HTML tag names by ASCII, treat a detached element as the only element of its type, and include Document children in the root element's sibling set. Preserve selector limits, parser size, scope rules, all-or-nothing list parsing, `:not()` behavior and specificity-independent DOM matching. Add deterministic tests across all APIs for mixed/interleaved siblings, case-insensitive names, detached/root elements, mutation, combinators, lists/dedup and malformed syntax. Benchmark only if the implementation introduces a new measured hot path.
 
 ## Invariants and PR / CI constraints
 
