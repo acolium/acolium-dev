@@ -4647,12 +4647,14 @@ fn parse_font_size(source: &str) -> Option<FontSizeValue> {
     if let Some(number) = source.strip_suffix('%') {
         return parse_non_negative_finite_number(number).map(FontSizeValue::Percentage);
     }
-    if let Some(unit_start) = source.len().checked_sub(2)
-        && source
+    if let Some(unit_start) = source.len().checked_sub(2) {
+        if source
             .get(unit_start..)
             .is_some_and(|unit| unit.eq_ignore_ascii_case("em"))
-    {
-        return parse_non_negative_finite_number(source.get(..unit_start)?).map(FontSizeValue::Em);
+        {
+            return parse_non_negative_finite_number(source.get(..unit_start)?)
+                .map(FontSizeValue::Em);
+        }
     }
     parse_length(source, false).map(FontSizeValue::Length)
 }

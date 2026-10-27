@@ -1014,10 +1014,10 @@ impl Scene {
             .resize(self.clip_contexts.len(), false);
         self.clip_context_has_child.fill(false);
         for context in &self.clip_contexts {
-            if let Some(parent) = context.parent_clip
-                && let Some(has_child) = self.clip_context_has_child.get_mut(parent)
-            {
-                *has_child = true;
+            if let Some(parent) = context.parent_clip {
+                if let Some(has_child) = self.clip_context_has_child.get_mut(parent) {
+                    *has_child = true;
+                }
             }
         }
 
