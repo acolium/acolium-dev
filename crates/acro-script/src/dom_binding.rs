@@ -4539,6 +4539,10 @@ const DOM_BOOTSTRAP: &str = r#"
   };
 
   const document = Object.freeze({
+    get activeElement() {
+      if (this !== document) throw new TypeErrorCtor("Illegal invocation");
+      return wrap(bridge.getActiveElement());
+    },
     getElementById(id) { return wrap(bridge.getElementById(String(id))); },
     querySelector(selectors) {
       return querySelectorResult(bridge.querySelector(querySelectorArgument(selectors)));
@@ -5191,6 +5195,17 @@ impl DomBinding {
                 let result = lookup_element_by_id(&state, &id)
                     .map_err(|error| throw_binding_error(&ctx, error))?;
                 result
+                    .map(|handle| make_token(ctx.clone(), handle))
+                    .transpose()
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "getActiveElement",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
+                lookup_active_element(&state)
+                    .map_err(|error| throw_binding_error(&ctx, error))?
                     .map(|handle| make_token(ctx.clone(), handle))
                     .transpose()
             })?,
@@ -6321,6 +6336,54 @@ fn lookup_element_by_id(
         cursor = preorder_next(document, node_id, document.root());
     }
     Ok(None)
+}
+
+fn lookup_active_element(
+    state: &Rc<RefCell<BindingState>>,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
+    let (node_id, focus_was_disconnected) = {
+        let document = bound_document(&state)?;
+        let focus_target = state.focus_target.filter(|target| {
+            matches!(
+                document.node(*target).map(Node::kind),
+                Some(NodeKind::Element(_))
+            ) && query_selector_node_is_connected(document, *target)
+        });
+        let node_id = if let Some(focus_target) = focus_target {
+            Some(focus_target)
+        } else {
+            let document_element = document.children(document.root()).find(|node_id| {
+                matches!(
+                    document.node(*node_id).map(Node::kind),
+                    Some(NodeKind::Element(_))
+                )
+            });
+            document_element.and_then(|document_element| {
+                let body = document.children(document_element).find(|node_id| {
+                    matches!(
+                        document.node(*node_id).map(Node::kind),
+                        Some(NodeKind::Element(element))
+                            if element.tag_name.eq_ignore_ascii_case("body")
+                                || element.tag_name.eq_ignore_ascii_case("frameset")
+                    )
+                });
+                body.or(Some(document_element))
+            })
+        };
+        (node_id, state.focus_target != focus_target)
+    };
+    if focus_was_disconnected {
+        state.focus_target = None;
+        state.focus_visible_target = None;
+    }
+
+    Ok(node_id.map(|node_id| NodeHandle {
+        generation,
+        node_id,
+        _owner_thread_bound: PhantomData,
+    }))
 }
 
 fn lookup_element_by_selector(

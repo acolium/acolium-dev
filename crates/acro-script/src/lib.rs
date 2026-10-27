@@ -4981,6 +4981,115 @@ mod tests {
     }
 
     #[test]
+    fn document_active_element_tracks_focus_and_document_fallbacks() {
+        let mut document = Document::new();
+        let html = document
+            .create_element("html", Vec::new())
+            .expect("html fits the fixture");
+        let body = document
+            .create_element("body", vec![Attribute::new("id", "body")])
+            .expect("body fits the fixture");
+        let first = document
+            .create_element("button", vec![Attribute::new("id", "first")])
+            .expect("first button fits the fixture");
+        let second = document
+            .create_element("input", vec![Attribute::new("id", "second")])
+            .expect("second input fits the fixture");
+        document
+            .append_child(document.root(), html)
+            .expect("html is detached");
+        document.append_child(html, body).expect("body is detached");
+        document
+            .append_child(body, first)
+            .expect("first is detached");
+        document
+            .append_child(body, second)
+            .expect("second is detached");
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const descriptor = Object.getOwnPropertyDescriptor(document, 'activeElement');
+                  return document.activeElement === document.getElementById('body') &&
+                    descriptor.get instanceof Function && descriptor.set === undefined &&
+                    descriptor.enumerable && !descriptor.configurable;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "an unfocused fixture document falls back to its body and exposes a read-only getter; exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_throws_named(
+            &mut runtime,
+            "Object.getOwnPropertyDescriptor(document, 'activeElement').get.call({})",
+            "TypeError",
+        );
+
+        runtime
+            .set_document_focus_target(Some(first))
+            .expect("owner focus is connected");
+        assert_eq!(
+            runtime.evaluate("document.activeElement === document.getElementById('first')"),
+            Ok(ScriptValue::Boolean(true)),
+            "the getter follows the current owner focus"
+        );
+        runtime
+            .set_document_focus_target(Some(second))
+            .expect("owner focus can change");
+        assert_eq!(
+            runtime.evaluate("document.activeElement === document.getElementById('second')"),
+            Ok(ScriptValue::Boolean(true)),
+            "focus updates are live"
+        );
+        runtime
+            .set_document_focus_target(None)
+            .expect("focus can clear");
+        assert_eq!(
+            runtime.evaluate("document.activeElement === document.getElementById('body')"),
+            Ok(ScriptValue::Boolean(true)),
+            "no element focus follows the document body fallback"
+        );
+
+        runtime
+            .set_document_focus_target(Some(first))
+            .expect("focus is set before disconnection");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const body = document.getElementById('body');
+                  const first = document.getElementById('first');
+                  globalThis.oldFocused = first;
+                  body.removeChild(first);
+                  return document.activeElement === body;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "disconnecting the focus target clears it before the next getter call"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "document.querySelector('html').removeChild(document.getElementById('body')); document.activeElement === document.querySelector('html')"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "the document element is the fallback when it has no body child"
+        );
+
+        let document = runtime.take_document().expect("document is returned");
+        runtime.bind_document(document).expect("document rebinds");
+        assert_throws_named(&mut runtime, "oldFocused.nodeName", "TypeError");
+        runtime
+            .bind_document(Document::new())
+            .expect("an empty replacement document binds");
+        assert_eq!(
+            runtime.evaluate("document.activeElement === null"),
+            Ok(ScriptValue::Boolean(true)),
+            "a document without a focused area or document element returns null"
+        );
+    }
+
+    #[test]
     fn hover_selectors_follow_the_owner_element_and_its_ancestors_across_dom_methods() {
         let mut document = Document::new();
         let main = document
