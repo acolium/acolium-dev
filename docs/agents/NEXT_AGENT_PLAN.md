@@ -8,6 +8,8 @@ Date: 2026-10-27
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`. Source head: `c5cd0100a25890ed4e9b058ef952ce80ab908816` (`style: support placeholder-shown inputs`), parent `9e1561e32269d4b4d7d5ee18747db56ad51d3765`.
 - A fresh GPT-6 Luna High review of that exact source commit found no actionable findings. The reviewer confirmed the zero-byte DOM render-state lookup borrows without allocation, and checked matching, specificity, `:not()`, supported input types, transitions, tests, documentation and `git diff --check`.
+- Handover commit `7f3b52059cdb89b44a4aa7f45f47bd75b7df3ccf` (`docs: hand over placeholder selector work`), parent `c5cd0100a25890ed4e9b058ef952ce80ab908816`, had `git diff --check` and `scripts/assert-no-ci.sh` pass before commit; no tests were run for the documentation-only change. Its fresh exact GPT-6 Luna High review found one P2 handover-completeness issue: the entry omitted that commit's identity and verification. This correction records both. The reviewer found no other issue and confirmed the exact diff check passed.
+- The current correction is the handover commit whose subject is `docs: record placeholder handover verification` and whose parent is `7f3b52059cdb89b44a4aa7f45f47bd75b7df3ccf`. A Git commit cannot embed its own SHA; the exact SHA is supplied to its required reviewer and must be recorded by the following handover update.
 - No pull request is attached or otherwise known. Do not push or create a pull request without explicit authorization. Hosted CI is prohibited; keep `.github/workflows/` absent.
 
 ### Target pursued and completed
