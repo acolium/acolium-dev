@@ -141,6 +141,7 @@ mod demo {
         document_rect: Rect,
         label: Arc<str>,
         arrow: Arc<str>,
+        empty_text: Arc<str>,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -149,6 +150,7 @@ mod demo {
         clip_rect: Option<Rect>,
         baseline_y: f32,
         font_size: f32,
+        visible: bool,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -774,12 +776,13 @@ mod demo {
     fn single_select_face_text_layouts(
         rect: Rect,
         zoom: f32,
+        viewport: Size,
     ) -> (ViewportTextLayout, ViewportTextLayout) {
         let font_size = SINGLE_SELECT_FACE_FONT_SIZE * zoom;
         let baseline_y = rect.origin.y + (rect.size.height - font_size) * 0.5 + font_size * 0.8;
         let label_clip_width = (rect.size.width - 36.0 * zoom).max(1.0);
         let arrow_clip_width = (16.0 * zoom).max(1.0);
-        (
+        let mut layouts = (
             ViewportTextLayout {
                 origin: Point::new(rect.origin.x + 8.0 * zoom, 0.0),
                 clip_rect: Some(Rect::new(
@@ -790,6 +793,7 @@ mod demo {
                 )),
                 baseline_y,
                 font_size,
+                visible: true,
             },
             ViewportTextLayout {
                 origin: Point::new(rect.origin.x + rect.size.width - 20.0 * zoom, 0.0),
@@ -801,20 +805,43 @@ mod demo {
                 )),
                 baseline_y,
                 font_size,
+                visible: true,
             },
-        )
+        );
+        let content_viewport = Rect::new(
+            0.0,
+            CHROME_HEIGHT,
+            viewport.width,
+            content_viewport_height(viewport.height),
+        );
+        for layout in [&mut layouts.0, &mut layouts.1] {
+            let clip_rect = layout.clip_rect.expect("select face text is clipped");
+            if let Some(visible_clip) = clip_rect.intersection(content_viewport) {
+                layout.clip_rect = Some(visible_clip);
+            } else {
+                layout.clip_rect = Some(Rect::new(0.0, CHROME_HEIGHT, 0.0, 0.0));
+                layout.visible = false;
+            }
+        }
+        layouts
     }
 
     fn single_select_face_text_commands(
         label: &Arc<str>,
         arrow: &Arc<str>,
+        empty_text: &Arc<str>,
         rect: Rect,
         zoom: f32,
+        viewport: Size,
     ) -> [DisplayCommand; 2] {
-        let (label_layout, arrow_layout) = single_select_face_text_layouts(rect, zoom);
+        let (label_layout, arrow_layout) = single_select_face_text_layouts(rect, zoom, viewport);
         [
             DisplayCommand::DrawViewportText {
-                text: Arc::clone(label),
+                text: Arc::clone(if label_layout.visible {
+                    label
+                } else {
+                    empty_text
+                }),
                 origin: label_layout.origin,
                 clip_rect: label_layout.clip_rect,
                 baseline_y: label_layout.baseline_y,
@@ -824,7 +851,11 @@ mod demo {
                 italic: false,
             },
             DisplayCommand::DrawViewportText {
-                text: Arc::clone(arrow),
+                text: Arc::clone(if arrow_layout.visible {
+                    arrow
+                } else {
+                    empty_text
+                }),
                 origin: arrow_layout.origin,
                 clip_rect: arrow_layout.clip_rect,
                 baseline_y: arrow_layout.baseline_y,
@@ -2499,13 +2530,20 @@ mod demo {
             let Some(rect) = self.viewport_document_rect(face.document_rect, viewport) else {
                 return false;
             };
-            let (label_layout, arrow_layout) =
-                single_select_face_text_layouts(rect, self.page_zoom_policy.clamp(self.page_zoom));
+            let (label_layout, arrow_layout) = single_select_face_text_layouts(
+                rect,
+                self.page_zoom_policy.clamp(self.page_zoom),
+                viewport,
+            );
             let label_changed = self
                 .scene
                 .update_viewport_overlay_text_layout(
                     SINGLE_SELECT_LABEL_OVERLAY_INDEX,
-                    Arc::clone(&face.label),
+                    Arc::clone(if label_layout.visible {
+                        &face.label
+                    } else {
+                        &face.empty_text
+                    }),
                     label_layout.origin,
                     label_layout.clip_rect,
                     label_layout.baseline_y,
@@ -2516,7 +2554,11 @@ mod demo {
                 .scene
                 .update_viewport_overlay_text_layout(
                     SINGLE_SELECT_ARROW_OVERLAY_INDEX,
-                    Arc::clone(&face.arrow),
+                    Arc::clone(if arrow_layout.visible {
+                        &face.arrow
+                    } else {
+                        &face.empty_text
+                    }),
                     arrow_layout.origin,
                     arrow_layout.clip_rect,
                     arrow_layout.baseline_y,
@@ -5468,8 +5510,10 @@ mod demo {
                 chrome.extend(single_select_face_text_commands(
                     &face.label,
                     &face.arrow,
+                    &face.empty_text,
                     *rect,
                     self.page_zoom_policy.clamp(self.page_zoom),
+                    viewport,
                 ));
             }
             output
@@ -6103,6 +6147,7 @@ mod demo {
             document_rect,
             label: Arc::from(label),
             arrow: Arc::from("▾"),
+            empty_text: Arc::from(""),
         })
     }
 
@@ -16435,11 +16480,11 @@ mod demo {
             assert!(matches!(
                 &model.scene.commands()[overlay_start + 1 + SINGLE_SELECT_LABEL_OVERLAY_INDEX],
                 DisplayCommand::DrawViewportText { text, font_size, .. }
-                    if text.as_ref() == "English" && *font_size == SINGLE_SELECT_FACE_FONT_SIZE
+                    if text.is_empty() && *font_size == SINGLE_SELECT_FACE_FONT_SIZE
             ));
             assert!(matches!(
                 &model.scene.commands()[overlay_start + 1 + SINGLE_SELECT_ARROW_OVERLAY_INDEX],
-                DisplayCommand::DrawViewportText { text, .. } if text.as_ref() == "▾"
+                DisplayCommand::DrawViewportText { text, .. } if text.is_empty()
             ));
             let generation = model.scene.generation();
             let rebuild_count = model.pipeline_rebuild_count;
@@ -16452,6 +16497,14 @@ mod demo {
             assert!(model.scroll_offset.y > scroll_offset_before.y);
             assert_eq!(model.scene.generation(), generation);
             assert_eq!(model.pipeline_rebuild_count, rebuild_count);
+            assert!(matches!(
+                &model.scene.commands()[overlay_start + 1 + SINGLE_SELECT_LABEL_OVERLAY_INDEX],
+                DisplayCommand::DrawViewportText {
+                    text,
+                    clip_rect: Some(clip),
+                    ..
+                } if text.as_ref() == "English" && clip.origin.y >= CHROME_HEIGHT
+            ));
             let expected_baseline = CHROME_HEIGHT
                 + (face_rect.origin.y - model.scroll_offset.y) * model.page_zoom
                 + (face_rect.size.height * model.page_zoom
@@ -16492,12 +16545,65 @@ mod demo {
                     font_size: actual_font_size,
                     origin,
                     baseline_y,
+                    clip_rect: Some(clip),
                     ..
                 }
-                    if text.as_ref() == "English"
+                    if (text.as_ref() == "English" && clip.origin.y >= CHROME_HEIGHT
+                        || text.is_empty()
+                            && clip.size.width == 0.0
+                            && clip.size.height == 0.0)
                         && *actual_font_size == font_size
                         && origin.y == 0.0
                         && *baseline_y == expected_baseline
+            ));
+        }
+
+        #[test]
+        fn collapsed_select_face_is_clipped_to_the_content_viewport() {
+            let mut model = rendered_model(180.0);
+            model
+                .single_select_face
+                .as_mut()
+                .expect("the rendered fixture has a closed select face")
+                .document_rect = Rect::new(100.0, 0.0, 200.0, 30.0);
+            model.scroll_offset = Point::new(0.0, 8.0);
+            let viewport = Size::new(420.0, 180.0);
+            assert!(model.refresh_single_select_face_overlay(viewport));
+
+            let overlay_start = model
+                .scene
+                .commands()
+                .iter()
+                .position(|command| matches!(command, DisplayCommand::BeginViewportOverlay))
+                .unwrap();
+            assert!(matches!(
+                &model.scene.commands()[overlay_start + 1 + SINGLE_SELECT_LABEL_OVERLAY_INDEX],
+                DisplayCommand::DrawViewportText {
+                    text,
+                    clip_rect: Some(clip),
+                    ..
+                } if text.as_ref() == "English" && *clip == Rect::new(108.0, CHROME_HEIGHT, 164.0, 22.0)
+            ));
+            assert!(matches!(
+                &model.scene.commands()[overlay_start + 1 + SINGLE_SELECT_ARROW_OVERLAY_INDEX],
+                DisplayCommand::DrawViewportText {
+                    text,
+                    clip_rect: Some(clip),
+                    ..
+                } if text.as_ref() == "▾" && *clip == Rect::new(278.0, CHROME_HEIGHT, 16.0, 22.0)
+            ));
+
+            model.single_select_face.as_mut().unwrap().document_rect =
+                Rect::new(100.0, -80.0, 200.0, 30.0);
+            model.scroll_offset = Point::new(0.0, 0.0);
+            assert!(model.refresh_single_select_face_overlay(viewport));
+            assert!(matches!(
+                &model.scene.commands()[overlay_start + 1 + SINGLE_SELECT_LABEL_OVERLAY_INDEX],
+                DisplayCommand::DrawViewportText {
+                    text,
+                    clip_rect: Some(clip),
+                    ..
+                } if text.is_empty() && *clip == Rect::new(0.0, CHROME_HEIGHT, 0.0, 0.0)
             ));
         }
 
