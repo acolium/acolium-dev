@@ -6,68 +6,71 @@ Date: 2026-10-27
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`
 - Existing PR (if any): none known or attached
-- Head commit at this handover checkpoint: `a01d7fffc833ac50374942de1de18fdfe8605ad4` (`docs: hand over node value support`), parent `397d06b19cf8b5cab981f6f46c0d6f02808ac84d`
+- Head commit at this handover checkpoint: `e23ac38708f203e6fb3492eaa4dab244fd4b897c` (`script: complete bounded textContent support`), parent `ecded375a682d00fc18568f7045da2d77ee6c076`
 
 ## Target pursued
 
-Expose bounded DOM node value mutation for the trusted-fixture `Document`, `Element` and `Text` subset through `Node.nodeValue`, then leave a verified handover for the next product-readiness slice.
+Complete bounded DOM `Node.textContent` behavior for the trusted-fixture `Document`, `Element` and `Text` subset, then leave a verified handover for the next product-readiness slice.
 
 ## Completed
 
-- The base `Node` prototype exposes `nodeValue`. Text reads copied text data; Document and Element read as null. The setter converts nullable DOMString values (`null`/`undefined` to empty text), stores only on Text, and uses the existing bounded data mutation path. It preserves per-call/aggregate limits, no-op revision behavior and generation checks without adding node storage. See [Node.nodeValue evidence](../evidence/dom-node-node-value.md).
-- Tests cover descriptors, reads/writes, one-time object conversion, nullish conversion, Symbol primitive/object rejection, UTF-16 surrogate behavior, ignored non-Text writes, payload-budget failure atomicity, revisions, wrong receivers and stale generations.
+- The base `Node` prototype exposes `textContent`. Document reads null and ignores setter writes after nullable DOMString conversion. Text reads and writes its data; Element reads descendant Text data in tree order and replaces children with one Text node for nonempty content or no children for empty content. Replacement preserves detached node IDs, subtree links/data and wrapper identity while enforcing node, payload and revision limits atomically. See [Node.textContent evidence](../evidence/dom-node-text-content.md).
+- The setter validates its receiver before converting its value, following Web IDL setter ordering. Tests cover descriptors, tree-order aggregation, Document/Text/Element behavior, nullish and object conversion, Symbols and surrogate values, detached subtrees, revisions and no-ops, budget failures, wrong receivers and stale generations.
 
 ## Commits created
 
-- `397d06b19cf8b5cab981f6f46c0d6f02808ac84d` — `script: expose node value`; exact GPT-6 Luna High review found no actionable findings.
-- `a01d7fffc833ac50374942de1de18fdfe8605ad4` — `docs: hand over node value support`; exact GPT-6 Luna High review found a P2 handover-format omission and a P3 unclear `textContent` baseline. This checkpoint update addresses both; review it before any implementation commit.
+- `ecded375a682d00fc18568f7045da2d77ee6c076` — `dom: add bounded text replacement primitive`; fresh GPT-6 Luna High review found no actionable findings.
+- `e23ac38708f203e6fb3492eaa4dab244fd4b897c` — `script: complete bounded textContent support`; amended after review found receiver conversion ordering. The corrected exact commit received a fresh GPT-6 Luna High review with no actionable findings. The reviewer independently passed all six focused `text_content` tests.
+- The handover commit's own hash and exact review outcome must be recorded in the next checkpoint before another commit.
 
 ## Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script trusted_node_value -- --nocapture` — 2 passed.
-- First `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` — one interactive-demo worker test observed `Contended` instead of expected `Queued` (205/206). The isolated `worker_snapshot_preserves_only_interaction_state_whose_content_remains_valid` test passed 1/1; the complete local gate rerun exited 0 with all workspace checks/tests, 206 interactive-demo tests, strict Clippy and policy gates passing.
-- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed after final implementation changes. The exact `a01d7ff` docs review also verified commit identity/parent, clean index/worktree, `git diff --check`, `git diff-tree --check` and no-CI policy.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo test --locked -p acro-script text_content_uses_nullable_dom_string_conversion_and_storage_limits -- --nocapture` passed after the receiver-order correction.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0 after the correction. It passed workspace tests/checks, all 206 interactive-demo tests, strict Clippy, formatting and local policy gates.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the final feature diff. The exact-commit reviewer verified the feature commit and parent.
 - `.github/workflows/` is absent.
 
 ## Verification not performed
 
-- Render smoke, native UI/physical-input acceptance, browser interoperability, allocation/RSS profiling, standalone latency benchmarking and complete CSS Level 3 / ES2026 conformance — outside this binding slice; no rendering or input-routing code changed.
-- The docs-only handover review did not rerun tests.
+- Render smoke, native pixel capture, browser interoperability, allocation/RSS profiling, standalone latency benchmarking, physical-input acceptance and complete CSS Level 3 / ES2026 conformance were not performed for this runtime/DOM slice.
+- The current UI-acceptance retry found a running `Acrolium Preview` bundle in the app inventory, but name-based binding was invalid and bundle-ID binding timed out after 30 seconds. No native interaction was observed. Earlier packaged-demo automation and its limits are recorded below.
 
 ## Before/after observations
 
-- Before `397d06b`, scripts could not read or update a Text node through the base `Node.nodeValue` API. After it, Text data is exposed and updated through existing bounded storage, while Document/Element remain null/no-op as specified for these supported types.
+- Before this slice, the base getter returned the wrong Document value and Element replacement was unsupported. After it, the supported node kinds follow the bounded `textContent` contract, and rejected element replacements preserve the original tree and revision.
 
 ## Known limitations / risks
 
-- The bridge has no cross-realm platform wrappers and only supports the fixture's Document, Element and Text kinds; this slice does not establish general DOM/WebIDL conformance. UTF-8 storage rejects unpaired UTF-16 on Text writes with `NotSupportedError`.
-- A first full-gate attempt had one worker timing race; the isolated test and complete retry passed.
+- The bridge has no cross-realm platform wrappers and supports only the fixture's Document, Element and Text kinds; this does not establish general DOM/Web IDL conformance. UTF-8 text storage rejects unpaired UTF-16 on stored Text/Element writes with `NotSupportedError`.
+- External-page scripts remain disabled. Physical native input and broad CSS/ES2026 conformance remain unverified.
 
 ## Why this agent stopped
 
-- Completed target and checkpoint: `Node.nodeValue` is implemented, locally verified and its feature commit has a clean exact review. Work paused only to correct the mandatory handover after the docs reviewer identified omissions; continue the same product-readiness goal after this correction commit receives a clean exact review.
+- The bounded `textContent` target is implemented, locally green and cleanly reviewed. This checkpoint records it and the next target; continue the same product-readiness goal after reviewing this handover commit.
 
 ## Next bounded target
 
-Extend the existing partial `Node.textContent` support to the DOM Standard behavior for the trusted-fixture Document, Element and Text subset. The current base Node getter concatenates descendant Text data, but returns a string for Document; the current setter reaches the Text `data` mutation path, while Element replacement is unsupported. Make Document getter return null and its setter a no-op after nullable DOMString conversion; preserve Text data behavior; implement Element descendant-text reads and replace-all setter semantics, creating one new Text child for nonempty content and emptying children for empty content. Consult the [current DOM Standard `textContent` definition](https://dom.spec.whatwg.org/#dom-node-textcontent) and Web IDL conversion rules before editing.
+Support CSS font-size percentages and `em` lengths in addition to the existing pixel and unitless-zero forms. Resolve relative values against the inherited parent's computed font size during the existing parent-first style pass. Use checked finite arithmetic and keep computed style records free of new retained state. Preserve cascade and `!important` behavior; leave `rem`, other relative units, font-size keywords, and broader CSS Fonts conformance outside this slice.
 
-First trace detached-child IDs/wrappers, sibling/parent links, textarea/radio/selected-option derived state and invalidation paths. Prove replacement is failure-atomic under node, string and revision limits; detached child wrappers/subtrees must retain stable IDs and data, and no cache may reference removed live structure. Add deterministic coverage for descendant aggregation, Document null/no-op, empty/nonempty replacement, detached-child behavior and wrapper identity, nullish/object/Symbol conversion, per-call/aggregate budgets, revision atomicity, wrong receivers and stale generations. If the existing removal/replacement APIs cannot provide this safely, split out a smaller spec-correction/Text setter slice first. Update runtime/DOM architecture, evidence, testing, performance, roadmap and handover. Commit plan: first add a bounded DOM replace-all primitive and its tests; review that exact commit, then update the bridge and tests/docs in a separate commit and review it before the next commit. Run focused tests and the full local gate.
+Read the style architecture, CSS testing strategy and relevant source before editing; consult the current CSS Fonts specification. Add deterministic tests for inherited/overridden percentages and `em`, zero and negative/overflow cases, cascade priority, and a layout/render observation proving the resolved size affects geometry. Update the style architecture, testing, evidence, performance and roadmap summaries. Run focused style tests, the full local gate, render smoke and native render smoke; record actual results and do not claim broad CSS conformance or performance gains.
+
+Commit plan: make one coherent implementation/tests/evidence commit named `style: resolve relative font sizes`, review that exact commit with a fresh GPT-6 Luna High subagent, then write and commit the mandatory handover update and review that exact docs commit before any further commit. Amend the local unpushed implementation commit if review identifies a defect; rerun affected checks and obtain a fresh exact-commit review before continuing.
 
 ## Invariants to preserve
 
-- Preserve owner-thread execution, runtime/document-generation validation, stable `NodeId` identity, bounded arena storage, document ownership and existing live-tree semantics.
-- Keep removed nodes and their descendant links/data in the arena; do not add unbounded child storage, query-result retention, shadow-tree behavior or broad WebIDL support. Preflight limits/revision capacity before any visible mutation.
+- Keep `ComputedStyle.font_size` as a resolved finite value and compute relative values from the parent's already-computed size. Use an `f64` intermediate and ignore declarations whose result is negative, non-finite or outside the representable finite `f32` range.
+- Preserve existing pixel/unitless-zero behavior, inheritance, declaration order and `!important` precedence. Do not add per-node sidecars, unsafe Rust, unbounded parsing or claims of complete CSS Fonts support.
 
 ## Recommended first actions
 
-1. Verify this checkpoint's corrective documentation diff and obtain a fresh GPT-6 Luna High exact-commit review before implementation work.
-2. Inspect `Document::remove_child`, `replace_child`, node creation, textarea invalidation and radio/option sidecars; identify all derived state that a batch replace-all must update.
-3. Read the current DOM Standard/Web IDL sections, then define the DOM helper contract and failure-atomic tests before binding changes.
+1. Verify this checkpoint's handover diff and obtain its fresh GPT-6 Luna High exact-commit review before implementation work.
+2. Read `docs/architecture/03-render-pipeline.md`, `docs/testing/00-testing-strategy.md`, the font-size cascade and existing `parse_length` tests, then check the current CSS Fonts specification.
+3. Add tests for parent-relative percentage and `em` resolution before changing parser/cascade behavior; inspect computed-style size and finite-value handling for regressions.
 
 ## Do not assume
 
-- Do not treat `a01d7ff` as cleanly reviewed: it has the two documented handover findings until the correction is committed and reviewed.
-- Do not assume `Node.textContent` is absent or complete: its base getter and Text mutation path exist, but Document return semantics and Element replacement are incomplete.
+- CSS `outline` and its retained paint path are already implemented; do not spend this slice duplicating them.
+- Do not expand `font-size` scope to `rem`, viewport units, other relative units, font-size keywords or unrelated length properties without a separate evidence-based target.
 - Do not equate this fixture subset with complete DOM, CSS Level 3, ES2026 or browser conformance.
 
 ## PR / CI constraints
