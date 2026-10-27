@@ -3151,6 +3151,177 @@ mod tests {
     }
 
     #[test]
+    fn replace_child_returns_old_wrapper_and_preserves_sibling_order() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  globalThis.parent = document.createElement('main');
+                  globalThis.before = document.createElement('b');
+                  globalThis.old = document.createElement('section');
+                  globalThis.oldLeaf = document.createElement('i');
+                  globalThis.after = document.createTextNode('after');
+                  globalThis.replacement = document.createElement('article');
+                  globalThis.replacementLeaf = document.createTextNode('new');
+                  parent.appendChild(before);
+                  parent.appendChild(old);
+                  old.appendChild(oldLeaf);
+                  parent.appendChild(after);
+                  replacement.appendChild(replacementLeaf);
+                  return true;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let before_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const returned = parent.replaceChild(replacement, old);
+                  return returned === old
+                    && parent.firstChild === before
+                    && before.nextSibling === replacement
+                    && replacement.nextSibling === after
+                    && after.nextSibling === null
+                    && old.firstChild === oldLeaf
+                    && oldLeaf.nextSibling === null
+                    && replacement.firstChild === replacementLeaf;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_revision + 1),
+            "a successful replacement advances the document revision once"
+        );
+    }
+
+    #[test]
+    fn replace_child_reports_invalid_hierarchy_and_stale_handles_without_mutation() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  globalThis.parent = document.createElement('main');
+                  globalThis.other = document.createElement('aside');
+                  globalThis.old = document.createElement('section');
+                  globalThis.foreign = document.createElement('b');
+                  globalThis.attached = document.createElement('i');
+                  globalThis.detached = document.createElement('u');
+                  globalThis.textParent = document.createTextNode('text');
+                  globalThis.cycleRoot = document.createElement('div');
+                  globalThis.cycleParent = document.createElement('section');
+                  globalThis.cycleOld = document.createElement('span');
+                  parent.appendChild(old);
+                  other.appendChild(foreign);
+                  other.appendChild(attached);
+                  cycleRoot.appendChild(cycleParent);
+                  cycleParent.appendChild(cycleOld);
+                  return true;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        assert_throws_named(&mut runtime, "parent.replaceChild()", "TypeError");
+        assert_throws_named(&mut runtime, "parent.replaceChild(detached)", "TypeError");
+        assert_throws_named(&mut runtime, "parent.replaceChild({}, old)", "TypeError");
+        assert_throws_named(
+            &mut runtime,
+            "parent.replaceChild(detached, {})",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "parent.replaceChild(detached, foreign)",
+            "NotFoundError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "textParent.replaceChild(detached, old)",
+            "HierarchyRequestError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "parent.replaceChild(attached, old)",
+            "HierarchyRequestError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "cycleParent.replaceChild(cycleRoot, cycleOld)",
+            "HierarchyRequestError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision),
+            "rejected replacements leave the document revision unchanged"
+        );
+        assert_eq!(
+            runtime.evaluate("parent.firstChild === old && old.nextSibling === null"),
+            Ok(ScriptValue::Boolean(true)),
+            "rejected replacements preserve the original child links"
+        );
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.staleParent = parent; globalThis.staleOld = old; globalThis.staleNew = detached; true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        runtime
+            .bind_document(document_with_status("Fresh"))
+            .expect("replacement document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.freshParent = document.createElement('main'); globalThis.freshOld = document.createElement('b'); globalThis.freshNew = document.createElement('i'); freshParent.appendChild(freshOld); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let fresh_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("replacement document remains bound");
+        assert_throws_named(
+            &mut runtime,
+            "freshParent.replaceChild(staleNew, freshOld)",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "freshParent.replaceChild(freshNew, staleOld)",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "staleParent.replaceChild(freshNew, freshOld)",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(fresh_revision),
+            "stale receivers and operands cannot mutate the replacement document"
+        );
+        assert_eq!(
+            runtime
+                .evaluate("freshParent.firstChild === freshOld && freshOld.nextSibling === null"),
+            Ok(ScriptValue::Boolean(true)),
+            "stale replacements preserve the current sibling links"
+        );
+    }
+
+    #[test]
     fn insert_before_reports_invalid_reference_and_hierarchy_without_mutation() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

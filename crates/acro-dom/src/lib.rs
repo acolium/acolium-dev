@@ -4861,6 +4861,72 @@ impl Document {
         Ok(())
     }
 
+    /// Replaces a direct child with a detached subtree, preserving both subtrees with one revision.
+    pub fn replace_child(
+        &mut self,
+        parent: NodeId,
+        old_child: NodeId,
+        new_child: NodeId,
+    ) -> Result<(), DomError> {
+        if parent.index() >= self.nodes.len()
+            || old_child.index() >= self.nodes.len()
+            || new_child.index() >= self.nodes.len()
+        {
+            return Err(DomError::InvalidNode);
+        }
+        if matches!(&self.nodes[parent.index()].kind, NodeKind::Text(_)) {
+            return Err(DomError::InvalidParent);
+        }
+        if self.nodes[old_child.index()].parent != Some(parent) {
+            return Err(DomError::NotFoundChild);
+        }
+        if self.nodes[new_child.index()].parent.is_some() || new_child == self.root() {
+            return Err(DomError::AlreadyParented);
+        }
+        if self.would_create_cycle(parent, new_child) {
+            return Err(DomError::InvalidParent);
+        }
+
+        let was_connected = self.tree_root(parent) == Some(self.root());
+        let mut previous = None;
+        let mut current = self.nodes[parent.index()].first_child;
+        while current != Some(old_child) {
+            let Some(current_id) = current else {
+                return Err(DomError::InvalidParent);
+            };
+            previous = Some(current_id);
+            current = self.nodes[current_id.index()].next_sibling;
+        }
+
+        let next_revision = self.next_mutation_revision()?;
+        let next_sibling = self.nodes[old_child.index()].next_sibling;
+        self.nodes[new_child.index()].parent = Some(parent);
+        self.nodes[new_child.index()].next_sibling = next_sibling;
+        if let Some(previous) = previous {
+            self.nodes[previous.index()].next_sibling = Some(new_child);
+        } else {
+            self.nodes[parent.index()].first_child = Some(new_child);
+        }
+        if self.nodes[parent.index()].last_child == Some(old_child) {
+            self.nodes[parent.index()].last_child = Some(new_child);
+        }
+        self.nodes[old_child.index()].parent = None;
+        self.nodes[old_child.index()].next_sibling = None;
+        self.mutation_revision = next_revision;
+
+        self.update_textarea_ancestor_state_for_subtree(new_child);
+        self.invalidate_textarea_value_revisions_for_ancestors(Some(parent), next_revision);
+        self.reset_clean_textarea_carets_for_ancestors(Some(parent));
+        let rebuild_radio_groups =
+            self.recompute_subtree_state_after_removal(old_child, was_connected);
+        if rebuild_radio_groups && self.radio_index.is_some() {
+            self.rebuild_connected_radio_groups();
+        } else {
+            self.normalize_radio_subtree_after_tree_change(new_child);
+        }
+        Ok(())
+    }
+
     pub fn append_child(&mut self, parent: NodeId, child: NodeId) -> Result<(), DomError> {
         if parent.index() >= self.nodes.len() || child.index() >= self.nodes.len() {
             return Err(DomError::InvalidNode);
@@ -11408,6 +11474,171 @@ mod tests {
     }
 
     #[test]
+    fn replace_child_preserves_sibling_order_and_detached_subtree_links() {
+        let mut document = Document::new();
+        let parent = document.create_element("parent", vec![]).unwrap();
+        let first = document.create_element("first", vec![]).unwrap();
+        let old = document.create_element("old", vec![]).unwrap();
+        let nested = document.create_element("nested", vec![]).unwrap();
+        let last = document.create_element("last", vec![]).unwrap();
+        let replacement = document.create_element("replacement", vec![]).unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        document.append_child(parent, first).unwrap();
+        document.append_child(parent, old).unwrap();
+        document.append_child(old, nested).unwrap();
+        document.append_child(parent, last).unwrap();
+
+        let before_revision = document.mutation_revision();
+        document.replace_child(parent, old, replacement).unwrap();
+        assert_eq!(document.mutation_revision(), before_revision + 1);
+        assert_eq!(
+            document.children(parent).collect::<Vec<_>>(),
+            vec![first, replacement, last]
+        );
+        assert_eq!(
+            document.node(first).unwrap().next_sibling(),
+            Some(replacement)
+        );
+        assert_eq!(document.node(replacement).unwrap().parent(), Some(parent));
+        assert_eq!(
+            document.node(replacement).unwrap().next_sibling(),
+            Some(last)
+        );
+        assert_eq!(document.node(old).unwrap().parent(), None);
+        assert_eq!(document.node(old).unwrap().next_sibling(), None);
+        assert_eq!(document.node(old).unwrap().first_child(), Some(nested));
+        assert_eq!(document.node(nested).unwrap().parent(), Some(old));
+
+        let new_first = document.create_element("new-first", vec![]).unwrap();
+        document.replace_child(parent, first, new_first).unwrap();
+        assert_eq!(
+            document.node(parent).unwrap().first_child(),
+            Some(new_first)
+        );
+        assert_eq!(
+            document.node(new_first).unwrap().next_sibling(),
+            Some(replacement)
+        );
+
+        let new_last = document.create_element("new-last", vec![]).unwrap();
+        document.replace_child(parent, last, new_last).unwrap();
+        assert_eq!(document.node(parent).unwrap().last_child, Some(new_last));
+        assert_eq!(
+            document.node(replacement).unwrap().next_sibling(),
+            Some(new_last)
+        );
+        assert_eq!(document.node(new_last).unwrap().next_sibling(), None);
+
+        let single_parent = document.create_element("single-parent", vec![]).unwrap();
+        let only = document.create_element("only", vec![]).unwrap();
+        let only_replacement = document.create_element("only-replacement", vec![]).unwrap();
+        document
+            .append_child(document.root(), single_parent)
+            .unwrap();
+        document.append_child(single_parent, only).unwrap();
+        document
+            .replace_child(single_parent, only, only_replacement)
+            .unwrap();
+        assert_eq!(
+            document.node(single_parent).unwrap().first_child(),
+            Some(only_replacement)
+        );
+        assert_eq!(
+            document.node(single_parent).unwrap().last_child,
+            Some(only_replacement)
+        );
+        assert_eq!(document.node(only).unwrap().parent(), None);
+    }
+
+    #[test]
+    fn replace_child_rejects_invalid_trees_and_revision_exhaustion_atomically() {
+        let mut document = Document::new();
+        let parent = document.create_element("parent", vec![]).unwrap();
+        let other_parent = document.create_element("other-parent", vec![]).unwrap();
+        let text_parent = document.create_text("text").unwrap();
+        let old = document.create_element("old", vec![]).unwrap();
+        let foreign = document.create_element("foreign", vec![]).unwrap();
+        let attached_replacement = document.create_element("attached", vec![]).unwrap();
+        let detached_replacement = document.create_element("detached", vec![]).unwrap();
+        let replacement_descendant = document
+            .create_element("replacement-descendant", vec![])
+            .unwrap();
+        document.append_child(document.root(), parent).unwrap();
+        document
+            .append_child(document.root(), other_parent)
+            .unwrap();
+        document.append_child(parent, old).unwrap();
+        document.append_child(other_parent, foreign).unwrap();
+        document
+            .append_child(other_parent, attached_replacement)
+            .unwrap();
+        document
+            .append_child(detached_replacement, replacement_descendant)
+            .unwrap();
+
+        let cycle_root = document.create_element("cycle-root", vec![]).unwrap();
+        let cycle_parent = document.create_element("cycle-parent", vec![]).unwrap();
+        let cycle_old = document.create_element("cycle-old", vec![]).unwrap();
+        document.append_child(cycle_root, cycle_parent).unwrap();
+        document.append_child(cycle_parent, cycle_old).unwrap();
+
+        let revision = document.mutation_revision();
+        assert_eq!(
+            document.replace_child(parent, foreign, detached_replacement),
+            Err(DomError::NotFoundChild)
+        );
+        assert_eq!(
+            document.replace_child(text_parent, old, detached_replacement),
+            Err(DomError::InvalidParent)
+        );
+        assert_eq!(
+            document.replace_child(parent, old, attached_replacement),
+            Err(DomError::AlreadyParented)
+        );
+        assert_eq!(
+            document.replace_child(cycle_parent, cycle_old, cycle_root),
+            Err(DomError::InvalidParent)
+        );
+        assert_eq!(document.mutation_revision(), revision);
+        assert_eq!(document.node(parent).unwrap().first_child(), Some(old));
+        assert_eq!(document.node(old).unwrap().parent(), Some(parent));
+        assert_eq!(document.node(detached_replacement).unwrap().parent(), None);
+        assert_eq!(
+            document.node(detached_replacement).unwrap().first_child(),
+            Some(replacement_descendant)
+        );
+        assert_eq!(document.node(cycle_root).unwrap().parent(), None);
+        assert_eq!(
+            document.node(cycle_parent).unwrap().parent(),
+            Some(cycle_root)
+        );
+        assert_eq!(
+            document.node(cycle_old).unwrap().parent(),
+            Some(cycle_parent)
+        );
+
+        document.mutation_revision = u64::MAX;
+        assert_eq!(
+            document.replace_child(parent, old, detached_replacement),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(document.mutation_revision(), u64::MAX);
+        assert_eq!(document.node(parent).unwrap().first_child(), Some(old));
+        assert_eq!(document.node(parent).unwrap().last_child, Some(old));
+        assert_eq!(document.node(old).unwrap().parent(), Some(parent));
+        assert_eq!(document.node(old).unwrap().next_sibling(), None);
+        assert_eq!(document.node(detached_replacement).unwrap().parent(), None);
+        assert_eq!(
+            document.node(detached_replacement).unwrap().next_sibling(),
+            None
+        );
+        assert_eq!(
+            document.node(detached_replacement).unwrap().first_child(),
+            Some(replacement_descendant)
+        );
+    }
+
+    #[test]
     fn removing_subtree_recomputes_textarea_ancestor_state_and_invalidates_value_cache() {
         let mut document = Document::new();
         let outer = document.create_element("textarea", vec![]).unwrap();
@@ -11540,5 +11771,138 @@ mod tests {
         assert_eq!(document.select_selected_option(select), None);
         document.append_child(select, option).unwrap();
         assert_eq!(document.select_selected_option(select), Some(option));
+    }
+
+    #[test]
+    fn replacing_subtree_recomputes_textarea_ancestry_and_value_cache() {
+        let mut document = Document::new();
+        let outer = document.create_element("textarea", vec![]).unwrap();
+        let old_wrapper = document.create_element("div", vec![]).unwrap();
+        let old_text = document.create_text("old").unwrap();
+        let nested = document.create_element("textarea", vec![]).unwrap();
+        let nested_text = document.create_text("inner").unwrap();
+        let new_wrapper = document.create_element("div", vec![]).unwrap();
+        let new_text = document.create_text("new").unwrap();
+        document.append_child(document.root(), outer).unwrap();
+        document.append_child(outer, old_wrapper).unwrap();
+        document.append_child(old_wrapper, old_text).unwrap();
+        document.append_child(old_wrapper, nested).unwrap();
+        document.append_child(nested, nested_text).unwrap();
+        document.append_child(new_wrapper, new_text).unwrap();
+        document.set_text_input_caret_offset(outer, 1).unwrap();
+        assert_eq!(document.text_input_caret_offset(outer), Some(1));
+        assert!(document.node(old_text).unwrap().has_textarea_ancestor);
+        assert!(document.node(nested_text).unwrap().has_textarea_ancestor);
+
+        document
+            .replace_child(outer, old_wrapper, new_wrapper)
+            .unwrap();
+        let revision = document.mutation_revision();
+        assert_eq!(document.text_input_caret_offset(outer), Some(0));
+        assert_eq!(document.text_input_value(outer).as_deref(), Some("new"));
+        assert_eq!(
+            document
+                .textarea_value_revisions
+                .as_ref()
+                .and_then(|revisions| revisions.values.get(&outer)),
+            Some(&revision)
+        );
+        assert!(!document.node(old_wrapper).unwrap().has_textarea_ancestor);
+        assert!(!document.node(old_text).unwrap().has_textarea_ancestor);
+        assert!(!document.node(nested).unwrap().has_textarea_ancestor);
+        assert!(document.node(nested_text).unwrap().has_textarea_ancestor);
+        assert!(document.node(new_wrapper).unwrap().has_textarea_ancestor);
+        assert!(document.node(new_text).unwrap().has_textarea_ancestor);
+    }
+
+    #[test]
+    fn replacing_subtree_rebuilds_form_owners_and_normalizes_radio_groups() {
+        let mut document = Document::new();
+        let first_owner = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let next_owner = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let replacement_owner = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let owned_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "owned"),
+                    Attribute::new("form", "owner"),
+                ],
+            )
+            .unwrap();
+        let radio_parent = document.create_element("div", vec![]).unwrap();
+        let checked_peer = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let old = document.create_element("old", vec![]).unwrap();
+        let replacement = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), first_owner).unwrap();
+        document.append_child(document.root(), next_owner).unwrap();
+        document.append_child(document.root(), owned_radio).unwrap();
+        document
+            .append_child(document.root(), radio_parent)
+            .unwrap();
+        document.append_child(radio_parent, checked_peer).unwrap();
+        document.append_child(radio_parent, old).unwrap();
+        assert_eq!(
+            document.radio_group_key(owned_radio).unwrap().1,
+            Some(first_owner)
+        );
+        assert_eq!(document.input_checkedness(checked_peer), Some(true));
+
+        document
+            .replace_child(document.root(), first_owner, replacement_owner)
+            .unwrap();
+        assert_eq!(
+            document.radio_group_key(owned_radio).unwrap().1,
+            Some(replacement_owner)
+        );
+        document
+            .replace_child(radio_parent, old, replacement)
+            .unwrap();
+        assert_eq!(document.input_checkedness(checked_peer), Some(false));
+        assert_eq!(document.input_checkedness(replacement), Some(true));
+    }
+
+    #[test]
+    fn replacing_option_updates_clean_selectedness() {
+        let mut document = Document::new();
+        let select = document.create_element("select", vec![]).unwrap();
+        let old = document
+            .create_element("option", vec![Attribute::new("selected", "")])
+            .unwrap();
+        let replacement = document
+            .create_element("option", vec![Attribute::new("selected", "")])
+            .unwrap();
+        document.append_child(document.root(), select).unwrap();
+        document.append_child(select, old).unwrap();
+        assert_eq!(document.select_selected_option(select), Some(old));
+
+        document.replace_child(select, old, replacement).unwrap();
+        assert_eq!(document.select_selected_option(select), Some(replacement));
+        assert_eq!(document.node(old).unwrap().parent(), None);
     }
 }

@@ -1061,6 +1061,20 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       return child;
     } },
+    replaceChild: { value(newChild, oldChild) {
+      if (arguments.length < 2) throw new TypeErrorCtor("replaceChild requires a new and old child");
+      const parentHandle = handleFor(this);
+      const newHandle = handleFor(newChild);
+      const oldHandle = handleFor(oldChild);
+      const result = bridge.replaceChild(parentHandle, oldHandle, newHandle);
+      if (result === 1) {
+        throw namedError("NotFoundError", "The node to be replaced is not a child of this node");
+      }
+      if (result === 2) {
+        throw namedError("HierarchyRequestError", "The requested replacement would violate the node hierarchy");
+      }
+      return oldChild;
+    } },
     removeChild: { value(child) {
       if (arguments.length === 0) throw new TypeErrorCtor("removeChild requires a node argument");
       if (!bridge.removeChild(handleFor(this), handleFor(child))) {
@@ -1442,6 +1456,13 @@ pub enum DocumentBindingError {
 enum InsertBeforeResult {
     Inserted,
     ReferenceNotFound,
+    HierarchyRequest,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReplaceChildResult {
+    Replaced,
+    ChildNotFound,
     HierarchyRequest,
 }
 
@@ -2054,6 +2075,33 @@ impl DomBinding {
                         InsertBeforeResult::Inserted => 0,
                         InsertBeforeResult::ReferenceNotFound => 1,
                         InsertBeforeResult::HierarchyRequest => 2,
+                    })
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "replaceChild",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      parent: Object<'js>,
+                      old_child: Object<'js>,
+                      new_child: Object<'js>|
+                      -> JsResult<i32> {
+                    let parent =
+                        parse_token(&parent).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let old_child = parse_token(&old_child)
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    let new_child = parse_token(&new_child)
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    let result = replace_child(&state, parent, old_child, new_child)
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    Ok(match result {
+                        ReplaceChildResult::Replaced => 0,
+                        ReplaceChildResult::ChildNotFound => 1,
+                        ReplaceChildResult::HierarchyRequest => 2,
                     })
                 },
             )?,
@@ -2997,6 +3045,31 @@ fn insert_before(
         Ok(()) => Ok(InsertBeforeResult::Inserted),
         Err(DomError::InvalidParent | DomError::AlreadyParented) => {
             Ok(InsertBeforeResult::HierarchyRequest)
+        }
+        Err(error) => Err(DocumentBindingError::Dom(error)),
+    }
+}
+
+fn replace_child(
+    state: &Rc<RefCell<BindingState>>,
+    parent: NodeHandle,
+    old_child: NodeHandle,
+    new_child: NodeHandle,
+) -> Result<ReplaceChildResult, DocumentBindingError> {
+    if parent.generation != old_child.generation || parent.generation != new_child.generation {
+        return Err(DocumentBindingError::StaleHandle);
+    }
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, parent)?;
+    if document.node(old_child.node_id).is_none() || document.node(new_child.node_id).is_none() {
+        return Err(DocumentBindingError::InvalidNode);
+    }
+
+    match document.replace_child(parent.node_id, old_child.node_id, new_child.node_id) {
+        Ok(()) => Ok(ReplaceChildResult::Replaced),
+        Err(DomError::NotFoundChild) => Ok(ReplaceChildResult::ChildNotFound),
+        Err(DomError::InvalidParent | DomError::AlreadyParented) => {
+            Ok(ReplaceChildResult::HierarchyRequest)
         }
         Err(error) => Err(DocumentBindingError::Dom(error)),
     }
