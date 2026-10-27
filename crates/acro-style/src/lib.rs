@@ -5941,6 +5941,48 @@ mod tests {
     }
 
     #[test]
+    fn placeholder_shown_styles_follow_live_text_input_values() {
+        let mut document = parse(
+            "<style>#field:placeholder-shown { color: red; } #field:not(:placeholder-shown) { color: blue; }</style><input id='field' placeholder='Type here'>",
+        )
+        .unwrap();
+        let field = node_with_id(&document, "field");
+
+        assert_eq!(
+            compute_styles(&document).get(field).color,
+            super::Color::rgb(255, 0, 0)
+        );
+
+        document.set_text_input_value(field, "entered").unwrap();
+        assert_eq!(
+            compute_styles(&document).get(field).color,
+            super::Color::rgb(0, 0, 255)
+        );
+
+        document.set_text_input_value(field, "").unwrap();
+        assert_eq!(
+            compute_styles(&document).get(field).color,
+            super::Color::rgb(255, 0, 0)
+        );
+
+        document
+            .remove_element_attribute(field, "placeholder")
+            .unwrap();
+        assert_eq!(
+            compute_styles(&document).get(field).color,
+            super::Color::rgb(0, 0, 255)
+        );
+
+        document
+            .set_element_attribute_value(field, "placeholder", "Type here")
+            .unwrap();
+        assert_eq!(
+            compute_styles(&document).get(field).color,
+            super::Color::rgb(255, 0, 0)
+        );
+    }
+
+    #[test]
     fn focus_within_matches_the_focused_element_and_its_element_ancestors() {
         let document = parse(
             "<style>#target { color: blue; } #target:focus-within { color: red; } #ancestor:focus-within { background-color: blue; } #container:focus-within { background-color: green; } #target:not(:focus-within) { background-color: green; } #other:not(:focus-within) { font-weight: 700; } #other:focus-within { color: purple; }</style><main id='ancestor'><section id='container'><span id='target'>text</span></section></main><p id='other'></p>",

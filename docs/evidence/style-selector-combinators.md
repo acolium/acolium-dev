@@ -113,6 +113,24 @@ rejection, exact-target matching, case handling, specificity and negation. These
 establish physical-device behavior or the complete heuristic of any browser user agent. An engine
 test verifies the selected focus-visible color reaches a draw-text command.
 
+## Placeholder-shown pseudo-class evidence
+
+Selectors Level 4 `:placeholder-shown` matches an input control currently showing placeholder
+text ([Selectors Level 4, §12.1.3](https://www.w3.org/TR/selectors/#placeholder)). The bounded
+matcher accepts it on the supported text-rendered `<input>` subset (missing, invalid or `text`
+`type`) when the live sanitized value is empty and a `placeholder` attribute is present. It reads
+the same DOM render-state helper used by the input renderer with a zero-byte text bound, so matching
+does not copy or retain placeholder text. The state follows the next full style pass after live
+value or placeholder-attribute changes; no selector scratch or retained DOM field is added.
+
+The current renderer does not show textarea hints, so `textarea:placeholder-shown` is outside this
+subset and textarea elements do not match. UA-implied hints, other input states and the broader
+HTML placeholder model remain unsupported. Tests cover case-insensitive parsing, repeated and
+`:not()` specificity, empty and filled live values, absent/present (including empty) placeholder
+attributes, supported and unsupported controls, and updated computed color after script-style value
+and attribute changes. The WPT invalidation case also confirms that an empty placeholder attribute
+still matches while its input value is empty ([WPT](https://github.com/web-platform-tests/wpt/blob/master/css/selectors/invalidation/placeholder-shown.html)).
+
 ## Correctness evidence
 
 The original descendant/child slice passed 27 `acro-style` unit tests. Current coverage checks

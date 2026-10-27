@@ -174,6 +174,7 @@ struct CompoundSelector {
     checked_count: u16,
     required_count: u16,
     optional_count: u16,
+    placeholder_shown_count: u16,
     read_only_count: u16,
     read_write_count: u16,
     nth_children: Vec<NthChild>,
@@ -213,6 +214,7 @@ enum SimpleSelector {
     Checked,
     Required,
     Optional,
+    PlaceholderShown,
     ReadOnly,
     ReadWrite,
 }
@@ -1381,6 +1383,7 @@ impl CompoundSelector {
                 .saturating_add(self.checked_count)
                 .saturating_add(self.required_count)
                 .saturating_add(self.optional_count)
+                .saturating_add(self.placeholder_shown_count)
                 .saturating_add(self.read_only_count)
                 .saturating_add(self.read_write_count)
                 .saturating_add(u16::try_from(self.nth_children.len()).unwrap_or(u16::MAX))
@@ -1422,6 +1425,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.checked_count))
             .saturating_add(usize::from(self.required_count))
             .saturating_add(usize::from(self.optional_count))
+            .saturating_add(usize::from(self.placeholder_shown_count))
             .saturating_add(usize::from(self.read_only_count))
             .saturating_add(usize::from(self.read_write_count))
             .saturating_add(self.nth_children.len())
@@ -1495,6 +1499,10 @@ impl CompoundSelector {
                 || scratch.matches_checked_state(document, node_id, element))
             && (self.required_count == 0 || is_required_control(element))
             && (self.optional_count == 0 || is_optional_control(element))
+            && (self.placeholder_shown_count == 0
+                || document
+                    .text_input_render_value_or_placeholder_cow(node_id, 0)
+                    .is_some_and(|(_, placeholder_shown)| placeholder_shown))
             && (self.read_only_count == 0 || !user_editable_text_input)
             && (self.read_write_count == 0 || user_editable_text_input)
             && (self.empty_count == 0
@@ -1722,6 +1730,7 @@ impl SimpleSelector {
             | Self::Checked
             | Self::Required
             | Self::Optional
+            | Self::PlaceholderShown
             | Self::ReadOnly
             | Self::ReadWrite => Specificity(0, 1, 0),
             Self::Universal => Specificity::default(),
@@ -1786,6 +1795,9 @@ impl SimpleSelector {
             Self::Checked => scratch.matches_checked_state(document, node_id, element),
             Self::Required => is_required_control(element),
             Self::Optional => is_optional_control(element),
+            Self::PlaceholderShown => document
+                .text_input_render_value_or_placeholder_cow(node_id, 0)
+                .is_some_and(|(_, placeholder_shown)| placeholder_shown),
             Self::ReadOnly => !is_user_editable_text_input(document, node_id, element, scratch),
             Self::ReadWrite => is_user_editable_text_input(document, node_id, element, scratch),
         }
@@ -2480,6 +2492,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut checked_count = 0_u16;
     let mut required_count = 0_u16;
     let mut optional_count = 0_u16;
+    let mut placeholder_shown_count = 0_u16;
     let mut read_only_count = 0_u16;
     let mut read_write_count = 0_u16;
     let mut nth_children = Vec::new();
@@ -2545,6 +2558,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 required_count = required_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("optional") {
                 optional_count = optional_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("placeholder-shown") {
+                placeholder_shown_count = placeholder_shown_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("read-only") {
                 read_only_count = read_only_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("read-write") {
@@ -2654,6 +2669,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && checked_count == 0
         && required_count == 0
         && optional_count == 0
+        && placeholder_shown_count == 0
         && read_only_count == 0
         && read_write_count == 0
         && nth_children.is_empty()
@@ -2690,6 +2706,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         checked_count,
         required_count,
         optional_count,
+        placeholder_shown_count,
         read_only_count,
         read_write_count,
         nth_children,
@@ -2786,6 +2803,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.optional_count == 1 {
         return Some(SimpleSelector::Optional);
+    }
+    if compound.placeholder_shown_count == 1 {
+        return Some(SimpleSelector::PlaceholderShown);
     }
     if compound.read_only_count == 1 {
         return Some(SimpleSelector::ReadOnly);
@@ -7455,6 +7475,99 @@ mod tests {
         ] {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
         }
+    }
+
+    #[test]
+    fn placeholder_shown_selector_parser_preserves_specificity_and_negation() {
+        for (source, specificity) in [
+            (":placeholder-shown", super::Specificity(0, 1, 0)),
+            ("input:PLACEHOLDER-SHOWN", super::Specificity(0, 1, 1)),
+            (
+                ".target:placeholder-shown:placeholder-shown",
+                super::Specificity(0, 3, 0),
+            ),
+            ("input:not(:placeholder-shown)", super::Specificity(0, 1, 1)),
+            (":not(:placeholder-shown)", super::Specificity(0, 1, 0)),
+        ] {
+            assert_eq!(
+                parse_selector(source).unwrap().specificity(),
+                specificity,
+                "{source}"
+            );
+        }
+        for source in [
+            ":placeholder-shown()",
+            ":placeholder",
+            ":placeholder-showning",
+            ":not(:placeholder-shown:placeholder-shown)",
+        ] {
+            assert!(parse_selector(source).is_none(), "accepted {source:?}");
+        }
+    }
+
+    #[test]
+    fn placeholder_shown_matches_rendered_text_input_hints_only() {
+        fn find(document: &Document, id: &str) -> acro_foundation::NodeId {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("id") && attribute.value.as_ref() == id))
+                })
+                .unwrap_or_else(|| panic!("missing element #{id}"))
+        }
+
+        let mut document = acro_html::parse(
+            "<input id='empty' placeholder='hint'><input id='empty-hint' placeholder=''><input id='filled' value='text' placeholder='hint'><input id='no-placeholder'><input id='checkbox' type='checkbox' placeholder='hint'><textarea id='textarea' placeholder='hint'></textarea>",
+        )
+        .unwrap();
+        let placeholder_shown = parse_selector(":placeholder-shown").unwrap();
+        let not_placeholder_shown = parse_selector(":not(:placeholder-shown)").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+
+        for id in ["empty", "empty-hint"] {
+            let node_id = find(&document, id);
+            assert!(
+                placeholder_shown.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+            assert!(
+                !not_placeholder_shown.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+        for id in ["filled", "no-placeholder", "checkbox", "textarea"] {
+            let node_id = find(&document, id);
+            assert!(
+                !placeholder_shown.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+            assert!(
+                not_placeholder_shown.matches(&document, node_id, &mut scratch),
+                "{id}"
+            );
+        }
+
+        let empty = find(&document, "empty");
+        document.set_text_input_value(empty, "typed").unwrap();
+        assert!(!placeholder_shown.matches(&document, empty, &mut scratch));
+        document.set_text_input_value(empty, "").unwrap();
+        assert!(placeholder_shown.matches(&document, empty, &mut scratch));
+        document
+            .remove_element_attribute(empty, "placeholder")
+            .unwrap();
+        assert!(!placeholder_shown.matches(&document, empty, &mut scratch));
+        document
+            .set_element_attribute_value(empty, "type", "checkbox")
+            .unwrap();
+        document
+            .set_element_attribute_value(empty, "placeholder", "hint")
+            .unwrap();
+        assert!(!placeholder_shown.matches(&document, empty, &mut scratch));
+        document
+            .set_element_attribute_value(empty, "type", "text")
+            .unwrap();
+        assert!(placeholder_shown.matches(&document, empty, &mut scratch));
     }
 
     #[test]
