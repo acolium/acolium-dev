@@ -17,6 +17,11 @@ const QUERY_ALL_WARMUP_EVALUATIONS: usize = 4;
 const QUERY_ALL_MEASURED_EVALUATIONS: usize = 16;
 
 fn main() {
+    if std::env::args().any(|argument| argument == "--control-states-only") {
+        benchmark_query_selector_control_states();
+        return;
+    }
+
     let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
     for _ in 0..WARMUP_ITERATIONS {
         black_box(
@@ -139,7 +144,7 @@ fn benchmark_query_selector() {
     benchmark_query_selector_language();
     benchmark_query_selector_checked_options();
     benchmark_query_selector_disabled_state();
-    benchmark_query_selector_required_optional();
+    benchmark_query_selector_control_states();
 }
 
 fn benchmark_query_selector_language() {
@@ -296,10 +301,27 @@ fn benchmark_query_selector_disabled_state() {
     }
 }
 
-fn benchmark_query_selector_required_optional() {
-    for (required, selector, name) in [
-        (true, "input:required", "required inputs"),
-        (false, "input:optional", "optional inputs"),
+fn benchmark_query_selector_control_states() {
+    for (required, selector, name, expected_matches) in [
+        (
+            true,
+            "input:required",
+            "required inputs",
+            QUERY_DOCUMENT_BUTTONS,
+        ),
+        (
+            false,
+            "input:optional",
+            "optional inputs",
+            QUERY_DOCUMENT_BUTTONS,
+        ),
+        (
+            false,
+            "input:read-write",
+            "read-write text inputs",
+            QUERY_DOCUMENT_BUTTONS,
+        ),
+        (false, "input:read-only", "read-only inputs", 0),
     ] {
         let mut document = Document::new();
         let root = document
@@ -325,21 +347,21 @@ fn benchmark_query_selector_required_optional() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
         let query_fixture = format!(
-            "(() => {{ for (let i = 0; i < {QUERY_ALL_PER_EVALUATION}; i++) globalThis.requiredStateResult = document.querySelectorAll('{selector}'); return requiredStateResult.length === {QUERY_DOCUMENT_BUTTONS}; }})()"
+            "(() => {{ for (let i = 0; i < {QUERY_ALL_PER_EVALUATION}; i++) globalThis.controlStateResult = document.querySelectorAll('{selector}'); return controlStateResult.length === {expected_matches}; }})()"
         );
         for _ in 0..QUERY_ALL_WARMUP_EVALUATIONS {
             black_box(
                 runtime
                     .evaluate(black_box(&query_fixture))
-                    .expect("required-state querySelectorAll benchmark evaluates"),
+                    .expect("control-state querySelectorAll benchmark evaluates"),
             );
         }
         assert_eq!(
             runtime
                 .evaluate(black_box(&query_fixture))
-                .expect("required-state querySelectorAll benchmark evaluates"),
+                .expect("control-state querySelectorAll benchmark evaluates"),
             ScriptValue::Boolean(true),
-            "required-state benchmark returns all matching inputs"
+            "control-state benchmark returns the expected matching inputs"
         );
 
         let start = Instant::now();
@@ -347,14 +369,14 @@ fn benchmark_query_selector_required_optional() {
             black_box(
                 runtime
                     .evaluate(black_box(&query_fixture))
-                    .expect("required-state querySelectorAll benchmark evaluates"),
+                    .expect("control-state querySelectorAll benchmark evaluates"),
             );
         }
         let elapsed = start.elapsed();
         let queries = QUERY_ALL_MEASURED_EVALUATIONS * QUERY_ALL_PER_EVALUATION;
         let nanos_per_query = elapsed.as_nanos() / queries as u128;
         println!(
-            "query_selector_all_inputs={QUERY_DOCUMENT_BUTTONS} case={name} queries={queries} elapsed_ns={} ns_per_query={nanos_per_query}",
+            "query_selector_all_inputs={QUERY_DOCUMENT_BUTTONS} case={name} expected_matches={expected_matches} queries={queries} elapsed_ns={} ns_per_query={nanos_per_query}",
             elapsed.as_nanos()
         );
     }

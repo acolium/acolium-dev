@@ -45,6 +45,8 @@ const QUERY_SELECTOR_DISABLED: u16 = 1 << 8;
 const QUERY_SELECTOR_REQUIRED: u16 = 1 << 9;
 const QUERY_SELECTOR_OPTIONAL: u16 = 1 << 10;
 const QUERY_SELECTOR_LINK: u16 = 1 << 11;
+const QUERY_SELECTOR_READ_ONLY: u16 = 1 << 12;
+const QUERY_SELECTOR_READ_WRITE: u16 = 1 << 13;
 const QUERY_SELECTOR_NODE_STATE_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = QUERY_SELECTOR_NODE_STATE_BITS;
 const QUERY_SELECTOR_ONLY_CHILD: u16 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
@@ -1197,6 +1199,10 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_OPTIONAL
                     } else if pseudo_class.eq_ignore_ascii_case("link") {
                         QUERY_SELECTOR_LINK
+                    } else if pseudo_class.eq_ignore_ascii_case("read-only") {
+                        QUERY_SELECTOR_READ_ONLY
+                    } else if pseudo_class.eq_ignore_ascii_case("read-write") {
+                        QUERY_SELECTOR_READ_WRITE
                     } else if pseudo_class.eq_ignore_ascii_case("first-child") {
                         QUERY_SELECTOR_FIRST_CHILD
                     } else if pseudo_class.eq_ignore_ascii_case("last-child") {
@@ -1398,6 +1404,16 @@ impl<'a> SimpleQuerySelector<'a> {
             && !query_selector_required_state(element, false)
         {
             return Ok(false);
+        }
+        if self.pseudo_class_flags & (QUERY_SELECTOR_READ_ONLY | QUERY_SELECTOR_READ_WRITE) != 0 {
+            let read_write =
+                query_selector_read_write_state(document, node_id, element, disabled_state_cache);
+            if self.pseudo_class_flags & QUERY_SELECTOR_READ_ONLY != 0 && read_write {
+                return Ok(false);
+            }
+            if self.pseudo_class_flags & QUERY_SELECTOR_READ_WRITE != 0 && !read_write {
+                return Ok(false);
+            }
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_LINK != 0 && !query_selector_link(element) {
             return Ok(false);
@@ -2352,6 +2368,16 @@ fn query_selector_link(element: &ElementData) -> bool {
             .attributes
             .iter()
             .any(|attribute| attribute.name.eq_ignore_ascii_case("href"))
+}
+
+fn query_selector_read_write_state(
+    document: &Document,
+    node_id: NodeId,
+    element: &ElementData,
+    disabled_state_cache: &RefCell<QuerySelectorDisabledStateCache>,
+) -> bool {
+    document.text_control_is_read_only(node_id) == Some(false)
+        && query_selector_enabled_state(document, node_id, element, true, disabled_state_cache)
 }
 
 fn query_selector_enabled_state(
@@ -7656,8 +7682,8 @@ fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::
 mod tests {
     use super::{
         DocumentBindingError, DomBinding, MAX_QUERY_SELECTOR_LIST_TERMS, NodeHandle,
-        QUERY_SELECTOR_LINK, QUERY_SELECTOR_OPTIONAL, QUERY_SELECTOR_REQUIRED, QuerySelectorList,
-        query_selector_link,
+        QUERY_SELECTOR_LINK, QUERY_SELECTOR_OPTIONAL, QUERY_SELECTOR_READ_ONLY,
+        QUERY_SELECTOR_READ_WRITE, QUERY_SELECTOR_REQUIRED, QuerySelectorList, query_selector_link,
     };
     use acro_dom::{Attribute, Document, DocumentLimits, DomError, ElementData};
 
@@ -7749,6 +7775,24 @@ mod tests {
                 & QUERY_SELECTOR_LINK,
             QUERY_SELECTOR_LINK
         );
+        let read_only =
+            QuerySelectorList::parse(":READ-ONLY").expect(":read-only is case-insensitive");
+        assert_eq!(
+            read_only.compounds[0]
+                .expect("read-only selector has one compound")
+                .pseudo_class_flags
+                & QUERY_SELECTOR_READ_ONLY,
+            QUERY_SELECTOR_READ_ONLY
+        );
+        let read_write =
+            QuerySelectorList::parse(":read-WRITE").expect(":read-write is case-insensitive");
+        assert_eq!(
+            read_write.compounds[0]
+                .expect("read-write selector has one compound")
+                .pseudo_class_flags
+                & QUERY_SELECTOR_READ_WRITE,
+            QUERY_SELECTOR_READ_WRITE
+        );
         let of_type = QuerySelectorList::parse("p:nth-of-type(odd), P:nth-last-of-type(2)")
             .expect("same-type positional pseudo-classes are case-insensitive");
         assert!(of_type.has_nth_of_type_pseudo_class);
@@ -7775,6 +7819,9 @@ mod tests {
             ":requireding",
             ":link()",
             ":linking",
+            ":read-only()",
+            ":read-write(value)",
+            ":readwrite",
             ":visited",
             ":any-link",
             ":nth-of-type",

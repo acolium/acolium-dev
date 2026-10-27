@@ -4139,6 +4139,129 @@ mod tests {
     }
 
     #[test]
+    fn read_only_mutability_selectors_follow_live_html_control_state_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const form = document.createElement('form');
+                  main.appendChild(form);
+                  const input = (id, type, readOnly = false) => {
+                    const element = document.createElement('input');
+                    element.setAttribute('id', id);
+                    if (type !== null) element.setAttribute('type', type);
+                    if (readOnly) element.setAttribute('READONLY', 'false');
+                    form.appendChild(element);
+                    return element;
+                  };
+                  const writable = input('writable', 'TEXT');
+                  const missingType = input('missing-type', null);
+                  const emptyType = input('empty-type', '');
+                  const invalidType = input('invalid-type', 'not-a-type');
+                  const readonlyInput = input('readonly-input', 'text', true);
+                  const disabledInput = input('disabled-input', 'text');
+                  disabledInput.setAttribute('disabled', '');
+                  const unsupportedInput = input('unsupported-input', 'search');
+                  const textarea = document.createElement('textarea');
+                  textarea.setAttribute('id', 'writable-textarea');
+                  form.appendChild(textarea);
+                  const readonlyTextarea = document.createElement('textarea');
+                  readonlyTextarea.setAttribute('id', 'readonly-textarea');
+                  readonlyTextarea.setAttribute('readonly', '');
+                  form.appendChild(readonlyTextarea);
+                  const disabledTextarea = document.createElement('textarea');
+                  disabledTextarea.setAttribute('id', 'disabled-textarea');
+                  disabledTextarea.setAttribute('disabled', '');
+                  form.appendChild(disabledTextarea);
+
+                  const fieldset = document.createElement('fieldset');
+                  fieldset.setAttribute('disabled', '');
+                  const legend = document.createElement('legend');
+                  const nested = document.createElement('span');
+                  const legendInput = document.createElement('input');
+                  legendInput.setAttribute('id', 'legend-input');
+                  nested.appendChild(legendInput);
+                  legend.appendChild(nested);
+                  fieldset.appendChild(legend);
+                  const fieldsetInput = document.createElement('input');
+                  fieldsetInput.setAttribute('id', 'fieldset-input');
+                  fieldset.appendChild(fieldsetInput);
+                  form.appendChild(fieldset);
+
+                  const snapshot = document.querySelectorAll(':read-write');
+                  const initial =
+                    document.querySelector('input:read-write') === writable &&
+                    document.querySelectorAll('input:read-write').length === 5 &&
+                    main.querySelector('textarea:read-write') === textarea &&
+                    main.querySelectorAll('input:read-write, textarea:read-write').length === 6 &&
+                    writable.matches(':READ-WRITE') && main.matches(':read-only') &&
+                    !readonlyInput.matches(':read-write') &&
+                    readonlyInput.matches(':read-only') && disabledInput.matches(':read-only') &&
+                    disabledTextarea.matches(':read-only') &&
+                    unsupportedInput.matches(':read-only') &&
+                    textarea.matches(':read-write') && readonlyTextarea.matches(':read-only') &&
+                    legendInput.matches(':read-write') && fieldsetInput.matches(':read-only') &&
+                    fieldsetInput.closest(':read-only') === fieldsetInput &&
+                    readonlyInput.matches('input:not(:read-write)') &&
+                    writable.matches(':not(:read-only)') &&
+                    document.querySelectorAll(':read-only').length > 0;
+
+                  writable.setAttribute('readonly', 'false');
+                  const readonlyMutation = writable.matches(':read-only') &&
+                    !writable.matches(':read-write');
+                  writable.removeAttribute('readonly');
+                  const restored = writable.matches(':read-write');
+                  unsupportedInput.setAttribute('type', 'text');
+                  const typeMutation = unsupportedInput.matches(':read-write');
+                  unsupportedInput.setAttribute('type', 'search');
+                  const excludedTypeMutation = unsupportedInput.matches(':read-only');
+                  disabledInput.removeAttribute('disabled');
+                  const enabledMutation = disabledInput.matches(':read-write');
+                  disabledInput.setAttribute('disabled', '');
+                  const disabledMutation = disabledInput.matches(':read-only');
+                  fieldset.removeAttribute('disabled');
+                  const fieldsetMutation = fieldsetInput.matches(':read-write');
+                  fieldset.setAttribute('disabled', '');
+                  const fieldsetDisabledMutation = fieldsetInput.matches(':read-only');
+                  return initial && readonlyMutation && restored && typeMutation &&
+                    excludedTypeMutation && enabledMutation && disabledMutation &&
+                    fieldsetMutation && fieldsetDisabledMutation && snapshot.length === 6 &&
+                    snapshot[0] === writable && snapshot[1] === missingType &&
+                    snapshot[2] === emptyType && snapshot[3] === invalidType &&
+                    snapshot[4] === textarea && snapshot[5] === legendInput;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":read-only and :read-write follow live supported text-control mutability across all six DOM selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":read-only()",
+            ":read-write(value)",
+            ":readwrite",
+            "input:read-only, :read-write()",
+            "::read-only",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':read-write'.repeat(114))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn link_selectors_match_live_html_hyperlinks_across_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
