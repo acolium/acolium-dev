@@ -4381,9 +4381,40 @@ const DOM_BOOTSTRAP: &str = r#"
       set(value) { bridge.setData(handleFor(this), String(value)); }
     }
   });
+  const insertChildNode = (receiverObject, args, insertBeforeReceiver) => {
+    const receiver = handleFor(receiverObject);
+    const receiverType = bridge.nodeType(receiver);
+    if (receiverType !== 1 && receiverType !== 3) {
+      throw new TypeErrorCtor("before and after require an Element or Text receiver");
+    }
+    if (args.length === 0) return;
+    if (args.length !== 1) {
+      throw new TypeErrorCtor("before and after support at most one node argument");
+    }
+    const newChild = handleFor(args[0]);
+    const newChildType = bridge.nodeType(newChild);
+    if (newChildType !== 1 && newChildType !== 3) {
+      throw namedError("HierarchyRequestError", "The requested insertion would violate the node hierarchy");
+    }
+    const parent = bridge.parentNode(receiver);
+    if (parent === null || parent === undefined) return;
+    if (bridge.nodeType(parent) === 9) {
+      throw namedError("HierarchyRequestError", "The requested insertion would violate the document hierarchy");
+    }
+    const reference = insertBeforeReceiver ? receiver : bridge.nextSibling(receiver);
+    const result = bridge.insertBefore(parent, reference, newChild);
+    if (result === 1) {
+      throw namedError("NotFoundError", "The reference node is not a child of its parent");
+    }
+    if (result === 2) {
+      throw namedError("HierarchyRequestError", "The requested insertion would violate the node hierarchy");
+    }
+  };
   const childNodePrototype = objectCreate(nodePrototype);
   defineWebIdlProperties(childNodePrototype, {
     remove: { value() { bridge.removeNode(handleFor(this)); } },
+    before: { value() { insertChildNode(this, arguments, true); } },
+    after: { value() { insertChildNode(this, arguments, false); } },
     replaceWith: { value() {
       const receiver = handleFor(this);
       const receiverType = bridge.nodeType(receiver);

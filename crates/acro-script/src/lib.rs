@@ -7630,6 +7630,274 @@ mod tests {
     }
 
     #[test]
+    fn child_node_before_after_preserve_order_focus_and_selectors() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const main = document.querySelector('#main');
+                  const relativeParent = document.createElement('div');
+                  relativeParent.className = 'relative-parent';
+                  globalThis.beforeElementReceiver = document.createElement('section');
+                  globalThis.beforeTextReceiver = document.createTextNode('before text');
+                  globalThis.afterElementReceiver = document.createElement('article');
+                  globalThis.afterTextReceiver = document.createTextNode('after text');
+                  globalThis.lastTextReceiver = document.createTextNode('last text');
+                  relativeParent.appendChild(beforeElementReceiver);
+                  relativeParent.appendChild(beforeTextReceiver);
+                  relativeParent.appendChild(afterElementReceiver);
+                  relativeParent.appendChild(afterTextReceiver);
+                  relativeParent.appendChild(lastTextReceiver);
+                  globalThis.insertedTextBeforeElement = document.createTextNode('inserted before element');
+                  globalThis.insertedElementBeforeText = document.createElement('b');
+                  insertedElementBeforeText.className = 'relative-inserted';
+                  globalThis.insertedElementLeaf = document.createTextNode('preserved leaf');
+                  insertedElementBeforeText.appendChild(insertedElementLeaf);
+                  globalThis.insertedElementAfterElement = document.createElement('i');
+                  insertedElementAfterElement.className = 'relative-inserted';
+                  globalThis.insertedTextAfterText = document.createTextNode('inserted after text');
+                  globalThis.insertedElementAfterLast = document.createElement('u');
+                  insertedElementAfterLast.className = 'relative-inserted';
+                  main.appendChild(relativeParent);
+                  const childNodePrototype = Object.getPrototypeOf(Object.getPrototypeOf(beforeElementReceiver));
+                  const beforeDescriptor = Object.getOwnPropertyDescriptor(childNodePrototype, 'before');
+                  const afterDescriptor = Object.getOwnPropertyDescriptor(childNodePrototype, 'after');
+                  return typeof beforeElementReceiver.before === 'function'
+                    && typeof beforeTextReceiver.after === 'function'
+                    && beforeElementReceiver.before.length === 0
+                    && beforeTextReceiver.after.length === 0
+                    && Object.getPrototypeOf(beforeTextReceiver) === childNodePrototype
+                    && beforeDescriptor.value === beforeElementReceiver.before
+                    && afterDescriptor.value === beforeTextReceiver.after
+                    && beforeDescriptor.writable && beforeDescriptor.enumerable && beforeDescriptor.configurable
+                    && afterDescriptor.writable && afterDescriptor.enumerable && afterDescriptor.configurable
+                    && typeof document.before === 'undefined'
+                    && typeof document.after === 'undefined';
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "before and after are shared zero-argument-length methods on Element and Text wrappers"
+        );
+        let focused = runtime
+            .with_document(|document| {
+                document
+                    .node_ids()
+                    .find(|id| {
+                        document
+                            .get_element_attribute_value(*id, "id")
+                            .ok()
+                            .flatten()
+                            .as_deref()
+                            == Some("shared")
+                    })
+                    .expect("the fixture has a focused element")
+            })
+            .expect("document remains bound");
+        runtime
+            .set_document_focus_target(Some(focused))
+            .expect("fixture focus target is connected");
+        runtime
+            .evaluate("globalThis.beforeFocusSnapshot = document.querySelectorAll(':focus'); true")
+            .expect("focus selector snapshot is captured");
+        assert_eq!(
+            runtime.evaluate(
+                "beforeFocusSnapshot.length === 1 && beforeFocusSnapshot[0] === document.querySelector(':focus')"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let mut revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        for (expression, description) in [
+            (
+                "beforeElementReceiver.before(insertedTextBeforeElement)",
+                "before inserts a Text before an Element receiver",
+            ),
+            (
+                "beforeTextReceiver.before(insertedElementBeforeText)",
+                "before inserts an Element before a Text receiver",
+            ),
+            (
+                "afterElementReceiver.after(insertedElementAfterElement)",
+                "after inserts before an Element receiver's current next sibling",
+            ),
+            (
+                "afterTextReceiver.after(insertedTextAfterText)",
+                "after inserts before a Text receiver's current next sibling",
+            ),
+            (
+                "lastTextReceiver.after(insertedElementAfterLast)",
+                "after appends when the Text receiver has no next sibling",
+            ),
+        ] {
+            assert_eq!(
+                runtime.evaluate(expression),
+                Ok(ScriptValue::Undefined),
+                "{description}"
+            );
+            revision += 1;
+            assert_eq!(
+                runtime.with_document(|document| document.mutation_revision()),
+                Ok(revision),
+                "{description} advances the revision exactly once"
+            );
+        }
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const expected = [
+                    insertedTextBeforeElement,
+                    beforeElementReceiver,
+                    insertedElementBeforeText,
+                    beforeTextReceiver,
+                    afterElementReceiver,
+                    insertedElementAfterElement,
+                    afterTextReceiver,
+                    insertedTextAfterText,
+                    lastTextReceiver,
+                    insertedElementAfterLast
+                  ];
+                  let current = beforeElementReceiver.parentNode.firstChild;
+                  for (const node of expected) {
+                    if (current !== node) return false;
+                    current = current.nextSibling;
+                  }
+                  return current === null;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "before and after preserve source sibling order, including append after the last child"
+        );
+        assert_eq!(
+            runtime.evaluate("insertedElementBeforeText.firstChild === insertedElementLeaf"),
+            Ok(ScriptValue::Boolean(true)),
+            "insertion preserves the supplied element subtree"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "beforeElementReceiver.parentNode.querySelector('.relative-inserted') === insertedElementBeforeText && beforeElementReceiver.parentNode.querySelectorAll('.relative-inserted').length === 3"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "live selectors observe connected inserted elements"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "document.querySelector(':focus') === document.getElementById('shared') && beforeFocusSnapshot.length === 1 && beforeFocusSnapshot[0] === document.querySelector(':focus')"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "insertion preserves the connected focus target and static selector snapshot"
+        );
+    }
+
+    #[test]
+    fn child_node_before_after_validate_noops_and_rejections() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  globalThis.main = document.querySelector('#main');
+                  globalThis.receiver = document.createElement('div');
+                  globalThis.attached = document.createElement('span');
+                  main.appendChild(receiver);
+                  main.appendChild(attached);
+                  globalThis.parentlessElement = document.createElement('aside');
+                  globalThis.parentlessText = document.createTextNode('detached receiver');
+                  globalThis.detachedElement = document.createElement('b');
+                  globalThis.detachedText = document.createTextNode('detached argument');
+                  globalThis.rootCandidate = document.createElement('section');
+                  globalThis.childNodeMethods = Object.getPrototypeOf(parentlessElement);
+                  globalThis.beforeMethod = childNodeMethods.before;
+                  globalThis.afterMethod = childNodeMethods.after;
+                  return true;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        assert_eq!(
+            runtime.evaluate(
+                "parentlessElement.before() === undefined && parentlessText.after() === undefined && parentlessElement.before(detachedElement) === undefined && parentlessText.after(detachedText) === undefined"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "valid parentless and no-argument calls are no-ops returning undefined"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision),
+            "valid parentless calls do not advance the revision"
+        );
+        for (expression, expected) in [
+            (
+                "parentlessElement.before(detachedElement, detachedText)",
+                "TypeError",
+            ),
+            ("parentlessText.after('text')", "TypeError"),
+            ("parentlessElement.before({})", "TypeError"),
+            (
+                "parentlessElement.before(main.parentNode)",
+                "HierarchyRequestError",
+            ),
+            ("receiver.before(attached)", "HierarchyRequestError"),
+            ("main.before(rootCandidate)", "HierarchyRequestError"),
+            ("main.after(rootCandidate)", "HierarchyRequestError"),
+            ("beforeMethod.call(document, rootCandidate)", "TypeError"),
+            ("afterMethod.call({}, detachedElement)", "TypeError"),
+        ] {
+            assert_throws_named(&mut runtime, expression, expected);
+        }
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision),
+            "unsupported operations leave tree links and revision unchanged"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "receiver.nextSibling === attached && attached.parentNode === main && detachedElement.parentNode === null && detachedText.parentNode === null && main.parentNode.nodeType === 9"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "rejected operations preserve existing and detached node state"
+        );
+
+        runtime
+            .evaluate(
+                "globalThis.staleReceiver = parentlessElement; globalThis.staleArgument = detachedElement; true",
+            )
+            .expect("stale wrappers are retained");
+        runtime
+            .bind_document(document_with_status("Fresh"))
+            .expect("replacement document binds");
+        runtime
+            .evaluate("globalThis.freshReceiver = document.createElement('aside'); true")
+            .expect("fresh parentless receiver is prepared");
+        let fresh_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("replacement document remains bound");
+        assert_throws_named(&mut runtime, "staleReceiver.before()", "TypeError");
+        assert_throws_named(
+            &mut runtime,
+            "freshReceiver.after(staleArgument)",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(fresh_revision),
+            "stale receivers and arguments cannot mutate the replacement document"
+        );
+    }
+
+    #[test]
     fn insert_before_returns_stable_wrapper_and_preserves_order() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
