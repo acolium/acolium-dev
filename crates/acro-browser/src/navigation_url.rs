@@ -53,7 +53,7 @@ impl NavigationUrl {
 
     /// Replaces this URL's query with bounded `application/x-www-form-urlencoded` data.
     ///
-    /// Names and values are UTF-8 encoded, spaces become `+`, and line endings are
+    /// Names and values are UTF-8 encoded, spaces become `+`, and value line endings are
     /// normalized to CRLF before percent encoding. The fragment is preserved.
     pub fn with_urlencoded_form_data<'a>(
         &self,
@@ -74,7 +74,7 @@ impl NavigationUrl {
             first = false;
             push_form_component(&mut query, name, query_capacity)?;
             push_bounded(&mut query, b'=', query_capacity)?;
-            push_form_component(&mut query, value, query_capacity)?;
+            push_form_value(&mut query, value, query_capacity)?;
         }
 
         url.set_query(Some(&query));
@@ -161,6 +161,17 @@ fn push_form_component(
     value: &str,
     capacity: usize,
 ) -> Result<(), NavigationUrlError> {
+    for byte in value.bytes() {
+        push_form_byte(output, byte, capacity)?;
+    }
+    Ok(())
+}
+
+fn push_form_value(
+    output: &mut String,
+    value: &str,
+    capacity: usize,
+) -> Result<(), NavigationUrlError> {
     let bytes = value.as_bytes();
     let mut index = 0;
     while index < bytes.len() {
@@ -171,14 +182,25 @@ fn push_form_component(
             }
             push_percent_encoded(output, b'\r', capacity)?;
             push_percent_encoded(output, b'\n', capacity)?;
-        } else if byte == b' ' {
-            push_bounded(output, b'+', capacity)?;
-        } else if byte.is_ascii_alphanumeric() || matches!(byte, b'*' | b'-' | b'.' | b'_') {
-            push_bounded(output, byte, capacity)?;
         } else {
-            push_percent_encoded(output, byte, capacity)?;
+            push_form_byte(output, byte, capacity)?;
         }
         index += 1;
+    }
+    Ok(())
+}
+
+fn push_form_byte(
+    output: &mut String,
+    byte: u8,
+    capacity: usize,
+) -> Result<(), NavigationUrlError> {
+    if byte == b' ' {
+        push_bounded(output, b'+', capacity)?;
+    } else if byte.is_ascii_alphanumeric() || matches!(byte, b'*' | b'-' | b'.' | b'_') {
+        push_bounded(output, byte, capacity)?;
+    } else {
+        push_percent_encoded(output, byte, capacity)?;
     }
     Ok(())
 }
