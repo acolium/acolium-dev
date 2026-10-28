@@ -3,14 +3,14 @@
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head: `fbb27ee3` (`platform: enforce HTTPS completion deadline`), parent `cc3d194d`.
+- Source head: `606333f9` (`platform: add bounded HTTPS load worker`), parent `ef949d12`.
 - Existing PR: none. Do not push or create a PR without explicit authorization.
 - Keep `.github/workflows/` absent; hosted CI remains prohibited.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address findings in a separate reviewed correction commit.
 
-## Target pursued — bounded HTTPS main-document transport
+## Target pursued — bounded HTTPS transport and load worker
 
-The work added a platform-neutral `MainDocumentResponse` and streaming builder, then a macOS HTTPS GET transport that streams callbacks into the 8 MiB body cap. It validates request/response URL identity, status, UTF-8 HTML headers and body encoding, rejects redirects and credentials/cookies/cache, uses platform TLS trust, and enforces a 30-second absolute deadline and cancellation. The transport remains a blocking API that must be called off the UI thread.
+The branch now has a platform-neutral validated `MainDocumentResponse` and 8 MiB streaming builder, a macOS HTTPS GET transport, and a persistent asynchronous owner for that blocking transport. The transport rejects redirects and URL credentials, disables cookies/cache, uses platform TLS trust, validates request/response identity and HTML metadata, and enforces cancellation plus an absolute 30-second deadline. `MainDocumentLoader` keeps at most one active request and one replaceable latest pending request, cancels superseded work, validates response generation and URL again, and publishes completion before waking the event loop. Dropping it cancels and wakes its worker without joining.
 
 ## Commits created
 
@@ -21,51 +21,54 @@ The work added a platform-neutral `MainDocumentResponse` and streaming builder, 
 - `7919de28` — `docs: record HTML response streaming handover`.
 - `cc3d194d` — `platform: add bounded macOS HTTPS transport`.
 - `fbb27ee3` — `platform: enforce HTTPS completion deadline`.
+- `ef949d12` — `docs: plan asynchronous HTTPS loading`.
+- `606333f9` — `platform: add bounded HTTPS load worker`.
 
-`cc3d194d` received a fresh GPT-6 Luna High exact-commit review from `/root/review_https_transport_cc3d194`. It found a P2 race: a late URLSession completion could publish a result before the worker's next deadline poll. `fbb27ee3` fixes that by checking cancellation/deadline before accepting either outcome and again before publishing a finished response. Fresh GPT-6 Luna High reviewer `/root/review_deadline_fbb27ee` reviewed `fbb27ee3` against `cc3d194d` and found no actionable findings.
+`cc3d194d` received a fresh GPT-6 Luna High exact-commit review from `/root/review_https_transport_cc3d194`. It found a P2 late-completion deadline race; `fbb27ee3` corrected it and received a clean exact review from `/root/review_deadline_fbb27ee`. Handover commit `ef949d12` received a clean exact review from `/root/review_handover_ef949d1`. Worker commit `606333f9` received a clean exact review from `/root/review_load_worker_606333f` against `ef949d12`.
 
 ## Verification actually performed
 
-- `cargo +1.87.0 fmt --all -- --check && LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on `fbb27ee3` (exit 0). The gate covered workspace/examples, doctests, strict Clippy, formatting and the no-hosted-CI policy check.
-- Focused macOS transport tests passed as part of the full gate (27 passed, 1 ignored). They include the late-success, late-network-error and cancellation-order regressions.
-- `git diff --check` passed before the source commit, and the exact reviewer passed it on `fbb27ee3`.
-- A live `https://example.com/` fetch passed on the original transport commit `cc3d194d`, before the deadline-order correction. It was not repeated on `fbb27ee3`.
-- This handover change is checked with `git diff --check` and `./scripts/assert-no-ci.sh`; source tests are not rerun for documentation-only changes.
+- Focused worker suite passed: `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 RUST_TEST_THREADS=1 cargo +1.87.0 test -p acro-platform-macos --lib main_document_loader` (6 passed).
+- `cargo +1.87.0 fmt --all -- --check && LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on the exact source content committed as `606333f9` (exit 0). It covered workspace tests/doctests, the 219 interactive-demo tests, 2 native-render tests, strict Clippy, formatting and the no-hosted-CI assertion.
+- One earlier full-gate attempt hit a timeout in an unrelated interactive-demo test (218/219); that test passed alone, and the subsequent complete gate passed all 219.
+- A direct `cargo +1.87.0 clippy` attempt could not run because that toolchain lacks the Clippy component. The local gate's strict Clippy phase did run and pass.
+- A live `https://example.com/` transport fetch passed on `cc3d194d`, before the deadline-order correction; it was not repeated on `606333f9`.
+- `git diff --cached --check` and `./scripts/assert-no-ci.sh` passed before/after the source commit. This handover change is checked with `git diff --check` and `./scripts/assert-no-ci.sh`; source tests are not rerun for documentation-only changes.
 
 ## Before/after observations
 
-The repo now has a bounded HTTPS response transport and validated response value. The interactive demo still accepts only its local fixture routes; no user-entered HTTPS request is connected to the UI, and fetched HTML is not parsed or rendered. The blocking transport API needs a bounded off-thread owner before UI integration.
+Before this target, the repo had a streaming response contract but no platform transport. It now has an HTTPS transport and a bounded asynchronous worker with deterministic replacement, cancellation, stale-result, identity and shutdown tests. The interactive demo still accepts only local fixture routes; it does not submit HTTPS from the address bar, parse or render fetched HTML, or show network-load status.
 
 ## Verification not performed and evidence limits
 
-No UI navigation or external-document rendering, external stylesheet/image fetch, JavaScript execution for network documents, live native-window interaction, non-macOS platform check, matched performance benchmark, allocation profile or RSS measurement was performed. The live HTTPS fetch is transport-level evidence only. The work does not establish CSS 3.0, ES2026 JavaScript or overall browser readiness. Foundation may hold response bytes outside the Rust body's 8 MiB cap; no whole-process memory bound is claimed.
+No user-triggered HTTPS navigation, external-document rendering, external stylesheet/image fetch, remote page JavaScript execution, live native-window interaction for external pages, non-macOS platform check, matched performance benchmark, allocation profile or RSS measurement was performed. The live fetch is transport-level evidence only. The 8 MiB body cap does not bound Foundation's internal buffers or later HTML parse/layout CPU. This work does not establish CSS 3.0, ES2026 JavaScript or overall browser readiness.
 
 ## Known limitations and risks
 
-- `fetch_main_document` blocks until completion, cancellation or deadline; never call it on the event/render thread.
-- URLSession callbacks and its internal response storage are not a whole-process memory bound, even though callback copying and retained Rust body bytes are bounded.
-- The transport rejects redirects and handles only credential-free HTTPS GET HTML. It does not fetch CSS, images, scripts or other page resources.
-- Keep page scripts disabled for external documents until origin/resource policy, isolation, runtime budgets and adversarial coverage justify enabling them.
+- Never call `fetch_main_document` on the event/render thread; use `MainDocumentLoader`.
+- URLSession and Foundation may retain response data outside the Rust body cap; no whole-process memory bound is claimed.
+- Only credential-free HTTPS GET HTML with status 200, UTF-8 and identity encoding is supported. Redirects and subresource fetches are not.
+- Do not run page scripts on fetched documents. Keep remote stylesheet/image loading disabled until each resource path has bounded scheduling and origin/security policy.
 
 ## Why this handover was prepared
 
-The bounded transport and its deadline/cancellation correction are locally green and exact-reviewed. The assigned product-readiness goal remains active; the next commit should establish a bounded asynchronous owner for this blocking API.
+The transport, deadline correction and worker are locally green and exact-reviewed. The broader browser-readiness objective remains active; the next source slice should make one validated HTTPS URL user-triggerable and render its response as a static document.
 
-## Next bounded target — persistent latest-request HTTPS worker
+## Next bounded target — user-triggered static HTTPS document
 
-Add a persistent background loader around `fetch_main_document` with at most one active request and one replaceable latest pending request. A new request or explicit cancel must signal the active cancellation token without joining on the UI thread. Publish at most one completion carrying its navigation generation and URL, and discard superseded results. Provide an injectable fetch operation and deterministic tests for non-blocking submission, latest-request replacement, cancellation, stale completion suppression, shutdown and the concurrency/pending-work bound.
+Integrate the existing `MainDocumentLoader` into the macOS interactive demo. Extend the bounded address editor to accept a validated absolute HTTPS URL in addition to the existing fixture routes. Route an HTTPS submit through a typed model effect, keep network work off the UI thread, and accept completion only when both its generation and URL match the current pending navigation. Parse and render the accepted HTML using the existing pipeline, while keeping the `FixturePage` type and local fixture history unchanged. When external mode is active, Back must return to the exact fixture page that was displayed before the request. On failure, keep the last committed document and show a bounded status.
 
-**Invariants:** network work never blocks the event/render thread; at most one transport request is active and at most one latest request is pending; cancellation never requires a UI-thread join; only matching generation and URL results are publishable; use the existing HTTPS-only, credential-free, no-redirect transport; keep remote scripts and subresources disabled.
+**Invariants:** only `NavigationUrl`-validated credential-free HTTPS requests reach the worker; never block or join on the UI thread; cancel or invalidate pending work on fixture navigation, reload, Back and close; stale success and failure never replace or report over the current page; remote documents do not start `spawn_fixture_worker`; external linked stylesheets, images, scripts and links remain unsupported; preserve existing fixture navigation/history behavior.
 
-**Scope:** macOS platform loader and focused tests, adding a small dedicated module if that keeps worker ownership separate from Objective-C transport callbacks. No fixture routing or rendering changes are required in this commit.
+**Scope:** the interactive demo's address/model/effect/event-wake path, static response parsing/rendering, and deterministic example tests. Keep remote page state separate from the widely referenced `FixturePage` enum instead of making that fixture type represent external pages.
 
-**Evidence:** deterministic synchronization proves submission returns while a test fetch remains blocked, replacement cancels and supersedes prior work, stale success/error cannot publish after the latest request, and only one fetch closure is active. Run focused tests, format, `git diff --check`, `./scripts/assert-no-ci.sh` and the full `./scripts/check-local.sh` gate when available.
+**Evidence:** cover HTTPS URL acceptance and invalid-scheme/credential rejection, immediate address submission, current generation+URL response acceptance, successful static HTML render, stale success/error after a newer HTTPS or fixture navigation, failure preserving the committed document, Back restoring the exact fixture state/history, and absence of page worker/subresource loading for remote HTML. Run focused example tests, formatting, `git diff --check`, `./scripts/assert-no-ci.sh` and the full local gate. Attempt a native demo smoke for the user-visible flow; record if window automation prevents observing it.
 
-**Non-goals:** address-bar integration, navigation/history changes, parsing/rendering remote HTML, external resources, redirects, HTTP, cookies, cache, downloads and page scripts. After this worker is exact-reviewed, wire it to the existing demo address and event-loop wake path, then implement current-generation external HTML parsing/rendering in its own bounded slices.
+**Non-goals:** external links/navigation history beyond returning to the current fixture entry, redirects, HTTP, external stylesheets/images/scripts, downloads, permissions, cookies, persistent cache and general web-platform conformance. Follow with separate bounded slices for external page history and safe resource scheduling, then continue the CSS 3.0, ES2026 and interactivity coverage without claiming full readiness from this first network page.
 
 ## PR / CI constraints
 
-Do not create a new PR or push without explicit authorization. Do not add hosted CI. Continue the broad CSS 3.0, ES2026 and user-interactivity objective in verified slices, and do not claim overall browser readiness until its actual gates are satisfied.
+Do not create a new PR or push without explicit authorization. Do not add hosted CI. Continue the full CSS 3.0, ES2026 JavaScript and user-interactivity objective in verified increments; do not redefine completion around this transport milestone or claim browser readiness until its full product gates are proven.
 
 ## Historical handover — bounded collapsed CSS `word-spacing` (superseded)
 
