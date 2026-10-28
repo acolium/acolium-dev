@@ -4,7 +4,7 @@
 
 Static HTTPS pages support pointer activation of rendered, enabled checkboxes and radios. An explicit `<label for>` for a supported text or checkable control dispatches its click through the page worker, then focuses the associated control. Sequential Tab focus includes checkboxes and one stop for each enabled radio group. Space activates a focused checkbox or radio, and the existing radio arrow default moves focus and checkedness through the radio group. Worker snapshots update checkedness selectors and rendered styles. External document workers do not install trusted fixture listeners; page scripts and inline event-handler attributes remain inert.
 
-Buttons, selects and form submission remain unsupported. Disabled controls are excluded from focus and activation. The CPU fixture supplies authored width, height and display declarations for its checkboxes and radios; this evidence does not establish default native control appearance.
+Buttons and form submission remain unsupported. Static HTTPS single-select support is limited to one represented select per document and is covered separately in [external single-select evidence](external-single-select.md). Disabled controls are excluded from focus and activation. The CPU fixture supplies authored width, height and display declarations for its checkboxes and radios; this evidence does not establish default native control appearance.
 
 ## Deterministic coverage
 

@@ -2,67 +2,61 @@
 
 ## Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head before this handover correction: `2d7dbea3ce7b5550de1f6e48bd17a2b6c354ca69` (`docs: sync static HTTPS capability handover`), parent `2952c754e63cabe9466e6f11bf5b406c276e2f7b`. This plan and the external-image evidence descriptions are updated in the immediately following documentation correction; resolve that correction's full hash from the current `HEAD`.
-- Commits in this continuation: `62fe871b6e3b0bc03397f38d11b9e15fe852b43f` enables static HTTPS text input and textarea editing; `2952c754e63cabe9466e6f11bf5b406c276e2f7b` adds external checkbox/radio pointer and keyboard defaults, label forwarding, radio-group focus and checked-state restyles. The latter received fresh exact review from `/root/review_external_choice_commit` against `62fe871b6e3b0bc03397f38d11b9e15fe852b43f`. The reviewer found no behavior defect, passed the 20 `external_` tests, 7 `label` tests and `git diff-tree --check`, and identified a P2 documentation mismatch now corrected here and in `docs/platform/macos.md` and `docs/architecture/00-system-overview.md`.
-- `2d7dbea3ce7b5550de1f6e48bd17a2b6c354ca69` updated the current handover and platform/system overview after review of `2952c754`. Fresh exact review `/root/review_https_handover_correction` found one P2: the [macOS platform contract](../platform/macos.md), [interactive demo evidence](../evidence/interactive-demo.md) and [navigation controller evidence](../evidence/browser-navigation-controller.md) still said external image loading was absent. This correction updates those claims and the [navigation URL evidence](../evidence/browser-navigation-url.md). The reviewer passed `git diff-tree --check`, `./scripts/assert-no-ci.sh` and the no-CI absence check; no tests were run for the documentation commit.
-- Earlier branch work bounded same-origin stylesheet and PNG/JPEG image loading for static HTTPS pages. Do not resume the superseded image implementation target recorded in older historical handovers.
-- No PR is attached. Do not push or create a PR without explicit authorization. Keep `.github/workflows/` absent; hosted CI remains prohibited. Every commit requires a fresh GPT-6 Luna High exact review before the next commit; make any review correction as its own reviewed commit.
+- Branch: codex/product-readiness-css-js-2026-10-23.
+- Source head before this handover commit: 318e60a0e049dfc3a07b324cf23713bfe5ee02d (platform: keep select typeahead active in menu), parent ca80f1c15881111e144c83ce0cf8593c899c35b8.
+- The branch remains local. Do not push or create a pull request without explicit authorization. Keep .github/workflows/ absent; hosted CI is prohibited.
+- Review each exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address review findings in their own source or documentation commit, then obtain that correction commit's exact review before continuing.
 
-## Completed target — script-free external text and choice controls
+## Target completed — bounded static HTTPS single-select interaction
 
-Static HTTPS documents use the generation-scoped page worker for committed text edits and enabled checkbox/radio pointer, Tab, Space and radio-arrow defaults. Explicit labels forward pointer activation to supported text or checkable controls, with app-side focus applied only after the correlated worker result. External workers do not install the trusted fixture listener set; page scripts and inline event attributes stay inert. Current-generation snapshots preserve CSS, PNG/JPEG images and fragment targets. Buttons, selects and form submission remain unsupported.
+A static HTTPS document now represents only its first tree-order visible, enabled, rendered select with display size one. That select joins external focus order and supports pointer open/pick, explicit-label focus/open, Enter and Space open/commit, menu navigation, Escape dismissal, and committed-text type-ahead while the popup is open or closed. Disabled options are filtered. Worker snapshots update selectedness and checked-option style. The popup is bound to its document generation so a navigation cannot leave stale menu state attached to reused node IDs. External page scripts and inline event handlers remain inert. Later selects, listboxes, buttons and form submission remain unsupported.
 
 ## Commits and exact reviews
 
-- `62fe871b6e3b0bc03397f38d11b9e15fe852b43f` — `platform: enable static page text entry`. Fresh GPT-6 Luna High exact review `/root/review_static_text_entry_commit` found no actionable findings.
-- `2952c754e63cabe9466e6f11bf5b406c276e2f7b` — `platform: enable static HTTPS choice controls`. Fresh GPT-6 Luna High exact review `/root/review_external_choice_commit` found no behavior defect and requested the platform/handover documentation correction recorded in the current commit.
-- `2d7dbea3ce7b5550de1f6e48bd17a2b6c354ca69` — `docs: sync static HTTPS capability handover`. Fresh GPT-6 Luna High exact review `/root/review_https_handover_correction` requested a separate correction for stale external-image claims; it did not identify a source behavior defect.
-- This documentation correction is checked and committed directly after `2d7dbea`; its hash is the current `HEAD` when this plan is read.
+- ca80f1c15881111e144c83ce0cf8593c899c35b8 — platform: enable static HTTPS single-select controls. Fresh exact review by /root/review_external_single_select_commit found a P2: committed-text type-ahead was suppressed while the menu was open.
+- 318e60a0e049dfc3a07b324cf23713bfe5ee02d — platform: keep select typeahead active in menu. Fresh exact review by /root/review_open_select_typeahead_correction found no actionable findings. The reviewer verified HEAD and parent binding, generation and keydown guards, task ordering, and the open-menu regression.
 
-## Verification actually performed on `2952c754`
+## Verification performed on the source correction
 
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo external_ -- --nocapture` passed 20 tests.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo label -- --nocapture` passed 7 tests.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0: workspace tests and doctests, 240 interactive-demo tests, 2 native-render tests, strict Clippy and local policy checks passed.
-- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed with render traces matching fixtures.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and the assertion that `.github/workflows/` is absent passed.
-- The exact-commit reviewer independently passed the two focused suites and `git diff-tree --check`.
+- The focused integration test passed: CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo external_single_select_pointer_and_keyboard_defaults_are_bounded_and_script_free -- --nocapture.
+- cargo +1.87.0 fmt --all -- --check and RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh passed. The local gate covered workspace/all-target checking, workspace tests and doctests, 242 interactive-demo tests, 2 native-render tests, strict Clippy and the no-hosted-CI assertion. One live HTTPS trust test remained ignored because it requires network access.
+- LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh passed with render traces matching fixtures. git diff --check, ./scripts/assert-no-ci.sh and the absent .github/workflows check passed.
+- CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh rebuilt and validated the ad-hoc signed target/AcroliumPreview.app bundle.
 
-## Verification not performed and evidence limits
+## Verification limits
 
-- `CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh` rebuilt and validated `target/AcroliumPreview.app`. `/usr/bin/open -n /Users/cyfung/Documents/GitHub/acolium-dev/target/AcroliumPreview.app` returned LaunchServices `NSOSStatusErrorDomain -10822`. CUA inventory reported the bundle ID `dev.acrolium.preview` as running, but `cua.getApp("dev.acrolium.preview")` timed out before exposing a window. No external-control input or live external-site interoperability has been observed.
-- No non-macOS runtime, allocator/RSS measurement, full CSS 3.0 suite or ECMAScript 2026 conformance suite was run.
-- CPU/model tests establish the bounded event and snapshot contract only. They do not prove physical macOS input, accessibility behavior, full HTML interoperability or safe production network policy.
+- /usr/bin/open -n target/AcroliumPreview.app returned without reporting an error, and CUA inventory reported Acrolium Preview as running. CUA getApp timed out after 30 seconds by bundle ID and after 45 seconds by app path. No window state or native control interaction was observed.
+- No physical pointer/keyboard input, assistive-technology check, native select acceptance, non-macOS runtime, allocation/RSS measurement, full CSS 3.0 suite or ECMAScript 2026 conformance suite was run.
+- Deterministic CPU/model tests establish bounded worker and host behavior only. They do not establish full HTML control interoperability, full CSS/JavaScript conformance or production network safety.
 
 ## Before/after observations
 
-Before `62fe871b`, static HTTPS text controls had no editing route. After that commit, rendered text inputs and textareas accept committed text through the script-free worker. Before `2952c754`, static HTTPS checkboxes and radios had no focus or activation route. They now support the tested pointer and keyboard defaults, and explicit labels can activate and focus supported text or choice controls.
+Before ca80f1c, static HTTPS selects had no external pointer or keyboard interaction route. The implementation represented one visible enabled rendered size-one select, with its menu attached to the current document generation. Review then exposed missing type-ahead while open; 318e60a enabled the existing committed-text route for that state, and its integration test now checks the selected and active option together.
 
 ## Known limitations and risks
 
-- CSS parsing/layout and the JavaScript runtime remain bounded subsets; neither full CSS Level 3 nor ECMAScript 2026 conformance is established.
-- Static HTTPS pages remain script-free. Buttons, selects and form submission are unsupported. CSS `url()` and `@import`, redirects, downloads, cookies and persistent history remain unsupported.
-- External URL origin checks do not authorize destination IP addresses or restrict loopback/private addresses, ports or DNS rebinding. Do not describe this preview as a production network security policy.
-- Physical native text, pointer, keyboard and IME acceptance remains unverified for the current change.
+- CSS parsing/layout and the JavaScript runtime remain bounded subsets. Neither full CSS Level 3 nor ECMAScript 2026 conformance is established.
+- External pages remain script-free. Only the first represented size-one select is interactive; buttons, form submission, later selects and external listboxes are unsupported.
+- URL origin checks do not authorize destination IP addresses or restrict loopback/private addresses, ports or DNS rebinding. Do not describe this preview as a production network security policy.
+- Physical native external-control interaction remains unverified because CUA could not bind the running preview window.
 
 ## Why this handover was prepared
 
-The choice-control commit is locally green and its exact reviewer found no behavior defect. A first documentation correction had a fresh review, which found additional stale external-image claims in platform and evidence pages; this separate correction closes those gaps before continuing the active product-readiness goal.
+The single-select source slice and its reviewer-requested type-ahead correction are locally verified and exact-reviewed. The packaged preview rebuilt and appears in app inventory, but native input could not be observed. Capability docs and this current handover are being synchronized before choosing the next deterministic source slice.
 
-## Next bounded target — packaged macOS interaction check for external choices
+## Next bounded target — script-free external details disclosure
 
-Reconnect to or relaunch the validated packaged macOS preview, then navigate to a reachable static HTTPS page containing ordinary enabled and disabled checkboxes and a radio group. Use CUA/native-window input to verify pointer activation, Tab order, Space activation, radio arrows, disabled suppression and script inertness. The package build succeeded, but LaunchServices returned `-10822`; CUA inventory lists `dev.acrolium.preview` as running while app inspection times out. Record any changed launch evidence, the exact URL, observed control behavior and platform/build revision. If a native interaction fails, reproduce it in the existing model test before changing source.
+Implement a bounded external-page disclosure interaction for the first summary child of each details element. A rendered summary joins sequential Tab order and can toggle its owning details element by primary pointer activation, Enter or Space. Closed details content stays out of layout, paint and hit testing; opening and closing updates the same generation-scoped worker snapshot and reruns the normal style/layout/paint path.
 
-**Invariants:** do not enable external scripts, submit forms, modify the public test page or persist user data. Keep interaction on the current document generation and retain disabled-control filtering.
+**Invariants:** keep external scripts and inline handlers inert; bind every action to the current document generation; preserve summary and descendant DOM order; honor ordinary visibility and disabled-state rules; do not enable general buttons, forms, named disclosure groups, shadow DOM or public focus APIs.
 
-**Evidence:** package/build output, successful window launch, observed URL/title, concise CUA input/result trace, and any failure reproduced by a deterministic regression. If no suitable page is reachable or the app cannot be launched, record the exact failure and move to the next independently verifiable source target rather than claiming native acceptance.
+**Evidence:** test initially open and closed details, first-summary focus order, visible and hidden content/layout/hits, one pointer toggle per activation, Enter/Space behavior, and current-generation rejection. Cover the supported cancellation boundary without installing external listeners. Compare existing fixture traces, run focused and full local checks, formatting, render smoke, diff and no-CI checks. Attempt native interaction only if CUA can observe the app window; do not treat app inventory as input acceptance.
 
-**Stop condition:** either the packaged external-control paths are observed working and their limits are recorded, or a reproducible failure has a bounded correction target and deterministic regression. Keep CSS 3.0, ES2026 JavaScript and user-interactivity work active.
+**Stop condition:** the bounded disclosure path passes deterministic tests and local gates, its limits are documented, and the exact source and handover commits receive separate fresh reviews. Keep the overall CSS 3.0, ES2026 JavaScript and user-interactivity goal active.
 
 ## PR / CI constraints
 
-Do not create a new PR or push without explicit authorization. Do not add hosted CI. Continue the broader product-readiness goal in verified increments; do not claim completion without corresponding behavior and evidence.
+Do not create a new PR or push without explicit authorization. Do not add hosted CI. Do not claim overall browser readiness without evidence for the full product target.
 
 ## Historical handover — static HTTPS integration planned (superseded)
 
