@@ -7368,6 +7368,251 @@ mod tests {
     }
 
     #[test]
+    fn child_node_replace_with_replaces_text_and_removes_in_place() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const parent = document.getElementById('status');
+                  globalThis.replaceOriginal = parent.firstChild;
+                  globalThis.replaceParent = parent;
+                  globalThis.replaceBefore = document.createElement('b');
+                  globalThis.replaceOld = document.createElement('div');
+                  replaceOld.setAttribute('id', 'replace-target');
+                  replaceOld.appendChild(document.createTextNode('old child'));
+                  globalThis.replaceText = document.createTextNode('middle');
+                  globalThis.replaceAfter = document.createTextNode('tail');
+                  globalThis.replaceNew = document.createElement('section');
+                  replaceNew.setAttribute('id', 'replace-target');
+                  globalThis.replaceNewLeaf = document.createTextNode('new child');
+                  replaceNew.appendChild(replaceNewLeaf);
+                  parent.insertBefore(replaceBefore, replaceOriginal);
+                  parent.insertBefore(replaceOld, replaceOriginal);
+                  parent.insertBefore(replaceText, replaceOriginal);
+                  parent.appendChild(replaceAfter);
+                  globalThis.replaceSnapshot = document.querySelectorAll('#replace-target');
+                  globalThis.replaceNewText = document.createTextNode('replacement text');
+                  globalThis.replaceRemove = document.createElement('aside');
+                  parent.appendChild(replaceRemove);
+                  globalThis.replaceParentless = document.createElement('aside');
+                  const descriptor = Object.getOwnPropertyDescriptor(
+                    Object.getPrototypeOf(Object.getPrototypeOf(replaceOld)), 'replaceWith'
+                  );
+                  return typeof replaceOld.replaceWith === 'function'
+                    && typeof replaceText.replaceWith === 'function'
+                    && replaceOld.replaceWith.length === 0
+                    && typeof document.replaceWith === 'undefined'
+                    && descriptor !== undefined
+                    && descriptor.value === replaceOld.replaceWith
+                    && descriptor.writable
+                    && descriptor.enumerable
+                    && descriptor.configurable;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "replaceWith is exposed on Element and Text wrappers through ChildNode"
+        );
+        let focused = runtime
+            .with_document(|document| {
+                document
+                    .node_ids()
+                    .find(|id| {
+                        document
+                            .get_element_attribute_value(*id, "id")
+                            .ok()
+                            .flatten()
+                            .as_deref()
+                            == Some("replace-target")
+                    })
+                    .expect("the fixture has the replacement target")
+            })
+            .expect("document remains bound");
+        runtime
+            .set_document_focus_target(Some(focused))
+            .expect("replacement target is connected");
+        let before_element_replace = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const result = replaceOld.replaceWith(replaceNew);
+                  return result === undefined
+                    && replaceOld.parentNode === null
+                    && !replaceOld.isConnected
+                    && replaceOld.firstChild.textContent === 'old child'
+                    && replaceBefore.nextSibling === replaceNew
+                    && replaceNew.nextSibling === replaceText
+                    && replaceText.nextSibling === replaceOriginal
+                    && replaceOriginal.nextSibling === replaceAfter
+                    && replaceRemove.previousSibling === replaceAfter
+                    && replaceNew.firstChild === replaceNewLeaf
+                    && document.querySelector('#replace-target') === replaceNew
+                    && replaceSnapshot.length === 1
+                    && replaceSnapshot[0] === replaceOld
+                    && document.querySelector(':focus') === null;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "element replacement preserves order and wrappers while refreshing live state"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_element_replace + 1),
+            "element replacement advances the document revision once"
+        );
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const result = replaceText.replaceWith(replaceNewText);
+                  const textReplaced = result === undefined
+                    && replaceText.parentNode === null
+                    && replaceNew.previousSibling === replaceBefore
+                    && replaceNew.nextSibling === replaceNewText
+                    && replaceNewText.nextSibling === replaceOriginal
+                    && replaceOriginal.nextSibling === replaceAfter
+                    && replaceRemove.previousSibling === replaceAfter
+                    && replaceText.data === 'middle';
+                  const removed = replaceRemove.replaceWith();
+                  const removedText = replaceNewText.replaceWith();
+                  const parentless = replaceParentless.replaceWith({}, {});
+                  return textReplaced
+                    && removed === undefined
+                    && removedText === undefined
+                    && replaceRemove.parentNode === null
+                    && replaceNewText.parentNode === null
+                    && parentless === undefined
+                    && replaceParentless.parentNode === null;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "text replacement, zero-argument removal and parentless no-op retain bounded semantics"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_element_replace + 4),
+            "text replacement and both effective removals each advance once; parentless no-op does not"
+        );
+    }
+
+    #[test]
+    fn child_node_replace_with_rejects_unsupported_inputs_atomically() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_status("Ready"))
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.replaceParent = document.getElementById('status'); globalThis.replaceOld = document.createElement('div'); globalThis.replaceDetached = document.createElement('b'); globalThis.replaceOtherParent = document.createElement('aside'); globalThis.replaceAttached = document.createElement('i'); globalThis.rootTextCandidate = document.createTextNode('invalid root child'); globalThis.rootElementCandidate = document.createElement('section'); rootElementCandidate.setAttribute('id', 'status'); replaceOtherParent.appendChild(replaceAttached); replaceParent.appendChild(replaceOld); globalThis.replaceMethod = replaceOld.replaceWith; true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        let revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        assert_throws_named(&mut runtime, "replaceOld.replaceWith('text')", "TypeError");
+        assert_throws_named(
+            &mut runtime,
+            "replaceOld.replaceWith(replaceDetached, replaceDetached)",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "replaceOld.replaceWith(replaceAttached)",
+            "HierarchyRequestError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "replaceParent.replaceWith(rootTextCandidate)",
+            "HierarchyRequestError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "replaceMethod.call(document, replaceDetached)",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "replaceMethod.call({}, replaceDetached)",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision),
+            "unsupported inputs leave document links and revision unchanged"
+        );
+        assert_eq!(
+            runtime.evaluate("replaceParent.lastChild === replaceOld && replaceOld.parentNode === replaceParent && replaceDetached.parentNode === null"),
+            Ok(ScriptValue::Boolean(true)),
+            "rejected replacements preserve source and replacement state"
+        );
+        assert_eq!(
+            runtime.evaluate("replaceParent.replaceWith(rootElementCandidate) === undefined"),
+            Ok(ScriptValue::Boolean(true)),
+            "document-root replacement returns undefined"
+        );
+        assert_eq!(
+            runtime.evaluate("replaceParent.parentNode === null"),
+            Ok(ScriptValue::Boolean(true)),
+            "document-root replacement detaches the old element"
+        );
+        assert_eq!(
+            runtime.evaluate("rootElementCandidate.parentNode.nodeType"),
+            Ok(ScriptValue::Number(9.0)),
+            "document-root replacement retains the Document parent"
+        );
+        assert_eq!(
+            runtime.evaluate("document.getElementById('status') === rootElementCandidate"),
+            Ok(ScriptValue::Boolean(true)),
+            "document-root replacement is visible to live lookup"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision + 1),
+            "document-root replacement advances one revision"
+        );
+
+        runtime
+            .evaluate(
+                "globalThis.staleReplaceParent = replaceParent; globalThis.staleReplaceNode = replaceDetached; true",
+            )
+            .expect("stale wrappers are retained");
+        runtime
+            .bind_document(document_with_status("Fresh"))
+            .expect("replacement document binds");
+        runtime
+            .evaluate(
+                "globalThis.freshReplaceParent = document.getElementById('status'); globalThis.freshReplaceOld = document.createElement('div'); freshReplaceParent.appendChild(freshReplaceOld); true",
+            )
+            .expect("fresh replacement target is prepared");
+        let fresh_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("replacement document remains bound");
+        assert_throws_named(
+            &mut runtime,
+            "freshReplaceOld.replaceWith(staleReplaceNode)",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "staleReplaceParent.replaceWith(freshReplaceOld)",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(fresh_revision),
+            "stale replacement handles cannot mutate the new document"
+        );
+    }
+
+    #[test]
     fn insert_before_returns_stable_wrapper_and_preserves_order() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

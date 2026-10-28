@@ -4383,7 +4383,38 @@ const DOM_BOOTSTRAP: &str = r#"
   });
   const childNodePrototype = objectCreate(nodePrototype);
   defineWebIdlProperties(childNodePrototype, {
-    remove: { value() { bridge.removeNode(handleFor(this)); } }
+    remove: { value() { bridge.removeNode(handleFor(this)); } },
+    replaceWith: { value() {
+      const receiver = handleFor(this);
+      const receiverType = bridge.nodeType(receiver);
+      if (receiverType !== 1 && receiverType !== 3) {
+        throw new TypeErrorCtor("replaceWith requires an Element or Text receiver");
+      }
+      if (arguments.length === 0) {
+        bridge.removeNode(receiver);
+        return;
+      }
+      const parent = bridge.parentNode(receiver);
+      if (parent === null || parent === undefined) return;
+      if (arguments.length !== 1) {
+        throw new TypeErrorCtor("replaceWith supports at most one node argument");
+      }
+      const newChild = handleFor(arguments[0]);
+      const replacementType = bridge.nodeType(newChild);
+      if (replacementType !== 1 && replacementType !== 3) {
+        throw namedError("HierarchyRequestError", "The requested replacement would violate the node hierarchy");
+      }
+      if (bridge.nodeType(parent) === 9 && (receiverType !== 1 || replacementType !== 1)) {
+        throw namedError("HierarchyRequestError", "The requested replacement would violate the document hierarchy");
+      }
+      const result = bridge.replaceChild(parent, receiver, newChild);
+      if (result === 1) {
+        throw namedError("NotFoundError", "The node to be replaced is not a child of its parent");
+      }
+      if (result === 2) {
+        throw namedError("HierarchyRequestError", "The requested replacement would violate the node hierarchy");
+      }
+    } }
   });
   const elementPrototype = objectCreate(childNodePrototype);
   Object.defineProperties(elementPrototype, {
