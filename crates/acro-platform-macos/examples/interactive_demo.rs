@@ -14,7 +14,7 @@ mod demo {
         NavigationGeneration, NavigationUrl, NavigationUrlError,
         PAGE_WORKER_DISPATCH_RESULT_CAPACITY, PageDispatchDiagnostics, PageTaskDispatchOutcome,
         PageWorker, PageWorkerDispatchResult, PageWorkerSubmitOutcome, StylesheetResponseSet,
-        TextareaVisualCaretTarget, discover_stylesheet_references,
+        TextareaVisualCaretTarget, discover_image_references, discover_stylesheet_references,
     };
     use acro_dom::{Document, ElementData, NodeKind};
     use acro_engine::{
@@ -39,9 +39,9 @@ mod demo {
         ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics,
     };
     use acro_platform_macos::{
-        MacApplication, MacPointerSample, MacWindow, MacWindowHandler, MainDocumentFetchError,
-        MainDocumentLoadCompletion, MainDocumentLoader, StylesheetLoadCompletion,
-        StylesheetLoadRequest, StylesheetLoader,
+        ImageLoadCompletion, ImageLoadRequest, ImageLoader, MacApplication, MacPointerSample,
+        MacWindow, MacWindowHandler, MainDocumentFetchError, MainDocumentLoadCompletion,
+        MainDocumentLoader, StylesheetLoadCompletion, StylesheetLoadRequest, StylesheetLoader,
     };
     use acro_scene::{
         OverlayRect, Scene, SceneBlockScrollPort, SceneGeneration, SceneHit, ScrollbarOverlayRect,
@@ -426,6 +426,11 @@ mod demo {
 
     enum ExternalStylesheetAction {
         Submit(Box<StylesheetLoadRequest>),
+        Cancel,
+    }
+
+    enum ExternalImageAction {
+        Submit(Box<ImageLoadRequest>),
         Cancel,
     }
 
@@ -1622,6 +1627,8 @@ mod demo {
         external_load_action: Option<ExternalLoadAction>,
         external_stylesheet_action: Option<ExternalStylesheetAction>,
         external_stylesheets: Option<StylesheetResponseSet>,
+        external_image_action: Option<ExternalImageAction>,
+        external_image_resources: Option<Arc<acro_image::ImageResources>>,
         pending_external_history_action: Option<ExternalHistoryAction>,
         external_history: Vec<NavigationUrl>,
         external_history_index: Option<usize>,
@@ -1699,6 +1706,8 @@ mod demo {
                 external_load_action: None,
                 external_stylesheet_action: None,
                 external_stylesheets: None,
+                external_image_action: None,
+                external_image_resources: None,
                 pending_external_history_action: None,
                 external_history: Vec::new(),
                 external_history_index: None,
@@ -6180,6 +6189,14 @@ mod demo {
                     .map(|request| ExternalStylesheetAction::Submit(Box::new(request)))
                     .unwrap_or(ExternalStylesheetAction::Cancel)
             };
+            let image_discovery = discover_image_references(&request.url, &document);
+            let image_action = if image_discovery.references().is_empty() {
+                ExternalImageAction::Cancel
+            } else {
+                ImageLoadRequest::new(generation, request.url.clone(), image_discovery)
+                    .map(|request| ExternalImageAction::Submit(Box::new(request)))
+                    .unwrap_or(ExternalImageAction::Cancel)
+            };
             let decoded_fragment = request.url.decoded_fragment();
             let (mut output, target_target) = match render_document_with_target(
                 document,
@@ -6211,6 +6228,8 @@ mod demo {
             self.external_url = Some(request.url.clone());
             self.external_stylesheets = None;
             self.external_stylesheet_action = Some(stylesheet_action);
+            self.external_image_action = Some(image_action);
+            self.external_image_resources = None;
             self.document_generation = Some(generation);
             self.rendered_page = None;
             self.address.error = None;
@@ -6272,6 +6291,47 @@ mod demo {
             Ok(true)
         }
 
+        fn complete_external_images(
+            &mut self,
+            completion: ImageLoadCompletion,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            let (generation, url, resources) = completion.into_parts();
+            self.complete_external_image_parts(generation, url, resources, font)
+        }
+
+        fn complete_external_image_parts(
+            &mut self,
+            generation: NavigationGeneration,
+            url: NavigationUrl,
+            resources: Arc<acro_image::ImageResources>,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            if !self.external_mode
+                || self.document_generation != Some(generation)
+                || self
+                    .external_url
+                    .as_ref()
+                    .is_none_or(|current| !same_external_document(current, &url))
+            {
+                return Ok(false);
+            }
+            let previous_count = self
+                .external_image_resources
+                .as_ref()
+                .map_or(0, |images| images.stats().resource_count);
+            let resource_count = resources.stats().resource_count;
+            self.external_image_resources = Some(resources);
+            if resource_count == previous_count {
+                return Ok(false);
+            }
+            let Some(metrics) = self.metrics else {
+                return Ok(false);
+            };
+            self.rebuild_scene_with_options(metrics.logical_viewport(), font, false, true)?;
+            Ok(true)
+        }
+
         fn leave_external_mode(&mut self) -> Option<Point> {
             if !self.external_mode {
                 return None;
@@ -6280,6 +6340,8 @@ mod demo {
             self.external_url = None;
             self.external_stylesheets = None;
             self.external_stylesheet_action = Some(ExternalStylesheetAction::Cancel);
+            self.external_image_action = Some(ExternalImageAction::Cancel);
+            self.external_image_resources = None;
             self.rendered_page = None;
             self.document_generation = Some(self.navigation.generation());
             self.retained_document = self.fixture_return_document.take();
@@ -6693,7 +6755,9 @@ mod demo {
             let viewport = metrics.logical_viewport();
             let layout_viewport = self.layout_viewport(viewport);
             let images = if self.external_mode {
-                empty_image_resources()
+                self.external_image_resources
+                    .clone()
+                    .unwrap_or_else(empty_image_resources)
             } else {
                 fixture_image_resources()?
             };
@@ -7192,7 +7256,9 @@ mod demo {
                         (document_generation == generation).then_some(document)
                     });
             let images = if self.external_mode {
-                empty_image_resources()
+                self.external_image_resources
+                    .clone()
+                    .unwrap_or_else(empty_image_resources)
             } else {
                 fixture_image_resources()?
             };
@@ -8523,6 +8589,7 @@ mod demo {
         event_loop_waker: Option<Arc<dyn Fn() + Send + Sync>>,
         main_document_loader: Option<MainDocumentLoader>,
         stylesheet_loader: Option<StylesheetLoader>,
+        image_loader: Option<ImageLoader>,
         page_worker: Option<LivePageWorker>,
         pending_page_tasks: Option<BrowserTaskQueue>,
         next_dispatch_result_id: Option<u64>,
@@ -8549,6 +8616,9 @@ mod demo {
                     loader.cancel();
                 }
                 if let Some(loader) = self.stylesheet_loader.as_ref() {
+                    loader.cancel();
+                }
+                if let Some(loader) = self.image_loader.as_ref() {
                     loader.cancel();
                 }
             }
@@ -8826,6 +8896,10 @@ mod demo {
                     self.error = Some(error.to_string());
                     return;
                 }
+                if let Err(error) = self.apply_pending_external_image_action() {
+                    self.error = Some(error.to_string());
+                    return;
+                }
                 if let Err(error) = self.sync_page_worker() {
                     self.error = Some(error.to_string());
                     return;
@@ -8840,6 +8914,22 @@ mod demo {
                 match self
                     .model
                     .complete_external_stylesheets(completion, &font as &dyn TextMeasurer)
+                {
+                    Ok(changed) => redraw |= changed,
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        return;
+                    }
+                }
+            }
+            if let Some(completion) = self
+                .image_loader
+                .as_ref()
+                .and_then(ImageLoader::take_completion)
+            {
+                match self
+                    .model
+                    .complete_external_images(completion, &font as &dyn TextMeasurer)
                 {
                     Ok(changed) => redraw |= changed,
                     Err(error) => {
@@ -8904,12 +8994,22 @@ mod demo {
             if let Some(action) = self.model.external_stylesheet_action.take() {
                 self.apply_external_stylesheet_action(action)?;
             }
+            if let Some(action) = self.model.external_image_action.take() {
+                self.apply_external_image_action(action)?;
+            }
             Ok(())
         }
 
         fn apply_pending_external_stylesheet_action(&mut self) -> Result<(), DemoError> {
             if let Some(action) = self.model.external_stylesheet_action.take() {
                 self.apply_external_stylesheet_action(action)?;
+            }
+            Ok(())
+        }
+
+        fn apply_pending_external_image_action(&mut self) -> Result<(), DemoError> {
+            if let Some(action) = self.model.external_image_action.take() {
+                self.apply_external_image_action(action)?;
             }
             Ok(())
         }
@@ -8935,6 +9035,34 @@ mod demo {
                         self.stylesheet_loader = Some(loader);
                     }
                     if let Some(loader) = self.stylesheet_loader.as_ref() {
+                        loader.submit(*request);
+                    }
+                }
+            }
+            Ok(())
+        }
+
+        fn apply_external_image_action(
+            &mut self,
+            action: ExternalImageAction,
+        ) -> Result<(), DemoError> {
+            match action {
+                ExternalImageAction::Cancel => {
+                    if let Some(loader) = self.image_loader.as_ref() {
+                        loader.cancel();
+                    }
+                }
+                ExternalImageAction::Submit(request) => {
+                    if self.image_loader.is_none() {
+                        let Some(waker) = self.event_loop_waker.clone() else {
+                            return Ok(());
+                        };
+                        let Ok(loader) = ImageLoader::spawn(waker) else {
+                            return Ok(());
+                        };
+                        self.image_loader = Some(loader);
+                    }
+                    if let Some(loader) = self.image_loader.as_ref() {
                         loader.submit(*request);
                     }
                 }
@@ -8971,6 +9099,9 @@ mod demo {
                         loader.submit(request.generation, request.url.clone())
                     });
                     if submitted {
+                        if let Some(loader) = self.image_loader.as_ref() {
+                            loader.cancel();
+                        }
                         Ok(false)
                     } else {
                         self.model.external_load_start_failed(&request, font)
@@ -10413,12 +10544,12 @@ mod demo {
 
         use super::{
             ADDRESS_CARET_WIDTH, AddressEntryError, CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl,
-            DemoInputOutcome, DemoModel, Document, ExternalHistoryAction, ExternalLoadAction,
-            ExternalLoadRequest, ExternalStylesheetAction, FixtureAddressEditor, FixtureLocation,
-            FixtureNavigationError, FixtureNavigator, FixturePage, INDEX_HTML, InteractiveDemo,
-            LivePageWorker, MAX_ADDRESS_INPUT_BYTES, MAX_HISTORY_ENTRIES, MacWindowHandler,
-            MainDocumentFetchError, MainDocumentResponse, NavigationUrl,
-            PRIMARY_DOUBLE_CLICK_THRESHOLDS, PageFocusCandidate, PageFocusKind,
+            DemoInputOutcome, DemoModel, Document, ExternalHistoryAction, ExternalImageAction,
+            ExternalLoadAction, ExternalLoadRequest, ExternalStylesheetAction,
+            FixtureAddressEditor, FixtureLocation, FixtureNavigationError, FixtureNavigator,
+            FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker, MAX_ADDRESS_INPUT_BYTES,
+            MAX_HISTORY_ENTRIES, MacWindowHandler, MainDocumentFetchError, MainDocumentResponse,
+            NavigationUrl, PRIMARY_DOUBLE_CLICK_THRESHOLDS, PageFocusCandidate, PageFocusKind,
             PendingLabelDefault, PendingLinkDefault, PendingRadioDefault,
             PendingSingleSelectMenuDefault, PendingTabDefault, PendingTextareaNavigation,
             PrimaryDoubleClickThresholds, RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS,
@@ -10528,6 +10659,14 @@ mod demo {
                 html.as_bytes().to_vec(),
             )
             .expect("test response satisfies the static HTML contract")
+        }
+
+        fn scene_draws_image(model: &DemoModel) -> bool {
+            model
+                .scene
+                .commands()
+                .iter()
+                .any(|command| matches!(command, DisplayCommand::DrawImage { .. }))
         }
 
         fn dispatch_demo_model_event(application: &mut InteractiveDemo, event: PlatformEvent) {
@@ -19112,7 +19251,8 @@ mod demo {
             assert!(
                 element_with_id(&model.retained_document.as_ref().unwrap().1, "remote").is_some()
             );
-            assert!(model.scene.image_hit_regions().is_empty());
+            assert!(model.external_image_resources.is_none());
+            assert!(!scene_draws_image(&model));
 
             let mut application = InteractiveDemo {
                 model,
@@ -19120,6 +19260,144 @@ mod demo {
             };
             application.sync_page_worker().unwrap();
             assert!(application.page_worker.is_none());
+        }
+
+        #[test]
+        fn external_image_request_keeps_authored_source_and_resolved_url_separate() {
+            let mut model = rendered_model(480.0);
+            let request = begin_external_request(&mut model, "https://example.test/page");
+            let html = "<html><head><base href='/assets/'></head><body><img src=' explicit.png '></body></html>";
+            assert!(
+                model
+                    .complete_external_load_parts(
+                        request.generation,
+                        request.url.clone(),
+                        Ok(external_response(&request, html)),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+
+            let Some(ExternalImageAction::Submit(image_request)) =
+                model.external_image_action.take()
+            else {
+                panic!("external image references should create a load request");
+            };
+            let [reference] = image_request.references().references() else {
+                panic!("expected exactly one discovered image");
+            };
+            assert_eq!(reference.source.as_ref(), " explicit.png ");
+            assert_eq!(
+                reference.url.as_str(),
+                "https://example.test/assets/explicit.png"
+            );
+            assert!(model.external_image_resources.is_none());
+            assert!(!scene_draws_image(&model));
+        }
+
+        #[test]
+        fn external_image_snapshots_survive_css_and_interaction_restyles() {
+            let mut model = rendered_model(480.0);
+            let request = begin_external_request(&mut model, "https://example.test/page");
+            let html = "<html><head><link rel='stylesheet' href='site.css'></head><body><img id='image' src='explicit.png' width='32' height='16'></body></html>";
+            assert!(
+                model
+                    .complete_external_load_parts(
+                        request.generation,
+                        request.url.clone(),
+                        Ok(external_response(&request, html)),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert!(model.external_image_action.take().is_some());
+
+            assert!(
+                model
+                    .complete_external_image_parts(
+                        request.generation,
+                        request.url.clone(),
+                        fixture_image_resources().unwrap(),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert!(scene_draws_image(&model));
+
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let discovery = discover_stylesheet_references(&request.url, document);
+            let mut responses = StylesheetResponseSet::new(request.generation, &discovery).unwrap();
+            responses
+                .complete_response(
+                    request.generation,
+                    discovery.references()[0].link_node,
+                    200,
+                    Some("text/css"),
+                    b"img:hover { background-color: #ff0000; }".to_vec(),
+                )
+                .unwrap();
+            assert!(
+                model
+                    .complete_external_stylesheet_parts(
+                        request.generation,
+                        request.url.clone(),
+                        responses,
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert!(scene_draws_image(&model));
+
+            let image =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "image").unwrap();
+            model.hover_target = Some(image);
+            assert!(
+                model
+                    .apply_pending_interaction_restyle(&TestMeasurer)
+                    .unwrap()
+            );
+            assert!(scene_draws_image(&model));
+        }
+
+        #[test]
+        fn stale_external_image_snapshots_cannot_replace_a_new_document() {
+            let mut model = rendered_model(480.0);
+            let old_request = begin_external_request(&mut model, "https://example.test/old");
+            model
+                .complete_external_load_parts(
+                    old_request.generation,
+                    old_request.url.clone(),
+                    Ok(external_response(
+                        &old_request,
+                        "<img src='explicit.png' width='32' height='16'>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model.external_image_action.take();
+
+            let current_request =
+                begin_external_request(&mut model, "https://example.test/current");
+            model
+                .complete_external_load_parts(
+                    current_request.generation,
+                    current_request.url.clone(),
+                    Ok(external_response(&current_request, "<p>Current page</p>")),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(
+                !model
+                    .complete_external_image_parts(
+                        old_request.generation,
+                        old_request.url,
+                        fixture_image_resources().unwrap(),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert!(model.external_image_resources.is_none());
+            assert!(!scene_draws_image(&model));
         }
 
         #[test]
