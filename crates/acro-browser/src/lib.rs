@@ -2,6 +2,7 @@
 //! Browser application state above the document and platform layers.
 
 mod document_snapshot;
+mod main_document_response;
 mod navigation;
 mod navigation_url;
 mod page_worker;
@@ -13,6 +14,9 @@ mod task_runner;
 pub use document_snapshot::{
     DocumentSnapshot, DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits,
     DocumentSnapshotTakeOutcome, InvalidDocumentSnapshotLimits, LatestDocumentSnapshot,
+};
+pub use main_document_response::{
+    MAX_MAIN_DOCUMENT_RESPONSE_BYTES, MainDocumentResponse, MainDocumentResponseError,
 };
 pub use navigation::{
     InvalidHistoryLimit, LoadState, MAX_HISTORY_ENTRIES, NavigationController, NavigationGeneration,
