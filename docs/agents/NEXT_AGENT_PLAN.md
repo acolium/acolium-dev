@@ -4,7 +4,8 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head: `c39af08dcad70b7c81fb250f9a0bcd67cc03f56f` (`demo: apply target styles to static HTTPS pages`), parent `c8862eb6be4c14688174398219ed7d5361b1ac4c`. Its fresh GPT-6 Luna High exact review found no actionable findings; the reviewer inspected the source/diff and did not rerun tests.
-- This documentation/evidence update is being prepared on top of that source commit. Its exact commit hash and fresh review outcome must be recorded in the following handover before any subsequent implementation commit.
+- `6ac130dccf16aaa249c73a394c8dc036274e96b2` — `docs: record external target styling handover`; a fresh GPT-6 Luna High exact review found no actionable findings. The reviewer checked the source-grounded target/history claims, limits, evidence boundaries and next target, and did not rerun tests.
+- This follow-up handover records the exact documentation review before implementation resumes. Its own commit hash and fresh review outcome must be recorded in a later handover before stopping.
 - No PR is attached. Do not push or create a PR without explicit authorization. Keep `.github/workflows/` absent; hosted CI remains prohibited.
 - Earlier navigation source review history: `8f1f97d3d99c9be6e08879ac6231cf5aee0067f4` received two P2 findings, corrected by `9fe92db2a7f1677e9403d2bd4f076d0a9b8ef935`; its leading-BOM finding was corrected by `f8afb51676b620a82aad76611467d09da555dafb`, whose exact review was clean. Documentation commit `754b40cf2a36fe04ebccd6c3d8b700c84c532b90` received two P2 findings about cross-document history loads and mode-specific toolbar history availability; `c8862eb6be4c14688174398219ed7d5361b1ac4c` corrected them and received a clean exact review.
 
