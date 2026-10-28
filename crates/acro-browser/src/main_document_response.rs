@@ -17,6 +17,7 @@ pub enum MainDocumentResponseError {
     UnsupportedCharset,
     UnsupportedContentEncoding,
     BodyTooLarge,
+    BodyAllocationFailed,
     InvalidUtf8,
 }
 
@@ -34,6 +35,9 @@ impl fmt::Display for MainDocumentResponseError {
                 "main document response content encoding is unsupported"
             }
             Self::BodyTooLarge => "main document response exceeds the supported byte limit",
+            Self::BodyAllocationFailed => {
+                "unable to reserve bounded main document response storage"
+            }
             Self::InvalidUtf8 => "main document response is not valid UTF-8",
         };
         formatter.write_str(message)
@@ -49,6 +53,15 @@ pub struct MainDocumentResponseMetadata<'a> {
     pub status: u16,
     pub content_type: Option<&'a str>,
     pub content_encoding: Option<&'a str>,
+}
+
+/// Bounded accumulator for a validated static HTML response body.
+#[must_use]
+pub struct MainDocumentResponseBuilder {
+    generation: NavigationGeneration,
+    url: NavigationUrl,
+    body: Vec<u8>,
+    failure: Option<MainDocumentResponseError>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,31 +86,13 @@ impl MainDocumentResponse {
         metadata: MainDocumentResponseMetadata<'_>,
         body: Vec<u8>,
     ) -> Result<Self, MainDocumentResponseError> {
-        if metadata.generation != expected_generation {
-            return Err(MainDocumentResponseError::StaleGeneration);
-        }
-        if !same_request_target(&requested_url, &metadata.url) {
-            return Err(MainDocumentResponseError::ResponseUrlMismatch);
-        }
-        if metadata.status != 200 {
-            return Err(MainDocumentResponseError::UnsupportedStatus(
-                metadata.status,
-            ));
-        }
-        validate_html_content_type(metadata.content_type)?;
-        validate_identity_encoding(metadata.content_encoding)?;
+        let mut builder =
+            MainDocumentResponseBuilder::new(expected_generation, requested_url, metadata)?;
         if body.len() > MAX_MAIN_DOCUMENT_RESPONSE_BYTES {
             return Err(MainDocumentResponseError::BodyTooLarge);
         }
-        let html = String::from_utf8(body)
-            .map_err(|_| MainDocumentResponseError::InvalidUtf8)?
-            .into_boxed_str();
-
-        Ok(Self {
-            generation: metadata.generation,
-            url: requested_url,
-            html,
-        })
+        builder.body = body;
+        builder.finish()
     }
 
     #[must_use]
@@ -119,12 +114,104 @@ impl MainDocumentResponse {
     }
 }
 
+impl MainDocumentResponseBuilder {
+    /// Validates response identity and headers before accepting any body bytes.
+    ///
+    /// `expected_generation` and `requested_url` must be captured from the same
+    /// navigation request. Response URLs may differ only by their fragment.
+    pub fn new(
+        expected_generation: NavigationGeneration,
+        requested_url: NavigationUrl,
+        metadata: MainDocumentResponseMetadata<'_>,
+    ) -> Result<Self, MainDocumentResponseError> {
+        validate_response_metadata(expected_generation, &requested_url, &metadata)?;
+        Ok(Self {
+            generation: metadata.generation,
+            url: requested_url,
+            body: Vec::new(),
+            failure: None,
+        })
+    }
+
+    /// Appends a response chunk while keeping the retained body within its byte limit.
+    pub fn push_body_chunk(&mut self, chunk: &[u8]) -> Result<(), MainDocumentResponseError> {
+        if let Some(error) = self.failure {
+            return Err(error);
+        }
+        let Some(new_len) = self.body.len().checked_add(chunk.len()) else {
+            return self.fail(MainDocumentResponseError::BodyTooLarge);
+        };
+        if new_len > MAX_MAIN_DOCUMENT_RESPONSE_BYTES {
+            return self.fail(MainDocumentResponseError::BodyTooLarge);
+        }
+
+        if new_len > self.body.capacity() {
+            let current_capacity = self.body.capacity();
+            let growth = current_capacity.max(1024);
+            let target_capacity = new_len
+                .max(current_capacity.saturating_add(growth))
+                .min(MAX_MAIN_DOCUMENT_RESPONSE_BYTES);
+            if self
+                .body
+                .try_reserve_exact(target_capacity.saturating_sub(self.body.len()))
+                .is_err()
+            {
+                return self.fail(MainDocumentResponseError::BodyAllocationFailed);
+            }
+        }
+
+        self.body.extend_from_slice(chunk);
+        Ok(())
+    }
+
+    /// Finishes the response after validating that the complete byte stream is UTF-8.
+    pub fn finish(self) -> Result<MainDocumentResponse, MainDocumentResponseError> {
+        if let Some(error) = self.failure {
+            return Err(error);
+        }
+        let html = String::from_utf8(self.body)
+            .map_err(|_| MainDocumentResponseError::InvalidUtf8)?
+            .into_boxed_str();
+        Ok(MainDocumentResponse {
+            generation: self.generation,
+            url: self.url,
+            html,
+        })
+    }
+
+    fn fail(&mut self, error: MainDocumentResponseError) -> Result<(), MainDocumentResponseError> {
+        self.failure = Some(error);
+        self.body = Vec::new();
+        Err(error)
+    }
+}
+
 fn same_request_target(requested_url: &NavigationUrl, response_url: &NavigationUrl) -> bool {
     let mut requested = requested_url.as_url().clone();
     requested.set_fragment(None);
     let mut response = response_url.as_url().clone();
     response.set_fragment(None);
     requested == response
+}
+
+fn validate_response_metadata(
+    expected_generation: NavigationGeneration,
+    requested_url: &NavigationUrl,
+    metadata: &MainDocumentResponseMetadata<'_>,
+) -> Result<(), MainDocumentResponseError> {
+    if metadata.generation != expected_generation {
+        return Err(MainDocumentResponseError::StaleGeneration);
+    }
+    if !same_request_target(requested_url, &metadata.url) {
+        return Err(MainDocumentResponseError::ResponseUrlMismatch);
+    }
+    if metadata.status != 200 {
+        return Err(MainDocumentResponseError::UnsupportedStatus(
+            metadata.status,
+        ));
+    }
+    validate_html_content_type(metadata.content_type)?;
+    validate_identity_encoding(metadata.content_encoding)
 }
 
 fn validate_html_content_type(content_type: Option<&str>) -> Result<(), MainDocumentResponseError> {
@@ -207,8 +294,8 @@ fn trim_http_whitespace(value: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::{
-        MAX_MAIN_DOCUMENT_RESPONSE_BYTES, MainDocumentResponse, MainDocumentResponseError,
-        MainDocumentResponseMetadata,
+        MAX_MAIN_DOCUMENT_RESPONSE_BYTES, MainDocumentResponse, MainDocumentResponseBuilder,
+        MainDocumentResponseError, MainDocumentResponseMetadata,
     };
     use crate::{NavigationController, NavigationUrl};
 
@@ -246,6 +333,26 @@ mod tests {
                 content_encoding,
             },
             body,
+        )
+    }
+
+    fn response_builder(
+        generation: crate::NavigationGeneration,
+        url: NavigationUrl,
+        status: u16,
+        content_type: Option<&str>,
+        content_encoding: Option<&str>,
+    ) -> Result<MainDocumentResponseBuilder, MainDocumentResponseError> {
+        MainDocumentResponseBuilder::new(
+            generation,
+            url.clone(),
+            MainDocumentResponseMetadata {
+                generation,
+                url,
+                status,
+                content_type,
+                content_encoding,
+            },
         )
     }
 
@@ -377,6 +484,61 @@ mod tests {
                 Err(expected)
             );
         }
+    }
+
+    #[test]
+    fn builds_utf8_html_across_arbitrary_chunk_boundaries() {
+        let (_, request) = navigation();
+        let mut builder = response_builder(
+            request.generation,
+            request.url.clone(),
+            200,
+            Some("text/html; charset=utf-8"),
+            None,
+        )
+        .unwrap();
+        builder.push_body_chunk(b"<main>caf\xc3").unwrap();
+        builder.push_body_chunk(b"\xa9 \xe2").unwrap();
+        builder.push_body_chunk(b"\x82\xac</main>").unwrap();
+
+        let response = builder.finish().unwrap();
+        assert_eq!(response.generation(), request.generation);
+        assert_eq!(response.url(), &request.url);
+        assert_eq!(response.html(), "<main>café €</main>");
+    }
+
+    #[test]
+    fn streamed_body_limit_is_sticky_and_releases_retained_chunks() {
+        let (_, request) = navigation();
+        let mut builder = response_builder(
+            request.generation,
+            request.url,
+            200,
+            Some("text/html"),
+            None,
+        )
+        .unwrap();
+        builder
+            .push_body_chunk(&vec![b'a'; MAX_MAIN_DOCUMENT_RESPONSE_BYTES - 1])
+            .unwrap();
+        builder.push_body_chunk(b"b").unwrap();
+        assert_eq!(builder.body.len(), MAX_MAIN_DOCUMENT_RESPONSE_BYTES);
+        assert!(builder.body.capacity() <= MAX_MAIN_DOCUMENT_RESPONSE_BYTES);
+
+        assert_eq!(
+            builder.push_body_chunk(b"c"),
+            Err(MainDocumentResponseError::BodyTooLarge)
+        );
+        assert!(builder.body.is_empty());
+        assert_eq!(builder.body.capacity(), 0);
+        assert_eq!(
+            builder.push_body_chunk(b"later"),
+            Err(MainDocumentResponseError::BodyTooLarge)
+        );
+        assert_eq!(
+            builder.finish(),
+            Err(MainDocumentResponseError::BodyTooLarge)
+        );
     }
 
     #[test]
