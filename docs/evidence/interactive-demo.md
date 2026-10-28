@@ -2,6 +2,8 @@
 
 ## Persistent local demo
 
+The static HTTPS page worker also supports bounded disclosure interaction: the first direct `summary` child of each `details` element can be focused and toggled by primary pointer, Enter or Space. Closed content is omitted from layout, paint and hit testing, while scripts and inline handlers remain inert. See [external details disclosure evidence](external-details-disclosure.md).
+
 Run the opt-in macOS example with:
 
 ```sh
