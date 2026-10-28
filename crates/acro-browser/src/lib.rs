@@ -3,6 +3,7 @@
 
 mod document_snapshot;
 mod image_reference;
+mod image_response;
 mod main_document_response;
 mod navigation;
 mod navigation_url;
@@ -19,6 +20,10 @@ pub use document_snapshot::{
 pub use image_reference::{
     ImageReference, ImageReferenceDiscovery, ImageReferenceDiscoveryLimit,
     MAX_IMAGE_REFERENCE_COUNT, MAX_IMAGE_REFERENCE_URL_BYTES, discover_image_references,
+};
+pub use image_response::{
+    ImageResponseFailure, MAX_IMAGE_RESPONSE_BYTES, validate_image_response_body_bytes,
+    validate_image_response_headers,
 };
 pub use main_document_response::{
     MAX_MAIN_DOCUMENT_RESPONSE_BYTES, MainDocumentResponse, MainDocumentResponseBuilder,

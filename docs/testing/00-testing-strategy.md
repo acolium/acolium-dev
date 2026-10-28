@@ -121,6 +121,10 @@ Every behavior should be reachable through deterministic tests below the platfor
 
 `crates/acro-browser/tests/image_references.rs` covers connected image traversal order, exact authored `src` keys paired with separately resolved canonical URLs, HTML ASCII-whitespace trimming for URL parsing, same-origin and credential/scheme rejection, duplicate-key collapse, detached-node exclusion, ignored `srcset`, exact acceptance at the 4 KiB source and 64 KiB aggregate URL boundaries, and rejection beyond the source, 64-reference and aggregate URL limits. The suite proves discovery only; it does not establish network loading, response validation, decoding, render integration or native interaction. See [external image-reference evidence](../evidence/external-image-references.md).
 
+## Bounded external image response policy
+
+`crates/acro-browser/src/image_response.rs` covers successful response statuses, requested-resource URL identity while ignoring fragments, PNG/JPEG media types, identity content encoding and the encoded-body size boundary. The pure response policy does not establish streaming enforcement, redirect handling, signature validation, decoding, rendering or native interaction. See [external image response evidence](../evidence/external-image-responses.md).
+
 ## CSS Media Queries Level 3 `aspect-ratio` coverage
 
 Media-feature tests cover exact, minimum and maximum viewport ratios, inclusive boundaries, equivalent and decimal/exponent ratio values, omitted denominators, zero-denominator degenerate ratios, value-less feature presence, missing viewport behavior and malformed/negative/non-finite input rejection. Style integration verifies ratio conditions on linked stylesheet media, `<style media>` and nested author `@media` rules at wide and 4:3 viewport sizes. These are deterministic style/parser tests; external-browser and Web Platform Test interoperability are not established. See [aspect-ratio evidence](../evidence/media-query-aspect-ratio.md).
