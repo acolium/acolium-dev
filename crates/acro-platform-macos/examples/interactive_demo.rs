@@ -5087,11 +5087,7 @@ mod demo {
             let (_, document) = self.retained_document.as_ref()?;
             (self.page_focus_kind_for_target(target) == Some(PageFocusKind::Select)
                 && (document.select_is_listbox(target) == Some(true)
-                    || document.select_is_display_size_one(target) == Some(true))
-                && self
-                    .single_select_menu
-                    .as_ref()
-                    .is_none_or(|menu| menu.select != target))
+                    || document.select_is_display_size_one(target) == Some(true)))
             .then_some(target)
         }
 
@@ -6703,6 +6699,7 @@ mod demo {
                                 | KeyboardKey::End
                                 | KeyboardKey::PageUp
                                 | KeyboardKey::PageDown
+                                | KeyboardKey::Other
                         )
                     } else {
                         matches!(
@@ -19844,6 +19841,87 @@ mod demo {
                         document.select_selected_option(select)
                             == Some(element_with_id(document, "remote-en").unwrap())
                     })
+            });
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Space,
+                    shift: false,
+                },
+            );
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_some()
+                    && application.pending_single_select_menu_defaults.is_empty()
+            });
+            assert!(MacWindowHandler::text_input_allowed(&application));
+            let open_menu_keydown = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Other,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_keydown_task
+                .expect("an open static select receives type-ahead keydown");
+            application.submit_page_task(open_menu_keydown);
+            let prefix = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("日")
+                .expect("select type-ahead prefix fits the platform payload");
+            let typeahead = application
+                .model
+                .event(
+                    PlatformEvent::TextInput {
+                        window: WindowId::new(1),
+                        text: prefix,
+                        commit_id: 3,
+                        chunk_index: 0,
+                        chunk_count: 1,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_task
+                .expect("the open static select accepts committed type-ahead text");
+            assert_eq!(
+                typeahead,
+                BrowserTaskEvent::SelectTypeahead {
+                    target: select,
+                    text: prefix,
+                    commit_id: 3,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                }
+            );
+            application.submit_page_task(typeahead);
+            apply_worker_snapshots_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .single_select_menu
+                    .as_ref()
+                    .is_some_and(|menu| {
+                        menu.active_option == Some(japanese)
+                            && application.model.retained_document.as_ref().is_some_and(
+                                |(_, document)| {
+                                    document.select_selected_option(select) == Some(japanese)
+                                },
+                            )
+                    })
+            });
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Escape,
+                    shift: false,
+                },
+            );
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_none()
+                    && application.pending_single_select_menu_defaults.is_empty()
             });
             let document = &application.model.retained_document.as_ref().unwrap().1;
             let body = element_with_id(document, "remote-body").unwrap();
