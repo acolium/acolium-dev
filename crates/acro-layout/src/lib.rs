@@ -12197,6 +12197,7 @@ mod tests {
             rtl_fragment_for("אב", "rtl"),
             rtl_fragment_for("גד", "rtl-child"),
         );
+        assert_eq!((rtl_a.rect.size.width, rtl_b.rect.size.width), (18.0, 18.0));
         assert_eq!(rtl_a.trailing_spacing, 0.0);
         assert_eq!(rtl_b.trailing_spacing, 0.0);
         assert_eq!(
