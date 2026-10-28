@@ -1,21 +1,24 @@
 # Next Agent Plan — CSS 3.0, ES2026 JavaScript, and User Interactivity
 
-## Current handover — trusted-fixture DOM `ChildNode.remove()`
+## Current handover — trusted-fixture DOM `ChildNode.replaceWith()`
 
 ### Repository state and review gate
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; code commit `c5e1c42b17337a1297d1321ba8e58dd5cefe8334`, parent `7292ec1245146d71d4fcbd1b83dfdfe9677dbbda`. This handover commit must be recorded by the next handover with its exact review result.
-- Exact GPT-6 Luna High review of `c5e1c42b17337a1297d1321ba8e58dd5cefe8334` found no actionable code/runtime defect. It reported one P2 handover issue because the prior plan still listed `ChildNode.remove()` as pending and omitted this slice's completion evidence; this documentation commit resolves that issue. The reviewer independently passed the focused removal test and `git diff --check` for the exact commit; it did not run the full workspace gate.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Removal commit `c5e1c42b17337a1297d1321ba8e58dd5cefe8334` and its reviewed handover `4267fec869ad2ec65d74063e3413d4925938c015` precede this target. Replacement commit `1abcfc08ecc2d6289a8ece9c79fc40f636922713`, parent `4267fec869ad2ec65d74063e3413d4925938c015`, was corrected by `c53807070639b1666384ccacdd2707e2c61db24a`, parent `1abcfc08ecc2d6289a8ece9c79fc40f636922713`. This documentation commit records the current source heads; the next handover must add its exact hash and review outcome.
+- The fresh GPT-6 Luna High review of `1abcfc08ecc2d6289a8ece9c79fc40f636922713` found one P2: parentless receivers returned before argument-count and replacement-handle validation. `c53807070639b1666384ccacdd2707e2c61db24a` moved those validations before the no-parent return and added regression coverage. Its exact review confirmed the P2 closed with no code regression; it also found the prior handover stale, which this documentation commit resolves. That reviewer passed `git show --check` but did not rerun tests.
 - No pull request is attached. Keep `.github/workflows/` absent; do not push or create a pull request without explicit authorization. Review each exact commit with a fresh GPT-6 Luna High subagent before creating the next commit.
 
-### Target completed — bounded `ChildNode.remove()`
+### Target completed — bounded `ChildNode.replaceWith()`
 
-The trusted-fixture Element and Text wrappers expose a no-argument `remove()` through a dedicated ChildNode prototype. A parented receiver is detached with `Document::remove_child`, returns `undefined`, and retains its arena identity, wrapper and subtree. A parentless receiver is a no-op. A child in a detached-but-parented subtree still removes from its current parent. The Document root wrapper and global `document` do not expose `remove()`.
+Trusted-fixture Element and Text wrappers expose `replaceWith()` from the shared ChildNode prototype with a Web IDL-like function length of zero. No arguments removes the receiver through the existing removal path. One same-generation detached Element or Text wrapper replaces a parented receiver in place. Both forms return `undefined`; successful mutations advance the revision once and preserve old/new wrapper and subtree identity. A parentless receiver is a no-op for a valid one-node replacement, while unsupported argument counts and handles are validated before that return. Already-parented replacements, strings and multiple arguments are unsupported. A direct Document child can be replaced only by an Element; replacing it with Text throws `HierarchyRequestError`. The Document root does not expose `replaceWith()`.
 
 ### Commits created
 
 - `c5e1c42b17337a1297d1321ba8e58dd5cefe8334` — `dom: add bounded ChildNode.remove`.
-- This documentation/handover commit records the completed implementation and evidence. Its own hash is intentionally deferred to the next handover.
+- `4267fec869ad2ec65d74063e3413d4925938c015` — `docs: record ChildNode.remove handover`.
+- `1abcfc08ecc2d6289a8ece9c79fc40f636922713` — `dom: add bounded ChildNode.replaceWith`.
+- `c53807070639b1666384ccacdd2707e2c61db24a` — `dom: validate replaceWith before no-op`.
+- This documentation/evidence commit records the replacement behavior, both exact reviews and this handover. Its own hash is intentionally deferred to the next handover.
 
 ### Verification actually performed
 
@@ -24,24 +27,28 @@ The trusted-fixture Element and Text wrappers expose a no-argument `remove()` th
 - `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed workspace checks, tests, examples (including all 219 interactive-demo tests and two native-render tests), strict Clippy and the no-hosted-CI check. An earlier run hit the known intermittent `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` worker-snapshot timeout; its isolated exact test passed, and the full gate subsequently passed.
 - After the final test added a borrowed-method rejection against the Document-root wrapper, the focused `child_node_remove_updates_connected_and_detached_trees` test, `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
 - The exact-commit reviewer independently passed the focused test and `git diff --check`. No app-window interaction, physical input or external-browser interoperability run was performed; this fixture-only DOM API is directly covered by deterministic script tests.
+- The new replacement regressions failed before implementation because `replaceWith()` was absent. After implementation and correction, both focused tests passed, and `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 RUST_TEST_THREADS=1 cargo +1.87.0 test -p acro-script --locked` passed all 194 tests.
+- `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed after the correction, including all workspace and doc tests, 219 interactive-demo tests, two native-render tests, strict Clippy and the no-hosted-CI check. An earlier correction-gate run hit the intermittent `demo::tests::listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` worker-snapshot timeout; that exact test passed alone and the following full gate passed.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the corrected source. Review of `1abcfc08ecc2d6289a8ece9c79fc40f636922713` independently passed the two focused tests and `git show --check` while reporting the argument-validation issue. Review of `c53807070639b1666384ccacdd2707e2c61db24a` found no code regression and confirmed the issue closed; it did not rerun the tests.
+- No app-window interaction, physical input or external-browser interoperability run was performed for replacement. Deterministic fixture tests are the evidence for this API subset.
 
 ### Before/after observations and known limits
 
-Before this slice, scripts could remove a child only through `parent.removeChild(child)`. They can now call `child.remove()` on Element and Text wrappers. Tests show live parent/sibling traversal and selector queries update, static NodeList snapshots retain their prior membership, focused targets are invalidated, detached subtrees and wrapper identity survive, effective removals advance the document revision once, and parentless no-ops do not advance it. Removal continues through the existing DOM path that updates textarea/radio/form-owner sidecars; existing `removeChild` tests cover those side effects.
+Before this slice, scripts could replace a child through `parent.replaceChild(newChild, oldChild)` but not through the child itself. They can now call `child.replaceWith(newChild)` for one detached Element/Text wrapper, or `child.replaceWith()` to remove. Tests verify sibling position, static selector snapshots retaining the old wrapper, live queries returning the replacement, focus invalidation, preserved subtrees and wrappers, Document-root type checks, stale/invalid errors, and one revision per successful replacement/removal. The implementation reuses the existing replacement/removal primitives and their bounded interaction and form-control sidecar handling.
 
-The implementation adds no DOM arena storage, node-ID recycling or retained cache. No method-specific latency, allocation-count or RSS benchmark was run. This is a trusted-fixture subset for Element and Text, not full ChildNode/WebIDL/DOM conformance; string arguments, variadic replacement APIs, DocumentType and broader platform behavior remain unsupported. CSS 3.0, ES2026 and overall browser readiness remain incomplete.
+The implementation adds no DOM arena storage, node-ID recycling or retained cache. No method-specific latency, allocation-count or RSS benchmark was run. This is a trusted-fixture subset for Element and Text, not full ChildNode/WebIDL/DOM conformance: strings, variadic replacement, one-step reparenting, DocumentType and broader platform behavior remain unsupported. CSS 3.0, ES2026 and overall browser readiness remain incomplete.
 
-The bounded removal target and code review are complete. Continue with the next target below; do not treat this as completion of the broad product-readiness goal.
+The bounded replacement target and code review are complete. Continue with the next target below; do not treat this as completion of the broad product-readiness goal.
 
-## Next bounded target — trusted-fixture `ChildNode.replaceWith()`
+## Next bounded target — trusted-fixture `ChildNode.before()` and `after()`
 
-Expose `replaceWith()` on supported Element and Text wrappers for the bounded single-node subset: no arguments removes the receiver through the established removal path; one detached same-runtime, same-generation Element or Text wrapper replaces a parented receiver in place and returns `undefined`. A parentless receiver is a no-op. Use the existing `Document::replace_child` primitive and reject unsupported strings, multiple arguments, stale/foreign handles, already-parented replacements and invalid hierarchy operations with the existing bounded errors.
+Expose `before()` and `after()` on supported Element and Text wrappers for the bounded single-node subset: no arguments return `undefined` without mutation; one detached same-runtime, same-generation Element or Text wrapper is inserted immediately before or after a parented receiver and returns `undefined`. A parentless receiver is a no-op after argument count and node-handle validation. Use the existing `Document::insert_before` path, deriving the `after()` reference from the receiver's current next sibling and appending when none exists. Reject strings, multiple arguments, stale/foreign handles, already-parented replacements and insertions under the Document root with the existing bounded errors; the Document wrapper does not expose either method.
 
-**Invariants:** preserve source order, old/new wrapper identity and detached subtree links; successful replacement advances the document revision once and maintains focus/selector/form-control sidecars through the shared mutation path. Do not recycle node IDs, add retained state, or permit one-step reparenting. Keep `Document.replaceWith()` unsupported.
+**Invariants:** preserve source order and the supplied wrapper/subtree identity. Each successful insertion advances the revision once; rejected operations and valid parentless/no-argument no-ops leave tree links and revision unchanged. Preserve connected focus and selector targets while ensuring new live queries observe the insertion. Do not recycle node IDs or add retained state. Keep `Document.before()` and `Document.after()` unsupported.
 
-**Evidence:** cover Element and Text receivers, zero/one replacement argument, sibling position, stable old/new wrappers and subtrees, live selector/focus behavior, revision counts, parentless no-op, invalid hierarchy, stale/wrong receivers and unsupported Document use. Run focused `acro-script` coverage, the full local gate, formatting, diff and no-hosted-CI checks; update runtime architecture, testing/evidence and this handover for the actual subset. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit.
+**Evidence:** cover both methods on Element and Text receivers, zero/one arguments, before/after sibling positions (including append after the last child), stable wrapper/subtree identity, live selector updates, revision counts, parentless no-op, invalid hierarchy, already-parented and stale/wrong handles, and Document-parent rejection. Run focused `acro-script` coverage, the full local gate, formatting, diff and no-hosted-CI checks; update architecture, testing/evidence and this handover only for the implemented subset. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit.
 
-**Stop condition:** the supported replacement paths match the bounded contract, no-op/error/revision behavior is deterministic, the shared DOM sidecars remain correct, all available local checks pass, and the exact commits are reviewed before subsequent commits.
+**Stop condition:** both supported insertion paths match the bounded contract, order/no-op/error/revision behavior is deterministic, shared DOM sidecars remain correct, all available local checks pass, and each exact commit has been reviewed before any subsequent commit.
 
 ## Handover and publication constraints
 
