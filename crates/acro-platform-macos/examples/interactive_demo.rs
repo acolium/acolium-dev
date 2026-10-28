@@ -9,7 +9,7 @@ mod demo {
     use acro_browser::{
         BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome,
         BrowserTaskQueue, DocumentSnapshot, DocumentSnapshotLimits, DocumentSnapshotTakeOutcome,
-        KeyboardActivationKey, MAX_NAVIGATION_URL_BYTES, MainDocumentResponse,
+        KeyboardActivationKey, MAX_HISTORY_ENTRIES, MAX_NAVIGATION_URL_BYTES, MainDocumentResponse,
         NavigationController, NavigationGeneration, NavigationUrl, NavigationUrlError,
         PAGE_WORKER_DISPATCH_RESULT_CAPACITY, PageDispatchDiagnostics, PageTaskDispatchOutcome,
         PageWorker, PageWorkerDispatchResult, PageWorkerSubmitOutcome, TextareaVisualCaretTarget,
@@ -419,6 +419,14 @@ mod demo {
     enum ExternalLoadAction {
         Submit(ExternalLoadRequest),
         Cancel,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum ExternalHistoryAction {
+        VisitFromFixture,
+        Visit,
+        Traverse(usize),
+        Reload,
     }
 
     impl FixtureLocation {
@@ -1604,6 +1612,10 @@ mod demo {
         retained_document: Option<(NavigationGeneration, Document)>,
         pending_external_load: Option<ExternalLoadRequest>,
         external_load_action: Option<ExternalLoadAction>,
+        pending_external_history_action: Option<ExternalHistoryAction>,
+        external_history: Vec<NavigationUrl>,
+        external_history_index: Option<usize>,
+        external_forward_from_fixture: bool,
         external_mode: bool,
         external_url: Option<NavigationUrl>,
         fixture_return_document: Option<(NavigationGeneration, Document)>,
@@ -1675,6 +1687,10 @@ mod demo {
                 retained_document: None,
                 pending_external_load: None,
                 external_load_action: None,
+                pending_external_history_action: None,
+                external_history: Vec::new(),
+                external_history_index: None,
+                external_forward_from_fixture: false,
                 external_mode: false,
                 external_url: None,
                 fixture_return_document: None,
@@ -5615,7 +5631,13 @@ mod demo {
                         || self.pending_external_load.is_some()
                         || self.navigation.can_go_back()
                 }
-                ChromeControl::Forward => self.navigation.can_go_forward(),
+                ChromeControl::Forward => {
+                    if self.external_mode {
+                        self.external_history_can_go_forward()
+                    } else {
+                        self.external_forward_from_fixture || self.navigation.can_go_forward()
+                    }
+                }
                 ChromeControl::Reload => true,
                 ChromeControl::ZoomOut => {
                     self.chrome_width() >= ZOOM_CONTROLS_MINIMUM_VIEWPORT_WIDTH
@@ -5936,6 +5958,7 @@ mod demo {
                 self.cancel_pending_external_load();
                 let previous_page = self.navigation.location().page;
                 let return_scroll = was_external.then(|| self.leave_external_mode()).flatten();
+                self.clear_external_history();
                 let navigated = self.navigation.navigate(location);
                 self.address.sync_location(self.navigation.location());
                 self.chrome_focus = None;
@@ -5952,7 +5975,15 @@ mod demo {
             }
 
             match NavigationUrl::parse(&self.address.value) {
-                Ok(url) => self.begin_external_load(url, font),
+                Ok(url) => self.begin_external_load(
+                    url,
+                    if was_external {
+                        ExternalHistoryAction::Visit
+                    } else {
+                        ExternalHistoryAction::VisitFromFixture
+                    },
+                    font,
+                ),
                 Err(error) => {
                     self.cancel_pending_external_load();
                     self.address.error = Some(AddressEntryError::from_url(error));
@@ -5964,15 +5995,19 @@ mod demo {
         fn begin_external_load(
             &mut self,
             url: NavigationUrl,
+            history_action: ExternalHistoryAction,
             font: &dyn TextMeasurer,
         ) -> Result<bool, DemoError> {
             let mut navigation = NavigationController::new(url.clone());
             let request = ExternalLoadRequest {
                 generation: navigation.reload(),
-                url,
+                url: url.clone(),
             };
             self.pending_external_load = Some(request.clone());
+            self.pending_external_history_action = Some(history_action);
             self.external_load_action = Some(ExternalLoadAction::Submit(request));
+            self.address.value = Arc::from(url.as_str());
+            self.address.collapse_to_end();
             self.address.error = Some(AddressEntryError::Loading);
             self.chrome_focus = None;
             self.chrome_pressed_space = None;
@@ -5982,6 +6017,77 @@ mod demo {
         fn cancel_pending_external_load(&mut self) {
             if self.pending_external_load.take().is_some() {
                 self.external_load_action = Some(ExternalLoadAction::Cancel);
+            }
+            self.pending_external_history_action = None;
+        }
+
+        fn clear_external_history(&mut self) {
+            self.external_history.clear();
+            self.external_history_index = None;
+            self.external_forward_from_fixture = false;
+        }
+
+        fn external_history_can_go_forward(&self) -> bool {
+            self.external_history_index
+                .is_some_and(|index| index + 1 < self.external_history.len())
+        }
+
+        fn begin_external_history_traversal(
+            &mut self,
+            index: usize,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            let Some(url) = self.external_history.get(index).cloned() else {
+                return Ok(false);
+            };
+            if self.external_mode
+                && self
+                    .external_url
+                    .as_ref()
+                    .is_some_and(|current| same_external_document(current, &url))
+            {
+                return self.apply_external_fragment_location(
+                    url,
+                    ExternalHistoryAction::Traverse(index),
+                    font,
+                );
+            }
+            self.begin_external_load(url, ExternalHistoryAction::Traverse(index), font)
+        }
+
+        fn commit_external_history(&mut self, action: ExternalHistoryAction, url: NavigationUrl) {
+            match action {
+                ExternalHistoryAction::VisitFromFixture => {
+                    self.external_history.clear();
+                    self.external_history.push(url);
+                    self.external_history_index = Some(0);
+                    self.external_forward_from_fixture = false;
+                }
+                ExternalHistoryAction::Visit => {
+                    let Some(index) = self.external_history_index else {
+                        self.external_history.push(url);
+                        self.external_history_index = Some(0);
+                        self.external_forward_from_fixture = false;
+                        return;
+                    };
+                    self.external_history.truncate(index + 1);
+                    if self.external_history.get(index) != Some(&url) {
+                        if self.external_history.len() == MAX_HISTORY_ENTRIES {
+                            self.external_history.remove(0);
+                            self.external_history_index = Some(index.saturating_sub(1));
+                        }
+                        self.external_history.push(url);
+                        self.external_history_index = Some(self.external_history.len() - 1);
+                    }
+                    self.external_forward_from_fixture = false;
+                }
+                ExternalHistoryAction::Traverse(index) => {
+                    if self.external_history.get(index) == Some(&url) {
+                        self.external_history_index = Some(index);
+                        self.external_forward_from_fixture = false;
+                    }
+                }
+                ExternalHistoryAction::Reload => {}
             }
         }
 
@@ -5994,6 +6100,7 @@ mod demo {
                 return Ok(false);
             }
             self.pending_external_load = None;
+            self.pending_external_history_action = None;
             self.address.error = Some(AddressEntryError::LoadFailed);
             self.refresh_address_chrome(font)
         }
@@ -6018,6 +6125,9 @@ mod demo {
             if self.pending_external_load.as_ref() != Some(&request) {
                 return Ok(false);
             }
+            let Some(history_action) = self.pending_external_history_action else {
+                return Ok(false);
+            };
             let response = match result {
                 Ok(response)
                     if response.generation() == generation && response.url() == &request.url =>
@@ -6026,12 +6136,14 @@ mod demo {
                 }
                 Ok(_) | Err(_) => {
                     self.pending_external_load = None;
+                    self.pending_external_history_action = None;
                     self.address.error = Some(AddressEntryError::LoadFailed);
                     return self.refresh_address_chrome(font);
                 }
             };
             let Some(metrics) = self.metrics else {
                 self.pending_external_load = None;
+                self.pending_external_history_action = None;
                 self.address.error = Some(AddressEntryError::LoadFailed);
                 return self.refresh_address_chrome(font);
             };
@@ -6047,18 +6159,21 @@ mod demo {
                 Ok(output) => output,
                 Err(_) => {
                     self.pending_external_load = None;
+                    self.pending_external_history_action = None;
                     self.address.error = Some(AddressEntryError::LoadFailed);
                     return self.refresh_address_chrome(font);
                 }
             };
 
             self.pending_external_load = None;
+            self.pending_external_history_action = None;
             if !self.external_mode {
                 self.fixture_return_document = self.retained_document.take();
                 self.fixture_return_scroll_offset = Some(self.scroll_offset);
             }
+            self.commit_external_history(history_action, request.url.clone());
             self.external_mode = true;
-            self.external_url = Some(request.url);
+            self.external_url = Some(request.url.clone());
             self.document_generation = Some(generation);
             self.rendered_page = None;
             self.address.error = None;
@@ -6067,6 +6182,13 @@ mod demo {
                 viewport,
                 generation,
                 RenderInstallOptions::default(),
+            );
+            self.set_fragment_scroll_offset(
+                self.metrics
+                    .map(|metrics| {
+                        self.content_page_viewport_height(metrics.logical_viewport().height)
+                    })
+                    .unwrap_or(0.0),
             );
             self.update_scrollbar_overlays(font);
             self.address.error = None;
@@ -6540,11 +6662,35 @@ mod demo {
             request: NavigationRequest,
             font: &dyn TextMeasurer,
         ) -> Result<bool, DemoError> {
-            if self.external_mode {
-                return Ok(false);
-            }
             if request.scene_generation != self.scene.generation() {
                 return Ok(false);
+            }
+            if self.external_mode {
+                let Some((generation, document)) = self.retained_document.as_ref() else {
+                    return Ok(false);
+                };
+                if Some(*generation) != self.document_generation {
+                    return Ok(false);
+                }
+                let Some(current_url) = self.external_url.as_ref() else {
+                    return Ok(false);
+                };
+                let base_url = current_url.document_base_url(document);
+                let url = match base_url.resolve(&request.href) {
+                    Ok(url) => url,
+                    Err(error) => {
+                        self.address.error = Some(AddressEntryError::from_url(error));
+                        return self.refresh_address_chrome(font);
+                    }
+                };
+                if same_external_document(current_url, &url) {
+                    return self.apply_external_fragment_location(
+                        url,
+                        ExternalHistoryAction::Visit,
+                        font,
+                    );
+                }
+                return self.begin_external_load(url, ExternalHistoryAction::Visit, font);
             }
             let Ok(location) = self.navigation.resolve(&request.href) else {
                 return Ok(false);
@@ -6554,6 +6700,7 @@ mod demo {
                 return Ok(false);
             }
             self.cancel_pending_external_load();
+            self.clear_external_history();
             self.apply_location(old_page, font)
         }
 
@@ -6562,9 +6709,15 @@ mod demo {
             generation: NavigationGeneration,
             request: &NavigationRequest,
         ) -> Option<NavigationRequest> {
-            let current_page = self.navigation.location().page;
+            let document_is_current = if self.external_mode {
+                self.retained_document
+                    .as_ref()
+                    .is_some_and(|(document_generation, _)| *document_generation == generation)
+            } else {
+                self.rendered_page == Some(self.navigation.location().page)
+            };
             if self.document_generation() != Some(generation)
-                || self.rendered_page != Some(current_page)
+                || !document_is_current
                 || self.focus_target() != Some(request.source_node)
                 || self.links.focused_link() != Some(request.source_node)
                 || !self.scene.link_hit_regions().iter().any(|region| {
@@ -6581,8 +6734,42 @@ mod demo {
             })
         }
 
+        fn apply_external_fragment_location(
+            &mut self,
+            url: NavigationUrl,
+            history_action: ExternalHistoryAction,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            let Some(current_url) = self.external_url.as_ref() else {
+                return Ok(false);
+            };
+            if !self.external_mode || !same_external_document(current_url, &url) {
+                return Ok(false);
+            }
+            self.cancel_pending_external_load();
+            let previous_scroll = self.scroll_offset.y;
+            self.commit_external_history(history_action, url.clone());
+            self.external_url = Some(url.clone());
+            self.address.value = Arc::from(url.as_str());
+            self.address.collapse_to_end();
+            self.address.error = None;
+            self.external_forward_from_fixture = false;
+            let mut changed = false;
+            if let Some(metrics) = self.metrics {
+                let viewport = metrics.logical_viewport();
+                self.set_fragment_scroll_offset(self.content_page_viewport_height(viewport.height));
+                changed |= self.update_scrollbar_overlays(font);
+                changed |= self.update_selection_overlay();
+                self.links
+                    .refresh_hover(&self.scene, self.content_viewport(metrics));
+                changed |= self.refresh_address_chrome(font)?;
+            }
+            Ok(changed || previous_scroll != self.scroll_offset.y)
+        }
+
         fn fixture_script_task(&self, request: &NavigationRequest) -> Option<BrowserTaskEvent> {
-            if request.scene_generation != self.scene.generation()
+            if self.external_mode
+                || request.scene_generation != self.scene.generation()
                 || self.navigation.location().page != FixturePage::Index
             {
                 return None;
@@ -6597,8 +6784,18 @@ mod demo {
             let had_pending_external_load = self.pending_external_load.is_some();
             self.cancel_pending_external_load();
             if self.external_mode {
+                if let Some(index) = self.external_history_index.filter(|index| *index > 0) {
+                    return self.begin_external_history_traversal(index - 1, font);
+                }
                 let return_scroll = self.leave_external_mode();
-                return self.restore_fixture_scene(return_scroll, font);
+                self.external_forward_from_fixture = self.external_history_index.is_some();
+                let restored = self.restore_fixture_scene(return_scroll, font)?;
+                return if had_pending_external_load {
+                    self.refresh_address_chrome(font)
+                        .map(|changed| changed || restored)
+                } else {
+                    Ok(restored)
+                };
             }
             let previous_page = self.navigation.location().page;
             if !self.navigation.back() {
@@ -6608,41 +6805,55 @@ mod demo {
                 }
                 return Ok(false);
             }
+            self.clear_external_history();
             self.apply_location(previous_page, font)
         }
 
         fn go_forward(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
             let had_pending_external_load = self.pending_external_load.is_some();
             self.cancel_pending_external_load();
-            if !self.navigation.can_go_forward() {
+            if !self.external_mode && self.external_forward_from_fixture {
+                if let Some(index) = self.external_history_index {
+                    return self.begin_external_history_traversal(index, font);
+                }
+                self.external_forward_from_fixture = false;
+            }
+            if self.external_mode {
+                if let Some(index) = self
+                    .external_history_index
+                    .filter(|index| index + 1 < self.external_history.len())
+                {
+                    return self.begin_external_history_traversal(index + 1, font);
+                }
                 if had_pending_external_load {
-                    if self.external_mode {
-                        if let Some(url) = self.external_url.as_ref() {
-                            self.address.value = Arc::from(url.as_str());
-                            self.address.collapse_to_end();
-                            self.address.error = None;
-                        }
-                    } else {
-                        self.address.sync_location(self.navigation.location());
+                    if let Some(url) = self.external_url.as_ref() {
+                        self.address.value = Arc::from(url.as_str());
+                        self.address.collapse_to_end();
+                        self.address.error = None;
                     }
                     return self.refresh_address_chrome(font);
                 }
                 return Ok(false);
             }
-            let previous_page = self.navigation.location().page;
-            if self.external_mode {
-                let _ = self.leave_external_mode();
+            if !self.navigation.can_go_forward() {
+                if had_pending_external_load {
+                    self.address.sync_location(self.navigation.location());
+                    return self.refresh_address_chrome(font);
+                }
+                return Ok(false);
             }
+            let previous_page = self.navigation.location().page;
             if !self.navigation.forward() {
                 return Ok(false);
             }
+            self.clear_external_history();
             self.apply_location(previous_page, font)
         }
 
         fn reload(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
             if self.external_mode {
                 if let Some(url) = self.external_url.clone() {
-                    return self.begin_external_load(url, font);
+                    return self.begin_external_load(url, ExternalHistoryAction::Reload, font);
                 }
             }
             self.cancel_pending_external_load();
@@ -6724,12 +6935,17 @@ mod demo {
         }
 
         fn set_fragment_scroll_offset(&mut self, viewport_height: f32) {
+            let fragment = if self.external_mode {
+                self.external_url
+                    .as_ref()
+                    .and_then(|url| url.as_url().fragment())
+            } else {
+                self.navigation.location().fragment.as_deref()
+            };
             self.scroll_offset.y = self
-                .navigation
-                .location()
-                .fragment
-                .as_deref()
-                .and_then(|fragment| self.anchor_offsets.get(fragment).copied())
+                .anchor_offsets
+                .get(fragment.unwrap_or_default())
+                .copied()
                 .map_or(0.0, |top| {
                     bounded_scroll_offset(0.0, top, self.content_height, viewport_height)
                 });
@@ -7893,6 +8109,14 @@ mod demo {
         let current = if current.is_finite() { current } else { 0.0 };
         let delta = if delta.is_finite() { delta } else { 0.0 };
         (current + delta).clamp(0.0, maximum)
+    }
+
+    fn same_external_document(current: &NavigationUrl, target: &NavigationUrl) -> bool {
+        let mut current_url = current.as_url().clone();
+        current_url.set_fragment(None);
+        let mut target_url = target.as_url().clone();
+        target_url.set_fragment(None);
+        current_url == target_url
     }
 
     fn block_scroll_page_fallback(delta: f32, behavior: OverscrollBehavior, consumes: bool) -> f32 {
@@ -9941,11 +10165,12 @@ mod demo {
         const BLOCK_SCROLLBAR_CAPTURE_HTML: &str = "<div id='port' style='width:180px;height:48px;overflow-y:auto'><div style='height:48px'>one</div><div style='height:48px'>two</div><div style='height:48px'>three</div><div style='height:48px'>four</div><div style='height:48px'>five</div></div><div style='height:600px'>page overflow</div>";
 
         use super::{
-            ADDRESS_CARET_WIDTH, CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl, DemoInputOutcome,
-            DemoModel, Document, ExternalLoadAction, ExternalLoadRequest, FixtureAddressEditor,
-            FixtureLocation, FixtureNavigationError, FixtureNavigator, FixturePage, INDEX_HTML,
-            InteractiveDemo, LivePageWorker, MAX_ADDRESS_INPUT_BYTES, MacWindowHandler,
-            MainDocumentFetchError, MainDocumentResponse, PRIMARY_DOUBLE_CLICK_THRESHOLDS,
+            ADDRESS_CARET_WIDTH, AddressEntryError, CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl,
+            DemoInputOutcome, DemoModel, Document, ExternalHistoryAction, ExternalLoadAction,
+            ExternalLoadRequest, FixtureAddressEditor, FixtureLocation, FixtureNavigationError,
+            FixtureNavigator, FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker,
+            MAX_ADDRESS_INPUT_BYTES, MAX_HISTORY_ENTRIES, MacWindowHandler, MainDocumentFetchError,
+            MainDocumentResponse, NavigationUrl, PRIMARY_DOUBLE_CLICK_THRESHOLDS,
             PageFocusCandidate, PageFocusKind, PendingLabelDefault, PendingLinkDefault,
             PendingRadioDefault, PendingSingleSelectMenuDefault, PendingTabDefault,
             PendingTextareaNavigation, PrimaryDoubleClickThresholds, RecentPrimaryClick,
@@ -18685,6 +18910,46 @@ mod demo {
         }
 
         #[test]
+        fn stale_same_url_reload_completion_cannot_replace_the_newer_request() {
+            let mut model = rendered_model(480.0);
+            let first = begin_external_request(&mut model, "https://example.test/reload");
+            let latest = begin_external_request(&mut model, "https://example.test/reload");
+            assert_ne!(first.generation, latest.generation);
+
+            assert!(
+                !model
+                    .complete_external_load_parts(
+                        first.generation,
+                        first.url.clone(),
+                        Ok(external_response(
+                            &first,
+                            "<p id='stale'>Stale response</p>",
+                        )),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert_eq!(model.pending_external_load, Some(latest.clone()));
+            assert!(
+                model
+                    .complete_external_load_parts(
+                        latest.generation,
+                        latest.url.clone(),
+                        Ok(external_response(
+                            &latest,
+                            "<p id='current'>Current response</p>",
+                        )),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            let document = &model.retained_document.as_ref().unwrap().1;
+            assert!(element_with_id(document, "stale").is_none());
+            assert!(element_with_id(document, "current").is_some());
+            assert_eq!(model.external_url, Some(latest.url));
+        }
+
+        #[test]
         fn failed_external_reload_preserves_the_last_committed_document() {
             let mut model = rendered_model(480.0);
             let first = begin_external_request(&mut model, "https://example.test/first");
@@ -18699,11 +18964,35 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
+            let original_history = model.external_history.clone();
+            assert!(model.reload(&TestMeasurer).unwrap());
+            let reload = match model.external_load_action.take() {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("Reload should request the current URL: {action:?}"),
+            };
+            assert_eq!(reload.url, first.url);
+            model
+                .complete_external_load_parts(
+                    reload.generation,
+                    reload.url.clone(),
+                    Ok(external_response(
+                        &reload,
+                        "<h1 id='kept'>Reloaded committed page</h1>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.external_history, original_history);
+
             let committed_generation = model.scene.generation();
             let committed_url = model.external_url.clone();
             let committed_document_generation = model.document_generation;
 
-            let reload = begin_external_request(&mut model, "https://example.test/second");
+            assert!(model.reload(&TestMeasurer).unwrap());
+            let reload = match model.external_load_action.take() {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("Reload should request the current URL: {action:?}"),
+            };
             assert!(
                 model
                     .complete_external_load_parts(
@@ -18719,6 +19008,7 @@ mod demo {
             assert_eq!(model.external_url, committed_url);
             assert_eq!(model.document_generation, committed_document_generation);
             assert_eq!(model.scene.generation(), committed_generation);
+            assert_eq!(model.external_history, original_history);
             assert_eq!(
                 model.address.error,
                 Some(super::AddressEntryError::LoadFailed)
@@ -18726,6 +19016,373 @@ mod demo {
             assert!(
                 element_with_id(&model.retained_document.as_ref().unwrap().1, "kept").is_some()
             );
+        }
+
+        #[test]
+        fn external_link_pointer_activation_uses_the_document_base_url() {
+            let mut model = rendered_model(520.0);
+            let page = begin_external_request(&mut model, "https://example.test/pages/index.html");
+            model
+                .complete_external_load_parts(
+                    page.generation,
+                    page.url.clone(),
+                    Ok(external_response(
+                        &page,
+                        "<head><base href='https://cdn.example.test/assets/'></head><body><a href='next.html'>Next</a><a href='http://unsafe.example/'>Unsupported</a></body>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let (activated, action) = click_link(&mut model, "next.html", 520.0);
+            assert!(activated);
+            let request = match action {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("pointer activation should submit a load: {action:?}"),
+            };
+            assert_eq!(
+                request.url.as_str(),
+                "https://cdn.example.test/assets/next.html"
+            );
+
+            model.cancel_pending_external_load();
+            model.external_load_action = None;
+            let (activated, action) = click_link(&mut model, "http://unsafe.example/", 520.0);
+            assert!(activated);
+            assert_eq!(action, None);
+            assert_eq!(model.pending_external_load, None);
+            assert_eq!(model.address.error, Some(AddressEntryError::Unsupported));
+
+            let mut no_base_model = rendered_model(520.0);
+            let page =
+                begin_external_request(&mut no_base_model, "https://example.test/pages/index.html");
+            no_base_model
+                .complete_external_load_parts(
+                    page.generation,
+                    page.url.clone(),
+                    Ok(external_response(
+                        &page,
+                        "<a href='next.html'>Next without base</a>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let (activated, action) = click_link(&mut no_base_model, "next.html", 520.0);
+            assert!(activated);
+            let request = match action {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("relative link should submit a load: {action:?}"),
+            };
+            assert_eq!(request.url.as_str(), "https://example.test/pages/next.html");
+        }
+
+        #[test]
+        fn external_link_keyboard_activation_submits_without_a_page_worker() {
+            let mut model = rendered_model(520.0);
+            let page = begin_external_request(&mut model, "https://example.test/index.html");
+            model
+                .complete_external_load_parts(
+                    page.generation,
+                    page.url.clone(),
+                    Ok(external_response(
+                        &page,
+                        "<a href='/keyboard'>Keyboard link</a>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let target = model.scene.link_hit_regions()[0].target_node;
+            for _ in 0..model.scene.link_hit_regions().len() {
+                if model.links.focused_link() == Some(target) {
+                    break;
+                }
+                assert!(model.links.focus_next_link(&model.scene, false));
+            }
+            assert_eq!(model.links.focused_link(), Some(target));
+            assert_eq!(model.focus_target(), Some(target));
+
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(effects.redraw);
+            let request = match effects.external_load_action {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("keyboard activation should submit a load: {action:?}"),
+            };
+            assert_eq!(request.url.as_str(), "https://example.test/keyboard");
+        }
+
+        #[test]
+        fn external_fragment_navigation_updates_history_and_scroll_without_loading() {
+            let mut model = rendered_model(360.0);
+            let page = begin_external_request(&mut model, "https://example.test/page");
+            model
+                .complete_external_load_parts(
+                    page.generation,
+                    page.url.clone(),
+                    Ok(external_response(
+                        &page,
+                        "<a href='#target'>Jump</a><div style='height: 1200px'></div><h1 id='target'>Target</h1>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let initial_history_len = model.external_history.len();
+            let pending = begin_external_request(&mut model, "https://example.test/pending");
+            model.external_load_action.take();
+
+            let (activated, action) = click_link(&mut model, "#target", 360.0);
+            assert!(activated);
+            assert_eq!(action, Some(ExternalLoadAction::Cancel));
+
+            assert_eq!(model.external_load_action, None);
+            assert_eq!(model.pending_external_load, None);
+            assert!(
+                !model
+                    .complete_external_load_parts(
+                        pending.generation,
+                        pending.url.clone(),
+                        Ok(external_response(&pending, "<p>Stale pending page</p>")),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert_eq!(
+                model.external_url.as_ref().map(NavigationUrl::as_str),
+                Some("https://example.test/page#target")
+            );
+            assert_eq!(model.external_history.len(), initial_history_len + 1);
+            assert!(model.scroll_offset.y > 0.0);
+
+            assert!(model.go_back(&TestMeasurer).unwrap());
+            assert_eq!(model.external_load_action, None);
+            assert_eq!(model.external_history_index, Some(0));
+            assert_eq!(
+                model.external_url.as_ref().map(NavigationUrl::as_str),
+                Some("https://example.test/page")
+            );
+            assert_eq!(model.scroll_offset.y, 0.0);
+
+            assert!(model.go_forward(&TestMeasurer).unwrap());
+            assert_eq!(model.external_load_action, None);
+            assert_eq!(model.external_history_index, Some(1));
+            assert!(model.scroll_offset.y > 0.0);
+        }
+
+        #[test]
+        fn external_history_traverses_branches_caps_entries_and_returns_to_fixture() {
+            let mut model = rendered_model(480.0);
+            model.scroll_offset = Point::new(0.0, 24.0);
+            let fixture_location = model.navigation.location().clone();
+            let fixture_scroll = model.scroll_offset;
+            for address in [
+                "https://example.test/one",
+                "https://example.test/two",
+                "https://example.test/three",
+            ] {
+                let request = begin_external_request(&mut model, address);
+                model
+                    .complete_external_load_parts(
+                        request.generation,
+                        request.url.clone(),
+                        Ok(external_response(&request, "<p>External page</p>")),
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+            }
+            assert_eq!(model.external_history.len(), 3);
+            assert_eq!(model.external_history_index, Some(2));
+
+            assert!(model.go_back(&TestMeasurer).unwrap());
+            let back = match model.external_load_action.take() {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("Back should load the prior URL: {action:?}"),
+            };
+            assert_eq!(back.url.as_str(), "https://example.test/two");
+            model
+                .complete_external_load_parts(
+                    back.generation,
+                    back.url.clone(),
+                    Ok(external_response(&back, "<p>Second page</p>")),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.external_history_index, Some(1));
+
+            assert!(model.go_forward(&TestMeasurer).unwrap());
+            let forward = match model.external_load_action.take() {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("Forward should load the next URL: {action:?}"),
+            };
+            assert_eq!(forward.url.as_str(), "https://example.test/three");
+            model
+                .complete_external_load_parts(
+                    forward.generation,
+                    forward.url.clone(),
+                    Ok(external_response(&forward, "<p>Third page</p>")),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.external_history_index, Some(2));
+            assert!(model.go_back(&TestMeasurer).unwrap());
+            let back = match model.external_load_action.take() {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("Back should return to the middle URL: {action:?}"),
+            };
+            model
+                .complete_external_load_parts(
+                    back.generation,
+                    back.url.clone(),
+                    Ok(external_response(&back, "<p>Second page</p>")),
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let branch = begin_external_request(&mut model, "https://example.test/branch");
+            model
+                .complete_external_load_parts(
+                    branch.generation,
+                    branch.url.clone(),
+                    Ok(external_response(&branch, "<p>Branch page</p>")),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                model
+                    .external_history
+                    .iter()
+                    .map(NavigationUrl::as_str)
+                    .collect::<Vec<_>>(),
+                [
+                    "https://example.test/one",
+                    "https://example.test/two",
+                    "https://example.test/branch"
+                ]
+            );
+            assert!(!model.external_history_can_go_forward());
+
+            assert!(model.go_back(&TestMeasurer).unwrap());
+            let back = match model.external_load_action.take() {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("Back should load the prior URL: {action:?}"),
+            };
+            model
+                .complete_external_load_parts(
+                    back.generation,
+                    back.url.clone(),
+                    Ok(external_response(&back, "<p>Prior page</p>")),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.go_back(&TestMeasurer).unwrap());
+            let back = match model.external_load_action.take() {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("Back should load the root external URL: {action:?}"),
+            };
+            model
+                .complete_external_load_parts(
+                    back.generation,
+                    back.url.clone(),
+                    Ok(external_response(&back, "<p>Root page</p>")),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.go_back(&TestMeasurer).unwrap());
+            assert!(!model.external_mode);
+            assert_eq!(model.navigation.location(), &fixture_location);
+            assert_eq!(model.scroll_offset, fixture_scroll);
+            assert!(model.external_forward_from_fixture);
+
+            assert!(model.go_forward(&TestMeasurer).unwrap());
+            let forward = match model.external_load_action.take() {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("Forward should re-enter external history: {action:?}"),
+            };
+            assert_eq!(forward.url.as_str(), "https://example.test/one");
+            model
+                .complete_external_load_parts(
+                    forward.generation,
+                    forward.url.clone(),
+                    Ok(external_response(&forward, "<p>Root page</p>")),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.external_history_index, Some(0));
+
+            let mut bounded = DemoModel::default();
+            for index in 0..(MAX_HISTORY_ENTRIES + 4) {
+                let url =
+                    NavigationUrl::parse(&format!("https://history.example/{index}")).unwrap();
+                let action = if index == 0 {
+                    ExternalHistoryAction::VisitFromFixture
+                } else {
+                    ExternalHistoryAction::Visit
+                };
+                bounded.commit_external_history(action, url);
+            }
+            assert_eq!(bounded.external_history.len(), MAX_HISTORY_ENTRIES);
+            assert_eq!(
+                bounded.external_history_index,
+                Some(MAX_HISTORY_ENTRIES - 1)
+            );
+            assert_eq!(
+                bounded.external_history[0].as_str(),
+                "https://history.example/4"
+            );
+        }
+
+        #[test]
+        fn failed_external_history_traversal_keeps_the_committed_index_and_page() {
+            let mut model = rendered_model(480.0);
+            for address in ["https://example.test/one", "https://example.test/two"] {
+                let request = begin_external_request(&mut model, address);
+                model
+                    .complete_external_load_parts(
+                        request.generation,
+                        request.url.clone(),
+                        Ok(external_response(
+                            &request,
+                            "<p id='committed'>Committed</p>",
+                        )),
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+            }
+            let committed_node =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "committed").unwrap();
+            let committed_url = model.external_url.clone();
+            let committed_index = model.external_history_index;
+
+            assert!(model.go_back(&TestMeasurer).unwrap());
+            let failed = match model.external_load_action.take() {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("Back should start a history load: {action:?}"),
+            };
+            assert!(
+                model
+                    .complete_external_load_parts(
+                        failed.generation,
+                        failed.url.clone(),
+                        Err(MainDocumentFetchError::NetworkFailure { code: 7 }),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+
+            assert_eq!(model.external_history_index, committed_index);
+            assert_eq!(model.external_url, committed_url);
+            assert_eq!(
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "committed"),
+                Some(committed_node)
+            );
+            assert!(model.external_mode);
         }
 
         #[test]
@@ -24588,7 +25245,11 @@ mod demo {
             );
         }
 
-        fn click_link(model: &mut DemoModel, href: &str, height: f32) {
+        fn click_link(
+            model: &mut DemoModel,
+            href: &str,
+            height: f32,
+        ) -> (bool, Option<ExternalLoadAction>) {
             let link = model
                 .scene
                 .link_hit_regions()
@@ -24617,7 +25278,7 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            model
+            let effects = model
                 .event(
                     PlatformEvent::PointerUp {
                         window,
@@ -24628,6 +25289,12 @@ mod demo {
                 )
                 .unwrap();
             model.test_page_coordinates = previous_test_page_coordinates;
+            (
+                effects
+                    .input_outcome
+                    .is_some_and(|outcome| outcome.link_activated),
+                effects.external_load_action,
+            )
         }
 
         fn linked_image_index(model: &DemoModel, href: &str) -> usize {
