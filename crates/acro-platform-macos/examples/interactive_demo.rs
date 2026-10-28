@@ -161,6 +161,7 @@ mod demo {
 
     #[derive(Clone, Debug, PartialEq)]
     struct SingleSelectMenu {
+        generation: NavigationGeneration,
         select: acro_foundation::NodeId,
         options: Vec<acro_foundation::NodeId>,
         first_visible: usize,
@@ -2997,12 +2998,14 @@ mod demo {
             &mut self,
             document: &Document,
             select: Option<acro_foundation::NodeId>,
+            generation: NavigationGeneration,
         ) {
             let Some(menu) = self.single_select_menu.as_mut() else {
                 return;
             };
             let Some(select) = select.filter(|select| {
-                *select == menu.select
+                menu.generation == generation
+                    && *select == menu.select
                     && document.select_is_display_size_one(*select) == Some(true)
                     && !document.is_within_disabled_supported_form_control(*select)
             }) else {
@@ -3051,7 +3054,7 @@ mod demo {
         fn single_select_menu_layout(&self, viewport: Size) -> Option<(Rect, f32, usize)> {
             let face = self.single_select_face.as_ref()?;
             let menu = self.single_select_menu.as_ref()?;
-            if face.select != menu.select {
+            if face.select != menu.select || self.document_generation() != Some(menu.generation) {
                 return None;
             }
             let face_rect = self.viewport_document_rect(face.document_rect, viewport)?;
@@ -3243,7 +3246,7 @@ mod demo {
                 return false;
             };
             if self.document_generation != Some(*generation)
-                || self.navigation.location().page != FixturePage::Index
+                || (!self.external_mode && self.navigation.location().page != FixturePage::Index)
                 || self.single_select_face.as_ref().map(|face| face.select) != Some(select)
                 || document.select_is_display_size_one(select) != Some(true)
                 || document.is_within_disabled_supported_form_control(select)
@@ -3268,6 +3271,7 @@ mod demo {
                 .and_then(|selected| option_nodes.iter().position(|option| *option == selected))
                 .unwrap_or(0);
             self.single_select_menu = Some(SingleSelectMenu {
+                generation: *generation,
                 select,
                 options: option_nodes,
                 first_visible: 0,
@@ -3384,10 +3388,11 @@ mod demo {
             option: acro_foundation::NodeId,
         ) -> bool {
             self.document_generation() == Some(generation)
-                && self
-                    .single_select_menu
-                    .as_ref()
-                    .is_some_and(|menu| menu.select == select && menu.options.contains(&option))
+                && self.single_select_menu.as_ref().is_some_and(|menu| {
+                    menu.generation == generation
+                        && menu.select == select
+                        && menu.options.contains(&option)
+                })
                 && self
                     .retained_document
                     .as_ref()
@@ -3479,44 +3484,45 @@ mod demo {
                 return Ok(false);
             };
             let viewport = metrics.logical_viewport();
-            let changed = match action {
-                SingleSelectMenuDefaultAction::Toggle { select } => {
-                    if self
-                        .single_select_menu
-                        .as_ref()
-                        .is_some_and(|menu| menu.select == select)
-                    {
-                        self.close_single_select_menu(viewport)
-                    } else {
-                        let scrolled = self.scroll_single_select_face_into_view(select, font)?;
-                        scrolled | self.open_single_select_menu(select, viewport)
+            let changed =
+                match action {
+                    SingleSelectMenuDefaultAction::Toggle { select } => {
+                        if self.single_select_menu.as_ref().is_some_and(|menu| {
+                            menu.generation == generation && menu.select == select
+                        }) {
+                            self.close_single_select_menu(viewport)
+                        } else {
+                            let scrolled =
+                                self.scroll_single_select_face_into_view(select, font)?;
+                            scrolled | self.open_single_select_menu(select, viewport)
+                        }
                     }
-                }
-                SingleSelectMenuDefaultAction::Close { select } => {
-                    self.single_select_menu
-                        .as_ref()
-                        .is_some_and(|menu| menu.select == select)
-                        && self.close_single_select_menu(viewport)
-                }
-                SingleSelectMenuDefaultAction::MoveActive { select, key } => {
-                    self.move_single_select_menu_active(select, key)
-                }
-                SingleSelectMenuDefaultAction::CommitActive { select, option } => {
-                    self.single_select_menu_commit_is_current(generation, select, option)
-                        && self.close_single_select_menu(viewport)
-                }
-                SingleSelectMenuDefaultAction::Pick { select, option } => {
-                    let current = self.single_select_menu.as_ref().is_some_and(|menu| {
-                        menu.select == select && menu.options.contains(&option)
-                    }) && self.retained_document.as_ref().is_some_and(
-                        |(_, document)| {
-                            !document.is_within_disabled_supported_form_control(select)
-                                && document.option_is_disabled(option) == Some(false)
-                        },
-                    );
-                    current && self.close_single_select_menu(viewport)
-                }
-            };
+                    SingleSelectMenuDefaultAction::Close { select } => {
+                        self.single_select_menu.as_ref().is_some_and(|menu| {
+                            menu.generation == generation && menu.select == select
+                        }) && self.close_single_select_menu(viewport)
+                    }
+                    SingleSelectMenuDefaultAction::MoveActive { select, key } => {
+                        self.move_single_select_menu_active(select, key)
+                    }
+                    SingleSelectMenuDefaultAction::CommitActive { select, option } => {
+                        self.single_select_menu_commit_is_current(generation, select, option)
+                            && self.close_single_select_menu(viewport)
+                    }
+                    SingleSelectMenuDefaultAction::Pick { select, option } => {
+                        let current = self.single_select_menu.as_ref().is_some_and(|menu| {
+                            menu.generation == generation
+                                && menu.select == select
+                                && menu.options.contains(&option)
+                        }) && self.retained_document.as_ref().is_some_and(
+                            |(_, document)| {
+                                !document.is_within_disabled_supported_form_control(select)
+                                    && document.option_is_disabled(option) == Some(false)
+                            },
+                        );
+                        current && self.close_single_select_menu(viewport)
+                    }
+                };
             if changed {
                 self.refresh_single_select_face_overlay(viewport);
             }
@@ -3535,7 +3541,9 @@ mod demo {
                 _ => return None,
             };
             if let Some(menu) = self.single_select_menu.as_ref() {
-                if menu.options.contains(&event_target) {
+                if self.document_generation() == Some(menu.generation)
+                    && menu.options.contains(&event_target)
+                {
                     return Some((
                         event_target,
                         SingleSelectMenuDefaultAction::Pick {
@@ -3564,11 +3572,9 @@ mod demo {
             if target != select || self.focus_target() != Some(select) {
                 return None;
             }
-            if self
-                .single_select_menu
-                .as_ref()
-                .is_some_and(|menu| menu.select == select)
-            {
+            if self.single_select_menu.as_ref().is_some_and(|menu| {
+                self.document_generation() == Some(menu.generation) && menu.select == select
+            }) {
                 match key {
                     BrowserKey::Escape => {
                         Some((target, SingleSelectMenuDefaultAction::Close { select }))
@@ -4888,14 +4894,7 @@ mod demo {
                 let Some(kind) = page_focus_kind_for_node(document, target) else {
                     continue;
                 };
-                if self.external_mode
-                    && !matches!(
-                        kind,
-                        PageFocusKind::Link
-                            | PageFocusKind::TextInput
-                            | PageFocusKind::Checkbox
-                            | PageFocusKind::Radio
-                    )
+                if self.external_mode && !self.external_interactive_kind_is_supported(target, kind)
                 {
                     continue;
                 }
@@ -5039,15 +5038,7 @@ mod demo {
                 return None;
             }
             let kind = page_focus_kind_for_node(document, target)?;
-            if self.external_mode
-                && !matches!(
-                    kind,
-                    PageFocusKind::Link
-                        | PageFocusKind::TextInput
-                        | PageFocusKind::Checkbox
-                        | PageFocusKind::Radio
-                )
-            {
+            if self.external_mode && !self.external_interactive_kind_is_supported(target, kind) {
                 return None;
             }
             if document.is_within_disabled_supported_form_control(target)
@@ -5067,6 +5058,24 @@ mod demo {
             Some(kind)
         }
 
+        fn external_interactive_kind_is_supported(
+            &self,
+            target: acro_foundation::NodeId,
+            kind: PageFocusKind,
+        ) -> bool {
+            matches!(
+                kind,
+                PageFocusKind::Link
+                    | PageFocusKind::TextInput
+                    | PageFocusKind::Checkbox
+                    | PageFocusKind::Radio
+            ) || (kind == PageFocusKind::Select
+                && self
+                    .single_select_face
+                    .as_ref()
+                    .is_some_and(|face| face.select == target))
+        }
+
         fn focused_text_input_target(&self) -> Option<acro_foundation::NodeId> {
             self.keyboard.focused_target().filter(|target| {
                 self.page_focus_kind_for_target(*target) == Some(PageFocusKind::TextInput)
@@ -5078,7 +5087,11 @@ mod demo {
             let (_, document) = self.retained_document.as_ref()?;
             (self.page_focus_kind_for_target(target) == Some(PageFocusKind::Select)
                 && (document.select_is_listbox(target) == Some(true)
-                    || document.select_is_display_size_one(target) == Some(true)))
+                    || document.select_is_display_size_one(target) == Some(true))
+                && self
+                    .single_select_menu
+                    .as_ref()
+                    .is_none_or(|menu| menu.select != target))
             .then_some(target)
         }
 
@@ -6440,12 +6453,19 @@ mod demo {
                     self.page_label_control(target)?;
                     return Some(BrowserTaskEvent::Click { target });
                 }
+                let (_, document) = self.retained_document.as_ref()?;
+                let generation = self.document_generation()?;
+                if self.single_select_menu.as_ref().is_some_and(|menu| {
+                    menu.generation == generation
+                        && menu.options.contains(&target)
+                        && document.option_is_disabled(target) == Some(false)
+                }) {
+                    return Some(BrowserTaskEvent::Click { target });
+                }
                 let kind = self.page_focus_kind_for_target(target)?;
-                return matches!(
-                    kind,
-                    PageFocusKind::TextInput | PageFocusKind::Checkbox | PageFocusKind::Radio
-                )
-                .then_some(BrowserTaskEvent::Click { target });
+                return self
+                    .external_interactive_kind_is_supported(target, kind)
+                    .then_some(BrowserTaskEvent::Click { target });
             }
             if self.navigation.location().page != FixturePage::Index
                 || self.rendered_page != Some(FixturePage::Index)
@@ -6584,8 +6604,23 @@ mod demo {
             } else {
                 false
             };
+            let select_menu_changed = if self
+                .single_select_face
+                .as_ref()
+                .is_some_and(|face| face.select == control)
+            {
+                if let Some(metrics) = self.metrics {
+                    let viewport = metrics.logical_viewport();
+                    let scrolled = self.scroll_single_select_face_into_view(control, font)?;
+                    scrolled | self.open_single_select_menu(control, viewport)
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
             let overlay_changed = self.update_selection_overlay();
-            Ok(focus_changed || style_changed || overlay_changed)
+            Ok(focus_changed || style_changed || select_menu_changed || overlay_changed)
         }
 
         fn fixture_keyboard_activation_task(
@@ -6652,10 +6687,37 @@ mod demo {
                         | KeyboardKey::ArrowUp
                         | KeyboardKey::ArrowDown
                 ),
-                PageFocusKind::Link
-                | PageFocusKind::Button
-                | PageFocusKind::Select
-                | PageFocusKind::Generic => false,
+                PageFocusKind::Select => {
+                    let menu_open = self.single_select_menu.as_ref().is_some_and(|menu| {
+                        menu.select == target && self.document_generation() == Some(menu.generation)
+                    });
+                    if menu_open {
+                        matches!(
+                            key,
+                            KeyboardKey::Escape
+                                | KeyboardKey::Enter
+                                | KeyboardKey::Space
+                                | KeyboardKey::ArrowUp
+                                | KeyboardKey::ArrowDown
+                                | KeyboardKey::Home
+                                | KeyboardKey::End
+                                | KeyboardKey::PageUp
+                                | KeyboardKey::PageDown
+                        )
+                    } else {
+                        matches!(
+                            key,
+                            KeyboardKey::Enter
+                                | KeyboardKey::Space
+                                | KeyboardKey::Other
+                                | KeyboardKey::ArrowUp
+                                | KeyboardKey::ArrowDown
+                                | KeyboardKey::Home
+                                | KeyboardKey::End
+                        )
+                    }
+                }
+                PageFocusKind::Link | PageFocusKind::Button | PageFocusKind::Generic => false,
             };
             if self.external_mode && key != KeyboardKey::Tab && !external_key_supported {
                 return None;
@@ -6695,16 +6757,19 @@ mod demo {
                 return None;
             }
             if self.external_mode {
+                if let Some((_, option)) = self.single_select_menu_row_at(position) {
+                    return self.retained_document.as_ref().and_then(|(_, document)| {
+                        (!document.is_within_disabled_supported_form_control(option))
+                            .then_some(option)
+                    });
+                }
                 let target = self.element_hover_target(position)?;
                 if self.page_label_element(target) && self.page_label_control(target).is_some() {
                     return Some(target);
                 }
-                return (page_focus_kind_for_node(document, target).is_some_and(|kind| {
-                    matches!(
-                        kind,
-                        PageFocusKind::TextInput | PageFocusKind::Checkbox | PageFocusKind::Radio
-                    )
-                }) && !document.is_within_disabled_supported_form_control(target))
+                let kind = page_focus_kind_for_node(document, target)?;
+                return (self.external_interactive_kind_is_supported(target, kind)
+                    && !document.is_within_disabled_supported_form_control(target))
                 .then_some(target);
             }
             if self.navigation.location().page != FixturePage::Index {
@@ -7490,9 +7555,9 @@ mod demo {
             self.content_height = output.layout.content_size.height;
             self.anchor_offsets = collect_anchor_offsets(&output);
             self.pipeline_metrics = output.metrics;
-            let select_face = (!self.external_mode
-                && self.navigation.location().page == FixturePage::Index)
-                .then(|| single_select_face_for_output(&output))
+            let select_face = (self.external_mode
+                || self.navigation.location().page == FixturePage::Index)
+                .then(|| single_select_face_for_output(&output, self.external_mode))
                 .flatten()
                 .and_then(|face| {
                     self.viewport_document_rect(face.document_rect, viewport)
@@ -7502,6 +7567,7 @@ mod demo {
             self.reconcile_single_select_menu(
                 &output.document,
                 select_face.as_ref().map(|(face, _)| face.select),
+                generation,
             );
             let mut chrome = fixture_chrome_commands(viewport.width, &self.address, self.page_zoom);
             if let Some((face, rect)) = select_face.as_ref() {
@@ -8169,8 +8235,29 @@ mod demo {
         })
     }
 
-    fn single_select_face_for_output(output: &RenderOutput) -> Option<SingleSelectFace> {
-        let select = element_with_id(&output.document, "fixture-single-select")?;
+    fn single_select_face_for_output(
+        output: &RenderOutput,
+        external_document: bool,
+    ) -> Option<SingleSelectFace> {
+        let select = if external_document {
+            tree_ordered_focus_nodes(&output.document, &output.styles).find_map(
+                |(target, hidden_by_display_ancestor)| {
+                    (!hidden_by_display_ancestor
+                        && output.document.select_is_display_size_one(target) == Some(true)
+                        && !output
+                            .document
+                            .is_within_disabled_supported_form_control(target)
+                        && page_focus_candidate_is_rendered(
+                            &output.document,
+                            &output.styles,
+                            target,
+                        ))
+                    .then_some(target)
+                },
+            )?
+        } else {
+            element_with_id(&output.document, "fixture-single-select")?
+        };
         if output.document.select_is_display_size_one(select) != Some(true) {
             return None;
         }
@@ -10776,6 +10863,29 @@ mod demo {
                 html.as_bytes().to_vec(),
             )
             .expect("test response satisfies the static HTML contract")
+        }
+
+        fn load_external_html(
+            model: &mut DemoModel,
+            address: &str,
+            html: &str,
+        ) -> ExternalLoadRequest {
+            let request = begin_external_request(model, address);
+            assert!(
+                model
+                    .complete_external_load_parts(
+                        request.generation,
+                        request.url.clone(),
+                        Ok(external_response(&request, html)),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            request
+        }
+
+        fn external_single_select_html() -> &'static str {
+            "<html><head><style>#select-label { display:block; width:200px; height:20px; } #remote-select, #unrepresented-select, #disabled-select, #hidden-select { display:block; width:200px; height:30px; border:1px solid #6b7280; } #remote-select option, #unrepresented-select option, #disabled-select option, #hidden-select option { display:none; } #disabled-select { display:block; } #hidden-select { display:none; } #remote-select option:checked { color:#123456; }</style></head><body id='remote-body'><label id='select-label' for='remote-select'>Language</label><select id='remote-select'><option id='remote-en' selected>English</option><option id='remote-ja'>日本語</option><option id='remote-unavailable' disabled>Unavailable</option><option id='remote-fr'>Français</option></select><select id='unrepresented-select'><option>Other</option></select><select id='disabled-select' disabled><option>Disabled</option></select><select id='hidden-select'><option>Hidden</option></select><script>document.body.setAttribute('data-script-ran','yes')</script></body></html>"
         }
 
         fn scene_draws_image(model: &DemoModel) -> bool {
@@ -19416,6 +19526,366 @@ mod demo {
                     .as_ref()
                     .is_some_and(|worker| worker.external_document)
             );
+        }
+
+        #[test]
+        fn external_single_select_pointer_and_keyboard_defaults_are_bounded_and_script_free() {
+            let mut model = rendered_model(720.0);
+            load_external_html(
+                &mut model,
+                "https://example.test/choices",
+                external_single_select_html(),
+            );
+            let (
+                select,
+                select_label,
+                japanese,
+                unavailable,
+                french,
+                unrepresented,
+                disabled,
+                hidden,
+            ) = {
+                let document = &model.retained_document.as_ref().unwrap().1;
+                (
+                    element_with_id(document, "remote-select").unwrap(),
+                    element_with_id(document, "select-label").unwrap(),
+                    element_with_id(document, "remote-ja").unwrap(),
+                    element_with_id(document, "remote-unavailable").unwrap(),
+                    element_with_id(document, "remote-fr").unwrap(),
+                    element_with_id(document, "unrepresented-select").unwrap(),
+                    element_with_id(document, "disabled-select").unwrap(),
+                    element_with_id(document, "hidden-select").unwrap(),
+                )
+            };
+            assert_eq!(model.single_select_face.as_ref().unwrap().select, select);
+            assert_eq!(
+                model.page_focus_kind_for_target(select),
+                Some(PageFocusKind::Select)
+            );
+            assert_eq!(model.page_focus_kind_for_target(unrepresented), None);
+            assert_eq!(model.page_focus_kind_for_target(disabled), None);
+            assert_eq!(model.page_focus_kind_for_target(hidden), None);
+            model.refresh_page_focus_candidates();
+            assert_eq!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .filter(|candidate| candidate.kind == PageFocusKind::Select)
+                    .map(|candidate| candidate.target)
+                    .collect::<Vec<_>>(),
+                [select],
+                "only the visible select with a rendered face joins external focus order"
+            );
+            tab_to_keyboard_control(&mut model, select);
+
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let generation = application.model.document_generation().unwrap();
+            let label_click = external_page_pointer_click(&mut application, select_label);
+            application.submit_page_effects(Some(generation), None, None, Some(label_click), None);
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_some()
+                    && application.pending_label_defaults.is_empty()
+            });
+            assert_eq!(application.model.focus_target(), Some(select));
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Escape,
+                    shift: false,
+                },
+            );
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_none()
+                    && application.pending_single_select_menu_defaults.is_empty()
+            });
+            let click = external_page_pointer_click(&mut application, select);
+            application.submit_page_effects(Some(generation), None, None, Some(click), None);
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_some()
+                    && application.pending_single_select_menu_defaults.is_empty()
+            });
+            assert_eq!(
+                application
+                    .model
+                    .single_select_menu
+                    .as_ref()
+                    .unwrap()
+                    .generation,
+                generation
+            );
+            let (menu_rect, row_height, _) = application
+                .model
+                .single_select_menu_layout(application.model.metrics.unwrap().logical_viewport())
+                .unwrap();
+            let disabled_position = Point::new(
+                menu_rect.origin.x + menu_rect.size.width * 0.5,
+                menu_rect.origin.y + row_height * 2.5,
+            );
+            assert_eq!(
+                application.model.element_click_target(disabled_position),
+                None
+            );
+            assert_eq!(application.model.page_element_click_task(unavailable), None);
+
+            let japanese_position = Point::new(
+                menu_rect.origin.x + menu_rect.size.width * 0.5,
+                menu_rect.origin.y + row_height * 1.5,
+            );
+            application.model.test_page_coordinates = false;
+            assert_eq!(
+                application.model.element_click_target(japanese_position),
+                Some(japanese)
+            );
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: japanese_position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                application.model.element_clicks.pressed_target(),
+                Some(japanese)
+            );
+            let up = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window: WindowId::new(1),
+                        button: PointerButton::Primary,
+                        position: japanese_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                up.page_task,
+                Some(BrowserTaskEvent::ClickWithPosition { target, .. }) if target == japanese
+            ));
+            application.submit_page_effects(Some(generation), None, None, up.page_task, None);
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_none()
+                    && application.pending_single_select_menu_defaults.is_empty()
+                    && application
+                        .model
+                        .retained_document
+                        .as_ref()
+                        .unwrap()
+                        .1
+                        .select_selected_option(select)
+                        == Some(japanese)
+            });
+            assert_eq!(
+                application
+                    .model
+                    .single_select_face
+                    .as_ref()
+                    .unwrap()
+                    .label
+                    .as_ref(),
+                "日本語"
+            );
+            assert_eq!(
+                application
+                    .model
+                    .styles
+                    .as_ref()
+                    .unwrap()
+                    .get(japanese)
+                    .color,
+                Color::rgb(18, 52, 86)
+            );
+
+            for (key, expected_active) in [
+                (KeyboardKey::Enter, None),
+                (KeyboardKey::ArrowDown, Some(french)),
+            ] {
+                dispatch_demo_model_event(
+                    &mut application,
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key,
+                        shift: false,
+                    },
+                );
+                pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                    application.pending_single_select_menu_defaults.is_empty()
+                        && application.model.single_select_menu.is_some()
+                        && expected_active.is_none_or(|active| {
+                            application
+                                .model
+                                .single_select_menu
+                                .as_ref()
+                                .is_some_and(|menu| menu.active_option == Some(active))
+                        })
+                });
+            }
+            assert_eq!(
+                application
+                    .model
+                    .single_select_menu
+                    .as_ref()
+                    .unwrap()
+                    .active_option,
+                Some(french),
+                "keyboard navigation skips the disabled option"
+            );
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Space,
+                    shift: false,
+                },
+            );
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_none()
+                    && application.pending_single_select_menu_defaults.is_empty()
+                    && application
+                        .model
+                        .retained_document
+                        .as_ref()
+                        .unwrap()
+                        .1
+                        .select_selected_option(select)
+                        == Some(french)
+            });
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Space,
+                    shift: false,
+                },
+            );
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_some()
+                    && application.pending_single_select_menu_defaults.is_empty()
+            });
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Escape,
+                    shift: false,
+                },
+            );
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.single_select_menu.is_none()
+                    && application.pending_single_select_menu_defaults.is_empty()
+            });
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.select_selected_option(select), Some(french));
+            assert!(MacWindowHandler::text_input_allowed(&application));
+            let letter_keydown = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Other,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_keydown_task
+                .expect("a closed static select receives type-ahead keydown");
+            application.submit_page_task(letter_keydown);
+            let prefix = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("Eng")
+                .expect("select type-ahead prefix fits the platform payload");
+            let typeahead = application
+                .model
+                .event(
+                    PlatformEvent::TextInput {
+                        window: WindowId::new(1),
+                        text: prefix,
+                        commit_id: 2,
+                        chunk_index: 0,
+                        chunk_count: 1,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_task
+                .expect("the focused static select accepts committed type-ahead text");
+            assert_eq!(
+                typeahead,
+                BrowserTaskEvent::SelectTypeahead {
+                    target: select,
+                    text: prefix,
+                    commit_id: 2,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                }
+            );
+            application.submit_page_task(typeahead);
+            apply_worker_snapshots_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.select_selected_option(select)
+                            == Some(element_with_id(document, "remote-en").unwrap())
+                    })
+            });
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            let body = element_with_id(document, "remote-body").unwrap();
+            assert_eq!(
+                document
+                    .get_element_attribute_value(body, "data-script-ran")
+                    .unwrap(),
+                None,
+                "external page scripts remain inert during select interactions"
+            );
+        }
+
+        #[test]
+        fn external_single_select_menu_closes_when_navigation_reuses_node_ids() {
+            let mut model = rendered_model(720.0);
+            let html = external_single_select_html();
+            let first = load_external_html(&mut model, "https://example.test/first", html);
+            let first_select = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "remote-select",
+            )
+            .unwrap();
+            assert!(
+                model.open_single_select_menu(
+                    first_select,
+                    model.metrics.unwrap().logical_viewport()
+                )
+            );
+            assert_eq!(
+                model.single_select_menu.as_ref().unwrap().generation,
+                first.generation
+            );
+
+            let second = load_external_html(&mut model, "https://example.test/second", html);
+            let second_select = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "remote-select",
+            )
+            .unwrap();
+            assert_eq!(first_select, second_select, "the parsed node ID is reused");
+            assert_ne!(first.generation, second.generation);
+            assert_eq!(model.single_select_menu, None);
         }
 
         #[test]
