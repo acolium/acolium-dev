@@ -2056,7 +2056,9 @@ fn layout_document_with_tab_refinement_limit(
                         }
                         match element.tag_name.as_ref() {
                             "ul" | "ol" => flow.indent(24.0),
-                            "li" | "summary" => {
+                            _ if element.tag_name.as_ref() == "li"
+                                || element.tag_name.eq_ignore_ascii_case("summary") =>
+                            {
                                 if let Some(label) = list_marker_label(
                                     document,
                                     node_id,
@@ -5231,7 +5233,7 @@ fn list_marker_label(
         "ol" if matches!(document.node(item)?.kind(), NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("li")) => {
             Some(format!("{}.", ordered_list_ordinal?))
         }
-        "details" if is_first_details_summary => {
+        _ if list.tag_name.eq_ignore_ascii_case("details") && is_first_details_summary => {
             Some(if parent_details_open { "▼" } else { "▶" }.to_owned())
         }
         _ => None,
@@ -8788,7 +8790,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::MarginStrut;
-    use acro_dom::{NodeKind, TextInputCaretMove};
+    use acro_dom::{Document, NodeKind, TextInputCaretMove};
     use acro_foundation::NodeId;
     use acro_geometry::{ClipAxes, CornerMask, CornerRadius, Point, Rect, Size};
     use acro_html::parse;
@@ -17468,6 +17470,33 @@ mod tests {
                 .any(|(node, value)| *node == closed_summary && value == "▼")
         );
         assert!(text.iter().any(|(node, _)| *node == closed_content_text));
+    }
+
+    #[test]
+    fn uppercase_details_and_summary_tags_keep_block_styles_and_emit_marker() {
+        let mut document = Document::new();
+        let details = document.create_element("DETAILS", vec![]).unwrap();
+        let summary = document.create_element("SuMmArY", vec![]).unwrap();
+        let text_node = document.create_text("Disclosure").unwrap();
+        document.append_child(document.root(), details).unwrap();
+        document.append_child(details, summary).unwrap();
+        document.append_child(summary, text_node).unwrap();
+
+        let styles = compute_styles(&document);
+        assert_eq!(styles.get(details).display, Display::Block);
+        assert_eq!(styles.get(summary).display, Display::Block);
+
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 240.0), &FixedMeasurer).unwrap();
+        assert!(layout.text.iter().any(|fragment| {
+            if fragment.node != summary {
+                return false;
+            }
+            let source = layout.text_sources.source(fragment.source).unwrap();
+            let start = fragment.range.start as usize;
+            let end = start + fragment.range.len as usize;
+            &source[start..end] == "▶"
+        }));
     }
 
     #[test]

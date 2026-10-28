@@ -2623,13 +2623,18 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         ..ComputedStyle::default()
     };
 
-    style.display = match tag_name {
-        "head" | "link" | "meta" | "script" | "style" | "title" => Display::None,
-        "html" | "body" | "address" | "article" | "aside" | "blockquote" | "details" | "div"
-        | "footer" | "header" | "main" | "nav" | "ol" | "p" | "pre" | "section" | "ul" | "h1"
-        | "h2" | "h3" | "h4" | "h5" | "h6" | "li" | "summary" | "table" => Display::Block,
-        _ => Display::Inline,
-    };
+    style.display =
+        if tag_name.eq_ignore_ascii_case("details") || tag_name.eq_ignore_ascii_case("summary") {
+            Display::Block
+        } else {
+            match tag_name {
+                "head" | "link" | "meta" | "script" | "style" | "title" => Display::None,
+                "html" | "body" | "address" | "article" | "aside" | "blockquote" | "div"
+                | "footer" | "header" | "main" | "nav" | "ol" | "p" | "pre" | "section" | "ul"
+                | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "li" | "table" => Display::Block,
+                _ => Display::Inline,
+            }
+        };
 
     match tag_name {
         "b" | "strong" => style.font_weight = 700,
