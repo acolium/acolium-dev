@@ -4849,8 +4849,7 @@ mod demo {
             let Some((generation, document)) = self.retained_document.as_ref() else {
                 return;
             };
-            let page = self.navigation.location().page;
-            if self.document_generation != Some(*generation) || self.rendered_page != Some(page) {
+            if !self.retained_document_is_current(*generation) {
                 return;
             }
             let Some(styles) = self.styles.as_ref() else {
@@ -4889,6 +4888,11 @@ mod demo {
                 let Some(kind) = page_focus_kind_for_node(document, target) else {
                     continue;
                 };
+                if self.external_mode
+                    && !matches!(kind, PageFocusKind::Link | PageFocusKind::TextInput)
+                {
+                    continue;
+                }
                 if kind == PageFocusKind::Link && link_marker == 0 {
                     continue;
                 }
@@ -5025,11 +5029,14 @@ mod demo {
             target: acro_foundation::NodeId,
         ) -> Option<PageFocusKind> {
             let (generation, document) = self.retained_document.as_ref()?;
-            let page = self.navigation.location().page;
-            if self.document_generation != Some(*generation) || self.rendered_page != Some(page) {
+            if !self.retained_document_is_current(*generation) {
                 return None;
             }
             let kind = page_focus_kind_for_node(document, target)?;
+            if self.external_mode && !matches!(kind, PageFocusKind::Link | PageFocusKind::TextInput)
+            {
+                return None;
+            }
             if document.is_within_disabled_supported_form_control(target)
                 || !page_focus_candidate_is_rendered(document, self.styles.as_ref()?, target)
             {
@@ -6591,14 +6598,18 @@ mod demo {
             key: KeyboardKey,
             shift: bool,
         ) -> Option<BrowserTaskEvent> {
-            let current_page = self.navigation.location().page;
             if self.chrome_focus.is_some()
-                || self.rendered_page != Some(current_page)
-                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
+                || !self
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(generation, _)| self.retained_document_is_current(*generation))
             {
                 return None;
             }
-            self.page_focus_kind_for_target(target)?;
+            let kind = self.page_focus_kind_for_target(target)?;
+            if self.external_mode && key != KeyboardKey::Tab && kind != PageFocusKind::TextInput {
+                return None;
+            }
             Some(BrowserTaskEvent::KeyDown {
                 target,
                 key: browser_key(key)?,
@@ -6629,9 +6640,18 @@ mod demo {
 
         fn element_click_target(&self, position: Point) -> Option<acro_foundation::NodeId> {
             let page_position = self.content_pointer_position(self.metrics?, position)?;
-            if self.navigation.location().page != FixturePage::Index
-                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
-            {
+            let (generation, document) = self.retained_document.as_ref()?;
+            if !self.retained_document_is_current(*generation) {
+                return None;
+            }
+            if self.external_mode {
+                let target = self.element_hover_target(position)?;
+                return (page_focus_kind_for_node(document, target)
+                    == Some(PageFocusKind::TextInput)
+                    && !document.is_within_disabled_supported_form_control(target))
+                .then_some(target);
+            }
+            if self.navigation.location().page != FixturePage::Index {
                 return None;
             }
             if let Some((_, option)) = self.single_select_menu_row_at(position) {
@@ -7169,25 +7189,51 @@ mod demo {
             if !text_state_unchanged {
                 self.text.cancel();
             }
-            let images = fixture_image_resources()?;
-            let target_target = target_for_location(&document, self.navigation.location());
+            let images = if self.external_mode {
+                self.external_image_resources
+                    .clone()
+                    .unwrap_or_else(empty_image_resources)
+            } else {
+                fixture_image_resources()?
+            };
+            let target_target = if self.external_mode {
+                self.external_url
+                    .as_ref()
+                    .and_then(|url| target_for_navigation_url(&document, url))
+            } else {
+                target_for_location(&document, self.navigation.location())
+            };
             let focus_target = self.focus_target();
             let focus_visible_target = self.focus_visible_target();
             self.active_target = None;
-            let output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
-                document,
-                &[],
-                layout_viewport,
-                font,
-                &images,
-                acro_style::StyleInteractionState {
-                    hover_target: self.hover_target,
-                    focus_target,
-                    focus_visible_target,
-                    target_target,
-                    ..acro_style::StyleInteractionState::default()
-                },
-            )
+            let interaction_state = acro_style::StyleInteractionState {
+                hover_target: self.hover_target,
+                focus_target,
+                focus_visible_target,
+                target_target,
+                ..acro_style::StyleInteractionState::default()
+            };
+            let output = if self.external_mode {
+                let (linked_source_buffer, linked_source_count) =
+                    linked_stylesheet_sources(self.external_stylesheets.as_ref());
+                render_document_with_linked_stylesheets_and_images_with_interaction_state(
+                    document,
+                    &linked_source_buffer[..linked_source_count],
+                    layout_viewport,
+                    font,
+                    &images,
+                    interaction_state,
+                )
+            } else {
+                render_document_with_linked_stylesheets_and_images_with_interaction_state(
+                    document,
+                    &[],
+                    layout_viewport,
+                    font,
+                    &images,
+                    interaction_state,
+                )
+            }
             .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?;
             let preserve_pressed_gesture = self.text_input_pointer_gesture.is_some();
             self.install_render_output(
@@ -7205,7 +7251,14 @@ mod demo {
             self.rendered_focus_target = focus_target;
             self.rendered_focus_visible_target = focus_visible_target;
             self.rendered_target_target = target_target;
-            if self.navigation.location().fragment.is_some() {
+            let has_fragment = if self.external_mode {
+                self.external_url
+                    .as_ref()
+                    .is_some_and(|url| url.as_url().fragment().is_some())
+            } else {
+                self.navigation.location().fragment.is_some()
+            };
+            if has_fragment {
                 self.set_fragment_scroll_offset(self.content_page_viewport_height(viewport.height));
             }
             self.update_selection_overlay();
@@ -7534,11 +7587,8 @@ mod demo {
         }
 
         fn worker_document(&self) -> Option<Document> {
-            if self.external_mode {
-                return None;
-            }
             let generation = self.document_generation?;
-            if self.rendered_page != Some(self.navigation.location().page) {
+            if !self.retained_document_is_current(generation) {
                 return None;
             }
             self.retained_document
@@ -7549,6 +7599,15 @@ mod demo {
 
         fn document_generation(&self) -> Option<NavigationGeneration> {
             self.document_generation
+        }
+
+        fn retained_document_is_current(&self, generation: NavigationGeneration) -> bool {
+            self.document_generation == Some(generation)
+                && if self.external_mode {
+                    self.external_url.is_some()
+                } else {
+                    self.rendered_page == Some(self.navigation.location().page)
+                }
         }
 
         fn content_viewport(&self, metrics: SurfaceMetrics) -> ContentViewport {
@@ -8197,7 +8256,24 @@ mod demo {
         document: Document,
         event_loop_waker: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<PageWorker, DemoError> {
-        let mut listener_registration_attempted = false;
+        spawn_page_worker(generation, document, event_loop_waker, true)
+    }
+
+    fn spawn_external_document_worker(
+        generation: NavigationGeneration,
+        document: Document,
+        event_loop_waker: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<PageWorker, DemoError> {
+        spawn_page_worker(generation, document, event_loop_waker, false)
+    }
+
+    fn spawn_page_worker(
+        generation: NavigationGeneration,
+        document: Document,
+        event_loop_waker: Arc<dyn Fn() + Send + Sync>,
+        install_fixture_listeners: bool,
+    ) -> Result<PageWorker, DemoError> {
+        let mut listener_registration_attempted = !install_fixture_listeners;
         PageWorker::spawn_with_update_wakeup(
             generation,
             document,
@@ -8572,6 +8648,7 @@ mod demo {
 
     struct LivePageWorker {
         generation: NavigationGeneration,
+        external_document: bool,
         worker: PageWorker,
     }
 
@@ -9108,26 +9185,7 @@ mod demo {
         }
 
         fn sync_page_worker(&mut self) -> Result<(), DemoError> {
-            if self.model.external_mode {
-                self.pending_page_tasks = None;
-                self.pending_link_defaults.clear();
-                self.pending_tab_defaults.clear();
-                self.deferred_tab_events.clear();
-                self.pending_radio_defaults.clear();
-                self.deferred_radio_events.clear();
-                self.pending_textarea_navigations.clear();
-                self.deferred_textarea_events.clear();
-                self.pending_label_defaults.clear();
-                self.deferred_label_activation = None;
-                self.deferred_label_events.clear();
-                self.pending_single_select_menu_defaults.clear();
-                self.deferred_single_select_menu_activation = None;
-                self.deferred_single_select_menu_events.clear();
-                self.next_dispatch_result_id = None;
-                self.page_worker.take();
-                self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
-                return Ok(());
-            }
+            let external_document = self.model.external_mode;
             let Some(generation) = self.model.document_generation() else {
                 self.pending_page_tasks = None;
                 self.pending_link_defaults.clear();
@@ -9153,11 +9211,9 @@ mod demo {
             let document_focus_visible_target = self.model.focus_visible_target();
             let document_hover_target = self.model.hover_target;
             let document_active_target = self.model.active_style_target();
-            if let Some(worker) = self
-                .page_worker
-                .as_ref()
-                .filter(|worker| worker.generation == generation)
-            {
+            if let Some(worker) = self.page_worker.as_ref().filter(|worker| {
+                worker.generation == generation && worker.external_document == external_document
+            }) {
                 if worker.worker.exit_reason().is_some() {
                     self.pending_page_tasks = None;
                     self.pending_link_defaults.clear();
@@ -9213,13 +9269,21 @@ mod demo {
             let Some(event_loop_waker) = self.event_loop_waker.clone() else {
                 return Err(DemoError("event-loop wake route is unavailable".into()));
             };
-            let worker = spawn_fixture_worker(generation, document, event_loop_waker)?;
+            let worker = if external_document {
+                spawn_external_document_worker(generation, document, event_loop_waker)?
+            } else {
+                spawn_fixture_worker(generation, document, event_loop_waker)?
+            };
             worker.set_document_target(document_target);
             worker.set_document_focus_target(document_focus_target);
             worker.set_document_focus_visible_target(document_focus_visible_target);
             worker.set_document_hover_target(document_hover_target);
             worker.set_document_active_target(document_active_target);
-            self.page_worker = Some(LivePageWorker { generation, worker });
+            self.page_worker = Some(LivePageWorker {
+                generation,
+                external_document,
+                worker,
+            });
             self.next_dispatch_result_id = Some(0);
             Ok(())
         }
@@ -12709,7 +12773,11 @@ mod demo {
             .expect("worker runtime starts");
             let mut application = InteractiveDemo {
                 model,
-                page_worker: Some(LivePageWorker { generation, worker }),
+                page_worker: Some(LivePageWorker {
+                    generation,
+                    external_document: false,
+                    worker,
+                }),
                 ..InteractiveDemo::default()
             };
 
@@ -12861,7 +12929,11 @@ mod demo {
             .expect("page worker starts");
             let mut application = InteractiveDemo {
                 model,
-                page_worker: Some(LivePageWorker { generation, worker }),
+                page_worker: Some(LivePageWorker {
+                    generation,
+                    external_document: false,
+                    worker,
+                }),
                 ..InteractiveDemo::default()
             };
 
@@ -15511,7 +15583,11 @@ mod demo {
                 move || worker_waker(),
             )
             .unwrap();
-            application.page_worker = Some(LivePageWorker { generation, worker });
+            application.page_worker = Some(LivePageWorker {
+                generation,
+                external_document: false,
+                worker,
+            });
             application.next_dispatch_result_id = Some(0);
 
             let target = application.model.scene.link_hit_regions()[0].target_node;
@@ -15736,7 +15812,11 @@ mod demo {
                 move || worker_waker(),
             )
             .unwrap();
-            application.page_worker = Some(LivePageWorker { generation, worker });
+            application.page_worker = Some(LivePageWorker {
+                generation,
+                external_document: false,
+                worker,
+            });
             application.next_dispatch_result_id = Some(0);
 
             let select = element_with_id(
@@ -15821,7 +15901,11 @@ mod demo {
             let document = application.model.worker_document().unwrap();
             let worker_waker = application.event_loop_waker.clone().unwrap();
             let worker = super::spawn_fixture_worker(generation, document, worker_waker).unwrap();
-            application.page_worker = Some(LivePageWorker { generation, worker });
+            application.page_worker = Some(LivePageWorker {
+                generation,
+                external_document: false,
+                worker,
+            });
             application.next_dispatch_result_id = Some(0);
 
             let target = application.model.scene.link_hit_regions()[0].target_node;
@@ -15925,7 +16009,11 @@ mod demo {
                 move || worker_waker(),
             )
             .unwrap();
-            application.page_worker = Some(LivePageWorker { generation, worker });
+            application.page_worker = Some(LivePageWorker {
+                generation,
+                external_document: false,
+                worker,
+            });
             application.next_dispatch_result_id = Some(0);
 
             let target = application.model.scene.link_hit_regions()[0].target_node;
@@ -17766,7 +17854,11 @@ mod demo {
             .expect("worker runtime starts");
             let mut application = InteractiveDemo {
                 model,
-                page_worker: Some(LivePageWorker { generation, worker }),
+                page_worker: Some(LivePageWorker {
+                    generation,
+                    external_document: false,
+                    worker,
+                }),
                 ..InteractiveDemo::default()
             };
             let window = WindowId::new(1);
@@ -17989,7 +18081,11 @@ mod demo {
             .expect("worker runtime starts");
             let mut application = InteractiveDemo {
                 model,
-                page_worker: Some(LivePageWorker { generation, worker }),
+                page_worker: Some(LivePageWorker {
+                    generation,
+                    external_document: false,
+                    worker,
+                }),
                 ..InteractiveDemo::default()
             };
             let window = WindowId::new(1);
@@ -19218,7 +19314,7 @@ mod demo {
         }
 
         #[test]
-        fn external_html_renders_without_fixture_resources_or_script_worker() {
+        fn external_html_uses_a_script_free_document_worker() {
             let mut model = rendered_model(480.0);
             let fixture_location = model.navigation.location().clone();
             let history_len = model.navigation.history_len();
@@ -19250,13 +19346,304 @@ mod demo {
             );
             assert!(model.external_image_resources.is_none());
             assert!(!scene_draws_image(&model));
+            assert!(model.worker_document().is_some());
 
             let mut application = InteractiveDemo {
                 model,
+                event_loop_waker: Some(Arc::new(|| {})),
                 ..InteractiveDemo::default()
             };
             application.sync_page_worker().unwrap();
-            assert!(application.page_worker.is_none());
+            assert!(
+                application
+                    .page_worker
+                    .as_ref()
+                    .is_some_and(|worker| worker.external_document)
+            );
+        }
+
+        #[test]
+        fn external_text_controls_edit_without_fixture_scripts_and_keep_resources() {
+            let mut model = rendered_model(480.0);
+            let request = begin_external_request(&mut model, "https://example.test/page");
+            let html = "<html><head><link rel='stylesheet' href='site.css'></head><body id='fixture-page'><input id='fixture-text-input' type='text' oninput=\"document.body.setAttribute('data-inline-handler-ran','yes')\"><input id='disabled-remote-input' type='text' disabled><textarea id='remote-textarea'></textarea><button id='remote-button'>Submit</button><img id='remote-image' src='explicit.png' width='32' height='16'><p id='script-status'>Untouched</p><script>document.body.setAttribute('data-ran','yes')</script></body></html>";
+            assert!(
+                model
+                    .complete_external_load_parts(
+                        request.generation,
+                        request.url.clone(),
+                        Ok(external_response(&request, html)),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let stylesheet_discovery = discover_stylesheet_references(&request.url, document);
+            let [stylesheet] = stylesheet_discovery.references() else {
+                panic!("expected one linked stylesheet");
+            };
+            let mut stylesheet_responses =
+                StylesheetResponseSet::new(request.generation, &stylesheet_discovery).unwrap();
+            stylesheet_responses
+                .complete_response(
+                    request.generation,
+                    stylesheet.link_node,
+                    200,
+                    Some("text/css"),
+                    b"#script-status { color: #112233; }".to_vec(),
+                )
+                .unwrap();
+            assert!(
+                model
+                    .complete_external_stylesheet_parts(
+                        request.generation,
+                        request.url.clone(),
+                        stylesheet_responses,
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert!(matches!(
+                model.external_image_action.take(),
+                Some(ExternalImageAction::Submit(_))
+            ));
+            assert!(
+                model
+                    .complete_external_image_parts(
+                        request.generation,
+                        request.url.clone(),
+                        fixture_image_resources().unwrap(),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert!(scene_draws_image(&model));
+
+            let (input, textarea, disabled_input, status, body) = {
+                let document = &model.retained_document.as_ref().unwrap().1;
+                (
+                    element_with_id(document, "fixture-text-input").unwrap(),
+                    element_with_id(document, "remote-textarea").unwrap(),
+                    element_with_id(document, "disabled-remote-input").unwrap(),
+                    element_with_id(document, "script-status").unwrap(),
+                    element_with_id(document, "fixture-page").unwrap(),
+                )
+            };
+            model.refresh_page_focus_candidates();
+            assert_eq!(
+                model.page_focus_candidates.len(),
+                2,
+                "external Tab stops are limited to supported text controls and links"
+            );
+            assert_eq!(
+                model.page_focus_kind_for_target(input),
+                Some(PageFocusKind::TextInput)
+            );
+            assert_eq!(
+                model.page_focus_kind_for_target(textarea),
+                Some(PageFocusKind::TextInput)
+            );
+            assert_eq!(model.page_focus_kind_for_target(disabled_input), None);
+
+            let rect = model
+                .scene
+                .hit_test_items()
+                .iter()
+                .find_map(|item| match item {
+                    HitTestItem::Box { node, rect, .. } if *node == input => Some(*rect),
+                    _ => None,
+                })
+                .expect("the remote text input has a hit-test box");
+            let position = Point::new(
+                rect.origin.x + rect.size.width * 0.5,
+                rect.origin.y + rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            for event in [
+                PlatformEvent::PointerDown {
+                    window,
+                    button: PointerButton::Primary,
+                    position,
+                    shift: false,
+                    alt: false,
+                },
+                PlatformEvent::PointerUp {
+                    window,
+                    button: PointerButton::Primary,
+                    position,
+                },
+            ] {
+                model.event(event, &TestMeasurer).unwrap();
+            }
+            assert_eq!(model.focused_text_input_target(), Some(input));
+
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            assert!(MacWindowHandler::text_input_allowed(&application));
+            application.submit_page_task(BrowserTaskEvent::KeyDown {
+                target: input,
+                key: BrowserKey::Other,
+                shift: false,
+            });
+            let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("typed")
+                .expect("committed text fits the platform payload");
+            let input_effects = application
+                .model
+                .event(
+                    PlatformEvent::TextInput {
+                        window,
+                        text,
+                        commit_id: 1,
+                        chunk_index: 0,
+                        chunk_count: 1,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                input_effects.page_task,
+                Some(BrowserTaskEvent::TextInput {
+                    target: input,
+                    text,
+                    commit_id: 1,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                })
+            );
+            application.submit_page_task(input_effects.page_task.unwrap());
+            apply_worker_snapshots_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.text_input_value(input).as_deref() == Some("typed")
+                    })
+            });
+
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.text_input_value(input).as_deref(), Some("typed"));
+            assert!(
+                document
+                    .get_element_attribute_value(input, "oninput")
+                    .unwrap()
+                    .is_some()
+            );
+            assert_eq!(
+                document
+                    .children(status)
+                    .next()
+                    .and_then(|node| document.node(node))
+                    .and_then(|node| match node.kind() {
+                        acro_dom::NodeKind::Text(text) => Some(text.as_ref()),
+                        _ => None,
+                    }),
+                Some("Untouched"),
+                "external key and input events cannot activate trusted fixture listeners"
+            );
+            assert_eq!(
+                document
+                    .get_element_attribute_value(body, "data-ran")
+                    .unwrap(),
+                None,
+                "external inline scripts remain inert"
+            );
+            assert_eq!(
+                document
+                    .get_element_attribute_value(body, "data-inline-handler-ran")
+                    .unwrap(),
+                None,
+                "external inline event attributes remain inert"
+            );
+            assert_eq!(
+                application.model.styles.as_ref().unwrap().get(status).color,
+                Color::rgb(17, 34, 51)
+            );
+            assert!(scene_draws_image(&application.model));
+            assert!(
+                application
+                    .model
+                    .scene
+                    .commands()
+                    .iter()
+                    .any(|command| matches!(
+                        command,
+                        DisplayCommand::DrawText { source, .. }
+                            if application.model.scene.text_source(*source) == Some("typed")
+                    ))
+            );
+
+            tab_to_keyboard_control(&mut application.model, textarea);
+            application.sync_page_worker().unwrap();
+            assert!(MacWindowHandler::text_input_allowed(&application));
+            let textarea_text =
+                InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("edited")
+                    .expect("committed text fits the platform payload");
+            let textarea_effects = application
+                .model
+                .event(
+                    PlatformEvent::TextInput {
+                        window,
+                        text: textarea_text,
+                        commit_id: 2,
+                        chunk_index: 0,
+                        chunk_count: 1,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                textarea_effects.page_task,
+                Some(BrowserTaskEvent::TextInput {
+                    target: textarea,
+                    text: textarea_text,
+                    commit_id: 2,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                })
+            );
+            application.submit_page_task(textarea_effects.page_task.unwrap());
+            apply_worker_snapshots_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.text_input_value(textarea).as_deref() == Some("edited")
+                    })
+            });
+            assert_eq!(
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .text_input_value(textarea)
+                    .as_deref(),
+                Some("edited")
+            );
+            assert_eq!(
+                application.model.styles.as_ref().unwrap().get(status).color,
+                Color::rgb(17, 34, 51)
+            );
+            assert!(scene_draws_image(&application.model));
+
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
         }
 
         #[test]
@@ -23571,6 +23958,32 @@ mod demo {
             );
         }
 
+        fn apply_worker_snapshots_until(
+            application: &mut InteractiveDemo,
+            wake_receiver: &std::sync::mpsc::Receiver<()>,
+            mut ready: impl FnMut(&InteractiveDemo) -> bool,
+        ) {
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            application.flush_pending_page_tasks();
+            while !ready(application) {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                assert!(!remaining.is_zero(), "worker applies the expected input");
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("worker snapshot wakes the owner");
+                if let Some(snapshot) = application.take_page_snapshot() {
+                    assert_eq!(
+                        application
+                            .model
+                            .apply_snapshot(snapshot, &TestMeasurer)
+                            .unwrap(),
+                        SnapshotApplyOutcome::Applied
+                    );
+                    application.flush_pending_page_tasks();
+                }
+            }
+        }
+
         #[test]
         fn worker_snapshot_preserves_only_interaction_state_whose_content_remains_valid() {
             let mut model = rendered_model(800.0);
@@ -24044,7 +24457,11 @@ mod demo {
             let before_rebuilds = model.pipeline_rebuild_count;
             let mut demo = InteractiveDemo {
                 model,
-                page_worker: Some(LivePageWorker { generation, worker }),
+                page_worker: Some(LivePageWorker {
+                    generation,
+                    external_document: false,
+                    worker,
+                }),
                 ..InteractiveDemo::default()
             };
             let worker = &demo.page_worker.as_ref().unwrap().worker;
