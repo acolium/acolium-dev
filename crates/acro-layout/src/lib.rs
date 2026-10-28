@@ -5421,7 +5421,11 @@ fn layout_text(
     let mut boundary_spacing = first_boundary_unit
         .and_then(|(_, direction)| {
             let tail = flow.text_boundary_tail?;
-            if tail.end_x.to_bits() != flow.x.to_bits() || tail.direction != direction {
+            // Inline flow is placed left-to-right, so an RTL logical end is not at this boundary.
+            if direction != TextDirection::LeftToRight
+                || tail.end_x.to_bits() != flow.x.to_bits()
+                || tail.direction != direction
+            {
                 return None;
             }
             let spacing = (tail.letter_spacing + letter_spacing) * 0.5;
@@ -5429,8 +5433,10 @@ fn layout_text(
         })
         .unwrap_or(0.0);
     if first_boundary_unit.is_some_and(|(_, direction)| {
-        flow.text_boundary_tail
-            .is_some_and(|tail| tail.direction != direction)
+        direction != TextDirection::LeftToRight
+            || flow
+                .text_boundary_tail
+                .is_some_and(|tail| tail.direction != direction)
     }) {
         flow.clear_text_boundary_tail();
     }
@@ -12122,7 +12128,7 @@ mod tests {
     #[test]
     fn letter_spacing_crosses_matching_direction_inline_text_boundaries() {
         let document = parse(
-            "<div id='mixed' style='letter-spacing:1px'>A<span style='letter-spacing:3px'>B</span>C</div><div id='equal' style='letter-spacing:2px'>D<span>E</span>F</div><div id='negative' style='letter-spacing:-20px'>G<span>H</span></div><div id='direction' style='letter-spacing:2px'>I<span>אב</span></div>",
+            "<div id='mixed' style='letter-spacing:1px'>A<span style='letter-spacing:3px'>B</span>C</div><div id='equal' style='letter-spacing:2px'>D<span>E</span>F</div><div id='negative' style='letter-spacing:-20px'>G<span>H</span></div><div id='direction' style='letter-spacing:2px'>I<span>אב</span></div><div id='rtl' style='direction:rtl;letter-spacing:2px'>אב<span id='rtl-child'>גד</span></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -12169,6 +12175,34 @@ mod tests {
         let (i, j) = (fragment_for("I"), fragment_for("אב"));
         assert_eq!(i.trailing_spacing, 0.0);
         assert_eq!(j.trailing_spacing, 0.0);
+
+        let rtl_fragment_for = |content: &str, parent_id: &str| {
+            let parent = node_with_id(&document, parent_id);
+            let node = document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .unwrap_or_else(|| panic!("missing {content:?} in {parent_id}"));
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap_or_else(|| panic!("missing fragment for {content:?}"))
+        };
+        let (rtl_a, rtl_b) = (
+            rtl_fragment_for("אב", "rtl"),
+            rtl_fragment_for("גד", "rtl-child"),
+        );
+        assert_eq!(rtl_a.trailing_spacing, 0.0);
+        assert_eq!(rtl_b.trailing_spacing, 0.0);
+        assert_eq!(
+            rtl_b.rect.origin.x,
+            rtl_a.rect.origin.x + rtl_a.rect.size.width
+        );
     }
 
     #[test]
