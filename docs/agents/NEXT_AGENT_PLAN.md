@@ -3,8 +3,9 @@
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head before this handover correction: `aec14969d6d9b4c30d85dc6608eb94d40d194f2c` (`docs: record completed stylesheet loading handover`), parent `b5ac14017d80310ed890fcabc7c68d56fb7695d2`.
-- The bounded stylesheet path and its two reviewed type-hint corrections are complete. The exact review of `aec1496` found two P2 handover omissions: the renderer's image lookup key and stale roadmap claims. This correction records both. Its own commit hash and review outcome must be recorded in a later handover before stopping.
+- Current source head: `0b7d1d20b78ec24875d00ce5f203c66b8eb2472b` (`docs: correct external resource handover`), parent `aec14969d6d9b4c30d85dc6608eb94d40d194f2c`.
+- The bounded stylesheet path and its two reviewed type-hint corrections are complete. The exact review of `aec1496` found two P2 handover omissions: the renderer's image lookup key and stale roadmap claims. Commit `0b7d1d2` corrected both. Fresh GPT-6 Luna High review `/root/review_external_handover_0b7d1d2` found no actionable findings, verified the source/render key mapping, limits, roadmap wording and policy, and passed `git diff --check` plus the no-CI assertion. It ran no tests because the commit changed documentation only.
+- Before the image implementation, the next small commit will correct stale parser evidence that describes the repository as having no URL/network/MIME policy; the current support is narrow and bounded to main-document and linked-CSS flows. Then proceed through separately reviewed image-discovery, transport/response, bounded decode ownership, render integration, and handover commits. Rebind each step to the resulting reviewed head before editing.
 - No PR is attached. Do not push or create a PR without explicit authorization. Keep `.github/workflows/` absent; hosted CI remains prohibited.
 - Every commit requires a fresh GPT-6 Luna High exact review before another commit. Address actionable findings in a separate correction commit and review that correction before proceeding.
 
@@ -20,6 +21,7 @@ The discovery contract limits candidates to 32 and aggregate canonical URL bytes
 - `05717e3031d469ca6376dafae69b9d1f0e2f81e8` — `browser: skip unsupported stylesheet type hints`. Fresh GPT-6 Luna High review found P2: present empty or whitespace-only type values were treated as omitted/default.
 - `b5ac14017d80310ed890fcabc7c68d56fb7695d2` — `browser: reject present empty stylesheet type hints`. Fresh GPT-6 Luna High review found no behavior defect and confirmed absent-versus-present handling, malformed/empty/whitespace filtering, candidate accounting, no-fetch coverage and no-CI compliance. It identified an inaccurate API comment and a stale handover; both were fixed in `aec14969d6d9b4c30d85dc6608eb94d40d194f2c`.
 - `aec14969d6d9b4c30d85dc6608eb94d40d194f2c` — `docs: record completed stylesheet loading handover`. Fresh GPT-6 Luna High review checked the hashes, verification, policy and type-hint comment. It found no source behavior defect but identified two P2 handover gaps: preserve authored `<img src>` as the render key while resolving a separate canonical fetch URL, and correct remaining roadmap statements that linked CSS loading is absent. This correction addresses both.
+- `0b7d1d20b78ec24875d00ce5f203c66b8eb2472b` — `docs: correct external resource handover`. Fresh exact GPT-6 Luna High review found no actionable findings and checked the authored-source/canonical-fetch mapping, documented bounds, roadmap wording, PR/CI constraints, `git diff --check`, and no-CI assertion. No tests were run for this documentation-only commit.
 
 ## Verification actually performed on `b5ac140`
 
