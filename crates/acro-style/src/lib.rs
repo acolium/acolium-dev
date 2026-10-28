@@ -1637,13 +1637,23 @@ fn compute_styles_with_resolver(
         display: Display::Block,
         ..ComputedStyle::default()
     };
-    let mut stack = vec![(resolver_document.root(), root_style)];
+    let mut stack: Vec<(NodeId, ComputedStyle, bool, Option<NodeId>, bool)> =
+        vec![(resolver_document.root(), root_style, false, None, false)];
 
-    while let Some((node_id, inherited)) = stack.pop() {
+    while let Some((
+        node_id,
+        inherited,
+        hidden_by_ancestor,
+        parent_summary,
+        parent_details_closed,
+    )) = stack.pop()
+    {
         let Some(node) = resolver_document.node(node_id) else {
             continue;
         };
-        let computed = match node.kind() {
+        let hidden_by_details = parent_details_closed && parent_summary != Some(node_id);
+        let hidden = hidden_by_ancestor || hidden_by_details;
+        let mut computed = match node.kind() {
             NodeKind::Document => root_style,
             NodeKind::Text(_) => inherited,
             NodeKind::Element(element) => {
@@ -1656,6 +1666,9 @@ fn compute_styles_with_resolver(
                             .iter()
                             .any(|attribute| &*attribute.name == "href"),
                 );
+                if parent_summary == Some(node_id) {
+                    computed.cursor = Cursor::Pointer;
+                }
                 if is_button_input_element(element) {
                     apply_button_input_user_agent_style(&mut computed);
                 } else if is_text_input_element(element)
@@ -1795,13 +1808,28 @@ fn compute_styles_with_resolver(
                 computed
             }
         };
+        if hidden {
+            computed.display = Display::None;
+        }
         styles[node_id.index()] = computed;
 
         if let Some(next) = node.next_sibling() {
-            stack.push((next, inherited));
+            stack.push((
+                next,
+                inherited,
+                hidden_by_ancestor,
+                parent_summary,
+                parent_details_closed,
+            ));
         }
         if let Some(child) = node.first_child() {
-            stack.push((child, computed));
+            stack.push((
+                child,
+                computed,
+                hidden,
+                resolver_document.details_summary(node_id),
+                resolver_document.details_is_open(node_id) == Some(false),
+            ));
         }
     }
 
@@ -2597,9 +2625,9 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
 
     style.display = match tag_name {
         "head" | "link" | "meta" | "script" | "style" | "title" => Display::None,
-        "html" | "body" | "address" | "article" | "aside" | "blockquote" | "div" | "footer"
-        | "header" | "main" | "nav" | "ol" | "p" | "pre" | "section" | "ul" | "h1" | "h2"
-        | "h3" | "h4" | "h5" | "h6" | "li" | "table" => Display::Block,
+        "html" | "body" | "address" | "article" | "aside" | "blockquote" | "details" | "div"
+        | "footer" | "header" | "main" | "nav" | "ol" | "p" | "pre" | "section" | "ul" | "h1"
+        | "h2" | "h3" | "h4" | "h5" | "h6" | "li" | "summary" | "table" => Display::Block,
         _ => Display::Inline,
     };
 
@@ -4312,6 +4340,31 @@ mod tests {
         assert_eq!(textarea_styled.border.styles, [BorderStyle::None; 4]);
         assert_eq!(textarea_styled.padding_left, 0.0);
         assert_eq!(textarea_styled.cursor, Cursor::Default);
+    }
+
+    #[test]
+    fn details_summary_styles_and_closed_content_follow_the_open_attribute() {
+        let document = parse(
+            "<style>#closed-content { display:block }</style><details id='closed'><summary id='closed-summary'>Closed</summary><div id='closed-content'>Hidden</div><summary id='later-summary'>Later</summary></details><details id='open' open><summary id='open-summary'>Open</summary><div id='open-content'><span id='open-text'>Visible</span></div></details>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |id| styles.get(node_with_id(&document, id));
+        let hidden_text = document
+            .children(node_with_id(&document, "closed-content"))
+            .next()
+            .unwrap();
+
+        assert_eq!(style_for("closed").display, Display::Block);
+        assert_eq!(style_for("open").display, Display::Block);
+        assert_eq!(style_for("closed-summary").display, Display::Block);
+        assert_eq!(style_for("closed-summary").cursor, Cursor::Pointer);
+        assert_eq!(style_for("open-summary").cursor, Cursor::Pointer);
+        assert_eq!(style_for("later-summary").cursor, Cursor::Auto);
+        assert_eq!(style_for("closed-content").display, Display::None);
+        assert_eq!(styles.get(hidden_text).display, Display::None);
+        assert_eq!(style_for("open-content").display, Display::Block);
+        assert_eq!(style_for("open-text").display, Display::Inline);
     }
 
     #[test]

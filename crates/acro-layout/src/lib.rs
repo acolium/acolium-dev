@@ -670,6 +670,8 @@ enum Event {
         node_id: NodeId,
         link_target: Option<ActiveLink>,
         ordered_list_ordinal: Option<u32>,
+        parent_details_summary: Option<NodeId>,
+        parent_details_open: bool,
     },
     ExitBlock {
         node_id: NodeId,
@@ -811,6 +813,8 @@ fn layout_document_with_tab_refinement_limit(
         node_id: document.root(),
         link_target: None,
         ordered_list_ordinal: None,
+        parent_details_summary: None,
+        parent_details_open: false,
     }];
 
     while let Some(event) = events.pop() {
@@ -819,6 +823,8 @@ fn layout_document_with_tab_refinement_limit(
                 node_id,
                 link_target,
                 ordered_list_ordinal,
+                parent_details_summary,
+                parent_details_open,
             } => {
                 let Some(node) = document.node(node_id) else {
                     continue;
@@ -848,6 +854,8 @@ fn layout_document_with_tab_refinement_limit(
                         node_id: next,
                         link_target: link_target.clone(),
                         ordered_list_ordinal: next_ordered_list_ordinal,
+                        parent_details_summary,
+                        parent_details_open,
                     });
                 }
 
@@ -927,6 +935,9 @@ fn layout_document_with_tab_refinement_limit(
                                 node_id: child,
                                 link_target,
                                 ordered_list_ordinal: None,
+                                parent_details_summary: document.details_summary(node_id),
+                                parent_details_open: document.details_is_open(node_id)
+                                    == Some(true),
                             });
                         }
                     }
@@ -1426,6 +1437,9 @@ fn layout_document_with_tab_refinement_limit(
                                 node_id: child,
                                 link_target: link_target.clone(),
                                 ordered_list_ordinal: None,
+                                parent_details_summary: document.details_summary(node_id),
+                                parent_details_open: document.details_is_open(node_id)
+                                    == Some(true),
                             });
                         }
                     }
@@ -1557,6 +1571,9 @@ fn layout_document_with_tab_refinement_limit(
                                 node_id: child,
                                 link_target: link_target.clone(),
                                 ordered_list_ordinal: None,
+                                parent_details_summary: document.details_summary(node_id),
+                                parent_details_open: document.details_is_open(node_id)
+                                    == Some(true),
                             });
                         }
                     }
@@ -2039,10 +2056,14 @@ fn layout_document_with_tab_refinement_limit(
                         }
                         match element.tag_name.as_ref() {
                             "ul" | "ol" => flow.indent(24.0),
-                            "li" => {
-                                if let Some(label) =
-                                    list_marker_label(document, node_id, ordered_list_ordinal)
-                                {
+                            "li" | "summary" => {
+                                if let Some(label) = list_marker_label(
+                                    document,
+                                    node_id,
+                                    ordered_list_ordinal,
+                                    parent_details_summary == Some(node_id),
+                                    parent_details_open,
+                                ) {
                                     let source = text_sources
                                         .push(&label)
                                         .map_err(|_| LayoutError::TooManyTextResources)?;
@@ -2146,6 +2167,9 @@ fn layout_document_with_tab_refinement_limit(
                                 link_target: link_target.clone(),
                                 ordered_list_ordinal: (element.tag_name.as_ref() == "ol")
                                     .then_some(1),
+                                parent_details_summary: document.details_summary(node_id),
+                                parent_details_open: document.details_is_open(node_id)
+                                    == Some(true),
                             });
                         }
                     }
@@ -2169,6 +2193,9 @@ fn layout_document_with_tab_refinement_limit(
                                 link_target: link_target.clone(),
                                 ordered_list_ordinal: (element.tag_name.as_ref() == "ol")
                                     .then_some(1),
+                                parent_details_summary: document.details_summary(node_id),
+                                parent_details_open: document.details_is_open(node_id)
+                                    == Some(true),
                             });
                         }
                     }
@@ -5190,14 +5217,23 @@ fn list_marker_label(
     document: &Document,
     item: NodeId,
     ordered_list_ordinal: Option<u32>,
+    is_first_details_summary: bool,
+    parent_details_open: bool,
 ) -> Option<String> {
     let parent = document.node(item)?.parent()?;
     let NodeKind::Element(list) = document.node(parent)?.kind() else {
         return None;
     };
     match list.tag_name.as_ref() {
-        "ul" => Some("•".to_owned()),
-        "ol" => Some(format!("{}.", ordered_list_ordinal?)),
+        "ul" if matches!(document.node(item)?.kind(), NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("li")) => {
+            Some("•".to_owned())
+        }
+        "ol" if matches!(document.node(item)?.kind(), NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("li")) => {
+            Some(format!("{}.", ordered_list_ordinal?))
+        }
+        "details" if is_first_details_summary => {
+            Some(if parent_details_open { "▼" } else { "▶" }.to_owned())
+        }
         _ => None,
     }
 }
@@ -8765,8 +8801,8 @@ mod tests {
     use unicode_segmentation::UnicodeSegmentation;
 
     use super::{
-        ClipContextCursor, InlineMetrics, LayoutError, MAX_CLIP_CONTEXT_DEPTH, PaintItemKind,
-        TextMeasurer, collect_cluster_metrics, collect_logical_visual_runs,
+        ClipContextCursor, InlineMetrics, LayoutError, LayoutOutput, MAX_CLIP_CONTEXT_DEPTH,
+        PaintItemKind, TextMeasurer, collect_cluster_metrics, collect_logical_visual_runs,
         constrain_replaced_intrinsic_size, is_collapsible_whitespace, layout_document,
         layout_document_with_images, layout_document_with_tab_refinement_limit, line_box_metrics,
         normalize_planner_whitespace, plan_layout_text_lines, plan_text_lines_without_soft_wrap,
@@ -17369,6 +17405,69 @@ mod tests {
             layout.text_sources.memory_stats().shared_source_bytes,
             "unavailable image".len()
         );
+    }
+
+    #[test]
+    fn details_layout_hides_closed_content_and_emits_one_live_marker() {
+        let mut document = parse(
+            "<details id='closed'><summary id='closed-summary'>Closed</summary><p id='closed-content'>Hidden content</p><summary id='later-summary'>Later</summary></details><details id='open' open><summary id='open-summary'>Open</summary><p id='open-content'>Visible content</p><summary id='open-later-summary'>Later</summary></details>",
+        )
+        .unwrap();
+        let closed = node_with_id(&document, "closed");
+        let closed_summary = node_with_id(&document, "closed-summary");
+        let closed_content_text = document
+            .children(node_with_id(&document, "closed-content"))
+            .next()
+            .unwrap();
+        let open_summary = node_with_id(&document, "open-summary");
+        let open_content_text = document
+            .children(node_with_id(&document, "open-content"))
+            .next()
+            .unwrap();
+        let open_later_summary = node_with_id(&document, "open-later-summary");
+        let rendered_text = |layout: &LayoutOutput| {
+            layout
+                .text
+                .iter()
+                .map(|fragment| {
+                    let source = layout.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    (fragment.node, source[start..end].to_owned())
+                })
+                .collect::<Vec<_>>()
+        };
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 240.0), &FixedMeasurer).unwrap();
+        let text = rendered_text(&layout);
+
+        assert!(
+            text.iter()
+                .any(|(node, value)| *node == closed_summary && value == "▶")
+        );
+        assert!(
+            text.iter()
+                .any(|(node, value)| *node == open_summary && value == "▼")
+        );
+        assert!(!text.iter().any(|(node, _)| *node == closed_content_text));
+        assert!(text.iter().any(|(node, _)| *node == open_content_text));
+        assert!(
+            !text
+                .iter()
+                .any(|(node, value)| *node == open_later_summary && value == "▼")
+        );
+
+        assert_eq!(document.toggle_details_open(closed), Ok(true));
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 240.0), &FixedMeasurer).unwrap();
+        let text = rendered_text(&layout);
+        assert!(
+            text.iter()
+                .any(|(node, value)| *node == closed_summary && value == "▼")
+        );
+        assert!(text.iter().any(|(node, _)| *node == closed_content_text));
     }
 
     #[test]

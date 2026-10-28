@@ -312,6 +312,31 @@ fn is_label_element(document: &Document, target: NodeId) -> bool {
     )
 }
 
+fn disclosure_summary_activation_owner(document: &Document, target: NodeId) -> Option<NodeId> {
+    let mut current = Some(target);
+    while let Some(node_id) = current {
+        let node = document.node(node_id)?;
+        if let NodeKind::Element(element) = node.kind() {
+            if element.tag_name.eq_ignore_ascii_case("summary") {
+                return document.summary_details_owner(node_id);
+            }
+            let has_href = element
+                .attributes
+                .iter()
+                .any(|attribute| attribute.name.eq_ignore_ascii_case("href"));
+            if (element.tag_name.eq_ignore_ascii_case("a") && has_href)
+                || ["button", "input", "label", "select", "textarea"]
+                    .iter()
+                    .any(|tag| element.tag_name.eq_ignore_ascii_case(tag))
+            {
+                return None;
+            }
+        }
+        current = node.parent();
+    }
+    None
+}
+
 fn clicked_select_option(document: &Document, target: NodeId) -> Option<(NodeId, i32)> {
     let option = document.node(target)?;
     let NodeKind::Element(element) = option.kind() else {
@@ -1094,6 +1119,20 @@ impl PageTaskRunner {
             let mut activation_click_canceled = dispatch_outcome
                 .click
                 .is_some_and(|click| click.default_prevented);
+            if dispatch_outcome.click.is_some() && !activation_click_canceled {
+                if let Some(target) = click_target {
+                    let details = runtime
+                        .with_document(|document| {
+                            disclosure_summary_activation_owner(document, target)
+                        })
+                        .ok()
+                        .flatten();
+                    if let Some(details) = details {
+                        let _ = runtime
+                            .with_document_mut(|document| document.toggle_details_open(details));
+                    }
+                }
+            }
             if let Some(label) = label_click_target.filter(|_| !activation_click_canceled) {
                 let associated_control = runtime
                     .with_document(|document| {
@@ -6599,6 +6638,115 @@ mod tests {
                 })
             }),
             Ok(Some("Ready".to_owned()))
+        );
+    }
+
+    #[test]
+    fn details_summary_pointer_and_keyboard_defaults_toggle_once_and_honor_cancellation() {
+        let generation = generation();
+        let mut document = Document::new();
+        let details = document.create_element("details", vec![]).unwrap();
+        let summary = document.create_element("summary", vec![]).unwrap();
+        let summary_text = document.create_text("Details").unwrap();
+        let link = document
+            .create_element("a", vec![Attribute::new("href", "/next")])
+            .unwrap();
+        let link_text = document.create_text("link").unwrap();
+        let later_summary = document.create_element("summary", vec![]).unwrap();
+        document.append_child(document.root(), details).unwrap();
+        document.append_child(details, summary).unwrap();
+        document.append_child(summary, summary_text).unwrap();
+        document.append_child(summary, link).unwrap();
+        document.append_child(link, link_text).unwrap();
+        document.append_child(details, later_summary).unwrap();
+
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let tasks = [
+            click(generation, summary.index()),
+            click(generation, summary.index()),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyboardActivate {
+                    target: summary,
+                    key: KeyboardActivationKey::Enter,
+                },
+            ),
+            BrowserTask::new(
+                generation,
+                BrowserTaskEvent::KeyboardActivate {
+                    target: summary,
+                    key: KeyboardActivationKey::Space,
+                },
+            ),
+            click(generation, later_summary.index()),
+            click(generation, link.index()),
+        ];
+        let expected_open = [false, true, false, true, true, true];
+        let mut listeners_registered = false;
+        let initial_revision = runner
+            .with_document(|document| document.mutation_revision())
+            .unwrap();
+        let mut expected_revision = initial_revision;
+
+        for (index, task) in tasks.into_iter().enumerate() {
+            enqueue(&mut runner, task);
+            assert!(matches!(
+                runner.run_next(generation, |dispatch_task, runtime| {
+                    if !listeners_registered {
+                        assert_eq!(
+                            runtime.evaluate(
+                                "const summary = document.querySelector('summary'); globalThis.cancelDisclosureClick = true; summary.addEventListener('click', event => { if (globalThis.cancelDisclosureClick) { globalThis.cancelDisclosureClick = false; event.preventDefault(); } });"
+                            ),
+                            Ok(ScriptValue::Undefined)
+                        );
+                        listeners_registered = true;
+                    }
+                    dispatch_page_click(dispatch_task, runtime)
+                }),
+                PageTaskRunOutcome::CheckpointComplete { task: completed, .. }
+                    if completed == task
+            ));
+
+            let changed = index == 1 || (2..=3).contains(&index);
+            if changed {
+                expected_revision += 1;
+            }
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.details_is_open(details),
+                    document.mutation_revision(),
+                )),
+                Ok((Some(expected_open[index]), expected_revision)),
+                "activation {index} has one uncanceled default effect"
+            );
+        }
+    }
+
+    #[test]
+    fn stale_details_activation_cannot_mutate_the_replacement_generation() {
+        let generation = generation();
+        let replacement_generation =
+            NavigationController::new("fixture://local/replacement.html").current_generation();
+        let mut document = Document::new();
+        let details = document.create_element("details", vec![]).unwrap();
+        let summary = document.create_element("summary", vec![]).unwrap();
+        document.append_child(document.root(), details).unwrap();
+        document.append_child(details, summary).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, summary.index());
+        enqueue(&mut runner, task);
+
+        assert!(matches!(
+            runner.run_next(replacement_generation, |_, _| -> PageTaskDispatchOutcome {
+                unreachable!("stale task is not dispatched")
+            }),
+            PageTaskRunOutcome::StaleGeneration { .. }
+        ));
+        assert_eq!(
+            runner.with_document(|document| document.details_is_open(details)),
+            Ok(Some(false))
         );
     }
 

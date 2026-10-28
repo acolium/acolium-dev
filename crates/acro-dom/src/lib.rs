@@ -949,6 +949,54 @@ impl Document {
             .any(|attribute| attribute.name.eq_ignore_ascii_case(name)))
     }
 
+    /// Returns the first `summary` element child of a `details` element.
+    pub fn details_summary(&self, details: NodeId) -> Option<NodeId> {
+        let NodeKind::Element(element) = self.node(details)?.kind() else {
+            return None;
+        };
+        if !element.tag_name.eq_ignore_ascii_case("details") {
+            return None;
+        }
+        self.children(details).find(|&child| {
+            matches!(
+                self.node(child).map(|node| node.kind()),
+                Some(NodeKind::Element(element))
+                    if element.tag_name.eq_ignore_ascii_case("summary")
+            )
+        })
+    }
+
+    /// Returns the owning `details` element when this is its first `summary` element child.
+    pub fn summary_details_owner(&self, summary: NodeId) -> Option<NodeId> {
+        let NodeKind::Element(element) = self.node(summary)?.kind() else {
+            return None;
+        };
+        if !element.tag_name.eq_ignore_ascii_case("summary") {
+            return None;
+        }
+        let details = self.node(summary)?.parent()?;
+        (self.details_summary(details) == Some(summary)).then_some(details)
+    }
+
+    /// Returns whether a `details` element has its `open` boolean attribute.
+    pub fn details_is_open(&self, details: NodeId) -> Option<bool> {
+        let NodeKind::Element(element) = self.node(details)?.kind() else {
+            return None;
+        };
+        if element.tag_name.eq_ignore_ascii_case("details") {
+            self.has_element_attribute(details, "open").ok()
+        } else {
+            None
+        }
+    }
+
+    /// Toggles the `open` boolean attribute and returns the new state.
+    pub fn toggle_details_open(&mut self, details: NodeId) -> Result<bool, DomError> {
+        let open = self.details_is_open(details).ok_or(DomError::InvalidNode)?;
+        self.set_element_boolean_attribute(details, "open", !open)?;
+        Ok(!open)
+    }
+
     /// Sets one HTML attribute, lowercasing its supported ASCII name and preserving list order.
     ///
     /// Names use the bounded ASCII subset `[A-Za-z_:][A-Za-z0-9_.:-]*`. Failed updates leave
@@ -6629,6 +6677,42 @@ mod tests {
             .set_element_attribute_value(element, "class", "active")
             .unwrap();
         assert_eq!(document.mutation_revision(), before_noop_revision);
+    }
+
+    #[test]
+    fn details_summary_ownership_and_open_toggle_follow_element_children() {
+        let mut document = Document::new();
+        let details = document
+            .create_element("DETAILS", vec![])
+            .expect("details fits default document limits");
+        let text = document.create_text("before").unwrap();
+        let intervening = document.create_element("div", vec![]).unwrap();
+        let first_summary = document.create_element("SUMMARY", vec![]).unwrap();
+        let second_summary = document.create_element("summary", vec![]).unwrap();
+        document.append_child(document.root(), details).unwrap();
+        document.append_child(details, text).unwrap();
+        document.append_child(details, intervening).unwrap();
+        document.append_child(details, first_summary).unwrap();
+        document.append_child(details, second_summary).unwrap();
+
+        assert_eq!(document.details_summary(details), Some(first_summary));
+        assert_eq!(document.summary_details_owner(first_summary), Some(details));
+        assert_eq!(document.summary_details_owner(second_summary), None);
+        assert_eq!(document.details_is_open(details), Some(false));
+
+        let closed_revision = document.mutation_revision();
+        assert_eq!(document.toggle_details_open(details), Ok(true));
+        assert_eq!(document.details_is_open(details), Some(true));
+        assert_eq!(document.mutation_revision(), closed_revision + 1);
+
+        let open_revision = document.mutation_revision();
+        assert_eq!(document.toggle_details_open(details), Ok(false));
+        assert_eq!(document.details_is_open(details), Some(false));
+        assert_eq!(document.mutation_revision(), open_revision + 1);
+        assert_eq!(
+            document.toggle_details_open(first_summary),
+            Err(DomError::InvalidNode)
+        );
     }
 
     #[test]

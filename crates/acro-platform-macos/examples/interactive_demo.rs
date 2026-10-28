@@ -1533,6 +1533,7 @@ mod demo {
         Button,
         Checkbox,
         Radio,
+        Disclosure,
         Select,
         TextInput,
     }
@@ -1555,7 +1556,8 @@ mod demo {
 
     const UNGROUPED_RADIO_SCOPE: u32 = u32::MAX;
     const PAGE_FOCUS_LINK_BIT: u32 = 1 << 31;
-    const PAGE_FOCUS_FORM_SCOPE_MASK: u32 = PAGE_FOCUS_LINK_BIT - 1;
+    const PAGE_FOCUS_DETAILS_SUMMARY_BIT: u32 = 1 << 30;
+    const PAGE_FOCUS_FORM_SCOPE_MASK: u32 = (1 << 17) - 1;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     enum SnapshotApplyOutcome {
@@ -2558,7 +2560,10 @@ mod demo {
                                 effects.redraw = self.navigate_request(request, font)?;
                             }
                         } else if let Some(target) = self.keyboard.activate_enter(&self.scene) {
-                            if self.focusable_control_kind(target) == Some(PageFocusKind::Button) {
+                            if matches!(
+                                self.focusable_control_kind(target),
+                                Some(PageFocusKind::Button | PageFocusKind::Disclosure)
+                            ) {
                                 effects.page_task = self.fixture_keyboard_activation_task(
                                     target,
                                     KeyboardActivationKey::Enter,
@@ -4868,6 +4873,11 @@ mod demo {
             for region in self.scene.link_hit_regions() {
                 self.page_focus_node_flags[region.target_node.index()] |= PAGE_FOCUS_LINK_BIT;
             }
+            for details in document.node_ids() {
+                if let Some(summary) = document.details_summary(details) {
+                    self.page_focus_node_flags[summary.index()] |= PAGE_FOCUS_DETAILS_SUMMARY_BIT;
+                }
+            }
 
             for (target, hidden_by_display_ancestor) in tree_ordered_focus_nodes(document, styles) {
                 let node = document
@@ -4889,9 +4899,14 @@ mod demo {
                     inherited_form_scope
                 };
                 let link_marker = self.page_focus_node_flags[target.index()] & PAGE_FOCUS_LINK_BIT;
-                self.page_focus_node_flags[target.index()] = link_marker | current_form_scope;
+                let disclosure_marker =
+                    self.page_focus_node_flags[target.index()] & PAGE_FOCUS_DETAILS_SUMMARY_BIT;
+                self.page_focus_node_flags[target.index()] =
+                    link_marker | disclosure_marker | current_form_scope;
 
-                let Some(kind) = page_focus_kind_for_node(document, target) else {
+                let Some(kind) =
+                    page_focus_kind_for_node_with_summary(document, target, disclosure_marker != 0)
+                else {
                     continue;
                 };
                 if self.external_mode && !self.external_interactive_kind_is_supported(target, kind)
@@ -5069,6 +5084,7 @@ mod demo {
                     | PageFocusKind::TextInput
                     | PageFocusKind::Checkbox
                     | PageFocusKind::Radio
+                    | PageFocusKind::Disclosure
             ) || (kind == PageFocusKind::Select
                 && self
                     .single_select_face
@@ -5401,7 +5417,12 @@ mod demo {
         fn fixture_keyboard_space_target(&self, target: acro_foundation::NodeId) -> bool {
             matches!(
                 self.focusable_control_kind(target),
-                Some(PageFocusKind::Button | PageFocusKind::Checkbox | PageFocusKind::Radio)
+                Some(
+                    PageFocusKind::Button
+                        | PageFocusKind::Checkbox
+                        | PageFocusKind::Radio
+                        | PageFocusKind::Disclosure
+                )
             )
         }
 
@@ -6630,6 +6651,9 @@ mod demo {
                     (
                         Some(PageFocusKind::Checkbox | PageFocusKind::Radio),
                         KeyboardActivationKey::Space
+                    ) | (
+                        Some(PageFocusKind::Disclosure),
+                        KeyboardActivationKey::Enter | KeyboardActivationKey::Space
                     )
                 )
                 .then_some(BrowserTaskEvent::KeyboardActivate { target, key });
@@ -6647,6 +6671,10 @@ mod demo {
                                     | PageFocusKind::Radio
                             ),
                             KeyboardActivationKey::Space
+                        )
+                        | (
+                            Some(PageFocusKind::Disclosure),
+                            KeyboardActivationKey::Enter | KeyboardActivationKey::Space
                         )
                 )
             {
@@ -6713,6 +6741,9 @@ mod demo {
                                 | KeyboardKey::End
                         )
                     }
+                }
+                PageFocusKind::Disclosure => {
+                    matches!(key, KeyboardKey::Enter | KeyboardKey::Space)
                 }
                 PageFocusKind::Link | PageFocusKind::Button | PageFocusKind::Generic => false,
             };
@@ -8001,6 +8032,18 @@ mod demo {
         document: &Document,
         target: acro_foundation::NodeId,
     ) -> Option<PageFocusKind> {
+        page_focus_kind_for_node_with_summary(
+            document,
+            target,
+            document.summary_details_owner(target).is_some(),
+        )
+    }
+
+    fn page_focus_kind_for_node_with_summary(
+        document: &Document,
+        target: acro_foundation::NodeId,
+        is_first_details_summary: bool,
+    ) -> Option<PageFocusKind> {
         let NodeKind::Element(element) = document.node(target)?.kind() else {
             return None;
         };
@@ -8028,6 +8071,9 @@ mod demo {
         }
         if is_text_control_element(element) {
             return Some(PageFocusKind::TextInput);
+        }
+        if is_first_details_summary {
+            return Some(PageFocusKind::Disclosure);
         }
         (!matches!(parsed_tabindex(document, target), ParsedTabIndex::Invalid))
             .then_some(PageFocusKind::Generic)
@@ -19523,6 +19569,174 @@ mod demo {
                     .as_ref()
                     .is_some_and(|worker| worker.external_document)
             );
+        }
+
+        #[test]
+        fn external_details_summary_toggles_once_by_pointer_enter_and_space() {
+            let mut model = rendered_model(720.0);
+            load_external_html(
+                &mut model,
+                "https://example.test/disclosure",
+                "<details id='closed'><summary id='first-summary'>More</summary><p id='closed-content'>Hidden body</p><summary id='later-summary'>Later</summary></details><details id='open' open><summary id='open-summary'>Open</summary><p id='open-content'>Visible body</p></details>",
+            );
+            let (details, summary, content, later_summary) = {
+                let document = &model.retained_document.as_ref().unwrap().1;
+                (
+                    element_with_id(document, "closed").unwrap(),
+                    element_with_id(document, "first-summary").unwrap(),
+                    element_with_id(document, "closed-content").unwrap(),
+                    element_with_id(document, "later-summary").unwrap(),
+                )
+            };
+            assert_eq!(
+                model.page_focus_kind_for_target(summary),
+                Some(PageFocusKind::Disclosure)
+            );
+            assert_eq!(model.page_focus_kind_for_target(later_summary), None);
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(content).display,
+                acro_style::Display::None
+            );
+            assert!(!model.scene_has_element_hit(content));
+            model.refresh_page_focus_candidates();
+            assert!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .any(|candidate| candidate.target == summary)
+            );
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let generation = application.model.document_generation().unwrap();
+
+            let before_pointer = application
+                .model
+                .retained_document
+                .as_ref()
+                .unwrap()
+                .1
+                .mutation_revision();
+            let click = external_page_pointer_click(&mut application, summary);
+            application.submit_page_effects(Some(generation), None, None, Some(click), None);
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.details_is_open(details) == Some(true)
+                            && document.mutation_revision() > before_pointer
+                    })
+            });
+            let after_pointer = application
+                .model
+                .retained_document
+                .as_ref()
+                .unwrap()
+                .1
+                .mutation_revision();
+            assert_eq!(after_pointer, before_pointer + 1);
+            assert!(application.model.scene_has_element_hit(content));
+            tab_to_keyboard_control(&mut application.model, summary);
+
+            let enter_effects = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(application.model.focus_target(), Some(summary));
+            assert_eq!(
+                enter_effects.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target: summary,
+                    key: KeyboardActivationKey::Enter,
+                })
+            );
+            application.submit_page_effects(
+                Some(generation),
+                enter_effects.page_keydown_task,
+                enter_effects.page_keyup_task,
+                enter_effects.page_task,
+                enter_effects.pending_link_default,
+            );
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.details_is_open(details) == Some(false)
+                            && document.mutation_revision() > after_pointer
+                    })
+            });
+            let after_enter = application
+                .model
+                .retained_document
+                .as_ref()
+                .unwrap()
+                .1
+                .mutation_revision();
+            assert_eq!(after_enter, after_pointer + 1);
+            assert!(!application.model.scene_has_element_hit(content));
+            tab_to_keyboard_control(&mut application.model, summary);
+
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Space,
+                    shift: false,
+                },
+            );
+            dispatch_demo_model_event(
+                &mut application,
+                PlatformEvent::KeyUp {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Space,
+                    shift: false,
+                },
+            );
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.details_is_open(details) == Some(true)
+                            && document.mutation_revision() > after_enter
+                    })
+            });
+            assert_eq!(
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .mutation_revision(),
+                after_enter + 1
+            );
+            assert!(application.model.scene_has_element_hit(content));
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
         }
 
         #[test]
