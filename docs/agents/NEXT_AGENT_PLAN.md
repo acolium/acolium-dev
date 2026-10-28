@@ -3,7 +3,7 @@
 ## Repository state
 
 - Branch: codex/product-readiness-css-js-2026-10-23.
-- Source head before this handover commit: 318e60a0e049dfc3a07b324cf23713bfe5ee02d (platform: keep select typeahead active in menu), parent ca80f1c15881111e144c83ce0cf8593c899c35b8.
+- Source head before this handover commit: 8da505652e1d99a94f51cf17ff371bceb402832a (docs: record external single-select support), parent 318e60a0e049dfc3a07b324cf23713bfe5ee02d.
 - The branch remains local. Do not push or create a pull request without explicit authorization. Keep .github/workflows/ absent; hosted CI is prohibited.
 - Review each exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address review findings in their own source or documentation commit, then obtain that correction commit's exact review before continuing.
 
@@ -15,6 +15,7 @@ A static HTTPS document now represents only its first tree-order visible, enable
 
 - ca80f1c15881111e144c83ce0cf8593c899c35b8 — platform: enable static HTTPS single-select controls. Fresh exact review by /root/review_external_single_select_commit found a P2: committed-text type-ahead was suppressed while the menu was open.
 - 318e60a0e049dfc3a07b324cf23713bfe5ee02d — platform: keep select typeahead active in menu. Fresh exact review by /root/review_open_select_typeahead_correction found no actionable findings. The reviewer verified HEAD and parent binding, generation and keydown guards, task ordering, and the open-menu regression.
+- 8da505652e1d99a94f51cf17ff371bceb402832a — docs: record external single-select support. Fresh exact review by /root/review_external_single_select_docs_commit confirmed the evidence claims and links, and found a P2 because this handover omitted the docs commit's check and review record. This correction records that audit trail.
 
 ## Verification performed on the source correction
 
@@ -22,6 +23,11 @@ A static HTTPS document now represents only its first tree-order visible, enable
 - cargo +1.87.0 fmt --all -- --check and RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh passed. The local gate covered workspace/all-target checking, workspace tests and doctests, 242 interactive-demo tests, 2 native-render tests, strict Clippy and the no-hosted-CI assertion. One live HTTPS trust test remained ignored because it requires network access.
 - LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh passed with render traces matching fixtures. git diff --check, ./scripts/assert-no-ci.sh and the absent .github/workflows check passed.
 - CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh rebuilt and validated the ad-hoc signed target/AcroliumPreview.app bundle.
+
+## Documentation commit review and verification
+
+- On 8da505652e1d99a94f51cf17ff371bceb402832a, git diff --check, ./scripts/assert-no-ci.sh and the absent .github/workflows check passed; the exact reviewer also passed git diff-tree --check and verified relative Markdown links and anchors. No tests were run because that commit changed documentation only.
+- The exact reviewer confirmed the supported-select claims, generation guard, script inertness, verification limits and next-target scope. Its only finding was the missing commit/check/review entry now recorded here.
 
 ## Verification limits
 
@@ -42,7 +48,7 @@ Before ca80f1c, static HTTPS selects had no external pointer or keyboard interac
 
 ## Why this handover was prepared
 
-The single-select source slice and its reviewer-requested type-ahead correction are locally verified and exact-reviewed. The packaged preview rebuilt and appears in app inventory, but native input could not be observed. Capability docs and this current handover are being synchronized before choosing the next deterministic source slice.
+The single-select source slice and its reviewer-requested type-ahead correction are locally verified and exact-reviewed. The packaged preview rebuilt and appears in app inventory, but native input could not be observed. This handover correction records the exact review and documentation checks for the preceding capability-doc commit before the next source slice.
 
 ## Next bounded target — script-free external details disclosure
 
