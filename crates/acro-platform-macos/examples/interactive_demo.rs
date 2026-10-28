@@ -19330,7 +19330,8 @@ mod demo {
                     discovery.references()[0].link_node,
                     200,
                     Some("text/css"),
-                    b"img:hover { background-color: #ff0000; }".to_vec(),
+                    b"img:hover { background-color: #ff0000; } h1:target { background-color: #00ff00; }"
+                        .to_vec(),
                 )
                 .unwrap();
             assert!(
@@ -19356,6 +19357,7 @@ mod demo {
             assert!(scene_draws_image(&model));
 
             let fragment = NavigationUrl::parse("https://example.test/page#target").unwrap();
+            let before_fragment_scene = model.scene.generation();
             assert!(
                 model
                     .apply_external_fragment_location(
@@ -19364,6 +19366,13 @@ mod demo {
                         &TestMeasurer,
                     )
                     .unwrap()
+            );
+            assert_ne!(model.scene.generation(), before_fragment_scene);
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "target").unwrap();
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                Color::rgb(0, 255, 0)
             );
             assert!(scene_draws_image(&model));
 
