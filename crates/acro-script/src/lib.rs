@@ -7142,6 +7142,274 @@ mod tests {
     }
 
     #[test]
+    fn element_replace_children_replaces_all_children_atomically() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  globalThis.main = document.querySelector('#main');
+                  globalThis.parent = document.createElement('div');
+                  globalThis.oldFirst = document.createElement('span');
+                  oldFirst.className = 'replace-old';
+                  globalThis.oldNested = document.createTextNode('retained subtree');
+                  oldFirst.appendChild(oldNested);
+                  globalThis.oldLast = document.createTextNode('old last');
+                  parent.appendChild(oldFirst);
+                  parent.appendChild(oldLast);
+                  main.appendChild(parent);
+                  globalThis.oldSnapshot = document.querySelectorAll('.replace-old');
+                  globalThis.replacement = document.createElement('article');
+                  replacement.className = 'replace-new';
+                  globalThis.replacementText = document.createTextNode('replacement');
+                  replacement.appendChild(replacementText);
+                  globalThis.finalText = document.createTextNode('final text');
+                  globalThis.detachedParent = document.createElement('section');
+                  globalThis.detachedOld = document.createElement('i');
+                  detachedParent.appendChild(detachedOld);
+                  globalThis.detachedNew = document.createElement('b');
+                  const prototype = Object.getPrototypeOf(parent);
+                  const descriptor = Object.getOwnPropertyDescriptor(prototype, 'replaceChildren');
+                  return typeof parent.replaceChildren === 'function'
+                    && parent.replaceChildren.length === 0
+                    && descriptor.value === parent.replaceChildren
+                    && typeof main.parentNode.replaceChildren === 'undefined'
+                    && typeof oldLast.replaceChildren === 'undefined';
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "replaceChildren is available only on Elements with zero function length"
+        );
+
+        let focused = runtime
+            .with_document(|document| {
+                document
+                    .node_ids()
+                    .find(|id| {
+                        document
+                            .get_element_attribute_value(*id, "id")
+                            .ok()
+                            .flatten()
+                            .as_deref()
+                            == Some("shared")
+                    })
+                    .expect("the fixture has a focus target")
+            })
+            .expect("document remains bound");
+        let removed_focus = runtime
+            .with_document(|document| {
+                document
+                    .node_ids()
+                    .find(|id| {
+                        document
+                            .get_element_attribute_value(*id, "class")
+                            .ok()
+                            .flatten()
+                            .as_deref()
+                            == Some("replace-old")
+                    })
+                    .expect("the replaced subtree has a focusable element")
+            })
+            .expect("document remains bound");
+        runtime
+            .set_document_focus_target(Some(removed_focus))
+            .expect("old child focus target is connected");
+        let mut revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        assert_eq!(
+            runtime.evaluate("parent.replaceChildren(replacement) === undefined"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        revision += 1;
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision),
+            "replacing multiple children advances the revision once"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => parent.firstChild === replacement
+                  && parent.lastChild === replacement
+                  && replacement.firstChild === replacementText
+                  && oldFirst.parentNode === null
+                  && oldLast.parentNode === null
+                  && oldFirst.firstChild === oldNested
+                  && oldNested.parentNode === oldFirst
+                  && oldSnapshot.length === 1
+                  && oldSnapshot[0] === oldFirst
+                  && document.querySelector('.replace-old') === null
+                  && main.querySelector('.replace-new') === replacement
+                  && document.querySelector(':focus') === null)()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "replacement preserves wrappers/subtrees, updates live queries and clears disconnected focus"
+        );
+        runtime
+            .set_document_focus_target(Some(focused))
+            .expect("unrelated fixture focus target remains connected");
+        assert_eq!(
+            runtime
+                .evaluate("document.querySelector(':focus') === document.getElementById('shared')"),
+            Ok(ScriptValue::Boolean(true)),
+            "a connected focus target outside the replaced subtree remains interactive"
+        );
+
+        assert_eq!(
+            runtime.evaluate("parent.replaceChildren() === undefined"),
+            Ok(ScriptValue::Boolean(true)),
+            "zero arguments clear the current children"
+        );
+        revision += 1;
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision),
+            "clearing nonempty children advances the revision once"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "parent.firstChild === null && parent.lastChild === null && replacement.parentNode === null && replacement.firstChild === replacementText && parent.replaceChildren() === undefined"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision),
+            "clearing an empty parent is a no-op"
+        );
+
+        assert_eq!(
+            runtime.evaluate("parent.replaceChildren(finalText) === undefined"),
+            Ok(ScriptValue::Boolean(true)),
+            "one detached Text can replace children of an empty parent"
+        );
+        revision += 1;
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision)
+        );
+        assert_eq!(
+            runtime.evaluate("detachedParent.replaceChildren(detachedNew) === undefined"),
+            Ok(ScriptValue::Boolean(true)),
+            "detached Element parents support replacement"
+        );
+        revision += 1;
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision)
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "parent.firstChild === finalText && finalText.nextSibling === null && detachedParent.firstChild === detachedNew && detachedOld.parentNode === null && !detachedParent.isConnected && document.querySelector('.replace-new') === null"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "replacement handles Text and detached parents without leaking disconnected nodes into live queries"
+        );
+    }
+
+    #[test]
+    fn element_replace_children_rejects_unsupported_inputs_atomically() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  globalThis.main = document.querySelector('#main');
+                  globalThis.documentRoot = main.parentNode;
+                  globalThis.parent = document.createElement('div');
+                  globalThis.original = document.createElement('span');
+                  globalThis.textNode = document.createTextNode('text');
+                  parent.appendChild(original);
+                  document.querySelector('#main').appendChild(parent);
+                  globalThis.otherParent = document.createElement('aside');
+                  globalThis.attached = document.createElement('b');
+                  otherParent.appendChild(attached);
+                  globalThis.candidate = document.createTextNode('detached');
+                  globalThis.method = Object.getPrototypeOf(parent).replaceChildren;
+                  return typeof documentRoot.replaceChildren === 'undefined'
+                    && typeof textNode.replaceChildren === 'undefined';
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "Document and Text wrappers do not expose replaceChildren"
+        );
+        let revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        for (expression, expected) in [
+            ("parent.replaceChildren('text')", "TypeError"),
+            ("parent.replaceChildren(candidate, attached)", "TypeError"),
+            ("parent.replaceChildren({})", "TypeError"),
+            (
+                "parent.replaceChildren(document.querySelector('#main').parentNode)",
+                "HierarchyRequestError",
+            ),
+            ("parent.replaceChildren(attached)", "HierarchyRequestError"),
+            ("parent.replaceChildren(original)", "HierarchyRequestError"),
+            ("method.call(textNode, candidate)", "TypeError"),
+            ("method.call(documentRoot, candidate)", "TypeError"),
+            ("method.call({}, candidate)", "TypeError"),
+        ] {
+            assert_eq!(
+                runtime.evaluate(expression),
+                Err(ScriptError::EvaluationFailed),
+                "{expression} throws"
+            );
+            assert_eq!(
+                runtime
+                    .last_exception_details()
+                    .and_then(|details| details.name()),
+                Some(expected),
+                "{expression} uses the expected error name"
+            );
+        }
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision),
+            "rejected calls do not advance the mutation revision"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "parent.firstChild === original && original.parentNode === parent && attached.parentNode === otherParent && candidate.parentNode === null"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "rejected calls preserve old, attached and detached links"
+        );
+
+        runtime
+            .evaluate(
+                "globalThis.staleParent = parent; globalThis.staleCandidate = candidate; true",
+            )
+            .expect("stale wrappers are retained");
+        runtime
+            .bind_document(document_with_status("Fresh"))
+            .expect("replacement document binds");
+        runtime
+            .evaluate("globalThis.freshParent = document.createElement('main'); true")
+            .expect("fresh parent is prepared");
+        let fresh_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_throws_named(&mut runtime, "staleParent.replaceChildren()", "TypeError");
+        assert_throws_named(
+            &mut runtime,
+            "freshParent.replaceChildren(staleCandidate)",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(fresh_revision),
+            "stale receivers and arguments cannot mutate the replacement document"
+        );
+    }
+
+    #[test]
     fn element_append_prepend_preserve_order_and_support_detached_parents() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

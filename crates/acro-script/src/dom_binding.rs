@@ -4472,6 +4472,28 @@ const DOM_BOOTSTRAP: &str = r#"
     }
   };
   Object.defineProperties(elementPrototype, {
+    replaceChildren: { value() {
+      const parent = handleFor(this);
+      if (bridge.nodeType(parent) !== 1) {
+        throw new TypeErrorCtor("replaceChildren requires an Element receiver");
+      }
+      if (arguments.length === 0) {
+        bridge.setTextContent(parent, "");
+        return;
+      }
+      if (arguments.length !== 1) {
+        throw new TypeErrorCtor("replaceChildren supports at most one node argument");
+      }
+      const child = handleFor(arguments[0]);
+      const childType = bridge.nodeType(child);
+      if (childType !== 1 && childType !== 3) {
+        throw namedError("HierarchyRequestError", "The requested replacement would violate the node hierarchy");
+      }
+      const result = bridge.replaceChildrenWithNode(parent, child);
+      if (result === 1) {
+        throw namedError("HierarchyRequestError", "The requested replacement would violate the node hierarchy");
+      }
+    } },
     append: { value() { insertElementChild(this, arguments, false); } },
     prepend: { value() { insertElementChild(this, arguments, true); } },
     closest: { value(selectors) {
@@ -4711,6 +4733,12 @@ enum InsertBeforeResult {
 enum ReplaceChildResult {
     Replaced,
     ChildNotFound,
+    HierarchyRequest,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReplaceChildrenResult {
+    Replaced,
     HierarchyRequest,
 }
 
@@ -5547,6 +5575,26 @@ impl DomBinding {
                         ReplaceChildResult::Replaced => 0,
                         ReplaceChildResult::ChildNotFound => 1,
                         ReplaceChildResult::HierarchyRequest => 2,
+                    })
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "replaceChildrenWithNode",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, parent: Object<'js>, child: Object<'js>| -> JsResult<i32> {
+                    let parent =
+                        parse_token(&parent).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let child =
+                        parse_token(&child).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let result = replace_children_with_node(&state, parent, child)
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    Ok(match result {
+                        ReplaceChildrenResult::Replaced => 0,
+                        ReplaceChildrenResult::HierarchyRequest => 1,
                     })
                 },
             )?,
@@ -7087,6 +7135,33 @@ fn replace_child(
         Err(error) => Err(DocumentBindingError::Dom(error)),
     };
     if matches!(outcome, Ok(ReplaceChildResult::Replaced)) {
+        clear_disconnected_selector_targets(&mut state);
+    }
+    outcome
+}
+
+fn replace_children_with_node(
+    state: &Rc<RefCell<BindingState>>,
+    parent: NodeHandle,
+    child: NodeHandle,
+) -> Result<ReplaceChildrenResult, DocumentBindingError> {
+    if parent.generation != child.generation {
+        return Err(DocumentBindingError::StaleHandle);
+    }
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, parent)?;
+    if document.node(child.node_id).is_none() {
+        return Err(DocumentBindingError::InvalidNode);
+    }
+
+    let outcome = match document.replace_children_with_node(parent.node_id, child.node_id) {
+        Ok(()) => Ok(ReplaceChildrenResult::Replaced),
+        Err(DomError::InvalidParent | DomError::AlreadyParented) => {
+            Ok(ReplaceChildrenResult::HierarchyRequest)
+        }
+        Err(error) => Err(DocumentBindingError::Dom(error)),
+    };
+    if matches!(outcome, Ok(ReplaceChildrenResult::Replaced)) {
         clear_disconnected_selector_targets(&mut state);
     }
     outcome
