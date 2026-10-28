@@ -150,16 +150,19 @@ impl ResponseState {
         Ok(())
     }
 
+    #[cfg(test)]
     fn finish(&mut self) {
         if self.result.is_some() {
             return;
         }
-        let result = self
-            .builder
+        self.result = Some(self.finish_response());
+    }
+
+    fn finish_response(&mut self) -> Result<MainDocumentResponse, MainDocumentFetchError> {
+        self.builder
             .take()
             .ok_or(MainDocumentFetchError::InvalidResponse)
-            .and_then(|builder| builder.finish().map_err(response_error));
-        self.result = Some(result);
+            .and_then(|builder| builder.finish().map_err(response_error))
     }
 
     fn fail(&mut self, error: MainDocumentFetchError) -> Result<(), MainDocumentFetchError> {
@@ -233,12 +236,31 @@ impl SharedResponseState {
     fn complete(&self, error_code: Option<isize>) {
         let mut state = self.lock();
         if state.result.is_none() {
-            match error_code {
-                None => state.finish(),
-                Some(code) => {
-                    state
-                        .fail(MainDocumentFetchError::NetworkFailure { code })
-                        .ok();
+            if let Some(error) = wait_error(
+                Instant::now(),
+                self.deadline,
+                self.cancellation.is_cancelled(),
+            ) {
+                state.fail(error).ok();
+            } else {
+                match error_code {
+                    Some(code) => {
+                        state
+                            .fail(MainDocumentFetchError::NetworkFailure { code })
+                            .ok();
+                    }
+                    None => {
+                        let result = state.finish_response();
+                        if let Some(error) = wait_error(
+                            Instant::now(),
+                            self.deadline,
+                            self.cancellation.is_cancelled(),
+                        ) {
+                            state.fail(error).ok();
+                        } else {
+                            state.result = Some(result);
+                        }
+                    }
                 }
             }
         }
@@ -561,6 +583,19 @@ mod tests {
         ResponseState::new(generation, url)
     }
 
+    fn shared_state(
+        deadline: Instant,
+        cancellation: MainDocumentRequestCancellation,
+    ) -> SharedResponseState {
+        let (generation, url) = request();
+        SharedResponseState {
+            state: Mutex::new(ResponseState::new(generation, url)),
+            ready: Condvar::new(),
+            cancellation,
+            deadline,
+        }
+    }
+
     #[test]
     fn accepts_matching_identity_html_stream() {
         let mut state = state();
@@ -632,6 +667,60 @@ mod tests {
         assert_eq!(
             wait_error(now, deadline, true),
             Some(MainDocumentFetchError::Cancelled)
+        );
+    }
+
+    #[test]
+    fn late_success_completion_is_rejected_after_the_deadline() {
+        let shared = shared_state(
+            Instant::now() - Duration::from_millis(1),
+            MainDocumentRequestCancellation::default(),
+        );
+        {
+            let mut state = shared.lock();
+            state
+                .receive_response("https://example.test/page", 200, Some("text/html"), None)
+                .unwrap();
+            state.receive_chunk(b"<p>late</p>").unwrap();
+        }
+
+        shared.complete(None);
+
+        assert_eq!(
+            shared.lock().result,
+            Some(Err(MainDocumentFetchError::DeadlineExceeded))
+        );
+    }
+
+    #[test]
+    fn late_network_error_completion_reports_the_deadline() {
+        let shared = shared_state(
+            Instant::now() - Duration::from_millis(1),
+            MainDocumentRequestCancellation::default(),
+        );
+
+        shared.complete(Some(-1001));
+
+        assert_eq!(
+            shared.lock().result,
+            Some(Err(MainDocumentFetchError::DeadlineExceeded))
+        );
+    }
+
+    #[test]
+    fn cancellation_before_completion_wins_over_the_network_result() {
+        let cancellation = MainDocumentRequestCancellation::default();
+        let shared = shared_state(
+            Instant::now() + Duration::from_secs(1),
+            cancellation.clone(),
+        );
+        cancellation.cancel();
+
+        shared.complete(Some(-999));
+
+        assert_eq!(
+            shared.lock().result,
+            Some(Err(MainDocumentFetchError::Cancelled))
         );
     }
 
