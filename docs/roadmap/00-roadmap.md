@@ -106,6 +106,8 @@ Phase 7 interaction follow-up: the bounded trusted-fixture click event now expos
 
 The runtime also supports a bounded one-shot `setTimeout`/`clearTimeout` subset: function callbacks only, 64 active timers, monotonic deadlines, stale-task tokens, nested-delay clamping and the normal page-task microtask checkpoint. The page worker parks until a timer or other work arrives. Intervals, string callbacks, extra callback arguments and external-page scripts remain unsupported; see [timer evidence](../evidence/javascript-timers.md).
 
+Trusted-fixture Element wrappers expose a bounded `replaceChildren()` method: no arguments clear children, and one detached Element/Text node replaces them atomically. Effective changes advance one document revision; stale/invalid handles, strings, variadic arguments and attached-node reparenting remain unsupported. See [`Element.replaceChildren()` evidence](../evidence/dom-element-replace-children.md).
+
 ## Phase 8 — incremental rendering — planned, with early resource-reuse work already present
 A monotonic document mutation revision now tracks node creation, changed attributes/text and tree insertion, removal and replacement; documents enforce maxima of 65,536 nodes, 65,536 attributes and 8 MiB logical string payload, while one text-node replacement remains capped at 1 MiB. Callers can lower these logical limits. Selector dependency maps, mutation-driven style invalidation, incremental layout/paint damage, scene diffs, GPU upload reuse and scroll fast paths remain planned. The current renderer already reuses selected GPU/text resources and supports transform-only scrolling, but document/style/layout invalidation is not incremental.
 

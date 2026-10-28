@@ -1,74 +1,64 @@
 # Next Agent Plan — CSS 3.0, ES2026 JavaScript, and User Interactivity
 
-## Current handover — trusted-fixture Element `append()` and `prepend()`
+## Current handover — trusted-fixture Element `replaceChildren()`
 
-### Repository state
+### Repository state and review gates
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. The reviewed source head is `cd56a991ebb6da5c2c9624b66bf1c82bb2179a79`, parent `1da587d7e053786f4e7cc8c4700a70ee2314211b`.
-- A fresh GPT-6 Luna High subagent reviewed the exact `cd56a99` source commit, confirmed its branch and parent, checked the full diff, and reran the focused tests. It found no actionable findings.
-- Review of `407744b1b242e344c9303d0e2d300a1b66aadffe` found a P2 stale predecessor-scan claim in `docs/architecture/05-javascript-runtime.md`. `1da587d7e053786f4e7cc8c4700a70ee2314211b` corrects it to the stored predecessor link and records that review finding; its fresh exact-commit review found no actionable issues.
-- This handover adds append/prepend architecture, test, performance and evidence notes and selects the next bounded target. Its own commit hash is deferred to the next handover. Review this exact handover commit with a fresh GPT-6 Luna High subagent before starting another commit.
-- No pull request is attached. Keep `.github/workflows/` absent; do not push or create a pull request without explicit authorization.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Source head: `d29e1c7d575a60a6fcca489b08282f5858718f00` (`dom: add bounded Element replaceChildren`), parent `bb228463d0322a284b0b037d7d66d38719c78ff8`.
+- Fresh GPT-6 Luna High subagent `/root/review_replacechildren_d29e1c7` reviewed the exact source commit and found no actionable findings. It checked the complete diff and independently passed `git diff --check` plus the focused DOM/script suite (8 DOM and 2 script tests).
+- The preceding docs commit `bb228463d0322a284b0b037d7d66d38719c78ff8` (`docs: record Element append and prepend handover`) received a fresh exact-commit GPT-6 Luna High review by `/root/review_append_prepend_handover_bb22846`; no actionable findings.
+- Earlier source commit `cd56a991ebb6da5c2c9624b66bf1c82bb2179a79` (`dom: add bounded Element append and prepend`) and docs correction `1da587d7e053786f4e7cc8c4700a70ee2314211b` were also exact-reviewed with no open findings. The correction addresses a P2 finding from review of `407744b1b242e344c9303d0e2d300a1b66aadffe` about the stored predecessor link.
+- The current documentation/handover commit must be exact-reviewed by a fresh GPT-6 Luna High subagent before any following commit. Its own hash is recorded in the next handover.
+- No pull request is attached. Keep `.github/workflows/` absent. Do not push or create a pull request without explicit authorization.
 
-### Target pursued and completed
+### Target completed
 
-Trusted-fixture Element wrappers expose `append()` and `prepend()` with function length zero. Zero arguments return `undefined` without mutation. One detached same-runtime, same-generation Element or Text wrapper is appended or prepended; an empty `prepend()` uses the existing append path. Detached Element parents are valid. Strings, multiple arguments, invalid or stale wrappers, the Document root as a child, and already-parented children are rejected. Neither Text nor Document wrappers expose these methods. Successful insertions preserve wrapper/subtree identity and advance one mutation revision; no-ops and rejections leave tree links and revision unchanged. The binding reuses `insertBefore` and existing textarea/radio sidecar maintenance without adding tree storage.
+Add Element-only `replaceChildren()` for the trusted fixture. Zero arguments clear direct children; one argument accepts a detached, same-runtime, same-generation Element or Text subtree and atomically replaces all direct children. Empty clears are no-ops. Detached Element parents are valid. A successful mutation advances the document revision once and returns `undefined`. The implementation preflights receiver/argument kinds, sibling-chain consistency, detached/root/cycle constraints and revision availability. Removed subtrees keep their arena IDs, links and wrapper identities. Text and Document wrappers do not expose the method; strings, fragments, multiple arguments and one-step reparenting remain unsupported.
 
-### Commits created
+### Commits created in this work sequence
 
-- `c5e1c42b17337a1297d1321ba8e58dd5cefe8334` — `dom: add bounded ChildNode.remove`.
-- `4267fec869ad2ec65d74063e3413d4925938c015` — `docs: record ChildNode.remove handover`.
-- `1abcfc08ecc2d6289a8ece9c79fc40f636922713` — `dom: add bounded ChildNode.replaceWith`.
-- `c53807070639b1666384ccacdd2707e2c61db24a` — `dom: validate replaceWith before no-op`.
-- `7a798542b7b07fd2f0ea3097801bdfd06a211c6a` — `docs: record ChildNode.replaceWith handover`.
-- `15b5ac92d334aec8be474579ea864b1f9f6a505d` — `docs: add first inspection steps for ChildNode insertion`.
-- `b7892666ce4ddda42465384e65670d45f8877641` — `dom: add bounded ChildNode before and after`.
-- `407744b1b242e344c9303d0e2d300a1b66aadffe` — `docs: record ChildNode before and after handover`; exact review found the stale predecessor-scan claim corrected below.
 - `1da587d7e053786f4e7cc8c4700a70ee2314211b` — `docs: correct DOM insertion predecessor note`.
 - `cd56a991ebb6da5c2c9624b66bf1c82bb2179a79` — `dom: add bounded Element append and prepend`.
-- This evidence/handover commit records the completed source target and review. Record its own hash in the next handover.
+- `bb228463d0322a284b0b037d7d66d38719c78ff8` — `docs: record Element append and prepend handover`.
+- `d29e1c7d575a60a6fcca489b08282f5858718f00` — `dom: add bounded Element replaceChildren`.
+- This handover/evidence commit records the current docs; its hash and exact review state will be recorded by its successor.
 
 ### Verification actually performed
 
-- The two new script tests failed before implementation because the methods were absent, then passed: `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 RUST_TEST_THREADS=1 cargo +1.87.0 test -p acro-script --locked element_append_prepend` (2 passed).
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
-- The first `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` run hit the intermittent `demo::tests::listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` worker snapshot timeout (218/219 demo tests passed). The isolated command `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 cargo +1.87.0 test -p acro-platform-macos --locked --example interactive_demo listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` then passed (1/1), and the full local gate retry passed, including all workspace/unit/doc checks (198 `acro-script`, 219 interactive-demo, 2 native-render tests), strict Clippy and the no-hosted-CI assertion.
-- The exact source reviewer independently passed the focused two-test group and `git diff --check` on `cd56a99`.
-
-### Verification not performed
-
-- No standalone method latency, allocation-count, RSS, or real-page performance benchmark was run.
-- No app-window or physical-input interaction, or external-browser interoperability check was performed. The fixture tests do not prove those readiness properties.
+- Focused DOM/script tests passed: `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 RUST_TEST_THREADS=1 cargo +1.87.0 test -p acro-dom -p acro-script --locked replace_children` (8 DOM and 2 script tests).
+- `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed after the source changes, including workspace unit/doctests, 198 `acro-script` tests, 219 interactive-demo tests, 2 native-render tests, strict Clippy and the no-hosted-CI assertion.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed before the source commit. The exact source reviewer repeated `git diff --check` and the focused test command.
+- The documentation-only change is checked with `git diff --check` and `./scripts/assert-no-ci.sh`; no source tests are rerun for documentation edits.
 
 ### Before/after observations
 
-Before this slice, trusted-fixture scripts could append detached nodes with `appendChild()` or position them with `insertBefore()`, but had no `Element.append()` or `Element.prepend()`. They now have these one-node methods for Element and Text wrappers. Tests cover empty and populated parents, detached parents, order, stable wrappers, live selectors, focus preservation, revision counts and atomic validation. The insertion remains on the existing DOM bridge and storage path.
+Before this slice, trusted-fixture Elements could append, prepend or replace one direct child, and `Node.textContent` could clear/replace children with text. They could not replace all children with a retained node subtree. They now can do so in one revision while preserving detached-subtree identity. Tests cover order, links, identity, budgets, sidecars, selectors, focus and atomic errors.
 
-### Known limitations and risks
+### Verification not performed and evidence limits
 
-This is a trusted-fixture subset, not full ParentNode/Web IDL behavior: strings, variadic arguments, `DocumentFragment`, one-step reparenting, external page scripts and full browser conformance remain unsupported. Existing sidecar updates may visit affected subtree/document state; no method-specific performance measurement was made. App-shell interaction and standards interoperability remain unverified. CSS 3.0, ES2026 and overall browser readiness are incomplete.
+No method-specific latency, allocation-count or RSS benchmark was run. No native app-window input, physical-input or external-browser interoperability check was performed. The behavior is a bounded trusted-fixture subset and does not establish full ParentNode semantics, CSS 3.0, ES2026 or browser readiness.
 
-### Why this agent stopped
+### Why this handover was prepared
 
-The bounded target, local verification and exact source review are complete. Continue the broad product-readiness goal with the atomic DOM replacement target below; do not claim the browser is ready from this slice.
+The source target, focused checks, full local gate and exact source review are complete. The broad product-readiness objective remains active; proceed to the next bounded phase below.
 
-## Next bounded target — trusted-fixture Element `replaceChildren()` subset
+## Next bounded target — user-requested static HTTPS main-document loading
 
-Expose `replaceChildren()` on Element wrappers only. Zero arguments clear all direct children and return `undefined`; an empty Element is a no-op. One argument accepts a detached same-runtime, same-generation Element or Text wrapper and atomically replaces all direct children with it, even when there were no old children. Effective clear or replacement advances the document revision exactly once. Validate the receiver and argument before mutation. Wrong receiver, stale/invalid wrapper, strings, more than one argument, a parented child, or unsupported child kind must reject atomically. Text and Document wrappers do not expose the method. Keep this as a zero/one-node fixture subset; do not add `DocumentFragment`, DOMString conversion, one-step reparenting, variadic behavior, or broad Web IDL conversion.
+Build the first external-page navigation slice around one credential-free HTTPS URL entered explicitly by the user. The browser should validate TLS, fetch only the top-level HTML document, enforce finite response/time budgets, and parse/render it in a fresh navigation generation. For this first slice, do not follow redirects, load external stylesheets/images/scripts, send cookies or authentication, or execute page JavaScript. Reject unsupported status, MIME, encoding and oversized responses visibly; never publish a result after its navigation has been canceled or superseded.
 
-**Invariants:** add an atomic `Document::replace_children_with_node` path for the one-argument operation rather than composing clear, append and replacement calls. Preflight the parent, sibling-chain consistency, detached child, child/root/cycle constraints and mutation revision before changing links. Preserve all removed subtrees and the inserted child/subtree IDs and wrapper identity in the bounded arena. On a real change, detach old children and attach the new child under one revision; on empty clear, preserve revision. Keep textarea defaults/dirty values/carets, radio checkedness/indexes, selected-option state, focus, disconnected selector targets and connected query behavior consistent. Do not add per-node retained state or weaken the existing node/string budgets.
+**Invariants:** reuse `NavigationUrl` validation and existing navigation generations. Keep request execution off the UI event path. Require normal platform certificate validation. Bound streamed bytes before retaining the response, cap URL bytes with the current 8 KiB limit, and ensure cancellation/stale-generation checks precede document publication. Keep network access absent from parser/style/script code; external page scripts remain disabled. Do not create a redirect loop or silently downgrade schemes. The first implementation must preserve fixture navigation and same-document fragment behavior.
 
-**Recommended first actions:** re-read the master plan's target-completion and review sections and the DOM/runtime/testing/performance contracts. Inspect `Document::replace_children_with_text`, `Document::replace_child`, `detach_all_children_for_replacement`, `recompute_subtree_state_after_removal`, textarea/radio helpers and their tests in `crates/acro-dom/src/lib.rs` around lines 4902, 4983 and 5083. Inspect the `replaceChild` and `textContent` bridges and Element prototype in `crates/acro-script/src/dom_binding.rs`; inspect replacement, append/prepend, focus and selector regressions in `crates/acro-script/src/lib.rs`. Add DOM tests for links, identity, one-revision behavior, empty clear, invalid/limit atomicity and textarea/radio/select state, then script tests first for method descriptors/results, clear/replace behavior, selectors, focus, wrong/missing methods, stale/invalid/parented arguments and atomic errors. Complete the full local gate `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh`.
+**Recommended first actions:** inspect the full Phase 6 section of `docs/roadmap/00-roadmap.md`, `docs/architecture/05-javascript-runtime.md`, current `NavigationController` and `NavigationUrl`, stylesheet response/resource ownership code, `Cargo.toml` TLS/network dependencies, and the interactive demo address-field and navigation worker paths. Confirm which parts can be reused and define a concrete response byte/deadline policy before code. Add an injectable transport boundary so response, cancellation, supersession, status, MIME, encoding and byte-limit behavior are deterministic in local tests. Add a local TLS acceptance path only if it can use test-only certificates without weakening production verification. Verify address entry, loading/error states, fixture navigation regression tests, `./scripts/check-local.sh`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh`.
 
-**Review gate:** use a fresh GPT-6 Luna High subagent to review each exact commit before making the following commit. Resolve actionable findings in a separate coherent commit and review that commit before continuing.
+**Non-goals for this target:** redirects, HTTP, credentials, cookies, cache, downloads, external CSS/images, page JavaScript, general origin/process isolation, browser-wide Fetch/WebIDL conformance and an overall readiness claim. The roadmap's larger milestone remains real static-page loading plus external CSS and staged interactive JavaScript; ship those as separately reviewed increments.
 
-**Stop condition:** zero/one-argument behavior and one-revision replacement are deterministic; errors are atomic; subtree identity and DOM/form/focus/query sidecars remain correct; available local checks pass; and the exact source commit has been reviewed before a subsequent commit.
+**Stop condition:** a user can enter one supported HTTPS URL, receive bounded static HTML through validated TLS, and see it parsed/rendered only for the current navigation generation; failures and cancellation are deterministic, the existing fixture workflow still passes, local gates pass, and the source commit has an exact fresh GPT-6 Luna High review before the next commit.
 
-**Do not assume:** fixture tests establish complete ParentNode semantics, physical native interaction, external browser interoperability, performance improvements, CSS 3.0, ES2026 or overall browser readiness.
+**Review gate:** use a fresh GPT-6 Luna High subagent to review every exact commit before creating the following commit. Resolve actionable findings in a separate coherent commit and review that correction before proceeding.
 
 ## PR / CI constraints
 
-Keep `.github/workflows/` absent. Do not push or create a pull request without new explicit authorization. Continue the broad product-readiness goal in verified slices; do not claim complete CSS 3.0, ES2026 or browser conformance without corresponding evidence.
+Keep `.github/workflows/` absent. Do not push or create a pull request without new explicit authorization. Continue the broad CSS 3.0, ES2026 and user-interactivity objective in verified slices; do not claim overall browser readiness until its actual gates are satisfied.
 
 ## Historical handover — bounded collapsed CSS `word-spacing` (superseded)
 
