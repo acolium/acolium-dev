@@ -1,6 +1,46 @@
 # Next Agent Plan — CSS 3.0, ES2026 JavaScript, and User Interactivity
 
-## Current handover — bounded collapsed CSS `word-spacing`
+## Current handover — CSS `letter-spacing` RTL inline-boundary correction
+
+### Repository state and review gate
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`; code head before this handover commit `bea370474ce2f466c820f3d0ecd86a022e7a7c2e`. This planning commit cannot record its own hash; the next handover must record it and its exact review result.
+- Feature commit `b2db221b16e3b2caae780e073dfe65f7b9f7705e` (`style: track letter spacing across inline text`) received an exact-commit GPT-6 Luna High review that found RTL boundary spacing inconsistent across layout, hit regions, caret and selection geometry.
+- Correction commit `4b2d33ae2b54f3b708937c1431f6ca3017c9afdb` suppresses cross-inline tracking for RTL runs while preserving LTR inline tracking. Its exact review requested a direct assertion that within-run RTL tracking remains enabled. Follow-up `bea370474ce2f466c820f3d0ecd86a022e7a7c2e` adds that assertion and received a fresh exact-commit GPT-6 Luna High review with no actionable findings.
+- No pull request is attached. Keep `.github/workflows/` absent; do not push or create a pull request without explicit authorization. Review each exact commit with a fresh GPT-6 Luna High subagent before creating the next commit.
+
+### Target completed — bounded inline `letter-spacing`
+
+Cross-inline spacing applies only between adjacent same-direction LTR text fragments. Layout flow advances inline fragments left-to-right; applying a positive gap after an RTL fragment would put hit, caret and selection geometry on inconsistent sides. RTL cross-inline tracking is therefore suppressed until layout exposes a visually ordered RTL boundary. Shaped within-run RTL tracking remains supported. Existing source ranges, cluster boundaries, line wrapping, and copy text remain unchanged.
+
+### Verification actually performed
+
+- The added RTL regression failed before the correction because layout emitted a 2 px cross-inline gap. It now checks two-character shaped RTL fragments retain 18 px advances (two 8 px glyphs plus one 2 px within-run gap), while `trailing_spacing` remains zero and the inline fragments stay contiguous.
+- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed after the RTL layout correction; render traces match fixtures. The later follow-up changed only a test assertion.
+- `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed once after the layout correction, including all 219 interactive-demo tests and strict Clippy. A later run after the assertion-only follow-up timed out in `demo::tests::listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` while waiting for a worker snapshot; the exact test passed when isolated. Strict workspace Clippy, formatting, diff and no-hosted-CI checks passed after the follow-up.
+- The focused layout regression passed on the final source. No native pixel capture, physical-input check or browser interoperability run was performed for this correction. An earlier app launch could not be observed because the CUA accessibility bridge timed out.
+
+### Before/after, limits and stop point
+
+Before the correction, adjacent RTL inline runs received a positive gap even though current inline flow placed it at a side that disagreed with the shaped RTL logical end. Afterward, LTR boundaries retain the tested average spacing, while RTL cross-inline boundaries receive no tracking. Within-run RTL spacing is directly verified. CSS Text, CSS 3.0, ES2026 and overall browser readiness remain incomplete.
+
+This correction and its evidence review are complete. Continue with the next bounded target below.
+
+## Next bounded target — trusted-fixture DOM `ChildNode.remove()`
+
+Expose a no-argument `remove()` method on supported element and text-node wrappers. When connected, it detaches the receiver using the existing `Document::remove_child` path; when detached, it is a no-op. Return `undefined`, retain the detached node's arena identity and subtree, and preserve the existing runtime/document-generation checks.
+
+**Invariants:** use the current bounded mutation and revision machinery; do not recycle node IDs or add retained state. A connected removal must update live parent/sibling traversal, selector results, focus validity and the existing form-control sidecars through the shared removal path. A detached removal must not change the document revision. Keep `Document.remove()` unsupported.
+
+**Evidence:** add deterministic script tests for removing connected Element and Text wrappers, detached-node no-op, return value, parent/sibling changes, stable wrapper identity and detached-subtree traversal, live selector/focus behavior, mutation revision, wrong receiver and stale-generation rejection. Run the focused `acro-script` tests, the full local gate, formatting, diff and no-hosted-CI checks. Update runtime architecture, testing/evidence and this handover only for the implemented subset.
+
+**Stop condition:** the wrapper method matches the bounded removal contract, connected and detached outcomes are deterministic, wrapper identity and document sidecars remain correct, all local checks pass, and a fresh GPT-6 Luna High reviewer reports no actionable findings on each commit before the next one.
+
+## Handover and publication constraints
+
+Keep `.github/workflows/` absent; do not push or create a pull request without new explicit authorization. Continue the broad product-readiness goal in verified slices; do not claim complete CSS 3.0 or ES2026 conformance without corresponding evidence.
+
+## Historical handover — bounded collapsed CSS `word-spacing` (superseded)
 
 ### Repository state and review gate
 
@@ -30,7 +70,7 @@ Before this slice, author `word-spacing` declarations were ignored and collapsed
 
 No native pixel capture, physical pointer-input check, external-browser interoperability run or cross-platform measurement was performed. Full CSS Text, CSS 3.0, ES2026 and product-readiness conformance remain unproven. This bounded target is complete; continue with the next target below.
 
-## Next bounded target — inherited CSS Text Level 3 `letter-spacing`
+## Original target plan — inherited CSS Text Level 3 `letter-spacing` (subsequently completed and extended)
 
 **Target and scope:** add an inherited `letter-spacing` subset for `normal`, unitless zero and finite signed pixel lengths bounded to ±4096px. Apply tracking between adjacent shaped cluster groups inside one same-direction text segment after bidi reordering. Ignore invisible zero-width formatting characters when finding adjacent groups, so `A\u{200B}B` receives the same tracking as `AB`. Do not add tracking at a line's leading or trailing edge. Carry the same adjusted advances through line planning, painting, text hit testing and selection/caret stops. Apply each shaped gap to the group's final nonzero glyph-advance carrier, or its final glyph when every glyph advance is zero. Floor the carrier at zero, so a negative gap after an all-zero group resolves to zero; wrapping must use the same effective gap. Where the platform shaper supports it, disable optional ligatures for nonzero tracking while retaining required shaping clusters.
 
