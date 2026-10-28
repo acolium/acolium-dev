@@ -5090,6 +5090,17 @@ mod demo {
                     .single_select_face
                     .as_ref()
                     .is_some_and(|face| face.select == target))
+                || (kind == PageFocusKind::Button
+                    && self.external_reset_control_is_supported(target))
+        }
+
+        fn external_reset_control_is_supported(&self, target: acro_foundation::NodeId) -> bool {
+            let Some((generation, document)) = self.retained_document.as_ref() else {
+                return false;
+            };
+            self.retained_document_is_current(*generation)
+                && matches!(document.node(target).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if is_reset_control_element(element))
         }
 
         fn focused_text_input_target(&self) -> Option<acro_foundation::NodeId> {
@@ -6646,8 +6657,9 @@ mod demo {
             key: KeyboardActivationKey,
         ) -> Option<BrowserTaskEvent> {
             if self.external_mode {
-                return matches!(
-                    (self.focusable_control_kind(target), key),
+                let control_kind = self.focusable_control_kind(target);
+                return (matches!(
+                    (control_kind, key),
                     (
                         Some(PageFocusKind::Checkbox | PageFocusKind::Radio),
                         KeyboardActivationKey::Space
@@ -6655,7 +6667,12 @@ mod demo {
                         Some(PageFocusKind::Disclosure),
                         KeyboardActivationKey::Enter | KeyboardActivationKey::Space
                     )
-                )
+                ) || (control_kind == Some(PageFocusKind::Button)
+                    && self.external_reset_control_is_supported(target)
+                    && matches!(
+                        key,
+                        KeyboardActivationKey::Enter | KeyboardActivationKey::Space
+                    )))
                 .then_some(BrowserTaskEvent::KeyboardActivate { target, key });
             }
             if self.navigation.location().page != FixturePage::Index
@@ -6743,6 +6760,9 @@ mod demo {
                     }
                 }
                 PageFocusKind::Disclosure => {
+                    matches!(key, KeyboardKey::Enter | KeyboardKey::Space)
+                }
+                PageFocusKind::Button if self.external_reset_control_is_supported(target) => {
                     matches!(key, KeyboardKey::Enter | KeyboardKey::Space)
                 }
                 PageFocusKind::Link | PageFocusKind::Button | PageFocusKind::Generic => false,
@@ -8017,6 +8037,16 @@ mod demo {
                     attribute.value.eq_ignore_ascii_case("button")
                         || attribute.value.eq_ignore_ascii_case("reset")
                 })
+    }
+
+    fn is_reset_control_element(element: &ElementData) -> bool {
+        (element.tag_name.eq_ignore_ascii_case("button")
+            || element.tag_name.eq_ignore_ascii_case("input"))
+            && element
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+                .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("reset"))
     }
 
     fn is_radio_element(element: &ElementData) -> bool {
@@ -20740,6 +20770,322 @@ mod demo {
                     .unwrap(),
                 None,
                 "external inline scripts remain inert"
+            );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn external_reset_controls_support_pointer_enter_and_space_without_scripts() {
+            let mut model = rendered_model(640.0);
+            load_external_html(
+                &mut model,
+                "https://example.test/reset",
+                r#"<html><head><style>
+                    #input-reset, #button-reset, #space-reset, #pointer-reset, #submit, #ordinary, #disabled-reset, #hidden-reset, #input-reset-label { display:block; width:160px; height:24px; }
+                </style></head><body id="remote-body">
+                    <form id="implicit-owner">
+                        <input id="implicit-text" type="text" value="alpha">
+                        <textarea id="implicit-area">alpha area</textarea>
+                        <input id="implicit-check" type="checkbox" checked>
+                        <input id="implicit-radio-one" type="radio" name="choice" checked>
+                        <input id="implicit-radio-two" type="radio" name="choice">
+                        <label id="input-reset-label" for="input-reset">Reset implicit form</label>
+                        <input id="input-reset" type="reset" value="Reset">
+                    </form>
+                    <form id="explicit-owner"><input id="explicit-text" type="text" value="beta"></form>
+                    <button id="button-reset" type="reset" form="explicit-owner">Reset explicit form</button>
+                    <form id="space-owner"><textarea id="space-area">gamma area</textarea></form>
+                    <button id="space-reset" type="reset" form="space-owner">Reset on Space</button>
+                    <form id="pointer-owner"><input id="pointer-text" type="text" value="delta"></form>
+                    <button id="pointer-reset" type="reset" form="pointer-owner">Reset on Pointer</button>
+                    <button id="submit" type="submit">Submit</button>
+                    <button id="ordinary">Ordinary</button>
+                    <fieldset disabled><button id="disabled-reset" type="reset">Disabled</button></fieldset>
+                    <button id="hidden-reset" type="reset" style="display:none">Hidden</button>
+                    <script>document.body.setAttribute('data-script-ran','yes')</script>
+                </body></html>"#,
+            );
+            let (
+                input_reset,
+                input_reset_label,
+                button_reset,
+                space_reset,
+                pointer_reset,
+                submit,
+                ordinary,
+                disabled_reset,
+                hidden_reset,
+                implicit_text,
+                implicit_area,
+                implicit_check,
+                implicit_radio_one,
+                implicit_radio_two,
+                explicit_text,
+                space_area,
+                pointer_text,
+                body,
+            ) = {
+                let document = &mut model.retained_document.as_mut().unwrap().1;
+                let ids = (
+                    element_with_id(document, "input-reset").unwrap(),
+                    element_with_id(document, "input-reset-label").unwrap(),
+                    element_with_id(document, "button-reset").unwrap(),
+                    element_with_id(document, "space-reset").unwrap(),
+                    element_with_id(document, "pointer-reset").unwrap(),
+                    element_with_id(document, "submit").unwrap(),
+                    element_with_id(document, "ordinary").unwrap(),
+                    element_with_id(document, "disabled-reset").unwrap(),
+                    element_with_id(document, "hidden-reset").unwrap(),
+                    element_with_id(document, "implicit-text").unwrap(),
+                    element_with_id(document, "implicit-area").unwrap(),
+                    element_with_id(document, "implicit-check").unwrap(),
+                    element_with_id(document, "implicit-radio-one").unwrap(),
+                    element_with_id(document, "implicit-radio-two").unwrap(),
+                    element_with_id(document, "explicit-text").unwrap(),
+                    element_with_id(document, "space-area").unwrap(),
+                    element_with_id(document, "pointer-text").unwrap(),
+                    element_with_id(document, "remote-body").unwrap(),
+                );
+                document
+                    .set_text_input_value(ids.9, "edited alpha")
+                    .unwrap();
+                document
+                    .set_textarea_value(ids.10, "edited alpha area")
+                    .unwrap();
+                document.set_checkbox_checkedness(ids.11, false).unwrap();
+                document.set_radio_checkedness(ids.12, false).unwrap();
+                document.set_radio_checkedness(ids.13, true).unwrap();
+                document
+                    .set_text_input_value(ids.14, "edited beta")
+                    .unwrap();
+                document
+                    .set_textarea_value(ids.15, "edited gamma area")
+                    .unwrap();
+                document
+                    .set_text_input_value(ids.16, "edited delta")
+                    .unwrap();
+                ids
+            };
+            let viewport = model.metrics.unwrap().logical_viewport();
+            model.rebuild_scene(viewport, &TestMeasurer, false).unwrap();
+            model.refresh_page_focus_candidates();
+            assert_eq!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .filter(|candidate| candidate.kind == PageFocusKind::Button)
+                    .map(|candidate| candidate.target)
+                    .collect::<Vec<_>>(),
+                [input_reset, button_reset, space_reset, pointer_reset],
+                "only the visible reset controls join external button focus order"
+            );
+            assert_eq!(model.page_focus_kind_for_target(submit), None);
+            assert_eq!(model.page_focus_kind_for_target(ordinary), None);
+            assert_eq!(model.page_focus_kind_for_target(disabled_reset), None);
+            assert_eq!(model.page_focus_kind_for_target(hidden_reset), None);
+
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application.model.page_label_control(input_reset_label),
+                Some(input_reset)
+            );
+            assert!(application.model.page_element_click_task(submit).is_none());
+            assert!(
+                application
+                    .model
+                    .page_element_click_task(ordinary)
+                    .is_none()
+            );
+            assert!(
+                application
+                    .model
+                    .page_element_click_task(disabled_reset)
+                    .is_none()
+            );
+            let generation = application.model.document_generation().unwrap();
+
+            let label_click = external_page_pointer_click(&mut application, input_reset_label);
+            application.submit_page_effects(Some(generation), None, None, Some(label_click), None);
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.focus_target() == Some(input_reset)
+                    && application.pending_label_defaults.is_empty()
+                    && application
+                        .model
+                        .retained_document
+                        .as_ref()
+                        .is_some_and(|(_, document)| {
+                            document.text_input_value(implicit_text).as_deref() == Some("alpha")
+                                && document.textarea_value(implicit_area).as_deref()
+                                    == Some("alpha area")
+                                && document.input_checkedness(implicit_check) == Some(true)
+                                && document.input_checkedness(implicit_radio_one) == Some(true)
+                                && document.input_checkedness(implicit_radio_two) == Some(false)
+                        })
+            });
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(
+                document.text_input_value(explicit_text).as_deref(),
+                Some("edited beta"),
+                "an implicit form reset does not affect another form"
+            );
+            assert_eq!(
+                document.textarea_value(space_area).as_deref(),
+                Some("edited gamma area")
+            );
+            assert_eq!(
+                document.text_input_value(pointer_text).as_deref(),
+                Some("edited delta")
+            );
+            assert_eq!(
+                document
+                    .get_element_attribute_value(body, "data-script-ran")
+                    .unwrap(),
+                None,
+                "external scripts remain inert"
+            );
+
+            tab_to_keyboard_control(&mut application.model, button_reset);
+            let enter = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                enter.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target,
+                    key: KeyboardActivationKey::Enter,
+                }) if target == button_reset
+            ));
+            application.submit_page_effects(
+                Some(generation),
+                enter.page_keydown_task,
+                enter.page_keyup_task,
+                enter.page_task,
+                enter.pending_link_default,
+            );
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.text_input_value(explicit_text).as_deref() == Some("beta")
+                    })
+            });
+            assert_eq!(
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .textarea_value(space_area)
+                    .as_deref(),
+                Some("edited gamma area"),
+                "an explicitly associated reset affects only its form owner"
+            );
+
+            tab_to_keyboard_control(&mut application.model, space_reset);
+            let space_down = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            application.submit_page_effects(
+                Some(generation),
+                space_down.page_keydown_task,
+                space_down.page_keyup_task,
+                space_down.page_task,
+                space_down.pending_link_default,
+            );
+            let space_up = application
+                .model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                space_up.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target,
+                    key: KeyboardActivationKey::Space,
+                }) if target == space_reset
+            ));
+            application.submit_page_effects(
+                Some(generation),
+                space_up.page_keydown_task,
+                space_up.page_keyup_task,
+                space_up.page_task,
+                space_up.pending_link_default,
+            );
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.textarea_value(space_area).as_deref() == Some("gamma area")
+                    })
+            });
+            let pointer_click = external_page_pointer_click(&mut application, pointer_reset);
+            application.submit_page_effects(
+                Some(generation),
+                None,
+                None,
+                Some(pointer_click),
+                None,
+            );
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.text_input_value(pointer_text).as_deref() == Some("delta")
+                    })
+            });
+            assert_eq!(
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .get_element_attribute_value(body, "data-script-ran")
+                    .unwrap(),
+                None
             );
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
