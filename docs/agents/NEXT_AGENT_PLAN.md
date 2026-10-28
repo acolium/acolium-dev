@@ -44,7 +44,7 @@ Before `6dbf484`, external reset controls did not enter the supported external f
 - External scripts remain inert, so external click/reset listeners and reset-event cancellation are unavailable. Submission, constraint validation and general form APIs remain unsupported.
 - CSS parsing/layout and the JavaScript runtime remain bounded subsets; neither full CSS Level 3 nor ECMAScript 2026 conformance is established.
 - URL origin equality does not authorize destination IPs or restrict loopback/private addresses, ports or DNS rebinding. Do not describe this preview as a production network security policy.
-- Native external-control acceptance remains unverified; the native smoke did not reach capture validation.
+- Native external-control acceptance remains unverified; the native smoke does not exercise the external reset controls.
 
 ## Why this handover was prepared
 
