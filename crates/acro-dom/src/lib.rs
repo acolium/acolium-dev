@@ -185,6 +185,27 @@ struct FormResetControl {
     kind: FormResetKind,
 }
 
+#[derive(Clone, Copy, Default)]
+struct FormSubmissionContext {
+    nearest_form: Option<NodeId>,
+    in_datalist: bool,
+    disabled_by_fieldset: bool,
+    is_disabled_fieldset: bool,
+    first_legend: Option<NodeId>,
+}
+
+/// Tree-ordered successful string entries for one enabled form submitter.
+pub struct FormSubmissionEntries<'a> {
+    document: &'a Document,
+    submitter: NodeId,
+    form: NodeId,
+    tree_root: NodeId,
+    current: Option<NodeId>,
+    contexts: Vec<FormSubmissionContext>,
+    form_id: Option<&'a str>,
+    form_id_is_first_match: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 struct TextareaValueRevisions {
     values: HashMap<NodeId, u64>,
@@ -253,6 +274,7 @@ pub enum DomError {
     InvalidAttributeName,
     MutationRevisionExhausted,
     FormResetCapacityExceeded,
+    FormSubmissionCapacityExceeded,
     TextInputValueCapacityLimitExceeded,
     InvalidTextInputCaretOffset,
     AlreadyParented,
@@ -3524,15 +3546,73 @@ impl Document {
                     {
                         return None;
                     }
-                    return self.reset_control_form_owner(node_id);
+                    return self.form_associated_control_owner(node_id);
                 }
                 if is_reset_input(element) {
-                    return self.reset_control_form_owner(node_id);
+                    return self.form_associated_control_owner(node_id);
                 }
             }
             current = node.parent();
         }
         None
+    }
+
+    /// Creates a tree-ordered view of the supported successful entries for an enabled submitter.
+    ///
+    /// The returned iterator includes named text inputs, textareas, checked checkboxes and radios,
+    /// and only the activated submitter. It omits disabled controls, datalist descendants and
+    /// unsupported control types. Connected explicit `form` references use the first matching ID
+    /// in tree order. The iterator keeps only one bounded ancestry context per document node.
+    pub fn form_submission_entries_for_activation(
+        &self,
+        submitter: NodeId,
+    ) -> Result<Option<FormSubmissionEntries<'_>>, DomError> {
+        let Some(node) = self.node(submitter) else {
+            return Ok(None);
+        };
+        let NodeKind::Element(element) = node.kind() else {
+            return Ok(None);
+        };
+        if !self.is_form_submitter(submitter, element)
+            || self.is_within_disabled_supported_form_control(submitter)
+        {
+            return Ok(None);
+        }
+
+        let tree_root = self.root();
+        if self.tree_root(submitter) != Some(tree_root) {
+            return Ok(None);
+        }
+        let Some(form) = self.form_associated_control_owner(submitter) else {
+            return Ok(None);
+        };
+        let Some(NodeKind::Element(form_element)) = self.node(form).map(Node::kind) else {
+            return Ok(None);
+        };
+        if !form_element.tag_name.eq_ignore_ascii_case("form") {
+            return Ok(None);
+        }
+
+        let mut contexts = Vec::new();
+        contexts
+            .try_reserve_exact(self.nodes.len())
+            .map_err(|_| DomError::FormSubmissionCapacityExceeded)?;
+        contexts.resize(self.nodes.len(), FormSubmissionContext::default());
+
+        let form_id = element_attribute_value(form_element, "id");
+        let form_id_is_first_match =
+            form_id.is_some_and(|id| self.first_element_with_id(id) == Some(form));
+
+        Ok(Some(FormSubmissionEntries {
+            document: self,
+            submitter,
+            form,
+            tree_root,
+            current: Some(tree_root),
+            contexts,
+            form_id,
+            form_id_is_first_match,
+        }))
     }
 
     /// Returns whether a supported text input has the boolean `readonly` attribute.
@@ -4433,7 +4513,7 @@ impl Document {
         None
     }
 
-    fn reset_control_form_owner(&self, control: NodeId) -> Option<NodeId> {
+    fn form_associated_control_owner(&self, control: NodeId) -> Option<NodeId> {
         let tree_root = self.tree_root(control)?;
         if tree_root != self.root() {
             return self.nearest_ancestor_form(control);
@@ -4453,6 +4533,37 @@ impl Document {
                 if element.tag_name.eq_ignore_ascii_case("form"))
             .then_some(owner)
         })
+    }
+
+    fn is_form_submitter(&self, submitter: NodeId, element: &ElementData) -> bool {
+        if element.tag_name.eq_ignore_ascii_case("input") {
+            return input_type(element)
+                .is_some_and(|input_type| input_type.eq_ignore_ascii_case("submit"));
+        }
+        if !element.tag_name.eq_ignore_ascii_case("button") {
+            return false;
+        }
+
+        match element_attribute_value(element, "type") {
+            Some(kind) if kind.eq_ignore_ascii_case("submit") => return true,
+            Some(kind)
+                if kind.eq_ignore_ascii_case("reset") || kind.eq_ignore_ascii_case("button") =>
+            {
+                return false;
+            }
+            _ => {}
+        }
+
+        if has_attribute(element, "command") || has_attribute(element, "commandfor") {
+            return false;
+        }
+        !self
+            .node(submitter)
+            .and_then(Node::parent)
+            .is_some_and(|parent| {
+                matches!(self.node(parent).map(Node::kind),
+                Some(NodeKind::Element(parent)) if parent.tag_name.eq_ignore_ascii_case("select"))
+            })
     }
 
     #[inline]
@@ -5838,6 +5949,118 @@ impl Iterator for SelectOptionNodes<'_> {
             }
             if is_optgroup_element(element) {
                 self.optgroup_children = Some(self.document.children(child_id));
+            }
+        }
+    }
+}
+
+impl FormSubmissionEntries<'_> {
+    /// Returns the form associated with the activated submitter.
+    #[must_use]
+    pub const fn form(&self) -> NodeId {
+        self.form
+    }
+}
+
+impl<'a> Iterator for FormSubmissionEntries<'a> {
+    type Item = (Cow<'a, str>, Cow<'a, str>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let node_id = self.current?;
+            self.current = self
+                .document
+                .next_node_within_subtree(node_id, self.tree_root);
+            let node = self.document.node(node_id)?;
+            let NodeKind::Element(element) = node.kind() else {
+                continue;
+            };
+
+            let inherited = node
+                .parent()
+                .and_then(|parent| self.contexts.get(parent.index()).copied())
+                .unwrap_or_default();
+            let is_disabled_fieldset = element.tag_name.eq_ignore_ascii_case("fieldset")
+                && has_attribute(element, "disabled");
+            let context = FormSubmissionContext {
+                nearest_form: if element.tag_name.eq_ignore_ascii_case("form") {
+                    Some(node_id)
+                } else {
+                    inherited.nearest_form
+                },
+                in_datalist: inherited.in_datalist
+                    || element.tag_name.eq_ignore_ascii_case("datalist"),
+                disabled_by_fieldset: inherited.disabled_by_fieldset
+                    || (inherited.is_disabled_fieldset
+                        && inherited.first_legend != Some(node_id)),
+                is_disabled_fieldset,
+                first_legend: is_disabled_fieldset.then(|| {
+                    self.document.children(node_id).find(|child_id| {
+                        matches!(self.document.node(*child_id).map(Node::kind),
+                            Some(NodeKind::Element(child)) if child.tag_name.eq_ignore_ascii_case("legend"))
+                    })
+                }).flatten(),
+            };
+            self.contexts[node_id.index()] = context;
+
+            let is_input = element.tag_name.eq_ignore_ascii_case("input");
+            let is_textarea = element.tag_name.eq_ignore_ascii_case("textarea");
+            let is_button = element.tag_name.eq_ignore_ascii_case("button");
+            if !is_input && !is_textarea && !is_button {
+                continue;
+            }
+            if context.in_datalist
+                || context.disabled_by_fieldset
+                || has_attribute(element, "disabled")
+            {
+                continue;
+            }
+
+            let form_owner = match element_attribute_value(element, "form") {
+                Some(reference)
+                    if !reference.is_empty()
+                        && self.form_id_is_first_match
+                        && self.form_id == Some(reference) =>
+                {
+                    Some(self.form)
+                }
+                Some(_) => None,
+                None => context.nearest_form,
+            };
+            if form_owner != Some(self.form) {
+                continue;
+            }
+
+            let Some(name) =
+                element_attribute_value(element, "name").filter(|name| !name.is_empty())
+            else {
+                continue;
+            };
+
+            if node_id == self.submitter {
+                let value = element_attribute_value(element, "value").unwrap_or("");
+                return Some((Cow::Borrowed(name), Cow::Borrowed(value)));
+            }
+            if is_button {
+                continue;
+            }
+            if is_input {
+                if is_checkable_input(element) {
+                    if self.document.input_checkedness(node_id) != Some(true) {
+                        continue;
+                    }
+                    let value = element_attribute_value(element, "value").unwrap_or("on");
+                    return Some((Cow::Borrowed(name), Cow::Borrowed(value)));
+                }
+                if is_text_input(element) {
+                    let value = self.document.text_input_value_cow(node_id)?;
+                    return Some((Cow::Borrowed(name), value));
+                }
+                continue;
+            }
+            if is_textarea {
+                let value = self.document.textarea_value_cow(node_id)?;
+                return Some((Cow::Borrowed(name), value));
             }
         }
     }
@@ -10531,6 +10754,330 @@ mod tests {
             document.reset_control_form_owner_for_activation(content),
             None,
             "an unresolved explicit owner does not fall back to the ancestor form"
+        );
+    }
+
+    #[test]
+    fn form_submission_entries_follow_tree_order_and_only_include_supported_successful_controls() {
+        let mut document = Document::new();
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "primary")])
+            .unwrap();
+        let title = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("name", "title"),
+                    Attribute::new("value", "A\rB"),
+                ],
+            )
+            .unwrap();
+        let plain_text = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("name", "plain"),
+                    Attribute::new("value", "text"),
+                ],
+            )
+            .unwrap();
+        let checked = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("name", "agree"),
+                    Attribute::new("value", "yes"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let unchecked = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("name", "skip-unchecked"),
+                ],
+            )
+            .unwrap();
+        let default_on = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let password = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "password"),
+                    Attribute::new("name", "skip-password"),
+                    Attribute::new("value", "secret"),
+                ],
+            )
+            .unwrap();
+        let hidden = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "hidden"),
+                    Attribute::new("name", "skip-hidden"),
+                    Attribute::new("value", "hidden"),
+                ],
+            )
+            .unwrap();
+        let datalist = document.create_element("datalist", vec![]).unwrap();
+        let datalist_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("name", "skip-list"),
+                ],
+            )
+            .unwrap();
+        let textarea = document
+            .create_element("textarea", vec![Attribute::new("name", "memo")])
+            .unwrap();
+        let textarea_value = document.create_text("first\r\nsecond\nthird\r").unwrap();
+        let ordinary_button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("type", "button"),
+                    Attribute::new("name", "skip-button"),
+                    Attribute::new("value", "ordinary"),
+                ],
+            )
+            .unwrap();
+        let other_submitter = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("type", "submit"),
+                    Attribute::new("name", "skip-other-submit"),
+                    Attribute::new("value", "other"),
+                ],
+            )
+            .unwrap();
+        let submitter = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("type", "submit"),
+                    Attribute::new("name", "intent"),
+                    Attribute::new("value", "save"),
+                ],
+            )
+            .unwrap();
+        let external = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("form", "primary"),
+                    Attribute::new("name", "external"),
+                    Attribute::new("value", "outside"),
+                ],
+            )
+            .unwrap();
+        let disabled = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("name", "skip-disabled"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .unwrap();
+        let disabled_fieldset = document
+            .create_element("fieldset", vec![Attribute::new("disabled", "")])
+            .unwrap();
+        let legend = document.create_element("legend", vec![]).unwrap();
+        let legend_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("name", "legend"),
+                    Attribute::new("value", "allowed"),
+                ],
+            )
+            .unwrap();
+        let disabled_fieldset_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("name", "skip-fieldset"),
+                ],
+            )
+            .unwrap();
+
+        for node in [form, external] {
+            document.append_child(document.root(), node).unwrap();
+        }
+        document.append_child(form, title).unwrap();
+        document.append_child(form, plain_text).unwrap();
+        document.append_child(form, checked).unwrap();
+        document.append_child(form, unchecked).unwrap();
+        document.append_child(form, default_on).unwrap();
+        document.append_child(form, password).unwrap();
+        document.append_child(form, hidden).unwrap();
+        document.append_child(form, datalist).unwrap();
+        document.append_child(datalist, datalist_input).unwrap();
+        document.append_child(form, textarea).unwrap();
+        document.append_child(textarea, textarea_value).unwrap();
+        document.append_child(form, ordinary_button).unwrap();
+        document.append_child(form, other_submitter).unwrap();
+        document.append_child(form, submitter).unwrap();
+        document.append_child(form, disabled).unwrap();
+        document.append_child(form, disabled_fieldset).unwrap();
+        document.append_child(disabled_fieldset, legend).unwrap();
+        document.append_child(legend, legend_input).unwrap();
+        document
+            .append_child(disabled_fieldset, disabled_fieldset_input)
+            .unwrap();
+
+        let entries = document
+            .form_submission_entries_for_activation(submitter)
+            .unwrap()
+            .unwrap();
+        assert_eq!(entries.form(), form);
+        let entries = entries
+            .map(|(name, value)| (name.into_owned(), value.into_owned()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            entries,
+            [
+                ("title".to_owned(), "AB".to_owned()),
+                ("plain".to_owned(), "text".to_owned()),
+                ("agree".to_owned(), "yes".to_owned()),
+                ("choice".to_owned(), "on".to_owned()),
+                ("memo".to_owned(), "first\nsecond\nthird\n".to_owned()),
+                ("intent".to_owned(), "save".to_owned()),
+                ("legend".to_owned(), "allowed".to_owned()),
+                ("external".to_owned(), "outside".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn form_submission_entries_require_an_enabled_owned_submitter() {
+        let mut document = Document::new();
+        let owner = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let shadowing_id = document
+            .create_element("div", vec![Attribute::new("id", "shadowed")])
+            .unwrap();
+        let shadowed_form = document
+            .create_element("form", vec![Attribute::new("id", "shadowed")])
+            .unwrap();
+        let shadowed_submitter = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("type", "submit"),
+                    Attribute::new("form", "shadowed"),
+                ],
+            )
+            .unwrap();
+        let input_submitter = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "submit"),
+                    Attribute::new("form", "owner"),
+                    Attribute::new("name", "send"),
+                    Attribute::new("value", "go"),
+                ],
+            )
+            .unwrap();
+        let disabled = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("type", "submit"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .unwrap();
+        let implicit_submitter = document.create_element("button", vec![]).unwrap();
+        let command_button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("type", "invalid"),
+                    Attribute::new("command", "show-modal"),
+                ],
+            )
+            .unwrap();
+
+        for node in [
+            owner,
+            shadowing_id,
+            shadowed_form,
+            shadowed_submitter,
+            input_submitter,
+        ] {
+            document.append_child(document.root(), node).unwrap();
+        }
+        document.append_child(owner, disabled).unwrap();
+        document.append_child(owner, implicit_submitter).unwrap();
+        document.append_child(owner, command_button).unwrap();
+
+        assert!(
+            document
+                .form_submission_entries_for_activation(shadowed_submitter)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            document
+                .form_submission_entries_for_activation(disabled)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            document
+                .form_submission_entries_for_activation(command_button)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            document
+                .form_submission_entries_for_activation(input_submitter)
+                .unwrap()
+                .unwrap()
+                .map(|(name, value)| (name.into_owned(), value.into_owned()))
+                .collect::<Vec<_>>(),
+            [("send".to_owned(), "go".to_owned())]
+        );
+        assert_eq!(
+            document
+                .form_submission_entries_for_activation(implicit_submitter)
+                .unwrap()
+                .unwrap()
+                .form(),
+            owner
+        );
+
+        document
+            .set_element_attribute(implicit_submitter, "type", "button")
+            .unwrap();
+        assert!(
+            document
+                .form_submission_entries_for_activation(implicit_submitter)
+                .unwrap()
+                .is_none()
         );
     }
 
