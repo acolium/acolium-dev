@@ -53,8 +53,8 @@ impl NavigationUrl {
 
     /// Replaces this URL's query with bounded `application/x-www-form-urlencoded` data.
     ///
-    /// Names and values are UTF-8 encoded, spaces become `+`, and value line endings are
-    /// normalized to CRLF before percent encoding. The fragment is preserved.
+    /// Names and values are UTF-8 encoded, spaces become `+`, and line endings in both names
+    /// and values are normalized to CRLF before percent encoding. The fragment is preserved.
     pub fn with_urlencoded_form_data<'a>(
         &self,
         entries: impl IntoIterator<Item = (&'a str, &'a str)>,
@@ -72,9 +72,9 @@ impl NavigationUrl {
                 push_bounded(&mut query, b'&', query_capacity)?;
             }
             first = false;
-            push_form_component(&mut query, name, query_capacity)?;
+            push_form_text(&mut query, name, query_capacity)?;
             push_bounded(&mut query, b'=', query_capacity)?;
-            push_form_value(&mut query, value, query_capacity)?;
+            push_form_text(&mut query, value, query_capacity)?;
         }
 
         url.set_query(Some(&query));
@@ -156,18 +156,7 @@ impl NavigationUrl {
     }
 }
 
-fn push_form_component(
-    output: &mut String,
-    value: &str,
-    capacity: usize,
-) -> Result<(), NavigationUrlError> {
-    for byte in value.bytes() {
-        push_form_byte(output, byte, capacity)?;
-    }
-    Ok(())
-}
-
-fn push_form_value(
+fn push_form_text(
     output: &mut String,
     value: &str,
     capacity: usize,

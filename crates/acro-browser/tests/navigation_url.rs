@@ -31,13 +31,13 @@ fn form_data_replaces_query_normalizes_line_endings_and_preserves_fragment() {
             ("q", "first\r\nsecond\nthird\rfourth"),
             ("empty", ""),
             ("symbols", "*~-._"),
-            ("line\nname ✓", "value"),
+            ("line\r\nname\n✓\r", "value"),
         ])
         .unwrap();
 
     assert_eq!(
         submitted.as_str(),
-        "https://example.test/search?q=a+b%26c%3D%E2%9C%93&q=first%0D%0Asecond%0D%0Athird%0D%0Afourth&empty=&symbols=*%7E-._&line%0Aname+%E2%9C%93=value#results"
+        "https://example.test/search?q=a+b%26c%3D%E2%9C%93&q=first%0D%0Asecond%0D%0Athird%0D%0Afourth&empty=&symbols=*%7E-._&line%0D%0Aname%0D%0A%E2%9C%93%0D%0A=value#results"
     );
 }
 
