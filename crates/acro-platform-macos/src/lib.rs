@@ -13,7 +13,7 @@ mod stylesheet_loader;
 
 #[cfg(target_os = "macos")]
 pub use url_session::{
-    MainDocumentFetchError, MainDocumentRequestCancellation, fetch_main_document,
+    MainDocumentFetchError, MainDocumentRequestCancellation, fetch_image, fetch_main_document,
 };
 
 #[cfg(target_os = "macos")]

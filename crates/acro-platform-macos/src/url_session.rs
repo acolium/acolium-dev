@@ -6,10 +6,12 @@ use std::time::{Duration, Instant};
 use std::{error, fmt};
 
 use acro_browser::{
-    MAX_NAVIGATION_URL_BYTES, MAX_STYLESHEET_RESPONSE_BYTES, MainDocumentResponse,
-    MainDocumentResponseBuilder, MainDocumentResponseError, MainDocumentResponseMetadata,
-    NavigationGeneration, NavigationUrl,
+    ImageResponseFailure, MAX_IMAGE_RESPONSE_BYTES, MAX_NAVIGATION_URL_BYTES,
+    MAX_STYLESHEET_RESPONSE_BYTES, MainDocumentResponse, MainDocumentResponseBuilder,
+    MainDocumentResponseError, MainDocumentResponseMetadata, NavigationGeneration, NavigationUrl,
+    validate_image_response_body_bytes, validate_image_response_headers,
 };
+use acro_image::ImageFormat;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{ClassType, DeclaredClass, declare_class, msg_send_id, mutability};
@@ -83,6 +85,18 @@ fn response_error(error: MainDocumentResponseError) -> MainDocumentFetchError {
     }
 }
 
+fn image_response_error(error: ImageResponseFailure) -> MainDocumentFetchError {
+    match error {
+        ImageResponseFailure::UnsupportedContentEncoding => {
+            MainDocumentFetchError::UnsupportedContentEncoding
+        }
+        ImageResponseFailure::BodyTooLarge => MainDocumentFetchError::ResponseBodyExceeded,
+        ImageResponseFailure::HttpStatus(_)
+        | ImageResponseFailure::ResponseUrlMismatch
+        | ImageResponseFailure::UnsupportedMediaType => MainDocumentFetchError::InvalidResponse,
+    }
+}
+
 fn wait_error(now: Instant, deadline: Instant, cancelled: bool) -> Option<MainDocumentFetchError> {
     if cancelled {
         Some(MainDocumentFetchError::Cancelled)
@@ -111,12 +125,14 @@ struct ResponseState {
 enum ResponseBody {
     Main(Option<MainDocumentResponseBuilder>),
     Stylesheet(Option<StylesheetResponseBuilder>),
+    Image(Option<ImageResponseBuilder>),
 }
 
 #[derive(Debug, PartialEq, Eq)]
 enum FetchedResponse {
     MainDocument(MainDocumentResponse),
     Stylesheet(StylesheetFetchResponse),
+    Image(ImageFetchResponse),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -132,9 +148,26 @@ impl StylesheetFetchResponse {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ImageFetchResponse {
+    format: ImageFormat,
+    body: Vec<u8>,
+}
+
+impl ImageFetchResponse {
+    pub(crate) fn into_parts(self) -> (ImageFormat, Vec<u8>) {
+        (self.format, self.body)
+    }
+}
+
 struct StylesheetResponseBuilder {
     status: u16,
     content_type: Option<String>,
+    body: Vec<u8>,
+}
+
+struct ImageResponseBuilder {
+    format: ImageFormat,
     body: Vec<u8>,
 }
 
@@ -157,6 +190,15 @@ impl ResponseState {
         }
     }
 
+    fn new_image(generation: NavigationGeneration, requested_url: NavigationUrl) -> Self {
+        Self {
+            generation,
+            requested_url,
+            body: ResponseBody::Image(None),
+            result: None,
+        }
+    }
+
     fn receive_response(
         &mut self,
         response_url: &str,
@@ -167,6 +209,7 @@ impl ResponseState {
         let already_started = match &self.body {
             ResponseBody::Main(builder) => builder.is_some(),
             ResponseBody::Stylesheet(builder) => builder.is_some(),
+            ResponseBody::Image(builder) => builder.is_some(),
         };
         if self.result.is_some() || already_started {
             return self.fail(MainDocumentFetchError::InvalidResponse);
@@ -226,6 +269,31 @@ impl ResponseState {
                     Err(error) => self.fail(error),
                 }
             }
+            ResponseBody::Image(_) => {
+                let builder = (|| {
+                    let response_url = NavigationUrl::parse(response_url)
+                        .map_err(|_| MainDocumentFetchError::InvalidResponse)?;
+                    let format = validate_image_response_headers(
+                        &self.requested_url,
+                        &response_url,
+                        status,
+                        content_type,
+                        content_encoding,
+                    )
+                    .map_err(image_response_error)?;
+                    Ok(ImageResponseBuilder {
+                        format,
+                        body: Vec::new(),
+                    })
+                })();
+                match builder {
+                    Ok(builder) => {
+                        self.body = ResponseBody::Image(Some(builder));
+                        Ok(())
+                    }
+                    Err(error) => self.fail(error),
+                }
+            }
         }
     }
 
@@ -262,9 +330,38 @@ impl ResponseState {
                     }
                 }
             }
+            ResponseBody::Image(Some(builder)) => {
+                match builder.body.len().checked_add(chunk.len()) {
+                    None => Err(MainDocumentFetchError::ResponseBodyExceeded),
+                    Some(length) if validate_image_response_body_bytes(length).is_err() => {
+                        Err(MainDocumentFetchError::ResponseBodyExceeded)
+                    }
+                    Some(length) if length > builder.body.capacity() => {
+                        let growth = builder.body.capacity().max(1024);
+                        let target_capacity = length
+                            .max(builder.body.capacity().saturating_add(growth))
+                            .min(MAX_IMAGE_RESPONSE_BYTES);
+                        if builder
+                            .body
+                            .try_reserve_exact(target_capacity.saturating_sub(builder.body.len()))
+                            .is_err()
+                        {
+                            Err(MainDocumentFetchError::BufferAllocationFailed)
+                        } else {
+                            builder.body.extend_from_slice(chunk);
+                            Ok(())
+                        }
+                    }
+                    Some(_) => {
+                        builder.body.extend_from_slice(chunk);
+                        Ok(())
+                    }
+                }
+            }
             ResponseBody::Main(None) | ResponseBody::Stylesheet(None) => {
                 Err(MainDocumentFetchError::InvalidResponse)
             }
+            ResponseBody::Image(None) => Err(MainDocumentFetchError::InvalidResponse),
         };
         if let Err(error) = result {
             return self.fail(error);
@@ -297,6 +394,15 @@ impl ResponseState {
                     })
                 })
                 .ok_or(MainDocumentFetchError::InvalidResponse),
+            ResponseBody::Image(builder) => builder
+                .take()
+                .map(|builder| {
+                    FetchedResponse::Image(ImageFetchResponse {
+                        format: builder.format,
+                        body: builder.body,
+                    })
+                })
+                .ok_or(MainDocumentFetchError::InvalidResponse),
         }
     }
 
@@ -305,6 +411,7 @@ impl ResponseState {
             match &mut self.body {
                 ResponseBody::Main(builder) => *builder = None,
                 ResponseBody::Stylesheet(builder) => *builder = None,
+                ResponseBody::Image(builder) => *builder = None,
             }
             self.result = Some(Err(error));
         }
@@ -565,8 +672,26 @@ pub fn fetch_main_document(
         ResponseKind::MainDocument,
     )? {
         FetchedResponse::MainDocument(response) => Ok(response),
-        FetchedResponse::Stylesheet(_) => Err(MainDocumentFetchError::InvalidResponse),
+        FetchedResponse::Stylesheet(_) | FetchedResponse::Image(_) => {
+            Err(MainDocumentFetchError::InvalidResponse)
+        }
     }
+}
+
+/// Fetches one bounded HTTPS PNG or JPEG response.
+///
+/// This blocks until completion, cancellation or the absolute request deadline. Call it from a
+/// worker and limit concurrent calls at the owning browser layer.
+pub fn fetch_image(
+    generation: NavigationGeneration,
+    requested_url: NavigationUrl,
+    cancellation: MainDocumentRequestCancellation,
+) -> Result<(ImageFormat, Vec<u8>), MainDocumentFetchError> {
+    let deadline = Instant::now()
+        .checked_add(REQUEST_DEADLINE)
+        .ok_or(MainDocumentFetchError::DeadlineExceeded)?;
+    fetch_image_until(generation, requested_url, cancellation, deadline)
+        .map(ImageFetchResponse::into_parts)
 }
 
 pub(crate) fn fetch_stylesheet_until(
@@ -583,13 +708,36 @@ pub(crate) fn fetch_stylesheet_until(
         ResponseKind::Stylesheet,
     )? {
         FetchedResponse::Stylesheet(response) => Ok(response),
-        FetchedResponse::MainDocument(_) => Err(MainDocumentFetchError::InvalidResponse),
+        FetchedResponse::MainDocument(_) | FetchedResponse::Image(_) => {
+            Err(MainDocumentFetchError::InvalidResponse)
+        }
+    }
+}
+
+pub(crate) fn fetch_image_until(
+    generation: NavigationGeneration,
+    requested_url: NavigationUrl,
+    cancellation: MainDocumentRequestCancellation,
+    deadline: Instant,
+) -> Result<ImageFetchResponse, MainDocumentFetchError> {
+    match fetch_response_until(
+        generation,
+        requested_url,
+        cancellation,
+        deadline,
+        ResponseKind::Image,
+    )? {
+        FetchedResponse::Image(response) => Ok(response),
+        FetchedResponse::MainDocument(_) | FetchedResponse::Stylesheet(_) => {
+            Err(MainDocumentFetchError::InvalidResponse)
+        }
     }
 }
 
 enum ResponseKind {
     MainDocument,
     Stylesheet,
+    Image,
 }
 
 fn fetch_response_until(
@@ -607,6 +755,7 @@ fn fetch_response_until(
         ResponseKind::Stylesheet => {
             ResponseState::new_stylesheet(generation, requested_url.clone())
         }
+        ResponseKind::Image => ResponseState::new_image(generation, requested_url.clone()),
     };
     let shared = Arc::new(SharedResponseState {
         state: Mutex::new(response_state),
@@ -772,6 +921,11 @@ mod tests {
     fn stylesheet_state() -> ResponseState {
         let (generation, url) = request();
         ResponseState::new_stylesheet(generation, url)
+    }
+
+    fn image_state() -> ResponseState {
+        let (generation, url) = request();
+        ResponseState::new_image(generation, url)
     }
 
     fn shared_state(
@@ -1018,6 +1172,103 @@ mod tests {
         let mut state = stylesheet_state();
         state
             .receive_response("https://example.test/page", 200, Some("text/css"), None)
+            .unwrap();
+        state.receive_chunk(&at_limit).unwrap();
+        assert_eq!(
+            state.receive_chunk(b"x"),
+            Err(MainDocumentFetchError::ResponseBodyExceeded)
+        );
+        state.finish();
+        assert_eq!(
+            state.result,
+            Some(Err(MainDocumentFetchError::ResponseBodyExceeded))
+        );
+    }
+
+    #[test]
+    fn accepts_bounded_image_stream_and_preserves_validated_format() {
+        let mut state = image_state();
+        state
+            .receive_response(
+                "https://example.test/page#ignored",
+                200,
+                Some("image/jpeg"),
+                Some("identity"),
+            )
+            .unwrap();
+        state.receive_chunk(b"encoded image bytes").unwrap();
+        state.finish();
+
+        let Some(Ok(FetchedResponse::Image(response))) = state.result else {
+            panic!("expected a completed image response");
+        };
+        assert_eq!(
+            response.into_parts(),
+            (ImageFormat::Jpeg, b"encoded image bytes".to_vec())
+        );
+    }
+
+    #[test]
+    fn image_response_metadata_is_rejected_before_body_retention() {
+        for (response_url, status, content_type, content_encoding, expected) in [
+            (
+                "https://example.test/page",
+                206,
+                Some("image/png"),
+                None,
+                MainDocumentFetchError::InvalidResponse,
+            ),
+            (
+                "https://other.test/page",
+                200,
+                Some("image/png"),
+                None,
+                MainDocumentFetchError::InvalidResponse,
+            ),
+            (
+                "https://example.test/page",
+                200,
+                Some("image/gif"),
+                None,
+                MainDocumentFetchError::InvalidResponse,
+            ),
+            (
+                "https://example.test/page",
+                200,
+                Some("image/png"),
+                Some("gzip"),
+                MainDocumentFetchError::UnsupportedContentEncoding,
+            ),
+        ] {
+            let mut state = image_state();
+            assert_eq!(
+                state.receive_response(response_url, status, content_type, content_encoding,),
+                Err(expected)
+            );
+            state.finish();
+            assert_eq!(state.result, Some(Err(expected)));
+        }
+    }
+
+    #[test]
+    fn image_stream_enforces_the_exact_byte_limit() {
+        let at_limit = vec![b'a'; MAX_IMAGE_RESPONSE_BYTES];
+        {
+            let mut state = image_state();
+            state
+                .receive_response("https://example.test/page", 200, Some("image/png"), None)
+                .unwrap();
+            state.receive_chunk(&at_limit).unwrap();
+            state.finish();
+            let Some(Ok(FetchedResponse::Image(response))) = state.result else {
+                panic!("expected an image body at the exact byte limit");
+            };
+            assert_eq!(response.into_parts().1.len(), MAX_IMAGE_RESPONSE_BYTES);
+        }
+
+        let mut state = image_state();
+        state
+            .receive_response("https://example.test/page", 200, Some("image/png"), None)
             .unwrap();
         state.receive_chunk(&at_limit).unwrap();
         assert_eq!(
