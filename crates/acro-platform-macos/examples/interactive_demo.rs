@@ -9099,9 +9099,6 @@ mod demo {
                         loader.submit(request.generation, request.url.clone())
                     });
                     if submitted {
-                        if let Some(loader) = self.image_loader.as_ref() {
-                            loader.cancel();
-                        }
                         Ok(false)
                     } else {
                         self.model.external_load_start_failed(&request, font)
@@ -19374,7 +19371,10 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            model.external_image_action.take();
+            assert!(matches!(
+                model.external_image_action.take(),
+                Some(ExternalImageAction::Submit(_))
+            ));
 
             let current_request =
                 begin_external_request(&mut model, "https://example.test/current");
@@ -19640,11 +19640,15 @@ mod demo {
                     first.url.clone(),
                     Ok(external_response(
                         &first,
-                        "<h1 id='kept'>Committed page</h1>",
+                        "<h1 id='kept'>Committed page</h1><img src='explicit.png' width='32' height='16'>",
                     )),
                     &TestMeasurer,
                 )
                 .unwrap();
+            assert!(matches!(
+                model.external_image_action.take(),
+                Some(ExternalImageAction::Submit(_))
+            ));
             let original_history = model.external_history.clone();
             assert!(model.reload(&TestMeasurer).unwrap());
             let reload = match model.external_load_action.take() {
@@ -19658,16 +19662,29 @@ mod demo {
                     reload.url.clone(),
                     Ok(external_response(
                         &reload,
-                        "<h1 id='kept'>Reloaded committed page</h1>",
+                        "<h1 id='kept'>Reloaded committed page</h1><img src='explicit.png' width='32' height='16'>",
                     )),
                     &TestMeasurer,
                 )
                 .unwrap();
+            model.external_image_action.take();
             assert_eq!(model.external_history, original_history);
 
+            assert!(
+                model
+                    .complete_external_image_parts(
+                        reload.generation,
+                        reload.url.clone(),
+                        fixture_image_resources().unwrap(),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            let committed_images = model.external_image_resources.clone().unwrap();
             let committed_generation = model.scene.generation();
             let committed_url = model.external_url.clone();
             let committed_document_generation = model.document_generation;
+            assert!(scene_draws_image(&model));
 
             assert!(model.reload(&TestMeasurer).unwrap());
             let reload = match model.external_load_action.take() {
@@ -19694,6 +19711,11 @@ mod demo {
                 model.address.error,
                 Some(super::AddressEntryError::LoadFailed)
             );
+            assert!(Arc::ptr_eq(
+                model.external_image_resources.as_ref().unwrap(),
+                &committed_images
+            ));
+            assert!(scene_draws_image(&model));
             assert!(
                 element_with_id(&model.retained_document.as_ref().unwrap().1, "kept").is_some()
             );
