@@ -7399,6 +7399,7 @@ mod tests {
                   globalThis.replaceRemove = document.createElement('aside');
                   parent.appendChild(replaceRemove);
                   globalThis.replaceParentless = document.createElement('aside');
+                  globalThis.replaceParentlessReplacement = document.createElement('b');
                   const descriptor = Object.getOwnPropertyDescriptor(
                     Object.getPrototypeOf(Object.getPrototypeOf(replaceOld)), 'replaceWith'
                   );
@@ -7481,13 +7482,14 @@ mod tests {
                     && replaceText.data === 'middle';
                   const removed = replaceRemove.replaceWith();
                   const removedText = replaceNewText.replaceWith();
-                  const parentless = replaceParentless.replaceWith({}, {});
+                  const parentless = replaceParentless.replaceWith(replaceParentlessReplacement);
                   return textReplaced
                     && removed === undefined
                     && removedText === undefined
                     && replaceRemove.parentNode === null
                     && replaceNewText.parentNode === null
                     && parentless === undefined
+                    && replaceParentlessReplacement.parentNode === null
                     && replaceParentless.parentNode === null;
                 })()"###
             ),
@@ -7509,7 +7511,7 @@ mod tests {
             .expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.replaceParent = document.getElementById('status'); globalThis.replaceOld = document.createElement('div'); globalThis.replaceDetached = document.createElement('b'); globalThis.replaceOtherParent = document.createElement('aside'); globalThis.replaceAttached = document.createElement('i'); globalThis.rootTextCandidate = document.createTextNode('invalid root child'); globalThis.rootElementCandidate = document.createElement('section'); rootElementCandidate.setAttribute('id', 'status'); replaceOtherParent.appendChild(replaceAttached); replaceParent.appendChild(replaceOld); globalThis.replaceMethod = replaceOld.replaceWith; true"
+                "globalThis.replaceParent = document.getElementById('status'); globalThis.replaceOld = document.createElement('div'); globalThis.replaceDetached = document.createElement('b'); globalThis.replaceParentless = document.createElement('aside'); globalThis.replaceOtherParent = document.createElement('aside'); globalThis.replaceAttached = document.createElement('i'); globalThis.rootTextCandidate = document.createTextNode('invalid root child'); globalThis.rootElementCandidate = document.createElement('section'); rootElementCandidate.setAttribute('id', 'status'); replaceOtherParent.appendChild(replaceAttached); replaceParent.appendChild(replaceOld); globalThis.replaceMethod = replaceOld.replaceWith; true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -7521,6 +7523,16 @@ mod tests {
         assert_throws_named(
             &mut runtime,
             "replaceOld.replaceWith(replaceDetached, replaceDetached)",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "replaceParentless.replaceWith({}, {})",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "replaceParentless.replaceWith('text')",
             "TypeError",
         );
         assert_throws_named(
@@ -7589,7 +7601,7 @@ mod tests {
             .expect("replacement document binds");
         runtime
             .evaluate(
-                "globalThis.freshReplaceParent = document.getElementById('status'); globalThis.freshReplaceOld = document.createElement('div'); freshReplaceParent.appendChild(freshReplaceOld); true",
+                "globalThis.freshReplaceParent = document.getElementById('status'); globalThis.freshReplaceOld = document.createElement('div'); globalThis.freshReplaceParentless = document.createElement('aside'); freshReplaceParent.appendChild(freshReplaceOld); true",
             )
             .expect("fresh replacement target is prepared");
         let fresh_revision = runtime
@@ -7603,6 +7615,11 @@ mod tests {
         assert_throws_named(
             &mut runtime,
             "staleReplaceParent.replaceWith(freshReplaceOld)",
+            "TypeError",
+        );
+        assert_throws_named(
+            &mut runtime,
+            "freshReplaceParentless.replaceWith(staleReplaceNode)",
             "TypeError",
         );
         assert_eq!(

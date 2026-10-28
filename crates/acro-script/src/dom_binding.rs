@@ -4394,8 +4394,6 @@ const DOM_BOOTSTRAP: &str = r#"
         bridge.removeNode(receiver);
         return;
       }
-      const parent = bridge.parentNode(receiver);
-      if (parent === null || parent === undefined) return;
       if (arguments.length !== 1) {
         throw new TypeErrorCtor("replaceWith supports at most one node argument");
       }
@@ -4404,6 +4402,8 @@ const DOM_BOOTSTRAP: &str = r#"
       if (replacementType !== 1 && replacementType !== 3) {
         throw namedError("HierarchyRequestError", "The requested replacement would violate the node hierarchy");
       }
+      const parent = bridge.parentNode(receiver);
+      if (parent === null || parent === undefined) return;
       if (bridge.nodeType(parent) === 9 && (receiverType !== 1 || replacementType !== 1)) {
         throw namedError("HierarchyRequestError", "The requested replacement would violate the document hierarchy");
       }
