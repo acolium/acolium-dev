@@ -2846,7 +2846,7 @@ mod tests {
         );
         assert_throws_named(
             &mut runtime,
-            "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(status)), 'textContent').get.call({})",
+            "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(Object.getPrototypeOf(status))), 'textContent').get.call({})",
             "TypeError",
         );
         assert_eq!(
@@ -2855,7 +2855,7 @@ mod tests {
         );
         assert_throws_named(
             &mut runtime,
-            "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(status)), 'textContent').set.call({}, { toString() { conversions++; return 'ignored'; } })",
+            "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(Object.getPrototypeOf(status))), 'textContent').set.call({}, { toString() { conversions++; return 'ignored'; } })",
             "TypeError",
         );
         assert_eq!(
@@ -2864,7 +2864,7 @@ mod tests {
         );
         assert_throws_named(
             &mut runtime,
-            "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(status)), 'textContent').set.call({}, { toString() { conversions++; throw new Error('conversion should not run'); } })",
+            "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(Object.getPrototypeOf(status))), 'textContent').set.call({}, { toString() { conversions++; throw new Error('conversion should not run'); } })",
             "TypeError",
         );
         assert_eq!(
@@ -6426,7 +6426,7 @@ mod tests {
             .expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.retainedText = document.getElementById('status').firstChild; globalThis.parentGetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(retainedText), 'parentNode').get; true"
+                "globalThis.retainedText = document.getElementById('status').firstChild; globalThis.parentGetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(retainedText)), 'parentNode').get; true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -6588,7 +6588,7 @@ mod tests {
             .expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.connectedText = document.getElementById('status').firstChild; globalThis.isConnectedGetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(connectedText), 'isConnected').get; true"
+                "globalThis.connectedText = document.getElementById('status').firstChild; globalThis.isConnectedGetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(connectedText)), 'isConnected').get; true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -6646,7 +6646,7 @@ mod tests {
             .expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.parentElementText = document.getElementById('status').firstChild; globalThis.parentElementGetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(parentElementText), 'parentElement').get; true"
+                "globalThis.parentElementText = document.getElementById('status').firstChild; globalThis.parentElementGetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(parentElementText)), 'parentElement').get; true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -6701,7 +6701,7 @@ mod tests {
             .expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.hasChildNodesText = document.getElementById('status').firstChild; globalThis.hasChildNodesMethod = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(hasChildNodesText), 'hasChildNodes').value; true"
+                "globalThis.hasChildNodesText = document.getElementById('status').firstChild; globalThis.hasChildNodesMethod = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(hasChildNodesText)), 'hasChildNodes').value; true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -6726,25 +6726,25 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
-                "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(document.getElementById('status').firstChild), 'ownerDocument').enumerable"
+                "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(document.getElementById('status').firstChild)), 'ownerDocument').enumerable"
             ),
             Ok(ScriptValue::Boolean(true))
         );
         assert_eq!(
             runtime.evaluate(
-                "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(document.getElementById('status').firstChild), 'ownerDocument').configurable"
+                "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(document.getElementById('status').firstChild)), 'ownerDocument').configurable"
             ),
             Ok(ScriptValue::Boolean(true))
         );
         assert_eq!(
             runtime.evaluate(
-                "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(document.getElementById('status').firstChild), 'ownerDocument').set === undefined"
+                "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(document.getElementById('status').firstChild)), 'ownerDocument').set === undefined"
             ),
             Ok(ScriptValue::Boolean(true))
         );
         assert_eq!(
             runtime.evaluate(
-                "(() => { const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(document.getElementById('status').firstChild), 'hasChildNodes'); return typeof descriptor.value === 'function' && descriptor.writable && descriptor.enumerable && descriptor.configurable; })()"
+                "(() => { const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(document.getElementById('status').firstChild)), 'hasChildNodes'); return typeof descriptor.value === 'function' && descriptor.writable && descriptor.enumerable && descriptor.configurable; })()"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -6783,7 +6783,7 @@ mod tests {
             .expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.ownerDocumentText = document.getElementById('status').firstChild; globalThis.ownerDocumentGetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ownerDocumentText), 'ownerDocument').get; true"
+                "globalThis.ownerDocumentText = document.getElementById('status').firstChild; globalThis.ownerDocumentGetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(ownerDocumentText)), 'ownerDocument').get; true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -6809,7 +6809,7 @@ mod tests {
                   const text = element.firstChild;
                   const documentNode = element.parentNode;
                   const descriptor = Object.getOwnPropertyDescriptor(
-                    Object.getPrototypeOf(text), 'nodeValue'
+                    Object.getPrototypeOf(Object.getPrototypeOf(text)), 'nodeValue'
                   );
                   return text.nodeValue === 'Ready'
                     && element.nodeValue === null
@@ -6911,7 +6911,7 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
-                "globalThis.nodeValueText = document.getElementById('status').firstChild; globalThis.nodeValueDescriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(nodeValueText), 'nodeValue'); true"
+                "globalThis.nodeValueText = document.getElementById('status').firstChild; globalThis.nodeValueDescriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object.getPrototypeOf(nodeValueText)), 'nodeValue'); true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -7228,6 +7228,143 @@ mod tests {
             Ok(ScriptValue::Boolean(true))
         );
         assert_throws_named(&mut runtime, "attached.removeChild(newChild)", "TypeError");
+    }
+
+    #[test]
+    fn child_node_remove_updates_connected_and_detached_trees() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const main = document.querySelector('#main');
+                  const button = main.firstChild;
+                  const following = button.nextSibling;
+                  const text = document.createTextNode('between');
+                  main.insertBefore(text, following);
+                  const group = document.createElement('div');
+                  group.className = 'detached-group';
+                  const leaf = document.createElement('span');
+                  button.appendChild(group);
+                  group.appendChild(leaf);
+                  globalThis.removeMain = main;
+                  globalThis.removeButton = button;
+                  globalThis.removeText = text;
+                  globalThis.removeFollowing = following;
+                  globalThis.removeGroup = group;
+                  globalThis.removeLeaf = leaf;
+                  globalThis.removeSnapshot = document.querySelectorAll('.primary');
+                  globalThis.removeDetached = document.createElement('aside');
+                  const removeDescriptor = Object.getOwnPropertyDescriptor(
+                    Object.getPrototypeOf(text), 'remove'
+                  );
+                  return typeof button.remove === 'function'
+                    && typeof text.remove === 'function'
+                    && typeof document.remove === 'undefined'
+                    && typeof main.parentNode.remove === 'undefined'
+                    && removeDescriptor.value === text.remove
+                    && removeDescriptor.writable
+                    && removeDescriptor.enumerable
+                    && removeDescriptor.configurable;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "remove is exposed by element and text wrappers, but not Document"
+        );
+        let focused = runtime
+            .with_document(|document| {
+                document
+                    .node_ids()
+                    .find(|id| {
+                        document
+                            .get_element_attribute_value(*id, "id")
+                            .ok()
+                            .flatten()
+                            .as_deref()
+                            == Some("shared")
+                    })
+                    .expect("the fixture has a focused element")
+            })
+            .expect("document remains bound");
+        runtime
+            .set_document_focus_target(Some(focused))
+            .expect("fixture focus target is connected");
+        let before_button_remove = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const result = removeButton.remove();
+                  const detached = result === undefined
+                    && removeButton.parentNode === null
+                    && !removeButton.isConnected
+                    && removeMain.firstChild === removeText
+                    && removeText.nextSibling === removeFollowing
+                    && removeMain.querySelector('.primary') === null
+                    && removeSnapshot.length === 1
+                    && removeSnapshot[0] === removeButton
+                    && removeButton.firstChild === removeGroup
+                    && removeGroup.firstChild === removeLeaf
+                    && removeLeaf.closest('.detached-group') === removeGroup
+                    && document.activeElement !== removeButton
+                    && document.querySelector(':focus') === null;
+                  const nestedResult = removeGroup.remove();
+                  const nestedDetached = nestedResult === undefined
+                    && removeGroup.parentNode === null
+                    && removeButton.firstChild === null
+                    && removeGroup.firstChild === removeLeaf
+                    && removeLeaf.parentNode === removeGroup;
+                  return detached && nestedDetached;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "remove updates live tree, focus and selector state while retaining wrappers and subtrees"
+        );
+        let after_button_remove = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(
+            after_button_remove,
+            before_button_remove + 2,
+            "removing a connected element and a parented node in its detached subtree each advance the revision once"
+        );
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const result = removeText.remove();
+                  const detached = result === undefined
+                    && removeText.parentNode === null
+                    && removeMain.firstChild === removeFollowing
+                    && removeFollowing.previousSibling === null;
+                  const noParentResult = removeDetached.remove();
+                  return detached && noParentResult === undefined && removeDetached.parentNode === null;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "text removal works and removing a parentless element is a no-op"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(after_button_remove + 1),
+            "text removal advances the revision once and the detached no-op does not advance it"
+        );
+        assert_throws_named(&mut runtime, "removeButton.remove.call({})", "TypeError");
+        assert_throws_named(
+            &mut runtime,
+            "removeButton.remove.call(removeMain.parentNode)",
+            "TypeError",
+        );
+
+        runtime
+            .bind_document(document_with_status("Fresh"))
+            .expect("replacement document binds");
+        assert_throws_named(&mut runtime, "removeButton.remove()", "TypeError");
     }
 
     #[test]
@@ -10269,7 +10406,7 @@ mod tests {
         );
         assert_eq!(
             runtime.evaluate(
-                "const inputPrototype = Object.getPrototypeOf(Object.getPrototypeOf(Object.getPrototypeOf(input))); \
+                "const inputPrototype = Object.getPrototypeOf(Object.getPrototypeOf(Object.getPrototypeOf(Object.getPrototypeOf(input)))); \
                  Object.getOwnPropertyDescriptor(inputPrototype, \
                  'selectionStart').set instanceof Function && \
                  Object.getOwnPropertyDescriptor(inputPrototype, \

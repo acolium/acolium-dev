@@ -4381,7 +4381,11 @@ const DOM_BOOTSTRAP: &str = r#"
       set(value) { bridge.setData(handleFor(this), String(value)); }
     }
   });
-  const elementPrototype = objectCreate(nodePrototype);
+  const childNodePrototype = objectCreate(nodePrototype);
+  defineWebIdlProperties(childNodePrototype, {
+    remove: { value() { bridge.removeNode(handleFor(this)); } }
+  });
+  const elementPrototype = objectCreate(childNodePrototype);
   Object.defineProperties(elementPrototype, {
     closest: { value(selectors) {
       const handle = handleFor(this);
@@ -4451,13 +4455,15 @@ const DOM_BOOTSTRAP: &str = r#"
   });
   freeze(optionNodePrototype);
 
-  const interfacePrototypeFor = (handle, nodeName) => nodeName !== "\u0023text"
-    ? bridge.supportsOptionSelection(handle)
-      ? optionNodePrototype
-      : bridge.supportsSelect(handle)
-        ? selectNodePrototype
-        : bridge.supportsElementName(handle) ? nameNodePrototype : elementPrototype
-    : nodePrototype;
+  const interfacePrototypeFor = (handle, nodeName) => nodeName === "\u0023document"
+    ? nodePrototype
+    : nodeName === "\u0023text"
+      ? childNodePrototype
+      : bridge.supportsOptionSelection(handle)
+        ? optionNodePrototype
+        : bridge.supportsSelect(handle)
+          ? selectNodePrototype
+          : bridge.supportsElementName(handle) ? nameNodePrototype : elementPrototype;
   const defineExpando = (target, property, value) => reflectDefineProperty(target, property, {
     value,
     writable: true,
@@ -5473,6 +5479,15 @@ impl DomBinding {
                         .map_err(|error| throw_binding_error(&ctx, error))
                 },
             )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "removeNode",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, node: Object<'js>| {
+                let node = parse_token(&node).map_err(|error| throw_binding_error(&ctx, error))?;
+                remove_node(&state, node).map_err(|error| throw_binding_error(&ctx, error))
+            })?,
         )?;
 
         let state = Rc::clone(&self.state);
@@ -6894,6 +6909,28 @@ fn remove_child(
         clear_disconnected_selector_targets(&mut state);
     }
     result
+}
+
+fn remove_node(
+    state: &Rc<RefCell<BindingState>>,
+    node: NodeHandle,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, node)?;
+    let node_ref = document
+        .node(node.node_id)
+        .ok_or(DocumentBindingError::InvalidNode)?;
+    if !matches!(node_ref.kind(), NodeKind::Element(_) | NodeKind::Text(_)) {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    let Some(parent) = node_ref.parent() else {
+        return Ok(());
+    };
+    document
+        .remove_child(parent, node.node_id)
+        .map_err(DocumentBindingError::Dom)?;
+    clear_disconnected_selector_targets(&mut state);
+    Ok(())
 }
 
 fn insert_before(
