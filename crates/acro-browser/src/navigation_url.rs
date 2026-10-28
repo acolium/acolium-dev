@@ -90,9 +90,19 @@ impl NavigationUrl {
     /// Decodes the URL fragment for lookup against DOM identifiers.
     #[must_use]
     pub fn decoded_fragment(&self) -> Option<Cow<'_, str>> {
-        self.0
-            .fragment()
-            .map(|fragment| percent_decode_str(fragment).decode_utf8_lossy())
+        self.0.fragment().map(
+            |fragment| match percent_decode_str(fragment).decode_utf8_lossy() {
+                Cow::Borrowed(fragment) => {
+                    Cow::Borrowed(fragment.strip_prefix('\u{feff}').unwrap_or(fragment))
+                }
+                Cow::Owned(mut fragment) => {
+                    if fragment.starts_with('\u{feff}') {
+                        fragment.drain(..'\u{feff}'.len_utf8());
+                    }
+                    Cow::Owned(fragment)
+                }
+            },
+        )
     }
 
     fn from_url(url: Url, has_raw_userinfo: bool) -> Result<Self, NavigationUrlError> {

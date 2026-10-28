@@ -26,6 +26,8 @@ fn resolves_relative_and_fragment_references_against_an_explicit_base() {
 fn decoded_fragment_supports_dom_identifiers_and_keeps_plus_literal() {
     let page = NavigationUrl::parse("https://example.test/#foo%20bar+%E2%9C%93").unwrap();
     assert_eq!(page.decoded_fragment().as_deref(), Some("foo bar+✓"));
+    let leading_bom = NavigationUrl::parse("https://example.test/#%EF%BB%BFtarget").unwrap();
+    assert_eq!(leading_bom.decoded_fragment().as_deref(), Some("target"));
     assert_eq!(
         NavigationUrl::parse("https://example.test/#")
             .unwrap()
