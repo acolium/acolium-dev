@@ -555,7 +555,7 @@ mod tests {
         )
         .unwrap();
         let request = request(
-            "<html><head><link rel='stylesheet' type='text/plain' href='plain.css'></head><body></body></html>",
+            "<html><head><link rel='stylesheet' type='text/plain' href='plain.css'><link rel='stylesheet' type='' href='empty.css'></head><body></body></html>",
         );
         assert!(request.references().is_empty());
         assert!(loader.submit(request));

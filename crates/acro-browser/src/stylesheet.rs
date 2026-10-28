@@ -241,9 +241,6 @@ fn contains_rel_token(rel: &str, expected: &str) -> bool {
 
 fn supports_stylesheet_type_hint(type_hint: Option<&str>) -> bool {
     type_hint.is_none_or(|type_hint| {
-        if type_hint.trim_matches(is_html_ascii_whitespace).is_empty() {
-            return true;
-        }
         let media_type = type_hint
             .split(';')
             .next()

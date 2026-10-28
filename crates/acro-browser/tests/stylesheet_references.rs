@@ -173,6 +173,28 @@ fn unsupported_stylesheet_type_hints_are_not_discovered_for_fetching() {
         )
         .unwrap();
     document.append_child(head, malformed).unwrap();
+    let empty = document
+        .create_element(
+            "link",
+            vec![
+                Attribute::new("rel", "stylesheet"),
+                Attribute::new("href", "empty.css"),
+                Attribute::new("type", ""),
+            ],
+        )
+        .unwrap();
+    document.append_child(head, empty).unwrap();
+    let whitespace = document
+        .create_element(
+            "link",
+            vec![
+                Attribute::new("rel", "stylesheet"),
+                Attribute::new("href", "whitespace.css"),
+                Attribute::new("type", " \t "),
+            ],
+        )
+        .unwrap();
+    document.append_child(head, whitespace).unwrap();
     let page = NavigationUrl::parse("https://example.test/index.html").unwrap();
 
     let discovery = discover_stylesheet_references(&page, &document);
@@ -184,7 +206,7 @@ fn unsupported_stylesheet_type_hints_are_not_discovered_for_fetching() {
             .collect::<Vec<_>>(),
         [document.children(head).next().unwrap(), css_hint]
     );
-    assert_eq!(discovery.link_references_considered(), 4);
+    assert_eq!(discovery.link_references_considered(), 6);
 }
 
 #[test]

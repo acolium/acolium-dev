@@ -2011,9 +2011,6 @@ fn validate_stylesheet_link(
 
 fn supports_stylesheet_type_hint(type_hint: Option<&str>) -> bool {
     type_hint.is_none_or(|type_hint| {
-        if type_hint.trim_matches(is_html_ascii_whitespace).is_empty() {
-            return true;
-        }
         let media_type = type_hint
             .split(';')
             .next()
@@ -2992,7 +2989,7 @@ mod tests {
     #[test]
     fn linked_stylesheet_inputs_are_bounded_and_tied_to_active_head_links() {
         let document = parse(
-            "<head><link rel='stylesheet' href='site.css'><link rel='stylesheet' href='disabled.css' disabled><link id='alternate-link' rel='ALTERNATE stylesheet' href='alternate.css' title='dark'><link id='unsupported-type-link' rel='stylesheet' href='plain.css' type='text/plain'><link id='malformed-type-link' rel='stylesheet' href='malformed.css' type='; charset=utf-8'></head><body><link id='body-link' rel='stylesheet' href='body.css'></body>",
+            "<head><link rel='stylesheet' href='site.css'><link rel='stylesheet' href='disabled.css' disabled><link id='alternate-link' rel='ALTERNATE stylesheet' href='alternate.css' title='dark'><link id='unsupported-type-link' rel='stylesheet' href='plain.css' type='text/plain'><link id='malformed-type-link' rel='stylesheet' href='malformed.css' type='; charset=utf-8'><link id='empty-type-link' rel='stylesheet' href='empty.css' type=''><link id='whitespace-type-link' rel='stylesheet' href='whitespace.css' type='  '></head><body><link id='body-link' rel='stylesheet' href='body.css'></body>",
         )
         .unwrap();
         let link = stylesheet_link(&document);
@@ -3047,6 +3044,30 @@ mod tests {
                 &document,
                 &[LinkedStylesheetSource {
                     link_node: unsupported_type_link,
+                    source: "p { color: red; }",
+                }]
+            ),
+            Err(LinkedStylesheetError::UnsupportedType)
+        ));
+
+        let empty_type_link = node_with_id(&document, "empty-type-link");
+        assert!(matches!(
+            compute_styles_with_linked_stylesheets(
+                &document,
+                &[LinkedStylesheetSource {
+                    link_node: empty_type_link,
+                    source: "p { color: red; }",
+                }]
+            ),
+            Err(LinkedStylesheetError::UnsupportedType)
+        ));
+
+        let whitespace_type_link = node_with_id(&document, "whitespace-type-link");
+        assert!(matches!(
+            compute_styles_with_linked_stylesheets(
+                &document,
+                &[LinkedStylesheetSource {
+                    link_node: whitespace_type_link,
                     source: "p { color: red; }",
                 }]
             ),
