@@ -540,6 +540,32 @@ mod tests {
     }
 
     #[test]
+    fn unsupported_type_hint_is_not_sent_to_the_fetcher() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let fetch_calls = Arc::clone(&calls);
+        let (wake_sender, wake_receiver) = mpsc::channel();
+        let loader = StylesheetLoader::spawn_with_fetch(
+            Arc::new(move || {
+                let _ = wake_sender.send(());
+            }),
+            move |_, _, _, _| {
+                fetch_calls.fetch_add(1, Ordering::SeqCst);
+                Ok((200, Some("text/css".into()), b"p { color: red }".to_vec()))
+            },
+        )
+        .unwrap();
+        let request = request(
+            "<html><head><link rel='stylesheet' type='text/plain' href='plain.css'></head><body></body></html>",
+        );
+        assert!(request.references().is_empty());
+        assert!(loader.submit(request));
+
+        let (_, _, response_set) = completion(&loader, &wake_receiver).into_parts();
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        assert_eq!(response_set.stats().loaded_count, 0);
+    }
+
+    #[test]
     fn concurrent_fetches_stay_within_the_fixed_active_limit() {
         let active = Arc::new(AtomicUsize::new(0));
         let maximum = Arc::new(AtomicUsize::new(0));

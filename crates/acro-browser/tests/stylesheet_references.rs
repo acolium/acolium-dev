@@ -137,6 +137,57 @@ fn disabled_stylesheets_are_not_discovered_for_fetching() {
 }
 
 #[test]
+fn unsupported_stylesheet_type_hints_are_not_discovered_for_fetching() {
+    let (mut document, head) = document_with_head();
+    append_link(&mut document, head, "stylesheet", "default.css");
+    let css_hint = document
+        .create_element(
+            "link",
+            vec![
+                Attribute::new("rel", "stylesheet"),
+                Attribute::new("href", "typed.css"),
+                Attribute::new("type", "TeXt/CsS; charset=utf-8"),
+            ],
+        )
+        .unwrap();
+    document.append_child(head, css_hint).unwrap();
+    let unsupported = document
+        .create_element(
+            "link",
+            vec![
+                Attribute::new("rel", "stylesheet"),
+                Attribute::new("href", "plain.css"),
+                Attribute::new("type", "text/plain"),
+            ],
+        )
+        .unwrap();
+    document.append_child(head, unsupported).unwrap();
+    let malformed = document
+        .create_element(
+            "link",
+            vec![
+                Attribute::new("rel", "stylesheet"),
+                Attribute::new("href", "malformed.css"),
+                Attribute::new("type", "; charset=utf-8"),
+            ],
+        )
+        .unwrap();
+    document.append_child(head, malformed).unwrap();
+    let page = NavigationUrl::parse("https://example.test/index.html").unwrap();
+
+    let discovery = discover_stylesheet_references(&page, &document);
+    assert_eq!(
+        discovery
+            .references()
+            .iter()
+            .map(|reference| reference.link_node)
+            .collect::<Vec<_>>(),
+        [document.children(head).next().unwrap(), css_hint]
+    );
+    assert_eq!(discovery.link_references_considered(), 4);
+}
+
+#[test]
 fn invalid_or_unsupported_urls_are_skipped_and_later_references_continue() {
     let (mut document, head) = document_with_head();
     append_link(

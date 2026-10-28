@@ -75,8 +75,9 @@ impl StylesheetDiscovery {
 /// Only direct `<link>` children of the HTML `<head>` are considered. The returned `NodeId`s
 /// preserve each enabled non-alternate link's place in the document for later stylesheet ordering.
 /// Links with the boolean `disabled` attribute and alternate stylesheet links are excluded because
-/// this API has no stylesheet-set selection state. Media and MIME type are not evaluated here.
-/// Locating the HTML head and scanning its children each have explicit sibling-count bounds.
+/// this API has no stylesheet-set selection state. Non-empty `type` hints are limited to `text/css`;
+/// media is not evaluated here. Locating the HTML head and scanning its children each have explicit
+/// sibling-count bounds.
 #[must_use]
 pub fn discover_stylesheet_references(
     page_url: &NavigationUrl,
@@ -144,10 +145,11 @@ pub fn discover_stylesheet_references(
             continue;
         }
         discovery.link_references_considered += 1;
-        if element
-            .attributes
-            .iter()
-            .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
+        if !supports_stylesheet_type_hint(attribute_value(element, "type"))
+            || element
+                .attributes
+                .iter()
+                .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled"))
             || contains_rel_token(rel, "alternate")
         {
             continue;
@@ -235,6 +237,20 @@ fn attribute_value<'a>(element: &'a acro_dom::ElementData, name: &str) -> Option
 fn contains_rel_token(rel: &str, expected: &str) -> bool {
     rel.split(is_html_ascii_whitespace)
         .any(|token| token.eq_ignore_ascii_case(expected))
+}
+
+fn supports_stylesheet_type_hint(type_hint: Option<&str>) -> bool {
+    type_hint.is_none_or(|type_hint| {
+        if type_hint.trim_matches(is_html_ascii_whitespace).is_empty() {
+            return true;
+        }
+        let media_type = type_hint
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim_matches(is_html_ascii_whitespace);
+        media_type.eq_ignore_ascii_case("text/css")
+    })
 }
 
 fn is_html_ascii_whitespace(character: char) -> bool {

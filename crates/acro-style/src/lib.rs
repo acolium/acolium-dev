@@ -58,6 +58,7 @@ pub enum LinkedStylesheetError {
     InvalidLinkNode,
     DisabledLinkNode,
     AlternateStylesheetNode,
+    UnsupportedType,
     DuplicateLinkNode,
 }
 
@@ -75,6 +76,7 @@ impl fmt::Display for LinkedStylesheetError {
             Self::AlternateStylesheetNode => {
                 "linked stylesheet source identifies an unselected alternate stylesheet"
             }
+            Self::UnsupportedType => "linked stylesheet source identifies an unsupported type hint",
             Self::DuplicateLinkNode => "linked stylesheet source repeats a link node",
         };
         formatter.write_str(message)
@@ -1995,8 +1997,30 @@ fn validate_stylesheet_link(
     if has_alternate_relation {
         return Err(LinkedStylesheetError::AlternateStylesheetNode);
     }
+    let type_hint = link
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+        .map(|attribute| attribute.value.as_ref());
+    if !supports_stylesheet_type_hint(type_hint) {
+        return Err(LinkedStylesheetError::UnsupportedType);
+    }
 
     Ok(())
+}
+
+fn supports_stylesheet_type_hint(type_hint: Option<&str>) -> bool {
+    type_hint.is_none_or(|type_hint| {
+        if type_hint.trim_matches(is_html_ascii_whitespace).is_empty() {
+            return true;
+        }
+        let media_type = type_hint
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim_matches(is_html_ascii_whitespace);
+        media_type.eq_ignore_ascii_case("text/css")
+    })
 }
 
 fn is_html_ascii_whitespace(character: char) -> bool {
@@ -2968,7 +2992,7 @@ mod tests {
     #[test]
     fn linked_stylesheet_inputs_are_bounded_and_tied_to_active_head_links() {
         let document = parse(
-            "<head><link rel='stylesheet' href='site.css'><link rel='stylesheet' href='disabled.css' disabled><link id='alternate-link' rel='ALTERNATE stylesheet' href='alternate.css' title='dark'></head><body><link id='body-link' rel='stylesheet' href='body.css'></body>",
+            "<head><link rel='stylesheet' href='site.css'><link rel='stylesheet' href='disabled.css' disabled><link id='alternate-link' rel='ALTERNATE stylesheet' href='alternate.css' title='dark'><link id='unsupported-type-link' rel='stylesheet' href='plain.css' type='text/plain'><link id='malformed-type-link' rel='stylesheet' href='malformed.css' type='; charset=utf-8'></head><body><link id='body-link' rel='stylesheet' href='body.css'></body>",
         )
         .unwrap();
         let link = stylesheet_link(&document);
@@ -3015,6 +3039,30 @@ mod tests {
                 }]
             ),
             Err(LinkedStylesheetError::AlternateStylesheetNode)
+        ));
+
+        let unsupported_type_link = node_with_id(&document, "unsupported-type-link");
+        assert!(matches!(
+            compute_styles_with_linked_stylesheets(
+                &document,
+                &[LinkedStylesheetSource {
+                    link_node: unsupported_type_link,
+                    source: "p { color: red; }",
+                }]
+            ),
+            Err(LinkedStylesheetError::UnsupportedType)
+        ));
+
+        let malformed_type_link = node_with_id(&document, "malformed-type-link");
+        assert!(matches!(
+            compute_styles_with_linked_stylesheets(
+                &document,
+                &[LinkedStylesheetSource {
+                    link_node: malformed_type_link,
+                    source: "p { color: red; }",
+                }]
+            ),
+            Err(LinkedStylesheetError::UnsupportedType)
         ));
 
         let body_link = node_with_id(&document, "body-link");
