@@ -1,4 +1,4 @@
-//! Bounded macOS main-document HTTPS transport.
+//! Bounded macOS HTTPS transport.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 use std::{error, fmt};
 
 use acro_browser::{
-    MAX_NAVIGATION_URL_BYTES, MainDocumentResponse, MainDocumentResponseBuilder,
-    MainDocumentResponseError, MainDocumentResponseMetadata, NavigationGeneration, NavigationUrl,
+    MAX_NAVIGATION_URL_BYTES, MAX_STYLESHEET_RESPONSE_BYTES, MainDocumentResponse,
+    MainDocumentResponseBuilder, MainDocumentResponseError, MainDocumentResponseMetadata,
+    NavigationGeneration, NavigationUrl,
 };
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -46,6 +47,8 @@ pub enum MainDocumentFetchError {
     RedirectRejected,
     InvalidResponse,
     ResponseRejected(MainDocumentResponseError),
+    ResponseBodyExceeded,
+    UnsupportedContentEncoding,
     BufferAllocationFailed,
     NetworkFailure { code: isize },
 }
@@ -53,17 +56,16 @@ pub enum MainDocumentFetchError {
 impl fmt::Display for MainDocumentFetchError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self {
-            Self::Cancelled => "main document request was cancelled",
-            Self::DeadlineExceeded => "main document request exceeded its deadline",
-            Self::RedirectRejected => "main document redirects are unsupported",
-            Self::InvalidResponse => "main document response metadata is invalid",
+            Self::Cancelled => "HTTPS request was cancelled",
+            Self::DeadlineExceeded => "HTTPS request exceeded its deadline",
+            Self::RedirectRejected => "HTTPS redirects are unsupported",
+            Self::InvalidResponse => "HTTPS response metadata is invalid",
             Self::ResponseRejected(error) => return error.fmt(formatter),
+            Self::ResponseBodyExceeded => "HTTPS response exceeded its byte limit",
+            Self::UnsupportedContentEncoding => "HTTPS response used unsupported content encoding",
             Self::BufferAllocationFailed => "unable to allocate bounded response storage",
             Self::NetworkFailure { code } => {
-                return write!(
-                    formatter,
-                    "main document request failed (system error {code})"
-                );
+                return write!(formatter, "HTTPS request failed (system error {code})");
             }
         };
         formatter.write_str(message)
@@ -91,11 +93,49 @@ fn wait_error(now: Instant, deadline: Instant, cancelled: bool) -> Option<MainDo
     }
 }
 
+fn same_resource_url(left: &NavigationUrl, right: &NavigationUrl) -> bool {
+    let mut left = left.as_url().clone();
+    let mut right = right.as_url().clone();
+    left.set_fragment(None);
+    right.set_fragment(None);
+    left == right
+}
+
 struct ResponseState {
     generation: NavigationGeneration,
     requested_url: NavigationUrl,
-    builder: Option<MainDocumentResponseBuilder>,
-    result: Option<Result<MainDocumentResponse, MainDocumentFetchError>>,
+    body: ResponseBody,
+    result: Option<Result<FetchedResponse, MainDocumentFetchError>>,
+}
+
+enum ResponseBody {
+    Main(Option<MainDocumentResponseBuilder>),
+    Stylesheet(Option<StylesheetResponseBuilder>),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum FetchedResponse {
+    MainDocument(MainDocumentResponse),
+    Stylesheet(StylesheetFetchResponse),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct StylesheetFetchResponse {
+    status: u16,
+    content_type: Option<String>,
+    body: Vec<u8>,
+}
+
+impl StylesheetFetchResponse {
+    pub(crate) fn into_parts(self) -> (u16, Option<String>, Vec<u8>) {
+        (self.status, self.content_type, self.body)
+    }
+}
+
+struct StylesheetResponseBuilder {
+    status: u16,
+    content_type: Option<String>,
+    body: Vec<u8>,
 }
 
 impl ResponseState {
@@ -103,7 +143,16 @@ impl ResponseState {
         Self {
             generation,
             requested_url,
-            builder: None,
+            body: ResponseBody::Main(None),
+            result: None,
+        }
+    }
+
+    fn new_stylesheet(generation: NavigationGeneration, requested_url: NavigationUrl) -> Self {
+        Self {
+            generation,
+            requested_url,
+            body: ResponseBody::Stylesheet(None),
             result: None,
         }
     }
@@ -115,37 +164,110 @@ impl ResponseState {
         content_type: Option<&str>,
         content_encoding: Option<&str>,
     ) -> Result<(), MainDocumentFetchError> {
-        if self.result.is_some() || self.builder.is_some() {
+        let already_started = match &self.body {
+            ResponseBody::Main(builder) => builder.is_some(),
+            ResponseBody::Stylesheet(builder) => builder.is_some(),
+        };
+        if self.result.is_some() || already_started {
             return self.fail(MainDocumentFetchError::InvalidResponse);
         }
-        let builder = (|| {
-            let response_url = NavigationUrl::parse(response_url)
-                .map_err(|_| MainDocumentFetchError::InvalidResponse)?;
-            let metadata = MainDocumentResponseMetadata {
-                generation: self.generation,
-                url: response_url,
-                status,
-                content_type,
-                content_encoding,
-            };
-            MainDocumentResponseBuilder::new(self.generation, self.requested_url.clone(), metadata)
-                .map_err(response_error)
-        })();
-        match builder {
-            Ok(builder) => {
-                self.builder = Some(builder);
-                Ok(())
+        match &self.body {
+            ResponseBody::Main(_) => {
+                let builder = (|| {
+                    let response_url = NavigationUrl::parse(response_url)
+                        .map_err(|_| MainDocumentFetchError::InvalidResponse)?;
+                    let metadata = MainDocumentResponseMetadata {
+                        generation: self.generation,
+                        url: response_url,
+                        status,
+                        content_type,
+                        content_encoding,
+                    };
+                    MainDocumentResponseBuilder::new(
+                        self.generation,
+                        self.requested_url.clone(),
+                        metadata,
+                    )
+                    .map_err(response_error)
+                })();
+                match builder {
+                    Ok(builder) => {
+                        self.body = ResponseBody::Main(Some(builder));
+                        Ok(())
+                    }
+                    Err(error) => self.fail(error),
+                }
             }
-            Err(error) => self.fail(error),
+            ResponseBody::Stylesheet(_) => {
+                let builder = (|| {
+                    let response_url = NavigationUrl::parse(response_url)
+                        .map_err(|_| MainDocumentFetchError::InvalidResponse)?;
+                    if !same_resource_url(&response_url, &self.requested_url) {
+                        return Err(MainDocumentFetchError::InvalidResponse);
+                    }
+                    if content_encoding.is_some_and(|encoding| {
+                        !encoding
+                            .trim_matches(|character| matches!(character, ' ' | '\t'))
+                            .eq_ignore_ascii_case("identity")
+                    }) {
+                        return Err(MainDocumentFetchError::UnsupportedContentEncoding);
+                    }
+                    Ok(StylesheetResponseBuilder {
+                        status,
+                        content_type: content_type.map(str::to_owned),
+                        body: Vec::new(),
+                    })
+                })();
+                match builder {
+                    Ok(builder) => {
+                        self.body = ResponseBody::Stylesheet(Some(builder));
+                        Ok(())
+                    }
+                    Err(error) => self.fail(error),
+                }
+            }
         }
     }
 
     fn receive_chunk(&mut self, chunk: &[u8]) -> Result<(), MainDocumentFetchError> {
-        let Some(builder) = self.builder.as_mut() else {
-            return self.fail(MainDocumentFetchError::InvalidResponse);
+        let result = match &mut self.body {
+            ResponseBody::Main(Some(builder)) => {
+                builder.push_body_chunk(chunk).map_err(response_error)
+            }
+            ResponseBody::Stylesheet(Some(builder)) => {
+                match builder.body.len().checked_add(chunk.len()) {
+                    None => Err(MainDocumentFetchError::ResponseBodyExceeded),
+                    Some(length) if length > MAX_STYLESHEET_RESPONSE_BYTES => {
+                        Err(MainDocumentFetchError::ResponseBodyExceeded)
+                    }
+                    Some(length) if length > builder.body.capacity() => {
+                        let growth = builder.body.capacity().max(1024);
+                        let target_capacity = length
+                            .max(builder.body.capacity().saturating_add(growth))
+                            .min(MAX_STYLESHEET_RESPONSE_BYTES);
+                        if builder
+                            .body
+                            .try_reserve_exact(target_capacity.saturating_sub(builder.body.len()))
+                            .is_err()
+                        {
+                            Err(MainDocumentFetchError::BufferAllocationFailed)
+                        } else {
+                            builder.body.extend_from_slice(chunk);
+                            Ok(())
+                        }
+                    }
+                    Some(_) => {
+                        builder.body.extend_from_slice(chunk);
+                        Ok(())
+                    }
+                }
+            }
+            ResponseBody::Main(None) | ResponseBody::Stylesheet(None) => {
+                Err(MainDocumentFetchError::InvalidResponse)
+            }
         };
-        if let Err(error) = builder.push_body_chunk(chunk) {
-            return self.fail(response_error(error));
+        if let Err(error) = result {
+            return self.fail(error);
         }
         Ok(())
     }
@@ -158,16 +280,32 @@ impl ResponseState {
         self.result = Some(self.finish_response());
     }
 
-    fn finish_response(&mut self) -> Result<MainDocumentResponse, MainDocumentFetchError> {
-        self.builder
-            .take()
-            .ok_or(MainDocumentFetchError::InvalidResponse)
-            .and_then(|builder| builder.finish().map_err(response_error))
+    fn finish_response(&mut self) -> Result<FetchedResponse, MainDocumentFetchError> {
+        match &mut self.body {
+            ResponseBody::Main(builder) => builder
+                .take()
+                .ok_or(MainDocumentFetchError::InvalidResponse)
+                .and_then(|builder| builder.finish().map_err(response_error))
+                .map(FetchedResponse::MainDocument),
+            ResponseBody::Stylesheet(builder) => builder
+                .take()
+                .map(|builder| {
+                    FetchedResponse::Stylesheet(StylesheetFetchResponse {
+                        status: builder.status,
+                        content_type: builder.content_type,
+                        body: builder.body,
+                    })
+                })
+                .ok_or(MainDocumentFetchError::InvalidResponse),
+        }
     }
 
     fn fail(&mut self, error: MainDocumentFetchError) -> Result<(), MainDocumentFetchError> {
         if self.result.is_none() {
-            self.builder = None;
+            match &mut self.body {
+                ResponseBody::Main(builder) => *builder = None,
+                ResponseBody::Stylesheet(builder) => *builder = None,
+            }
             self.result = Some(Err(error));
         }
         Err(error)
@@ -416,14 +554,62 @@ pub fn fetch_main_document(
     requested_url: NavigationUrl,
     cancellation: MainDocumentRequestCancellation,
 ) -> Result<MainDocumentResponse, MainDocumentFetchError> {
-    if cancellation.is_cancelled() {
-        return Err(MainDocumentFetchError::Cancelled);
-    }
     let deadline = Instant::now()
         .checked_add(REQUEST_DEADLINE)
         .ok_or(MainDocumentFetchError::DeadlineExceeded)?;
+    match fetch_response_until(
+        generation,
+        requested_url,
+        cancellation,
+        deadline,
+        ResponseKind::MainDocument,
+    )? {
+        FetchedResponse::MainDocument(response) => Ok(response),
+        FetchedResponse::Stylesheet(_) => Err(MainDocumentFetchError::InvalidResponse),
+    }
+}
+
+pub(crate) fn fetch_stylesheet_until(
+    generation: NavigationGeneration,
+    requested_url: NavigationUrl,
+    cancellation: MainDocumentRequestCancellation,
+    deadline: Instant,
+) -> Result<StylesheetFetchResponse, MainDocumentFetchError> {
+    match fetch_response_until(
+        generation,
+        requested_url,
+        cancellation,
+        deadline,
+        ResponseKind::Stylesheet,
+    )? {
+        FetchedResponse::Stylesheet(response) => Ok(response),
+        FetchedResponse::MainDocument(_) => Err(MainDocumentFetchError::InvalidResponse),
+    }
+}
+
+enum ResponseKind {
+    MainDocument,
+    Stylesheet,
+}
+
+fn fetch_response_until(
+    generation: NavigationGeneration,
+    requested_url: NavigationUrl,
+    cancellation: MainDocumentRequestCancellation,
+    deadline: Instant,
+    kind: ResponseKind,
+) -> Result<FetchedResponse, MainDocumentFetchError> {
+    if let Some(error) = wait_error(Instant::now(), deadline, cancellation.is_cancelled()) {
+        return Err(error);
+    }
+    let response_state = match kind {
+        ResponseKind::MainDocument => ResponseState::new(generation, requested_url.clone()),
+        ResponseKind::Stylesheet => {
+            ResponseState::new_stylesheet(generation, requested_url.clone())
+        }
+    };
     let shared = Arc::new(SharedResponseState {
-        state: Mutex::new(ResponseState::new(generation, requested_url.clone())),
+        state: Mutex::new(response_state),
         ready: Condvar::new(),
         cancellation: cancellation.clone(),
         deadline,
@@ -583,6 +769,11 @@ mod tests {
         ResponseState::new(generation, url)
     }
 
+    fn stylesheet_state() -> ResponseState {
+        let (generation, url) = request();
+        ResponseState::new_stylesheet(generation, url)
+    }
+
     fn shared_state(
         deadline: Instant,
         cancellation: MainDocumentRequestCancellation,
@@ -610,7 +801,10 @@ mod tests {
         state.receive_chunk(b"<p>").unwrap();
         state.receive_chunk(b"ready</p>").unwrap();
         state.finish();
-        assert_eq!(state.result.unwrap().unwrap().html(), "<p>ready</p>");
+        let Some(Ok(FetchedResponse::MainDocument(response))) = state.result else {
+            panic!("expected a completed main document response");
+        };
+        assert_eq!(response.html(), "<p>ready</p>");
     }
 
     #[test]
@@ -745,6 +939,105 @@ mod tests {
                 MainDocumentResponseError::BodyTooLarge
             )))
         );
+    }
+
+    #[test]
+    fn accepts_bounded_stylesheet_stream_and_preserves_headers() {
+        let mut state = stylesheet_state();
+        state
+            .receive_response(
+                "https://example.test/page#ignored",
+                200,
+                Some("text/css; charset=utf-8"),
+                Some(" identity "),
+            )
+            .unwrap();
+        state.receive_chunk(b"body { color: red }").unwrap();
+        state.finish();
+
+        let Some(Ok(FetchedResponse::Stylesheet(response))) = state.result else {
+            panic!("expected a completed stylesheet response");
+        };
+        assert_eq!(
+            response.into_parts(),
+            (
+                200,
+                Some("text/css; charset=utf-8".to_owned()),
+                b"body { color: red }".to_vec()
+            )
+        );
+    }
+
+    #[test]
+    fn stylesheet_response_must_match_the_requested_resource() {
+        let mut state = stylesheet_state();
+        assert_eq!(
+            state.receive_response("https://other.test/page", 200, Some("text/css"), None),
+            Err(MainDocumentFetchError::InvalidResponse)
+        );
+        state.finish();
+        assert_eq!(
+            state.result,
+            Some(Err(MainDocumentFetchError::InvalidResponse))
+        );
+    }
+
+    #[test]
+    fn stylesheet_response_rejects_non_identity_encoding() {
+        let mut state = stylesheet_state();
+        assert_eq!(
+            state.receive_response(
+                "https://example.test/page",
+                200,
+                Some("text/css"),
+                Some("gzip")
+            ),
+            Err(MainDocumentFetchError::UnsupportedContentEncoding)
+        );
+        state.finish();
+        assert_eq!(
+            state.result,
+            Some(Err(MainDocumentFetchError::UnsupportedContentEncoding))
+        );
+    }
+
+    #[test]
+    fn stylesheet_stream_enforces_the_exact_byte_limit() {
+        let mut state = stylesheet_state();
+        state
+            .receive_response("https://example.test/page", 200, Some("text/css"), None)
+            .unwrap();
+        let at_limit = vec![b'a'; MAX_STYLESHEET_RESPONSE_BYTES];
+        state.receive_chunk(&at_limit).unwrap();
+        state.finish();
+        let Some(Ok(FetchedResponse::Stylesheet(response))) = state.result else {
+            panic!("expected stylesheet at the byte limit to be accepted");
+        };
+        assert_eq!(response.into_parts().2.len(), MAX_STYLESHEET_RESPONSE_BYTES);
+
+        let mut state = stylesheet_state();
+        state
+            .receive_response("https://example.test/page", 200, Some("text/css"), None)
+            .unwrap();
+        state.receive_chunk(&at_limit).unwrap();
+        assert_eq!(
+            state.receive_chunk(b"x"),
+            Err(MainDocumentFetchError::ResponseBodyExceeded)
+        );
+        state.finish();
+        assert_eq!(
+            state.result,
+            Some(Err(MainDocumentFetchError::ResponseBodyExceeded))
+        );
+    }
+
+    #[test]
+    fn stylesheet_resource_comparison_ignores_only_fragments() {
+        let requested = NavigationUrl::parse("https://example.test/page#first").unwrap();
+        let same_resource = NavigationUrl::parse("https://example.test/page#second").unwrap();
+        let different_query = NavigationUrl::parse("https://example.test/page?x=1").unwrap();
+        assert!(same_resource_url(&requested, &same_resource));
+        assert!(!same_resource_url(&requested, &different_query));
     }
 
     #[test]

@@ -9,10 +9,12 @@ mod demo {
     use acro_browser::{
         BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome,
         BrowserTaskQueue, DocumentSnapshot, DocumentSnapshotLimits, DocumentSnapshotTakeOutcome,
-        KeyboardActivationKey, MAX_HISTORY_ENTRIES, MAX_NAVIGATION_URL_BYTES, MainDocumentResponse,
-        NavigationController, NavigationGeneration, NavigationUrl, NavigationUrlError,
+        KeyboardActivationKey, MAX_HISTORY_ENTRIES, MAX_NAVIGATION_URL_BYTES,
+        MAX_STYLESHEET_LINK_REFERENCES, MainDocumentResponse, NavigationController,
+        NavigationGeneration, NavigationUrl, NavigationUrlError,
         PAGE_WORKER_DISPATCH_RESULT_CAPACITY, PageDispatchDiagnostics, PageTaskDispatchOutcome,
-        PageWorker, PageWorkerDispatchResult, PageWorkerSubmitOutcome, TextareaVisualCaretTarget,
+        PageWorker, PageWorkerDispatchResult, PageWorkerSubmitOutcome, StylesheetResponseSet,
+        TextareaVisualCaretTarget, discover_stylesheet_references,
     };
     use acro_dom::{Document, ElementData, NodeKind};
     use acro_engine::{
@@ -38,15 +40,16 @@ mod demo {
     };
     use acro_platform_macos::{
         MacApplication, MacPointerSample, MacWindow, MacWindowHandler, MainDocumentFetchError,
-        MainDocumentLoadCompletion, MainDocumentLoader,
+        MainDocumentLoadCompletion, MainDocumentLoader, StylesheetLoadCompletion,
+        StylesheetLoadRequest, StylesheetLoader,
     };
     use acro_scene::{
         OverlayRect, Scene, SceneBlockScrollPort, SceneGeneration, SceneHit, ScrollbarOverlayRect,
     };
     use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
     use acro_style::{
-        Color, Display, Overflow, OverscrollBehavior, ScrollbarColor, ScrollbarStyle,
-        ViewportOverflow, Visibility,
+        Color, Display, LinkedStylesheetSource, Overflow, OverscrollBehavior, ScrollbarColor,
+        ScrollbarStyle, ViewportOverflow, Visibility,
     };
     use unicode_segmentation::UnicodeSegmentation;
 
@@ -418,6 +421,11 @@ mod demo {
     #[derive(Clone, Debug, PartialEq, Eq)]
     enum ExternalLoadAction {
         Submit(ExternalLoadRequest),
+        Cancel,
+    }
+
+    enum ExternalStylesheetAction {
+        Submit(Box<StylesheetLoadRequest>),
         Cancel,
     }
 
@@ -1612,6 +1620,8 @@ mod demo {
         retained_document: Option<(NavigationGeneration, Document)>,
         pending_external_load: Option<ExternalLoadRequest>,
         external_load_action: Option<ExternalLoadAction>,
+        external_stylesheet_action: Option<ExternalStylesheetAction>,
+        external_stylesheets: Option<StylesheetResponseSet>,
         pending_external_history_action: Option<ExternalHistoryAction>,
         external_history: Vec<NavigationUrl>,
         external_history_index: Option<usize>,
@@ -1687,6 +1697,8 @@ mod demo {
                 retained_document: None,
                 pending_external_load: None,
                 external_load_action: None,
+                external_stylesheet_action: None,
+                external_stylesheets: None,
                 pending_external_history_action: None,
                 external_history: Vec::new(),
                 external_history_index: None,
@@ -6149,9 +6161,29 @@ mod demo {
             };
             let viewport = metrics.logical_viewport();
             let images = empty_image_resources();
+            let parse_started = Instant::now();
+            let document = match acro_html::parse(response.html()) {
+                Ok(document) => document,
+                Err(_) => {
+                    self.pending_external_load = None;
+                    self.pending_external_history_action = None;
+                    self.address.error = Some(AddressEntryError::LoadFailed);
+                    return self.refresh_address_chrome(font);
+                }
+            };
+            let parse_ns = u64::try_from(parse_started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+            let discovery = discover_stylesheet_references(&request.url, &document);
+            let stylesheet_action = if discovery.references().is_empty() {
+                ExternalStylesheetAction::Cancel
+            } else {
+                StylesheetLoadRequest::new(generation, request.url.clone(), discovery)
+                    .map(|request| ExternalStylesheetAction::Submit(Box::new(request)))
+                    .unwrap_or(ExternalStylesheetAction::Cancel)
+            };
             let decoded_fragment = request.url.decoded_fragment();
-            let (output, target_target) = match render_html_with_target(
-                response.html(),
+            let (mut output, target_target) = match render_document_with_target(
+                document,
+                &[],
                 self.layout_viewport(viewport),
                 font,
                 &images,
@@ -6166,6 +6198,7 @@ mod demo {
                     return self.refresh_address_chrome(font);
                 }
             };
+            output.metrics.parse_ns = parse_ns;
 
             self.pending_external_load = None;
             self.pending_external_history_action = None;
@@ -6176,6 +6209,8 @@ mod demo {
             self.commit_external_history(history_action, request.url.clone());
             self.external_mode = true;
             self.external_url = Some(request.url.clone());
+            self.external_stylesheets = None;
+            self.external_stylesheet_action = Some(stylesheet_action);
             self.document_generation = Some(generation);
             self.rendered_page = None;
             self.address.error = None;
@@ -6199,12 +6234,52 @@ mod demo {
             Ok(true)
         }
 
+        fn complete_external_stylesheets(
+            &mut self,
+            completion: StylesheetLoadCompletion,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            let (generation, url, response_set) = completion.into_parts();
+            self.complete_external_stylesheet_parts(generation, url, response_set, font)
+        }
+
+        fn complete_external_stylesheet_parts(
+            &mut self,
+            generation: NavigationGeneration,
+            url: NavigationUrl,
+            response_set: StylesheetResponseSet,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            if !self.external_mode
+                || self.document_generation != Some(generation)
+                || response_set.stats().generation != generation
+                || self
+                    .external_url
+                    .as_ref()
+                    .is_none_or(|current| !same_external_document(current, &url))
+            {
+                return Ok(false);
+            }
+            let loaded_count = response_set.stats().loaded_count;
+            self.external_stylesheets = Some(response_set);
+            if loaded_count == 0 {
+                return Ok(false);
+            }
+            let Some(metrics) = self.metrics else {
+                return Ok(false);
+            };
+            self.rebuild_scene_with_options(metrics.logical_viewport(), font, false, true)?;
+            Ok(true)
+        }
+
         fn leave_external_mode(&mut self) -> Option<Point> {
             if !self.external_mode {
                 return None;
             }
             self.external_mode = false;
             self.external_url = None;
+            self.external_stylesheets = None;
+            self.external_stylesheet_action = Some(ExternalStylesheetAction::Cancel);
             self.rendered_page = None;
             self.document_generation = Some(self.navigation.generation());
             self.retained_document = self.fixture_return_document.take();
@@ -6622,9 +6697,11 @@ mod demo {
             } else {
                 fixture_image_resources()?
             };
+            let (linked_source_buffer, linked_source_count) =
+                linked_stylesheet_sources(self.external_stylesheets.as_ref());
             let output = render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed(
                 document,
-                &[],
+                &linked_source_buffer[..linked_source_count],
                 layout_viewport,
                 font,
                 &images,
@@ -7127,16 +7204,21 @@ mod demo {
                     .external_url
                     .as_ref()
                     .and_then(|url| target_for_navigation_url(&document, url));
+                let (linked_source_buffer, linked_source_count) =
+                    linked_stylesheet_sources(self.external_stylesheets.as_ref());
                 let output =
                     render_document_with_linked_stylesheets_and_images_with_interaction_state(
                         document,
-                        &[],
+                        &linked_source_buffer[..linked_source_count],
                         layout_viewport,
                         font,
                         &images,
                         acro_style::StyleInteractionState {
+                            hover_target: self.hover_target,
+                            focus_target: self.focus_target(),
+                            focus_visible_target: self.focus_visible_target(),
+                            active_target: self.active_style_target(),
                             target_target,
-                            ..acro_style::StyleInteractionState::default()
                         },
                     )
                     .map_err(|error| {
@@ -7978,10 +8060,32 @@ mod demo {
         let document = acro_html::parse(source)
             .map_err(|error| DemoError(format!("parse HTML failed: {error:?}")))?;
         let parse_ns = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
-        let target_target = target_for_fragments(&document, raw_fragment, decoded_fragment);
-        let mut output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
+        let (mut output, target_target) = render_document_with_target(
             document,
             &[],
+            viewport,
+            font,
+            images,
+            raw_fragment,
+            decoded_fragment,
+        )?;
+        output.metrics.parse_ns = parse_ns;
+        Ok((output, target_target))
+    }
+
+    fn render_document_with_target(
+        document: Document,
+        linked_sources: &[LinkedStylesheetSource<'_>],
+        viewport: Size,
+        font: &dyn TextMeasurer,
+        images: &acro_image::ImageResources,
+        raw_fragment: Option<&str>,
+        decoded_fragment: Option<&str>,
+    ) -> Result<(RenderOutput, Option<acro_foundation::NodeId>), DemoError> {
+        let target_target = target_for_fragments(&document, raw_fragment, decoded_fragment);
+        let output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
+            document,
+            linked_sources,
             viewport,
             font,
             images,
@@ -7991,8 +8095,35 @@ mod demo {
             },
         )
         .map_err(|error| DemoError(format!("render HTML failed: {error:?}")))?;
-        output.metrics.parse_ns = parse_ns;
         Ok((output, target_target))
+    }
+
+    fn linked_stylesheet_sources<'a>(
+        responses: Option<&'a StylesheetResponseSet>,
+    ) -> (
+        [LinkedStylesheetSource<'a>; MAX_STYLESHEET_LINK_REFERENCES],
+        usize,
+    ) {
+        let placeholder =
+            acro_foundation::NodeId::from_index(0).expect("zero is a valid placeholder node index");
+        let mut sources = [LinkedStylesheetSource {
+            link_node: placeholder,
+            source: "",
+        }; MAX_STYLESHEET_LINK_REFERENCES];
+        let mut count = 0;
+        if let Some(responses) = responses {
+            for source in responses.loaded_sources() {
+                if count == sources.len() {
+                    break;
+                }
+                sources[count] = LinkedStylesheetSource {
+                    link_node: source.link_node,
+                    source: source.source,
+                };
+                count += 1;
+            }
+        }
+        (sources, count)
     }
 
     fn spawn_fixture_worker(
@@ -8391,6 +8522,7 @@ mod demo {
         native_pointer_sample: Option<MacPointerSample>,
         event_loop_waker: Option<Arc<dyn Fn() + Send + Sync>>,
         main_document_loader: Option<MainDocumentLoader>,
+        stylesheet_loader: Option<StylesheetLoader>,
         page_worker: Option<LivePageWorker>,
         pending_page_tasks: Option<BrowserTaskQueue>,
         next_dispatch_result_id: Option<u64>,
@@ -8414,6 +8546,9 @@ mod demo {
             if matches!(event, PlatformEvent::CloseRequested { .. }) {
                 self.model.cancel_pending_external_load();
                 if let Some(loader) = self.main_document_loader.as_ref() {
+                    loader.cancel();
+                }
+                if let Some(loader) = self.stylesheet_loader.as_ref() {
                     loader.cancel();
                 }
             }
@@ -8671,28 +8806,48 @@ mod demo {
             let Some(font) = self.font.clone() else {
                 return;
             };
-            let Some(completion) = self
+            let mut redraw = false;
+            if let Some(completion) = self
                 .main_document_loader
                 .as_ref()
                 .and_then(MainDocumentLoader::take_completion)
-            else {
-                return;
-            };
-            let redraw = match self
-                .model
-                .complete_external_load(completion, &font as &dyn TextMeasurer)
             {
-                Ok(redraw) => redraw,
-                Err(error) => {
+                match self
+                    .model
+                    .complete_external_load(completion, &font as &dyn TextMeasurer)
+                {
+                    Ok(changed) => redraw |= changed,
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        return;
+                    }
+                }
+                if let Err(error) = self.apply_pending_external_stylesheet_action() {
                     self.error = Some(error.to_string());
                     return;
                 }
-            };
-            if let Err(error) = self.sync_page_worker() {
-                self.error = Some(error.to_string());
-                return;
+                if let Err(error) = self.sync_page_worker() {
+                    self.error = Some(error.to_string());
+                    return;
+                }
+                self.refresh_window_title();
             }
-            self.refresh_window_title();
+            if let Some(completion) = self
+                .stylesheet_loader
+                .as_ref()
+                .and_then(StylesheetLoader::take_completion)
+            {
+                match self
+                    .model
+                    .complete_external_stylesheets(completion, &font as &dyn TextMeasurer)
+                {
+                    Ok(changed) => redraw |= changed,
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        return;
+                    }
+                }
+            }
             if redraw {
                 if let Some(renderer) = self.renderer.as_ref() {
                     renderer.request_redraw();
@@ -8745,6 +8900,44 @@ mod demo {
         ) -> Result<(), DemoError> {
             if let Some(action) = effects.external_load_action.take() {
                 effects.redraw |= self.apply_external_load_action(action, font)?;
+            }
+            if let Some(action) = self.model.external_stylesheet_action.take() {
+                self.apply_external_stylesheet_action(action)?;
+            }
+            Ok(())
+        }
+
+        fn apply_pending_external_stylesheet_action(&mut self) -> Result<(), DemoError> {
+            if let Some(action) = self.model.external_stylesheet_action.take() {
+                self.apply_external_stylesheet_action(action)?;
+            }
+            Ok(())
+        }
+
+        fn apply_external_stylesheet_action(
+            &mut self,
+            action: ExternalStylesheetAction,
+        ) -> Result<(), DemoError> {
+            match action {
+                ExternalStylesheetAction::Cancel => {
+                    if let Some(loader) = self.stylesheet_loader.as_ref() {
+                        loader.cancel();
+                    }
+                }
+                ExternalStylesheetAction::Submit(request) => {
+                    if self.stylesheet_loader.is_none() {
+                        let Some(waker) = self.event_loop_waker.clone() else {
+                            return Ok(());
+                        };
+                        let Ok(loader) = StylesheetLoader::spawn(waker) else {
+                            return Ok(());
+                        };
+                        self.stylesheet_loader = Some(loader);
+                    }
+                    if let Some(loader) = self.stylesheet_loader.as_ref() {
+                        loader.submit(*request);
+                    }
+                }
             }
             Ok(())
         }
@@ -10221,24 +10414,27 @@ mod demo {
         use super::{
             ADDRESS_CARET_WIDTH, AddressEntryError, CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl,
             DemoInputOutcome, DemoModel, Document, ExternalHistoryAction, ExternalLoadAction,
-            ExternalLoadRequest, FixtureAddressEditor, FixtureLocation, FixtureNavigationError,
-            FixtureNavigator, FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker,
-            MAX_ADDRESS_INPUT_BYTES, MAX_HISTORY_ENTRIES, MacWindowHandler, MainDocumentFetchError,
-            MainDocumentResponse, NavigationUrl, PRIMARY_DOUBLE_CLICK_THRESHOLDS,
-            PageFocusCandidate, PageFocusKind, PendingLabelDefault, PendingLinkDefault,
-            PendingRadioDefault, PendingSingleSelectMenuDefault, PendingTabDefault,
-            PendingTextareaNavigation, PrimaryDoubleClickThresholds, RecentPrimaryClick,
-            SCROLLBAR_THIN_THICKNESS, SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX,
-            SINGLE_SELECT_MENU_VISIBLE_ROWS, ScrollbarAxis, SingleSelectMenuDefaultAction,
-            SnapshotApplyOutcome, VerificationCounters, ZOOM_GROUP_RIGHT_INSET, browser_key,
-            element_with_id, event_kind, fixture_image_resources, hit_text_input_caret,
-            interactive_demo_window_title, primary_double_click_matches, resolve_fixture_href,
-            take_completed_label_default, take_completed_radio_default,
-            take_completed_single_select_menu_default, take_completed_tab_default,
-            take_completed_textarea_navigation, take_ready_link_default, unicode_word_range_at,
-            verification_pointer_details, verification_targets_changed,
+            ExternalLoadRequest, ExternalStylesheetAction, FixtureAddressEditor, FixtureLocation,
+            FixtureNavigationError, FixtureNavigator, FixturePage, INDEX_HTML, InteractiveDemo,
+            LivePageWorker, MAX_ADDRESS_INPUT_BYTES, MAX_HISTORY_ENTRIES, MacWindowHandler,
+            MainDocumentFetchError, MainDocumentResponse, NavigationUrl,
+            PRIMARY_DOUBLE_CLICK_THRESHOLDS, PageFocusCandidate, PageFocusKind,
+            PendingLabelDefault, PendingLinkDefault, PendingRadioDefault,
+            PendingSingleSelectMenuDefault, PendingTabDefault, PendingTextareaNavigation,
+            PrimaryDoubleClickThresholds, RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS,
+            SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX, SINGLE_SELECT_MENU_VISIBLE_ROWS, ScrollbarAxis,
+            SingleSelectMenuDefaultAction, SnapshotApplyOutcome, VerificationCounters,
+            ZOOM_GROUP_RIGHT_INSET, browser_key, element_with_id, event_kind,
+            fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
+            primary_double_click_matches, resolve_fixture_href, take_completed_label_default,
+            take_completed_radio_default, take_completed_single_select_menu_default,
+            take_completed_tab_default, take_completed_textarea_navigation,
+            take_ready_link_default, unicode_word_range_at, verification_pointer_details,
+            verification_targets_changed,
         };
-        use acro_browser::MainDocumentResponseMetadata;
+        use acro_browser::{
+            MainDocumentResponseMetadata, StylesheetResponseSet, discover_stylesheet_references,
+        };
 
         struct TestMeasurer;
 
@@ -18924,6 +19120,159 @@ mod demo {
             };
             application.sync_page_worker().unwrap();
             assert!(application.page_worker.is_none());
+        }
+
+        #[test]
+        fn linked_external_css_reaches_paint_and_survives_fragment_restyles() {
+            let mut model = rendered_model(480.0);
+            let request = begin_external_request(&mut model, "https://example.test/page");
+            let html = "<html><head><link rel='stylesheet' href='site.css'></head><body><a href='#target'>Jump</a><div style='height:700px'></div><h1 id='target'>Target</h1></body></html>";
+            assert!(
+                model
+                    .complete_external_load_parts(
+                        request.generation,
+                        request.url.clone(),
+                        Ok(external_response(&request, html)),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert!(matches!(
+                model.external_stylesheet_action.take(),
+                Some(ExternalStylesheetAction::Submit(_))
+            ));
+
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let discovery = discover_stylesheet_references(&request.url, document);
+            assert_eq!(discovery.references().len(), 1);
+            let mut responses = StylesheetResponseSet::new(request.generation, &discovery).unwrap();
+            responses
+                .complete_response(
+                    request.generation,
+                    discovery.references()[0].link_node,
+                    200,
+                    Some("text/css; charset=utf-8"),
+                    b"#target:target { background-color: #e8f0ff; }".to_vec(),
+                )
+                .unwrap();
+            let fragment = NavigationUrl::parse("https://example.test/page#target").unwrap();
+            assert!(
+                model
+                    .apply_external_fragment_location(
+                        fragment,
+                        ExternalHistoryAction::Visit,
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert!(
+                model
+                    .complete_external_stylesheet_parts(
+                        request.generation,
+                        request.url.clone(),
+                        responses,
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "target").unwrap();
+            let background = Color::rgb(232, 240, 255);
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                background
+            );
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::FillRect { color, .. } if *color == background
+            )));
+            let fragment = NavigationUrl::parse("https://example.test/page#missing").unwrap();
+            assert!(
+                model
+                    .apply_external_fragment_location(
+                        fragment,
+                        ExternalHistoryAction::Visit,
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert_ne!(
+                model.styles.as_ref().unwrap().get(target).background,
+                background
+            );
+            let fragment = NavigationUrl::parse("https://example.test/page#target").unwrap();
+            assert!(
+                model
+                    .apply_external_fragment_location(
+                        fragment,
+                        ExternalHistoryAction::Visit,
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                background
+            );
+        }
+
+        #[test]
+        fn stale_external_stylesheets_cannot_replace_a_new_document() {
+            let mut model = rendered_model(480.0);
+            let old_request = begin_external_request(&mut model, "https://example.test/old");
+            let old_html = "<html><head><link rel='stylesheet' href='old.css'></head><body><p id='old'>Old page</p></body></html>";
+            model
+                .complete_external_load_parts(
+                    old_request.generation,
+                    old_request.url.clone(),
+                    Ok(external_response(&old_request, old_html)),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model.external_stylesheet_action.take();
+            let old_document = &model.retained_document.as_ref().unwrap().1;
+            let old_discovery = discover_stylesheet_references(&old_request.url, old_document);
+            let mut old_responses =
+                StylesheetResponseSet::new(old_request.generation, &old_discovery).unwrap();
+            old_responses
+                .complete_response(
+                    old_request.generation,
+                    old_discovery.references()[0].link_node,
+                    200,
+                    Some("text/css"),
+                    b"#old { color: #ff0000; }".to_vec(),
+                )
+                .unwrap();
+
+            let current_request =
+                begin_external_request(&mut model, "https://example.test/current");
+            model
+                .complete_external_load_parts(
+                    current_request.generation,
+                    current_request.url.clone(),
+                    Ok(external_response(
+                        &current_request,
+                        "<p id='current'>Current page</p>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(
+                !model
+                    .complete_external_stylesheet_parts(
+                        old_request.generation,
+                        old_request.url,
+                        old_responses,
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert_eq!(model.external_url, Some(current_request.url));
+            assert!(element_with_id(&model.retained_document.as_ref().unwrap().1, "old").is_none());
+            assert!(
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "current").is_some()
+            );
         }
 
         #[test]

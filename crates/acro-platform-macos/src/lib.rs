@@ -9,12 +9,20 @@ mod url_session;
 mod main_document_loader;
 
 #[cfg(target_os = "macos")]
+mod stylesheet_loader;
+
+#[cfg(target_os = "macos")]
 pub use url_session::{
     MainDocumentFetchError, MainDocumentRequestCancellation, fetch_main_document,
 };
 
 #[cfg(target_os = "macos")]
 pub use main_document_loader::{MainDocumentLoadCompletion, MainDocumentLoader};
+
+#[cfg(target_os = "macos")]
+pub use stylesheet_loader::{
+    StylesheetLoadCompletion, StylesheetLoadRequest, StylesheetLoadRequestError, StylesheetLoader,
+};
 
 #[cfg(not(target_os = "macos"))]
 use acro_platform::{ApplicationHandler, PlatformApplication};

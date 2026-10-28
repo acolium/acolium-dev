@@ -8,6 +8,7 @@ pub const MAX_STYLESHEET_RESPONSE_BYTES: usize = 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StylesheetResponseFailure {
+    TransportFailure,
     HttpStatus(u16),
     UnsupportedMediaType,
     UnsupportedCharset,
@@ -147,6 +148,26 @@ impl StylesheetResponseSet {
                     StylesheetResponseState::Failed(StylesheetResponseFailure::InvalidUtf8)
             }
         }
+        Ok(())
+    }
+
+    /// Records a failed network request without retaining a response body.
+    pub fn fail_transport(
+        &mut self,
+        generation: NavigationGeneration,
+        link_node: NodeId,
+    ) -> Result<(), StylesheetResponseError> {
+        if generation != self.generation {
+            return Err(StylesheetResponseError::StaleGeneration);
+        }
+        let Some(&index) = self.entry_by_link.get(&link_node) else {
+            return Err(StylesheetResponseError::UnknownLinkNode);
+        };
+        let entry = &mut self.entries[index];
+        if entry.state != StylesheetResponseState::Pending {
+            return Err(StylesheetResponseError::AlreadyCompleted);
+        }
+        entry.state = StylesheetResponseState::Failed(StylesheetResponseFailure::TransportFailure);
         Ok(())
     }
 
@@ -432,6 +453,29 @@ mod tests {
             ),
             Err(StylesheetResponseError::AlreadyCompleted)
         );
+        assert_eq!(
+            responses.fail_transport(generation, links[0]),
+            Err(StylesheetResponseError::AlreadyCompleted)
+        );
+    }
+
+    #[test]
+    fn transport_failures_are_generation_checked_and_retain_no_body() {
+        let (mut navigation, mut responses, links) = response_set();
+        let generation = navigation.current_generation();
+        let stale = navigation.navigate("https://example.test/next.html".to_owned());
+        assert_eq!(
+            responses.fail_transport(stale, links[0]),
+            Err(StylesheetResponseError::StaleGeneration)
+        );
+        responses.fail_transport(generation, links[0]).unwrap();
+        assert_eq!(
+            responses.state(links[0]),
+            Some(StylesheetResponseState::Failed(
+                StylesheetResponseFailure::TransportFailure
+            ))
+        );
+        assert_eq!(responses.stats().retained_source_bytes, 0);
     }
 
     #[test]
