@@ -2,6 +2,75 @@
 
 ## Repository state
 
+- Branch: codex/product-readiness-css-js-2026-10-23.
+- Static HTTPS integration source commit: faadce6a6cd6c52d0d2403968b4d86d5819a2685 (platform: render static HTTPS documents), parent 2efd5ae49f67e33a2c7e72af7f64a11e9c5ff598.
+- No PR is attached. Do not push or create a PR without explicit authorization.
+- Keep .github/workflows/ absent; hosted CI remains prohibited.
+- Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Source commit faadce6 received that review: no source-level findings; one P2 documentation-drift finding is addressed in this handover/docs slice. Reviewer: /root/review_https_demo_faadce6. The reviewer did not run tests or a native demo.
+- This handover/docs commit must be exact-reviewed before any subsequent implementation commit; record its hash and outcome in the next handover.
+
+## Target completed — user-triggered static HTTPS document
+
+The macOS interactive demo now accepts either its existing fixture routes or an absolute, credential-free HTTPS address capped at 8 KiB. A typed effect sends requests to MainDocumentLoader, which keeps one active request and one replaceable pending request on a background thread. The event-loop waker delivers completion to the UI/render owner. Completions are accepted only when the pending generation and URL match and the response identity matches both again. Loading/failure status is bounded. Successful status-200 UTF-8 text/html identity-encoded documents up to 8 MiB render through the existing pipeline as static HTML.
+
+Fixture navigation/history remain separate from external document state. Back from an external page restores the same fixture document, scroll and local history. External documents do not run scripts, start the fixture worker, load linked CSS/images, navigate links, follow redirects or trigger downloads. A failed load leaves the last committed document visible. The transport uses platform TLS trust, disables cookies/cache, rejects redirects and enforces cancellation plus a 30-second deadline; the loader drop path does not join on the UI thread.
+
+## Commits created in this session
+
+- faadce6a6cd6c52d0d2403968b4d86d5819a2685 — platform: render static HTTPS documents.
+
+The source review followed the source commit before this docs commit. It traced cancellation/replacement, stale completion checks, fixture restoration, static rendering and the no-worker path. Its only actionable finding was stale product documentation, fixed here.
+
+## Verification actually performed
+
+- RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh exited 0 on the exact source commit. Workspace unit tests/doctests passed; the interactive-demo suite passed 223 tests, native-render example passed 2 tests, and strict Clippy completed.
+- cargo +1.87.0 fmt --all -- --check passed.
+- git diff --check and ./scripts/assert-no-ci.sh passed; no hosted CI configuration is present.
+- LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh reported that render traces match fixtures.
+- CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh passed the nine pixel baselines plus zoomed-overlay and block-scroll probes. This is renderer evidence, not a live HTTPS-window or physical-input result.
+- CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh packaged target/AcroliumPreview.app, and /usr/bin/open -n opened it successfully. App inventory reported Acrolium Preview running, but CUA could not bind its native window: display-name lookup failed and bundle-ID attachment timed out. The HTTPS address flow was therefore not visibly exercised.
+- The macOS transport had a live https://example.com/ fetch on an earlier transport commit; no live fetch was repeated on faadce6.
+
+## Before/after observations
+
+Before this slice, HTTPS URL/response validation, a macOS transport and a bounded asynchronous loader existed, but the demo address field only submitted local fixture routes. After this slice, a user can submit a validated absolute HTTPS URL and render its response as a static document without mutating fixture history. The demo exposes loading/failure status and Back returns to the exact saved fixture view.
+
+## Verification not performed and evidence limits
+
+No user-triggered live HTTPS navigation was observed because the native window could not be attached through CUA. No linked stylesheet/image fetch, remote script execution, external-link navigation, non-macOS verification, matched network/render benchmark, allocator/RSS measurement, CSS 3.0 conformance run or ES2026 conformance run was performed. The body cap does not bound Foundation callback buffers or parse/layout CPU. The app preview and native renderer smoke do not prove physical keyboard/pointer/IME behavior.
+
+## Known limitations and risks
+
+- Only credential-free HTTPS GET main documents are supported. Responses must be status 200, text/html, UTF-8 and identity encoded; redirects are rejected.
+- NavigationUrl validates URL syntax and size but does not restrict host addresses or implement a destination-IP/DNS-rebinding policy.
+- No external history/link navigation, external CSS/images/scripts, cookies, persistent cache, downloads, permissions, system URL handler or general browser security policy is implemented.
+- Static rendering is opt-in through the macOS demo; no claim of full CSS Level 3, ES2026 JavaScript or production browser readiness follows from this slice.
+
+## Why this handover was prepared
+
+The address/effect/worker/render path is locally green and exact-reviewed. The required package/app attempt is recorded with its automation limit. The next bounded target below continues user-visible navigation without introducing subresource fetches or page scripts.
+
+## Next bounded target — user-activated HTTPS link navigation and bounded external history
+
+Add navigation for links in a committed static HTTPS document. Resolve the activated href against the document effective base, validate the result with NavigationUrl, and submit only after explicit pointer or keyboard link activation. Maintain a separate bounded external history of at most 16 entries with Back, Forward, Reload and branch truncation; entering external mode from a fixture must preserve the exact fixture document, scroll and history as the return point. Failed navigation must leave the committed page and history position intact. Continue to keep remote documents static: no script execution, stylesheet/image fetch, redirects or automatic link discovery.
+
+**Invariants:** validated credential-free HTTPS is the only route to the transport; every request has a unique generation and URL identity; stale completion/error cannot change page, status or history; active transport work remains off the event/render thread; Back from the first external entry returns to the same fixture view; failed loads do not commit history; fixture history semantics remain unchanged; all history and link parsing storage stays bounded.
+
+**Scope:** external anchor default/navigation requests, HTTPS href/base resolution, a separate capped external-history/controller state, event-loop loader integration, chrome address/title updates and deterministic demo tests. Do not expand FixtureLocation or mix external documents into its route enum.
+
+**Evidence:** cover pointer and keyboard activation, relative links with and without a base, fragment-only and unsupported URL cases, external history/back/forward/branch behavior and the 16-entry cap, failed/stale loads preserving current state, Back to the saved fixture view, and absence of script workers/subresource requests. Run focused demo and URL tests, the full local gate, formatting, diff checks and no-CI assertion. Native HTTPS link UI smoke may be attempted again; report only what is visibly confirmed.
+
+**Non-goals:** external stylesheets/images, scripts, redirects, HTTP, downloads, persistent history, target-address security policy, multi-tab/session restoration and complete web-platform conformance. Afterward, continue separate safe-resource, CSS Level 3, ES2026 and native-interactivity slices without redefining completion around this milestone.
+
+## PR / CI constraints
+
+Do not create a new PR or push without explicit authorization. Do not add hosted CI. The broad CSS 3.0, ES2026 JavaScript and fully user-interactive product-readiness goal remains active; do not claim completion until corresponding behavior and evidence are proven.
+
+## Historical handover — static HTTPS integration planned (superseded)
+
+
+## Repository state
+
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head: `606333f9` (`platform: add bounded HTTPS load worker`), parent `ef949d12`.
 - Existing PR: none. Do not push or create a PR without explicit authorization.
