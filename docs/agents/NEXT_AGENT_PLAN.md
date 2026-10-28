@@ -3,78 +3,63 @@
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source revision documented before this handover-only correction: `bf2b368b4e0a27fe59a712946ab9093fd9dcdb3d` (`docs: clarify bounded network support`), parent `0b7d1d20b78ec24875d00ce5f203c66b8eb2472b`. Record this handover correction's own commit and review before stopping.
-- The bounded stylesheet path and its two reviewed type-hint corrections are complete. The exact review of `aec1496` found two P2 handover omissions: the renderer's image lookup key and stale roadmap claims. Commit `0b7d1d2` corrected both. Fresh GPT-6 Luna High review `/root/review_external_handover_0b7d1d2` found no actionable findings, verified the source/render key mapping, limits, roadmap wording and policy, and passed `git diff --check` plus the no-CI assertion. It ran no tests because the commit changed documentation only.
-- Commit `bf2b368b4e0a27fe59a712946ab9093fd9dcdb3d` corrected stale parser evidence about URL and network support. Exact review `/root/review_docs_bf2b368` inspected this HEAD and its requested parent and found one P2 handover issue: the next-action note still described that completed correction as upcoming and the source head entry omitted this commit. This handover correction records that review and points directly to the image target.
-- Planned image commit sequence: (1) bounded discovery and authored-source/canonical-URL mapping with deterministic tests; (2) response identity, MIME, encoding, status and streaming-body validation; (3) bounded off-UI fetch/decode ownership and cancellation; (4) current-generation snapshot/render/restyle integration and fallback evidence; (5) implementation handover, final local gate and exact review. Keep each commit independently green and obtain its exact GPT-6 Luna High review before making the next commit.
-- No PR is attached. Do not push or create a PR without explicit authorization. Keep `.github/workflows/` absent; hosted CI remains prohibited.
-- Every commit requires a fresh GPT-6 Luna High exact review before another commit. Address actionable findings in a separate correction commit and review that correction before proceeding.
+- Source head before this handover correction: `2952c754e63cabe9466e6f11bf5b406c276e2f7b` (`platform: enable static HTTPS choice controls`), parent `62fe871b6e3b0bc03397f38d11b9e15fe852b43f`. This plan and the platform description are updated in the immediately following documentation commit; resolve that handover commit's full hash from the current `HEAD`.
+- Commits in this continuation: `62fe871b6e3b0bc03397f38d11b9e15fe852b43f` enables static HTTPS text input and textarea editing; `2952c754e63cabe9466e6f11bf5b406c276e2f7b` adds external checkbox/radio pointer and keyboard defaults, label forwarding, radio-group focus and checked-state restyles. The latter received fresh exact review from `/root/review_external_choice_commit` against `62fe871b6e3b0bc03397f38d11b9e15fe852b43f`. The reviewer found no behavior defect, passed the 20 `external_` tests, 7 `label` tests and `git diff-tree --check`, and identified a P2 documentation mismatch now corrected here and in `docs/platform/macos.md` and `docs/architecture/00-system-overview.md`.
+- Earlier branch work bounded same-origin stylesheet and PNG/JPEG image loading for static HTTPS pages. Do not resume the superseded image implementation target recorded in older historical handovers.
+- No PR is attached. Do not push or create a PR without explicit authorization. Keep `.github/workflows/` absent; hosted CI remains prohibited. Every commit requires a fresh GPT-6 Luna High exact review before the next commit; make any review correction as its own reviewed commit.
 
-## Completed target — bounded same-origin linked stylesheets for static HTTPS documents
+## Completed target — script-free external text and choice controls
 
-The macOS demo discovers bounded direct-head stylesheet references after parsing a static HTTPS document. It fetches credential-free HTTPS URLs only when they resolve to the document's canonical origin, rejects redirects, validates successful status, `text/css`, UTF-8, identity encoding and response identity, and caps each response and retained source set at 1 MiB. A replaceable per-document batch has a 30-second deadline, at most four active requests, cancellation and generation checks. The document renders before network work completes; settled successful sheets apply in source order through the existing cascade and full render. Fragment, interaction, zoom and resize restyles retain current-generation sources. Failed sheets do not hide the HTML or other successful sheets. CSS `@import` and `url()` do not fetch resources; external scripts and images remain disabled.
-
-The discovery contract limits candidates to 32 and aggregate canonical URL bytes to 64 KiB. Disabled, alternate, and any present unsupported `<link type>` are filtered before fetch and still consume a candidate slot. An omitted type uses the `text/css` default; present empty, whitespace-only, malformed and unsupported types do not match. The style cascade independently rejects those unsupported links when supplied directly by another caller.
+Static HTTPS documents use the generation-scoped page worker for committed text edits and enabled checkbox/radio pointer, Tab, Space and radio-arrow defaults. Explicit labels forward pointer activation to supported text or checkable controls, with app-side focus applied only after the correlated worker result. External workers do not install the trusted fixture listener set; page scripts and inline event attributes stay inert. Current-generation snapshots preserve CSS, PNG/JPEG images and fragment targets. Buttons, selects and form submission remain unsupported.
 
 ## Commits and exact reviews
 
-- `35833fca9d38f347569ecf964a33d98b874d4a75` — `platform: load bounded external stylesheets`. Fresh GPT-6 Luna High review found P2: unsupported link `type` values could be fetched and applied.
-- `05717e3031d469ca6376dafae69b9d1f0e2f81e8` — `browser: skip unsupported stylesheet type hints`. Fresh GPT-6 Luna High review found P2: present empty or whitespace-only type values were treated as omitted/default.
-- `b5ac14017d80310ed890fcabc7c68d56fb7695d2` — `browser: reject present empty stylesheet type hints`. Fresh GPT-6 Luna High review found no behavior defect and confirmed absent-versus-present handling, malformed/empty/whitespace filtering, candidate accounting, no-fetch coverage and no-CI compliance. It identified an inaccurate API comment and a stale handover; both were fixed in `aec14969d6d9b4c30d85dc6608eb94d40d194f2c`.
-- `aec14969d6d9b4c30d85dc6608eb94d40d194f2c` — `docs: record completed stylesheet loading handover`. Fresh GPT-6 Luna High review checked the hashes, verification, policy and type-hint comment. It found no source behavior defect but identified two P2 handover gaps: preserve authored `<img src>` as the render key while resolving a separate canonical fetch URL, and correct remaining roadmap statements that linked CSS loading is absent. This correction addresses both.
-- `0b7d1d20b78ec24875d00ce5f203c66b8eb2472b` — `docs: correct external resource handover`. Fresh exact GPT-6 Luna High review found no actionable findings and checked the authored-source/canonical-fetch mapping, documented bounds, roadmap wording, PR/CI constraints, `git diff --check`, and no-CI assertion. No tests were run for this documentation-only commit.
-- `bf2b368b4e0a27fe59a712946ab9093fd9dcdb3d` — `docs: clarify bounded network support`. Fresh GPT-6 Luna High review `/root/review_docs_bf2b368` inspected this exact HEAD and parent, found no parser-evidence defect, and found a P2 stale next-action/source-head omission in the handover. The reviewer passed `git diff --check` and `./scripts/assert-no-ci.sh`; no tests were run for this documentation-only commit. The handover correction now records the finding and its resolution.
+- `62fe871b6e3b0bc03397f38d11b9e15fe852b43f` — `platform: enable static page text entry`. Fresh GPT-6 Luna High exact review `/root/review_static_text_entry_commit` found no actionable findings.
+- `2952c754e63cabe9466e6f11bf5b406c276e2f7b` — `platform: enable static HTTPS choice controls`. Fresh GPT-6 Luna High exact review `/root/review_external_choice_commit` found no behavior defect and requested the platform/handover documentation correction recorded in the current commit.
+- This documentation correction is checked and committed directly after `2952c754`; its hash is the current `HEAD` when this plan is read.
 
-## Verification actually performed on `b5ac140`
+## Verification actually performed on `2952c754`
 
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-browser --test stylesheet_references` passed 13 tests.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style --lib linked_stylesheet_inputs_are_bounded_and_tied_to_active_head_links` passed 1 test.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --lib stylesheet_loader::tests::unsupported_type_hint_is_not_sent_to_the_fetcher` passed 1 test; the fixture proves present unsupported and empty types issue no fetch.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0: workspace tests/doctests, 235 interactive-demo tests, 2 native-render example tests, strict Clippy and local policy checks passed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo external_ -- --nocapture` passed 20 tests.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo label -- --nocapture` passed 7 tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0: workspace tests and doctests, 240 interactive-demo tests, 2 native-render tests, strict Clippy and local policy checks passed.
 - `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed with render traces matching fixtures.
-- `cargo +1.87.0 fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed.
-- The `b5ac140` reviewer independently passed focused stylesheet discovery, cascade, no-fetch and exact diff checks. The `aec1496` reviewer passed `git diff --check` and the no-CI assertion; neither reviewer reran the full workspace gate.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and the assertion that `.github/workflows/` is absent passed.
+- The exact-commit reviewer independently passed the two focused suites and `git diff-tree --check`.
 
 ## Verification not performed and evidence limits
 
-- No live external HTTPS interoperability, native keyboard/pointer action, non-macOS run, matched performance benchmark, allocator/RSS measurement, full CSS Level 3 suite or ECMAScript 2026 conformance run was performed.
-- The user authorized application runs. CUA listed Acrolium Preview but rejected display-name app lookup; lookup by bundle ID timed out. `open target/AcroliumPreview.app` failed with LaunchServices `NSOSStatusErrorDomain -10822`, and direct execution of its bundled binary exited with status 134. No native interaction was observed, so CPU event replay remains the available interaction evidence.
+- No packaged-app native pointer or keyboard interaction with an external checkbox/radio has been observed for this commit. No live external-site interoperability, non-macOS runtime, allocator/RSS measurement, full CSS 3.0 suite or ECMAScript 2026 conformance suite was run.
+- CPU/model tests establish the bounded event and snapshot contract only. They do not prove physical macOS input, accessibility behavior, full HTML interoperability or safe production network policy.
 
 ## Before/after observations
 
-Before `35833fc`, static HTTPS pages committed their HTML and stayed unstyled when CSS existed only in linked sheets. After `35833fc`, eligible same-origin linked CSS loads asynchronously and applies in document order. The follow-up commits prevent unsupported, malformed, empty and whitespace-only type hints from being fetched or injected through the style API; only an omitted type uses the default CSS type.
+Before `62fe871b`, static HTTPS text controls had no editing route. After that commit, rendered text inputs and textareas accept committed text through the script-free worker. Before `2952c754`, static HTTPS checkboxes and radios had no focus or activation route. They now support the tested pointer and keyboard defaults, and explicit labels can activate and focus supported text or choice controls.
 
 ## Known limitations and risks
 
-- CSS parsing and layout are bounded subsets, not full CSS 3.0 conformance. External documents remain static and script-free. `<img>` resources, CSS `url()` and `@import`, redirects, downloads, cookies and persistent history remain unsupported.
-- The stylesheet UI has no per-link loading/failure indicator. A page may appear partly or fully unstyled without explaining which link failed.
-- The base resolver scans the bounded direct children of HTML `<head>` and lacks namespace data. It can miss an earlier eligible descendant base and cannot distinguish SVG elements named `base`.
-- URL origin checks do not authorize destination IP addresses or restrict loopback/private addresses, ports or DNS rebinding. This preview is not a production network security policy.
-- The generic JavaScript runtime is not full ECMAScript 2026 conformance. Fixture DOM events do not establish physical keyboard, pointer, clipboard, touchpad or IME acceptance.
+- CSS parsing/layout and the JavaScript runtime remain bounded subsets; neither full CSS Level 3 nor ECMAScript 2026 conformance is established.
+- Static HTTPS pages remain script-free. Buttons, selects and form submission are unsupported. CSS `url()` and `@import`, redirects, downloads, cookies and persistent history remain unsupported.
+- External URL origin checks do not authorize destination IP addresses or restrict loopback/private addresses, ports or DNS rebinding. Do not describe this preview as a production network security policy.
+- Physical native text, pointer, keyboard and IME acceptance remains unverified for the current change.
 
 ## Why this handover was prepared
 
-The external stylesheet path and reviewer-requested type-hint corrections are implemented, locally green and exact-reviewed. The application launch attempts failed before interaction, so native-device acceptance remains unverified. The repository state and next target are updated before continuing the active goal; do not wait for further approval.
+The choice-control commit is locally green and its exact reviewer found no behavior defect, but the review identified stale platform and handover text. This documentation correction reconciles those claims before continuing the active product-readiness goal.
 
-## Next bounded target — same-origin PNG/JPEG images for static HTTPS pages
+## Next bounded target — packaged macOS interaction check for external choices
 
-Add asynchronous same-origin loading for supported `<img src>` references in committed static HTTPS documents. Start with HTML image references only; preserve placeholder geometry and alt text until valid bytes decode, then publish image resources and rebuild layout/paint. External document fragment, pointer and zoom restyles must reuse the current generation's image snapshot. A failed image must keep the document usable and its placeholder visible.
+Build and run the packaged macOS preview, navigate to a reachable static HTTPS page containing ordinary enabled and disabled checkboxes and a radio group, then use CUA/native-window input to verify pointer activation, Tab order, Space activation, radio arrows, disabled suppression and script inertness. Record the exact URL, observed control behavior and platform/build revision. First confirm whether the page's rendered CSS and control boxes provide usable hit targets; if a native interaction fails, reproduce it in the existing model test before changing source.
 
-**Before editing:** read `acro-engine::PageResourceOwner`, `acro-image::ImageFormat` and decode limits, the current URLSession streaming/cancellation path, image-resource rendering and scene ownership, the document-base resolver, stylesheet transport, and external navigation/restyle/disposal paths. Confirm the exact encoded/decoded/GPU caps, the 4 KiB authored-source key limit, the 8 KiB canonical URL limit, whether PNG/JPEG response MIME parsing already exists, how a bounded background executor will own `PageResourceOwner`, and how stale image snapshots are rejected. Layout looks resources up by the literal `<img src>` value, so preserve that authored source as the renderer key and carry its separately resolved canonical URL for transport. Bound both values and keep them distinct throughout discovery, fetch, decode and publication.
+**Invariants:** do not enable external scripts, submit forms, modify the public test page or persist user data. Keep interaction on the current document generation and retain disabled-control filtering.
 
-**Scope:** bounded discovery of up to 64 connected HTML `<img src>` nodes, returning each authored source key (at most 4 KiB) alongside its canonical fetch URL (at most 8 KiB, with no more than 64 KiB aggregate); same-origin URL resolution; response validation; background fetch/decode ownership; cancellation by document generation; immutable image snapshot publication; and render/layout invalidation. Keep the initial subset to supported PNG/JPEG responses. Retain HTML-first rendering and reuse decoded snapshots over external CSS, target, interaction, zoom and viewport restyles.
+**Evidence:** package/build output, successful window launch, observed URL/title, concise CUA input/result trace, and any failure reproduced by a deterministic regression. If no suitable page is reachable or the app cannot be launched, record the exact failure and move to the next independently verifiable source target rather than claiming native acceptance.
 
-**Invariants:** accept no more than the existing 64 per-navigation image requests; honor the 4 KiB authored source-key limit, 8 KiB canonical URL limit, 64 KiB aggregate canonical URL budget, 16 MiB encoded limit per image, 32 MiB queued-plus-active encoded budget, two decode leases, 16 MiB decoded limit per image, 32 MiB decoded collection limit and separate 32 MiB scene-texture limit. Keep the literal authored `src` as the `ImageResources` lookup key; resolve and use a separate canonical credential-free HTTPS URL for fetches. Bound aggregate canonical URL bytes, use exact same-origin checks, reject redirects, require a successful response and supported image MIME/encoding, and enforce streaming byte bounds before retaining bodies. Run fetch and decode away from the UI/render owner. Cancel on document replacement and ignore stale-generation completions. Preserve fallback geometry/alt text on unsupported or failed images. Keep CSS `url()` and `@import`, external scripts and cross-origin subresources from initiating loads.
-
-**Evidence:** deterministic URL/base and candidate-budget tests, including authored-source/canonical-URL mapping; MIME/status/encoding/body-limit tests; no-fetch tests for cross-origin, redirect and unsupported type cases; concurrency/backpressure/cancellation/stale-generation tests; exact decode-to-snapshot tests; rendered output proving intrinsic image dimensions and pixels resolve through the authored `src` key into the scene; restyle/history tests proving resources persist only for the current document; fixture tests proving local image behavior stays unchanged. Run the focused tests, full local gate, render smoke, format/diff checks and no-CI assertion. Record native/live-network evidence only when actually observed.
-
-**Non-goals:** `srcset`, `<picture>`, lazy loading, animated formats, CSS image URLs, `@import`, cross-origin/CORS, redirects, caching, DNS/IP authorization, external scripts, broad CSS conformance, and production browser security claims.
-
-**Stop condition:** the bounded same-origin PNG/JPEG lifecycle has deterministic transport, decode, generation, rendering and fallback evidence; all local checks pass; and the exact implementation commit receives a fresh GPT-6 Luna High review. Keep the broader CSS 3.0, ES2026 JavaScript and user-interactivity goal active afterward.
+**Stop condition:** either the packaged external-control paths are observed working and their limits are recorded, or a reproducible failure has a bounded correction target and deterministic regression. Keep CSS 3.0, ES2026 JavaScript and user-interactivity work active.
 
 ## PR / CI constraints
 
-Do not create a new PR or push without explicit authorization. Do not add hosted CI. Continue the broad CSS 3.0, ES2026 JavaScript and user-interactivity goal in verified increments; do not claim completion without corresponding behavior and evidence.
+Do not create a new PR or push without explicit authorization. Do not add hosted CI. Continue the broader product-readiness goal in verified increments; do not claim completion without corresponding behavior and evidence.
 
 ## Historical handover — static HTTPS integration planned (superseded)
 
