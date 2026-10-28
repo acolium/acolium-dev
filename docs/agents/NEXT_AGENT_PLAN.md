@@ -6,6 +6,7 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`. The reviewed source head is `b7892666ce4ddda42465384e65670d45f8877641`, parent `15b5ac92d334aec8be474579ea864b1f9f6a505d`. The current evidence/handover commit records that exact source head; its own hash is deferred to the next handover.
 - Fresh GPT-6 Luna High review of `b7892666ce4ddda42465384e65670d45f8877641` found no actionable issues, verified its parent and branch, and passed `git show --check` plus the focused insertion tests. The preceding handover correction `15b5ac92d334aec8be474579ea864b1f9f6a505d` also received a clean exact-commit review.
+- Exact review of documentation commit `407744b1b242e344c9303d0e2d300a1b66aadffe` confirmed the new evidence and next target, and found one stale `Node.insertBefore` predecessor-scan statement in this runtime architecture document. This correction replaces it with the stored-link behavior and includes the two new ChildNode methods in the binding-surface summary; the correction commit's exact review is pending.
 - No pull request is attached. Keep `.github/workflows/` absent; do not push or create a pull request without explicit authorization. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit.
 
 ### Target pursued and completed
@@ -21,6 +22,7 @@ Trusted-fixture Element and Text wrappers now expose `before()` and `after()` th
 - `7a798542b7b07fd2f0ea3097801bdfd06a211c6a` — `docs: record ChildNode.replaceWith handover`.
 - `15b5ac92d334aec8be474579ea864b1f9f6a505d` — `docs: add first inspection steps for ChildNode insertion`.
 - `b7892666ce4ddda42465384e65670d45f8877641` — `dom: add bounded ChildNode before and after`.
+- `407744b1b242e344c9303d0e2d300a1b66aadffe` — `docs: record ChildNode before and after handover` (its exact review found the stale runtime-performance sentence above).
 - This evidence/handover commit records the current implementation and review. Record its own hash in the next handover.
 
 ### Verification actually performed
