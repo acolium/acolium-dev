@@ -1,68 +1,71 @@
 # Next Agent Plan — CSS 3.0, ES2026 JavaScript, and User Interactivity
 
-## Current handover — bounded main-document response building
+## Repository state
 
-### Repository state and review gates
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Source head: `fbb27ee3` (`platform: enforce HTTPS completion deadline`), parent `cc3d194d`.
+- Existing PR: none. Do not push or create a PR without explicit authorization.
+- Keep `.github/workflows/` absent; hosted CI remains prohibited.
+- Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address findings in a separate reviewed correction commit.
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Source head: `79cd22e0180713c63b5f360958c162d8fede9930` (`browser: bound streamed HTML response bodies`), parent `b7fa1a964ca4df953a9212aac0fbde229609e2d8`.
-- Fresh GPT-6 Luna High subagent `/root/review_stream_builder_79cd22e` reviewed the exact source commit and found no actionable findings. It checked the full diff, `git diff --check`, and all seven focused response tests. The reviewer independently confirmed the correct parent hash is `b7fa1a964ca4df953a9212aac0fbde229609e2d8`.
-- The preceding handover/evidence commit `b7fa1a964ca4df953a9212aac0fbde229609e2d8` received a fresh GPT-6 Luna High review by `/root/review_response_handover_b7fa1a9` with no findings. The reviewer checked the six-file diff, relative links, `git diff --check` and `./scripts/assert-no-ci.sh`.
-- Source commit `326212a9f005115c23e7532c670d15a5ceb9ff7a` (`browser: bind HTML responses to requested URLs`) received a fresh exact GPT-6 Luna High review with no findings. The first response-contract commit `9dacc112df24d792f20274e4e1117bbaee5cb74e` received a review finding, which the correction addresses as described below.
-- The first response-contract commit `9dacc112df24d792f20274e4e1117bbaee5cb74e` was reviewed by fresh GPT-6 Luna High subagent `/root/review_main_document_9dacc11`. It found one P2 issue: response URLs were not checked against the navigation request URL. The correction binds both URLs, ignores only URL fragments for HTTP target comparison, and records that generation and request URL must come from the same request.
-- The preceding handover commit `5123d6260a6708341dcd2fc32649d3dea387d298` received an exact GPT-6 Luna High review by `/root/review_replacechildren_docs_5123d62` with no actionable findings. Earlier DOM source and correction commits are recorded in the historical handovers below.
-- This documentation/handover commit must be exact-reviewed by a fresh GPT-6 Luna High subagent before any following commit. Its own hash and review result are recorded in the next handover.
-- No pull request is attached. Keep `.github/workflows/` absent. Do not push or create a pull request without explicit authorization.
+## Target pursued — bounded HTTPS main-document transport
 
-### Target completed
+The work added a platform-neutral `MainDocumentResponse` and streaming builder, then a macOS HTTPS GET transport that streams callbacks into the 8 MiB body cap. It validates request/response URL identity, status, UTF-8 HTML headers and body encoding, rejects redirects and credentials/cookies/cache, uses platform TLS trust, and enforces a 30-second absolute deadline and cancellation. The transport remains a blocking API that must be called off the UI thread.
 
-Add a platform-neutral response value and bounded body builder in `acro-browser`. The builder validates generation, requested/response URL identity, status, media type, charset and content encoding before accepting chunks. It enforces the 8 MiB body cap before each append, uses checked lengths and fallible capacity growth clamped to the cap, clears buffered bytes and latches terminal errors on overflow/allocation failure, and validates complete UTF-8 at finish. `from_parts` remains an already-materialized convenience path and transfers its input vector without cloning. No transport or user-facing external navigation is connected.
+## Commits created
 
-### Commits created in this work sequence
+- `9dacc112` — `browser: validate bounded HTML responses`.
+- `326212a9` — `browser: bind HTML responses to requested URLs`.
+- `b7fa1a96` — `docs: record HTML response handover`.
+- `79cd22e0` — `browser: bound streamed HTML response bodies`.
+- `7919de28` — `docs: record HTML response streaming handover`.
+- `cc3d194d` — `platform: add bounded macOS HTTPS transport`.
+- `fbb27ee3` — `platform: enforce HTTPS completion deadline`.
 
-- `9dacc112df24d792f20274e4e1117bbaee5cb74e` — `browser: validate bounded HTML responses`.
-- `326212a9f005115c23e7532c670d15a5ceb9ff7a` — `browser: bind HTML responses to requested URLs`, correcting the P2 review finding.
-- `b7fa1a964ca4df953a9212aac0fbde229609e2d8` — `docs: record HTML response handover`.
-- `79cd22e0180713c63b5f360958c162d8fede9930` — `browser: bound streamed HTML response bodies`.
-- This handover/evidence commit records the current docs; its hash and exact review state will be recorded by its successor.
+`cc3d194d` received a fresh GPT-6 Luna High exact-commit review from `/root/review_https_transport_cc3d194`. It found a P2 race: a late URLSession completion could publish a result before the worker's next deadline poll. `fbb27ee3` fixes that by checking cancellation/deadline before accepting either outcome and again before publishing a finished response. Fresh GPT-6 Luna High reviewer `/root/review_deadline_fbb27ee` reviewed `fbb27ee3` against `cc3d194d` and found no actionable findings.
 
-### Verification actually performed
+## Verification actually performed
 
-- Focused response tests passed on the builder source: `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 RUST_TEST_THREADS=1 cargo +1.87.0 test -p acro-browser --locked main_document_response` (7 tests).
-- `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed after the builder change, including workspace unit/doctests, 219 interactive-demo tests, 2 native-render tests, strict Clippy and the no-hosted-CI assertion.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The exact source reviewer repeated the focused response suite and diff check; the handover reviewer checked links and local policy.
-- This docs-only change is checked with `git diff --check` and `./scripts/assert-no-ci.sh`; source tests are not rerun for documentation edits.
+- `cargo +1.87.0 fmt --all -- --check && LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on `fbb27ee3` (exit 0). The gate covered workspace/examples, doctests, strict Clippy, formatting and the no-hosted-CI policy check.
+- Focused macOS transport tests passed as part of the full gate (27 passed, 1 ignored). They include the late-success, late-network-error and cancellation-order regressions.
+- `git diff --check` passed before the source commit, and the exact reviewer passed it on `fbb27ee3`.
+- A live `https://example.com/` fetch passed on the original transport commit `cc3d194d`, before the deadline-order correction. It was not repeated on `fbb27ee3`.
+- This handover change is checked with `git diff --check` and `./scripts/assert-no-ci.sh`; source tests are not rerun for documentation-only changes.
 
-### Before/after observations
+## Before/after observations
 
-Before this slice, the response contract could reject an oversized body only after receiving a materialized vector. The builder now gives a future transport a chunk-wise API with a sticky failure and a tested 8 MiB retained-body limit. It is not used by the interactive demo or a network transport.
+The repo now has a bounded HTTPS response transport and validated response value. The interactive demo still accepts only its local fixture routes; no user-entered HTTPS request is connected to the UI, and fetched HTML is not parsed or rendered. The blocking transport API needs a bounded off-thread owner before UI integration.
 
-### Verification not performed and evidence limits
+## Verification not performed and evidence limits
 
-No platform/network streaming test, TLS test, deadline/cancellation test, live navigation integration, native app run, latency benchmark, allocation profile or RSS measurement was performed. Chunk tests cover the browser builder but not operating-system callback buffers or live transport allocation. This slice does not establish HTTPS loading, CSS 3.0, ES2026 or browser readiness.
+No UI navigation or external-document rendering, external stylesheet/image fetch, JavaScript execution for network documents, live native-window interaction, non-macOS platform check, matched performance benchmark, allocation profile or RSS measurement was performed. The live HTTPS fetch is transport-level evidence only. The work does not establish CSS 3.0, ES2026 JavaScript or overall browser readiness. Foundation may hold response bytes outside the Rust body's 8 MiB cap; no whole-process memory bound is claimed.
 
-### Why this handover was prepared
+## Known limitations and risks
 
-The response validation and chunk-builder slices, exact source reviews, focused tests and full local gate are complete. The broad product-readiness objective remains active; proceed to the transport boundary below.
+- `fetch_main_document` blocks until completion, cancellation or deadline; never call it on the event/render thread.
+- URLSession callbacks and its internal response storage are not a whole-process memory bound, even though callback copying and retained Rust body bytes are bounded.
+- The transport rejects redirects and handles only credential-free HTTPS GET HTML. It does not fetch CSS, images, scripts or other page resources.
+- Keep page scripts disabled for external documents until origin/resource policy, isolation, runtime budgets and adversarial coverage justify enabling them.
 
-## Next bounded target — injectable bounded HTTPS transport
+## Why this handover was prepared
 
-Add a macOS HTTPS GET transport that can stream response chunks into `MainDocumentResponseBuilder`. Keep it behind a narrow injectable interface so status, header, byte-limit, timeout, redirect and cancellation behavior have deterministic tests. Run request work away from the UI/event thread and preserve platform TLS certificate validation.
+The bounded transport and its deadline/cancellation correction are locally green and exact-reviewed. The assigned product-readiness goal remains active; the next commit should establish a bounded asynchronous owner for this blocking API.
 
-**Policy:** one credential-free HTTPS URL from `NavigationUrl`; GET only; status 200 and same request target; no redirect following; no cookies, URL credentials or cached response; request identity content encoding; 8 MiB decoded HTML body cap; 30-second absolute request deadline; default macOS certificate trust with no custom trust override. Do not fetch CSS, images, scripts or other page resources in this slice.
+## Next bounded target — persistent latest-request HTTPS worker
 
-**Recommended first actions:** inspect `NSURLSession` APIs in the pinned `objc2-foundation` sources and the macOS adapter's safe event-loop wake path. The adapter crate currently forbids unsafe; keep that boundary intact or isolate any required unsafe code in a narrowly scoped platform FFI module with `// SAFETY:` invariants and safe wrappers. Add an injectable stream/delegate driver for deterministic redirect, metadata, response-size, timeout and cancellation tests. Check that callback buffers do not accumulate before the builder and that cancellation drains/releases retained state. Test native TLS only with test certificates and a test-only trust configuration; never weaken production trust for fixtures. Run `./scripts/check-local.sh`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh`.
+Add a persistent background loader around `fetch_main_document` with at most one active request and one replaceable latest pending request. A new request or explicit cancel must signal the active cancellation token without joining on the UI thread. Publish at most one completion carrying its navigation generation and URL, and discard superseded results. Provide an injectable fetch operation and deterministic tests for non-blocking submission, latest-request replacement, cancellation, stale completion suppression, shutdown and the concurrency/pending-work bound.
 
-**Invariants:** keep TLS verification enabled, never follow redirects or downgrade schemes, keep body accumulation within 8 MiB, enforce the absolute deadline and cancellation, and never complete a stale generation. Keep parser/style/script code network-free and page scripts disabled.
+**Invariants:** network work never blocks the event/render thread; at most one transport request is active and at most one latest request is pending; cancellation never requires a UI-thread join; only matching generation and URL results are publishable; use the existing HTTPS-only, credential-free, no-redirect transport; keep remote scripts and subresources disabled.
 
-**Non-goals:** address-bar/UI integration, parsing or rendering external pages, redirects, HTTP, external resources, cookies, caching, downloads and page scripts.
+**Scope:** macOS platform loader and focused tests, adding a small dedicated module if that keeps worker ownership separate from Objective-C transport callbacks. No fixture routing or rendering changes are required in this commit.
 
-**Stop condition:** a deterministic transport suite proves bounded response streaming, strict TLS/default trust configuration, no redirects, timeouts, and cancellation; a macOS acceptance check confirms the platform transport can fetch a supported document under normal certificate validation. No browser address UI or document publication is included yet.
+**Evidence:** deterministic synchronization proves submission returns while a test fetch remains blocked, replacement cancels and supersedes prior work, stale success/error cannot publish after the latest request, and only one fetch closure is active. Run focused tests, format, `git diff --check`, `./scripts/assert-no-ci.sh` and the full `./scripts/check-local.sh` gate when available.
 
-**Following slices, in order:** connect user-entered `NavigationUrl` to loading/error states and current-generation page parse/render while preserving fixture navigation; then add external CSS through the existing stylesheet response pipeline. Keep page scripts disabled until process isolation, origin/resource policy, runtime budgets and adversarial tests are demonstrated. Use a fresh GPT-6 Luna High subagent to review every exact commit before creating the next commit; resolve findings in a separate reviewed correction commit.
+**Non-goals:** address-bar integration, navigation/history changes, parsing/rendering remote HTML, external resources, redirects, HTTP, cookies, cache, downloads and page scripts. After this worker is exact-reviewed, wire it to the existing demo address and event-loop wake path, then implement current-generation external HTML parsing/rendering in its own bounded slices.
 
 ## PR / CI constraints
 
-Keep `.github/workflows/` absent. Do not push or create a pull request without new explicit authorization. Continue the broad CSS 3.0, ES2026 and user-interactivity objective in verified slices; do not claim overall browser readiness until its actual gates are satisfied.
+Do not create a new PR or push without explicit authorization. Do not add hosted CI. Continue the broad CSS 3.0, ES2026 and user-interactivity objective in verified slices, and do not claim overall browser readiness until its actual gates are satisfied.
 
 ## Historical handover — bounded collapsed CSS `word-spacing` (superseded)
 
