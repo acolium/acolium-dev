@@ -23,6 +23,52 @@ fn resolves_relative_and_fragment_references_against_an_explicit_base() {
 }
 
 #[test]
+fn form_data_replaces_query_normalizes_line_endings_and_preserves_fragment() {
+    let action = NavigationUrl::parse("https://example.test/search?old=value#results").unwrap();
+    let submitted = action
+        .with_urlencoded_form_data([
+            ("q", "a b&c=✓"),
+            ("q", "first\r\nsecond\nthird\rfourth"),
+            ("empty", ""),
+            ("symbols", "*~-._"),
+            ("line\nname ✓", "value"),
+        ])
+        .unwrap();
+
+    assert_eq!(
+        submitted.as_str(),
+        "https://example.test/search?q=a+b%26c%3D%E2%9C%93&q=first%0D%0Asecond%0D%0Athird%0D%0Afourth&empty=&symbols=*%7E-._&line%0D%0Aname+%E2%9C%93=value#results"
+    );
+}
+
+#[test]
+fn form_data_observes_the_final_navigation_url_byte_limit() {
+    let action = NavigationUrl::parse("https://example.test/path?discard=old#fragment").unwrap();
+    let mut base = action.as_url().clone();
+    base.set_query(None);
+    let max_query_len = MAX_NAVIGATION_URL_BYTES - base.as_str().len() - 1;
+    let value = "a".repeat(max_query_len - 1);
+    let accepted = action
+        .with_urlencoded_form_data([("", value.as_str())])
+        .unwrap();
+    assert_eq!(accepted.as_str().len(), MAX_NAVIGATION_URL_BYTES);
+    assert_eq!(accepted.as_url().fragment(), Some("fragment"));
+
+    let overlong_value = format!("{value}a");
+    assert_eq!(
+        action.with_urlencoded_form_data([("", overlong_value.as_str())]),
+        Err(NavigationUrlError::TooLong)
+    );
+}
+
+#[test]
+fn empty_form_data_replaces_an_existing_query_with_an_empty_query() {
+    let action = NavigationUrl::parse("https://example.test/search?old=value#results").unwrap();
+    let submitted = action.with_urlencoded_form_data([]).unwrap();
+    assert_eq!(submitted.as_str(), "https://example.test/search?#results");
+}
+
+#[test]
 fn decoded_fragment_supports_dom_identifiers_and_keeps_plus_literal() {
     let page = NavigationUrl::parse("https://example.test/#foo%20bar+%E2%9C%93").unwrap();
     assert_eq!(page.decoded_fragment().as_deref(), Some("foo bar+✓"));

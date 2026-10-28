@@ -51,6 +51,36 @@ impl NavigationUrl {
         Self::from_url(url, has_raw_userinfo(reference))
     }
 
+    /// Replaces this URL's query with bounded `application/x-www-form-urlencoded` data.
+    ///
+    /// Names and values are UTF-8 encoded, spaces become `+`, and line endings are
+    /// normalized to CRLF before percent encoding. The fragment is preserved.
+    pub fn with_urlencoded_form_data<'a>(
+        &self,
+        entries: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Result<Self, NavigationUrlError> {
+        let mut url = self.0.clone();
+        url.set_query(None);
+        let query_capacity = MAX_NAVIGATION_URL_BYTES
+            .checked_sub(url.as_str().len().saturating_add(1))
+            .ok_or(NavigationUrlError::TooLong)?;
+        let mut query = String::with_capacity(query_capacity);
+        let mut first = true;
+
+        for (name, value) in entries {
+            if !first {
+                push_bounded(&mut query, b'&', query_capacity)?;
+            }
+            first = false;
+            push_form_component(&mut query, name, query_capacity)?;
+            push_bounded(&mut query, b'=', query_capacity)?;
+            push_form_component(&mut query, value, query_capacity)?;
+        }
+
+        url.set_query(Some(&query));
+        Self::from_url(url, false)
+    }
+
     /// Resolves a direct HTML `<head>` child `<base href>` against this page URL.
     #[must_use]
     pub fn document_base_url(&self, document: &Document) -> Self {
@@ -124,6 +154,52 @@ impl NavigationUrl {
         }
         Ok(Self(url))
     }
+}
+
+fn push_form_component(
+    output: &mut String,
+    value: &str,
+    capacity: usize,
+) -> Result<(), NavigationUrlError> {
+    let bytes = value.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'\r' || byte == b'\n' {
+            if byte == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
+                index += 1;
+            }
+            push_percent_encoded(output, b'\r', capacity)?;
+            push_percent_encoded(output, b'\n', capacity)?;
+        } else if byte == b' ' {
+            push_bounded(output, b'+', capacity)?;
+        } else if byte.is_ascii_alphanumeric() || matches!(byte, b'*' | b'-' | b'.' | b'_') {
+            push_bounded(output, byte, capacity)?;
+        } else {
+            push_percent_encoded(output, byte, capacity)?;
+        }
+        index += 1;
+    }
+    Ok(())
+}
+
+fn push_percent_encoded(
+    output: &mut String,
+    byte: u8,
+    capacity: usize,
+) -> Result<(), NavigationUrlError> {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    push_bounded(output, b'%', capacity)?;
+    push_bounded(output, HEX[(byte >> 4) as usize], capacity)?;
+    push_bounded(output, HEX[(byte & 0x0f) as usize], capacity)
+}
+
+fn push_bounded(output: &mut String, byte: u8, capacity: usize) -> Result<(), NavigationUrlError> {
+    if output.len() == capacity {
+        return Err(NavigationUrlError::TooLong);
+    }
+    output.push(char::from(byte));
+    Ok(())
 }
 
 fn html_head(document: &Document) -> Option<NodeId> {
