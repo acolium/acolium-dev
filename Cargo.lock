@@ -189,6 +189,9 @@ dependencies = [
  "acro-scene",
  "acro-script",
  "acro-style",
+ "block2",
+ "objc2",
+ "objc2-foundation",
  "unicode-segmentation",
  "winit",
 ]

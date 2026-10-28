@@ -1,5 +1,14 @@
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 //! Native macOS window and event-loop adapter.
+
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod url_session;
+
+#[cfg(target_os = "macos")]
+pub use url_session::{
+    MainDocumentFetchError, MainDocumentRequestCancellation, fetch_main_document,
+};
 
 #[cfg(not(target_os = "macos"))]
 use acro_platform::{ApplicationHandler, PlatformApplication};

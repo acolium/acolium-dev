@@ -1,0 +1,674 @@
+//! Bounded macOS main-document HTTPS transport.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+use std::{error, fmt};
+
+use acro_browser::{
+    MAX_NAVIGATION_URL_BYTES, MainDocumentResponse, MainDocumentResponseBuilder,
+    MainDocumentResponseError, MainDocumentResponseMetadata, NavigationGeneration, NavigationUrl,
+};
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2::{ClassType, DeclaredClass, declare_class, msg_send_id, mutability};
+use objc2_foundation::{
+    NSData, NSHTTPURLResponse, NSMutableURLRequest, NSObject, NSObjectProtocol, NSOperationQueue,
+    NSRange, NSString, NSURL, NSURLRequestCachePolicy, NSURLResponse, NSURLSession,
+    NSURLSessionConfiguration, NSURLSessionDataDelegate, NSURLSessionDataTask,
+    NSURLSessionDelegate, NSURLSessionResponseDisposition, NSURLSessionTask,
+    NSURLSessionTaskDelegate,
+};
+
+const REQUEST_DEADLINE: Duration = Duration::from_secs(30);
+const WAIT_POLL_INTERVAL: Duration = Duration::from_millis(25);
+const CALLBACK_SCRATCH_BYTES: usize = 16 * 1024;
+const MAX_RESPONSE_HEADER_VALUE_BYTES: usize = 4096;
+
+#[derive(Clone, Debug, Default)]
+pub struct MainDocumentRequestCancellation(Arc<AtomicBool>);
+
+impl MainDocumentRequestCancellation {
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MainDocumentFetchError {
+    Cancelled,
+    DeadlineExceeded,
+    RedirectRejected,
+    InvalidResponse,
+    ResponseRejected(MainDocumentResponseError),
+    BufferAllocationFailed,
+    NetworkFailure { code: isize },
+}
+
+impl fmt::Display for MainDocumentFetchError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = match self {
+            Self::Cancelled => "main document request was cancelled",
+            Self::DeadlineExceeded => "main document request exceeded its deadline",
+            Self::RedirectRejected => "main document redirects are unsupported",
+            Self::InvalidResponse => "main document response metadata is invalid",
+            Self::ResponseRejected(error) => return error.fmt(formatter),
+            Self::BufferAllocationFailed => "unable to allocate bounded response storage",
+            Self::NetworkFailure { code } => {
+                return write!(
+                    formatter,
+                    "main document request failed (system error {code})"
+                );
+            }
+        };
+        formatter.write_str(message)
+    }
+}
+
+impl error::Error for MainDocumentFetchError {}
+
+fn response_error(error: MainDocumentResponseError) -> MainDocumentFetchError {
+    match error {
+        MainDocumentResponseError::BodyAllocationFailed => {
+            MainDocumentFetchError::BufferAllocationFailed
+        }
+        error => MainDocumentFetchError::ResponseRejected(error),
+    }
+}
+
+fn wait_error(now: Instant, deadline: Instant, cancelled: bool) -> Option<MainDocumentFetchError> {
+    if cancelled {
+        Some(MainDocumentFetchError::Cancelled)
+    } else if now >= deadline {
+        Some(MainDocumentFetchError::DeadlineExceeded)
+    } else {
+        None
+    }
+}
+
+struct ResponseState {
+    generation: NavigationGeneration,
+    requested_url: NavigationUrl,
+    builder: Option<MainDocumentResponseBuilder>,
+    result: Option<Result<MainDocumentResponse, MainDocumentFetchError>>,
+}
+
+impl ResponseState {
+    fn new(generation: NavigationGeneration, requested_url: NavigationUrl) -> Self {
+        Self {
+            generation,
+            requested_url,
+            builder: None,
+            result: None,
+        }
+    }
+
+    fn receive_response(
+        &mut self,
+        response_url: &str,
+        status: u16,
+        content_type: Option<&str>,
+        content_encoding: Option<&str>,
+    ) -> Result<(), MainDocumentFetchError> {
+        if self.result.is_some() || self.builder.is_some() {
+            return self.fail(MainDocumentFetchError::InvalidResponse);
+        }
+        let builder = (|| {
+            let response_url = NavigationUrl::parse(response_url)
+                .map_err(|_| MainDocumentFetchError::InvalidResponse)?;
+            let metadata = MainDocumentResponseMetadata {
+                generation: self.generation,
+                url: response_url,
+                status,
+                content_type,
+                content_encoding,
+            };
+            MainDocumentResponseBuilder::new(self.generation, self.requested_url.clone(), metadata)
+                .map_err(response_error)
+        })();
+        match builder {
+            Ok(builder) => {
+                self.builder = Some(builder);
+                Ok(())
+            }
+            Err(error) => self.fail(error),
+        }
+    }
+
+    fn receive_chunk(&mut self, chunk: &[u8]) -> Result<(), MainDocumentFetchError> {
+        let Some(builder) = self.builder.as_mut() else {
+            return self.fail(MainDocumentFetchError::InvalidResponse);
+        };
+        if let Err(error) = builder.push_body_chunk(chunk) {
+            return self.fail(response_error(error));
+        }
+        Ok(())
+    }
+
+    fn finish(&mut self) {
+        if self.result.is_some() {
+            return;
+        }
+        let result = self
+            .builder
+            .take()
+            .ok_or(MainDocumentFetchError::InvalidResponse)
+            .and_then(|builder| builder.finish().map_err(response_error));
+        self.result = Some(result);
+    }
+
+    fn fail(&mut self, error: MainDocumentFetchError) -> Result<(), MainDocumentFetchError> {
+        if self.result.is_none() {
+            self.builder = None;
+            self.result = Some(Err(error));
+        }
+        Err(error)
+    }
+}
+
+struct SharedResponseState {
+    state: Mutex<ResponseState>,
+    ready: Condvar,
+    cancellation: MainDocumentRequestCancellation,
+    deadline: Instant,
+}
+
+impl SharedResponseState {
+    fn lock(&self) -> MutexGuard<'_, ResponseState> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn receive_response(
+        &self,
+        response_url: &str,
+        status: u16,
+        content_type: Option<&str>,
+        content_encoding: Option<&str>,
+    ) -> Result<(), MainDocumentFetchError> {
+        if let Some(error) = self.wait_error() {
+            self.fail(error);
+            return Err(error);
+        }
+        let result =
+            self.lock()
+                .receive_response(response_url, status, content_type, content_encoding);
+        if result.is_err() {
+            self.ready.notify_all();
+        }
+        result
+    }
+
+    fn receive_chunk(&self, chunk: &[u8]) -> Result<(), MainDocumentFetchError> {
+        if let Some(error) = self.wait_error() {
+            self.fail(error);
+            return Err(error);
+        }
+        let result = self.lock().receive_chunk(chunk);
+        if result.is_err() {
+            self.ready.notify_all();
+        }
+        result
+    }
+
+    fn fail(&self, error: MainDocumentFetchError) {
+        self.lock().fail(error).ok();
+        self.ready.notify_all();
+    }
+
+    fn wait_error(&self) -> Option<MainDocumentFetchError> {
+        wait_error(
+            Instant::now(),
+            self.deadline,
+            self.cancellation.is_cancelled(),
+        )
+    }
+
+    fn complete(&self, error_code: Option<isize>) {
+        let mut state = self.lock();
+        if state.result.is_none() {
+            match error_code {
+                None => state.finish(),
+                Some(code) => {
+                    state
+                        .fail(MainDocumentFetchError::NetworkFailure { code })
+                        .ok();
+                }
+            }
+        }
+        drop(state);
+        self.ready.notify_all();
+    }
+}
+
+struct DelegateIvars {
+    shared: Arc<SharedResponseState>,
+}
+
+declare_class!(
+    struct MainDocumentDelegate;
+
+    // SAFETY: NSObject has no subclassing requirements. The ivars are Arc-owned,
+    // thread-safe Rust state, and callbacks serialize access through its mutex.
+    unsafe impl ClassType for MainDocumentDelegate {
+        type Super = NSObject;
+        type Mutability = mutability::InteriorMutable;
+        const NAME: &'static str = concat!(
+            "dev.acrolium.platform_macos.MainDocumentDelegate.",
+            env!("CARGO_PKG_VERSION")
+        );
+    }
+
+    impl DeclaredClass for MainDocumentDelegate {
+        type Ivars = DelegateIvars;
+    }
+
+    unsafe impl NSObjectProtocol for MainDocumentDelegate {}
+    unsafe impl NSURLSessionDelegate for MainDocumentDelegate {}
+    unsafe impl NSURLSessionTaskDelegate for MainDocumentDelegate {
+        #[method(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)]
+        fn reject_redirect(
+            &self,
+            _session: &NSURLSession,
+            task: &NSURLSessionTask,
+            _response: &NSHTTPURLResponse,
+            _request: &objc2_foundation::NSURLRequest,
+            completion_handler: &block2::Block<dyn Fn(*mut objc2_foundation::NSURLRequest)>,
+        ) {
+            self.ivars()
+                .shared
+                .fail(MainDocumentFetchError::RedirectRejected);
+            completion_handler.call((std::ptr::null_mut(),));
+            // SAFETY: The task is supplied by URLSession for this callback.
+            unsafe { task.cancel() };
+        }
+
+        #[method(URLSession:task:didCompleteWithError:)]
+        fn task_completed(
+            &self,
+            _session: &NSURLSession,
+            _task: &NSURLSessionTask,
+            error: Option<&objc2_foundation::NSError>,
+        ) {
+            self.ivars()
+                .shared
+                .complete(error.map(objc2_foundation::NSError::code));
+        }
+    }
+
+    // SAFETY: Each selector and parameter ABI below matches the pinned Foundation
+    // protocol declarations. All borrowed Foundation data is copied before return.
+    unsafe impl NSURLSessionDataDelegate for MainDocumentDelegate {
+        #[method(URLSession:dataTask:didReceiveResponse:completionHandler:)]
+        fn receive_response(
+            &self,
+            _session: &NSURLSession,
+            data_task: &NSURLSessionDataTask,
+            response: &NSURLResponse,
+            completion_handler: &block2::Block<dyn Fn(NSURLSessionResponseDisposition)>,
+        ) {
+            if let Some(error) = self.ivars().shared.wait_error() {
+                self.ivars().shared.fail(error);
+                completion_handler.call((NSURLSessionResponseDisposition::NSURLSessionResponseCancel,));
+                // SAFETY: The data task is supplied by URLSession for this callback.
+                unsafe { data_task.cancel() };
+                return;
+            }
+            let result = http_response_fields(response).and_then(
+                |(response_url, status, content_type, content_encoding)| {
+                    self.ivars().shared.receive_response(
+                        &response_url,
+                        status,
+                        content_type.as_deref(),
+                        content_encoding.as_deref(),
+                    )
+                },
+            );
+            let disposition = match result {
+                Ok(()) => NSURLSessionResponseDisposition::NSURLSessionResponseAllow,
+                Err(error) => {
+                    self.ivars().shared.fail(error);
+                    // SAFETY: The data task is supplied by URLSession for this callback.
+                    unsafe { data_task.cancel() };
+                    NSURLSessionResponseDisposition::NSURLSessionResponseCancel
+                }
+            };
+            completion_handler.call((disposition,));
+        }
+
+        #[method(URLSession:dataTask:didReceiveData:)]
+        fn receive_data(
+            &self,
+            _session: &NSURLSession,
+            data_task: &NSURLSessionDataTask,
+            data: &NSData,
+        ) {
+            if let Some(error) = self.ivars().shared.wait_error() {
+                self.ivars().shared.fail(error);
+                // SAFETY: The data task is supplied by URLSession for this callback.
+                unsafe { data_task.cancel() };
+                return;
+            }
+
+            let length = data.length();
+            let mut offset = 0;
+            let mut scratch = [0; CALLBACK_SCRATCH_BYTES];
+            while offset < length {
+                let chunk_length = (length - offset).min(scratch.len());
+                // SAFETY: `scratch` is writable for `chunk_length` bytes, and the
+                // range is bounded by `NSData::length`; it is copied synchronously.
+                unsafe {
+                    data.getBytes_range(
+                        std::ptr::NonNull::new_unchecked(scratch.as_mut_ptr().cast()),
+                        NSRange::new(offset, chunk_length),
+                    );
+                }
+                if self
+                    .ivars()
+                    .shared
+                    .receive_chunk(&scratch[..chunk_length])
+                    .is_err()
+                {
+                    // SAFETY: The data task is supplied by URLSession for this callback.
+                    unsafe { data_task.cancel() };
+                    return;
+                }
+                offset += chunk_length;
+            }
+        }
+    }
+);
+
+/// Fetches one bounded HTTPS HTML response.
+///
+/// This blocks until completion, cancellation or the absolute request deadline.
+/// Call it from a worker and limit concurrent calls at the owning browser layer.
+pub fn fetch_main_document(
+    generation: NavigationGeneration,
+    requested_url: NavigationUrl,
+    cancellation: MainDocumentRequestCancellation,
+) -> Result<MainDocumentResponse, MainDocumentFetchError> {
+    if cancellation.is_cancelled() {
+        return Err(MainDocumentFetchError::Cancelled);
+    }
+    let deadline = Instant::now()
+        .checked_add(REQUEST_DEADLINE)
+        .ok_or(MainDocumentFetchError::DeadlineExceeded)?;
+    let shared = Arc::new(SharedResponseState {
+        state: Mutex::new(ResponseState::new(generation, requested_url.clone())),
+        ready: Condvar::new(),
+        cancellation: cancellation.clone(),
+        deadline,
+    });
+    let delegate = MainDocumentDelegate::new(Arc::clone(&shared));
+    let configuration = make_configuration();
+    let request = make_request(&requested_url)?;
+    let session = make_session(&configuration, &delegate);
+    // SAFETY: The request is a validated HTTPS URL and session retains the data task.
+    let task = unsafe { session.dataTaskWithRequest(&request) };
+    // SAFETY: The task belongs to this session and has not been resumed before.
+    unsafe { task.resume() };
+
+    loop {
+        let mut state = shared.lock();
+        if let Some(result) = state.result.take() {
+            drop(state);
+            // SAFETY: The transfer has completed; this invalidates only this session.
+            unsafe { session.finishTasksAndInvalidate() };
+            return result;
+        }
+        let now = Instant::now();
+        if let Some(error) = wait_error(now, deadline, cancellation.is_cancelled()) {
+            state.fail(error).ok();
+            drop(state);
+            // SAFETY: Cancellation or deadline expiration affects this request session only.
+            unsafe { session.invalidateAndCancel() };
+            return Err(error);
+        }
+        let wait = deadline
+            .saturating_duration_since(now)
+            .min(WAIT_POLL_INTERVAL);
+        let (next_state, _) = shared
+            .ready
+            .wait_timeout(state, wait)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        drop(next_state);
+    }
+}
+
+impl MainDocumentDelegate {
+    fn new(shared: Arc<SharedResponseState>) -> Retained<Self> {
+        let allocated = Self::alloc().set_ivars(DelegateIvars { shared });
+        // SAFETY: `set_ivars` initialized all custom state before NSObject init.
+        unsafe { msg_send_id![super(allocated), init] }
+    }
+}
+
+fn make_configuration() -> Retained<NSURLSessionConfiguration> {
+    // SAFETY: All setters operate on the freshly-created ephemeral configuration.
+    unsafe {
+        let configuration = NSURLSessionConfiguration::ephemeralSessionConfiguration();
+        configuration.setTimeoutIntervalForRequest(REQUEST_DEADLINE.as_secs_f64());
+        configuration.setTimeoutIntervalForResource(REQUEST_DEADLINE.as_secs_f64());
+        configuration.setHTTPShouldSetCookies(false);
+        configuration.setHTTPCookieStorage(None);
+        configuration.setURLCredentialStorage(None);
+        configuration.setURLCache(None);
+        configuration
+    }
+}
+
+fn make_request(
+    url: &NavigationUrl,
+) -> Result<Retained<NSMutableURLRequest>, MainDocumentFetchError> {
+    let ns_url = unsafe { NSURL::URLWithString(&NSString::from_str(url.as_str())) }
+        .ok_or(MainDocumentFetchError::InvalidResponse)?;
+    // SAFETY: URL is a validated HTTPS URL; request timeout is finite and cache bypassed.
+    let mut request = unsafe {
+        NSMutableURLRequest::requestWithURL_cachePolicy_timeoutInterval(
+            &ns_url,
+            NSURLRequestCachePolicy::NSURLRequestReloadIgnoringLocalCacheData,
+            REQUEST_DEADLINE.as_secs_f64(),
+        )
+    };
+    let method = NSString::from_str("GET");
+    let encoding = NSString::from_str("identity");
+    let field = NSString::from_str("Accept-Encoding");
+    // SAFETY: The values are fixed valid HTTP method/header strings.
+    unsafe {
+        request.setHTTPMethod(&method);
+        request.setValue_forHTTPHeaderField(Some(&encoding), &field);
+    }
+    Ok(request)
+}
+
+fn make_session(
+    configuration: &NSURLSessionConfiguration,
+    delegate: &Retained<MainDocumentDelegate>,
+) -> Retained<NSURLSession> {
+    // SAFETY: The delegate implements NSURLSessionDataDelegate and is retained by the session.
+    unsafe {
+        let delegate: &ProtocolObject<dyn NSURLSessionDelegate> =
+            ProtocolObject::from_ref(&**delegate);
+        NSURLSession::sessionWithConfiguration_delegate_delegateQueue(
+            configuration,
+            Some(delegate),
+            Option::<&NSOperationQueue>::None,
+        )
+    }
+}
+
+fn http_response_fields(
+    response: &NSURLResponse,
+) -> Result<(String, u16, Option<String>, Option<String>), MainDocumentFetchError> {
+    if !response.is_kind_of::<NSHTTPURLResponse>() {
+        return Err(MainDocumentFetchError::InvalidResponse);
+    }
+    // SAFETY: `is_kind_of` established that the dynamic object is an HTTP response.
+    let response = unsafe { &*(response as *const NSURLResponse).cast::<NSHTTPURLResponse>() };
+    // SAFETY: These accessors are valid for an initialized NSHTTPURLResponse.
+    let status = u16::try_from(unsafe { response.statusCode() })
+        .map_err(|_| MainDocumentFetchError::InvalidResponse)?;
+    // SAFETY: URL returns an owned optional NSURL for this HTTP response.
+    let url = unsafe { response.URL() }.ok_or(MainDocumentFetchError::InvalidResponse)?;
+    // SAFETY: absoluteString returns an owned optional NSString.
+    let url = unsafe { url.absoluteString() }.ok_or(MainDocumentFetchError::InvalidResponse)?;
+    if url.len() > MAX_NAVIGATION_URL_BYTES {
+        return Err(MainDocumentFetchError::InvalidResponse);
+    }
+    let url = url.to_string();
+    let content_type = response_header(response, "Content-Type")?;
+    let content_encoding = response_header(response, "Content-Encoding")?;
+    Ok((url, status, content_type, content_encoding))
+}
+
+fn response_header(
+    response: &NSHTTPURLResponse,
+    name: &str,
+) -> Result<Option<String>, MainDocumentFetchError> {
+    let name = NSString::from_str(name);
+    // SAFETY: Header lookup is valid for an initialized NSHTTPURLResponse.
+    let value = unsafe { response.valueForHTTPHeaderField(&name) };
+    value
+        .map(|value| {
+            if value.len() > MAX_RESPONSE_HEADER_VALUE_BYTES {
+                return Err(MainDocumentFetchError::InvalidResponse);
+            }
+            Ok(value.to_string())
+        })
+        .transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use acro_browser::NavigationController;
+
+    fn request() -> (NavigationGeneration, NavigationUrl) {
+        let url = NavigationUrl::parse("https://example.test/page").unwrap();
+        let navigation = NavigationController::new(url.clone());
+        (navigation.current_generation(), url)
+    }
+
+    fn state() -> ResponseState {
+        let (generation, url) = request();
+        ResponseState::new(generation, url)
+    }
+
+    #[test]
+    fn accepts_matching_identity_html_stream() {
+        let mut state = state();
+        state
+            .receive_response(
+                "https://example.test/page",
+                200,
+                Some("text/html; charset=utf-8"),
+                None,
+            )
+            .unwrap();
+        state.receive_chunk(b"<p>").unwrap();
+        state.receive_chunk(b"ready</p>").unwrap();
+        state.finish();
+        assert_eq!(state.result.unwrap().unwrap().html(), "<p>ready</p>");
+    }
+
+    #[test]
+    fn rejects_redirects_and_discards_partial_body() {
+        let mut state = state();
+        state
+            .receive_response("https://example.test/page", 200, Some("text/html"), None)
+            .unwrap();
+        state.receive_chunk(b"partial").unwrap();
+        state.fail(MainDocumentFetchError::RedirectRejected).ok();
+        state.finish();
+        assert_eq!(
+            state.result,
+            Some(Err(MainDocumentFetchError::RedirectRejected))
+        );
+    }
+
+    #[test]
+    fn response_errors_are_terminal_before_body_publication() {
+        let mut state = state();
+        assert!(matches!(
+            state.receive_response("https://example.test/page", 206, Some("text/html"), None,),
+            Err(MainDocumentFetchError::ResponseRejected(
+                MainDocumentResponseError::UnsupportedStatus(206)
+            ))
+        ));
+        state.finish();
+        assert!(matches!(
+            state.result,
+            Some(Err(MainDocumentFetchError::ResponseRejected(
+                MainDocumentResponseError::UnsupportedStatus(206)
+            )))
+        ));
+    }
+
+    #[test]
+    fn cancellation_token_is_shared_and_monotonic() {
+        let cancellation = MainDocumentRequestCancellation::default();
+        let clone = cancellation.clone();
+        assert!(!cancellation.is_cancelled());
+        clone.cancel();
+        assert!(cancellation.is_cancelled());
+    }
+
+    #[test]
+    fn absolute_deadline_and_cancellation_are_terminal() {
+        let now = Instant::now();
+        let deadline = now + Duration::from_secs(1);
+        assert_eq!(wait_error(now, deadline, false), None);
+        assert_eq!(
+            wait_error(deadline, deadline, false),
+            Some(MainDocumentFetchError::DeadlineExceeded)
+        );
+        assert_eq!(
+            wait_error(now, deadline, true),
+            Some(MainDocumentFetchError::Cancelled)
+        );
+    }
+
+    #[test]
+    fn streamed_limit_is_enforced_before_response_publication() {
+        let mut state = state();
+        state
+            .receive_response("https://example.test/page", 200, Some("text/html"), None)
+            .unwrap();
+        let at_limit = vec![b'a'; acro_browser::MAX_MAIN_DOCUMENT_RESPONSE_BYTES];
+        state.receive_chunk(&at_limit).unwrap();
+        assert_eq!(
+            state.receive_chunk(b"x"),
+            Err(MainDocumentFetchError::ResponseRejected(
+                MainDocumentResponseError::BodyTooLarge
+            ))
+        );
+        state.finish();
+        assert_eq!(
+            state.result,
+            Some(Err(MainDocumentFetchError::ResponseRejected(
+                MainDocumentResponseError::BodyTooLarge
+            )))
+        );
+    }
+
+    #[test]
+    #[ignore = "requires live HTTPS access to example.com"]
+    fn live_https_acceptance_uses_platform_default_trust() {
+        let url = NavigationUrl::parse("https://example.com/").unwrap();
+        let navigation = NavigationController::new(url.clone());
+        let response = fetch_main_document(
+            navigation.current_generation(),
+            url,
+            MainDocumentRequestCancellation::default(),
+        )
+        .unwrap();
+        assert!(response.html().contains("<html"));
+    }
+}
