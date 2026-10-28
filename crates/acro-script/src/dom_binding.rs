@@ -4448,7 +4448,32 @@ const DOM_BOOTSTRAP: &str = r#"
     } }
   });
   const elementPrototype = objectCreate(childNodePrototype);
+  const insertElementChild = (receiverObject, args, prepend) => {
+    const parent = handleFor(receiverObject);
+    if (bridge.nodeType(parent) !== 1) {
+      throw new TypeErrorCtor("append and prepend require an Element receiver");
+    }
+    if (args.length === 0) return;
+    if (args.length !== 1) {
+      throw new TypeErrorCtor("append and prepend support at most one node argument");
+    }
+    const child = handleFor(args[0]);
+    const childType = bridge.nodeType(child);
+    if (childType !== 1 && childType !== 3) {
+      throw namedError("HierarchyRequestError", "The requested insertion would violate the node hierarchy");
+    }
+    const reference = prepend ? bridge.firstChild(parent) : null;
+    const result = bridge.insertBefore(parent, reference, child);
+    if (result === 1) {
+      throw namedError("NotFoundError", "The reference node is not a child of its parent");
+    }
+    if (result === 2) {
+      throw namedError("HierarchyRequestError", "The requested insertion would violate the node hierarchy");
+    }
+  };
   Object.defineProperties(elementPrototype, {
+    append: { value() { insertElementChild(this, arguments, false); } },
+    prepend: { value() { insertElementChild(this, arguments, true); } },
     closest: { value(selectors) {
       const handle = handleFor(this);
       if (bridge.nodeType(handle) !== 1) {

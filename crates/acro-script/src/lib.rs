@@ -7142,6 +7142,268 @@ mod tests {
     }
 
     #[test]
+    fn element_append_prepend_preserve_order_and_support_detached_parents() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  globalThis.main = document.querySelector('#main');
+                  globalThis.parent = document.createElement('div');
+                  globalThis.originalElement = document.createElement('span');
+                  globalThis.originalText = document.createTextNode('original');
+                  parent.appendChild(originalElement);
+                  parent.appendChild(originalText);
+                  main.appendChild(parent);
+                  globalThis.emptyParent = document.createElement('aside');
+                  main.appendChild(emptyParent);
+                  globalThis.detachedParent = document.createElement('section');
+                  globalThis.prependedElement = document.createElement('b');
+                  prependedElement.className = 'append-added';
+                  globalThis.prependedText = document.createTextNode('prepended');
+                  globalThis.appendedElement = document.createElement('i');
+                  appendedElement.className = 'append-added';
+                  globalThis.appendedText = document.createTextNode('appended');
+                  globalThis.emptyPrependedText = document.createTextNode('first in empty parent');
+                  globalThis.emptyAppendedElement = document.createElement('u');
+                  emptyAppendedElement.className = 'append-added';
+                  globalThis.detachedAppendedElement = document.createElement('strong');
+                  detachedAppendedElement.className = 'append-added';
+                  globalThis.detachedPrependedText = document.createTextNode('detached first');
+                  const prototype = Object.getPrototypeOf(parent);
+                  const appendDescriptor = Object.getOwnPropertyDescriptor(prototype, 'append');
+                  const prependDescriptor = Object.getOwnPropertyDescriptor(prototype, 'prepend');
+                  return typeof parent.append === 'function'
+                    && typeof parent.prepend === 'function'
+                    && parent.append.length === 0
+                    && parent.prepend.length === 0
+                    && appendDescriptor.value === parent.append
+                    && prependDescriptor.value === parent.prepend
+                    && typeof document.append === 'undefined'
+                    && typeof document.prepend === 'undefined'
+                    && typeof originalText.append === 'undefined'
+                    && typeof originalText.prepend === 'undefined';
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "append and prepend are available only on Element wrappers with zero function length"
+        );
+        let focused = runtime
+            .with_document(|document| {
+                document
+                    .node_ids()
+                    .find(|id| {
+                        document
+                            .get_element_attribute_value(*id, "id")
+                            .ok()
+                            .flatten()
+                            .as_deref()
+                            == Some("shared")
+                    })
+                    .expect("the fixture has a focused element")
+            })
+            .expect("document remains bound");
+        runtime
+            .set_document_focus_target(Some(focused))
+            .expect("fixture focus target is connected");
+        runtime
+            .evaluate("globalThis.appendFocusSnapshot = document.querySelectorAll(':focus'); true")
+            .expect("focus selector snapshot is captured");
+        let mut revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        assert_eq!(
+            runtime.evaluate("parent.append() === undefined && parent.prepend() === undefined"),
+            Ok(ScriptValue::Boolean(true)),
+            "zero-argument calls return undefined"
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision),
+            "zero-argument calls do not advance the revision"
+        );
+        for (expression, description) in [
+            (
+                "parent.prepend(prependedElement)",
+                "prepend an Element before the current first child",
+            ),
+            (
+                "parent.prepend(prependedText)",
+                "prepend Text before the new first child",
+            ),
+            (
+                "parent.append(appendedElement)",
+                "append an Element after the current last child",
+            ),
+            (
+                "parent.append(appendedText)",
+                "append Text after the new last child",
+            ),
+            (
+                "emptyParent.prepend(emptyPrependedText)",
+                "prepend to an empty Element",
+            ),
+            (
+                "emptyParent.append(emptyAppendedElement)",
+                "append after the first child of the formerly empty Element",
+            ),
+            (
+                "detachedParent.append(detachedAppendedElement)",
+                "append to an empty detached Element",
+            ),
+            (
+                "detachedParent.prepend(detachedPrependedText)",
+                "prepend to a detached Element",
+            ),
+        ] {
+            assert_eq!(
+                runtime.evaluate(expression),
+                Ok(ScriptValue::Undefined),
+                "{description}"
+            );
+            revision += 1;
+            assert_eq!(
+                runtime.with_document(|document| document.mutation_revision()),
+                Ok(revision),
+                "{description} advances the revision exactly once"
+            );
+        }
+
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const expectedParent = [
+                    prependedText,
+                    prependedElement,
+                    originalElement,
+                    originalText,
+                    appendedElement,
+                    appendedText
+                  ];
+                  let current = parent.firstChild;
+                  for (const node of expectedParent) {
+                    if (current !== node) return false;
+                    current = current.nextSibling;
+                  }
+                  if (current !== null) return false;
+                  return emptyParent.firstChild === emptyPrependedText
+                    && emptyPrependedText.nextSibling === emptyAppendedElement
+                    && emptyAppendedElement.nextSibling === null
+                    && detachedParent.firstChild === detachedPrependedText
+                    && detachedPrependedText.nextSibling === detachedAppendedElement
+                    && detachedAppendedElement.nextSibling === null
+                    && !detachedParent.isConnected
+                    && main.querySelector('.append-added') === prependedElement
+                    && main.querySelectorAll('.append-added').length === 3
+                    && document.querySelector(':focus') === document.getElementById('shared')
+                    && appendFocusSnapshot.length === 1
+                    && appendFocusSnapshot[0] === document.querySelector(':focus');
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "Element append and prepend preserve order, detached trees, live selectors and focus"
+        );
+    }
+
+    #[test]
+    fn element_append_prepend_validate_unsupported_inputs_atomically() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const main = document.querySelector('#main');
+                  globalThis.parent = document.createElement('div');
+                  globalThis.originalText = document.createTextNode('original');
+                  parent.appendChild(originalText);
+                  main.appendChild(parent);
+                  globalThis.otherParent = document.createElement('section');
+                  globalThis.attached = document.createElement('span');
+                  otherParent.appendChild(attached);
+                  main.appendChild(otherParent);
+                  globalThis.detachedElement = document.createElement('b');
+                  globalThis.detachedText = document.createTextNode('detached');
+                  globalThis.childNodeRoot = main.parentNode;
+                  const prototype = Object.getPrototypeOf(parent);
+                  globalThis.appendMethod = prototype.append;
+                  globalThis.prependMethod = prototype.prepend;
+                  return typeof childNodeRoot.append === 'undefined'
+                    && typeof childNodeRoot.prepend === 'undefined';
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "Document wrapper does not expose Element append/prepend"
+        );
+        let revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+
+        for (expression, expected) in [
+            ("parent.append('text')", "TypeError"),
+            ("parent.prepend(detachedElement, detachedText)", "TypeError"),
+            ("parent.append({})", "TypeError"),
+            ("parent.append(childNodeRoot)", "HierarchyRequestError"),
+            ("parent.prepend(childNodeRoot)", "HierarchyRequestError"),
+            ("parent.append(attached)", "HierarchyRequestError"),
+            ("parent.prepend(attached)", "HierarchyRequestError"),
+            (
+                "appendMethod.call(originalText, detachedElement)",
+                "TypeError",
+            ),
+            (
+                "prependMethod.call(childNodeRoot, detachedText)",
+                "TypeError",
+            ),
+            ("appendMethod.call({}, detachedElement)", "TypeError"),
+        ] {
+            assert_throws_named(&mut runtime, expression, expected);
+        }
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(revision),
+            "unsupported operations leave the revision unchanged"
+        );
+        assert_eq!(
+            runtime.evaluate(
+                "parent.firstChild === originalText && originalText.nextSibling === null && attached.parentNode === otherParent && detachedElement.parentNode === null && detachedText.parentNode === null"
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "rejected operations preserve existing and detached tree links"
+        );
+
+        runtime
+            .evaluate(
+                "globalThis.staleParent = parent; globalThis.staleArgument = detachedElement; true",
+            )
+            .expect("stale wrappers are retained");
+        runtime
+            .bind_document(document_with_status("Fresh"))
+            .expect("replacement document binds");
+        runtime
+            .evaluate("globalThis.freshParent = document.createElement('aside'); true")
+            .expect("fresh Element parent is prepared");
+        let fresh_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("replacement document remains bound");
+        assert_throws_named(&mut runtime, "staleParent.append()", "TypeError");
+        assert_throws_named(
+            &mut runtime,
+            "freshParent.prepend(staleArgument)",
+            "TypeError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(fresh_revision),
+            "stale receivers and arguments cannot mutate the replacement document"
+        );
+    }
+
+    #[test]
     fn remove_child_returns_stable_wrapper_and_keeps_detached_subtree_traversable() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
