@@ -9,6 +9,9 @@ mod url_session;
 mod main_document_loader;
 
 #[cfg(target_os = "macos")]
+mod image_loader;
+
+#[cfg(target_os = "macos")]
 mod stylesheet_loader;
 
 #[cfg(target_os = "macos")]
@@ -18,6 +21,9 @@ pub use url_session::{
 
 #[cfg(target_os = "macos")]
 pub use main_document_loader::{MainDocumentLoadCompletion, MainDocumentLoader};
+
+#[cfg(target_os = "macos")]
+pub use image_loader::{ImageLoadCompletion, ImageLoadRequest, ImageLoadRequestError, ImageLoader};
 
 #[cfg(target_os = "macos")]
 pub use stylesheet_loader::{

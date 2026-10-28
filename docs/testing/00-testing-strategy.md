@@ -123,7 +123,7 @@ Every behavior should be reachable through deterministic tests below the platfor
 
 ## Bounded external image response policy
 
-`crates/acro-browser/src/image_response.rs` covers HTTP `200 OK` acceptance, other-status rejection, requested-resource URL identity while ignoring fragments, PNG/JPEG media types, identity content encoding and the encoded-body size boundary. `crates/acro-platform-macos/src/url_session.rs` covers header rejection before body retention, bounded image streaming, fragment-insensitive response URL identity and redirect rejection. The deterministic suites do not establish a live network transfer, signature validation, decoding, rendering or native interaction. See [external image response evidence](../evidence/external-image-responses.md).
+`crates/acro-browser/src/image_response.rs` covers HTTP `200 OK` acceptance, other-status rejection, requested-resource URL identity while ignoring fragments, PNG/JPEG media types, identity content encoding and the encoded-body size boundary. `crates/acro-platform-macos/src/url_session.rs` covers header rejection before body retention and bounded image streaming. `crates/acro-platform-macos/src/image_loader.rs` covers sequential fetch/decode, immutable snapshot publication, same-origin filtering and stale-batch cancellation with an injected fetcher. These deterministic suites do not establish a live network transfer, native rendering or end-to-end UI interaction. See [external image response evidence](../evidence/external-image-responses.md).
 
 ## CSS Media Queries Level 3 `aspect-ratio` coverage
 
