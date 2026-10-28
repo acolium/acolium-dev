@@ -2394,7 +2394,7 @@ mod demo {
                             effects.page_task = text_input_selection_task;
                         } else if let Some(target) = clicked_element {
                             effects.page_task = click_client_position.and_then(|position| {
-                                self.fixture_element_click_task(target).map(|event| {
+                                self.page_element_click_task(target).map(|event| {
                                     let event = if let Some(offset) = text_input_caret_offset {
                                         BrowserTaskEvent::ClickWithTextInputCaret { target, offset }
                                     } else {
@@ -4889,7 +4889,13 @@ mod demo {
                     continue;
                 };
                 if self.external_mode
-                    && !matches!(kind, PageFocusKind::Link | PageFocusKind::TextInput)
+                    && !matches!(
+                        kind,
+                        PageFocusKind::Link
+                            | PageFocusKind::TextInput
+                            | PageFocusKind::Checkbox
+                            | PageFocusKind::Radio
+                    )
                 {
                     continue;
                 }
@@ -5033,7 +5039,14 @@ mod demo {
                 return None;
             }
             let kind = page_focus_kind_for_node(document, target)?;
-            if self.external_mode && !matches!(kind, PageFocusKind::Link | PageFocusKind::TextInput)
+            if self.external_mode
+                && !matches!(
+                    kind,
+                    PageFocusKind::Link
+                        | PageFocusKind::TextInput
+                        | PageFocusKind::Checkbox
+                        | PageFocusKind::Radio
+                )
             {
                 return None;
             }
@@ -6418,10 +6431,22 @@ mod demo {
             self.scene_has_element_hit_in_document(target, document)
         }
 
-        fn fixture_element_click_task(
+        fn page_element_click_task(
             &self,
             target: acro_foundation::NodeId,
         ) -> Option<BrowserTaskEvent> {
+            if self.external_mode {
+                if self.page_label_element(target) {
+                    self.page_label_control(target)?;
+                    return Some(BrowserTaskEvent::Click { target });
+                }
+                let kind = self.page_focus_kind_for_target(target)?;
+                return matches!(
+                    kind,
+                    PageFocusKind::TextInput | PageFocusKind::Checkbox | PageFocusKind::Radio
+                )
+                .then_some(BrowserTaskEvent::Click { target });
+            }
             if self.navigation.location().page != FixturePage::Index
                 || self.rendered_page != Some(FixturePage::Index)
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
@@ -6485,30 +6510,29 @@ mod demo {
             })
         }
 
-        fn fixture_label_element(&self, label: acro_foundation::NodeId) -> bool {
-            if self.navigation.location().page != FixturePage::Index
-                || self.rendered_page != Some(FixturePage::Index)
-                || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
-            {
+        fn page_label_element(&self, label: acro_foundation::NodeId) -> bool {
+            let Some((generation, document)) = self.retained_document.as_ref() else {
                 return false;
-            }
-            self.retained_document
-                .as_ref()
-                .and_then(|(_, document)| document.node(label))
-                .is_some_and(|node| {
-                    matches!(
-                        node.kind(),
-                        NodeKind::Element(element)
-                            if element.tag_name.eq_ignore_ascii_case("label")
-                    )
+            };
+            let current = if self.external_mode {
+                self.retained_document_is_current(*generation)
+            } else {
+                self.navigation.location().page == FixturePage::Index
+                    && self.rendered_page == Some(FixturePage::Index)
+                    && self.document_generation == Some(*generation)
+            };
+            current
+                && document.node(label).is_some_and(|node| {
+                    matches!(node.kind(), NodeKind::Element(element)
+                        if element.tag_name.eq_ignore_ascii_case("label"))
                 })
         }
 
-        fn fixture_label_control(
+        fn page_label_control(
             &self,
             label: acro_foundation::NodeId,
         ) -> Option<acro_foundation::NodeId> {
-            if !self.fixture_label_element(label) {
+            if !self.page_label_element(label) {
                 return None;
             }
             let (_, document) = self.retained_document.as_ref()?;
@@ -6531,7 +6555,7 @@ mod demo {
             self.document_generation() == Some(generation)
                 && self.chrome_focus.is_none()
                 && self.focus_target() == focused_before
-                && self.fixture_label_element(label)
+                && self.page_label_element(label)
         }
 
         fn apply_label_click_default(
@@ -6544,7 +6568,7 @@ mod demo {
             if !self.label_click_default_is_current(generation, label, focused_before) {
                 return Ok(false);
             }
-            let Some(control) = self.fixture_label_control(label) else {
+            let Some(control) = self.page_label_control(label) else {
                 return Ok(false);
             };
             let focus_changed = self.keyboard.set_focused_target(&self.scene, Some(control));
@@ -6569,6 +6593,16 @@ mod demo {
             target: acro_foundation::NodeId,
             key: KeyboardActivationKey,
         ) -> Option<BrowserTaskEvent> {
+            if self.external_mode {
+                return matches!(
+                    (self.focusable_control_kind(target), key),
+                    (
+                        Some(PageFocusKind::Checkbox | PageFocusKind::Radio),
+                        KeyboardActivationKey::Space
+                    )
+                )
+                .then_some(BrowserTaskEvent::KeyboardActivate { target, key });
+            }
             if self.navigation.location().page != FixturePage::Index
                 || self.rendered_page != Some(FixturePage::Index)
                 || self.document_generation != self.retained_document.as_ref().map(|(g, _)| *g)
@@ -6607,7 +6641,23 @@ mod demo {
                 return None;
             }
             let kind = self.page_focus_kind_for_target(target)?;
-            if self.external_mode && key != KeyboardKey::Tab && kind != PageFocusKind::TextInput {
+            let external_key_supported = match kind {
+                PageFocusKind::TextInput => true,
+                PageFocusKind::Checkbox => key == KeyboardKey::Space,
+                PageFocusKind::Radio => matches!(
+                    key,
+                    KeyboardKey::Space
+                        | KeyboardKey::ArrowLeft
+                        | KeyboardKey::ArrowRight
+                        | KeyboardKey::ArrowUp
+                        | KeyboardKey::ArrowDown
+                ),
+                PageFocusKind::Link
+                | PageFocusKind::Button
+                | PageFocusKind::Select
+                | PageFocusKind::Generic => false,
+            };
+            if self.external_mode && key != KeyboardKey::Tab && !external_key_supported {
                 return None;
             }
             Some(BrowserTaskEvent::KeyDown {
@@ -6646,9 +6696,15 @@ mod demo {
             }
             if self.external_mode {
                 let target = self.element_hover_target(position)?;
-                return (page_focus_kind_for_node(document, target)
-                    == Some(PageFocusKind::TextInput)
-                    && !document.is_within_disabled_supported_form_control(target))
+                if self.page_label_element(target) && self.page_label_control(target).is_some() {
+                    return Some(target);
+                }
+                return (page_focus_kind_for_node(document, target).is_some_and(|kind| {
+                    matches!(
+                        kind,
+                        PageFocusKind::TextInput | PageFocusKind::Checkbox | PageFocusKind::Radio
+                    )
+                }) && !document.is_within_disabled_supported_form_control(target))
                 .then_some(target);
             }
             if self.navigation.location().page != FixturePage::Index {
@@ -6679,7 +6735,7 @@ mod demo {
                 SceneHit::Box(node) | SceneHit::Text(node) | SceneHit::Image(node) => node,
             };
             let element = self.element_ancestor_from_document(document, node)?;
-            self.fixture_label_element(element).then_some(element)
+            self.page_label_element(element).then_some(element)
         }
 
         fn fixture_form_control_is_disabled(&self, target: acro_foundation::NodeId) -> bool {
@@ -9547,7 +9603,7 @@ mod demo {
                     }
                     _ => None,
                 }
-                .filter(|(target, _, _)| self.model.fixture_label_element(*target));
+                .filter(|(target, _, _)| self.model.page_label_element(*target));
                 if let Some((event_target, action)) = single_select_menu {
                     let Some(generation) =
                         input_generation.or_else(|| self.model.document_generation())
@@ -14468,7 +14524,7 @@ mod demo {
                 )
             };
             assert_eq!(
-                application.model.fixture_label_control(label),
+                application.model.page_label_control(label),
                 Some(input),
                 "the visible explicit label resolves to the supported text input"
             );
@@ -17379,7 +17435,7 @@ mod demo {
             assert_eq!(model.fixture_keyboard_text_input(), None);
             assert_eq!(model.focus_target(), None);
             for target in [button, checkbox, radio_one, radio_two, text_input] {
-                assert_eq!(model.fixture_element_click_task(target), None);
+                assert_eq!(model.page_element_click_task(target), None);
             }
 
             let first_link = model.scene.link_hit_regions()[0].target_node;
@@ -19366,7 +19422,7 @@ mod demo {
         fn external_text_controls_edit_without_fixture_scripts_and_keep_resources() {
             let mut model = rendered_model(480.0);
             let request = begin_external_request(&mut model, "https://example.test/page");
-            let html = "<html><head><link rel='stylesheet' href='site.css'></head><body id='fixture-page'><input id='fixture-text-input' type='text' oninput=\"document.body.setAttribute('data-inline-handler-ran','yes')\"><input id='disabled-remote-input' type='text' disabled><textarea id='remote-textarea'></textarea><button id='remote-button'>Submit</button><img id='remote-image' src='explicit.png' width='32' height='16'><p id='script-status'>Untouched</p><script>document.body.setAttribute('data-ran','yes')</script></body></html>";
+            let html = "<html><head><style>#text-input-label { display: block; width: 120px; height: 20px; }</style><link rel='stylesheet' href='site.css'></head><body id='fixture-page'><input id='fixture-text-input' type='text' oninput=\"document.body.setAttribute('data-inline-handler-ran','yes')\"><label id='text-input-label' for='fixture-text-input'>Text field</label><input id='disabled-remote-input' type='text' disabled><textarea id='remote-textarea'></textarea><button id='remote-button'>Submit</button><img id='remote-image' src='explicit.png' width='32' height='16'><p id='script-status'>Untouched</p><script>document.body.setAttribute('data-ran','yes')</script></body></html>";
             assert!(
                 model
                     .complete_external_load_parts(
@@ -19420,10 +19476,11 @@ mod demo {
             );
             assert!(scene_draws_image(&model));
 
-            let (input, textarea, disabled_input, status, body) = {
+            let (input, input_label, textarea, disabled_input, status, body) = {
                 let document = &model.retained_document.as_ref().unwrap().1;
                 (
                     element_with_id(document, "fixture-text-input").unwrap(),
+                    element_with_id(document, "text-input-label").unwrap(),
                     element_with_id(document, "remote-textarea").unwrap(),
                     element_with_id(document, "disabled-remote-input").unwrap(),
                     element_with_id(document, "script-status").unwrap(),
@@ -19446,38 +19503,7 @@ mod demo {
             );
             assert_eq!(model.page_focus_kind_for_target(disabled_input), None);
 
-            let rect = model
-                .scene
-                .hit_test_items()
-                .iter()
-                .find_map(|item| match item {
-                    HitTestItem::Box { node, rect, .. } if *node == input => Some(*rect),
-                    _ => None,
-                })
-                .expect("the remote text input has a hit-test box");
-            let position = Point::new(
-                rect.origin.x + rect.size.width * 0.5,
-                rect.origin.y + rect.size.height * 0.5,
-            );
             let window = WindowId::new(1);
-            for event in [
-                PlatformEvent::PointerDown {
-                    window,
-                    button: PointerButton::Primary,
-                    position,
-                    shift: false,
-                    alt: false,
-                },
-                PlatformEvent::PointerUp {
-                    window,
-                    button: PointerButton::Primary,
-                    position,
-                },
-            ] {
-                model.event(event, &TestMeasurer).unwrap();
-            }
-            assert_eq!(model.focused_text_input_target(), Some(input));
-
             let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
             let mut application = InteractiveDemo {
                 model,
@@ -19487,6 +19513,17 @@ mod demo {
                 ..InteractiveDemo::default()
             };
             application.sync_page_worker().unwrap();
+            assert_eq!(
+                application.model.page_label_control(input_label),
+                Some(input)
+            );
+            let generation = application.model.document_generation().unwrap();
+            let label_click = external_page_pointer_click(&mut application, input_label);
+            application.submit_page_effects(Some(generation), None, None, Some(label_click), None);
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.focused_text_input_target() == Some(input)
+            });
+            assert_eq!(application.model.focused_text_input_target(), Some(input));
             assert!(MacWindowHandler::text_input_allowed(&application));
             application.submit_page_task(BrowserTaskEvent::KeyDown {
                 target: input,
@@ -19644,6 +19681,386 @@ mod demo {
                     discarded_active_task: false,
                 })
             ));
+        }
+
+        #[test]
+        fn external_checkable_controls_support_pointer_and_keyboard_defaults_without_scripts() {
+            let mut model = rendered_model(480.0);
+            let request = begin_external_request(&mut model, "https://example.test/choices");
+            let html = r#"<html><head><style>#fixture-checkbox, #disabled-external-checkbox, #external-radio-one, #external-radio-two { display: block; width: 18px; height: 18px; } #checkbox-label, #radio-one-label, #radio-two-label { display: block; width: 120px; height: 20px; } input:checked + label { color: #14532d; }</style></head><body id="fixture-page"><form><input id="fixture-checkbox" type="checkbox" onclick="document.body.setAttribute('data-click-ran','yes')"><label id="checkbox-label" for="fixture-checkbox">Check me</label><input id="disabled-external-checkbox" type="checkbox" disabled><input id="external-radio-one" type="radio" name="choice" checked><label id="radio-one-label" for="external-radio-one">First</label><input id="external-radio-two" type="radio" name="choice"><label id="radio-two-label" for="external-radio-two">Second</label><button id="external-submit" type="submit">Submit</button><p id="script-status">Untouched</p><script>document.body.setAttribute('data-script-ran','yes')</script></form></body></html>"#;
+            assert!(
+                model
+                    .complete_external_load_parts(
+                        request.generation,
+                        request.url.clone(),
+                        Ok(external_response(&request, html)),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+
+            let (
+                checkbox,
+                disabled_checkbox,
+                radio_one,
+                radio_two,
+                submit,
+                body,
+                checkbox_label,
+                radio_one_label,
+                radio_two_label,
+            ) = {
+                let document = &model.retained_document.as_ref().unwrap().1;
+                (
+                    element_with_id(document, "fixture-checkbox").unwrap(),
+                    element_with_id(document, "disabled-external-checkbox").unwrap(),
+                    element_with_id(document, "external-radio-one").unwrap(),
+                    element_with_id(document, "external-radio-two").unwrap(),
+                    element_with_id(document, "external-submit").unwrap(),
+                    element_with_id(document, "fixture-page").unwrap(),
+                    element_with_id(document, "checkbox-label").unwrap(),
+                    element_with_id(document, "radio-one-label").unwrap(),
+                    element_with_id(document, "radio-two-label").unwrap(),
+                )
+            };
+            model.refresh_page_focus_candidates();
+            assert_eq!(model.page_focus_candidates.len(), 3);
+            assert_eq!(
+                model
+                    .page_focus_candidates
+                    .iter()
+                    .filter(|candidate| candidate.radio_tab_stop)
+                    .count(),
+                2,
+                "a named radio group contributes one external Tab stop"
+            );
+            assert_eq!(model.page_focus_kind_for_target(disabled_checkbox), None);
+            assert_eq!(model.page_focus_kind_for_target(submit), None);
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(radio_one_label).color,
+                Color::rgb(20, 83, 45)
+            );
+
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            assert!(application.model.page_element_click_task(submit).is_none());
+            assert!(
+                application
+                    .model
+                    .page_element_click_task(disabled_checkbox)
+                    .is_none()
+            );
+            assert_eq!(
+                application.model.page_label_control(checkbox_label),
+                Some(checkbox)
+            );
+
+            let generation = application.model.document_generation().unwrap();
+            let checkbox_click = external_page_pointer_click(&mut application, checkbox_label);
+            application.submit_page_effects(
+                Some(generation),
+                None,
+                None,
+                Some(checkbox_click),
+                None,
+            );
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| document.input_checkedness(checkbox) == Some(true))
+            });
+            assert_eq!(application.model.focus_target(), Some(checkbox));
+            assert_eq!(
+                application
+                    .model
+                    .styles
+                    .as_ref()
+                    .unwrap()
+                    .get(checkbox_label)
+                    .color,
+                Color::rgb(20, 83, 45)
+            );
+            assert_eq!(
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .unwrap()
+                    .1
+                    .get_element_attribute_value(body, "data-click-ran")
+                    .unwrap(),
+                None,
+                "external inline click handlers remain inert"
+            );
+
+            let tab = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            application.submit_page_effects(
+                Some(generation),
+                tab.page_keydown_task,
+                tab.page_keyup_task,
+                tab.page_task,
+                tab.pending_link_default,
+            );
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.focus_target() == Some(radio_one)
+            });
+            let shift_tab = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            application.submit_page_effects(
+                Some(generation),
+                shift_tab.page_keydown_task,
+                shift_tab.page_keyup_task,
+                shift_tab.page_task,
+                shift_tab.pending_link_default,
+            );
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.focus_target() == Some(checkbox)
+            });
+
+            let keydown = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                keydown.page_keydown_task,
+                Some(BrowserTaskEvent::KeyDown {
+                    target,
+                    key: BrowserKey::Space,
+                    ..
+                }) if target == checkbox
+            ));
+            application.submit_page_effects(
+                Some(generation),
+                keydown.page_keydown_task,
+                keydown.page_keyup_task,
+                keydown.page_task,
+                keydown.pending_link_default,
+            );
+            let keyup = application
+                .model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                keyup.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target,
+                    key: KeyboardActivationKey::Space,
+                }) if target == checkbox
+            ));
+            application.submit_page_effects(
+                Some(generation),
+                keyup.page_keydown_task,
+                keyup.page_keyup_task,
+                keyup.page_task,
+                keyup.pending_link_default,
+            );
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.input_checkedness(checkbox) == Some(false)
+                    })
+            });
+            assert_ne!(
+                application
+                    .model
+                    .styles
+                    .as_ref()
+                    .unwrap()
+                    .get(checkbox_label)
+                    .color,
+                Color::rgb(20, 83, 45)
+            );
+
+            let radio_click = external_page_pointer_click(&mut application, radio_two);
+            application.submit_page_task(radio_click);
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .is_some_and(|(_, document)| {
+                        document.input_checkedness(radio_two) == Some(true)
+                    })
+            });
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.input_checkedness(radio_one), Some(false));
+            assert_eq!(document.input_checkedness(radio_two), Some(true));
+            assert_eq!(
+                application
+                    .model
+                    .styles
+                    .as_ref()
+                    .unwrap()
+                    .get(radio_two_label)
+                    .color,
+                Color::rgb(20, 83, 45)
+            );
+
+            let radio_arrow = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::ArrowRight,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            application.submit_page_effects(
+                Some(generation),
+                radio_arrow.page_keydown_task,
+                radio_arrow.page_keyup_task,
+                radio_arrow.page_task,
+                radio_arrow.pending_link_default,
+            );
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.focus_target() == Some(radio_one)
+                    && application
+                        .model
+                        .retained_document
+                        .as_ref()
+                        .is_some_and(|(_, document)| {
+                            document.input_checkedness(radio_one) == Some(true)
+                        })
+            });
+            let document = &application.model.retained_document.as_ref().unwrap().1;
+            assert_eq!(document.input_checkedness(radio_one), Some(true));
+            assert_eq!(document.input_checkedness(radio_two), Some(false));
+            assert_eq!(
+                document
+                    .get_element_attribute_value(body, "data-script-ran")
+                    .unwrap(),
+                None,
+                "external inline scripts remain inert"
+            );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        fn external_page_pointer_click(
+            application: &mut InteractiveDemo,
+            target: NodeId,
+        ) -> BrowserTaskEvent {
+            let rect = application
+                .model
+                .scene
+                .hit_test_items()
+                .iter()
+                .find_map(|item| match item {
+                    HitTestItem::Box { node, rect, .. } if *node == target => Some(*rect),
+                    _ => None,
+                })
+                .expect("the external page target has a hit-test box");
+            let position = Point::new(
+                rect.origin.x + rect.size.width * 0.5,
+                rect.origin.y + rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            application
+                .model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let click = application
+                .model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_task
+                .expect("primary release activates the external page target");
+            assert!(matches!(
+                click,
+                BrowserTaskEvent::ClickWithPosition {
+                    target: click_target,
+                    ..
+                } if click_target == target
+            ));
+            click
+        }
+
+        fn consume_page_updates_until(
+            application: &mut InteractiveDemo,
+            wake_receiver: &std::sync::mpsc::Receiver<()>,
+            mut ready: impl FnMut(&InteractiveDemo) -> bool,
+        ) {
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            application.flush_pending_page_tasks();
+            while !ready(application) {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                assert!(
+                    !remaining.is_zero(),
+                    "page defaults reach the expected state"
+                );
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("page worker updates wake the owner");
+                application.consume_page_updates(Some(&TestMeasurer));
+            }
         }
 
         #[test]

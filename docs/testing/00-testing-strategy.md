@@ -147,7 +147,11 @@ DOM cases cover clean attribute fallback and updates, case-insensitive `type`/`v
 
 ## Static HTTPS text-control editing
 
-`external_text_controls_edit_without_fixture_scripts_and_keep_resources` covers pointer focus and committed text for external text-state inputs and textareas, script-free worker startup, exclusion of disabled and non-text controls from focus, and snapshot rendering that preserves the loaded stylesheet and image. It sends a keydown before text input against fixture-shaped IDs to prove that external content cannot activate the trusted fixture delegates; inline scripts and event-handler attributes remain inert. This deterministic CPU test does not establish physical native keyboard or IME delivery. See [external text-input evidence](../evidence/external-text-input.md).
+`external_text_controls_edit_without_fixture_scripts_and_keep_resources` covers explicit-label pointer focus and committed text for external text-state inputs and textareas, script-free worker startup, exclusion of disabled and non-text controls from focus, and snapshot rendering that preserves the loaded stylesheet and image. It sends a keydown before text input against fixture-shaped IDs to prove that external content cannot activate the trusted fixture delegates; inline scripts and event-handler attributes remain inert. This deterministic CPU test does not establish physical native keyboard or IME delivery. See [external text-input evidence](../evidence/external-text-input.md).
+
+## Static HTTPS checkable controls
+
+`external_checkable_controls_support_pointer_and_keyboard_defaults_without_scripts` covers checkbox and radio Tab stops, explicit-label checkbox activation and focus, pointer radio activation, checkbox Space activation, radio arrow-group focus and checkedness, `:checked` restyling, and disabled/button exclusion. The external worker skips trusted fixture listeners, and the test verifies the page's inline script and event-handler attribute remain inert. The test uses authored dimensions so the controls have rendered hit boxes; it does not establish default native control appearance, physical input delivery, form submission or external script execution. See [external checkable-control evidence](../evidence/external-check-controls.md).
 
 ## Trusted-fixture `ChildNode.remove()` coverage
 
