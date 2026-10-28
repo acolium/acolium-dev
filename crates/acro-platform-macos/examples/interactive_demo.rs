@@ -19667,24 +19667,17 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            model.external_image_action.take();
+            let pending_image_request = match model.external_image_action.take() {
+                Some(ExternalImageAction::Submit(request)) => request,
+                _ => panic!("image document should queue an image batch"),
+            };
             assert_eq!(model.external_history, original_history);
 
-            assert!(
-                model
-                    .complete_external_image_parts(
-                        reload.generation,
-                        reload.url.clone(),
-                        fixture_image_resources().unwrap(),
-                        &TestMeasurer,
-                    )
-                    .unwrap()
-            );
-            let committed_images = model.external_image_resources.clone().unwrap();
             let committed_generation = model.scene.generation();
             let committed_url = model.external_url.clone();
             let committed_document_generation = model.document_generation;
-            assert!(scene_draws_image(&model));
+            assert!(model.external_image_resources.is_none());
+            assert!(!scene_draws_image(&model));
 
             assert!(model.reload(&TestMeasurer).unwrap());
             let reload = match model.external_load_action.take() {
@@ -19711,10 +19704,18 @@ mod demo {
                 model.address.error,
                 Some(super::AddressEntryError::LoadFailed)
             );
-            assert!(Arc::ptr_eq(
-                model.external_image_resources.as_ref().unwrap(),
-                &committed_images
-            ));
+            assert!(model.external_image_resources.is_none());
+            assert!(!scene_draws_image(&model));
+            assert!(
+                model
+                    .complete_external_image_parts(
+                        pending_image_request.generation(),
+                        pending_image_request.document_url().clone(),
+                        fixture_image_resources().unwrap(),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
             assert!(scene_draws_image(&model));
             assert!(
                 element_with_id(&model.retained_document.as_ref().unwrap().1, "kept").is_some()
