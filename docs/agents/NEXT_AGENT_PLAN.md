@@ -3,25 +3,27 @@
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head: `c39af08dcad70b7c81fb250f9a0bcd67cc03f56f` (`demo: apply target styles to static HTTPS pages`), parent `c8862eb6be4c14688174398219ed7d5361b1ac4c`. Its fresh GPT-6 Luna High exact review found no actionable findings; the reviewer inspected the source/diff and did not rerun tests.
-- `6ac130dccf16aaa249c73a394c8dc036274e96b2` — `docs: record external target styling handover`; a fresh GPT-6 Luna High exact review found no actionable findings. The reviewer checked the source-grounded target/history claims, limits, evidence boundaries and next target, and did not rerun tests.
-- This follow-up handover records the exact documentation review before implementation resumes. Its own commit hash and fresh review outcome must be recorded in a later handover before stopping.
+- Source head: `a6c7f495f1d8d31503048c849fa0f699efa514f0` (`demo: preserve external target on reflow`), parent `9af99f9a5cd7f427b5a16e322c1c2b7daa32cdb8`. Its fresh GPT-6 Luna High exact review found no actionable findings; the reviewer checked external target resolution and painted output after zoom/resize and did not rerun tests.
+- `c39af08dcad70b7c81fb250f9a0bcd67cc03f56f` (`demo: apply target styles to static HTTPS pages`) and docs commit `6ac130dccf16aaa249c73a394c8dc036274e96b2` (`docs: record external target styling handover`) both received fresh GPT-6 Luna High exact reviews with no actionable findings. `9af99f9a5cd7f427b5a16e322c1c2b7daa32cdb8` (`docs: record clean target handover review`) records the exact docs-review result and also received a fresh exact review with no actionable findings. These reviewers did not rerun tests.
+- This handover records the external-target reflow correction and the exact reviews required before implementation resumed. Its own commit hash and fresh review outcome must be recorded in a later handover before stopping.
 - No PR is attached. Do not push or create a PR without explicit authorization. Keep `.github/workflows/` absent; hosted CI remains prohibited.
 - Earlier navigation source review history: `8f1f97d3d99c9be6e08879ac6231cf5aee0067f4` received two P2 findings, corrected by `9fe92db2a7f1677e9403d2bd4f076d0a9b8ef935`; its leading-BOM finding was corrected by `f8afb51676b620a82aad76611467d09da555dafb`, whose exact review was clean. Documentation commit `754b40cf2a36fe04ebccd6c3d8b700c84c532b90` received two P2 findings about cross-document history loads and mode-specific toolbar history availability; `c8862eb6be4c14688174398219ed7d5361b1ac4c` corrected them and received a clean exact review.
 
 ## Target completed — Selectors Level 3 `:target` on static HTTPS documents
 
-Initial external rendering now resolves the URL fragment against the parsed document and supplies the connected target before style/layout/paint. Same-document fragment visits and history traversal restyle the retained static document, clear unresolved targets, and update scroll without a main-document load. Cross-document Back/Forward retains its load behavior and applies the destination target before paint. Lookup tries the raw URL fragment as an exact ID first, then percent-decoded UTF-8 with one leading U+FEFF removed; `+` remains literal. External restyles keep empty image resources and no linked stylesheets. Fixture target behavior remains unchanged.
+Initial external rendering now resolves the URL fragment against the parsed document and supplies the connected target before style/layout/paint. Same-document fragment visits and history traversal restyle the retained static document, clear unresolved targets, and update scroll without a main-document load. Cross-document Back/Forward retains its load behavior and applies the destination target before paint. Zoom and viewport resize rebuilds resolve the current target again before rendering. Lookup tries the raw URL fragment as an exact ID first, then percent-decoded UTF-8 with one leading U+FEFF removed; `+` remains literal. External restyles keep empty image resources and no linked stylesheets. Fixture target behavior remains unchanged.
 
 ## Commit created
 
 - `c39af08dcad70b7c81fb250f9a0bcd67cc03f56f` — `demo: apply target styles to static HTTPS pages`; fresh GPT-6 Luna High exact review: no actionable findings.
+- `a6c7f495f1d8d31503048c849fa0f699efa514f0` — `demo: preserve external target on reflow`; fresh GPT-6 Luna High exact review: no actionable findings.
 
 ## Verification actually performed
 
 - Focused external demo suite: `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo external_` passed 12 tests.
 - Fixture target regression: `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo fragment_targets_style_initial_navigation_and_missing_fragments` passed.
 - On the exact source commit, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0: workspace tests/doctests, 232 interactive-demo tests, 2 native-render example tests, and strict Clippy passed.
+- The reflow correction's focused test `external_target_styles_survive_zoom_and_resize_rebuilds` passed; the full local gate on exact commit `a6c7f49` exited 0 with 233 interactive-demo tests, 2 native-render example tests, workspace tests/doctests and strict Clippy.
 - `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed with render traces matching fixtures.
 - The exact source reviewer inspected the target lookup, load/history/restyle paths, fixture behavior and external resource boundary; no actionable findings. The reviewer did not rerun tests.
 
@@ -32,7 +34,7 @@ Initial external rendering now resolves the URL fragment against the parsed docu
 
 ## Before/after observations
 
-Before `c39af08`, static HTTPS documents did not apply `:target` on initial render, same-document fragment navigation, or history updates. After it, initial and cross-document destination targets style before paint, while same-document fragment/history changes restyle and scroll without a document load. Raw-percent IDs take precedence over decoded IDs, with BOM and plus behavior covered by the URL decoder contract.
+Before `c39af08`, static HTTPS documents did not apply `:target` on initial render, same-document fragment navigation, or history updates. After `c39af08` and `a6c7f49`, initial and cross-document destination targets style before paint, same-document fragment/history changes restyle and scroll without a document load, and page zoom/resize reflows retain the current target style. Raw-percent IDs take precedence over decoded IDs, with BOM and plus behavior covered by the URL decoder contract.
 
 ## Known limitations and risks
 
@@ -43,17 +45,17 @@ Before `c39af08`, static HTTPS documents did not apply `:target` on initial rend
 
 ## Why this handover was prepared
 
-The planned external `:target` slice is complete, fully locally verified and received a clean exact review. Architecture, testing, performance, roadmap and evidence notes are being reconciled before the next external rendering feature. After this docs-only commit receives its own fresh exact review, continue the active user goal without waiting for another approval.
+The external `:target` slice and its zoom/resize correction are fully locally verified and received clean exact reviews. Architecture, testing, roadmap and evidence notes are being reconciled before the next external rendering feature. After this docs-only commit receives its own fresh exact review, continue the active user goal without waiting for another approval.
 
 ## Next bounded target — same-origin linked stylesheets for static HTTPS pages
 
-Connect bounded asynchronous stylesheet fetching to the external static-document render path. Discover eligible stylesheet references from the parsed document, fetch credential-free HTTPS stylesheets only when they resolve to the external document's same origin, validate responses, and apply successful sources in document order. Initial render should include available validated styles; subsequent target/interaction restyles must reuse the retained source set. Keep failed sheets isolated so the document and other valid stylesheets remain usable.
+Connect bounded asynchronous stylesheet fetching to the external static-document render path. Render accepted HTML without waiting on stylesheet network work, then apply a settled set of successful stylesheets in document order through a full render. Discover eligible references from the parsed document, fetch credential-free HTTPS stylesheets only when they resolve to the external document's same origin, and validate their responses. Later target/interaction/zoom/resize restyles must reuse the retained source set. Keep failed sheets isolated so the document and other valid stylesheets remain usable.
 
 **Before editing:** read the current stylesheet discovery, response-set, resource budget, transport, cancellation/generation and renderer contracts. Confirm the current caps and whether `media` and `type` are evaluated, inspect which CSS `@`/URL constructs can initiate work, and verify that CSS `@import` and `url()` do not fetch resources. Inspect external load completion, fragment restyle, cross-document history replacement and disposal so no stylesheet survives another document generation. Do not assume existing APIs enforce transport body/decompression limits or same-origin policy unless verified in source/tests.
 
 **Scope:** one bounded same-origin external-CSS path, asynchronous request ownership, document-generation cancellation, response validation/retention, initial style application, target/interaction restyles, focused deterministic tests and matching docs/evidence. Keep the trusted fixture's local stylesheet flow and current DOM/URL interfaces intact.
 
-**Invariants:** preserve discovery/document order regardless of response completion order; obey existing 32-reference, URL-byte and 1 MiB retained-source limits unless source inspection proves a stricter authoritative contract; validate HTTPS, exact same-origin URL, response generation, success status, `text/css`, UTF-8 and bounded transport bytes; reject redirects; perform network work off the UI thread; bound active/pending work and cancel stale generations. A failed stylesheet must not replace the committed document or block other valid sheets. Do not fetch CSS `@import`, CSS `url()` resources, images or scripts. External documents remain static. Keep all source text retained only for its document generation.
+**Invariants:** preserve discovery/document order regardless of response completion order; obey existing 32-reference, 64 KiB accepted-URL and 1 MiB retained-source limits unless source inspection proves a stricter authoritative contract; validate HTTPS, exact same-origin URL, response identity/generation, success status, `text/css`, UTF-8 and bounded transport bytes; reject redirects; perform network work off the UI thread; bound active/pending work, aggregate deadline and cancellation; discard stale generations. A failed stylesheet must not replace the committed document or block other valid sheets. Do not fetch CSS `@import`, CSS `url()` resources, images or scripts. External documents remain static. Keep all source text retained only for its document generation.
 
 **Evidence:** deterministic loader/response tests for success, MIME/charset/status/body caps, same-origin rejection, redirects, cancellation and stale generations; reversed completion order proving cascade source order; computed style and paint proving CSS reaches output; a fragment or interaction restyle proving loaded sources persist; and fixture tests proving no unintended external request. Run focused tests, full local gate, formatting, diff checks and the no-CI assertion. Record native evidence only if actually observed.
 
