@@ -123,7 +123,7 @@ Every behavior should be reachable through deterministic tests below the platfor
 
 ## Bounded external image response policy
 
-`crates/acro-browser/src/image_response.rs` covers successful response statuses, requested-resource URL identity while ignoring fragments, PNG/JPEG media types, identity content encoding and the encoded-body size boundary. The pure response policy does not establish streaming enforcement, redirect handling, signature validation, decoding, rendering or native interaction. See [external image response evidence](../evidence/external-image-responses.md).
+`crates/acro-browser/src/image_response.rs` covers HTTP `200 OK` acceptance, other-status rejection, requested-resource URL identity while ignoring fragments, PNG/JPEG media types, identity content encoding and the encoded-body size boundary. The pure response policy does not establish streaming enforcement, redirect handling, signature validation, decoding, rendering or native interaction. See [external image response evidence](../evidence/external-image-responses.md).
 
 ## CSS Media Queries Level 3 `aspect-ratio` coverage
 

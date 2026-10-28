@@ -25,7 +25,7 @@ pub fn validate_image_response_headers(
     content_type: Option<&str>,
     content_encoding: Option<&str>,
 ) -> Result<ImageFormat, ImageResponseFailure> {
-    if !(200..300).contains(&status) {
+    if status != 200 {
         return Err(ImageResponseFailure::HttpStatus(status));
     }
     if !same_resource_url(requested_url, response_url) {
@@ -103,7 +103,7 @@ mod tests {
             validate_image_response_headers(
                 &requested,
                 &response,
-                206,
+                200,
                 Some("image/jpeg"),
                 Some(" Identity\t"),
             ),
@@ -112,12 +112,20 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_success_status_and_changed_resource_urls() {
+    fn rejects_non_200_status_and_changed_resource_urls() {
         let requested = url("https://example.test/image.png");
-        assert_eq!(
-            validate_image_response_headers(&requested, &requested, 404, Some("image/png"), None,),
-            Err(ImageResponseFailure::HttpStatus(404))
-        );
+        for status in [201, 206, 404] {
+            assert_eq!(
+                validate_image_response_headers(
+                    &requested,
+                    &requested,
+                    status,
+                    Some("image/png"),
+                    None,
+                ),
+                Err(ImageResponseFailure::HttpStatus(status))
+            );
+        }
 
         let redirected = url("https://example.test/other.png");
         assert_eq!(
