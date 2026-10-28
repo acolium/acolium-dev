@@ -32,7 +32,7 @@ Each static HTTPS document now makes the first direct `summary` child of each `d
 
 ## Before/after observations
 
-Before `16d6cae`, static external `<details>` disclosures had no user interaction path. The source slice added focus and pointer/keyboard toggles, closed-content suppression and a marker. Exact review then exposed inconsistent case handling between DOM ownership and layout; `1ffdbbd` fixed summary dispatch, disclosure-parent matching and default block styles for case variants, with a direct-DOM regression.
+Before `16d6cae`, static external `<details>` disclosures had no user interaction path. The source slice added focus and pointer/keyboard toggles, closed-content suppression and a marker. Exact review then exposed inconsistent case handling between DOM ownership and layout; `1ffdbbd` fixed case-insensitive summary marker matching, disclosure-parent matching and default block styles for case variants, with a direct-DOM regression.
 
 ## Known limitations and risks
 
