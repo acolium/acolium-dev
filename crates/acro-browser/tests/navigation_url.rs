@@ -23,6 +23,18 @@ fn resolves_relative_and_fragment_references_against_an_explicit_base() {
 }
 
 #[test]
+fn decoded_fragment_supports_dom_identifiers_and_keeps_plus_literal() {
+    let page = NavigationUrl::parse("https://example.test/#foo%20bar+%E2%9C%93").unwrap();
+    assert_eq!(page.decoded_fragment().as_deref(), Some("foo bar+✓"));
+    assert_eq!(
+        NavigationUrl::parse("https://example.test/#")
+            .unwrap()
+            .decoded_fragment(),
+        Some(std::borrow::Cow::Borrowed(""))
+    );
+}
+
+#[test]
 fn rejects_unsupported_schemes_and_embedded_credentials() {
     for source in [
         "http://example.test/",

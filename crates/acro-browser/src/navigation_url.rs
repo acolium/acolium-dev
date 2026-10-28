@@ -1,7 +1,9 @@
+use std::borrow::Cow;
 use std::fmt;
 
 use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
+use percent_encoding::percent_decode_str;
 use url::Url;
 
 pub const MAX_NAVIGATION_URL_BYTES: usize = 8 * 1024;
@@ -83,6 +85,14 @@ impl NavigationUrl {
     #[must_use]
     pub fn as_url(&self) -> &Url {
         &self.0
+    }
+
+    /// Decodes the URL fragment for lookup against DOM identifiers.
+    #[must_use]
+    pub fn decoded_fragment(&self) -> Option<Cow<'_, str>> {
+        self.0
+            .fragment()
+            .map(|fragment| percent_decode_str(fragment).decode_utf8_lossy())
     }
 
     fn from_url(url: Url, has_raw_userinfo: bool) -> Result<Self, NavigationUrlError> {

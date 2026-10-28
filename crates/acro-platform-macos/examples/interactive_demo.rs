@@ -6679,6 +6679,7 @@ mod demo {
                 let url = match base_url.resolve(&request.href) {
                     Ok(url) => url,
                     Err(error) => {
+                        self.cancel_pending_external_load();
                         self.address.error = Some(AddressEntryError::from_url(error));
                         return self.refresh_address_chrome(font);
                     }
@@ -6935,20 +6936,25 @@ mod demo {
         }
 
         fn set_fragment_scroll_offset(&mut self, viewport_height: f32) {
-            let fragment = if self.external_mode {
-                self.external_url
-                    .as_ref()
-                    .and_then(|url| url.as_url().fragment())
+            let anchor_top = if self.external_mode {
+                self.external_url.as_ref().and_then(|url| {
+                    let fragment = url.as_url().fragment()?;
+                    self.anchor_offsets.get(fragment).copied().or_else(|| {
+                        url.decoded_fragment().and_then(|fragment| {
+                            self.anchor_offsets.get(fragment.as_ref()).copied()
+                        })
+                    })
+                })
             } else {
-                self.navigation.location().fragment.as_deref()
+                self.navigation
+                    .location()
+                    .fragment
+                    .as_deref()
+                    .and_then(|fragment| self.anchor_offsets.get(fragment).copied())
             };
-            self.scroll_offset.y = self
-                .anchor_offsets
-                .get(fragment.unwrap_or_default())
-                .copied()
-                .map_or(0.0, |top| {
-                    bounded_scroll_offset(0.0, top, self.content_height, viewport_height)
-                });
+            self.scroll_offset.y = anchor_top.map_or(0.0, |top| {
+                bounded_scroll_offset(0.0, top, self.content_height, viewport_height)
+            });
         }
 
         fn apply_snapshot(
@@ -19045,13 +19051,21 @@ mod demo {
                 "https://cdn.example.test/assets/next.html"
             );
 
-            model.cancel_pending_external_load();
-            model.external_load_action = None;
             let (activated, action) = click_link(&mut model, "http://unsafe.example/", 520.0);
             assert!(activated);
-            assert_eq!(action, None);
+            assert_eq!(action, Some(ExternalLoadAction::Cancel));
             assert_eq!(model.pending_external_load, None);
             assert_eq!(model.address.error, Some(AddressEntryError::Unsupported));
+            assert!(
+                !model
+                    .complete_external_load_parts(
+                        request.generation,
+                        request.url.clone(),
+                        Ok(external_response(&request, "<p>Cancelled destination</p>")),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
 
             let mut no_base_model = rendered_model(520.0);
             let page =
@@ -19129,7 +19143,7 @@ mod demo {
                     page.url.clone(),
                     Ok(external_response(
                         &page,
-                        "<a href='#target'>Jump</a><div style='height: 1200px'></div><h1 id='target'>Target</h1>",
+                        "<a href='#target%20section'>Jump</a><div style='height: 1200px'></div><h1 id='target section'>Target</h1>",
                     )),
                     &TestMeasurer,
                 )
@@ -19138,7 +19152,7 @@ mod demo {
             let pending = begin_external_request(&mut model, "https://example.test/pending");
             model.external_load_action.take();
 
-            let (activated, action) = click_link(&mut model, "#target", 360.0);
+            let (activated, action) = click_link(&mut model, "#target%20section", 360.0);
             assert!(activated);
             assert_eq!(action, Some(ExternalLoadAction::Cancel));
 
@@ -19156,7 +19170,7 @@ mod demo {
             );
             assert_eq!(
                 model.external_url.as_ref().map(NavigationUrl::as_str),
-                Some("https://example.test/page#target")
+                Some("https://example.test/page#target%20section")
             );
             assert_eq!(model.external_history.len(), initial_history_len + 1);
             assert!(model.scroll_offset.y > 0.0);
