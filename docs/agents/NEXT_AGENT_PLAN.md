@@ -1,60 +1,58 @@
 # Next Agent Plan — CSS 3.0, ES2026 JavaScript, and User Interactivity
 
-## Current handover — trusted-fixture Element `replaceChildren()`
+## Current handover — bounded main-document response validation
 
 ### Repository state and review gates
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Source head: `d29e1c7d575a60a6fcca489b08282f5858718f00` (`dom: add bounded Element replaceChildren`), parent `bb228463d0322a284b0b037d7d66d38719c78ff8`.
-- Fresh GPT-6 Luna High subagent `/root/review_replacechildren_d29e1c7` reviewed the exact source commit and found no actionable findings. It checked the complete diff and independently passed `git diff --check` plus the focused DOM/script suite (8 DOM and 2 script tests).
-- The preceding docs commit `bb228463d0322a284b0b037d7d66d38719c78ff8` (`docs: record Element append and prepend handover`) received a fresh exact-commit GPT-6 Luna High review by `/root/review_append_prepend_handover_bb22846`; no actionable findings.
-- Earlier source commit `cd56a991ebb6da5c2c9624b66bf1c82bb2179a79` (`dom: add bounded Element append and prepend`) and docs correction `1da587d7e053786f4e7cc8c4700a70ee2314211b` were also exact-reviewed with no open findings. The correction addresses a P2 finding from review of `407744b1b242e344c9303d0e2d300a1b66aadffe` about the stored predecessor link.
-- The current documentation/handover commit must be exact-reviewed by a fresh GPT-6 Luna High subagent before any following commit. Its own hash is recorded in the next handover.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Source head: `326212a9f005115c23e7532c670d15a5ceb9ff7a` (`browser: bind HTML responses to requested URLs`), parent `9dacc112df24d792f20274e4e1117bbaee5cb74e`.
+- Fresh GPT-6 Luna High subagent `/root/review_url_binding_326212a` reviewed the exact correction commit and found no actionable findings. It checked the complete diff, `git diff --check`, and the focused five-test response suite.
+- The first response-contract commit `9dacc112df24d792f20274e4e1117bbaee5cb74e` was reviewed by fresh GPT-6 Luna High subagent `/root/review_main_document_9dacc11`. It found one P2 issue: response URLs were not checked against the navigation request URL. The correction binds both URLs, ignores only URL fragments for HTTP target comparison, and records that generation and request URL must come from the same request.
+- The preceding handover commit `5123d6260a6708341dcd2fc32649d3dea387d298` received an exact GPT-6 Luna High review by `/root/review_replacechildren_docs_5123d62` with no actionable findings. Earlier DOM source and correction commits are recorded in the historical handovers below.
+- This documentation/handover commit must be exact-reviewed by a fresh GPT-6 Luna High subagent before any following commit. Its own hash and review result are recorded in the next handover.
 - No pull request is attached. Keep `.github/workflows/` absent. Do not push or create a pull request without explicit authorization.
 
 ### Target completed
 
-Add Element-only `replaceChildren()` for the trusted fixture. Zero arguments clear direct children; one argument accepts a detached, same-runtime, same-generation Element or Text subtree and atomically replaces all direct children. Empty clears are no-ops. Detached Element parents are valid. A successful mutation advances the document revision once and returns `undefined`. The implementation preflights receiver/argument kinds, sibling-chain consistency, detached/root/cycle constraints and revision availability. Removed subtrees keep their arena IDs, links and wrapper identities. Text and Document wrappers do not expose the method; strings, fragments, multiple arguments and one-step reparenting remain unsupported.
+Add a platform-neutral static HTML response value in `acro-browser`. It accepts only a matching navigation generation, the same HTTP request target after ignoring fragments, status 200, `text/html`, absent or UTF-8 charset, absent or `identity` content encoding, valid UTF-8, and at most 8 MiB of body bytes. It retains the request URL and generation with the HTML. The body-length check runs after construction receives a `Vec<u8>`, so an eventual transport must enforce the cap while streaming. No transport or user-facing external navigation is connected.
 
 ### Commits created in this work sequence
 
-- `1da587d7e053786f4e7cc8c4700a70ee2314211b` — `docs: correct DOM insertion predecessor note`.
-- `cd56a991ebb6da5c2c9624b66bf1c82bb2179a79` — `dom: add bounded Element append and prepend`.
-- `bb228463d0322a284b0b037d7d66d38719c78ff8` — `docs: record Element append and prepend handover`.
-- `d29e1c7d575a60a6fcca489b08282f5858718f00` — `dom: add bounded Element replaceChildren`.
+- `9dacc112df24d792f20274e4e1117bbaee5cb74e` — `browser: validate bounded HTML responses`.
+- `326212a9f005115c23e7532c670d15a5ceb9ff7a` — `browser: bind HTML responses to requested URLs`, correcting the P2 review finding.
 - This handover/evidence commit records the current docs; its hash and exact review state will be recorded by its successor.
 
 ### Verification actually performed
 
-- Focused DOM/script tests passed: `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 RUST_TEST_THREADS=1 cargo +1.87.0 test -p acro-dom -p acro-script --locked replace_children` (8 DOM and 2 script tests).
-- `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed after the source changes, including workspace unit/doctests, 198 `acro-script` tests, 219 interactive-demo tests, 2 native-render tests, strict Clippy and the no-hosted-CI assertion.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed before the source commit. The exact source reviewer repeated `git diff --check` and the focused test command.
-- The documentation-only change is checked with `git diff --check` and `./scripts/assert-no-ci.sh`; no source tests are rerun for documentation edits.
+- Focused response tests passed on the corrected source: `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 RUST_TEST_THREADS=1 cargo +1.87.0 test -p acro-browser --locked main_document_response` (5 tests).
+- `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed after the response URL binding and metadata API correction, including workspace unit/doctests, 219 interactive-demo tests, 2 native-render tests, strict Clippy and the no-hosted-CI assertion.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. Both source reviewers ran the focused response suite and exact diff check for their respective commits.
+- This docs-only change is checked with `git diff --check` and `./scripts/assert-no-ci.sh`; source tests are not rerun for documentation edits.
 
 ### Before/after observations
 
-Before this slice, trusted-fixture Elements could append, prepend or replace one direct child, and `Node.textContent` could clear/replace children with text. They could not replace all children with a retained node subtree. They now can do so in one revision while preserving detached-subtree identity. Tests cover order, links, identity, budgets, sidecars, selectors, focus and atomic errors.
+Before this slice, browser navigation had bounded URL parsing and history but no typed main-document response value. The value now validates the limited static HTML response contract and carries the request identity needed for a later generation-safe loader. It is not used by the interactive demo or a network transport.
 
 ### Verification not performed and evidence limits
 
-No method-specific latency, allocation-count or RSS benchmark was run. No native app-window input, physical-input or external-browser interoperability check was performed. The behavior is a bounded trusted-fixture subset and does not establish full ParentNode semantics, CSS 3.0, ES2026 or browser readiness.
+No streamed response test, TLS test, deadline/cancellation test, live navigation integration, native app run, latency benchmark, allocation profile or RSS measurement was performed. The 8 MiB validation occurs after a `Vec<u8>` is passed in; it does not prove a transport stayed within the limit while receiving data. This slice does not establish HTTPS loading, CSS 3.0, ES2026 or browser readiness.
 
 ### Why this handover was prepared
 
-The source target, focused checks, full local gate and exact source review are complete. The broad product-readiness objective remains active; proceed to the next bounded phase below.
+The response validation slice, correction, focused tests, full local gate and exact correction review are complete. The broad product-readiness objective remains active; proceed to the next bounded response-streaming slice below.
 
-## Next bounded target — user-requested static HTTPS main-document loading
+## Next bounded target — chunk-wise bounded HTML response building
 
-Build the first external-page navigation slice around one credential-free HTTPS URL entered explicitly by the user. The browser should validate TLS, fetch only the top-level HTML document, enforce finite response/time budgets, and parse/render it in a fresh navigation generation. For this first slice, do not follow redirects, load external stylesheets/images/scripts, send cookies or authentication, or execute page JavaScript. Reject unsupported status, MIME, encoding and oversized responses visibly; never publish a result after its navigation has been canceled or superseded.
+Replace transport-owned response accumulation with an `acro-browser` builder that accepts body chunks only after validating response metadata. Enforce the 8 MiB limit before retaining each chunk, use checked length arithmetic and fallible reservation, latch terminal errors so a failed builder cannot later publish, and validate UTF-8 when finishing. Keep `from_parts` as a bounded already-materialized test/convenience path or route it through shared validation without copying the body. Do not add network I/O or application integration in this slice.
 
-**Invariants:** reuse `NavigationUrl` validation and existing navigation generations. Keep request execution off the UI event path. Require normal platform certificate validation. Bound streamed bytes before retaining the response, cap URL bytes with the current 8 KiB limit, and ensure cancellation/stale-generation checks precede document publication. Keep network access absent from parser/style/script code; external page scripts remain disabled. Do not create a redirect loop or silently downgrade schemes. The first implementation must preserve fixture navigation and same-document fragment behavior.
+**Invariants:** preserve exact generation and request/response URL binding, including fragment-insensitive HTTP target comparison; do not retain a chunk that exceeds the cap; make oversize/allocation failures sticky; keep rejected response metadata and failed body storage releasable; retain no transport-specific types in browser or parser code. Keep external page scripts disabled.
 
-**Recommended first actions:** inspect the full Phase 6 section of `docs/roadmap/00-roadmap.md`, `docs/architecture/05-javascript-runtime.md`, current `NavigationController` and `NavigationUrl`, stylesheet response/resource ownership code, `Cargo.toml` TLS/network dependencies, and the interactive demo address-field and navigation worker paths. Confirm which parts can be reused and define a concrete response byte/deadline policy before code. Add an injectable transport boundary so response, cancellation, supersession, status, MIME, encoding and byte-limit behavior are deterministic in local tests. Add a local TLS acceptance path only if it can use test-only certificates without weakening production verification. Verify address entry, loading/error states, fixture navigation regression tests, `./scripts/check-local.sh`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh`.
+**Recommended first actions:** inspect `main_document_response.rs`, existing stylesheet response retention and relevant response tests. Define whether allocation failure needs a dedicated public error. Add deterministic split-chunk, exact-limit, over-limit, sticky-error, invalid-UTF-8 and metadata-rejection tests. Run the focused response suite, `./scripts/check-local.sh`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh`; inspect capacity behavior and avoid a retained buffer larger than the response cap.
 
-**Non-goals for this target:** redirects, HTTP, credentials, cookies, cache, downloads, external CSS/images, page JavaScript, general origin/process isolation, browser-wide Fetch/WebIDL conformance and an overall readiness claim. The roadmap's larger milestone remains real static-page loading plus external CSS and staged interactive JavaScript; ship those as separately reviewed increments.
+**Non-goals for this target:** a transport, redirects, HTTP, cookies, cache, downloads, external CSS/images, page JavaScript, app address integration and an overall readiness claim.
 
-**Stop condition:** a user can enter one supported HTTPS URL, receive bounded static HTML through validated TLS, and see it parsed/rendered only for the current navigation generation; failures and cancellation are deterministic, the existing fixture workflow still passes, local gates pass, and the source commit has an exact fresh GPT-6 Luna High review before the next commit.
+**Stop condition:** tests prove the builder retains no more than 8 MiB, rejects overflow permanently, and produces only valid UTF-8 responses after metadata and generation/URL validation; the focused and full local gates pass, and the exact source commit receives a fresh GPT-6 Luna High review before the next commit.
 
-**Review gate:** use a fresh GPT-6 Luna High subagent to review every exact commit before creating the following commit. Resolve actionable findings in a separate coherent commit and review that correction before proceeding.
+**Following slices, in order:** add an injectable bounded HTTPS transport with platform TLS verification, no redirects, response and deadline limits, and deterministic cancellation/supersession tests; then connect user-entered `NavigationUrl` to loading/error states and current-generation page parse/render while preserving fixtures. Keep external CSS and page scripts separate, with scripts disabled until isolation and budgets are proven. Use a fresh GPT-6 Luna High subagent to review every exact commit before creating the next commit; resolve findings in a separate reviewed correction commit.
 
 ## PR / CI constraints
 
