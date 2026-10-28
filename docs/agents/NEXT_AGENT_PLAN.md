@@ -2,65 +2,64 @@
 
 ## Repository state
 
-- Branch: codex/product-readiness-css-js-2026-10-23.
-- Static HTTPS integration source commit: faadce6a6cd6c52d0d2403968b4d86d5819a2685 (platform: render static HTTPS documents), parent 2efd5ae49f67e33a2c7e72af7f64a11e9c5ff598.
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Source head before this documentation handover: `f8afb51676b620a82aad76611467d09da555dafb` (`browser: strip BOM from decoded fragments`). This documentation commit must be exact-reviewed; record its hash and review outcome in the next handover.
 - No PR is attached. Do not push or create a PR without explicit authorization.
-- Keep .github/workflows/ absent; hosted CI remains prohibited.
-- Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Source commit faadce6 received that review: no source-level findings; its P2 documentation-drift finding was corrected in 7dddc31. Docs commit 7dddc31 was reviewed by /root/review_static_https_docs_7dddc31; it found two P2 documentation/plan gaps, corrected in this follow-up. Neither reviewer ran tests or a native demo.
-- This handover/docs commit must be exact-reviewed before any subsequent implementation commit; record its hash and outcome in the next handover.
+- Keep `.github/workflows/` absent; hosted CI remains prohibited.
+- Exact commit reviews: `8f1f97d3d99c9be6e08879ac6231cf5aee0067f4` received two P2 findings (pending-load cancellation after unsupported href and percent-encoded fragment lookup), corrected by `9fe92db2a7f1677e9403d2bd4f076d0a9b8ef935`. Review of `9fe92db` found a leading-BOM fragment-decoding P2, corrected by `f8afb51676b620a82aad76611467d09da555dafb`. Fresh GPT-6 Luna High review of exact commit `f8afb51` found no actionable findings. Reviewers inspected source but did not run tests.
 
-## Target completed — user-triggered static HTTPS document
+## Target pursued — explicitly activated HTTPS links and bounded history
 
-The macOS interactive demo now accepts either its existing fixture routes or an absolute, credential-free HTTPS address capped at 8 KiB. A typed effect sends requests to MainDocumentLoader, which keeps one active request and one replaceable pending request on a background thread. The event-loop waker delivers completion to the UI/render owner. Completions are accepted only when the pending generation and URL match and the response identity matches both again. Loading/failure status is bounded. Successful status-200 UTF-8 text/html identity-encoded documents up to 8 MiB render through the existing pipeline as static HTML.
+The opt-in macOS demo now accepts explicit primary-pointer or keyboard activation of links in a committed static HTTPS document. It resolves against the page URL and the supported direct-child HTML `<head><base href>` subset, validates credential-free HTTPS, and uses a separate external history capped at 16 URLs. Back, Forward, Reload, branch truncation, fragment-only navigation and return to the exact saved fixture document/scroll/history are covered. Fragment-only navigation changes URL/history and scroll without a load. Unsupported resolution cancels pending external work; stale/failed loads preserve the committed page/history. External documents remain static: they do not run page scripts, start the fixture worker, fetch stylesheets/images, follow redirects or trigger downloads.
 
-Fixture navigation/history remain separate from external document state. Back from an external page restores the same fixture document, scroll and local history. External documents do not run scripts, start the fixture worker, load linked CSS/images, navigate links, follow redirects or trigger downloads. A failed load leaves the last committed document visible. The transport uses platform TLS trust, disables cookies/cache, rejects redirects and enforces cancellation plus a 30-second deadline; the loader drop path does not join on the UI thread.
+## Commits created for this target
 
-## Commits created in this session
-
-- faadce6a6cd6c52d0d2403968b4d86d5819a2685 — platform: render static HTTPS documents.
-
-The source review followed the source commit before this docs commit. It traced cancellation/replacement, stale completion checks, fixture restoration, static rendering and the no-worker path. Its only actionable finding was stale product documentation, fixed here.
+- `8f1f97d3d99c9be6e08879ac6231cf5aee0067f4` — `demo: support bounded HTTPS link navigation` (two findings were corrected afterward).
+- `9fe92db2a7f1677e9403d2bd4f076d0a9b8ef935` — `browser: harden static HTTPS link navigation` (leading-BOM finding corrected afterward).
+- `f8afb51676b620a82aad76611467d09da555dafb` — `browser: strip BOM from decoded fragments` (fresh exact review clean).
+- The documentation/evidence reconciliation and this handover are the next docs-only commit; its hash and exact review must be recorded in the following handover.
 
 ## Verification actually performed
 
-- RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh exited 0 on the exact source commit. Workspace unit tests/doctests passed; the interactive-demo suite passed 223 tests, native-render example passed 2 tests, and strict Clippy completed.
-- cargo +1.87.0 fmt --all -- --check passed.
-- git diff --check and ./scripts/assert-no-ci.sh passed; no hosted CI configuration is present.
-- LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh reported that render traces match fixtures.
-- CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh passed the nine pixel baselines plus zoomed-overlay and block-scroll probes. This is renderer evidence, not a live HTTPS-window or physical-input result.
-- CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh packaged target/AcroliumPreview.app, and /usr/bin/open -n opened it successfully. App inventory reported Acrolium Preview running, but CUA could not bind its native window: display-name lookup failed and bundle-ID attachment timed out. The HTTPS address flow was therefore not visibly exercised.
-- The macOS transport had a live https://example.com/ fetch on an earlier transport commit; no live fetch was repeated on faadce6.
-
-## Before/after observations
-
-Before this slice, HTTPS URL/response validation, a macOS transport and a bounded asynchronous loader existed, but the demo address field only submitted local fixture routes. After this slice, a user can submit a validated absolute HTTPS URL and render its response as a static document without mutating fixture history. The demo exposes loading/failure status and Back returns to the exact saved fixture view.
+- On exact source head `f8afb51`, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0: workspace tests/doctests, 229 interactive-demo tests, 2 native-render example tests, strict Clippy, formatting and the local no-CI assertion passed.
+- Focused regression passed: `cargo +1.87.0 test --locked -p acro-browser --test navigation_url decoded_fragment_supports_dom_identifiers_and_keeps_plus_literal`.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed after the source change.
+- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed on `9fe92db`; the later BOM-only URL-decoding change does not alter the fixture render path.
+- The exact review of `f8afb51` found no source findings and ran `git diff --check`; it did not rerun tests.
 
 ## Verification not performed and evidence limits
 
-No user-triggered live HTTPS navigation was observed because the native window could not be attached through CUA. No linked stylesheet/image fetch, remote script execution, external-link navigation, non-macOS verification, matched network/render benchmark, allocator/RSS measurement, CSS 3.0 conformance run or ES2026 conformance run was performed. The body cap does not bound Foundation callback buffers or parse/layout CPU. The app preview and native renderer smoke do not prove physical keyboard/pointer/IME behavior.
+- No visible native-window activation of an external link or user-triggered live HTTPS navigation was observed. The native-render smoke attempt failed before capture because LaunchServices returned `NSOSStatusErrorDomain -10822` (`kLSServerCommunicationErr`); running the example directly logged invalid HIServices XPC and hung in the event loop before it was stopped.
+- No linked CSS/image fetch, remote script execution, non-macOS verification, matched performance benchmark, allocator/RSS measurement, full CSS Level 3 run or ES2026 conformance run was performed. Existing CPU event-replay tests do not prove physical keyboard/pointer/IME delivery.
+
+## Before/after observations
+
+Before this target, the address field could load a static HTTPS document but links in it did not navigate and no external history existed. After these commits, explicit link activation resolves a bounded HTTPS request, tracks at most 16 entries separately from fixture history, supports fragment-only movement and preserves prior committed state on rejection/failure/staleness. Percent-encoded identifiers are decoded for DOM lookup, a leading U+FEFF is stripped, and `+` remains literal.
 
 ## Known limitations and risks
 
-- Only credential-free HTTPS GET main documents are supported. Responses must be status 200, text/html, UTF-8 and identity encoded; redirects are rejected.
-- NavigationUrl validates URL syntax and size but does not restrict host addresses or implement a destination-IP/DNS-rebinding policy.
-- No external history/link navigation, external CSS/images/scripts, cookies, persistent cache, downloads, permissions, system URL handler or general browser security policy is implemented.
-- Static rendering is opt-in through the macOS demo; no claim of full CSS Level 3, ES2026 JavaScript or production browser readiness follows from this slice.
+- The base resolver scans direct children of HTML `<head>` only. It can miss an earlier eligible descendant outside `<head>` and the DOM lacks namespace data to distinguish SVG elements named `base`; do not claim the complete HTML document-base algorithm.
+- Only credential-free HTTPS GET main documents are supported, with status 200, UTF-8 `text/html`, identity encoding and an 8 MiB body limit. Redirects and remote subresources are rejected/unsupported.
+- Navigation URL syntax/size validation does not restrict destination IPs, loopback/private addresses, ports or DNS rebinding. This is not a production browser security policy.
+- The preview remains static for external pages. There is no external CSS, script, image loading, download, cookie/cache support, persistent history, or generalized URL handling.
 
 ## Why this handover was prepared
 
-The address/effect/worker/render path is locally green and exact-reviewed. The required package/app attempt is recorded with its automation limit. The next bounded target below continues user-visible navigation without introducing subresource fetches or page scripts.
+The latest source correction is green under the full local gate and has a clean exact GPT-6 Luna High review. Navigation evidence and stale capability statements are being reconciled before the next CSS interaction slice. After this docs-only commit receives its own exact review, continue the active user goal without waiting for another approval.
 
-## Next bounded target — user-activated HTTPS link navigation and bounded external history
+## Next bounded target — Selectors Level 3 `:target` on static HTTPS documents
 
-Add navigation for links in a committed static HTTPS document. Resolve each activated href using the current bounded NavigationUrl::document_base_url behavior: the page URL or the supported direct HTML-head base child. Do not claim full HTML document-base behavior in this slice. Preserve explicit tests for a direct-head base, no base, an off-head eligible base and an SVG element named base; the current resolver may miss an earlier eligible descendant outside head and cannot distinguish SVG names because Document has no namespace field. Track namespace-aware tree-order base selection as a separate standards-conformance target. Submit only after explicit pointer or keyboard link activation. Maintain a separate bounded external history of at most 16 entries with Back, Forward, Reload and branch truncation; entering external mode from a fixture must preserve the exact fixture document, scroll and history as the return point. Failed navigation must leave the committed page and history position intact. Continue to keep remote documents static: no script execution, stylesheet/image fetch, redirects or automatic link discovery.
+Carry the existing owner-resolved `:target` behavior into external static documents. Initial external rendering must resolve the committed URL fragment against the parsed document and apply target styling before layout/paint. Same-document fragment navigation and external Back/Forward traversal must update or clear the target style as well as scroll position, without issuing a main-document request. Use the already-supported percent-decoded fragment behavior (including leading-BOM removal) and exact DOM ID matching. Keep external documents script-free and resource-free.
 
-**Invariants:** validated credential-free HTTPS is the only route to the transport; every request has a unique generation and URL identity; stale completion/error cannot change page, status or history; active transport work remains off the event/render thread; Back from the first external entry returns to the same fixture view; failed loads do not commit history; fixture history semantics remain unchanged; all history and link parsing storage stays bounded.
+**Before editing:** re-read the current handover and relevant DOM/style/render/navigation contracts; confirm the source assumptions at the checked-out head. In particular inspect `complete_external_load_parts`, `navigate_external_fragment_request`, `current_target_target`, `apply_pending_interaction_restyle_with_press`, `render_html_with_target`, `install_render_output`, and the existing `:target` owner-resolution tests. The current code renders external HTML without an initial target; `current_target_target` and interaction restyling are fixture-gated, while fragment navigation currently updates only URL/history/scroll. The retained external document and styles are already stored after installation. Reconfirm these facts before relying on them.
 
-**Scope:** external anchor default/navigation requests, HTTPS href/base resolution, a separate capped external-history/controller state, event-loop loader integration, chrome address/title updates and deterministic demo tests. Do not expand FixtureLocation or mix external documents into its route enum.
+**Scope:** macOS interactive-demo initial external rendering and interaction restyling, fragment/history state updates, focused deterministic demo regressions, and matching architecture/testing/evidence updates. Reuse current style and rendering APIs; external restyling must keep using empty image resources and no linked stylesheet loading. Avoid changing the general URL or fixture location contracts.
 
-**Evidence:** cover pointer and keyboard activation, relative links with and without a direct-head base, fragment-only and unsupported URL cases, direct-head/no-base/off-head/SVG base behavior, external history/back/forward/branch behavior and the 16-entry cap, failed/stale loads preserving current state, Back to the saved fixture view, and absence of script workers/subresource requests. Preserve the current resolver limitation explicitly; the link slice does not claim the HTML Standard descendant tree-order and namespace algorithm. Run focused demo and URL tests, the full local gate, formatting, diff checks and no-CI assertion. Native HTTPS link UI smoke may be attempted again; report only what is visibly confirmed.
+**Invariants:** only the currently connected element whose exact ID matches the decoded URL fragment receives `:target`; absent/unresolved fragments clear the target; fixture `:target` behavior and its worker target propagation remain unchanged; same-document fragment updates do not fetch; style/layout geometry changes must be followed by correct fragment scroll positioning; external documents remain script/resource-free; all work remains bounded by the current 8 KiB URL and document limits.
 
-**Non-goals:** external stylesheets/images, scripts, redirects, HTTP, downloads, persistent history, target-address security policy, namespace-aware HTML base correction, multi-tab/session restoration and complete web-platform conformance. Afterward, continue separate base-resolution, safe-resource, CSS Level 3, ES2026 and native-interactivity slices without redefining completion around this milestone.
+**Evidence:** cover initial external target styling, percent-encoded IDs, absent/unresolved fragment clearing, same-document link changes, Back/Forward target restoration, target styling reaching paint, no external worker/resource request, and unchanged fixture target behavior. Run focused tests, the full local gate, formatting, diff checks and no-CI assertion. Render/native evidence must be reported only if actually captured; the native LaunchServices limitation above is not proof of UI behavior.
+
+**Non-goals:** complete CSS 3.0 conformance, target/fragment semantics beyond the supported static HTML model, selector/URL redesign, external stylesheets/images/scripts, network/IP policy, incremental invalidation, accessibility, and broad native input certification. Afterward, continue separate bounded base-resolution, safe-resource, CSS, ES2026 JavaScript and user-interactivity slices.
 
 ## PR / CI constraints
 
