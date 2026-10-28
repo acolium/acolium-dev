@@ -14,6 +14,8 @@ Resize, zoom, navigation, reload and full scene rebuilds cancel a captured block
 
 The `trace_html --dump` example exposes DOM nodes, computed styles, layout fragments, and paint commands. `scripts/render-smoke.sh` compares that deterministic trace with `tests/fixtures/basic.trace`.
 
+The macOS demo resolves an external static document's URL fragment before the first style/layout/paint pass so `:target` geometry is correct at initial paint. Same-document fragment and history changes update the owner-supplied target and perform the existing full interaction restyle before fragment scrolling; the external path supplies empty image resources and no linked stylesheets. Cross-document history traversal uses the ordinary load path and resolves the destination target before rendering.
+
 Layout traversal is iterative rather than recursive. A malformed page with extreme nesting therefore grows an explicit heap work stack instead of risking the native thread stack.
 
 ## Retained text, links and native drawing

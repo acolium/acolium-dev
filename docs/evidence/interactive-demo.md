@@ -28,6 +28,10 @@ Back from an HTTPS document returns to the same fixture document, scroll offset 
 - Click an unlinked image to select it. A short click on the linked image follows its allowlisted fixture route, while dragging either image selects it; Command+C copies its alt text when present. This does not copy image pixels.
 - Scroll to move the document transform while retaining the current scene.
 
+## External fragment targets — 2026-10-28
+
+For a static HTTPS page, the demo resolves the raw URL fragment to an exact DOM ID first, then tries its percent-decoded UTF-8 form with one leading U+FEFF removed; `+` stays literal. It applies the resulting `:target` style before initial layout and paint. Same-document fragment visits and Back/Forward between fragment entries update target style and scroll without loading the document. Cross-document Back/Forward performs its existing document load, then styles the destination URL's target before painting. Missing or unresolved fragments clear `:target`. These pages still have no script, linked stylesheet, or image loading. CPU regressions cover BOM fallback, raw-percent precedence, same-document history, cross-document history and target paint; they do not demonstrate a native user gesture on an external page.
+
 ## Explicit fixture label activation — 2026-10-25
 
 The Index fixture's explicit `label[for]` captions target its checkbox, two radio inputs and text input. A supported caption click dispatches the label click and associated control click through the bounded page worker. Checkbox/radio state is pre-activated before control listeners; prevented label clicks skip the control click, while prevented or interrupted control activation restores checkedness and suppresses `input`/`change`. For a text-input label, the demo applies focus only after a matching worker result. When pending-default tracking is full, the app holds one bounded label activation and queues later input until it can submit the click with a result ID.
