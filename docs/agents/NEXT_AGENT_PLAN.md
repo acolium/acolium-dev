@@ -1,40 +1,47 @@
 # Next Agent Plan — CSS 3.0, ES2026 JavaScript, and User Interactivity
 
-## Current handover — CSS `letter-spacing` RTL inline-boundary correction
+## Current handover — trusted-fixture DOM `ChildNode.remove()`
 
 ### Repository state and review gate
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; code head before this handover commit `bea370474ce2f466c820f3d0ecd86a022e7a7c2e`. This planning commit cannot record its own hash; the next handover must record it and its exact review result.
-- Feature commit `b2db221b16e3b2caae780e073dfe65f7b9f7705e` (`style: track letter spacing across inline text`) received an exact-commit GPT-6 Luna High review that found RTL boundary spacing inconsistent across layout, hit regions, caret and selection geometry.
-- Correction commit `4b2d33ae2b54f3b708937c1431f6ca3017c9afdb` suppresses cross-inline tracking for RTL runs while preserving LTR inline tracking. Its exact review requested a direct assertion that within-run RTL tracking remains enabled. Follow-up `bea370474ce2f466c820f3d0ecd86a022e7a7c2e` adds that assertion and received a fresh exact-commit GPT-6 Luna High review with no actionable findings.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; code commit `c5e1c42b17337a1297d1321ba8e58dd5cefe8334`, parent `7292ec1245146d71d4fcbd1b83dfdfe9677dbbda`. This handover commit must be recorded by the next handover with its exact review result.
+- Exact GPT-6 Luna High review of `c5e1c42b17337a1297d1321ba8e58dd5cefe8334` found no actionable code/runtime defect. It reported one P2 handover issue because the prior plan still listed `ChildNode.remove()` as pending and omitted this slice's completion evidence; this documentation commit resolves that issue. The reviewer independently passed the focused removal test and `git diff --check` for the exact commit; it did not run the full workspace gate.
 - No pull request is attached. Keep `.github/workflows/` absent; do not push or create a pull request without explicit authorization. Review each exact commit with a fresh GPT-6 Luna High subagent before creating the next commit.
 
-### Target completed — bounded inline `letter-spacing`
+### Target completed — bounded `ChildNode.remove()`
 
-Cross-inline spacing applies only between adjacent same-direction LTR text fragments. Layout flow advances inline fragments left-to-right; applying a positive gap after an RTL fragment would put hit, caret and selection geometry on inconsistent sides. RTL cross-inline tracking is therefore suppressed until layout exposes a visually ordered RTL boundary. Shaped within-run RTL tracking remains supported. Existing source ranges, cluster boundaries, line wrapping, and copy text remain unchanged.
+The trusted-fixture Element and Text wrappers expose a no-argument `remove()` through a dedicated ChildNode prototype. A parented receiver is detached with `Document::remove_child`, returns `undefined`, and retains its arena identity, wrapper and subtree. A parentless receiver is a no-op. A child in a detached-but-parented subtree still removes from its current parent. The Document root wrapper and global `document` do not expose `remove()`.
+
+### Commits created
+
+- `c5e1c42b17337a1297d1321ba8e58dd5cefe8334` — `dom: add bounded ChildNode.remove`.
+- This documentation/handover commit records the completed implementation and evidence. Its own hash is intentionally deferred to the next handover.
 
 ### Verification actually performed
 
-- The added RTL regression failed before the correction because layout emitted a 2 px cross-inline gap. It now checks two-character shaped RTL fragments retain 18 px advances (two 8 px glyphs plus one 2 px within-run gap), while `trailing_spacing` remains zero and the inline fragments stay contiguous.
-- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed after the RTL layout correction; render traces match fixtures. The later follow-up changed only a test assertion.
-- `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed once after the layout correction, including all 219 interactive-demo tests and strict Clippy. A later run after the assertion-only follow-up timed out in `demo::tests::listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` while waiting for a worker snapshot; the exact test passed when isolated. Strict workspace Clippy, formatting, diff and no-hosted-CI checks passed after the follow-up.
-- The focused layout regression passed on the final source. No native pixel capture, physical-input check or browser interoperability run was performed for this correction. An earlier app launch could not be observed because the CUA accessibility bridge timed out.
+- The new script test first failed before implementation because Element and Text wrappers had no `remove()`; it passed after implementation.
+- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 RUST_TEST_THREADS=1 cargo +1.87.0 test -p acro-script` passed all 192 tests after introducing the ChildNode prototype and updating Node descriptor tests.
+- `LC_ALL=C RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed workspace checks, tests, examples (including all 219 interactive-demo tests and two native-render tests), strict Clippy and the no-hosted-CI check. An earlier run hit the known intermittent `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` worker-snapshot timeout; its isolated exact test passed, and the full gate subsequently passed.
+- After the final test added a borrowed-method rejection against the Document-root wrapper, the focused `child_node_remove_updates_connected_and_detached_trees` test, `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- The exact-commit reviewer independently passed the focused test and `git diff --check`. No app-window interaction, physical input or external-browser interoperability run was performed; this fixture-only DOM API is directly covered by deterministic script tests.
 
-### Before/after, limits and stop point
+### Before/after observations and known limits
 
-Before the correction, adjacent RTL inline runs received a positive gap even though current inline flow placed it at a side that disagreed with the shaped RTL logical end. Afterward, LTR boundaries retain the tested average spacing, while RTL cross-inline boundaries receive no tracking. Within-run RTL spacing is directly verified. CSS Text, CSS 3.0, ES2026 and overall browser readiness remain incomplete.
+Before this slice, scripts could remove a child only through `parent.removeChild(child)`. They can now call `child.remove()` on Element and Text wrappers. Tests show live parent/sibling traversal and selector queries update, static NodeList snapshots retain their prior membership, focused targets are invalidated, detached subtrees and wrapper identity survive, effective removals advance the document revision once, and parentless no-ops do not advance it. Removal continues through the existing DOM path that updates textarea/radio/form-owner sidecars; existing `removeChild` tests cover those side effects.
 
-This correction and its evidence review are complete. Continue with the next bounded target below.
+The implementation adds no DOM arena storage, node-ID recycling or retained cache. No method-specific latency, allocation-count or RSS benchmark was run. This is a trusted-fixture subset for Element and Text, not full ChildNode/WebIDL/DOM conformance; string arguments, variadic replacement APIs, DocumentType and broader platform behavior remain unsupported. CSS 3.0, ES2026 and overall browser readiness remain incomplete.
 
-## Next bounded target — trusted-fixture DOM `ChildNode.remove()`
+The bounded removal target and code review are complete. Continue with the next target below; do not treat this as completion of the broad product-readiness goal.
 
-Expose a no-argument `remove()` method on supported element and text-node wrappers. When connected, it detaches the receiver using the existing `Document::remove_child` path; when detached, it is a no-op. Return `undefined`, retain the detached node's arena identity and subtree, and preserve the existing runtime/document-generation checks.
+## Next bounded target — trusted-fixture `ChildNode.replaceWith()`
 
-**Invariants:** use the current bounded mutation and revision machinery; do not recycle node IDs or add retained state. A connected removal must update live parent/sibling traversal, selector results, focus validity and the existing form-control sidecars through the shared removal path. A detached removal must not change the document revision. Keep `Document.remove()` unsupported.
+Expose `replaceWith()` on supported Element and Text wrappers for the bounded single-node subset: no arguments removes the receiver through the established removal path; one detached same-runtime, same-generation Element or Text wrapper replaces a parented receiver in place and returns `undefined`. A parentless receiver is a no-op. Use the existing `Document::replace_child` primitive and reject unsupported strings, multiple arguments, stale/foreign handles, already-parented replacements and invalid hierarchy operations with the existing bounded errors.
 
-**Evidence:** add deterministic script tests for removing connected Element and Text wrappers, detached-node no-op, return value, parent/sibling changes, stable wrapper identity and detached-subtree traversal, live selector/focus behavior, mutation revision, wrong receiver and stale-generation rejection. Run the focused `acro-script` tests, the full local gate, formatting, diff and no-hosted-CI checks. Update runtime architecture, testing/evidence and this handover only for the implemented subset.
+**Invariants:** preserve source order, old/new wrapper identity and detached subtree links; successful replacement advances the document revision once and maintains focus/selector/form-control sidecars through the shared mutation path. Do not recycle node IDs, add retained state, or permit one-step reparenting. Keep `Document.replaceWith()` unsupported.
 
-**Stop condition:** the wrapper method matches the bounded removal contract, connected and detached outcomes are deterministic, wrapper identity and document sidecars remain correct, all local checks pass, and a fresh GPT-6 Luna High reviewer reports no actionable findings on each commit before the next one.
+**Evidence:** cover Element and Text receivers, zero/one replacement argument, sibling position, stable old/new wrappers and subtrees, live selector/focus behavior, revision counts, parentless no-op, invalid hierarchy, stale/wrong receivers and unsupported Document use. Run focused `acro-script` coverage, the full local gate, formatting, diff and no-hosted-CI checks; update runtime architecture, testing/evidence and this handover for the actual subset. Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit.
+
+**Stop condition:** the supported replacement paths match the bounded contract, no-op/error/revision behavior is deterministic, the shared DOM sidecars remain correct, all available local checks pass, and the exact commits are reviewed before subsequent commits.
 
 ## Handover and publication constraints
 
