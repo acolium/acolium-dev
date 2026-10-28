@@ -2,6 +2,7 @@
 //! Browser application state above the document and platform layers.
 
 mod document_snapshot;
+mod image_reference;
 mod main_document_response;
 mod navigation;
 mod navigation_url;
@@ -14,6 +15,10 @@ mod task_runner;
 pub use document_snapshot::{
     DocumentSnapshot, DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits,
     DocumentSnapshotTakeOutcome, InvalidDocumentSnapshotLimits, LatestDocumentSnapshot,
+};
+pub use image_reference::{
+    ImageReference, ImageReferenceDiscovery, ImageReferenceDiscoveryLimit,
+    MAX_IMAGE_REFERENCE_COUNT, MAX_IMAGE_REFERENCE_URL_BYTES, discover_image_references,
 };
 pub use main_document_response::{
     MAX_MAIN_DOCUMENT_RESPONSE_BYTES, MainDocumentResponse, MainDocumentResponseBuilder,

@@ -26,6 +26,7 @@ dependencies = [
  "acro-foundation",
  "acro-geometry",
  "acro-html",
+ "acro-image",
  "acro-script",
  "percent-encoding",
  "url",

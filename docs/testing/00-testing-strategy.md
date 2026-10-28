@@ -117,6 +117,10 @@ Every behavior should be reachable through deterministic tests below the platfor
 
 `./scripts/check-local.sh` runs `cargo test --workspace --examples` in addition to workspace tests so test code compiled only for example targets is exercised by the standard local gate. Hosted CI is intentionally prohibited unless the user explicitly authorizes it. Scripts must run locally and produce artifacts suitable for agent inspection. Agents must state exactly which checks ran at the current head; historical evidence from an earlier commit is not verification of later review commits. A native-launch failure blocks native-pixel acceptance, not safe deterministic CPU work.
 
+## Bounded browser image-reference discovery
+
+`crates/acro-browser/tests/image_references.rs` covers connected image traversal order, exact authored `src` keys paired with separately resolved canonical URLs, HTML ASCII-whitespace trimming for URL parsing, same-origin and credential/scheme rejection, duplicate-key collapse, detached-node exclusion, ignored `srcset`, the 4 KiB source limit, the 64-reference cap and the 64 KiB aggregate canonical URL budget. The suite proves discovery only; it does not establish network loading, response validation, decoding, render integration or native interaction. See [external image-reference evidence](../evidence/external-image-references.md).
+
 ## CSS Media Queries Level 3 `aspect-ratio` coverage
 
 Media-feature tests cover exact, minimum and maximum viewport ratios, inclusive boundaries, equivalent and decimal/exponent ratio values, omitted denominators, zero-denominator degenerate ratios, value-less feature presence, missing viewport behavior and malformed/negative/non-finite input rejection. Style integration verifies ratio conditions on linked stylesheet media, `<style media>` and nested author `@media` rules at wide and 4:3 viewport sizes. These are deterministic style/parser tests; external-browser and Web Platform Test interoperability are not established. See [aspect-ratio evidence](../evidence/media-query-aspect-ratio.md).
