@@ -6149,12 +6149,14 @@ mod demo {
             };
             let viewport = metrics.logical_viewport();
             let images = empty_image_resources();
-            let (output, _target_target) = match render_html_with_target(
+            let decoded_fragment = request.url.decoded_fragment();
+            let (output, target_target) = match render_html_with_target(
                 response.html(),
                 self.layout_viewport(viewport),
                 font,
                 &images,
-                None,
+                request.url.as_url().fragment(),
+                decoded_fragment.as_deref(),
             ) {
                 Ok(output) => output,
                 Err(_) => {
@@ -6183,6 +6185,7 @@ mod demo {
                 generation,
                 RenderInstallOptions::default(),
             );
+            self.rendered_target_target = target_target;
             self.set_fragment_scroll_offset(
                 self.metrics
                     .map(|metrics| {
@@ -6604,14 +6607,21 @@ mod demo {
                 return Ok(false);
             };
             let generation = *generation;
-            if self.document_generation != Some(generation)
-                || self.rendered_page != Some(self.navigation.location().page)
-            {
+            let current_document = if self.external_mode {
+                self.external_url.is_some()
+            } else {
+                self.rendered_page == Some(self.navigation.location().page)
+            };
+            if self.document_generation != Some(generation) || !current_document {
                 return Ok(false);
             }
             let viewport = metrics.logical_viewport();
             let layout_viewport = self.layout_viewport(viewport);
-            let images = fixture_image_resources()?;
+            let images = if self.external_mode {
+                empty_image_resources()
+            } else {
+                fixture_image_resources()?
+            };
             let output = render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed(
                 document,
                 &[],
@@ -6758,6 +6768,7 @@ mod demo {
             let mut changed = false;
             if let Some(metrics) = self.metrics {
                 let viewport = metrics.logical_viewport();
+                changed |= self.apply_pending_interaction_restyle(font)?;
                 self.set_fragment_scroll_offset(self.content_page_viewport_height(viewport.height));
                 changed |= self.update_scrollbar_overlays(font);
                 changed |= self.update_selection_overlay();
@@ -6927,9 +6938,16 @@ mod demo {
 
         fn current_target_target(&self) -> Option<acro_foundation::NodeId> {
             let (generation, document) = self.retained_document.as_ref()?;
-            if Some(*generation) != self.document_generation
-                || self.rendered_page != Some(self.navigation.location().page)
-            {
+            if Some(*generation) != self.document_generation {
+                return None;
+            }
+            if self.external_mode {
+                return self
+                    .external_url
+                    .as_ref()
+                    .and_then(|url| target_for_navigation_url(document, url));
+            }
+            if self.rendered_page != Some(self.navigation.location().page) {
                 return None;
             }
             target_for_location(document, self.navigation.location())
@@ -7145,6 +7163,7 @@ mod demo {
                     font,
                     &images,
                     self.navigation.location().fragment.as_deref(),
+                    None,
                 )
                 .map_err(|error| DemoError(format!("render fixture failed: {error:?}")))?
             };
@@ -7919,18 +7938,40 @@ mod demo {
             .and_then(|fragment| element_with_id(document, fragment))
     }
 
+    fn target_for_navigation_url(
+        document: &Document,
+        url: &NavigationUrl,
+    ) -> Option<acro_foundation::NodeId> {
+        let fragment = url.as_url().fragment()?;
+        element_with_id(document, fragment).or_else(|| {
+            url.decoded_fragment()
+                .and_then(|fragment| element_with_id(document, fragment.as_ref()))
+        })
+    }
+
+    fn target_for_fragments(
+        document: &Document,
+        raw_fragment: Option<&str>,
+        decoded_fragment: Option<&str>,
+    ) -> Option<acro_foundation::NodeId> {
+        raw_fragment
+            .and_then(|fragment| element_with_id(document, fragment))
+            .or_else(|| decoded_fragment.and_then(|fragment| element_with_id(document, fragment)))
+    }
+
     fn render_html_with_target(
         source: &str,
         viewport: Size,
         font: &dyn TextMeasurer,
         images: &acro_image::ImageResources,
-        fragment: Option<&str>,
+        raw_fragment: Option<&str>,
+        decoded_fragment: Option<&str>,
     ) -> Result<(RenderOutput, Option<acro_foundation::NodeId>), DemoError> {
         let started = Instant::now();
         let document = acro_html::parse(source)
             .map_err(|error| DemoError(format!("parse HTML failed: {error:?}")))?;
         let parse_ns = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
-        let target_target = fragment.and_then(|fragment| element_with_id(&document, fragment));
+        let target_target = target_for_fragments(&document, raw_fragment, decoded_fragment);
         let mut output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
             document,
             &[],
@@ -19143,7 +19184,7 @@ mod demo {
                     page.url.clone(),
                     Ok(external_response(
                         &page,
-                        "<a href='#target%20section'>Jump</a><div style='height: 1200px'></div><h1 id='target section'>Target</h1>",
+                        "<style>:target { background-color: #e8f0ff; }</style><a href='#target%20section'>Jump</a><div style='height: 1200px'></div><h1 id='target section'>Target</h1>",
                     )),
                     &TestMeasurer,
                 )
@@ -19174,6 +19215,21 @@ mod demo {
             );
             assert_eq!(model.external_history.len(), initial_history_len + 1);
             assert!(model.scroll_offset.y > 0.0);
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "target section",
+            )
+            .unwrap();
+            let target_background = acro_style::Color::rgb(232, 240, 255);
+            assert_eq!(model.rendered_target_target, Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                target_background
+            );
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::FillRect { color, .. } if *color == target_background
+            )));
 
             assert!(model.go_back(&TestMeasurer).unwrap());
             assert_eq!(model.external_load_action, None);
@@ -19183,11 +19239,209 @@ mod demo {
                 Some("https://example.test/page")
             );
             assert_eq!(model.scroll_offset.y, 0.0);
+            assert_eq!(model.rendered_target_target, None);
+            assert_ne!(
+                model.styles.as_ref().unwrap().get(target).background,
+                target_background
+            );
 
             assert!(model.go_forward(&TestMeasurer).unwrap());
             assert_eq!(model.external_load_action, None);
             assert_eq!(model.external_history_index, Some(1));
             assert!(model.scroll_offset.y > 0.0);
+            assert_eq!(model.rendered_target_target, Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                target_background
+            );
+
+            let missing_url = model
+                .external_url
+                .as_ref()
+                .unwrap()
+                .resolve("#missing")
+                .unwrap();
+            model
+                .apply_external_fragment_location(
+                    missing_url,
+                    ExternalHistoryAction::Visit,
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.rendered_target_target, None);
+            assert_ne!(
+                model.styles.as_ref().unwrap().get(target).background,
+                target_background
+            );
+        }
+
+        #[test]
+        fn external_initial_fragment_styles_bom_decoded_target_before_paint() {
+            let mut model = rendered_model(360.0);
+            let page =
+                begin_external_request(&mut model, "https://example.test/page#%EF%BB%BFtarget");
+            model
+                .complete_external_load_parts(
+                    page.generation,
+                    page.url.clone(),
+                    Ok(external_response(
+                        &page,
+                        "<style>:target { background-color: #e8f0ff; }</style><div style='height: 1200px'></div><h1 id='target'>Target</h1>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let target = element_with_id(document, "target").unwrap();
+            let target_background = acro_style::Color::rgb(232, 240, 255);
+            assert_eq!(model.rendered_target_target, Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                target_background
+            );
+            assert!(model.scroll_offset.y > 0.0);
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::FillRect { color, .. } if *color == target_background
+            )));
+        }
+
+        #[test]
+        fn external_target_prefers_raw_percent_identifier_before_decoding() {
+            let mut model = rendered_model(360.0);
+            let page = begin_external_request(&mut model, "https://example.test/page#raw%20id");
+            model
+                .complete_external_load_parts(
+                    page.generation,
+                    page.url.clone(),
+                    Ok(external_response(
+                        &page,
+                        "<style>:target { background-color: #e8f0ff; }</style><h1 id='raw%20id'>Raw</h1><h1 id='raw id'>Decoded</h1>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let raw_target = element_with_id(document, "raw%20id").unwrap();
+            let decoded_target = element_with_id(document, "raw id").unwrap();
+            let target_background = acro_style::Color::rgb(232, 240, 255);
+            assert_eq!(model.rendered_target_target, Some(raw_target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(raw_target).background,
+                target_background
+            );
+            assert_ne!(
+                model
+                    .styles
+                    .as_ref()
+                    .unwrap()
+                    .get(decoded_target)
+                    .background,
+                target_background
+            );
+        }
+
+        #[test]
+        fn external_cross_document_history_reapplies_initial_target_styles() {
+            let mut model = rendered_model(480.0);
+            let first = begin_external_request(&mut model, "https://example.test/first#one");
+            model
+                .complete_external_load_parts(
+                    first.generation,
+                    first.url.clone(),
+                    Ok(external_response(
+                        &first,
+                        "<style>:target { background-color: #e8f0ff; }</style><h1 id='one'>One</h1><a href='https://example.test/second#two'>Next</a>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let target_background = acro_style::Color::rgb(232, 240, 255);
+            let first_target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "one").unwrap();
+            assert_eq!(model.rendered_target_target, Some(first_target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(first_target).background,
+                target_background
+            );
+
+            let (activated, action) =
+                click_link(&mut model, "https://example.test/second#two", 480.0);
+            assert!(activated);
+            let second = match action {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("cross-document link should submit a load: {action:?}"),
+            };
+            model
+                .complete_external_load_parts(
+                    second.generation,
+                    second.url.clone(),
+                    Ok(external_response(
+                        &second,
+                        "<style>:target { background-color: #e8f0ff; }</style><h1 id='two'>Two</h1>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let second_target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "two").unwrap();
+            assert_eq!(model.rendered_target_target, Some(second_target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(second_target).background,
+                target_background
+            );
+
+            assert!(model.go_back(&TestMeasurer).unwrap());
+            let back = match model.external_load_action.take() {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("cross-document Back should load the prior page: {action:?}"),
+            };
+            assert_eq!(back.url.as_str(), "https://example.test/first#one");
+            model
+                .complete_external_load_parts(
+                    back.generation,
+                    back.url.clone(),
+                    Ok(external_response(
+                        &back,
+                        "<style>:target { background-color: #e8f0ff; }</style><h1 id='one'>One</h1><a href='https://example.test/second#two'>Next</a>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let first_target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "one").unwrap();
+            assert_eq!(model.rendered_target_target, Some(first_target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(first_target).background,
+                target_background
+            );
+
+            assert!(model.go_forward(&TestMeasurer).unwrap());
+            let forward = match model.external_load_action.take() {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("cross-document Forward should load the next page: {action:?}"),
+            };
+            assert_eq!(forward.url.as_str(), "https://example.test/second#two");
+            model
+                .complete_external_load_parts(
+                    forward.generation,
+                    forward.url.clone(),
+                    Ok(external_response(
+                        &forward,
+                        "<style>:target { background-color: #e8f0ff; }</style><h1 id='two'>Two</h1>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let second_target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "two").unwrap();
+            assert_eq!(model.rendered_target_target, Some(second_target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(second_target).background,
+                target_background
+            );
         }
 
         #[test]
