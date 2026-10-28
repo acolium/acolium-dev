@@ -75,7 +75,7 @@ impl StylesheetDiscovery {
 /// Only direct `<link>` children of the HTML `<head>` are considered. The returned `NodeId`s
 /// preserve each enabled non-alternate link's place in the document for later stylesheet ordering.
 /// Links with the boolean `disabled` attribute and alternate stylesheet links are excluded because
-/// this API has no stylesheet-set selection state. Non-empty `type` hints are limited to `text/css`;
+/// this API has no stylesheet-set selection state. Present `type` hints must be `text/css`;
 /// media is not evaluated here. Locating the HTML head and scanning its children each have explicit
 /// sibling-count bounds.
 #[must_use]
