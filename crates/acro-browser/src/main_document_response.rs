@@ -11,6 +11,7 @@ pub const MAX_MAIN_DOCUMENT_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MainDocumentResponseError {
     StaleGeneration,
+    ResponseUrlMismatch,
     UnsupportedStatus(u16),
     UnsupportedMediaType,
     UnsupportedCharset,
@@ -23,6 +24,7 @@ impl fmt::Display for MainDocumentResponseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self {
             Self::StaleGeneration => "main document response belongs to a stale navigation",
+            Self::ResponseUrlMismatch => "main document response URL does not match its request",
             Self::UnsupportedStatus(status) => {
                 return write!(formatter, "unsupported main document HTTP status {status}");
             }
@@ -41,6 +43,15 @@ impl fmt::Display for MainDocumentResponseError {
 impl std::error::Error for MainDocumentResponseError {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MainDocumentResponseMetadata<'a> {
+    pub generation: NavigationGeneration,
+    pub url: NavigationUrl,
+    pub status: u16,
+    pub content_type: Option<&'a str>,
+    pub content_encoding: Option<&'a str>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MainDocumentResponse {
     generation: NavigationGeneration,
     url: NavigationUrl,
@@ -51,25 +62,30 @@ impl MainDocumentResponse {
     /// Validates response metadata and a body already bounded by its transport.
     ///
     /// Only successful UTF-8 `text/html` responses with identity content encoding
-    /// are accepted. The URL and navigation generation are retained with the HTML
-    /// so callers can reject stale page work before publishing it.
+    /// are accepted. The response URL must match the requested URL, excluding its
+    /// fragment because fragments are not part of HTTP request targets. The requested
+    /// URL and navigation generation are retained with the HTML so callers can reject
+    /// stale page work before publishing it. Callers must take `expected_generation`
+    /// and `requested_url` from the same navigation request.
     pub fn from_parts(
         expected_generation: NavigationGeneration,
-        response_generation: NavigationGeneration,
-        url: NavigationUrl,
-        status: u16,
-        content_type: Option<&str>,
-        content_encoding: Option<&str>,
+        requested_url: NavigationUrl,
+        metadata: MainDocumentResponseMetadata<'_>,
         body: Vec<u8>,
     ) -> Result<Self, MainDocumentResponseError> {
-        if response_generation != expected_generation {
+        if metadata.generation != expected_generation {
             return Err(MainDocumentResponseError::StaleGeneration);
         }
-        if status != 200 {
-            return Err(MainDocumentResponseError::UnsupportedStatus(status));
+        if !same_request_target(&requested_url, &metadata.url) {
+            return Err(MainDocumentResponseError::ResponseUrlMismatch);
         }
-        validate_html_content_type(content_type)?;
-        validate_identity_encoding(content_encoding)?;
+        if metadata.status != 200 {
+            return Err(MainDocumentResponseError::UnsupportedStatus(
+                metadata.status,
+            ));
+        }
+        validate_html_content_type(metadata.content_type)?;
+        validate_identity_encoding(metadata.content_encoding)?;
         if body.len() > MAX_MAIN_DOCUMENT_RESPONSE_BYTES {
             return Err(MainDocumentResponseError::BodyTooLarge);
         }
@@ -78,8 +94,8 @@ impl MainDocumentResponse {
             .into_boxed_str();
 
         Ok(Self {
-            generation: response_generation,
-            url,
+            generation: metadata.generation,
+            url: requested_url,
             html,
         })
     }
@@ -101,6 +117,14 @@ impl MainDocumentResponse {
     pub fn html(&self) -> &str {
         &self.html
     }
+}
+
+fn same_request_target(requested_url: &NavigationUrl, response_url: &NavigationUrl) -> bool {
+    let mut requested = requested_url.as_url().clone();
+    requested.set_fragment(None);
+    let mut response = response_url.as_url().clone();
+    response.set_fragment(None);
+    requested == response
 }
 
 fn validate_html_content_type(content_type: Option<&str>) -> Result<(), MainDocumentResponseError> {
@@ -184,6 +208,7 @@ fn trim_http_whitespace(value: &str) -> &str {
 mod tests {
     use super::{
         MAX_MAIN_DOCUMENT_RESPONSE_BYTES, MainDocumentResponse, MainDocumentResponseError,
+        MainDocumentResponseMetadata,
     };
     use crate::{NavigationController, NavigationUrl};
 
@@ -212,11 +237,14 @@ mod tests {
     ) -> Result<MainDocumentResponse, MainDocumentResponseError> {
         MainDocumentResponse::from_parts(
             generation,
-            generation,
-            url,
-            status,
-            content_type,
-            content_encoding,
+            url.clone(),
+            MainDocumentResponseMetadata {
+                generation,
+                url,
+                status,
+                content_type,
+                content_encoding,
+            },
             body,
         )
     }
@@ -248,11 +276,14 @@ mod tests {
         assert_eq!(
             MainDocumentResponse::from_parts(
                 stale_generation,
-                request.generation,
                 request.url.clone(),
-                200,
-                Some("text/html"),
-                None,
+                MainDocumentResponseMetadata {
+                    generation: request.generation,
+                    url: request.url.clone(),
+                    status: 200,
+                    content_type: Some("text/html"),
+                    content_encoding: None,
+                },
                 Vec::new(),
             ),
             Err(MainDocumentResponseError::StaleGeneration)
@@ -267,6 +298,43 @@ mod tests {
                 Vec::new(),
             ),
             Err(MainDocumentResponseError::UnsupportedStatus(302))
+        );
+    }
+
+    #[test]
+    fn rejects_a_response_for_another_url_but_ignores_request_fragments() {
+        let (_, request) = navigation();
+        let fragment_url = NavigationUrl::parse("https://example.test/index.html#section").unwrap();
+        let accepted = MainDocumentResponse::from_parts(
+            request.generation,
+            fragment_url.clone(),
+            MainDocumentResponseMetadata {
+                generation: request.generation,
+                url: request.url.clone(),
+                status: 200,
+                content_type: Some("text/html"),
+                content_encoding: None,
+            },
+            b"<main>same HTTP target</main>".to_vec(),
+        )
+        .unwrap();
+        assert_eq!(accepted.url(), &fragment_url);
+
+        let other_url = NavigationUrl::parse("https://example.test/other.html").unwrap();
+        assert_eq!(
+            MainDocumentResponse::from_parts(
+                request.generation,
+                request.url,
+                MainDocumentResponseMetadata {
+                    generation: request.generation,
+                    url: other_url,
+                    status: 200,
+                    content_type: Some("text/html"),
+                    content_encoding: None,
+                },
+                b"<main>wrong target</main>".to_vec(),
+            ),
+            Err(MainDocumentResponseError::ResponseUrlMismatch)
         );
     }
 

@@ -17,6 +17,7 @@ pub use document_snapshot::{
 };
 pub use main_document_response::{
     MAX_MAIN_DOCUMENT_RESPONSE_BYTES, MainDocumentResponse, MainDocumentResponseError,
+    MainDocumentResponseMetadata,
 };
 pub use navigation::{
     InvalidHistoryLimit, LoadState, MAX_HISTORY_ENTRIES, NavigationController, NavigationGeneration,
