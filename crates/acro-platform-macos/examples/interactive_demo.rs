@@ -19293,10 +19293,10 @@ mod demo {
         }
 
         #[test]
-        fn external_image_snapshots_survive_css_and_interaction_restyles() {
+        fn external_image_snapshots_survive_document_restyles_and_viewport_rebuilds() {
             let mut model = rendered_model(480.0);
             let request = begin_external_request(&mut model, "https://example.test/page");
-            let html = "<html><head><link rel='stylesheet' href='site.css'></head><body><img id='image' src='explicit.png' width='32' height='16'></body></html>";
+            let html = "<html><head><link rel='stylesheet' href='site.css'></head><body><img id='image' src='explicit.png' width='32' height='16'><a href='#target'>Target</a><div style='height:700px'></div><h1 id='target'>Target</h1></body></html>";
             assert!(
                 model
                     .complete_external_load_parts(
@@ -19353,6 +19353,32 @@ mod demo {
                     .apply_pending_interaction_restyle(&TestMeasurer)
                     .unwrap()
             );
+            assert!(scene_draws_image(&model));
+
+            let fragment = NavigationUrl::parse("https://example.test/page#target").unwrap();
+            assert!(
+                model
+                    .apply_external_fragment_location(
+                        fragment,
+                        ExternalHistoryAction::Visit,
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert!(scene_draws_image(&model));
+
+            assert!(
+                model
+                    .apply_page_zoom(Some(1.25), None, &TestMeasurer)
+                    .unwrap()
+            );
+            assert!(scene_draws_image(&model));
+
+            let resized = metrics_with_width(520.0, 480.0);
+            model.metrics = Some(resized);
+            model
+                .rebuild_scene(resized.logical_viewport(), &TestMeasurer, false)
+                .unwrap();
             assert!(scene_draws_image(&model));
         }
 
