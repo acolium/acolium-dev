@@ -24,12 +24,13 @@ Enabled, visible, rendered external `button[type=reset]` and `input[type=reset]`
 - The focused test `external_reset_controls_support_pointer_enter_and_space_without_scripts` passed after formatting. Its final version covers input reset through label forwarding, button reset by Enter and direct pointer, another button reset by Space, supported default restoration, form-owner isolation, control exclusions and inert scripts.
 - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed (exit 0): workspace checks/tests/doctests, 244 interactive-demo tests, 2 native-render unit tests, strict Clippy, formatting and the no-hosted-CI guard. One live HTTPS test is intentionally ignored.
 - `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed with render traces matching fixtures.
+- `./scripts/native-render-smoke.sh` passed on the unchanged source commit after this handover's source verification: all nine visual baselines, the zoomed overlay and the block-scroll probe matched. This is native render/capture evidence, not external form-input acceptance.
 - `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and the exact-commit `git diff-tree --check` passed. `.github/workflows/` is absent.
 - `stale_reset_button_task_does_not_dispatch_or_reset_controls` covers stale worker reset tasks; the reset host gate requires the retained document generation to remain current. The new integration test does not separately synthesize a stale host click.
 
 ## Verification limits
 
-- `./scripts/native-render-smoke.sh` previously failed before capture generation when LaunchServices returned `NSOSStatusErrorDomain Code=-10822`; existing captures were not overwritten. Native reset-control pointer/keyboard input and assistive technology were not observed in this target.
+- An earlier `./scripts/native-render-smoke.sh` attempt failed before capture generation when LaunchServices returned `NSOSStatusErrorDomain Code=-10822`; a later retry passed. The smoke's nine fixture captures do not include this external reset-control page. Native reset-control pointer/keyboard input and assistive technology were not observed in this target.
 - No allocation/RSS measurement, non-macOS runtime, complete CSS 3.0 suite, ECMAScript 2026 conformance suite or browser interoperability run was performed.
 - Deterministic CPU/model tests establish the covered worker and host paths only. They do not establish full HTML, CSS, JavaScript or accessibility conformance, nor production network security.
 
