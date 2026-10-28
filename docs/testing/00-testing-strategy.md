@@ -119,7 +119,7 @@ Every behavior should be reachable through deterministic tests below the platfor
 
 ## Bounded browser image-reference discovery
 
-`crates/acro-browser/tests/image_references.rs` covers connected image traversal order, exact authored `src` keys paired with separately resolved canonical URLs, HTML ASCII-whitespace trimming for URL parsing, same-origin and credential/scheme rejection, duplicate-key collapse, detached-node exclusion, ignored `srcset`, the 4 KiB source limit, the 64-reference cap and the 64 KiB aggregate canonical URL budget. The suite proves discovery only; it does not establish network loading, response validation, decoding, render integration or native interaction. See [external image-reference evidence](../evidence/external-image-references.md).
+`crates/acro-browser/tests/image_references.rs` covers connected image traversal order, exact authored `src` keys paired with separately resolved canonical URLs, HTML ASCII-whitespace trimming for URL parsing, same-origin and credential/scheme rejection, duplicate-key collapse, detached-node exclusion, ignored `srcset`, exact acceptance at the 4 KiB source and 64 KiB aggregate URL boundaries, and rejection beyond the source, 64-reference and aggregate URL limits. The suite proves discovery only; it does not establish network loading, response validation, decoding, render integration or native interaction. See [external image-reference evidence](../evidence/external-image-references.md).
 
 ## CSS Media Queries Level 3 `aspect-ratio` coverage
 

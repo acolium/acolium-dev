@@ -14,4 +14,4 @@ Before this API, the browser crate had no bounded image-reference discovery cont
 
 ## Deterministic coverage
 
-`crates/acro-browser/tests/image_references.rs` checks authored-key preservation, whitespace-trimmed resolution and order; empty, invalid, credentialed and cross-origin rejection; duplicate keys, ignored `srcset` and detached images; the 4 KiB source limit; the 64-candidate cap; and the 64 KiB canonical URL budget. These tests establish discovery behavior only, not network, decode, rendering or native application behavior.
+`crates/acro-browser/tests/image_references.rs` checks authored-key preservation, whitespace-trimmed resolution and order; empty, invalid, credentialed and cross-origin rejection; duplicate keys, ignored `srcset` and detached images; exact acceptance at the 4 KiB source and 64 KiB aggregate URL limits; and rejection beyond the source, candidate and aggregate URL budgets. These tests establish discovery behavior only, not network, decode, rendering or native application behavior.

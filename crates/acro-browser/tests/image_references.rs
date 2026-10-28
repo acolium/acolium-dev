@@ -114,6 +114,44 @@ fn rejects_authored_keys_over_the_image_resource_limit() {
 }
 
 #[test]
+fn accepts_exact_source_and_aggregate_url_budgets() {
+    let exact_source = format!("/{}", "x".repeat(acro_image::MAX_IMAGE_SOURCE_BYTES - 1));
+    assert_eq!(exact_source.len(), acro_image::MAX_IMAGE_SOURCE_BYTES);
+    let source_html =
+        format!("<!doctype html><html><body><img src='{exact_source}'></body></html>");
+    let source_discovery = discover(&source_html);
+    assert_eq!(source_discovery.references().len(), 1);
+    assert_eq!(
+        source_discovery.references()[0].source.as_ref(),
+        exact_source
+    );
+    assert_eq!(source_discovery.rejected_source_count(), 0);
+
+    let reference_count = 16;
+    let url_bytes_per_reference = MAX_IMAGE_REFERENCE_URL_BYTES / reference_count;
+    let origin_bytes = "https://example.test".len();
+    let path_bytes = url_bytes_per_reference - origin_bytes;
+    let mut urls = String::from("<!doctype html><html><body>");
+    for index in 0..reference_count {
+        let suffix = format!("-{index}");
+        let source = format!("/{}{}", "x".repeat(path_bytes - 1 - suffix.len()), suffix);
+        assert_eq!(source.len(), path_bytes);
+        urls.push_str(&format!("<img src='{source}'>"));
+    }
+    urls.push_str("</body></html>");
+    let url_discovery = discover(&urls);
+    assert_eq!(url_discovery.references().len(), reference_count);
+    assert_eq!(url_discovery.url_bytes(), MAX_IMAGE_REFERENCE_URL_BYTES);
+    assert_eq!(url_discovery.limit(), None);
+    assert!(
+        url_discovery
+            .references()
+            .iter()
+            .all(|reference| reference.url.as_str().len() == url_bytes_per_reference)
+    );
+}
+
+#[test]
 fn enforces_candidate_and_aggregate_canonical_url_budgets() {
     let mut candidates = String::from("<!doctype html><html><body>");
     for index in 0..=MAX_IMAGE_REFERENCE_COUNT {
