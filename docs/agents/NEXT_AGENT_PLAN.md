@@ -3,59 +3,61 @@
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head before this handover commit: `1ffdbbd3f2972257ab3e50e4985a9a77283e4f53` (`layout: match disclosure tags case-insensitively`), parent `16d6cae6b7b899568590163f42ff14a189b6cf2b`.
+- Source head before this handover commit: `6dbf4847961a7e6ff10e1a956a0cd3492e03716` (`platform: support external form reset controls`), parent `1fc2b9982ac1c216ca0334d4c7afbb74c8c4f306`.
 - The branch remains local. Do not push or create a pull request without explicit authorization. Keep `.github/workflows/` absent; hosted CI is prohibited.
 - Review each exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate source or documentation commit, and review that exact correction before continuing.
 
-## Target completed — bounded static HTTPS details disclosure
+## Target completed — static HTTPS form reset controls
 
-Each static HTTPS document now makes the first direct `summary` child of each `details` element focusable and interactive by primary-pointer activation, Enter and Space. A closed disclosure omits non-summary content from layout, paint and hit testing. Toggling the boolean `open` attribute updates the normal generation-scoped worker snapshot and style/layout/paint path. Layout emits a synthetic `▶` or `▼` marker. DOM, style and layout use ASCII-case-insensitive tag matching, including direct DOM-created uppercase/mixed-case tags. External scripts and inline event-handler attributes remain inert.
+Enabled, visible, rendered external `button[type=reset]` and `input[type=reset]` controls enter sequential Tab order and accept primary-pointer, Enter and Space activation. An explicit label can forward pointer activation to its reset input. The generation-bound worker resolves the control's current form owner and resets supported text-input, textarea, checkbox and radio state from current defaults. Submit, ordinary, disabled and hidden buttons stay excluded, and page scripts and inline handlers remain inert. The new integration test also confirms owner isolation and default restoration.
 
 ## Commits and exact reviews
 
-- `16d6cae6b7b899568590163f42ff14a189b6cf2b` — `browser: support bounded details disclosures`. Fresh GPT-6 Luna High review `/root/review_details_disclosure_16d6cae` returned PARTIAL and found a P2: layout used a case-sensitive `details` parent match, losing the marker for uppercase DOM-created tags.
-- `1ffdbbd3f2972257ab3e50e4985a9a77283e4f53` — `layout: match disclosure tags case-insensitively`. Fresh GPT-6 Luna High review `/root/review_disclosure_case_commit` reviewed this exact commit against `16d6cae6b7b899568590163f42ff14a189b6cf2b`, found no actionable findings, and passed `git diff --check`.
+- `16d6cae6b7b899568590163f42ff14a189b6cf2b` — `browser: support bounded details disclosures`. Fresh GPT-6 Luna High review `/root/review_details_disclosure_16d6cae` found a P2 case-sensitive layout parent match.
+- `1ffdbbd3f2972257ab3e50e4985a9a77283e4f53` — `layout: match disclosure tags case-insensitively`. Fresh GPT-6 Luna High review `/root/review_disclosure_case_commit` found no actionable findings.
+- `eb01202b54ba855dacd737aab093edaf866a9e84` — `docs: record external details disclosure support`. Fresh review `/root/review_details_docs_commit` found one P3 wording overstatement; it was corrected in the next documentation commit.
+- `1fc2b9982ac1c216ca0334d4c7afbb74c8c4f306` — `docs: clarify disclosure review correction`. Fresh review `/root/review_details_docs_correction` found no actionable findings.
+- `6dbf4847961a7e6ff10e1a956a0cd3492e03716` — `platform: support external form reset controls`. Fresh GPT-6 Luna High exact review `/root/review_external_form_reset_commit` found no correctness findings and verified the generation gate, activation paths, form-owner resolution and control filtering. It ran `git diff --check`, not tests/builds.
 
-## Verification performed
+## Verification performed on the source commit
 
-- `cargo +1.87.0 fmt --all` and `cargo +1.87.0 fmt --all -- --check` passed.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 cargo +1.87.0 test --locked -p acro-layout -p acro-style` passed all 220 layout and 260 style tests.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed workspace checks, tests and doctests, 243 interactive-demo tests, 2 native-render unit tests, strict Clippy, formatting and the no-hosted-CI guard.
-- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed with render traces matching fixtures. `git diff --check`, `./scripts/assert-no-ci.sh` and the absent `.github/workflows/` check passed.
-- The exact correction reviewer performed source review and `git diff --check`; it did not run tests or a build.
+- The focused test `external_reset_controls_support_pointer_enter_and_space_without_scripts` passed after formatting. Its final version covers input reset through label forwarding, button reset by Enter and direct pointer, another button reset by Space, supported default restoration, form-owner isolation, control exclusions and inert scripts.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed (exit 0): workspace checks/tests/doctests, 244 interactive-demo tests, 2 native-render unit tests, strict Clippy, formatting and the no-hosted-CI guard. One live HTTPS test is intentionally ignored.
+- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed with render traces matching fixtures.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and the exact-commit `git diff-tree --check` passed. `.github/workflows/` is absent.
+- `stale_reset_button_task_does_not_dispatch_or_reset_controls` covers stale worker reset tasks; the reset host gate requires the retained document generation to remain current. The new integration test does not separately synthesize a stale host click.
 
 ## Verification limits
 
-- `./scripts/native-render-smoke.sh` attempted to open the preview but LaunchServices returned `NSOSStatusErrorDomain Code=-10822`; the script exited before capture generation/validation. Existing captures were not overwritten. No physical pointer/keyboard input or assistive-technology check was completed.
+- `./scripts/native-render-smoke.sh` previously failed before capture generation when LaunchServices returned `NSOSStatusErrorDomain Code=-10822`; existing captures were not overwritten. Native reset-control pointer/keyboard input and assistive technology were not observed in this target.
 - No allocation/RSS measurement, non-macOS runtime, complete CSS 3.0 suite, ECMAScript 2026 conformance suite or browser interoperability run was performed.
 - Deterministic CPU/model tests establish the covered worker and host paths only. They do not establish full HTML, CSS, JavaScript or accessibility conformance, nor production network security.
 
 ## Before/after observations
 
-Before `16d6cae`, static external `<details>` disclosures had no user interaction path. The source slice added focus and pointer/keyboard toggles, closed-content suppression and a marker. Exact review then exposed inconsistent case handling between DOM ownership and layout; `1ffdbbd` fixed case-insensitive summary marker matching, disclosure-parent matching and default block styles for case variants, with a direct-DOM regression.
+Before `6dbf484`, external reset controls did not enter the supported external focus/activation path, although the trusted-fixture worker already had a bounded reset default. The source commit made enabled rendered reset controls available to pointer, label and keyboard interaction, and exercised reset state through the worker snapshot. The exact reviewer found no correctness issue.
 
 ## Known limitations and risks
 
-- Only the first direct summary child is interactive. Named disclosure groups, a reflected `details.open` property, queued/coalesced `toggle` events, the full interactive-descendant taxonomy and an accessibility tree remain unsupported.
-- The marker is a synthetic triangle, and closed content uses the current `display:none` subset. Full HTML disclosure and CSS behavior are not established.
+- Reset affects only the supported text-input, textarea, checkbox and radio states. Select defaults and other control types are not reset by this slice.
+- External scripts remain inert, so external click/reset listeners and reset-event cancellation are unavailable. Submission, constraint validation and general form APIs remain unsupported.
 - CSS parsing/layout and the JavaScript runtime remain bounded subsets; neither full CSS Level 3 nor ECMAScript 2026 conformance is established.
-- External pages remain script-free. General buttons, reset controls, form submission, later selects and external listboxes remain unsupported.
 - URL origin equality does not authorize destination IPs or restrict loopback/private addresses, ports or DNS rebinding. Do not describe this preview as a production network security policy.
 - Native external-control acceptance remains unverified; the native smoke did not reach capture validation.
 
 ## Why this handover was prepared
 
-The disclosure feature and case-insensitivity correction passed the local gates and have exact reviews; native rendering could not be captured because LaunchServices was unavailable. This handover records the supported slice, evidence and remaining limits before the next bounded external-control target.
+The reset source slice passed the full local gate and render smoke and received its exact review. This handover records its evidence and limits before the next independently bounded form-interaction target.
 
-## Next bounded target — static HTTPS form reset controls
+## Next bounded target — static HTTPS GET form submission
 
-Add pointer, sequential Tab, Enter and Space activation for enabled, visible, rendered external `button[type=reset]` and `input[type=reset]` controls. Use the existing generation-scoped worker reset default to restore only supported text-input, textarea, checkbox and radio state from current form defaults. Explicit label activation may forward to the reset control. Preserve DOM focus order and resolve each control's current form owner when activation is processed.
+Implement user-triggered GET submission for static HTTPS forms using the existing navigation loader. Begin with a small explicit successful-control set: named text inputs, textareas, checked checkboxes/radios, and the activated submitter. Resolve the current implicit or explicit form owner, honor an absent or `GET` method, resolve the action against the committed document base URL, serialize controls in tree order using `application/x-www-form-urlencoded`, and submit only a validated credential-free HTTPS destination. Keep POST and unknown controls out of the request.
 
-**Invariants:** external scripts and inline handlers stay inert; stale generations cannot dispatch or mutate; disabled controls/fieldsets and hidden or unrendered controls cannot focus or activate; ordinary buttons and submit controls remain out of external Tab order; do not enable submission, constraint validation, generic form APIs or new unbounded retained state. Since external scripts remain inert, do not claim external `reset` listener cancellation behavior.
+**Invariants:** dispatch only after a rendered enabled submitter receives an uncanceled activation; bind submissions and completions to the current generation and URL; preserve existing link/address navigation history and cancellation; never run page scripts; never send cookies or credentials; exclude password/file and unsupported controls; keep network work off the event/render thread; add no unbounded retained state. Do not claim constraint validation, POST, file upload, target browsing contexts or full HTML form submission.
 
-**Evidence:** cover pointer, Enter, Space, label forwarding, current default restoration for supported control types, implicit and explicit form ownership, disabled/hidden/submission exclusion, one reset per activation, snapshot rendering, script inertness and stale-generation rejection. Reuse the existing trusted-fixture reset event/cancellation tests for the worker contract. Run focused and full local checks, formatting, render smoke, diff and no-CI checks. Attempt native interaction only when CUA can observe the app window; app inventory alone is not input acceptance. Record any native limitation.
+**Evidence:** cover pointer, Enter and Space submission; implicit and explicit owners; disabled/unnamed/unchecked exclusion; tree-order encoding and UTF-8/form escaping; action/base resolution; `method=GET` and default-method acceptance; non-GET, invalid or credential-bearing destination rejection; submitter name/value; one request per uncanceled activation; stale completion rejection; existing navigation history; and inert scripts. Add deterministic serializer/owner tests below the platform layer and integration tests through the existing external navigation path. Run focused and full local checks, formatting, render smoke, diff and no-CI checks. Attempt native interaction only if the app window can be observed, and report the result separately.
 
-**Stop condition:** the bounded external reset-control path passes deterministic checks and local gates, its limits are documented, and each source/documentation commit receives a fresh exact review. Keep the overall CSS 3.0, ES2026 JavaScript and user-interactivity goal active.
+**Stop condition:** the bounded GET submission path passes deterministic checks and local gates, its exclusions are documented, and each source/documentation commit receives a fresh exact review. Keep the overall CSS 3.0, ES2026 JavaScript and user-interactivity goal active.
 
 ## PR / CI constraints
 
