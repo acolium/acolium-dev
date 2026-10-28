@@ -6,9 +6,15 @@
 mod url_session;
 
 #[cfg(target_os = "macos")]
+mod main_document_loader;
+
+#[cfg(target_os = "macos")]
 pub use url_session::{
     MainDocumentFetchError, MainDocumentRequestCancellation, fetch_main_document,
 };
+
+#[cfg(target_os = "macos")]
+pub use main_document_loader::{MainDocumentLoadCompletion, MainDocumentLoader};
 
 #[cfg(not(target_os = "macos"))]
 use acro_platform::{ApplicationHandler, PlatformApplication};
