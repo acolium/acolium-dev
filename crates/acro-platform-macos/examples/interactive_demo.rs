@@ -7123,6 +7123,10 @@ mod demo {
                 let document = cached_document.ok_or_else(|| {
                     DemoError("external document is not available for rendering".into())
                 })?;
+                let target_target = self
+                    .external_url
+                    .as_ref()
+                    .and_then(|url| target_for_navigation_url(&document, url));
                 let output =
                     render_document_with_linked_stylesheets_and_images_with_interaction_state(
                         document,
@@ -7130,12 +7134,15 @@ mod demo {
                         layout_viewport,
                         font,
                         &images,
-                        acro_style::StyleInteractionState::default(),
+                        acro_style::StyleInteractionState {
+                            target_target,
+                            ..acro_style::StyleInteractionState::default()
+                        },
                     )
                     .map_err(|error| {
                         DemoError(format!("render external document failed: {error:?}"))
                     })?;
-                (output, None)
+                (output, target_target)
             } else if let Some(document) = cached_document {
                 let target_target = target_for_location(&document, self.navigation.location());
                 let focus_target = self.focus_target();
@@ -19301,6 +19308,62 @@ mod demo {
                 target_background
             );
             assert!(model.scroll_offset.y > 0.0);
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::FillRect { color, .. } if *color == target_background
+            )));
+        }
+
+        #[test]
+        fn external_target_styles_survive_zoom_and_resize_rebuilds() {
+            let mut model = rendered_model(360.0);
+            let page = begin_external_request(&mut model, "https://example.test/page#target");
+            model
+                .complete_external_load_parts(
+                    page.generation,
+                    page.url.clone(),
+                    Ok(external_response(
+                        &page,
+                        "<style>:target { background-color: #e8f0ff; }</style><div style='height: 1200px'></div><h1 id='target'>Target</h1>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "target").unwrap();
+            let target_background = acro_style::Color::rgb(232, 240, 255);
+            assert_eq!(model.rendered_target_target, Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                target_background
+            );
+
+            assert!(
+                model
+                    .apply_page_zoom(Some(1.25), None, &TestMeasurer)
+                    .unwrap()
+            );
+            assert_eq!(model.rendered_target_target, Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                target_background
+            );
+            assert!(model.scene.commands().iter().any(|command| matches!(
+                command,
+                DisplayCommand::FillRect { color, .. } if *color == target_background
+            )));
+
+            let resized = metrics_with_width(520.0, 360.0);
+            model.metrics = Some(resized);
+            model
+                .rebuild_scene(resized.logical_viewport(), &TestMeasurer, false)
+                .unwrap();
+            assert_eq!(model.rendered_target_target, Some(target));
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                target_background
+            );
             assert!(model.scene.commands().iter().any(|command| matches!(
                 command,
                 DisplayCommand::FillRect { color, .. } if *color == target_background
