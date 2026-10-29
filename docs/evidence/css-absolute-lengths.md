@@ -4,7 +4,7 @@ The shared CSS length parser accepts `px`, `in`, `cm`, `mm`, `Q`, `pt` and `pc`,
 
 This applies to the existing supported length-valued declarations that use the shared parser, including sizing, margins, padding, outline offsets, text spacing, object positioning, flex gaps/basis, `font-size`, `line-height` and `tab-size`. It does not add `calc()`, viewport or other relative units, new properties, computed-style serialization, or full CSS Values conformance.
 
-Parser tests verify all seven units convert to the same 96 CSS pixels, unit case handling, signed values, unitless zero, and rejection of malformed, non-finite, unsupported and out-of-range values. Style tests verify conversion through font size, width, margin, padding and line height. Layout verifies `12pt` reaches text shaping as a 16 CSS-pixel font size and preserves the expected text geometry.
+Parser tests verify all seven units convert to the same 96 CSS pixels, unit case handling, signed values, unitless zero, rejection of negative nonzero lengths that would underflow to `f32` zero for nonnegative properties, and rejection of malformed, non-finite, unsupported and out-of-range values. Finite values that round to `f32::MAX` remain accepted; values that become non-finite geometry are rejected. Style tests verify conversion through font size, width, margin, padding and line height. Layout verifies `12pt` reaches text shaping as a 16 CSS-pixel font size and preserves the expected text geometry.
 
 ## Verification
 

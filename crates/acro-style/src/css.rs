@@ -4644,7 +4644,11 @@ fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
     } else {
         (source, 1.0, false)
     };
-    let px_value = number.parse::<f64>().ok()? * factor;
+    let number_value = number.parse::<f64>().ok()?;
+    if !allow_negative && number_value < 0.0 {
+        return None;
+    }
+    let px_value = number_value * factor;
     if !px_value.is_finite() {
         return None;
     }
@@ -5774,6 +5778,7 @@ mod tests {
         assert_eq!(parse_length("+0", false), Some(0.0));
         assert_eq!(parse_length("3.4028235e38px", false), Some(f32::MAX));
         assert_eq!(parse_length("-1pt", false), None);
+        assert_eq!(parse_length("-1e-50in", false), None);
         assert!((parse_length("-1PT", true).unwrap() + (96.0 / 72.0)).abs() < 0.0001);
         for source in [
             "1 px",
