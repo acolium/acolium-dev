@@ -28269,6 +28269,10 @@ mod demo {
                     "worker publishes a document snapshot before the deadline"
                 );
                 if let Some(snapshot) = application.take_page_snapshot() {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "worker publishes a document snapshot before the deadline"
+                    );
                     break snapshot;
                 }
                 let remaining = deadline.saturating_duration_since(std::time::Instant::now());
