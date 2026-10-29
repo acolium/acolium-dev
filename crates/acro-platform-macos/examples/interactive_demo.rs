@@ -33470,6 +33470,24 @@ mod demo {
         }
 
         #[test]
+        fn opacity_zero_parent_link_navigates_through_demo_pointer_events() {
+            let mut model = rendered_model_with_html(
+                "<div style='opacity:0'><a href='details.html#destination'>Hidden link</a></div>",
+                260.0,
+            );
+            let (activated, external_action) =
+                click_link(&mut model, "details.html#destination", 260.0);
+
+            assert!(activated);
+            assert_eq!(external_action, None);
+            assert_eq!(model.navigation.location().page, FixturePage::Details);
+            assert_eq!(
+                model.navigation.location().fragment.as_deref(),
+                Some("destination")
+            );
+        }
+
+        #[test]
         fn linked_image_click_uses_fixture_route_and_drag_remains_selection() {
             let mut model = rendered_model(260.0);
             let window = WindowId::new(1);
