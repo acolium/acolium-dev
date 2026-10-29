@@ -106,7 +106,7 @@ assert status["image_restore_texture_upload_bytes"] == 4096, status
 assert status["opacity_resize_probe_budget_rejected"] is True, status
 assert status["opacity_resize_pending_after_rejection"] is True, status
 assert status["opacity_resize_recovery_pixels_match"] is True, status
-assert status["opacity_targets_reused_after_rejection"] is True, status
+assert status["opacity_target_accounting_unchanged_after_rejection"] is True, status
 assert status["opacity_target_bytes_before_rejection"] == status["opacity_target_bytes_after_recovery"], status
 assert 0 < status["opacity_target_bytes_after_recovery"] <= 64 * 1024 * 1024, status
 assert status["opacity_recovery_submissions"] == 1, status

@@ -124,7 +124,7 @@ struct OpacityResizeProbeMetrics {
     budget_rejected: bool,
     resize_pending_after_rejection: bool,
     recovery_pixels_match: bool,
-    targets_reused_after_rejection: bool,
+    target_accounting_unchanged_after_rejection: bool,
     target_bytes_before: u64,
     target_bytes_after: u64,
     recovery_submissions: u32,
@@ -562,7 +562,7 @@ fn verify_opacity_resize_rejection(
 
     renderer.resize(metrics)?;
     let pending = renderer.frame_metrics();
-    if !pending.surface_resize_pending {
+    if !renderer.surface_resize_pending() {
         return Err("resize probe did not record a pending surface resize".into());
     }
     let gpu_capacity_pending = renderer.gpu_capacity_bytes();
@@ -581,8 +581,9 @@ fn verify_opacity_resize_rejection(
         return Err("over-budget opacity frame was not rejected during preflight".into());
     }
     let after_rejection = renderer.frame_metrics();
+    let resize_pending_after_rejection = renderer.surface_resize_pending();
     if after_rejection != pending
-        || !after_rejection.surface_resize_pending
+        || !resize_pending_after_rejection
         || renderer.gpu_capacity_bytes() != gpu_capacity_pending
     {
         return Err(format!(
@@ -598,7 +599,7 @@ fn verify_opacity_resize_rejection(
         .take_capture()
         .ok_or("valid opacity render after rejection did not capture a frame")?;
     if recovery_stats.submission_count != 1
-        || recovery_metrics.surface_resize_pending
+        || renderer.surface_resize_pending()
         || recovery_metrics.opacity_target_depth != before.opacity_target_depth
         || recovery_metrics.opacity_target_required_bytes != before.opacity_target_required_bytes
         || recovery_metrics.opacity_target_retained_bytes != before.opacity_target_retained_bytes
@@ -611,32 +612,32 @@ fn verify_opacity_resize_rejection(
         .into());
     }
 
-    let reuse_stats = renderer.render(scene, frame)?;
-    let reuse_metrics = renderer.frame_metrics();
-    let gpu_capacity_after_reuse = renderer.gpu_capacity_bytes();
-    let expected_gpu_capacity_after_reuse =
+    let repeated_stats = renderer.render(scene, frame)?;
+    let repeated_metrics = renderer.frame_metrics();
+    let gpu_capacity_after_repeat = renderer.gpu_capacity_bytes();
+    let expected_gpu_capacity_after_repeat =
         gpu_capacity_before.saturating_sub(before.frame_target_bytes);
-    if reuse_stats.submission_count != 1
-        || reuse_metrics.surface_resize_pending
-        || reuse_metrics.opacity_target_depth != before.opacity_target_depth
-        || reuse_metrics.opacity_target_required_bytes != before.opacity_target_required_bytes
-        || reuse_metrics.opacity_target_retained_bytes != before.opacity_target_retained_bytes
-        || reuse_metrics.frame_target_bytes != 0
-        || gpu_capacity_after_reuse != expected_gpu_capacity_after_reuse
+    if repeated_stats.submission_count != 1
+        || renderer.surface_resize_pending()
+        || repeated_metrics.opacity_target_depth != before.opacity_target_depth
+        || repeated_metrics.opacity_target_required_bytes != before.opacity_target_required_bytes
+        || repeated_metrics.opacity_target_retained_bytes != before.opacity_target_retained_bytes
+        || repeated_metrics.frame_target_bytes != 0
+        || gpu_capacity_after_repeat != expected_gpu_capacity_after_repeat
     {
         return Err(format!(
-            "repeated opacity render did not reuse targets after rejection: stats={reuse_stats:?}, metrics={reuse_metrics:?}, gpu_capacity={gpu_capacity_after_reuse}, expected_gpu_capacity={expected_gpu_capacity_after_reuse}"
+            "repeated opacity render changed target accounting after rejection: stats={repeated_stats:?}, metrics={repeated_metrics:?}, gpu_capacity={gpu_capacity_after_repeat}, expected_gpu_capacity={expected_gpu_capacity_after_repeat}"
         )
         .into());
     }
 
     Ok(OpacityResizeProbeMetrics {
         budget_rejected: true,
-        resize_pending_after_rejection: after_rejection.surface_resize_pending,
+        resize_pending_after_rejection,
         recovery_pixels_match: recovery_capture.pixels == before_capture.pixels,
-        targets_reused_after_rejection: true,
+        target_accounting_unchanged_after_rejection: true,
         target_bytes_before: before.opacity_target_retained_bytes,
-        target_bytes_after: reuse_metrics.opacity_target_retained_bytes,
+        target_bytes_after: repeated_metrics.opacity_target_retained_bytes,
         recovery_submissions: recovery_stats.submission_count,
     })
 }
@@ -1786,7 +1787,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     !metrics.budget_rejected
                         || !metrics.resize_pending_after_rejection
                         || !metrics.recovery_pixels_match
-                        || !metrics.targets_reused_after_rejection
+                        || !metrics.target_accounting_unchanged_after_rejection
                         || metrics.target_bytes_before == 0
                         || metrics.target_bytes_before > 64 * 1024 * 1024
                         || metrics.target_bytes_before != metrics.target_bytes_after
@@ -1910,11 +1911,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let status = status.replace(
         "  \"error\": ",
         &format!(
-            "  \"opacity_resize_probe_budget_rejected\": {},\n  \"opacity_resize_pending_after_rejection\": {},\n  \"opacity_resize_recovery_pixels_match\": {},\n  \"opacity_targets_reused_after_rejection\": {},\n  \"opacity_target_bytes_before_rejection\": {},\n  \"opacity_target_bytes_after_recovery\": {},\n  \"opacity_recovery_submissions\": {},\n  \"error\": ",
+            "  \"opacity_resize_probe_budget_rejected\": {},\n  \"opacity_resize_pending_after_rejection\": {},\n  \"opacity_resize_recovery_pixels_match\": {},\n  \"opacity_target_accounting_unchanged_after_rejection\": {},\n  \"opacity_target_bytes_before_rejection\": {},\n  \"opacity_target_bytes_after_recovery\": {},\n  \"opacity_recovery_submissions\": {},\n  \"error\": ",
             opacity_metrics.budget_rejected,
             opacity_metrics.resize_pending_after_rejection,
             opacity_metrics.recovery_pixels_match,
-            opacity_metrics.targets_reused_after_rejection,
+            opacity_metrics.target_accounting_unchanged_after_rejection,
             opacity_metrics.target_bytes_before,
             opacity_metrics.target_bytes_after,
             opacity_metrics.recovery_submissions,
