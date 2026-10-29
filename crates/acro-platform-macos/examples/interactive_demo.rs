@@ -9461,6 +9461,8 @@ mod demo {
         completed_samples: u64,
         overwritten_samples: u64,
         coalesced_inputs: u64,
+        deferred_inputs: u64,
+        unpaired_inputs: u64,
         expired_inputs: u64,
         unpresented_inputs: u64,
     }
@@ -9475,6 +9477,8 @@ mod demo {
                 completed_samples: 0,
                 overwritten_samples: 0,
                 coalesced_inputs: 0,
+                deferred_inputs: 0,
+                unpaired_inputs: 0,
                 expired_inputs: 0,
                 unpresented_inputs: 0,
             }
@@ -9537,6 +9541,13 @@ mod demo {
             }
         }
 
+        fn exclude_deferred_input(&mut self) {
+            self.deferred_inputs = self.deferred_inputs.saturating_add(1);
+            if self.pending.take().is_some() {
+                self.unpaired_inputs = self.unpaired_inputs.saturating_add(1);
+            }
+        }
+
         fn finish(&mut self) -> String {
             if let Some(pending) = self.pending.take() {
                 if Instant::now()
@@ -9562,13 +9573,15 @@ mod demo {
                 Some(sorted[rank - 1])
             };
             format!(
-                "samples={} retained={} p50_ns={:?} p95_ns={:?} p99_ns={:?} coalesced_inputs={} overwritten_samples={} expired_inputs={} unpresented_inputs={}",
+                "samples={} retained={} p50_ns={:?} p95_ns={:?} p99_ns={:?} coalesced_inputs={} deferred_inputs={} unpaired_inputs={} overwritten_samples={} expired_inputs={} unpresented_inputs={}",
                 self.completed_samples,
                 self.sample_len,
                 percentile(50),
                 percentile(95),
                 percentile(99),
                 self.coalesced_inputs,
+                self.deferred_inputs,
+                self.unpaired_inputs,
                 self.overwritten_samples,
                 self.expired_inputs,
                 self.unpresented_inputs,
@@ -9791,6 +9804,7 @@ mod demo {
                     PlatformEvent::CloseRequested { .. } | PlatformEvent::RedrawRequested { .. }
                 )
             {
+                self.exclude_deferred_probe_input(probe_input);
                 if self.deferred_implicit_submission_events.len()
                     < PENDING_IMPLICIT_SUBMISSION_EVENT_CAPACITY
                 {
@@ -9811,6 +9825,7 @@ mod demo {
                         ..
                     }
                 ) {
+                    self.exclude_deferred_probe_input(probe_input);
                     if self.deferred_tab_events.len() < PENDING_TAB_EVENT_CAPACITY {
                         self.deferred_tab_events.push_back(event);
                     } else {
@@ -9838,6 +9853,7 @@ mod demo {
                     }
                 );
                 if is_radio_navigation_event {
+                    self.exclude_deferred_probe_input(probe_input);
                     if self.deferred_radio_events.len() < PENDING_RADIO_EVENT_CAPACITY {
                         self.deferred_radio_events.push_back(event);
                     } else {
@@ -9855,6 +9871,7 @@ mod demo {
                     PlatformEvent::CloseRequested { .. } | PlatformEvent::RedrawRequested { .. }
                 )
             {
+                self.exclude_deferred_probe_input(probe_input);
                 if self.deferred_textarea_events.len() < PENDING_TEXTAREA_EVENT_CAPACITY {
                     self.deferred_textarea_events.push_back(event);
                 } else {
@@ -9865,6 +9882,7 @@ mod demo {
             if !self.pending_single_select_menu_defaults.is_empty()
                 || self.deferred_single_select_menu_activation.is_some()
             {
+                self.exclude_deferred_probe_input(probe_input);
                 if self.deferred_single_select_menu_events.len()
                     < PENDING_SINGLE_SELECT_MENU_EVENT_CAPACITY
                 {
@@ -9875,6 +9893,7 @@ mod demo {
                 return;
             }
             if !self.pending_label_defaults.is_empty() || self.deferred_label_activation.is_some() {
+                self.exclude_deferred_probe_input(probe_input);
                 if self.deferred_label_events.len() < PENDING_LABEL_EVENT_CAPACITY {
                     self.deferred_label_events.push_back(event);
                 } else {
@@ -10186,6 +10205,17 @@ mod demo {
     }
 
     impl InteractiveDemo {
+        fn exclude_deferred_probe_input(
+            &mut self,
+            probe_input: Option<(Instant, PresentationVisualState)>,
+        ) {
+            if probe_input.is_some() {
+                if let Some(probe) = self.event_to_present_probe.as_mut() {
+                    probe.exclude_deferred_input();
+                }
+            }
+        }
+
         fn apply_external_effect(
             &mut self,
             effects: &mut DemoEffects,
@@ -28957,6 +28987,31 @@ mod demo {
             assert_eq!(probe.completed_samples, 0);
             assert!(summary.contains("unpresented_inputs=1"));
             assert!(probe.finish().contains("unpresented_inputs=1"));
+        }
+
+        #[test]
+        fn event_to_present_probe_excludes_deferred_inputs_and_ambiguous_frames() {
+            let started_at = Instant::now();
+            let baseline = PresentationVisualState::default();
+            let mut probe = EventToPresentProbe::default();
+            probe.observe_input(started_at, baseline);
+            probe.exclude_deferred_input();
+            probe.observe_present(
+                started_at + Duration::from_millis(4),
+                true,
+                PresentationVisualState {
+                    scene_generation: 1,
+                    ..baseline
+                },
+            );
+
+            assert_eq!(probe.completed_samples, 0);
+            assert_eq!(probe.deferred_inputs, 1);
+            assert_eq!(probe.unpaired_inputs, 1);
+            assert!(probe.pending.is_none());
+            let summary = probe.finish();
+            assert!(summary.contains("deferred_inputs=1"));
+            assert!(summary.contains("unpaired_inputs=1"));
         }
 
         #[test]
