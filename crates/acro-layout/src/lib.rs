@@ -8997,6 +8997,29 @@ mod tests {
     }
 
     #[test]
+    fn absolute_font_size_length_unit_reaches_text_layout_metrics() {
+        let document = parse("<span style='font-size:12pt'>absolute</span>").unwrap();
+        let styles = compute_styles(&document);
+        let text_node = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Text(text)) if &**text == "absolute")
+            })
+            .unwrap();
+
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == text_node)
+            .unwrap();
+
+        assert_eq!(fragment.font_size, 16.0);
+        assert_eq!(fragment.rect.size.width, 64.0);
+    }
+
+    #[test]
     fn relative_font_size_keywords_reach_text_layout_metrics() {
         let document = parse(
             "<span style='font-size:larger'>big</span><span style='font-size:smaller'>small</span>",

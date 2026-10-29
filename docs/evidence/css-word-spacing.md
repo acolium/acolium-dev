@@ -2,7 +2,7 @@
 
 ## Implemented contract
 
-Acrolium supports an inherited subset of CSS Text Level 3 `word-spacing` for collapsed whitespace. `normal` and unitless zero add no spacing. Signed finite pixel lengths from -4096px through 4096px are accepted. Unsupported or out-of-range declarations are ignored, allowing the inherited value to remain in effect.
+Acrolium supports an inherited subset of CSS Text Level 3 `word-spacing` for collapsed whitespace. `normal` and unitless zero add no spacing. Signed finite CSS absolute lengths converted to pixels from -4096px through 4096px are accepted. Unsupported or out-of-range declarations are ignored, allowing the inherited value to remain in effect.
 
 The value is added to the measured width of a supported collapsed whitespace run. Negative used gaps are floored at zero so text flow does not reverse. The pending gap retains the width derived from the text run that produced it, including when the following text has a different style. Wrapping, inline boxes, inline images, controls and scene link hit regions consume the same adjusted width.
 

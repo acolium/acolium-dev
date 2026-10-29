@@ -3,12 +3,13 @@
 ## Supported slice
 
 The style subset recognizes `position: static|relative` and `left`, `right`, `top` and `bottom`
-with pixel/zero lengths or `auto`. For the current left-to-right subset, a specified `left` wins;
-otherwise a specified `right` offsets in the negative x direction. A specified `top` wins;
-otherwise a specified `bottom` offsets in the negative y direction. `static` ignores all four
-offsets. Percentages and other position values are ignored. CSS 2.2 defines relative positioning as
-an offset from the box's normal-flow position while leaving later flow as if the box were not
-offset ([W3C CSS 2.2, section 9.4.3](https://www.w3.org/TR/CSS22/visuren.html#relative-positioning)).
+with CSS absolute lengths, unitless zero or `auto`. Absolute lengths convert to CSS pixels. For
+the current left-to-right subset, a specified `left` wins; otherwise a specified `right` offsets
+in the negative x direction. A specified `top` wins; otherwise a specified `bottom` offsets in
+the negative y direction. `static` ignores all four offsets. Percentages, relative/functional
+lengths and other position values are ignored. CSS 2.2 defines relative positioning as an offset
+from the box's normal-flow position while leaving later flow as if the box were not offset
+([W3C CSS 2.2, section 9.4.3](https://www.w3.org/TR/CSS22/visuren.html#relative-positioning)).
 
 Layout applies the resolved offsets to block boxes, block images, and descendant output while
 leaving flow cursors and sibling slots unchanged. Nested offsets accumulate in the active block
@@ -29,8 +30,8 @@ Overflow and wrapping are still computed from normal-flow coordinates before rel
 
 - `tests/fixtures/relative-position.html` exercises nested x/y offsets, nested text, a following
   normal-flow sibling and a separately translated block below it.
-- `acro-style` tests cover parsing `auto`, signed/zero pixel offsets, invalid position values,
-  cascade precedence and static reset.
+- `acro-style` tests cover parsing `auto`, signed/zero CSS absolute-length offsets, invalid
+  position values, cascade precedence and static reset.
 - `acro-layout` verifies nested box and text coordinates, right/bottom negative translations,
   unchanged normal-flow y for a following sibling, visible extents, and a block image plus its
   alternate text at translated coordinates.

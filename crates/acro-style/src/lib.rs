@@ -4763,6 +4763,23 @@ mod tests {
     }
 
     #[test]
+    fn absolute_length_units_resolve_through_existing_length_properties() {
+        let document = parse(
+            "<div id='lengths' style='font-size:12pt;width:1in;margin-left:0.5in;padding-top:6pc;line-height:1.5cm'></div>",
+        )
+        .unwrap();
+        let style = compute_styles(&document).get(node_with_id(&document, "lengths"));
+
+        assert_eq!(style.font_size, 16.0);
+        assert_eq!(style.width, Some(LengthPercentage::Length(96.0)));
+        assert_eq!(style.margin_left, 48.0);
+        assert_eq!(style.padding_top, 96.0);
+        assert!(
+            matches!(style.line_height, LineHeight::Length(value) if (value - 96.0 * 1.5 / 2.54).abs() < 0.0001)
+        );
+    }
+
+    #[test]
     fn relative_font_weight_keywords_follow_the_parent_mapping() {
         let mappings = [
             (100, 400, 100),

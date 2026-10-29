@@ -4615,20 +4615,41 @@ fn parse_border_widths(source: &str) -> Option<[f32; 4]> {
     Some(values)
 }
 
+const ABSOLUTE_LENGTH_UNITS: [(&str, f64); 7] = [
+    ("px", 1.0),
+    ("in", 96.0),
+    ("cm", 96.0 / 2.54),
+    ("mm", 96.0 / 25.4),
+    ("q", 96.0 / 101.6),
+    ("pt", 96.0 / 72.0),
+    ("pc", 16.0),
+];
+
+fn absolute_length_unit(source: &str) -> Option<(&'static str, f64)> {
+    ABSOLUTE_LENGTH_UNITS.iter().find_map(|(unit, factor)| {
+        source
+            .len()
+            .checked_sub(unit.len())
+            .and_then(|unit_start| source.get(unit_start..))
+            .is_some_and(|suffix| suffix.eq_ignore_ascii_case(unit))
+            .then_some((*unit, *factor))
+    })
+}
+
 fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
     let source = trim_css_whitespace(source);
-    let (number, has_px) = match source.len().checked_sub(2) {
-        Some(unit_start)
-            if source
-                .get(unit_start..)
-                .is_some_and(|unit| unit.eq_ignore_ascii_case("px")) =>
-        {
-            (source.get(..unit_start)?, true)
-        }
-        _ => (source, false),
+    let (number, factor, has_unit) = if let Some((unit, factor)) = absolute_length_unit(source) {
+        let unit_start = source.len().checked_sub(unit.len())?;
+        (source.get(..unit_start)?, factor, true)
+    } else {
+        (source, 1.0, false)
     };
-    let value = number.parse::<f32>().ok()?;
-    (value.is_finite() && (has_px || value == 0.0) && (allow_negative || value >= 0.0))
+    let px_value = number.parse::<f64>().ok()? * factor;
+    if !px_value.is_finite() {
+        return None;
+    }
+    let value = px_value as f32;
+    (value.is_finite() && (has_unit || value == 0.0) && (allow_negative || value >= 0.0))
         .then_some(value)
 }
 
@@ -4732,10 +4753,7 @@ fn parse_line_height(source: &str) -> Option<LineHeightValue> {
     if source.eq_ignore_ascii_case("normal") {
         return Some(LineHeightValue::Normal);
     }
-    if source
-        .get(source.len().saturating_sub(2)..)
-        .is_some_and(|unit| unit.eq_ignore_ascii_case("px"))
-    {
+    if absolute_length_unit(source).is_some() {
         return parse_length(source, false).map(LineHeightValue::Length);
     }
     if let Some(value) = source.strip_suffix('%') {
@@ -5739,11 +5757,46 @@ mod tests {
     }
 
     #[test]
+    fn absolute_length_units_convert_to_css_pixels() {
+        for (source, expected) in [
+            ("96px", 96.0),
+            ("1in", 96.0),
+            ("2.54cm", 96.0),
+            ("25.4mm", 96.0),
+            ("101.6Q", 96.0),
+            ("72pt", 96.0),
+            ("6pc", 96.0),
+        ] {
+            let value = parse_length(source, false).expect("absolute length is supported");
+            assert!((value - expected).abs() < 0.0001, "{source}: {value}");
+        }
+
+        assert_eq!(parse_length("+0", false), Some(0.0));
+        assert_eq!(parse_length("3.4028235e38px", false), Some(f32::MAX));
+        assert_eq!(parse_length("-1pt", false), None);
+        assert!((parse_length("-1PT", true).unwrap() + (96.0 / 72.0)).abs() < 0.0001);
+        for source in [
+            "1 px",
+            "1em",
+            "1rem",
+            "3.5e38px",
+            "1e100in",
+            "NaNpt",
+            "Infinitycm",
+        ] {
+            assert_eq!(parse_length(source, true), None, "{source}");
+        }
+    }
+
+    #[test]
     fn parses_font_size_pixels_percentages_and_em_without_negative_or_non_finite_values() {
         assert_eq!(
-            parse_declarations("font-size: 12px; font-size: 125%; font-size: 1.5EM; font-size: 0"),
+            parse_declarations(
+                "font-size: 12px; font-size: 12pt; font-size: 125%; font-size: 1.5EM; font-size: 0"
+            ),
             [
                 Property::FontSize(FontSizeValue::Length(12.0)),
+                Property::FontSize(FontSizeValue::Length(16.0)),
                 Property::FontSize(FontSizeValue::Percentage(125.0)),
                 Property::FontSize(FontSizeValue::Em(1.5)),
                 Property::FontSize(FontSizeValue::Length(0.0)),

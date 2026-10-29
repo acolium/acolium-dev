@@ -2,7 +2,7 @@
 
 ## Implemented contract
 
-Acrolium supports an inherited subset of CSS Text Level 3 `letter-spacing`. `normal` and unitless zero compute to no extra spacing. Finite signed pixel lengths from -4096px through 4096px are accepted; unsupported and out-of-range values are ignored, preserving the inherited value.
+Acrolium supports an inherited subset of CSS Text Level 3 `letter-spacing`. `normal` and unitless zero compute to no extra spacing. Finite signed CSS absolute lengths converted to pixels from -4096px through 4096px are accepted; unsupported and out-of-range values are ignored, preserving the inherited value.
 
 For supported text segments, tracking is applied between adjacent shaped cluster groups with matching direction. Zero-width format characters are ignored when finding adjacent groups. The macOS shaping path disables optional ligatures for nonzero tracking while preserving required shaping clusters and separates tracked shaping cache entries. Where shaped output is unavailable, the fallback path adjusts the measured width and painting carries that spacing. Negative spacing is clamped against the preceding group's carrier advance so it cannot make that advance negative. There is no additional gap at a planned line's start or end. Adjusted advances are used by line planning and paint/hit/caret/selection geometry; plain-text copy remains the source text.
 
@@ -10,7 +10,7 @@ The CSS Text Module defines tracking between typographic character units and inc
 
 ## Verification
 
-- Style tests cover initial `normal`, inheritance, unitless zero, positive and negative pixel lengths, both accepted bounds, explicit reset, override, and rejection of percentage, relative, functional, non-finite and out-of-range values.
+- Style tests cover initial `normal`, inheritance, unitless zero, positive and negative CSS absolute lengths converted to pixels, both accepted bounds, explicit reset, override, and rejection of percentage, relative, functional, non-finite and out-of-range values.
 - Shaping/layout tests cover positive and negative tracking, optional-ligature suppression/cache separation, required-cluster preservation, zero-width format controls, zero-advance carriers, line-edge suppression, wrapping, fallback and shaped advances, and suppression of RTL cross-inline spacing.
 - Paint and interaction tests confirm positive boundary spacing reaches text and link hit regions, pointer-to-caret mapping and selection geometry for shaped text. Copy text remains unchanged.
 - `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matches the updated letter-spacing trace and all existing render fixtures. Default fixture output is unchanged after removing the newly serialized `trailing_spacing: 0.0` fields; the letter-spacing fixture adds matching-direction inline spacing.

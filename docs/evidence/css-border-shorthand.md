@@ -4,7 +4,7 @@
 
 The author-style parser accepts one component each, in any order:
 
-- a nonnegative `px` width, unitless zero, or `thin`, `medium` or `thick`;
+- a nonnegative CSS absolute length, unitless zero, or `thin`, `medium` or `thick`; absolute lengths convert to CSS pixels;
 - `solid`, `none` or `hidden`;
 - one color accepted by the existing border-color parser, including `currentColor`.
 
