@@ -108,6 +108,7 @@ mod demo {
     const ADDRESS_TEXT_RIGHT_INSET: f32 = 8.0;
     const ADDRESS_TEXT_FONT_SIZE: f32 = 13.0;
     const ADDRESS_CARET_WIDTH: f32 = 1.5;
+    const RELOAD_LABEL_OVERLAY_INDEX: usize = 6;
     const ADDRESS_TEXT_OVERLAY_INDEX: usize = 14;
     const ADDRESS_STATUS_OVERLAY_INDEX: usize = 15;
     const SINGLE_SELECT_LABEL_OVERLAY_INDEX: usize = 16;
@@ -379,6 +380,16 @@ mod demo {
                 Self::Address => "Address",
             }
         }
+    }
+
+    fn reload_control_text(stop_available: bool) -> Arc<str> {
+        static RELOAD: OnceLock<Arc<str>> = OnceLock::new();
+        static STOP: OnceLock<Arc<str>> = OnceLock::new();
+        Arc::clone(if stop_available {
+            STOP.get_or_init(|| Arc::from("Stop"))
+        } else {
+            RELOAD.get_or_init(|| Arc::from("Reload"))
+        })
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -781,6 +792,7 @@ mod demo {
         width: f32,
         address: &FixtureAddressEditor,
         page_zoom: f32,
+        stop_available: bool,
     ) -> Vec<DisplayCommand> {
         let mut commands = Vec::with_capacity(16);
         let zoom_label = format!("{:.0}%", page_zoom * 100.0);
@@ -795,6 +807,7 @@ mod demo {
                 color: Color::rgb(57, 64, 76),
             });
             let label = match control {
+                ChromeControl::Reload if stop_available => "Stop",
                 ChromeControl::ZoomOut | ChromeControl::ZoomReset | ChromeControl::ZoomIn
                     if width < ZOOM_CONTROLS_MINIMUM_VIEWPORT_WIDTH =>
                 {
@@ -6212,6 +6225,16 @@ mod demo {
                     text_origin,
                 )
                 .map_err(|error| DemoError(format!("address text update failed: {error}")))?;
+            let reload_bounds = ChromeControl::Reload.bounds(self.chrome_width());
+            let reload_label = reload_control_text(self.pending_external_load.is_some());
+            let reload_changed = self
+                .scene
+                .update_viewport_overlay_text(
+                    RELOAD_LABEL_OVERLAY_INDEX,
+                    reload_label,
+                    Point::new(reload_bounds.origin.x + 8.0, 0.0),
+                )
+                .map_err(|error| DemoError(format!("reload control update failed: {error}")))?;
             let status = Arc::from(self.address.error.map_or("", AddressEntryError::message));
             let status_changed = self
                 .scene
@@ -6222,7 +6245,7 @@ mod demo {
                 )
                 .map_err(|error| DemoError(format!("address status update failed: {error}")))?;
             let feedback_changed = self.update_chrome_feedback();
-            Ok(value_changed || status_changed || feedback_changed)
+            Ok(value_changed || reload_changed || status_changed || feedback_changed)
         }
 
         fn clear_page_pointer_state(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
@@ -6316,6 +6339,9 @@ mod demo {
             let changed = match control {
                 ChromeControl::Back => self.go_back(font)?,
                 ChromeControl::Forward => self.go_forward(font)?,
+                ChromeControl::Reload if self.pending_external_load.is_some() => {
+                    self.stop_pending_external_load(font)?
+                }
                 ChromeControl::Reload => self.reload(font)?,
                 ChromeControl::ZoomOut => self.apply_page_zoom(
                     Some(1.0 / self.page_zoom_policy.keyboard_step()),
@@ -6405,6 +6431,18 @@ mod demo {
                 self.external_load_action = Some(ExternalLoadAction::Cancel);
             }
             self.pending_external_history_action = None;
+        }
+
+        fn stop_pending_external_load(
+            &mut self,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            if self.pending_external_load.is_none() {
+                return Ok(false);
+            }
+            self.cancel_pending_external_load();
+            self.address.error = None;
+            self.refresh_address_chrome(font)
         }
 
         fn clear_external_history(&mut self) {
@@ -7928,7 +7966,12 @@ mod demo {
                 select_face.as_ref().map(|(face, _)| face.select),
                 generation,
             );
-            let mut chrome = fixture_chrome_commands(viewport.width, &self.address, self.page_zoom);
+            let mut chrome = fixture_chrome_commands(
+                viewport.width,
+                &self.address,
+                self.page_zoom,
+                self.pending_external_load.is_some(),
+            );
             if let Some((face, rect)) = select_face.as_ref() {
                 chrome.extend(single_select_face_text_commands(
                     &face.label,
@@ -13760,6 +13803,7 @@ mod demo {
                 bounds.origin.x + bounds.size.width * 0.5,
                 bounds.origin.y + bounds.size.height * 0.5,
             );
+            model.test_page_coordinates = false;
             let window = WindowId::new(1);
             for event in [
                 PlatformEvent::PointerDown {
@@ -13777,6 +13821,16 @@ mod demo {
             ] {
                 model.event(event, &TestMeasurer).unwrap();
             }
+        }
+
+        fn scene_has_viewport_text(model: &DemoModel, expected: &str) -> bool {
+            model.scene.commands().iter().any(|command| {
+                matches!(
+                    command,
+                    DisplayCommand::DrawViewportText { text, .. }
+                        if text.as_ref() == expected
+                )
+            })
         }
 
         fn fixture_checkbox_rect(model: &DemoModel) -> Rect {
@@ -20814,6 +20868,144 @@ mod demo {
             assert_eq!(model.address.error, Some(super::AddressEntryError::Invalid));
             assert_eq!(model.navigation.location(), &location);
             assert_eq!(model.navigation.history_len(), history_len);
+        }
+
+        #[test]
+        fn pending_external_load_can_be_stopped_by_pointer_without_replacing_the_committed_page() {
+            let mut model = rendered_model(800.0);
+            let committed_request =
+                begin_external_request(&mut model, "https://example.test/committed");
+            let committed_response = external_response(
+                &committed_request,
+                "<html><body><h1>Committed page</h1></body></html>",
+            );
+            assert!(
+                model
+                    .complete_external_load_parts(
+                        committed_request.generation,
+                        committed_request.url.clone(),
+                        Ok(committed_response),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            let committed_generation = model.document_generation();
+            let committed_url = model.external_url.clone();
+            let history = model.external_history.clone();
+            let history_index = model.external_history_index;
+            assert!(scene_has_viewport_text(&model, "Reload"));
+            assert!(!scene_has_viewport_text(&model, "Stop"));
+
+            let pending_request =
+                begin_external_request(&mut model, "https://example.test/pending");
+            assert_eq!(model.address.error, Some(AddressEntryError::Loading));
+            assert!(scene_has_viewport_text(&model, "Stop"));
+            assert!(!scene_has_viewport_text(&model, "Reload"));
+
+            let bounds = ChromeControl::Reload.bounds(model.chrome_width());
+            let position = Point::new(
+                bounds.origin.x + bounds.size.width * 0.5,
+                bounds.origin.y + bounds.size.height * 0.5,
+            );
+            model.test_page_coordinates = false;
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                model.chrome_control_at(position),
+                Some(ChromeControl::Reload)
+            );
+            assert_eq!(model.chrome_pressed_pointer, Some(ChromeControl::Reload));
+            let stopped = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(
+                stopped.external_load_action,
+                Some(ExternalLoadAction::Cancel)
+            );
+            assert_eq!(model.pending_external_load, None);
+            assert_eq!(model.pending_external_history_action, None);
+            assert_eq!(model.address.error, None);
+            assert_eq!(model.address.value.as_ref(), "https://example.test/pending");
+            assert_eq!(model.document_generation(), committed_generation);
+            assert_eq!(model.external_url, committed_url);
+            assert_eq!(model.external_history, history);
+            assert_eq!(model.external_history_index, history_index);
+            assert!(scene_has_viewport_text(&model, "Reload"));
+            assert!(!scene_has_viewport_text(&model, "Stop"));
+
+            let late_response = external_response(
+                &pending_request,
+                "<html><body><h1>Late page</h1></body></html>",
+            );
+            assert!(
+                !model
+                    .complete_external_load_parts(
+                        pending_request.generation,
+                        pending_request.url,
+                        Ok(late_response),
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+            assert_eq!(model.document_generation(), committed_generation);
+            assert_eq!(model.external_url, committed_url);
+            assert_eq!(model.external_history, history);
+        }
+
+        #[test]
+        fn pending_external_load_can_be_stopped_from_tab_focus_with_enter() {
+            let mut model = rendered_model(800.0);
+            let fixture_location = model.navigation.location().clone();
+            let fixture_history_len = model.navigation.history_len();
+            begin_external_request(&mut model, "https://example.test/pending");
+            assert!(scene_has_viewport_text(&model, "Stop"));
+
+            press_tab(&mut model, false);
+            assert_eq!(model.chrome_focus, Some(ChromeControl::Back));
+            press_tab(&mut model, false);
+            assert_eq!(model.chrome_focus, Some(ChromeControl::Reload));
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(
+                effects.external_load_action,
+                Some(ExternalLoadAction::Cancel)
+            );
+            assert_eq!(model.pending_external_load, None);
+            assert_eq!(model.pending_external_history_action, None);
+            assert_eq!(model.address.error, None);
+            assert_eq!(model.address.value.as_ref(), "https://example.test/pending");
+            assert_eq!(model.navigation.location(), &fixture_location);
+            assert_eq!(model.navigation.history_len(), fixture_history_len);
+            assert!(scene_has_viewport_text(&model, "Reload"));
+            assert!(!scene_has_viewport_text(&model, "Stop"));
         }
 
         #[test]

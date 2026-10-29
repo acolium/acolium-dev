@@ -41,6 +41,8 @@ Newly rasterized glyphs are grouped by atlas packing row. Each row upload includ
 
 At logical viewport widths of at least 640 pixels, the trusted preview toolbar adds right-aligned Zoom out, current-percent/reset, and Zoom in controls. They share the existing page zoom step, anchor and reflow path, and join the toolbar's pointer and keyboard activation routes. The group hides below that width to keep the address field usable; this preview chrome is shared by fixture and static HTTPS documents.
 
+While a main-document HTTPS request is pending, the toolbar's Reload slot displays Stop. Pointer activation or focused Enter activation uses the existing main-document cancellation path, clears the loading state and pending history action, and retains the attempted address and last committed document. Late completion is rejected by request identity. The idle slot remains Reload; cancellation behavior does not extend to linked-resource requests. See [pending external-load Stop evidence](../evidence/external-load-stop.md).
+
 Document vertices use the frame's zoom/scroll transform. Viewport-overlay and viewport-feedback vertices use a separate identity transform so fixed preview controls and transient viewport feedback remain in viewport coordinates. See [viewport overlay transform evidence](../evidence/viewport-overlay-transform.md).
 
 HTML canvas background propagation is resolved in the style/layout boundary and carried as the display-list clear color. The WGPU surface remains opaque; when neither the root nor body supplies an opaque background, the renderer uses white as its surface fallback. Propagated root/body backgrounds are not painted again as layout-box fills.
