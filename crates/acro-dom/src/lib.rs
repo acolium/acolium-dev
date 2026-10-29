@@ -3557,32 +3557,24 @@ impl Document {
         None
     }
 
-    /// Creates a tree-ordered view of the supported successful entries for an enabled submitter.
+    /// Creates a tree-ordered view of supported successful entries for an enabled submitter activation.
     ///
     /// The returned iterator includes named text inputs, textareas, checked checkboxes and radios,
-    /// and only the activated submitter. It omits disabled controls, datalist descendants and
-    /// unsupported control types. Connected explicit `form` references use the first matching ID
-    /// in tree order. The iterator keeps only one bounded ancestry context per document node.
+    /// and only the activated submitter. The target may be a descendant of its submit button. It
+    /// omits disabled controls, datalist descendants and unsupported control types. Connected
+    /// explicit `form` references use the first matching ID in tree order. The iterator keeps only
+    /// one bounded ancestry context per document node.
     pub fn form_submission_entries_for_activation(
         &self,
-        submitter: NodeId,
+        activation_target: NodeId,
     ) -> Result<Option<FormSubmissionEntries<'_>>, DomError> {
-        let Some(node) = self.node(submitter) else {
+        let Some(submitter) = self.form_submitter_for_activation(activation_target) else {
             return Ok(None);
         };
-        let NodeKind::Element(element) = node.kind() else {
+        let Some(NodeKind::Element(_)) = self.node(submitter).map(Node::kind) else {
             return Ok(None);
         };
-        if !self.is_form_submitter(submitter, element)
-            || self.is_within_disabled_supported_form_control(submitter)
-        {
-            return Ok(None);
-        }
-
         let tree_root = self.root();
-        if self.tree_root(submitter) != Some(tree_root) {
-            return Ok(None);
-        }
         let Some(form) = self.form_associated_control_owner(submitter) else {
             return Ok(None);
         };
@@ -3613,6 +3605,29 @@ impl Document {
             form_id,
             form_id_is_first_match,
         }))
+    }
+
+    /// Resolves an enabled submit button at or above a trusted activation target.
+    ///
+    /// Disconnected, disabled, ordinary and command buttons are not submitters.
+    #[must_use]
+    pub fn form_submitter_for_activation(&self, activation_target: NodeId) -> Option<NodeId> {
+        let mut current = Some(activation_target);
+        while let Some(node_id) = current {
+            let node = self.node(node_id)?;
+            if let NodeKind::Element(element) = node.kind() {
+                if element.tag_name.eq_ignore_ascii_case("button")
+                    || element.tag_name.eq_ignore_ascii_case("input")
+                {
+                    return (self.tree_root(node_id) == Some(self.root())
+                        && self.is_form_submitter(node_id, element)
+                        && !self.is_within_disabled_supported_form_control(node_id))
+                    .then_some(node_id);
+                }
+            }
+            current = node.parent();
+        }
+        None
     }
 
     /// Returns whether a supported text input has the boolean `readonly` attribute.
@@ -5551,7 +5566,9 @@ fn is_reset_input(element: &ElementData) -> bool {
 fn is_button_input(element: &ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("input")
         && input_type(element).is_some_and(|input_type| {
-            input_type.eq_ignore_ascii_case("button") || input_type.eq_ignore_ascii_case("reset")
+            input_type.eq_ignore_ascii_case("button")
+                || input_type.eq_ignore_ascii_case("reset")
+                || input_type.eq_ignore_ascii_case("submit")
         })
 }
 
@@ -5955,6 +5972,12 @@ impl Iterator for SelectOptionNodes<'_> {
 }
 
 impl FormSubmissionEntries<'_> {
+    /// Returns the activated submitter.
+    #[must_use]
+    pub const fn submitter(&self) -> NodeId {
+        self.submitter
+    }
+
     /// Returns the form associated with the activated submitter.
     #[must_use]
     pub const fn form(&self) -> NodeId {
@@ -6053,13 +6076,17 @@ impl<'a> Iterator for FormSubmissionEntries<'a> {
                     return Some((Cow::Borrowed(name), Cow::Borrowed(value)));
                 }
                 if is_text_input(element) {
-                    let value = self.document.text_input_value_cow(node_id)?;
+                    let Some(value) = self.document.text_input_value_cow(node_id) else {
+                        continue;
+                    };
                     return Some((Cow::Borrowed(name), value));
                 }
                 continue;
             }
             if is_textarea {
-                let value = self.document.textarea_value_cow(node_id)?;
+                let Some(value) = self.document.textarea_value_cow(node_id) else {
+                    continue;
+                };
                 return Some((Cow::Borrowed(name), value));
             }
         }
@@ -11010,7 +11037,17 @@ mod tests {
                 ],
             )
             .unwrap();
+        let disabled_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "submit"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .unwrap();
         let implicit_submitter = document.create_element("button", vec![]).unwrap();
+        let implicit_submitter_child = document.create_element("span", vec![]).unwrap();
         let command_button = document
             .create_element(
                 "button",
@@ -11031,7 +11068,11 @@ mod tests {
             document.append_child(document.root(), node).unwrap();
         }
         document.append_child(owner, disabled).unwrap();
+        document.append_child(owner, disabled_input).unwrap();
         document.append_child(owner, implicit_submitter).unwrap();
+        document
+            .append_child(implicit_submitter, implicit_submitter_child)
+            .unwrap();
         document.append_child(owner, command_button).unwrap();
 
         assert!(
@@ -11044,6 +11085,11 @@ mod tests {
             document
                 .form_submission_entries_for_activation(disabled)
                 .unwrap()
+                .is_none()
+        );
+        assert!(
+            document
+                .form_submitter_for_activation(disabled_input)
                 .is_none()
         );
         assert!(
@@ -11069,6 +11115,12 @@ mod tests {
                 .form(),
             owner
         );
+        let descendant_entries = document
+            .form_submission_entries_for_activation(implicit_submitter_child)
+            .unwrap()
+            .unwrap();
+        assert_eq!(descendant_entries.submitter(), implicit_submitter);
+        assert_eq!(descendant_entries.form(), owner);
 
         document
             .set_element_attribute(implicit_submitter, "type", "button")

@@ -55,10 +55,15 @@ impl NavigationUrl {
     ///
     /// Names and values are UTF-8 encoded, spaces become `+`, and line endings in both names
     /// and values are normalized to CRLF before percent encoding. The fragment is preserved.
-    pub fn with_urlencoded_form_data<'a>(
+    pub fn with_urlencoded_form_data<Entries, Name, Value>(
         &self,
-        entries: impl IntoIterator<Item = (&'a str, &'a str)>,
-    ) -> Result<Self, NavigationUrlError> {
+        entries: Entries,
+    ) -> Result<Self, NavigationUrlError>
+    where
+        Entries: IntoIterator<Item = (Name, Value)>,
+        Name: AsRef<str>,
+        Value: AsRef<str>,
+    {
         let mut url = self.0.clone();
         url.set_query(None);
         let query_capacity = MAX_NAVIGATION_URL_BYTES
@@ -72,9 +77,9 @@ impl NavigationUrl {
                 push_bounded(&mut query, b'&', query_capacity)?;
             }
             first = false;
-            push_form_text(&mut query, name, query_capacity)?;
+            push_form_text(&mut query, name.as_ref(), query_capacity)?;
             push_bounded(&mut query, b'=', query_capacity)?;
-            push_form_text(&mut query, value, query_capacity)?;
+            push_form_text(&mut query, value.as_ref(), query_capacity)?;
         }
 
         url.set_query(Some(&query));

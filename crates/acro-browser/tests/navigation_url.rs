@@ -64,8 +64,42 @@ fn form_data_observes_the_final_navigation_url_byte_limit() {
 #[test]
 fn empty_form_data_replaces_an_existing_query_with_an_empty_query() {
     let action = NavigationUrl::parse("https://example.test/search?old=value#results").unwrap();
-    let submitted = action.with_urlencoded_form_data([]).unwrap();
+    let submitted = action
+        .with_urlencoded_form_data(std::iter::empty::<(&str, &str)>())
+        .unwrap();
     assert_eq!(submitted.as_str(), "https://example.test/search?#results");
+}
+
+#[test]
+fn form_data_accepts_the_dom_entry_iterator_directly() {
+    let mut document = Document::new();
+    let form = document.create_element("form", Vec::new()).unwrap();
+    let field = document
+        .create_element(
+            "input",
+            vec![
+                Attribute::new("type", "text"),
+                Attribute::new("name", "q"),
+                Attribute::new("value", "a b"),
+            ],
+        )
+        .unwrap();
+    let submitter = document
+        .create_element("button", vec![Attribute::new("type", "submit")])
+        .unwrap();
+    document.append_child(document.root(), form).unwrap();
+    document.append_child(form, field).unwrap();
+    document.append_child(form, submitter).unwrap();
+
+    let entries = document
+        .form_submission_entries_for_activation(submitter)
+        .unwrap()
+        .unwrap();
+    let action = NavigationUrl::parse("https://example.test/search?old=value").unwrap();
+    assert_eq!(
+        action.with_urlencoded_form_data(entries).unwrap().as_str(),
+        "https://example.test/search?q=a+b"
+    );
 }
 
 #[test]
