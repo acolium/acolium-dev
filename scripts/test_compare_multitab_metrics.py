@@ -46,6 +46,14 @@ class CompareTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "incomparable"):
                 compare(left, right)
 
+    def test_refuses_negative_latency_samples(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "negative-latency"
+            for unit in ("ms", "us", "ns"):
+                write_lines(path, [record(-1, unit=unit)])
+                with self.assertRaisesRegex(ValueError, "latency values must be nonnegative"):
+                    read_metrics(path)
+
     def test_sparse_samples_do_not_claim_tail_percentiles(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             left, right = Path(temporary) / "left", Path(temporary) / "right"

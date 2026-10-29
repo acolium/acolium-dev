@@ -61,6 +61,8 @@ def read_metrics(path: Path) -> dict[tuple[Any, ...], list[dict[str, Any]]]:
                        for field in ("run_id", "scenario", "platform", "build",
                                      "phase", "metric", "unit", "measurement_source")):
                     raise ValueError("metadata strings must be non-empty")
+                if record["unit"] in LATENCY_UNITS and value < 0:
+                    raise ValueError("latency values must be nonnegative")
                 key = tuple(record[field] for field in GROUP_KEYS)
                 builds.add(record["build"])
                 groups[key].append(record)
