@@ -4,7 +4,7 @@
 
 - Branch: codex/product-readiness-css-js-2026-10-23.
 - Source head: 3c9aa2636729aae258f26b166920f827f55f0bc4 (browser: support no-button implicit Enter fallback), parent 91048f9292f69e16b759191e6733f31c4784a546.
-- Prior handover: 91048f92 (docs: record implicit Enter coverage review). The branch remains local; no push or new pull request is authorized. Keep .github/workflows/ absent.
+- Prior handover: 473673c (docs: add Stop target handoff pointers), parent 21adda2. Source remains at 3c9aa2636729aae258f26b166920f827f55f0bc4. The branch remains local; no push or new pull request is authorized. Keep .github/workflows/ absent.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings separately and review that correction before continuing.
 
 ## Target completed — no-button implicit Enter fallback
@@ -14,6 +14,7 @@ When an external form has no submit button, Enter in its focused, supported and 
 ## Commits and exact reviews
 
 - 3c9aa2636729aae258f26b166920f827f55f0bc4 — browser: support no-button implicit Enter fallback. Fresh exact GPT-6 Luna High review by /root/review_no_button_fallback_3c9aa26 found no actionable issues. The reviewer checked form ownership and blocking-field rules, no-submitter entries, result/generation/source correlation, bounded capacity, preserved default-button routing, tests and docs; the reviewer did not run tests.
+- 473673c — docs: add Stop target handoff pointers. It corrects the P2 finding on 21adda2 by listing the relevant source and contract files, existing baseline tests, and runnable verification commands. Fresh exact review by /root/review_stop_handoff_correction_473673c was clean; the reviewer confirmed all five test names and referenced files exist and verified the source hash/parent and bounded Stop target.
 - 21adda2 — docs: hand over implicit Enter fallback. Fresh exact review by /root/review_fallback_handover_21adda2 found P2: the Stop target lacked concrete first files, tests and commands. This correction adds those first-action pointers. The reviewer confirmed that the target is bounded and supported by the existing loader and toolbar.
 - 91048f92 — docs: record implicit Enter coverage review. Fresh exact review by /root/review_enter_coverage_handover_91048f9 was clean.
 - 134ca5c8 — docs: correct implicit Enter coverage claim. Fresh exact review by /root/review_no_default_docs_134ca5c was clean.
@@ -26,6 +27,7 @@ When an external form has no submit button, Enter in its focused, supported and 
 - Focused Rust 1.87 tests passed for acro-dom (124 tests), five interactive-demo implicit-submission matches, the no-button end-to-end Enter test, and six external form tests matching the broader filter.
 - cargo +1.87.0 fmt --all -- --check, git diff --check and scripts/assert-no-ci.sh passed.
 - No renderer code changed, so no native render capture was run. The exact commit reviewer did not run tests.
+- The handover correction passed git diff --check for 21adda2..473673c and scripts/assert-no-ci.sh. No tests were run for that documentation-only commit; its exact reviewer independently confirmed the cited tests and source contracts.
 
 ## Verification limits
 
