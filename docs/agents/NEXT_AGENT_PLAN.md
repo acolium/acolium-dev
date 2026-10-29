@@ -17,6 +17,7 @@ Enabled, visible, rendered external submit controls enter sequential Tab order a
 - `063c5ad650fa3afa300e0eb2ea95820f469072af` — `browser: preserve empty form encoder inference`. Fresh GPT-6 Luna High review `/root/review_form_encoder_compat_063c5ad` found that this narrowed the newly introduced `AsRef<str>` convenience surface.
 - `75e08831a9d7e113fca5c0664aab2385d85ff179` — `browser: retain generic form value encoding`. Fresh GPT-6 Luna High review `/root/review_form_values_api_75e0883` found no actionable issues; borrowed tuples, Cow DOM entries and owned `AsRef<str>` values now have separate inference-safe entry points.
 - `be7f301df3027f0ac9161325fa7412726d1433f7` — `platform: submit bounded external GET forms`. Fresh GPT-6 Luna High review `/root/review_external_get_forms_be7f301` found no actionable issues and traced activation correlation, queue bounds, staleness, URL validation and existing reset/link paths. The reviewer inspected source/tests but did not rerun them.
+- `57b2cf240d9e2da7d8f2dd873286dc2b4358bb74` — `docs: record bounded external GET forms`. Fresh GPT-6 Luna High review `/root/review_external_get_docs_57b2cf2` found a P2 stale broad support statement in `docs/platform/macos.md:5`; this correction updates the platform summary. The reviewer found no other actionable documentation issues.
 
 This handover commit's hash cannot be recorded within itself; the next handover must record it and its exact review result before another commit.
 
