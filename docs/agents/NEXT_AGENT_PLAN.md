@@ -4,13 +4,36 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Branch head before this opacity increment: `d292f8b2` (`docs: correct shared worker review history`), from the independent architecture/performance scaffold. Its review status was not confirmed in the opacity stream; it is not an opacity commit.
-- Latest exact-reviewed opacity handover: `255ff0cd` (`docs: record opacity plan review`); fresh GPT-6 Luna High exact review by `/root/review_opacity_handover_255ff0c` found no actionable findings.
-- The current worktree contains the first opacity increment in `crates/acro-style/src/css.rs`, `crates/acro-style/src/lib.rs`, `crates/acro-layout/src/lib.rs`, and five render-trace fixtures, plus this handover. Full local checks and both smoke scripts passed. It records non-inherited opacity parsing and visual subtree intervals; painting/compositing are not implemented yet.
-- The unrelated `/reference/acrolium_architecture_handoff_20261029` ignore entry, architecture scaffold files, scripts, and `latest_source_20261029a.zip` remain untouched and excluded from opacity commits.
+- Branch HEAD before this handover update: `3a62634c` (`docs: record architecture scaffold verification`), which includes the reviewed opacity increment and the completed architecture scaffold commits below.
+- Latest exact-reviewed opacity commit: `0e15133b` (`style: model bounded block opacity groups`); fresh GPT-6 Luna High exact review found no actionable findings and confirmed the five trace updates only add the default `opacity: 1.0` field.
+- The first opacity increment is committed in `crates/acro-style/src/css.rs`, `crates/acro-style/src/lib.rs`, `crates/acro-layout/src/lib.rs`, and five render-trace fixtures. Full local checks, render smoke and native RGB smoke passed. It records non-inherited opacity parsing and visual subtree intervals; paint/scene propagation and compositing are the next target.
+- The parallel opacity workstream has begun that next increment in `crates/acro-paint/src/lib.rs` and `crates/acro-scene/src/lib.rs`; both files are uncommitted and must remain isolated from this architecture handover commit.
+- The architecture scaffold and measurement scripts are committed separately from opacity. The `/reference/acrolium_architecture_handoff_20261029` ignore entry in `.gitignore` is an uncommitted working-tree change, and `latest_source_20261029a.zip` is untracked; both remain excluded from both workstreams.
 - Prior handover: `a983865b`, following the correction chain `916fed0`, `48142d9d`, `e9b820a4`, `92e455d0`, `ec7fa9b8`, `68b57ae` and `f199b1b`. Review by `/root/review_arch_a` found the stale handover after `916fed0`; our exact review also found that the SharedWorker key omitted its constructor URL. `f128a59d` added the URL, and exact review then identified the non-closing-scope and secure-context checks; `a9e50ff5` added those conditions. Fresh GPT-6 Luna High exact review of `a9e50ff5` found no actionable findings. This handover records those intervening commits and the current bounded CSS target.
 - The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
 - The unrelated working-tree addition `/reference/acrolium_architecture_handoff_20261029` in `.gitignore` and untracked `latest_source_20261029a.zip` remain untouched and must stay out of commits.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate correction commit and review that correction before continuing.
+
+## Parallel architecture/performance handoff — completed 2026-10-29
+
+**Target:** integrate the seven-file browsing-context and multitab measurement scaffold from `/reference/acrolium_architecture_handoff_20261029`, with no unsupported browser-runtime claims.
+
+**Changes and commits:** Each commit below was made on this branch with only its stated paths staged and received a fresh exact review.
+
+- `916fed02` added browsing-context/agent-isolation architecture. Its review found no architecture/specification issue and flagged the shared handover update. `a983865b` recorded that initial handover; its exact review found it stale after later SharedWorker clarifications, so this entry supersedes it.
+- `f128a59d` and `a9e50ff5` refined SharedWorker matching. The review chain identified missing non-closing-scope and secure-context checks; `a9e50ff5` added both and passed exact review.
+- `b9e47529` added platform-specific memory/latency methodology; exact review found no actionable issue.
+- `7ad3fe00` added offline fixture generation and tests; four tests passed and exact review found no actionable issue.
+- `46d1c238` added JSONL metric comparison; exact review found negative latency durations were accepted. `1028e682` rejected negative `ms`, `us`, and `ns` values, added coverage, and passed exact review.
+- `cd53f8b9` added the execution plan; exact review found its SharedWorker review history incomplete. `d292f8b2` corrected the record and passed exact review.
+- `b0a5d2c8` corrected the logged generator command to reflect the required temporary `--out` argument; exact review found no actionable issue.
+- `3a62634c` recorded verification from the parallel opacity workstream; exact review found no actionable issue.
+
+**Verification:** package checksums and `git apply --check` passed against the then-current `77e5f0f0` branch. The combined fixture/comparator suite passed all 11 tests. Two fixture-generator runs to distinct temporary directories matched byte-for-byte across 16 files; manifest SHA256 was `a5cf858bf1447c5eebefd124098c46f9035c503581fb7fa37d7fc7a3e8cd75f5`. Comparator CLI checks passed for sparse-tail suppression and controlled unit-mismatch rejection; negative `ms`, `us`, and `ns` samples are rejected. The methodology, generator and corrected comparator passed exact reviews. The parallel opacity workstream separately reports its full `check-local.sh`, render smoke and native RGB smoke passed; these are not multitab runtime evidence.
+
+**Before/after, limits and stop reason:** the repository now has a reviewed browsing-context contract and repeatable measurement/test scaffolding. It still has no live multi-tab/window/frame/worker lifecycle: the `acro-profile` tab ledger is accounting, and generated scenarios are only fixture inputs. This architecture work changed no Rust runtime behavior and did not measure process-tree memory, reclamation or multitab latency. Further behavior changes are not justified until those browser contexts exist and matched correctness, OS-memory and latency evidence can be collected.
+
+**Next bounded architecture target:** run an observational, matched single-page macOS process-tree and input-to-paint baseline through the existing demo, worker and snapshot paths. Do not build a fake tab-count harness or make memory/performance claims from fixture counts or ledger totals. Preserve the active opacity target above. Keep this branch local, leave `.github/workflows/` absent, and do not create an unapproved PR or rewrite shared history.
 
 ## Target completed — expose Stop for a pending external main-document load
 
