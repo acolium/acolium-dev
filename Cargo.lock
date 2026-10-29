@@ -1556,7 +1556,6 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 [[package]]
 name = "rquickjs"
 version = "0.14.0"
-source = "git+https://github.com/DelSkayn/rquickjs.git?rev=c0bef90967bd91fbe12ce882b81d280db94843d0#c0bef90967bd91fbe12ce882b81d280db94843d0"
 dependencies = [
  "rquickjs-core",
 ]
@@ -1564,7 +1563,6 @@ dependencies = [
 [[package]]
 name = "rquickjs-core"
 version = "0.14.0"
-source = "git+https://github.com/DelSkayn/rquickjs.git?rev=c0bef90967bd91fbe12ce882b81d280db94843d0#c0bef90967bd91fbe12ce882b81d280db94843d0"
 dependencies = [
  "hashbrown 0.17.1",
  "relative-path",
@@ -1574,7 +1572,6 @@ dependencies = [
 [[package]]
 name = "rquickjs-sys"
 version = "0.14.0"
-source = "git+https://github.com/DelSkayn/rquickjs.git?rev=c0bef90967bd91fbe12ce882b81d280db94843d0#c0bef90967bd91fbe12ce882b81d280db94843d0"
 dependencies = [
  "cc",
 ]

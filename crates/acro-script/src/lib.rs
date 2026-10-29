@@ -2725,6 +2725,12 @@ mod tests {
             ),
             Ok(ScriptValue::Number(0.0))
         );
+        assert_eq!(
+            runtime.evaluate(
+                "new Set().union({ size: -0.5, has() {}, keys() { return [][Symbol.iterator](); } }).size"
+            ),
+            Ok(ScriptValue::Number(0.0))
+        );
     }
 
     #[test]

@@ -21,6 +21,7 @@ members = [
     "crates/acro-script",
     "crates/acro-profile",
 ]
+exclude = ["vendor/rquickjs"]
 
 [workspace.package]
 version = "0.0.1"

@@ -8,7 +8,7 @@ repository.workspace = true
 [dependencies]
 acro-dom = { path = "../acro-dom" }
 acro-foundation = { path = "../acro-foundation" }
-rquickjs = { git = "https://github.com/DelSkayn/rquickjs.git", rev = "c0bef90967bd91fbe12ce882b81d280db94843d0", default-features = false, features = ["std"] }
+rquickjs = { path = "../../vendor/rquickjs", default-features = false, features = ["std"] }
 
 [[bench]]
 name = "evaluation"
