@@ -36,7 +36,7 @@ application model, not a capability present in the current code.
 | Window/Realm | Relevant agent, event loop and global object | Synchronous same-agent access only when HTML's rules permit it |
 | Frame | Its own navigable; potentially a remote renderer | Embedder receives IPC/geometry, not raw remote DOM pointers |
 | Dedicated worker | Its own worker global/scope and event loop | Explicit structured-clone/transfer and permitted shared memory |
-| Shared worker | Match by constructor storage key, constructor URL, and name; then enforce type, credentials, extended-lifetime, and communication-policy compatibility | Reuse only when the specification's lookup and compatibility checks pass; never share globally by URL alone |
+| Shared worker | Match a non-closing scope by constructor storage key, constructor URL, and name; then check type, credentials, extended-lifetime, communication policy, and caller/worker secure-context equality | Reuse only when every specification lookup and compatibility check passes; never share globally by URL alone |
 | Service worker | Registration/scope plus browser-managed lifetime | Event-driven reuse under storage partition; **no DOM access** |
 
 The exact web-platform policy is not reducible to `same_origin == share_heap`.
