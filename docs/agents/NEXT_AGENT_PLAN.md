@@ -4,9 +4,9 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head: `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` (`browser: expose Stop for pending external loads`), parent `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848`.
-- Current branch head before this correction: `ec7fa9b8` (`docs: record handover review correction`), parent `68b57ae`.
+- Current branch head before this correction: `92e455d0` (`docs: sync active address shortcut handover`), parent `ec7fa9b8`.
 - Source head: `4ba34874c8dcf8ccb421bbd541b05dbb0978a713`; the Command/Control+L feature is in the working tree and has not yet been committed. The unrelated `/reference/acrolium_architecture_handoff_20261029` ignore entry and `latest_source_20261029a.zip` remain untouched and excluded from this work.
-- Prior handover: `ec7fa9b8`, following the correction chain `68b57ae` and `f199b1b`. Fresh GPT-6 Luna High exact review by `/root/handover_review_ec7fa9b` found the prior handover stale because the Command/Control+L source/docs work had already started. This correction records that active target, its current working-tree scope and verification.
+- Prior handover: `92e455d0`, following the correction chain `ec7fa9b8`, `68b57ae` and `f199b1b`. Fresh GPT-6 Luna High exact review by `/root/review_handover_92e455d` found no actionable findings, confirmed the active target's 11-path scope matched the working tree and the unrelated `.gitignore`/ZIP changes were excluded, and passed the exact diff and no-CI checks. This correction records that review outcome.
 - The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
 - The unrelated working-tree addition `/reference/acrolium_architecture_handoff_20261029` in `.gitignore` and untracked `latest_source_20261029a.zip` remain untouched and must stay out of commits.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate correction commit and review that correction before continuing.
@@ -18,6 +18,7 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 ## Commits and exact reviews
 
 - `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` — `browser: expose Stop for pending external loads`. Fresh GPT-6 Luna High exact review by `/root/stop_commit_review_4ba3487` against `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848` found no actionable findings. The reviewer checked toolbar labels and activation, pending-state cleanup, cancellation dispatch, late-response rejection, documentation and tests; it ran `git diff --check` but did not run tests.
+- `92e455d0` — `docs: sync active address shortcut handover`. Fresh GPT-6 Luna High exact review by `/root/review_handover_92e455d` found no actionable findings, verified its 11-path target list against the pending feature scope, and passed `git diff --check` and `./scripts/assert-no-ci.sh`.
 - `ec7fa9b8` — `docs: record handover review correction`. Fresh GPT-6 Luna High exact review by `/root/handover_review_ec7fa9b` found that its handover was stale because the next address-shortcut implementation had begun in the working tree. This correction records that implementation and its verification before the feature commit.
 - `68b57ae` — `docs: make address shortcut baselines runnable`. The fresh exact review by `/root/address_handover_fix_review_68b57ae` confirmed all four test names/target selectors and successfully compiled both test targets with `cargo test --no-run`; the reviewer’s separate execution attempt stalled before harness output and was interrupted. The review found the missing handover-state/verification record, corrected here.
 - `f199b1b` — `docs: hand over address shortcut target`. Fresh exact review by `/root/address_handover_review_f199b1b` found that the three named interactive-demo baselines lacked direct commands; `68b57ae` added them.
@@ -37,6 +38,7 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 - `CARGO_NET_OFFLINE=true cargo +1.87.0 run -p acro-platform-macos --example interactive_demo` built and launched the native executable. CUA could not attach to the window (app lookup failed/timed out); the process was stopped. No native interaction or changed-pixel presentation was observed.
 - The exact feature reviewer performed source review and `git diff --check`; the reviewer did not rerun tests.
 - For handover commit `68b57ae`, the reviewer confirmed the new target selectors and test names and successfully compiled both targets with `cargo test --no-run`; its separate execution attempt stalled before harness output and was interrupted. Our four listed baseline test runs passed. This correction is documentation-only; validate it with `git diff --check`, the no-CI guard and a fresh exact review.
+- For handover commit `92e455d0`, fresh GPT-6 Luna High review found no actionable findings, confirmed the staged target list matched the active scope, and passed `git diff --check` and `./scripts/assert-no-ci.sh`. This handover correction is documentation-only; check its diff and no-CI guard, then require its exact review before creating the shortcut feature commit.
 
 ## Verification limits
 
@@ -55,7 +57,7 @@ Before this slice, the application already had loader cancellation and stale-com
 
 ## Why this agent stopped
 
-This is a handover correction before committing the active address-shortcut slice, not completion of the product-readiness goal. The Stop slice is implemented, locally green, documented and exact-reviewed. The address shortcut is implemented and locally green in the working tree; commit it only after inspecting the full diff and confirming only its intended paths are staged, then require a fresh exact review before beginning the next commit.
+This is a handover correction before committing the active address-shortcut slice, not completion of the product-readiness goal. The Stop slice is implemented, locally green, documented and exact-reviewed. The address shortcut is implemented and locally green in the working tree; `92e455d0` has a clean fresh exact review, recorded above. Commit the feature only after this handover correction itself receives a fresh exact review.
 
 ## Active bounded target — Command/Control+L focuses the address field
 
