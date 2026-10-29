@@ -1974,6 +1974,30 @@ mod tests {
         (document, checkbox, radio)
     }
 
+    fn document_with_nested_checkbox(initially_checked: bool) -> (Document, NodeId, NodeId) {
+        let mut document = Document::new();
+        let parent = document
+            .create_element("div", vec![Attribute::new("id", "parent")])
+            .expect("parent fits default document limits");
+        let mut attributes = vec![
+            Attribute::new("id", "checkbox"),
+            Attribute::new("type", "checkbox"),
+        ];
+        if initially_checked {
+            attributes.push(Attribute::new("checked", ""));
+        }
+        let checkbox = document
+            .create_element("input", attributes)
+            .expect("checkbox fits default document limits");
+        document
+            .append_child(document.root(), parent)
+            .expect("parent is detached");
+        document
+            .append_child(parent, checkbox)
+            .expect("checkbox is detached");
+        (document, parent, checkbox)
+    }
+
     fn document_with_click_target() -> (Document, NodeId) {
         let mut document = Document::new();
         let action = document
@@ -12140,6 +12164,167 @@ mod tests {
     }
 
     #[test]
+    fn checkbox_element_click_toggles_before_click_and_fires_trusted_input_then_change() {
+        let (document, _, checkbox) = document_with_nested_checkbox(true);
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.parent = document.getElementById('parent'); globalThis.checkbox = document.getElementById('checkbox'); globalThis.trace = []; globalThis.pointerEvents = 0; globalThis.clickCount = 0; globalThis.inputEvent = null; globalThis.changeEvent = null; checkbox.addEventListener('click', event => { clickCount++; trace.push(['click', event.isTrusted, checkbox.checked, event.detail, event.pointerId, event.pointerType, event.isPrimary, event.clientX, event.clientY, event.width, event.height, event.pressure, event.bubbles, event.cancelable, event.composed, event.target === checkbox].join(':')); checkbox.click(); }); parent.addEventListener('click', event => trace.push('parent-click:' + (event.target === checkbox))); for (const type of ['pointerdown', 'pointerup', 'pointermove']) checkbox.addEventListener(type, () => pointerEvents++); checkbox.addEventListener('input', event => { inputEvent = event; trace.push(['input', event.isTrusted, event.bubbles, event.cancelable, event.composed, event.target === checkbox, event.currentTarget === checkbox, Object.isFrozen(event)].join(':')); }); parent.addEventListener('input', event => trace.push('parent-input:' + (event.target === checkbox))); checkbox.addEventListener('change', event => { changeEvent = event; trace.push(['change', event.isTrusted, event.bubbles, event.cancelable, event.composed, event.target === checkbox, event.currentTarget === checkbox, Object.isFrozen(event)].join(':')); }); parent.addEventListener('change', event => trace.push('parent-change:' + (event.target === checkbox))); const result = checkbox.click(); trace.join('|') + '|' + checkbox.checked + ':' + (result === undefined) + ':' + clickCount + ':' + (inputEvent.currentTarget === null) + ':' + (changeEvent.currentTarget === null) + ':' + pointerEvents"
+            ),
+            Ok(ScriptValue::String(
+                "click:false:false:0:0::false:0:0:1:1:0:true:true:true:true|parent-click:true|input:true:true:false:true:true:true:true|parent-input:true|change:true:true:false:false:true:true:true|parent-change:true|false:true:1:true:true:0".into()
+            )),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.input_checkedness(checkbox)),
+            Ok(Some(false))
+        );
+    }
+
+    #[test]
+    fn canceled_checkbox_element_click_restores_checkedness_and_skips_default_events() {
+        let (document, _, checkbox) = document_with_nested_checkbox(false);
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.checkbox = document.getElementById('checkbox'); let during = null; let defaults = 0; checkbox.addEventListener('click', event => { during = checkbox.checked; checkbox.checked = true; event.preventDefault(); }); checkbox.addEventListener('input', () => defaults++); checkbox.addEventListener('change', () => defaults++); const result = checkbox.click(); `${during}:${checkbox.checked}:${defaults}:${result === undefined}`"
+            ),
+            Ok(ScriptValue::String("true:false:0:true".into())),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.input_checkedness(checkbox)),
+            Ok(Some(false))
+        );
+    }
+
+    #[test]
+    fn checkbox_element_click_uses_current_type_for_cancelled_activation() {
+        let mut document = Document::new();
+        for (id, checked) in [
+            ("to-text", false),
+            ("to-radio", false),
+            ("round-trip", true),
+            ("uncanceled-radio", false),
+        ] {
+            let mut attributes = vec![Attribute::new("id", id), Attribute::new("type", "checkbox")];
+            if checked {
+                attributes.push(Attribute::new("checked", ""));
+            }
+            let input = document
+                .create_element("input", attributes)
+                .expect("checkbox fits default document limits");
+            document
+                .append_child(document.root(), input)
+                .expect("checkbox is detached");
+        }
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "const toText = document.getElementById('to-text'); const toRadio = document.getElementById('to-radio'); const roundTrip = document.getElementById('round-trip'); const uncanceledRadio = document.getElementById('uncanceled-radio'); const trace = []; toText.addEventListener('click', event => { toText.type = 'text'; event.preventDefault(); }); toRadio.addEventListener('click', event => { toRadio.type = 'radio'; event.preventDefault(); }); roundTrip.addEventListener('click', event => { roundTrip.type = 'text'; roundTrip.type = 'checkbox'; event.preventDefault(); }); uncanceledRadio.addEventListener('click', () => { uncanceledRadio.type = 'radio'; }); uncanceledRadio.addEventListener('input', event => trace.push(`input:${event.isTrusted}:${uncanceledRadio.checked}`)); uncanceledRadio.addEventListener('change', event => trace.push(`change:${event.isTrusted}:${uncanceledRadio.checked}`)); toText.click(); toRadio.click(); roundTrip.click(); uncanceledRadio.click(); toText.type = 'checkbox'; `${toText.checked}:${toRadio.checked}:${roundTrip.checked}:${uncanceledRadio.checked}:${trace.join('|')}`"
+            ),
+            Ok(ScriptValue::String(
+                "true:false:true:true:input:true:true|change:true:true".into()
+            )),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
+    fn checkbox_element_click_checks_connectivity_after_click_and_keeps_change_after_removal() {
+        let (mut document, parent, removed_checkbox) = document_with_nested_checkbox(false);
+        let reconnected_checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "reconnected"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        document
+            .append_child(parent, reconnected_checkbox)
+            .expect("second checkbox is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "const removed = document.getElementById('checkbox'); const reconnected = document.getElementById('reconnected'); const parent = document.getElementById('parent'); let removedDefaults = 0; const trace = []; removed.addEventListener('click', () => removed.remove()); removed.addEventListener('input', () => removedDefaults++); removed.addEventListener('change', () => removedDefaults++); reconnected.addEventListener('click', () => { reconnected.remove(); parent.appendChild(reconnected); }); reconnected.addEventListener('input', () => { trace.push('input'); reconnected.remove(); }); reconnected.addEventListener('change', () => trace.push('change')); removed.click(); reconnected.click(); `${removed.checked}:${removed.isConnected}:${removedDefaults}:${reconnected.isConnected}:${trace.join('|')}`"
+            ),
+            Ok(ScriptValue::String("true:false:0:false:input|change".into())),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.input_checkedness(removed_checkbox)),
+            Ok(Some(true))
+        );
+    }
+
+    #[test]
+    fn checkbox_input_listener_errors_do_not_skip_change_or_later_listeners() {
+        let (document, parent, _) = document_with_nested_checkbox(false);
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.checkbox = document.getElementById('checkbox'); globalThis.trace = []; const parent = document.getElementById('parent'); parent.addEventListener('click', event => { if (event.target === parent) checkbox.click(); }); checkbox.addEventListener('click', () => { trace.push('click-throw'); throw new Error('click listener'); }); checkbox.addEventListener('input', () => { trace.push('input-throw'); throw new Error('input listener'); }); checkbox.addEventListener('input', () => trace.push('input-next')); checkbox.addEventListener('change', () => trace.push('change'));"
+            ),
+            Ok(ScriptValue::Undefined),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        assert_eq!(
+            runtime.dispatch_click_with_outcome(parent),
+            Ok(ScriptClickDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: false,
+                listener_error: true,
+            })
+        );
+        assert_eq!(
+            runtime.evaluate("trace.join('|')"),
+            Ok(ScriptValue::String(
+                "click-throw|input-throw|input-next|change".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn interrupted_checkbox_script_click_restores_preactivation_state() {
+        let (document, checkbox, _) = document_with_checkbox();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.checkbox = document.getElementById('checkbox'); checkbox.addEventListener('click', () => { while (true) {} });"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.evaluate("checkbox.click()"),
+            Err(ScriptError::Interrupted)
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.input_checkedness(checkbox)),
+            Ok(Some(true))
+        );
+    }
+
+    #[test]
     fn element_click_skips_disabled_controls_and_rejects_unhandled_activation_targets() {
         let mut document = Document::new();
         let disabled = document
@@ -12151,6 +12336,16 @@ mod tests {
                 ],
             )
             .expect("disabled button fits default document limits");
+        let disabled_checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "disabled-checkbox"),
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .expect("disabled checkbox fits default document limits");
         let fieldset = document
             .create_element(
                 "fieldset",
@@ -12191,6 +12386,9 @@ mod tests {
             .append_child(document.root(), disabled)
             .expect("disabled button is detached");
         document
+            .append_child(document.root(), disabled_checkbox)
+            .expect("disabled checkbox is detached");
+        document
             .append_child(document.root(), fieldset)
             .expect("disabled fieldset is detached");
         document
@@ -12209,7 +12407,7 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
-                "globalThis.trace = []; const disabled = document.getElementById('disabled'); const inherited = document.getElementById('inherited'); for (const element of [disabled, inherited]) element.addEventListener('click', () => trace.push(element.id)); disabled.click(); inherited.click(); const errorNames = []; for (const id of ['enabled', 'input', 'label', 'option', 'select', 'summary', 'textarea', 'anchor', 'area']) { try { document.getElementById(id).click(); errorNames.push('missing error'); } catch (error) { errorNames.push(error.name); } } trace.join(',') + ':' + errorNames.join(',')"
+                "globalThis.trace = []; const disabled = document.getElementById('disabled'); const disabledCheckbox = document.getElementById('disabled-checkbox'); const inherited = document.getElementById('inherited'); for (const element of [disabled, disabledCheckbox, inherited]) element.addEventListener('click', () => trace.push(element.id)); disabled.click(); disabledCheckbox.click(); inherited.click(); const errorNames = []; for (const id of ['enabled', 'input', 'label', 'option', 'select', 'summary', 'textarea', 'anchor', 'area']) { try { document.getElementById(id).click(); errorNames.push('missing error'); } catch (error) { errorNames.push(error.name); } } trace.join(',') + ':' + errorNames.join(',')"
             ),
             Ok(ScriptValue::String(
                 ":NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError".into()

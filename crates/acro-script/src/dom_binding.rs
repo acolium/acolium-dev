@@ -9,8 +9,8 @@ use std::{
 };
 
 use acro_dom::{
-    DEFAULT_MAX_DOCUMENT_STRING_BYTES, Document, DomError, ElementData, MAX_TEXT_NODE_DATA_BYTES,
-    Node, NodeKind, TextInputSelectionDirection,
+    CheckboxActivation, DEFAULT_MAX_DOCUMENT_STRING_BYTES, Document, DomError, ElementData,
+    MAX_TEXT_NODE_DATA_BYTES, Node, NodeKind, TextInputSelectionDirection,
 };
 use acro_foundation::NodeId;
 use rquickjs::{
@@ -3741,7 +3741,7 @@ const DOM_BOOTSTRAP: &str = r#"
     wrapperRuntime = null;
     wrapperGeneration = null;
   };
-  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0, identityToken = null, isTrusted = false, syntheticPointer = false) => {
+  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0, identityToken = null, isTrusted = false, syntheticPointer = false, reportListenerErrors = false) => {
     const isClick = type === "click";
     const isDoubleClick = type === "dblclick";
     const isKeyDown = type === "keydown";
@@ -3944,12 +3944,12 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       if (frame.aborted) return 0;
       const listenerError = failed || frame.nestedListenerError;
-      const reportsOutcome = isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isPointerMove || isPointerDown || isPointerUp;
+      const reportsOutcome = isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isPointerMove || isPointerDown || isPointerUp || reportListenerErrors;
       if (failed && !reportsOutcome) throw firstError;
       if (frame.nestedListenerError && !reportsOutcome) {
         throw new ErrorCtor("nested event listener failed");
       }
-      if (isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isPointerMove || isPointerDown || isPointerUp) {
+      if (reportsOutcome) {
         return 1
           | (dispatchState.defaultPrevented ? 2 : 0)
           | (listenerError ? 4 : 0);
@@ -3971,6 +3971,18 @@ const DOM_BOOTSTRAP: &str = r#"
       frame.aborted = false;
       dispatchDepth = frameIndex;
     }
+  };
+  const dispatchSyntheticClickForElement = handle =>
+    dispatchEvent(
+      "click", handle.runtime, handle.generation, handle.node, "", false,
+      null, null, 0, 0, 0, handle, false, true
+    );
+  const dispatchCheckboxActivationEvent = (handle, type) => {
+    if (type === "click") return dispatchSyntheticClickForElement(handle);
+    return dispatchEvent(
+      type, handle.runtime, handle.generation, handle.node, "", false,
+      null, null, 0, 0, 0, handle, true, false, true
+    );
   };
   const dispatchClick = (runtimeId, generationId, node, detail, clientX, clientY) =>
     dispatchEvent("click", runtimeId, generationId, node, "", false, null, null, detail, clientX, clientY, null, true);
@@ -4508,16 +4520,18 @@ const DOM_BOOTSTRAP: &str = r#"
       const key = stringify(handle.runtime) + ":" + stringify(handle.generation) + ":" + stringify(handle.node);
       if (apply(setHas, clickInProgress, [key])) return;
       const nodeName = bridge.nodeName(handle);
-      if (apply(setHas, clickActivationTags, [nodeName])
+      const checkboxInput = nodeName === "INPUT" && bridge.elementType(handle) === "checkbox";
+      if ((apply(setHas, clickActivationTags, [nodeName]) && !checkboxInput)
         || ((nodeName === "A" || nodeName === "AREA") && bridge.hasAttribute(handle, "href"))) {
         throw namedError("NotSupportedError", "Synthetic click activation is not supported for this element");
       }
       apply(setAdd, clickInProgress, [key]);
       try {
-        dispatchEvent(
-          "click", handle.runtime, handle.generation, handle.node, "", false,
-          null, null, 0, 0, 0, handle, false, true
-        );
+        if (checkboxInput) {
+          bridge.runCheckboxClick(handle, type => dispatchCheckboxActivationEvent(handle, type));
+        } else {
+          dispatchSyntheticClickForElement(handle);
+        }
       } finally {
         apply(setDelete, clickInProgress, [key]);
       }
@@ -6176,6 +6190,58 @@ impl DomBinding {
                         parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
                     set_checkable_checkedness(&state, handle, checked)
                         .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "runCheckboxClick",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, dispatch_event: Function<'js>| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let activation = {
+                        let mut state = state.borrow_mut();
+                        let document = checked_document_mut(&mut state, handle)
+                            .map_err(|error| throw_binding_error(&ctx, error))?;
+                        document
+                            .pre_activate_checkbox(handle.node_id)
+                            .map_err(|error| {
+                                throw_binding_error(&ctx, DocumentBindingError::Dom(error))
+                            })?
+                    };
+                    let Some(activation) = activation else {
+                        return Err(throw_binding_error(
+                            &ctx,
+                            DocumentBindingError::WrongNodeKind,
+                        ));
+                    };
+
+                    let click_outcome = match dispatch_event.call::<_, u32>(("click",)) {
+                        Ok(outcome) => outcome,
+                        Err(error) => {
+                            let rollback = cancel_checkbox_activation(&state, handle, activation);
+                            if let Err(rollback_error) = rollback {
+                                return Err(throw_binding_error(&ctx, rollback_error));
+                            }
+                            return Err(error);
+                        }
+                    };
+                    if click_outcome & crate::EVENT_DISPATCH_DEFAULT_PREVENTED != 0 {
+                        cancel_checkbox_activation(&state, handle, activation)
+                            .map_err(|error| throw_binding_error(&ctx, error))?;
+                        return Ok(());
+                    }
+
+                    if checkable_input_activation_is_connected(&state, handle)
+                        .map_err(|error| throw_binding_error(&ctx, error))?
+                    {
+                        dispatch_event.call::<_, u32>(("input",))?;
+                        dispatch_event.call::<_, u32>(("change",))?;
+                    }
+                    Ok(())
                 },
             )?,
         )?;
@@ -8277,6 +8343,50 @@ fn is_checkbox_input(element: &ElementData) -> bool {
             .iter()
             .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
             .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("checkbox"))
+}
+
+fn cancel_checkbox_activation(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    activation: CheckboxActivation,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    document
+        .cancel_checkbox_activation(activation)
+        .map(|_| ())
+        .map_err(DocumentBindingError::Dom)
+}
+
+fn checkable_input_activation_is_connected(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !is_checkable_input(element) {
+        return Ok(false);
+    }
+
+    let mut current = Some(handle.node_id);
+    let mut remaining = document.node_ids().len();
+    while let Some(node_id) = current {
+        if node_id == document.root() {
+            return Ok(true);
+        }
+        if remaining == 0 {
+            return Err(DocumentBindingError::InvalidNode);
+        }
+        remaining -= 1;
+        current = document
+            .node(node_id)
+            .ok_or(DocumentBindingError::InvalidNode)?
+            .parent();
+    }
+    Ok(false)
 }
 
 fn is_button_or_reset_input(element: &ElementData) -> bool {
