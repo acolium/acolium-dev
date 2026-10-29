@@ -2675,6 +2675,59 @@ mod tests {
     }
 
     #[test]
+    fn set_composition_methods_report_invalid_set_like_inputs() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        let cases = [
+            (
+                "new Set().union({ size: -1, has() {}, keys() { return [][Symbol.iterator](); } })",
+                "RangeError",
+            ),
+            (
+                "new Set().union({ size: NaN, has() {}, keys() { return [][Symbol.iterator](); } })",
+                "TypeError",
+            ),
+            (
+                "new Set().union({ size: Symbol(), has() {}, keys() { return [][Symbol.iterator](); } })",
+                "TypeError",
+            ),
+            (
+                "new Set().union({ size: 1, keys() { return [][Symbol.iterator](); } })",
+                "TypeError",
+            ),
+            (
+                "new Set().union({ size: 1, has() {}, keys: null })",
+                "TypeError",
+            ),
+            (
+                "new Set([1]).union({ size: 1, has() {}, keys() { throw new RangeError('keys failed'); } })",
+                "RangeError",
+            ),
+        ];
+
+        for (source, expected_name) in cases {
+            assert_eq!(
+                runtime.evaluate(source),
+                Err(ScriptError::EvaluationFailed),
+                "unexpected evaluation result for {source}"
+            );
+            assert_eq!(
+                runtime
+                    .last_exception_details()
+                    .and_then(|details| details.name()),
+                Some(expected_name),
+                "unexpected exception for {source}"
+            );
+        }
+
+        assert_eq!(
+            runtime.evaluate(
+                "new Set().union({ size: Infinity, has() {}, keys() { return [][Symbol.iterator](); } }).size"
+            ),
+            Ok(ScriptValue::Number(0.0))
+        );
+    }
+
+    #[test]
     fn dropping_runtime_releases_fixture_state() {
         let mut first = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         assert_eq!(
