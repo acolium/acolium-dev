@@ -8758,7 +8758,7 @@ mod demo {
                 .attributes
                 .iter()
                 .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
-                .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("text"))
+                .is_none_or(|attribute| attribute.value.eq_ignore_ascii_case("text"))
     }
 
     fn is_text_control_element(element: &ElementData) -> bool {
@@ -19207,6 +19207,7 @@ mod demo {
                     #target:focus-visible { color: #cc0000; }
                 </style>
                 <button id="target">Focus target</button>
+                <input id="default-input" value="Default text input">
                 <button id="other">Other target</button>
                 <div id="hidden" tabindex="0" style="display:none">Hidden target</div>"##,
                 800.0,
@@ -19268,6 +19269,42 @@ mod demo {
                     )
                     .expect("the owner rejection restores its current focus")
             );
+
+            let default_input = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "default-input",
+            )
+            .expect("default text input exists");
+            assert_eq!(
+                model.page_focus_kind_for_target(default_input),
+                Some(PageFocusKind::TextInput)
+            );
+            assert_eq!(
+                runtime.evaluate("document.getElementById('default-input').focus()"),
+                Ok(ScriptValue::Undefined)
+            );
+            let default_input_request = runtime
+                .take_focus_request()
+                .expect("the default-type input can request focus");
+            assert!(
+                model
+                    .apply_script_focus_request(default_input_request, &TestMeasurer)
+                    .expect("default-type input focus applies")
+            );
+            assert_eq!(model.focus_target(), Some(default_input));
+            assert_eq!(
+                runtime.evaluate("document.getElementById('target').focus()"),
+                Ok(ScriptValue::Undefined)
+            );
+            let restore_target_request = runtime
+                .take_focus_request()
+                .expect("the button can reclaim focus");
+            assert!(
+                model
+                    .apply_script_focus_request(restore_target_request, &TestMeasurer)
+                    .expect("button focus restores the original state")
+            );
+            assert_eq!(model.focus_target(), Some(target));
 
             assert_eq!(
                 runtime.evaluate("document.getElementById('other').focus()"),

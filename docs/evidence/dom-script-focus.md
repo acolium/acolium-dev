@@ -10,9 +10,9 @@ This is an Acrolium trusted-fixture interaction slice, not general HTML focus co
 
 ## Deterministic coverage
 
-- `element_focus_and_blur_update_worker_state_synchronously` checks method availability and function length, same-task active-element and selector updates, blur behavior, request coalescing and sequencing, negative `tabindex`, unfocusable/disabled no-ops, matching acknowledgements and stale-owner supersession.
-- `worker_publishes_script_focus_and_applies_owner_ack_before_the_next_task` verifies a focus-only worker result wakes the owner without a dispatch-result ID and that the next task observes the owner-acknowledged target.
-- `script_focus_requests_use_rendered_owner_validation_and_native_revisions` checks rendered-target acceptance and restyling, hidden-target rejection, native focus-visible revision changes, stale request rejection and script blur.
+- `element_focus_and_blur_update_worker_state_synchronously` checks method availability and function length, same-task active-element and selector updates, blur behavior, request coalescing and sequencing, default-type text inputs, negative `tabindex`, unfocusable/disabled no-ops, matching acknowledgements and stale-owner supersession.
+- `worker_publishes_script_focus_and_applies_owner_ack_before_the_next_task` verifies a focus-only worker result wakes the owner without a dispatch-result ID, duplicate acknowledgements are rejected, and the next task observes the owner-acknowledged target.
+- `newer_owner_focus_revision_unparks_and_supersedes_script_focus` verifies an old acknowledgement cannot overwrite a newer native focus target. `script_focus_requests_use_rendered_owner_validation_and_native_revisions` checks rendered-target acceptance and restyling, default-type input support, hidden-target rejection, native focus-visible revision changes, stale request rejection and script blur.
 
 ## Resource and verification limits
 

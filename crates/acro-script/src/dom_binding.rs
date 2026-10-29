@@ -7995,7 +7995,7 @@ fn is_programmatically_focusable(document: &Document, target: NodeId) -> bool {
             ["button", "checkbox", "radio", "reset", "submit", "text"]
                 .iter()
                 .any(|supported| input_type.eq_ignore_ascii_case(supported))
-        });
+        }) || input_type.is_none();
     }
     if has_explicit_tab_index {
         return true;

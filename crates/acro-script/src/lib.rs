@@ -5202,13 +5202,7 @@ mod tests {
             .create_element("button", vec![Attribute::new("id", "button")])
             .expect("button fits the fixture");
         let input = document
-            .create_element(
-                "input",
-                vec![
-                    Attribute::new("id", "input"),
-                    Attribute::new("type", "text"),
-                ],
-            )
+            .create_element("input", vec![Attribute::new("id", "input")])
             .expect("input fits the fixture");
         let hidden_input = document
             .create_element(
