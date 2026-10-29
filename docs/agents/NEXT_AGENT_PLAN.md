@@ -2,67 +2,68 @@
 
 ## Repository state
 
-- Branch: codex/product-readiness-css-js-2026-10-23.
-- Source head: 3c9aa2636729aae258f26b166920f827f55f0bc4 (browser: support no-button implicit Enter fallback), parent 91048f9292f69e16b759191e6733f31c4784a546.
-- Prior handover: 473673c (docs: add Stop target handoff pointers), parent 21adda2. Source remains at 3c9aa2636729aae258f26b166920f827f55f0bc4. The branch remains local; no push or new pull request is authorized. Keep .github/workflows/ absent.
-- Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings separately and review that correction before continuing.
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Source head: `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` (`browser: expose Stop for pending external loads`), parent `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848`.
+- Prior handover: `6fd22b6` (`docs: record Stop target handoff review`), exact-reviewed clean. The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
+- The unrelated untracked `latest_source_20261029a.zip` remains untouched and must stay out of commits.
+- Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate correction commit and review that correction before continuing.
 
-## Target completed — no-button implicit Enter fallback
+## Target completed — expose Stop for a pending external main-document load
 
-When an external form has no submit button, Enter in its focused, supported and rendered single-line text input now submits the form without a submitter only when it is the form's sole blocking field. Any form-owned submit button, including disabled, hidden, image or unsupported buttons, prevents fallback. The worker returns successful controls without a submitter; the host accepts at most one GET candidate after checking the uncanceled keydown, current form state, document generation and source URL. The existing first-default-button route and bounded URL/loader path remain intact. External documents remain script-free; constraint validation and the submit event are not implemented.
+The existing Reload toolbar slot now displays Stop while an external main-document request is pending. Pointer activation and focused Enter activation cancel the pending request, clear its pending history action and loading status, keep the attempted URL visible, preserve the committed page/history and reject a late response by request identity. The slot returns to Reload when idle. Linked-resource requests and navigation policy are unchanged.
 
 ## Commits and exact reviews
 
-- 3c9aa2636729aae258f26b166920f827f55f0bc4 — browser: support no-button implicit Enter fallback. Fresh exact GPT-6 Luna High review by /root/review_no_button_fallback_3c9aa26 found no actionable issues. The reviewer checked form ownership and blocking-field rules, no-submitter entries, result/generation/source correlation, bounded capacity, preserved default-button routing, tests and docs; the reviewer did not run tests.
-- 473673c — docs: add Stop target handoff pointers. It corrects the P2 finding on 21adda2 by listing the relevant source and contract files, existing baseline tests, and runnable verification commands. Fresh exact review by /root/review_stop_handoff_correction_473673c was clean; the reviewer confirmed all five test names and referenced files exist and verified the source hash/parent and bounded Stop target.
-- 21adda2 — docs: hand over implicit Enter fallback. Fresh exact review by /root/review_fallback_handover_21adda2 found P2: the Stop target lacked concrete first files, tests and commands. This correction adds those first-action pointers. The reviewer confirmed that the target is bounded and supported by the existing loader and toolbar.
-- 91048f92 — docs: record implicit Enter coverage review. Fresh exact review by /root/review_enter_coverage_handover_91048f9 was clean.
-- 134ca5c8 — docs: correct implicit Enter coverage claim. Fresh exact review by /root/review_no_default_docs_134ca5c was clean.
-- Earlier default-button, direct-control, label and correction commits are documented in the historical handovers below.
-- Record this handover commit's exact hash and fresh review before the next commit.
+- `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` — `browser: expose Stop for pending external loads`. Fresh GPT-6 Luna High exact review by `/root/stop_commit_review_4ba3487` against `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848` found no actionable findings. The reviewer checked toolbar labels and activation, pending-state cleanup, cancellation dispatch, late-response rejection, documentation and tests; it ran `git diff --check` but did not run tests.
+- `6fd22b6` — `docs: record Stop target handoff review`; exact-reviewed clean by `/root/review_stop_handoff_review_6fd22b6`.
+- `473673c` — `docs: add Stop target handoff pointers`; it corrected the previous handover's missing source paths, baseline tests and runnable commands. Fresh exact review by `/root/review_stop_handoff_correction_473673c` was clean.
+- `21adda2` — `docs: hand over implicit Enter fallback`; fresh exact review by `/root/review_fallback_handover_21adda2` found that concrete next-target paths, tests and commands were missing; `473673c` corrected that finding.
+- `3c9aa2636729aae258f26b166920f827f55f0bc4` — `browser: support no-button implicit Enter fallback`; fresh exact review by `/root/review_no_button_fallback_3c9aa26` found no actionable issues.
+- Earlier form, static HTTPS and CSS commits/reviews remain documented in the historical handovers below.
 
 ## Verification actually performed
 
-- RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh passed at 3c9aa26: workspace checks, unit tests and doc tests passed, including 257 interactive-demo tests. The live HTTPS transport test was ignored because it requires network access.
-- Focused Rust 1.87 tests passed for acro-dom (124 tests), five interactive-demo implicit-submission matches, the no-button end-to-end Enter test, and six external form tests matching the broader filter.
-- cargo +1.87.0 fmt --all -- --check, git diff --check and scripts/assert-no-ci.sh passed.
-- No renderer code changed, so no native render capture was run. The exact commit reviewer did not run tests.
-- The handover correction passed git diff --check for 21adda2..473673c and scripts/assert-no-ci.sh. No tests were run for that documentation-only commit; its exact reviewer independently confirmed the cited tests and source contracts.
+- Focused command `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo pending_external_load_can_be_stopped` passed both new tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on the committed source: workspace checks, workspace unit/doc tests, example tests and strict Clippy passed, including all 259 interactive-demo tests. One live HTTPS transport test was ignored because it requires network access. The script's no-hosted-CI assertion also passed.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and the no-CI guard passed.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 run -p acro-platform-macos --example interactive_demo` built and launched the native executable. CUA could not attach to the window (app lookup failed/timed out); the process was stopped. No native interaction or changed-pixel presentation was observed.
+- The exact feature reviewer performed source review and `git diff --check`; the reviewer did not rerun tests.
 
 ## Verification limits
 
-Native-window input through the new fallback, assistive-technology behavior, an actual form request, external-browser interoperability, non-macOS runtime and allocation/RSS measurements were not verified. Full CSS 3.0 and ECMAScript 2026 suites have not been run. Constraint validation, the submit event, keyboard label activation, POST, files, arbitrary browsing contexts and general form APIs remain unsupported. The current GET preview is not a production network security boundary: it does not restrict loopback/private addresses, ports or DNS rebinding. The untracked file latest_source_20261029a.zip remains untouched and excluded from commits.
+The Stop behavior has deterministic model/event coverage only. Physical macOS pointer/keyboard delivery, live URLSession cancellation, native rendering, non-macOS runtime, assistive technology, allocation/RSS and latency were not verified. The ignored HTTPS test is the only network-dependent full-gate case. Full CSS 3.0 and ECMAScript 2026 conformance remain unproven. The limited external-page worker remains script-free, and the preview URL path is not a production network security boundary.
 
 ## Before/after observations
 
-Before this slice, an external text input submitted only through an enabled, supported, rendered first submit button. A form with no submit button had no implicit Enter route. It now submits without a submitter when its focused supported input is the sole blocking field; successful-entry construction and current-source/generation checks gate the navigation candidate.
+Before this slice, the application already had loader cancellation and stale-completion rejection, but the toolbar exposed only Reload and gave users no visible way to stop a pending main-document request. It now exposes the existing cancellation path in the Reload slot and retains the last committed view/history while the attempt is stopped.
 
 ## Known limitations and risks
 
-- The blocker count follows the HTML Standard input types, while the interactive host accepts only its bounded supported and rendered text-input subset.
-- Invalid constraints do not block this static GET route. Validation and the submit event remain unsupported.
-- This form slice does not establish broad CSS, JavaScript or browser readiness.
+- The native CUA bridge did not attach to the demo window, so this commit's rendered label and physical input were not observed in the running app.
+- Cancellation is limited to the main-document request. It does not cancel linked stylesheet/image work.
+- The preview continues to have incomplete URL destination policy and is not suitable as a production security boundary.
+- This toolbar improvement does not establish full CSS, ECMAScript or browser readiness.
 
-## Why this handover was prepared
+## Why this agent stopped
 
-The no-button fallback is implemented, locally green and exact-reviewed. Continue the broad product-readiness goal without implying full conformance.
+This is a bounded handoff checkpoint, not completion of the product-readiness goal. The Stop slice is implemented, locally green, documented and exact-reviewed; this plan records the next target before further commits.
 
-## Next bounded target — expose Stop for an in-flight external load
+## Next bounded target — Command/Control+L focuses the address field
 
-The app already has a bounded asynchronous main-document loader and an internal cancellation path, but the toolbar exposes Back, Forward and Reload only. Make cancellation available through the toolbar while an external main-document request is pending. Use the existing Reload slot for a visible Stop action during loading and restore Reload when idle. Keep pointer and keyboard activation in the existing toolbar focus and feedback model.
+Add the conventional browser shortcut that moves focus to the existing address field and selects its full current value, so subsequent committed text replaces it. Map Command+L on macOS and Control+L on platforms using the current command/control abstraction. Reuse the address field's existing validation and submission behavior.
 
-**Invariants:** Stop is enabled only while the current external main-document load is pending. It cancels that request, clears its pending history action and loading presentation, preserves the committed document and history, and rejects late results by request/generation identity. Keep the attempted URL visible after cancellation. Do not broaden this into linked-resource cancellation, network-policy changes, timers or retained event history.
+**Invariants:** consume the shortcut as browser chrome input without dispatching it to fixture JavaScript. Clear prior page keyboard/link focus and pressed-toolbar state, select the full current address, request the needed redraw, and leave the document and history unchanged until submission. Repeating the shortcut while the address field is focused selects the value again. Ordinary L keeps its current behavior. Do not add URL search/provider behavior, other shortcuts or native text claims.
 
-**Evidence:** deterministic tests for Stop through pointer and Tab/Enter, disabled or absent Stop while idle, cancellation emission, unchanged committed page and history, cleared loading presentation, and ignored late completion. Regress idle Reload, Back/Forward and cancellation by a new navigation. Run focused interactive-demo tests and the required full local gate, formatting, diff checks and no-CI guard. Keep physical native input and live-transport evidence limits explicit.
+**Evidence:** adapter tests for Command/Control+L mapping and unmodified L; demo tests for focusing/selecting the address from page and toolbar focus, replacing the selection with committed text, repeat invocation, page-focus cleanup and no page-task dispatch. Regress Tab/Shift+Tab address focus, Enter submission, Escape restoration, Stop/Reload and Command/Control+R. Run focused platform and demo tests, the complete local gate, formatting, diff checks and the no-CI guard. Record native UI limits if CUA attachment remains unavailable.
 
-**Stop condition:** toolbar Stop cancels only the current pending main-document request, all local checks pass, the exact feature commit is reviewed before another commit, and the following handover records the result and next target.
+**Stop condition:** Command/Control+L selects the address without changing page/history or dispatching to the page, ordinary L remains unchanged, local gates pass, and the exact feature commit receives a fresh review before another commit.
 
 ## Recommended first actions
 
-1. Read crates/acro-platform-macos/examples/interactive_demo.rs around ChromeControl, fixture_chrome_commands, chrome_control_enabled, chrome_control_at, activate_chrome_control, begin_external_load, cancel_pending_external_load and complete_external_load_parts. Trace toolbar pointer/keyboard state and the external-load action/result owner before editing.
-2. Read docs/architecture/04-platform-scene-gpu.md, docs/evidence/interactive-demo.md, the fixture navigation chrome section in docs/testing/00-testing-strategy.md, and docs/performance/00-performance-charter.md's toolbar feedback/accounting notes.
-3. Establish the baseline by running cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo. Confirm it includes address_field_submits_validated_https_without_changing_fixture_history, stale_external_completions_cannot_replace_newer_or_fixture_navigation, failed_external_reload_preserves_the_last_committed_document, toolbar_blocks_the_full_strip_and_uses_fixture_history_actions, and toolbar_keyboard_order_skips_disabled_controls_and_activates_on_keyup_for_space.
-4. After implementation, run RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh, cargo +1.87.0 fmt --all -- --check, git diff --check and ./scripts/assert-no-ci.sh. The bounded toolbar change does not need a renderer capture unless pixels or rendering behavior change; make no latency/allocation claim without a measurement.
+1. Read `crates/acro-platform-macos/src/lib.rs` around `map_key` and `command_shortcuts_map_plus_minus_and_zero_to_zoom_keys`; read `crates/acro-platform/src/lib.rs`'s `KeyboardKey` contract and `crates/acro-platform-macos/examples/interactive_demo.rs` around the `KeyDown` handler, `focus_next_keyboard_target`, `chrome_pointer_down` and address editing.
+2. Read `docs/evidence/interactive-demo.md`, `docs/evidence/browser-navigation-controller.md`, `docs/platform/macos.md`, and the toolbar/testing sections in `docs/architecture/04-platform-scene-gpu.md` and `docs/testing/00-testing-strategy.md`.
+3. Establish the baseline with `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --lib command_shortcuts_map_plus_minus_and_zero_to_zoom_keys` and focused interactive-demo tests `chrome_and_internal_command_keys_do_not_dispatch_to_the_page`, `address_tab_focus_selects_text_and_space_does_not_submit`, and `address_field_submits_validated_https_without_changing_fixture_history`.
+4. After implementation, run `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh`. Do not claim physical input acceptance if CUA cannot attach.
 
 ## Invariants to preserve
 
