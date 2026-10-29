@@ -2023,6 +2023,47 @@ mod tests {
     }
 
     #[test]
+    fn opacity_zero_parent_keeps_descendant_link_pointer_activation() {
+        let output = render_html(
+            "<div style='opacity:0'><a href='/hidden'>Hidden link</a></div>",
+            Size::new(200.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert!(
+            output
+                .display_list
+                .opacity_groups
+                .iter()
+                .any(|group| group.opacity == 0.0)
+        );
+
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let region = scene
+            .link_hit_regions()
+            .iter()
+            .find(|region| &*region.target == "/hidden")
+            .expect("opacity-zero descendant link remains in the scene hit data");
+        let point = Point::new(
+            region.rect.origin.x + region.rect.size.width / 2.0,
+            region.rect.origin.y + region.rect.size.height / 2.0,
+        );
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 200.0, 100.0), Point::default());
+        let mut controller = LinkInteractionController::default();
+
+        controller.pointer_down(&scene, viewport, PointerButton::Primary, point);
+        let outcome = controller.pointer_up(&scene, viewport, PointerButton::Primary, point);
+
+        let request = outcome
+            .activated_link
+            .expect("opacity-zero descendant link remains pointer-activatable");
+        assert_eq!(&*request.href, "/hidden");
+        assert_eq!(request.scene_generation, scene.generation());
+        assert_eq!(request.source_node, region.target_node);
+    }
+
+    #[test]
     fn retained_scene_selection_copies_inline_text_and_hard_breaks_without_navigation() {
         let output = render_html(
             "<p>Alpha <a href='/target'>link</a><br>omega</p>",
