@@ -23,7 +23,7 @@ and [tab lifecycle memory accounting](tab-lifecycle-memory.md).
 | [`RenderOutput`](../../crates/acro-engine/src/lib.rs) | `PipelineMetrics` records parse/style/layout/paint elapsed nanoseconds and output counts. `RenderOutputMemoryStats` reports selected retained CPU capacities/payloads plus selected peak layout scratch. Shared text and image resources are counted at their owner. | Phase timings omit task queueing, native input delivery, compositor/present completion, and process scheduling. Memory omits allocator metadata, uninstrumented scratch, process footprint, and GPU/driver allocations. Scratch is a selected subset, not total peak memory. Shared-allocation deduplication may allocate temporary pointer sets, so call memory diagnostics on a cold path. Verify with `cargo test -p acro-engine --lib` and the engine retention benches. |
 | [`ProfileMemoryLedger`](../../crates/acro-profile/src/lib.rs) | Caller-supplied per-tab categories and profile-wide font/renderer inputs, folded according to an accounting lifecycle label. | It is not connected to live tab ownership, pressure policy, renderer trimming, or resource release. Its `1/10/50` example is synthetic and does not measure tabs or OS memory. See [`memory_scenarios.rs`](../../crates/acro-profile/examples/memory_scenarios.rs) and [`tab-lifecycle-memory.md`](tab-lifecycle-memory.md). |
 | [`WgpuFrameMetrics`](../../crates/acro-gpu-wgpu/src/macos.rs) | Last-frame CPU timings, scene/resource counts, atlas and image accounting, reusable buffer capacities, frame-target bytes, and opacity-target preflight requirements. `gpu_capacity_bytes` sums selected API buffer sizes and texture payload estimates. | These values are renderer-owned estimates, not measured driver allocation or physical GPU bytes. Frame capture adds a transient readback buffer and retains a CPU pixel payload until taken; neither is in `gpu_capacity_bytes`. At this source snapshot opacity target bytes are preflight requirements; opacity groups are not composited into retained targets. Verify renderer behavior with `cargo test -p acro-gpu-wgpu --lib` and `scripts/native-render-smoke.sh`. |
-| macOS process memory | No in-repository sampler currently records `task_vm_info.phys_footprint`, resident size, virtual size, process descendants, or pressure notifications. | The platform meanings and safe comparison rules are in [the measurement methodology](../performance/01-multitab-memory-and-latency-methodology.md). `scripts/native-render-smoke.sh` validates renderer traces and pixels; it is not a process-footprint sampler. |
+| macOS process memory | [`sample_macos_process_tree.py`](../../scripts/sample_macos_process_tree.py) invokes `/usr/bin/footprint` for one explicitly selected root PID and its target children, then records per-process physical footprint plus separately labeled `ps` RSS and virtual size. It checks the root executable name against both tools and samples the root again with `vmmap` as a separate physical-footprint observation. | This is an opt-in external sampler; it adds no browser polling. Failure of the required footprint or root-identity checks produces `status: unavailable` and `value: null`; processes that exit before the `ps` read keep null resident/virtual fields. `vmmap` is a root-only cross-check and may be unavailable while the primary tree sample remains available. The harness does not observe memory-pressure notifications or account for all GPU/driver allocations. The platform meanings and safe comparison rules are in [the measurement methodology](../performance/01-multitab-memory-and-latency-methodology.md). `scripts/native-render-smoke.sh` validates renderer traces and pixels; it is not a process-footprint sampler. |
 
 ## Measurement boundary
 
@@ -35,12 +35,15 @@ measured interactive page workload. Existing synthetic retention and profile
 examples remain useful for owned-capacity bounds, but they do not establish
 production-page memory, multi-tab scaling, OS reclamation, or latency gains.
 
-This macOS host has `/usr/bin/footprint` and `/usr/bin/vmmap`. A JSON
-`footprint --pid` sample of this task's own process succeeded outside the
-command sandbox and returned per-process footprint data; the sandboxed attempt
-returned status 66 with `Operation not permitted`. This confirms local tool
-availability only, not an Acrolium process measurement. Any sampler must
-preserve that failure as unavailable rather than zero.
+This macOS host has `/usr/bin/footprint` and `/usr/bin/vmmap`. The sampler's
+end-to-end smoke against a temporary two-process Python tree returned an
+available 13,552,448-byte process-tree footprint, two per-process rows, and a
+root `vmmap` observation. A child that disappeared before its `vmmap` check
+was labeled unavailable. A separate sandboxed `footprint` attempt against a
+task-owned process returned status 66 with `Operation not permitted`; the
+same read outside the command sandbox succeeded. These checks validate the
+local tool interface and missing-permission behavior, not Acrolium runtime
+memory or measurement stability.
 
 For a single-page baseline, use the compiled-in fixture route first to avoid
 network variance, then a controlled HTTPS fixture only if the same-page
@@ -52,5 +55,6 @@ renderer API sizes, OS physical footprint, resident size, and virtual size as
 separate fields. Do not infer a reclaimed-byte total from ledger changes or
 sum resident sizes as private memory.
 
-This note is an ownership inventory only. It adds no runtime probes and makes
-no performance or memory-reclamation claim.
+This note is an ownership inventory and describes one external OS sampler. It
+adds no runtime probes and makes no Acrolium performance or memory-reclamation
+claim.

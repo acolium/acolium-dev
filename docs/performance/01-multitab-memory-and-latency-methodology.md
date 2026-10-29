@@ -46,6 +46,18 @@ counter-specific meaning: [Apple task VM information](https://developer.apple.co
 [Linux `/proc` process accounting](https://docs.kernel.org/filesystems/proc.html), and
 [Linux PSI](https://docs.kernel.org/accounting/psi.html).
 
+On macOS, [`scripts/sample_macos_process_tree.py`](../../scripts/sample_macos_process_tree.py)
+is an opt-in external harness. Pass the exact root PID and executable basename;
+it records `/usr/bin/footprint` process-tree bytes, per-process RSS and virtual
+size from `ps`, and a separate root-only `vmmap` physical-footprint reading.
+It performs no browser polling. Required footprint or root-identity failures
+produce an unavailable/null sample; a child that exits before the `ps` read has
+null RSS/virtual fields. An unavailable `vmmap` cross-check does not invalidate
+the primary tree sample. Preserve unavailable records with the raw run output,
+and give only available numeric observations to the descriptive comparator.
+The tool does not collect pressure notifications or establish that GPU/driver
+memory is included; keep those limitations with every baseline.
+
 ## Workload matrix
 
 Run tab counts **1, 10 and 50**; also exercise multiple top-level windows,
