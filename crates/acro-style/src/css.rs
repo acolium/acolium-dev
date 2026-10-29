@@ -4636,6 +4636,16 @@ fn absolute_length_unit(source: &str) -> Option<(&'static str, f64)> {
     })
 }
 
+fn has_negative_nonzero_significand(source: &str) -> bool {
+    let Some(unsigned) = source.strip_prefix('-') else {
+        return false;
+    };
+    let significand_end = unsigned.find(['e', 'E']).unwrap_or(unsigned.len());
+    unsigned[..significand_end]
+        .bytes()
+        .any(|digit| (b'1'..=b'9').contains(&digit))
+}
+
 fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
     let source = trim_css_whitespace(source);
     let (number, factor, has_unit) = if let Some((unit, factor)) = absolute_length_unit(source) {
@@ -4645,7 +4655,7 @@ fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
         (source, 1.0, false)
     };
     let number_value = number.parse::<f64>().ok()?;
-    if !allow_negative && number_value < 0.0 {
+    if !allow_negative && has_negative_nonzero_significand(number) {
         return None;
     }
     let px_value = number_value * factor;
@@ -5779,6 +5789,7 @@ mod tests {
         assert_eq!(parse_length("3.4028235e38px", false), Some(f32::MAX));
         assert_eq!(parse_length("-1pt", false), None);
         assert_eq!(parse_length("-1e-50in", false), None);
+        assert_eq!(parse_length("-1e-324px", false), None);
         assert!((parse_length("-1PT", true).unwrap() + (96.0 / 72.0)).abs() < 0.0001);
         for source in [
             "1 px",
