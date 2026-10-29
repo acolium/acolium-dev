@@ -374,11 +374,12 @@ environment; it does not describe the later local verification environment.
   browsing-context architecture. Its fresh exact review found no architecture
   or specification issue and identified a stale shared handover.
 - Concurrent handover clarifications changed the SharedWorker registry row in
-  `f128a59d` and `a9e50ff5`. A fresh review of `f128a59d` found the secure
-  context compatibility check missing; `a9e50ff5` added it and passed fresh
-  exact review with no actionable finding. These commits were made by the
-  parallel CSS-opacity workstream on the same branch. The current shared
-  handover must list the final branch head and preserve both workstreams.
+  `f128a59d` and `a9e50ff5`. The exact review chain identified missing
+  non-closing-scope and secure-context checks in the summary. `a9e50ff5` added
+  both and passed fresh exact review with no actionable finding. These commits
+  were made by the parallel CSS-opacity workstream on the same branch. The
+  current shared handover must list the final branch head and preserve both
+  workstreams.
 - Handover commit `a983865b` recorded the `916fed0` architecture commit but
   preceded those concurrent clarifications. Its fresh review found the source
   head and review history stale; record all later commits in the final shared
