@@ -128,6 +128,7 @@ mod demo {
     const PENDING_TEXTAREA_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_LABEL_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_SINGLE_SELECT_MENU_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
+    const PENDING_IMPLICIT_SUBMISSION_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const EXTERNAL_FORM_SUBMISSION_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
 
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1181,6 +1182,29 @@ mod demo {
         dispatch_result_id: u64,
         generation: NavigationGeneration,
         source_url: NavigationUrl,
+        expected_submitter: Option<acro_foundation::NodeId>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct PendingImplicitSubmissionKeydown {
+        keydown_result_id: u64,
+        click_result_id: u64,
+        generation: NavigationGeneration,
+        source_url: NavigationUrl,
+        text_input: acro_foundation::NodeId,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct PendingImplicitSubmissionClick {
+        dispatch_result_id: u64,
+        generation: NavigationGeneration,
+        submitter: acro_foundation::NodeId,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct CompletedImplicitSubmissionKeydown {
+        pending: PendingImplicitSubmissionKeydown,
+        allowed: bool,
     }
 
     #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1396,11 +1420,23 @@ mod demo {
                     ..
                 }
         );
+        let event_target = match result.task.event() {
+            BrowserTaskEvent::Click { target }
+            | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+            | BrowserTaskEvent::ClickWithPosition { target, .. }
+            | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
+            | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. }
+            | BrowserTaskEvent::KeyboardActivate { target, .. } => Some(target),
+            _ => None,
+        };
         if pending.generation != generation
             || result.task.generation() != pending.generation
             || submission.generation != pending.generation
             || submission.document_url != pending.source_url
             || !event_matches
+            || pending
+                .expected_submitter
+                .is_some_and(|expected| event_target != Some(expected))
             || result
                 .outcome
                 .click
@@ -1409,6 +1445,53 @@ mod demo {
             return None;
         }
         Some(submission)
+    }
+
+    fn take_completed_implicit_submission_keydown(
+        pending_defaults: &mut VecDeque<PendingImplicitSubmissionKeydown>,
+        generation: NavigationGeneration,
+        result: PageWorkerDispatchResult,
+    ) -> Option<CompletedImplicitSubmissionKeydown> {
+        let dispatch_result_id = result.task.dispatch_result_id()?;
+        let pending_index = pending_defaults
+            .iter()
+            .position(|pending| pending.keydown_result_id == dispatch_result_id)?;
+        let pending = pending_defaults.remove(pending_index)?;
+        let event_matches = matches!(
+            result.task.event(),
+            BrowserTaskEvent::KeyDown {
+                target,
+                key: BrowserKey::Enter,
+                ..
+            } if target == pending.text_input
+        );
+        let allowed = pending.generation == generation
+            && result.task.generation() == pending.generation
+            && event_matches
+            && result.outcome.script_error.is_none()
+            && result
+                .outcome
+                .keydown
+                .is_some_and(|keydown| !keydown.default_prevented);
+        Some(CompletedImplicitSubmissionKeydown { pending, allowed })
+    }
+
+    fn take_completed_implicit_submission_click(
+        pending_defaults: &mut VecDeque<PendingImplicitSubmissionClick>,
+        result: PageWorkerDispatchResult,
+    ) -> Option<bool> {
+        let dispatch_result_id = result.task.dispatch_result_id()?;
+        let pending_index = pending_defaults
+            .iter()
+            .position(|pending| pending.dispatch_result_id == dispatch_result_id)?;
+        let pending = pending_defaults.remove(pending_index)?;
+        Some(
+            pending.generation == result.task.generation()
+                && matches!(
+                    result.task.event(),
+                    BrowserTaskEvent::Click { target } if target == pending.submitter
+                ),
+        )
     }
 
     fn take_completed_tab_default(
@@ -5210,6 +5293,31 @@ mod demo {
                 return None;
             }
             Some((*generation, self.external_url.clone()?))
+        }
+
+        fn external_implicit_submission_default_button(
+            &self,
+            text_input: acro_foundation::NodeId,
+        ) -> Option<acro_foundation::NodeId> {
+            if !self.external_mode || self.pending_external_load.is_some() {
+                return None;
+            }
+            let (generation, document) = self.retained_document.as_ref()?;
+            if !self.retained_document_is_current(*generation)
+                || self.focus_target() != Some(text_input)
+                || self.page_focus_kind_for_target(text_input) != Some(PageFocusKind::TextInput)
+            {
+                return None;
+            }
+            let submitter = document
+                .implicit_submission_default_button(text_input)
+                .ok()??;
+            if document.form_submitter_for_activation(submitter) != Some(submitter)
+                || !page_focus_candidate_is_rendered(document, self.styles.as_ref()?, submitter)
+            {
+                return None;
+            }
+            Some(submitter)
         }
 
         fn focused_text_input_target(&self) -> Option<acro_foundation::NodeId> {
@@ -9172,6 +9280,9 @@ mod demo {
         deferred_single_select_menu_events: VecDeque<PlatformEvent>,
         pending_external_form_defaults: VecDeque<PendingExternalFormDefault>,
         external_form_submissions: VecDeque<ExternalFormSubmission>,
+        pending_implicit_submission_keydowns: VecDeque<PendingImplicitSubmissionKeydown>,
+        pending_implicit_submission_clicks: VecDeque<PendingImplicitSubmissionClick>,
+        deferred_implicit_submission_events: VecDeque<PlatformEvent>,
     }
 
     impl ApplicationHandler for InteractiveDemo {
@@ -9187,6 +9298,22 @@ mod demo {
                 if let Some(loader) = self.image_loader.as_ref() {
                     loader.cancel();
                 }
+            }
+            if (!self.pending_implicit_submission_keydowns.is_empty()
+                || !self.pending_implicit_submission_clicks.is_empty())
+                && !matches!(
+                    event,
+                    PlatformEvent::CloseRequested { .. } | PlatformEvent::RedrawRequested { .. }
+                )
+            {
+                if self.deferred_implicit_submission_events.len()
+                    < PENDING_IMPLICIT_SUBMISSION_EVENT_CAPACITY
+                {
+                    self.deferred_implicit_submission_events.push_back(event);
+                } else {
+                    eprintln!("interactive demo: dropping excess input during implicit submission");
+                }
+                return;
             }
             if !self.pending_tab_defaults.is_empty() {
                 if matches!(
@@ -9691,6 +9818,9 @@ mod demo {
                 self.deferred_single_select_menu_activation = None;
                 self.deferred_single_select_menu_events.clear();
                 self.pending_external_form_defaults.clear();
+                self.pending_implicit_submission_keydowns.clear();
+                self.pending_implicit_submission_clicks.clear();
+                self.deferred_implicit_submission_events.clear();
                 self.external_form_submissions.clear();
                 self.next_dispatch_result_id = None;
                 self.page_worker.take();
@@ -9721,6 +9851,9 @@ mod demo {
                     self.deferred_single_select_menu_activation = None;
                     self.deferred_single_select_menu_events.clear();
                     self.pending_external_form_defaults.clear();
+                    self.pending_implicit_submission_keydowns.clear();
+                    self.pending_implicit_submission_clicks.clear();
+                    self.deferred_implicit_submission_events.clear();
                     self.external_form_submissions.clear();
                 } else {
                     worker.worker.set_document_target(document_target);
@@ -9942,6 +10075,23 @@ mod demo {
                 let matching_textarea = self.focused_textarea_navigation(generation, event);
                 let matching_single_select_menu =
                     self.model.single_select_menu_default_for_keydown(event);
+                let matching_implicit_submission = match event {
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Enter,
+                        ..
+                    } if self
+                        .model
+                        .external_implicit_submission_default_button(target)
+                        .is_some() =>
+                    {
+                        self.model
+                            .external_url
+                            .clone()
+                            .map(|source_url| (target, source_url))
+                    }
+                    _ => None,
+                };
                 let tracks_tab_default = matching_tab.is_some()
                     && self.pending_tab_defaults.len() < PENDING_TAB_EVENT_CAPACITY;
                 let tracks_radio_default = matching_radio.is_some()
@@ -9950,24 +10100,27 @@ mod demo {
                     && self.pending_textarea_navigations.len() < PENDING_DEFAULT_CAPACITY;
                 let tracks_single_select_menu_default = matching_single_select_menu.is_some()
                     && self.pending_single_select_menu_defaults.is_empty();
-                let has_pending_capacity = self.pending_link_defaults.len()
-                    + self.pending_tab_defaults.len()
-                    + self.pending_radio_defaults.len()
-                    + self.pending_textarea_navigations.len()
-                    + self.pending_label_defaults.len()
-                    + self.pending_single_select_menu_defaults.len()
-                    + self.pending_external_form_defaults.len()
-                    < PENDING_DEFAULT_CAPACITY;
-                let result_id = if (is_matching_enter
+                let has_pending_capacity = self.has_pending_default_capacity(1);
+                let tracks_other_default = is_matching_enter
                     || tracks_tab_default
                     || tracks_radio_default
                     || tracks_textarea_navigation
-                    || tracks_single_select_menu_default)
-                    && has_pending_capacity
+                    || tracks_single_select_menu_default;
+                let (result_id, implicit_click_result_id) = if matching_implicit_submission
+                    .is_some()
+                    && self.has_pending_default_capacity(2)
                 {
-                    self.reserve_dispatch_result_id()
+                    let keydown_result_id = self.reserve_dispatch_result_id();
+                    let click_result_id = self.reserve_dispatch_result_id();
+                    if keydown_result_id.is_some() && click_result_id.is_some() {
+                        (keydown_result_id, click_result_id)
+                    } else {
+                        (None, None)
+                    }
+                } else if tracks_other_default && has_pending_capacity {
+                    (self.reserve_dispatch_result_id(), None)
                 } else {
-                    None
+                    (None, None)
                 };
                 let mut task = result_id.map_or_else(
                     || BrowserTask::new(generation, event),
@@ -10054,6 +10207,25 @@ mod demo {
                                 },
                             );
                         }
+                        if let (
+                            Some(keydown_result_id),
+                            Some(click_result_id),
+                            Some((text_input, source_url)),
+                        ) = (
+                            result_id,
+                            implicit_click_result_id,
+                            matching_implicit_submission,
+                        ) {
+                            self.pending_implicit_submission_keydowns.push_back(
+                                PendingImplicitSubmissionKeydown {
+                                    keydown_result_id,
+                                    click_result_id,
+                                    generation,
+                                    source_url,
+                                    text_input,
+                                },
+                            );
+                        }
                     }
                 }
             }
@@ -10102,15 +10274,8 @@ mod demo {
                     self.submit_label_activation(deferred);
                 } else {
                     let external_form_source = self.model.external_form_submission_source(event);
-                    let can_track_form_submission = external_form_source.is_some()
-                        && self.pending_link_defaults.len()
-                            + self.pending_tab_defaults.len()
-                            + self.pending_radio_defaults.len()
-                            + self.pending_textarea_navigations.len()
-                            + self.pending_label_defaults.len()
-                            + self.pending_single_select_menu_defaults.len()
-                            + self.pending_external_form_defaults.len()
-                            < PENDING_DEFAULT_CAPACITY;
+                    let can_track_form_submission =
+                        external_form_source.is_some() && self.has_pending_default_capacity(1);
                     let form_result_id = can_track_form_submission
                         .then(|| self.reserve_dispatch_result_id())
                         .flatten();
@@ -10133,6 +10298,7 @@ mod demo {
                                         dispatch_result_id,
                                         generation,
                                         source_url,
+                                        expected_submitter: None,
                                     },
                                 );
                             }
@@ -10177,6 +10343,7 @@ mod demo {
                 + self.pending_label_defaults.len()
                 + self.pending_single_select_menu_defaults.len()
                 + self.pending_external_form_defaults.len()
+                + 2 * self.pending_implicit_submission_keydowns.len()
         }
 
         fn has_pending_default_capacity(&self, additional: usize) -> bool {
@@ -10229,6 +10396,7 @@ mod demo {
                         dispatch_result_id,
                         generation,
                         source_url,
+                        expected_submitter: None,
                     });
             }
             self.deferred_label_activation = None;
@@ -10239,14 +10407,7 @@ mod demo {
             activation: DeferredSingleSelectMenuActivation,
         ) {
             if !self.pending_single_select_menu_defaults.is_empty()
-                || self.pending_link_defaults.len()
-                    + self.pending_tab_defaults.len()
-                    + self.pending_radio_defaults.len()
-                    + self.pending_textarea_navigations.len()
-                    + self.pending_label_defaults.len()
-                    + self.pending_single_select_menu_defaults.len()
-                    + self.pending_external_form_defaults.len()
-                    >= PENDING_DEFAULT_CAPACITY
+                || !self.has_pending_default_capacity(1)
             {
                 self.deferred_single_select_menu_activation = Some(activation);
                 return;
@@ -10286,14 +10447,7 @@ mod demo {
                 return;
             }
             if self.pending_single_select_menu_defaults.is_empty()
-                && self.pending_link_defaults.len()
-                    + self.pending_tab_defaults.len()
-                    + self.pending_radio_defaults.len()
-                    + self.pending_textarea_navigations.len()
-                    + self.pending_label_defaults.len()
-                    + self.pending_single_select_menu_defaults.len()
-                    + self.pending_external_form_defaults.len()
-                    < PENDING_DEFAULT_CAPACITY
+                && self.has_pending_default_capacity(1)
             {
                 self.submit_single_select_menu_activation(activation);
             }
@@ -10478,6 +10632,9 @@ mod demo {
                 self.deferred_single_select_menu_activation = None;
                 self.deferred_single_select_menu_events.clear();
                 self.pending_external_form_defaults.clear();
+                self.pending_implicit_submission_keydowns.clear();
+                self.pending_implicit_submission_clicks.clear();
+                self.deferred_implicit_submission_events.clear();
                 self.external_form_submissions.clear();
                 return;
             };
@@ -10500,6 +10657,9 @@ mod demo {
                 self.deferred_single_select_menu_activation = None;
                 self.deferred_single_select_menu_events.clear();
                 self.pending_external_form_defaults.clear();
+                self.pending_implicit_submission_keydowns.clear();
+                self.pending_implicit_submission_clicks.clear();
+                self.deferred_implicit_submission_events.clear();
                 self.external_form_submissions.clear();
                 return;
             };
@@ -10519,11 +10679,16 @@ mod demo {
             let mut completed_textarea_navigation = None;
             let mut completed_label_default = None;
             let mut completed_single_select_menu_default = None;
+            let mut completed_implicit_submission_keydown = None;
+            let mut completed_implicit_submission_click = false;
             let mut ready_navigation_default = None;
             let model = &self.model;
             let pending_link_defaults = &mut self.pending_link_defaults;
             let pending_external_form_defaults = &mut self.pending_external_form_defaults;
             let external_form_submissions = &mut self.external_form_submissions;
+            let pending_implicit_submission_keydowns =
+                &mut self.pending_implicit_submission_keydowns;
+            let pending_implicit_submission_clicks = &mut self.pending_implicit_submission_clicks;
             let pending_tab_defaults = &mut self.pending_tab_defaults;
             let pending_radio_defaults = &mut self.pending_radio_defaults;
             let pending_textarea_navigations = &mut self.pending_textarea_navigations;
@@ -10546,6 +10711,23 @@ mod demo {
                     if ready_navigation_default.is_none() {
                         ready_navigation_default = Some(ReadyNavigationDefault::Form(submission));
                     }
+                }
+                if let Some(completed) = take_completed_implicit_submission_keydown(
+                    pending_implicit_submission_keydowns,
+                    generation,
+                    result,
+                ) {
+                    if completed_implicit_submission_keydown.is_none() {
+                        completed_implicit_submission_keydown = Some(completed);
+                    }
+                }
+                if take_completed_implicit_submission_click(
+                    pending_implicit_submission_clicks,
+                    result,
+                )
+                .is_some()
+                {
+                    completed_implicit_submission_click = true;
                 }
                 if let Some(completed) =
                     take_completed_tab_default(pending_tab_defaults, generation, result)
@@ -10603,6 +10785,9 @@ mod demo {
                 self.deferred_single_select_menu_activation = None;
                 self.deferred_single_select_menu_events.clear();
                 self.pending_external_form_defaults.clear();
+                self.pending_implicit_submission_keydowns.clear();
+                self.pending_implicit_submission_clicks.clear();
+                self.deferred_implicit_submission_events.clear();
                 self.external_form_submissions.clear();
                 ready_navigation_default = None;
                 completed_tab_default = None;
@@ -10610,6 +10795,8 @@ mod demo {
                 completed_textarea_navigation = None;
                 completed_label_default = None;
                 completed_single_select_menu_default = None;
+                completed_implicit_submission_keydown = None;
+                completed_implicit_submission_click = false;
             }
 
             let snapshot = match update {
@@ -10626,6 +10813,8 @@ mod demo {
                     || completed_textarea_navigation.is_some()
                     || completed_label_default.is_some()
                     || completed_single_select_menu_default.is_some()
+                    || completed_implicit_submission_keydown.is_some()
+                    || completed_implicit_submission_click
                 {
                     self.error = Some("page update arrived before the demo font was ready".into());
                 }
@@ -10635,6 +10824,54 @@ mod demo {
             let mut redraw = snapshot.is_some();
             if let Some(snapshot) = snapshot {
                 self.apply_page_snapshot(snapshot, font);
+            }
+            let mut replay_implicit_submission_events = completed_implicit_submission_click;
+            if let Some(completed) = completed_implicit_submission_keydown {
+                replay_implicit_submission_events = true;
+                let pending = completed.pending;
+                if completed.allowed
+                    && self.model.document_generation() == Some(pending.generation)
+                    && self.model.external_url.as_ref() == Some(&pending.source_url)
+                {
+                    if let Some(submitter) = self
+                        .model
+                        .external_implicit_submission_default_button(pending.text_input)
+                    {
+                        let event = BrowserTaskEvent::Click { target: submitter };
+                        let current_source = self.model.external_form_submission_source(event);
+                        if current_source
+                            .as_ref()
+                            .is_some_and(|(generation, source_url)| {
+                                *generation == pending.generation
+                                    && *source_url == pending.source_url
+                            })
+                        {
+                            let task = BrowserTask::new(pending.generation, event)
+                                .with_dispatch_result_id(pending.click_result_id);
+                            if self
+                                .submit_browser_task(task)
+                                .is_some_and(|submission| submission.accepted)
+                            {
+                                self.pending_external_form_defaults.push_back(
+                                    PendingExternalFormDefault {
+                                        dispatch_result_id: pending.click_result_id,
+                                        generation: pending.generation,
+                                        source_url: pending.source_url.clone(),
+                                        expected_submitter: Some(submitter),
+                                    },
+                                );
+                                self.pending_implicit_submission_clicks.push_back(
+                                    PendingImplicitSubmissionClick {
+                                        dispatch_result_id: pending.click_result_id,
+                                        generation: pending.generation,
+                                        submitter,
+                                    },
+                                );
+                                replay_implicit_submission_events = false;
+                            }
+                        }
+                    }
+                }
             }
             let mut replay_tab_events = false;
             if let Some(completed) = completed_tab_default {
@@ -10834,6 +11071,18 @@ mod demo {
                 && self.deferred_single_select_menu_activation.is_none()
             {
                 self.replay_deferred_single_select_menu_events(font);
+            }
+            if replay_implicit_submission_events
+                && self.pending_implicit_submission_keydowns.is_empty()
+                && self.pending_implicit_submission_clicks.is_empty()
+            {
+                if self.model.document_generation() != Some(generation)
+                    || self.model.pending_external_load.is_some()
+                {
+                    self.deferred_implicit_submission_events.clear();
+                } else {
+                    self.replay_deferred_implicit_submission_events(font);
+                }
             }
             self.refresh_page_dispatch_diagnostics();
             self.flush_pending_page_tasks();
@@ -11086,6 +11335,62 @@ mod demo {
             }
         }
 
+        fn replay_deferred_implicit_submission_events(&mut self, font: &dyn TextMeasurer) {
+            while self.pending_implicit_submission_keydowns.is_empty()
+                && self.pending_implicit_submission_clicks.is_empty()
+            {
+                let Some(event) = self.deferred_implicit_submission_events.pop_front() else {
+                    return;
+                };
+                let input_generation = self.model.document_generation();
+                let mut effects = match self.model.event(event, font) {
+                    Ok(effects) => effects,
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        self.deferred_implicit_submission_events.clear();
+                        return;
+                    }
+                };
+                if let Err(error) = self.apply_external_effect(&mut effects, font) {
+                    self.error = Some(error.to_string());
+                    self.deferred_implicit_submission_events.clear();
+                    return;
+                }
+                if let Err(error) = self.sync_page_worker() {
+                    self.error = Some(error.to_string());
+                    self.deferred_implicit_submission_events.clear();
+                    return;
+                }
+                self.submit_page_pointer_effect(input_generation, effects.page_pointer_task);
+                self.submit_page_effects(
+                    input_generation,
+                    effects.page_keydown_task,
+                    effects.page_keyup_task,
+                    effects.page_task,
+                    effects.pending_link_default,
+                );
+                if self.verify_interactions {
+                    self.verification_counters.observe(event);
+                }
+                if effects.redraw {
+                    if let Some(renderer) = self.renderer.as_ref() {
+                        renderer.request_redraw();
+                    }
+                }
+                if !self.pending_implicit_submission_keydowns.is_empty()
+                    || !self.pending_implicit_submission_clicks.is_empty()
+                {
+                    return;
+                }
+                if self.model.pending_external_load.is_some()
+                    || self.model.document_generation() != input_generation
+                {
+                    self.deferred_implicit_submission_events.clear();
+                    return;
+                }
+            }
+        }
+
         fn refresh_page_dispatch_diagnostics(&mut self) {
             let Some(generation) = self.model.document_generation() else {
                 return;
@@ -11251,19 +11556,21 @@ mod demo {
             FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker, MAX_ADDRESS_INPUT_BYTES,
             MAX_HISTORY_ENTRIES, MacWindowHandler, MainDocumentFetchError, MainDocumentResponse,
             NavigationUrl, PRIMARY_DOUBLE_CLICK_THRESHOLDS, PageFocusCandidate, PageFocusKind,
-            PendingExternalFormDefault, PendingLabelDefault, PendingLinkDefault,
-            PendingRadioDefault, PendingSingleSelectMenuDefault, PendingTabDefault,
-            PendingTextareaNavigation, PrimaryDoubleClickThresholds, RecentPrimaryClick,
-            SCROLLBAR_THIN_THICKNESS, SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX,
+            PendingExternalFormDefault, PendingImplicitSubmissionKeydown, PendingLabelDefault,
+            PendingLinkDefault, PendingRadioDefault, PendingSingleSelectMenuDefault,
+            PendingTabDefault, PendingTextareaNavigation, PrimaryDoubleClickThresholds,
+            RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS, SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX,
             SINGLE_SELECT_MENU_VISIBLE_ROWS, ScrollbarAxis, SingleSelectMenuDefaultAction,
             SnapshotApplyOutcome, VerificationCounters, ZOOM_GROUP_RIGHT_INSET, browser_key,
             element_with_id, event_kind, external_form_submission_for_activation,
             fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
-            primary_double_click_matches, resolve_fixture_href, take_completed_label_default,
-            take_completed_radio_default, take_completed_single_select_menu_default,
-            take_completed_tab_default, take_completed_textarea_navigation,
-            take_ready_external_form_default, take_ready_link_default, unicode_word_range_at,
-            verification_pointer_details, verification_targets_changed,
+            primary_double_click_matches, resolve_fixture_href,
+            take_completed_implicit_submission_click, take_completed_implicit_submission_keydown,
+            take_completed_label_default, take_completed_radio_default,
+            take_completed_single_select_menu_default, take_completed_tab_default,
+            take_completed_textarea_navigation, take_ready_external_form_default,
+            take_ready_link_default, unicode_word_range_at, verification_pointer_details,
+            verification_targets_changed,
         };
         use acro_browser::{
             MainDocumentResponseMetadata, StylesheetResponseSet, discover_stylesheet_references,
@@ -15842,6 +16149,83 @@ mod demo {
             let completed =
                 take_completed_radio_default(&mut pending_defaults, generation, wrong_key).unwrap();
             assert!(!completed.event_matches);
+            assert!(!completed.allowed);
+        }
+
+        #[test]
+        fn implicit_submission_keydown_respects_cancellation_and_target_correlation() {
+            let generation = FixtureNavigator::new().history.current_generation();
+            let text_input = NodeId::from_index(3).unwrap();
+            let other_target = NodeId::from_index(4).unwrap();
+            let pending = PendingImplicitSubmissionKeydown {
+                keydown_result_id: 51,
+                click_result_id: 52,
+                generation,
+                source_url: NavigationUrl::parse("https://example.test/form").unwrap(),
+                text_input,
+            };
+            let result = |target, outcome| PageWorkerDispatchResult {
+                task: BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Enter,
+                        shift: false,
+                    },
+                )
+                .with_dispatch_result_id(pending.keydown_result_id),
+                outcome,
+            };
+            let allowed = result(
+                text_input,
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome::default()),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([pending.clone()]);
+            let completed = take_completed_implicit_submission_keydown(
+                &mut pending_defaults,
+                generation,
+                allowed,
+            )
+            .unwrap();
+            assert!(completed.allowed);
+            assert!(pending_defaults.is_empty());
+
+            let prevented = result(
+                text_input,
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome {
+                        default_prevented: true,
+                        ..acro_script::ScriptKeyDownDispatchOutcome::default()
+                    }),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([pending.clone()]);
+            let completed = take_completed_implicit_submission_keydown(
+                &mut pending_defaults,
+                generation,
+                prevented,
+            )
+            .unwrap();
+            assert!(!completed.allowed);
+
+            let wrong_target = result(
+                other_target,
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome::default()),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([pending]);
+            let completed = take_completed_implicit_submission_keydown(
+                &mut pending_defaults,
+                generation,
+                wrong_target,
+            )
+            .unwrap();
             assert!(!completed.allowed);
         }
 
@@ -21536,6 +21920,7 @@ mod demo {
                 dispatch_result_id: 23,
                 generation,
                 source_url: request.url,
+                expected_submitter: None,
             };
             let result = PageWorkerDispatchResult {
                 task,
@@ -21565,6 +21950,138 @@ mod demo {
                 None,
                 "one correlated label activation yields at most one form default"
             );
+        }
+
+        #[test]
+        fn external_get_forms_submit_through_implicit_enter_once() {
+            let mut model = rendered_model(480.0);
+            let request = load_external_html(
+                &mut model,
+                "https://example.test/forms",
+                r#"<html><head><style>
+                    #query, #send, #later { display:block; width:160px; height:24px; }
+                </style></head><body>
+                    <form action="search">
+                        <input id="query" type="text" name="q" value="ready">
+                        <button id="send" type="submit" name="submit" value="go">Search</button>
+                        <input id="later" type="submit" name="later" value="skip">
+                    </form>
+                </body></html>"#,
+            );
+            let viewport = model.metrics.unwrap().logical_viewport();
+            model.rebuild_scene(viewport, &TestMeasurer, false).unwrap();
+            let (input, submitter, later) = {
+                let document = &model.retained_document.as_ref().unwrap().1;
+                (
+                    element_with_id(document, "query").unwrap(),
+                    element_with_id(document, "send").unwrap(),
+                    element_with_id(document, "later").unwrap(),
+                )
+            };
+            model.keyboard.set_focused_target(&model.scene, Some(input));
+            assert_eq!(
+                model.external_implicit_submission_default_button(input),
+                Some(submitter)
+            );
+
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let generation = request.generation;
+            let keydown = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_keydown_task
+                .expect("focused text inputs dispatch Enter to the page worker");
+            application.submit_page_effects(Some(generation), Some(keydown), None, None, None);
+
+            assert_eq!(application.pending_implicit_submission_keydowns.len(), 1);
+            assert_eq!(application.pending_default_count(), 2);
+            assert_eq!(application.next_dispatch_result_id, Some(2));
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.pending_implicit_submission_clicks.len() == 1
+            });
+            assert_eq!(application.pending_external_form_defaults.len(), 1);
+            assert_eq!(
+                application.pending_external_form_defaults[0].expected_submitter,
+                Some(submitter)
+            );
+            assert_eq!(
+                application.pending_implicit_submission_clicks[0].submitter,
+                submitter
+            );
+            assert_eq!(application.pending_default_count(), 1);
+
+            wake_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("the correlated synthetic click wakes the owner");
+            let mut click_result = None;
+            let _ = application
+                .page_worker
+                .as_ref()
+                .unwrap()
+                .worker
+                .take_updates(generation, |result| {
+                    if result.task.dispatch_result_id() == Some(1) {
+                        click_result = Some(result);
+                    }
+                });
+            let click_result = click_result.expect("the submitter click has a correlated result");
+            let worker = application.page_worker.as_ref().unwrap();
+            let submission = worker
+                .external_form_submissions
+                .as_ref()
+                .unwrap()
+                .try_recv()
+                .expect("the submitter click resolves one GET submission");
+            assert_eq!(submission.dispatch_result_id, 1);
+            assert_eq!(
+                submission.outcome.as_ref().unwrap().as_str(),
+                "https://example.test/search?q=ready&submit=go"
+            );
+            assert_eq!(
+                take_ready_external_form_default(
+                    &mut application.pending_external_form_defaults,
+                    &mut VecDeque::from([submission.clone()]),
+                    generation,
+                    click_result,
+                ),
+                Some(submission)
+            );
+            assert_eq!(
+                take_completed_implicit_submission_click(
+                    &mut application.pending_implicit_submission_clicks,
+                    click_result,
+                ),
+                Some(true)
+            );
+            assert!(application.pending_external_form_defaults.is_empty());
+            assert!(application.pending_implicit_submission_clicks.is_empty());
+            assert_ne!(
+                submitter, later,
+                "implicit submission clicks only the first default"
+            );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
         }
 
         #[test]
@@ -21718,6 +22235,7 @@ mod demo {
                 dispatch_result_id: 11,
                 generation,
                 source_url: source_url.clone(),
+                expected_submitter: None,
             };
             let result = PageWorkerDispatchResult {
                 task,

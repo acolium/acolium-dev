@@ -3607,6 +3607,90 @@ impl Document {
         }))
     }
 
+    /// Returns the first submit button in tree order for a supported single-line text input.
+    ///
+    /// The result may be disabled or unsupported for activation. Callers must not skip that
+    /// default button to choose a later one. Explicit form ownership follows the first-ID-match
+    /// rule. The bounded ancestry scratch is proportional to the document node limit.
+    pub fn implicit_submission_default_button(
+        &self,
+        text_input: NodeId,
+    ) -> Result<Option<NodeId>, DomError> {
+        let Some(NodeKind::Element(input)) = self.node(text_input).map(Node::kind) else {
+            return Ok(None);
+        };
+        if !is_text_input(input) || self.tree_root(text_input) != Some(self.root()) {
+            return Ok(None);
+        }
+        let Some(form) = self.form_associated_control_owner(text_input) else {
+            return Ok(None);
+        };
+        let Some(NodeKind::Element(form_element)) = self.node(form).map(Node::kind) else {
+            return Ok(None);
+        };
+        if !form_element.tag_name.eq_ignore_ascii_case("form") {
+            return Ok(None);
+        }
+
+        let form_id = element_attribute_value(form_element, "id");
+        let form_id_is_first_match =
+            form_id.is_some_and(|id| self.first_element_with_id(id) == Some(form));
+        let tree_root = self.root();
+        let mut nearest_forms = Vec::new();
+        nearest_forms
+            .try_reserve_exact(self.nodes.len())
+            .map_err(|_| DomError::FormSubmissionCapacityExceeded)?;
+        nearest_forms.resize(self.nodes.len(), None);
+
+        let mut current = Some(tree_root);
+        while let Some(node_id) = current {
+            let Some(node) = self.node(node_id) else {
+                return Ok(None);
+            };
+            let parent_form = node
+                .parent()
+                .and_then(|parent| nearest_forms.get(parent.index()).copied().flatten());
+            let Some(NodeKind::Element(element)) = self.node(node_id).map(Node::kind) else {
+                nearest_forms[node_id.index()] = parent_form;
+                current = self.next_node_within_subtree(node_id, tree_root);
+                continue;
+            };
+
+            let is_submit_button = if element.tag_name.eq_ignore_ascii_case("input") {
+                input_type(element).is_some_and(|input_type| {
+                    input_type.eq_ignore_ascii_case("submit")
+                        || input_type.eq_ignore_ascii_case("image")
+                })
+            } else {
+                self.is_form_submitter(node_id, element)
+            };
+            if is_submit_button {
+                let owner = match element_attribute_value(element, "form") {
+                    Some(reference)
+                        if !reference.is_empty()
+                            && form_id_is_first_match
+                            && form_id == Some(reference) =>
+                    {
+                        Some(form)
+                    }
+                    Some(_) => None,
+                    None => parent_form,
+                };
+                if owner == Some(form) {
+                    return Ok(Some(node_id));
+                }
+            }
+
+            nearest_forms[node_id.index()] = if element.tag_name.eq_ignore_ascii_case("form") {
+                Some(node_id)
+            } else {
+                parent_form
+            };
+            current = self.next_node_within_subtree(node_id, tree_root);
+        }
+        Ok(None)
+    }
+
     /// Resolves an enabled submit button at or above a trusted activation target.
     ///
     /// Disconnected, disabled, ordinary and command buttons are not submitters.
@@ -11147,6 +11231,148 @@ mod tests {
         assert!(
             document
                 .form_submission_entries_for_activation(implicit_submitter)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn implicit_submission_uses_first_owned_submit_button_in_tree_order() {
+        let mut document = Document::new();
+        let external_submitter = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "submit"),
+                    Attribute::new("form", "owner"),
+                ],
+            )
+            .unwrap();
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let input = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        let later_submitter = document
+            .create_element("button", vec![Attribute::new("type", "submit")])
+            .unwrap();
+
+        for node in [external_submitter, form] {
+            document.append_child(document.root(), node).unwrap();
+        }
+        document.append_child(form, input).unwrap();
+        document.append_child(form, later_submitter).unwrap();
+
+        assert_eq!(
+            document.implicit_submission_default_button(input).unwrap(),
+            Some(external_submitter)
+        );
+    }
+
+    #[test]
+    fn implicit_submission_does_not_skip_disabled_or_unsupported_default_buttons() {
+        let mut document = Document::new();
+        let form = document.create_element("form", vec![]).unwrap();
+        let input = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        let disabled_default = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("type", "submit"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .unwrap();
+        let enabled_later = document
+            .create_element("input", vec![Attribute::new("type", "submit")])
+            .unwrap();
+        let image_default = document
+            .create_element("input", vec![Attribute::new("type", "image")])
+            .unwrap();
+        let image_later_submitter = document
+            .create_element("input", vec![Attribute::new("type", "submit")])
+            .unwrap();
+        let text_after_image = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        let image_form = document.create_element("form", vec![]).unwrap();
+
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, input).unwrap();
+        document.append_child(form, disabled_default).unwrap();
+        document.append_child(form, enabled_later).unwrap();
+        document.append_child(document.root(), image_form).unwrap();
+        document.append_child(image_form, text_after_image).unwrap();
+        document.append_child(image_form, image_default).unwrap();
+        document
+            .append_child(image_form, image_later_submitter)
+            .unwrap();
+
+        assert_eq!(
+            document.implicit_submission_default_button(input).unwrap(),
+            Some(disabled_default)
+        );
+        assert!(
+            document
+                .form_submitter_for_activation(disabled_default)
+                .is_none()
+        );
+        assert_eq!(
+            document
+                .implicit_submission_default_button(text_after_image)
+                .unwrap(),
+            Some(image_default)
+        );
+        assert!(
+            document
+                .form_submitter_for_activation(image_default)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn implicit_submission_requires_a_supported_connected_single_line_input_and_default() {
+        let mut document = Document::new();
+        let form = document.create_element("form", vec![]).unwrap();
+        let input = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        let textarea = document.create_element("textarea", vec![]).unwrap();
+        let search_input = document
+            .create_element("input", vec![Attribute::new("type", "search")])
+            .unwrap();
+        let button = document.create_element("button", vec![]).unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, input).unwrap();
+        document.append_child(form, textarea).unwrap();
+        document.append_child(form, search_input).unwrap();
+        document.append_child(form, button).unwrap();
+
+        assert_eq!(
+            document.implicit_submission_default_button(input).unwrap(),
+            Some(button)
+        );
+        assert!(
+            document
+                .implicit_submission_default_button(textarea)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            document
+                .implicit_submission_default_button(search_input)
+                .unwrap()
+                .is_none()
+        );
+        let detached = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        assert!(
+            document
+                .implicit_submission_default_button(detached)
                 .unwrap()
                 .is_none()
         );
