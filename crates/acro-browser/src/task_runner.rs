@@ -6271,6 +6271,67 @@ mod tests {
     }
 
     #[test]
+    fn label_activation_forwards_to_submit_input_without_form_default() {
+        let generation = generation();
+        let (mut document, input, submitter, status_text, owner) = document_with_reset_input();
+        document
+            .set_element_attribute(submitter, "type", "submit")
+            .expect("input becomes a submit input");
+        document
+            .set_text_input_value(input, "dirty")
+            .expect("the test input accepts a dirty value");
+        let label = document
+            .create_element(
+                "label",
+                vec![
+                    Attribute::new("id", "label"),
+                    Attribute::new("for", "reset"),
+                ],
+            )
+            .expect("label fits default document limits");
+        document.append_child(owner, label).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, label.index());
+        enqueue(&mut runner, task);
+        let mut listeners_registered = false;
+
+        assert_eq!(
+            runner.run_next(generation, |dispatch_task, runtime| {
+                if !listeners_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "const submitInputLabel = document.getElementById('label'); const submitInput = document.getElementById('reset'); const submitInputStatus = document.getElementById('status').firstChild; submitInputStatus.data = ''; submitInputLabel.addEventListener('click', () => { submitInputStatus.data += 'label'; }); submitInput.addEventListener('click', () => { submitInputStatus.data += '|submit-input'; });"
+                        ),
+                        Ok(ScriptValue::Undefined),
+                        "script exception: {:?}",
+                        runtime.last_exception_details()
+                    );
+                    listeners_registered = true;
+                }
+                dispatch_page_click(dispatch_task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("dirty".to_owned()),
+                Some("label|submit-input".to_owned())
+            ))
+        );
+    }
+
+    #[test]
     fn disabled_fieldset_suppresses_reset_and_button_input_activation() {
         let generation = generation();
         let mut document = Document::new();

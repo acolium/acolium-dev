@@ -1252,6 +1252,22 @@ mod demo {
         focused_before: Option<acro_foundation::NodeId>,
     }
 
+    fn label_activation_event(activation: DeferredLabelActivation) -> BrowserTaskEvent {
+        let event = if activation.double_click {
+            BrowserTaskEvent::ClickAndDoubleClick {
+                target: activation.label,
+                caret_offset: None,
+            }
+        } else {
+            BrowserTaskEvent::Click {
+                target: activation.label,
+            }
+        };
+        activation
+            .client_position
+            .map_or(event, |position| event.with_pointer_position(position))
+    }
+
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct CompletedLabelDefault {
         pending: PendingLabelDefault,
@@ -5187,26 +5203,13 @@ mod demo {
             if !self.external_mode || self.pending_external_load.is_some() {
                 return None;
             }
-            let target = match event {
-                BrowserTaskEvent::Click { target }
-                | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
-                | BrowserTaskEvent::ClickWithPosition { target, .. }
-                | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
-                | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. } => target,
-                BrowserTaskEvent::KeyboardActivate {
-                    target,
-                    key: KeyboardActivationKey::Enter | KeyboardActivationKey::Space,
-                } => target,
-                _ => return None,
-            };
             let (generation, document) = self.retained_document.as_ref()?;
-            if self.retained_document_is_current(*generation)
-                && document.form_submitter_for_activation(target).is_some()
+            if !self.retained_document_is_current(*generation)
+                || external_form_submitter_for_activation(event, document).is_none()
             {
-                Some((*generation, self.external_url.clone()?))
-            } else {
-                None
+                return None;
             }
+            Some((*generation, self.external_url.clone()?))
         }
 
         fn focused_text_input_target(&self) -> Option<acro_foundation::NodeId> {
@@ -8754,6 +8757,32 @@ mod demo {
         .map_err(|error| DemoError(format!("start page worker failed: {error:?}")))
     }
 
+    fn external_form_submitter_for_activation(
+        event: BrowserTaskEvent,
+        document: &Document,
+    ) -> Option<acro_foundation::NodeId> {
+        let (target, label_click) = match event {
+            BrowserTaskEvent::Click { target }
+            | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+            | BrowserTaskEvent::ClickWithPosition { target, .. }
+            | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
+            | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. } => (target, true),
+            BrowserTaskEvent::KeyboardActivate {
+                target,
+                key: KeyboardActivationKey::Enter | KeyboardActivationKey::Space,
+            } => (target, false),
+            _ => return None,
+        };
+        if let Some(submitter) = document.form_submitter_for_activation(target) {
+            return Some(submitter);
+        }
+        if !label_click {
+            return None;
+        }
+        let control = document.explicit_supported_label_control(target)?;
+        (document.form_submitter_for_activation(control) == Some(control)).then_some(control)
+    }
+
     fn external_form_submission_for_activation(
         task: BrowserTask,
         generation: NavigationGeneration,
@@ -8761,16 +8790,8 @@ mod demo {
         document: &Document,
     ) -> Option<ExternalFormSubmission> {
         let dispatch_result_id = task.dispatch_result_id()?;
-        let target = match task.event() {
-            BrowserTaskEvent::Click { target }
-            | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
-            | BrowserTaskEvent::ClickWithPosition { target, .. }
-            | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
-            | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. }
-            | BrowserTaskEvent::KeyboardActivate { target, .. } => target,
-            _ => return None,
-        };
-        let entries = match document.form_submission_entries_for_activation(target) {
+        let submitter = external_form_submitter_for_activation(task.event(), document)?;
+        let entries = match document.form_submission_entries_for_activation(submitter) {
             Ok(Some(entries)) => entries,
             Ok(None) => return None,
             Err(_) => {
@@ -10040,19 +10061,6 @@ mod demo {
                 let _ = self.submit_page_task_for_generation(generation, event);
             }
             if let Some(event) = page_task {
-                let external_form_source = self.model.external_form_submission_source(event);
-                let can_track_form_submission = external_form_source.is_some()
-                    && self.pending_link_defaults.len()
-                        + self.pending_tab_defaults.len()
-                        + self.pending_radio_defaults.len()
-                        + self.pending_textarea_navigations.len()
-                        + self.pending_label_defaults.len()
-                        + self.pending_single_select_menu_defaults.len()
-                        + self.pending_external_form_defaults.len()
-                        < PENDING_DEFAULT_CAPACITY;
-                let form_result_id = can_track_form_submission
-                    .then(|| self.reserve_dispatch_result_id())
-                    .flatten();
                 let single_select_menu = self.model.single_select_menu_default_for_click(event);
                 let label = match event {
                     BrowserTaskEvent::Click { target }
@@ -10093,6 +10101,19 @@ mod demo {
                     };
                     self.submit_label_activation(deferred);
                 } else {
+                    let external_form_source = self.model.external_form_submission_source(event);
+                    let can_track_form_submission = external_form_source.is_some()
+                        && self.pending_link_defaults.len()
+                            + self.pending_tab_defaults.len()
+                            + self.pending_radio_defaults.len()
+                            + self.pending_textarea_navigations.len()
+                            + self.pending_label_defaults.len()
+                            + self.pending_single_select_menu_defaults.len()
+                            + self.pending_external_form_defaults.len()
+                            < PENDING_DEFAULT_CAPACITY;
+                    let form_result_id = can_track_form_submission
+                        .then(|| self.reserve_dispatch_result_id())
+                        .flatten();
                     let Some(dispatch_result_id) = form_result_id else {
                         self.submit_page_task(event);
                         return;
@@ -10148,16 +10169,36 @@ mod demo {
             Some(dispatch_result_id)
         }
 
+        fn pending_default_count(&self) -> usize {
+            self.pending_link_defaults.len()
+                + self.pending_tab_defaults.len()
+                + self.pending_radio_defaults.len()
+                + self.pending_textarea_navigations.len()
+                + self.pending_label_defaults.len()
+                + self.pending_single_select_menu_defaults.len()
+                + self.pending_external_form_defaults.len()
+        }
+
+        fn has_pending_default_capacity(&self, additional: usize) -> bool {
+            additional <= PENDING_DEFAULT_CAPACITY
+                && self.pending_default_count() <= PENDING_DEFAULT_CAPACITY - additional
+        }
+
+        fn external_form_source_for_label(
+            &self,
+            activation: DeferredLabelActivation,
+        ) -> Option<(NavigationGeneration, NavigationUrl)> {
+            self.model
+                .external_form_submission_source(label_activation_event(activation))
+                .filter(|(generation, _)| *generation == activation.generation)
+        }
+
         fn submit_label_activation(&mut self, activation: DeferredLabelActivation) {
+            let event = label_activation_event(activation);
+            let external_form_source = self.external_form_source_for_label(activation);
+            let additional_defaults = 1 + usize::from(external_form_source.is_some());
             if !self.pending_label_defaults.is_empty()
-                || self.pending_link_defaults.len()
-                    + self.pending_tab_defaults.len()
-                    + self.pending_radio_defaults.len()
-                    + self.pending_textarea_navigations.len()
-                    + self.pending_label_defaults.len()
-                    + self.pending_single_select_menu_defaults.len()
-                    + self.pending_external_form_defaults.len()
-                    >= PENDING_DEFAULT_CAPACITY
+                || !self.has_pending_default_capacity(additional_defaults)
             {
                 self.deferred_label_activation = Some(activation);
                 return;
@@ -10166,19 +10207,6 @@ mod demo {
                 self.deferred_label_activation = Some(activation);
                 return;
             };
-            let event = if activation.double_click {
-                BrowserTaskEvent::ClickAndDoubleClick {
-                    target: activation.label,
-                    caret_offset: None,
-                }
-            } else {
-                BrowserTaskEvent::Click {
-                    target: activation.label,
-                }
-            };
-            let event = activation
-                .client_position
-                .map_or(event, |position| event.with_pointer_position(position));
             let task = BrowserTask::new(activation.generation, event)
                 .with_dispatch_result_id(dispatch_result_id);
             let Some(submission) = self.submit_browser_task(task) else {
@@ -10195,6 +10223,14 @@ mod demo {
                 label: activation.label,
                 focused_before: activation.focused_before,
             });
+            if let Some((generation, source_url)) = external_form_source {
+                self.pending_external_form_defaults
+                    .push_back(PendingExternalFormDefault {
+                        dispatch_result_id,
+                        generation,
+                        source_url,
+                    });
+            }
             self.deferred_label_activation = None;
         }
 
@@ -10272,15 +10308,10 @@ mod demo {
                 self.deferred_label_events.clear();
                 return;
             }
+            let additional_defaults =
+                1 + usize::from(self.external_form_source_for_label(activation).is_some());
             if self.pending_label_defaults.is_empty()
-                && self.pending_link_defaults.len()
-                    + self.pending_tab_defaults.len()
-                    + self.pending_radio_defaults.len()
-                    + self.pending_textarea_navigations.len()
-                    + self.pending_label_defaults.len()
-                    + self.pending_single_select_menu_defaults.len()
-                    + self.pending_external_form_defaults.len()
-                    < PENDING_DEFAULT_CAPACITY
+                && self.has_pending_default_capacity(additional_defaults)
             {
                 self.submit_label_activation(activation);
             }
@@ -15081,6 +15112,95 @@ mod demo {
                     discarded_active_task: false,
                 })
             ));
+        }
+
+        #[test]
+        fn label_submit_activation_reserves_two_shared_default_slots() {
+            let mut model = rendered_model(800.0);
+            let request = load_external_html(
+                &mut model,
+                "https://example.test/forms",
+                r#"<html><head><style>
+                    #send-label, #send { display:block; width:160px; height:24px; }
+                </style></head><body>
+                    <form action="search"><label id="send-label" for="send">Search</label>
+                        <input id="send" type="submit" name="submit" value="go">
+                    </form>
+                </body></html>"#,
+            );
+            let viewport = model.metrics.unwrap().logical_viewport();
+            model.rebuild_scene(viewport, &TestMeasurer, false).unwrap();
+            let label = element_with_id(&model.retained_document.as_ref().unwrap().1, "send-label")
+                .unwrap();
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            let mut application = InteractiveDemo {
+                model,
+                event_loop_waker: Some(Arc::new(move || {
+                    let _ = wake_sender.try_send(());
+                })),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let generation = request.generation;
+            let event = external_page_pointer_click(&mut application, label);
+            assert!(
+                matches!(event, BrowserTaskEvent::ClickWithPosition { target, .. } if target == label)
+            );
+
+            for index in 0..super::PENDING_DEFAULT_CAPACITY - 1 {
+                application
+                    .pending_radio_defaults
+                    .push_back(PendingRadioDefault {
+                        dispatch_result_id: 1_000 + index as u64,
+                        generation,
+                        target: label,
+                        key: BrowserKey::ArrowRight,
+                        shift: false,
+                    });
+            }
+            application.submit_page_effects(Some(generation), None, None, Some(event), None);
+            assert!(application.pending_label_defaults.is_empty());
+            assert!(application.pending_external_form_defaults.is_empty());
+            assert!(application.deferred_label_activation.is_some());
+            assert_eq!(application.next_dispatch_result_id, Some(0));
+
+            application.pending_radio_defaults.clear();
+            for index in 0..super::PENDING_DEFAULT_CAPACITY - 2 {
+                application
+                    .pending_radio_defaults
+                    .push_back(PendingRadioDefault {
+                        dispatch_result_id: 2_000 + index as u64,
+                        generation,
+                        target: label,
+                        key: BrowserKey::ArrowRight,
+                        shift: false,
+                    });
+            }
+            application.submit_deferred_label_activation_if_ready();
+            let label_default = application
+                .pending_label_defaults
+                .front()
+                .expect("the label default is tracked");
+            let form_default = application
+                .pending_external_form_defaults
+                .front()
+                .expect("the matching GET default is tracked");
+            assert_eq!(
+                label_default.dispatch_result_id,
+                form_default.dispatch_result_id
+            );
+            assert_eq!(label_default.dispatch_result_id, 0);
+            assert_eq!(form_default.generation, generation);
+            assert_eq!(form_default.source_url.as_str(), request.url.as_str());
+            assert_eq!(
+                application.pending_default_count(),
+                super::PENDING_DEFAULT_CAPACITY
+            );
+            assert_eq!(application.next_dispatch_result_id, Some(1));
+            assert!(application.deferred_label_activation.is_none());
+
+            let _ = wake_receiver.try_recv();
+            let _ = application.page_worker.take().unwrap().worker.shutdown();
         }
 
         #[test]
@@ -21367,6 +21487,84 @@ mod demo {
                     "https://example.test/search?q=ready&submit=go"
                 );
             }
+        }
+
+        #[test]
+        fn external_get_forms_submit_through_explicit_label_once() {
+            let mut model = rendered_model(640.0);
+            let request = load_external_html(
+                &mut model,
+                "https://example.test/forms",
+                r#"<html><head><style>
+                    #send-label, #send { display:block; width:160px; height:24px; }
+                </style></head><body>
+                    <form action="search"><input name="q" value="ready">
+                        <label id="send-label" for="send">Search</label>
+                        <input id="send" type="submit" name="submit" value="go">
+                    </form>
+                </body></html>"#,
+            );
+            let viewport = model.metrics.unwrap().logical_viewport();
+            model.rebuild_scene(viewport, &TestMeasurer, false).unwrap();
+            let (label, submitter) = {
+                let document = &model.retained_document.as_ref().unwrap().1;
+                (
+                    element_with_id(document, "send-label").unwrap(),
+                    element_with_id(document, "send").unwrap(),
+                )
+            };
+            assert_eq!(model.page_label_control(label), Some(submitter));
+
+            let event = BrowserTaskEvent::Click { target: label };
+            assert!(model.external_form_submission_source(event).is_some());
+            let generation = request.generation;
+            let task = BrowserTask::new(generation, event).with_dispatch_result_id(23);
+            let submission = external_form_submission_for_activation(
+                task,
+                generation,
+                &request.url,
+                &model.retained_document.as_ref().unwrap().1,
+            )
+            .expect("the label resolves to its enabled submit input");
+            assert_eq!(submission.dispatch_result_id, 23);
+            assert_eq!(
+                submission.outcome.as_ref().unwrap().as_str(),
+                "https://example.test/search?q=ready&submit=go"
+            );
+
+            let pending = PendingExternalFormDefault {
+                dispatch_result_id: 23,
+                generation,
+                source_url: request.url,
+            };
+            let result = PageWorkerDispatchResult {
+                task,
+                outcome: PageTaskDispatchOutcome {
+                    click: Some(acro_script::ScriptClickDispatchOutcome::default()),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            };
+            let mut pending_defaults = VecDeque::from([pending]);
+            let mut submissions = VecDeque::from([submission.clone()]);
+            assert_eq!(
+                take_ready_external_form_default(
+                    &mut pending_defaults,
+                    &mut submissions,
+                    generation,
+                    result,
+                ),
+                Some(submission)
+            );
+            assert_eq!(
+                take_ready_external_form_default(
+                    &mut pending_defaults,
+                    &mut submissions,
+                    generation,
+                    result,
+                ),
+                None,
+                "one correlated label activation yields at most one form default"
+            );
         }
 
         #[test]

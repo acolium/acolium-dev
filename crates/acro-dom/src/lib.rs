@@ -10110,6 +10110,9 @@ mod tests {
         let button_label = document
             .create_element("label", vec![Attribute::new("for", "button-control")])
             .unwrap();
+        let submit_label = document
+            .create_element("label", vec![Attribute::new("for", "submit-control")])
+            .unwrap();
         let reset_control = document
             .create_element(
                 "input",
@@ -10125,6 +10128,15 @@ mod tests {
                 vec![
                     Attribute::new("id", "button-control"),
                     Attribute::new("type", "BUTTON"),
+                ],
+            )
+            .unwrap();
+        let submit_control = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "submit-control"),
+                    Attribute::new("type", "SUBMIT"),
                 ],
             )
             .unwrap();
@@ -10187,6 +10199,8 @@ mod tests {
             reset_control,
             button_label,
             button_control,
+            submit_label,
+            submit_control,
             first_choice,
             later_choice,
             blocked_label,
@@ -10216,6 +10230,11 @@ mod tests {
             document.explicit_supported_label_control(button_label),
             Some(button_control),
             "button inputs are explicit label controls"
+        );
+        assert_eq!(
+            document.explicit_supported_label_control(submit_label),
+            Some(submit_control),
+            "submit inputs are explicit label controls"
         );
         assert_eq!(
             document.explicit_supported_label_control(blocked_label),
