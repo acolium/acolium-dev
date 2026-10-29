@@ -3945,7 +3945,7 @@ impl Document {
         }))
     }
 
-    /// Restores checkedness from a canceled checkbox activation and consumes its token.
+    /// Applies the canceled-activation behavior for the input's current type and consumes its token.
     ///
     /// The rollback keeps the checkedness dirty. If the revision counter is exhausted, the
     /// pre-activation mutation has already advanced it beyond the token's prior revision, so the
@@ -3961,8 +3961,18 @@ impl Document {
         let NodeKind::Element(element) = &node.kind else {
             return Err(DomError::InvalidNode);
         };
+        if is_radio_input(element) {
+            return match self.set_radio_checkedness(activation.node, false) {
+                Err(DomError::MutationRevisionExhausted)
+                    if self.mutation_revision > activation.revision_before_activation =>
+                {
+                    self.restore_radio_checkedness_without_revision(activation.node, false)
+                }
+                result => result,
+            };
+        }
         if !is_checkbox_input(element) {
-            return Err(DomError::InvalidNode);
+            return Ok(false);
         }
 
         let checkedness = self
@@ -12605,6 +12615,74 @@ mod tests {
         );
         assert_eq!(exhausted.mutation_revision(), u64::MAX);
         assert_eq!(exhausted.input_checkedness(checkbox), Some(false));
+    }
+
+    #[test]
+    fn canceled_checkbox_activation_uses_the_current_input_type() {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+
+        let activation = document.pre_activate_checkbox(checkbox).unwrap().unwrap();
+        assert_eq!(document.input_checkedness(checkbox), Some(true));
+        document
+            .set_element_attribute(checkbox, "type", "text")
+            .unwrap();
+        assert_eq!(document.input_checkedness(checkbox), None);
+        assert_eq!(document.cancel_checkbox_activation(activation), Ok(false));
+        document
+            .set_element_attribute(checkbox, "type", "checkbox")
+            .unwrap();
+        assert_eq!(
+            document.input_checkedness(checkbox),
+            Some(true),
+            "a non-checkable current type has no canceled-activation rollback branch"
+        );
+
+        let activation = document.pre_activate_checkbox(checkbox).unwrap().unwrap();
+        document
+            .set_element_attribute(checkbox, "type", "text")
+            .unwrap();
+        document
+            .set_element_attribute(checkbox, "type", "checkbox")
+            .unwrap();
+        assert_eq!(document.cancel_checkbox_activation(activation), Ok(true));
+        assert_eq!(document.input_checkedness(checkbox), Some(true));
+    }
+
+    #[test]
+    fn canceled_checkbox_activation_clears_checkedness_after_type_changes_to_radio() {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        let activation = document.pre_activate_checkbox(checkbox).unwrap().unwrap();
+        assert_eq!(document.input_checkedness(checkbox), Some(true));
+        document
+            .set_element_attribute(checkbox, "type", "radio")
+            .unwrap();
+
+        assert_eq!(document.cancel_checkbox_activation(activation), Ok(true));
+        assert_eq!(document.input_checkedness(checkbox), Some(false));
+    }
+
+    #[test]
+    fn canceled_checkbox_to_radio_activation_survives_revision_exhaustion() {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        document.mutation_revision = u64::MAX - 2;
+        let activation = document.pre_activate_checkbox(checkbox).unwrap().unwrap();
+        document
+            .set_element_attribute(checkbox, "type", "radio")
+            .unwrap();
+        assert_eq!(document.mutation_revision(), u64::MAX);
+
+        assert_eq!(document.cancel_checkbox_activation(activation), Ok(true));
+        assert_eq!(document.input_checkedness(checkbox), Some(false));
+        assert_eq!(document.mutation_revision(), u64::MAX);
     }
 
     #[test]
