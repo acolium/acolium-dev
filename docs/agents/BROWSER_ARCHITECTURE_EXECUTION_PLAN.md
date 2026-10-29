@@ -428,22 +428,25 @@ environment; it does not describe the later local verification environment.
 
 The architecture workstream has not itself run `scripts/check-local.sh`, Rust
 tests, or the `document_snapshots` and `shaped_text_retention` benchmarks. The
-parallel CSS-opacity workstream reports that its complete `scripts/check-local.sh`
-gate passed across workspace tests, interactive-demo tests, native-render tests
-and strict Clippy; it is now checking render and native smoke baselines. This
-workstream has not measured a live browser process tree, OS memory reclamation,
-multi-tab latency, or Windows/Linux behavior. Do not claim that fixture
-scenarios are runtime support or that counters in the memory ledger predict
-RSS.
+parallel CSS-opacity workstream reports that its complete local gate passed,
+including workspace tests, interactive-demo tests, native-render tests and
+strict Clippy. Its render smoke passed after five trace snapshots were updated
+for the newly printed default `opacity: 1.0`; geometry and paint output matched
+the previous traces. Its native RGB smoke passed all nine visual baselines,
+zoomed-overlay and block-scroll probes, with tracked RGB evidence unchanged.
+These checks verify the opacity increment, not multi-tab runtime behavior.
+This architecture workstream has not measured a live browser process tree, OS
+memory reclamation, multi-tab latency, or Windows/Linux behavior. Do not claim
+that fixture scenarios are runtime support or that counters in the memory
+ledger predict RSS.
 
 The measurement, fixture-generator, and comparator concerns are committed.
-After the CSS-opacity work releases the shared checkout, record its exact
-commit and gate results, run any remaining non-overlapping local checks, and
-update `NEXT_AGENT_PLAN.md` in a coordinated exclusive edit/commit window.
-Before ending the architecture workstream, keep the next bounded target a
-matched single-page macOS process-tree and input-to-paint baseline using the
-existing demo, worker and snapshot paths. Keep it observational. Do not build a
-fake tab-count harness or make a runtime optimization until the browser has
-real tab lifecycle support and matched correctness, memory, and latency
-evidence. Preserve the shared CSS-opacity target in `NEXT_AGENT_PLAN.md`, the
-local-only branch, and the prohibition on hosted CI and unapproved PRs.
+After the CSS-opacity exact review and shared handover are released, record its
+final commit and gate results in `NEXT_AGENT_PLAN.md` in a coordinated exclusive
+edit/commit window. The next bounded architecture target remains a matched
+single-page macOS process-tree and input-to-paint baseline using the existing
+demo, worker and snapshot paths. Keep it observational. Do not build a fake
+tab-count harness or make a runtime optimization until the browser has real tab
+lifecycle support and matched correctness, memory, and latency evidence.
+Preserve the shared CSS-opacity target in `NEXT_AGENT_PLAN.md`, the local-only
+branch, and the prohibition on hosted CI and unapproved PRs.
