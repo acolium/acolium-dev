@@ -142,6 +142,7 @@ pub enum KeyboardKey {
     Escape,
     Copy,
     SelectAll,
+    FocusAddress,
     Back,
     Forward,
     Reload,

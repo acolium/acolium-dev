@@ -2852,6 +2852,9 @@ mod demo {
                             && self.refresh_address_chrome(font)?;
                     }
                     KeyboardKey::Backspace | KeyboardKey::Delete => {}
+                    KeyboardKey::FocusAddress => {
+                        effects.redraw = self.focus_address_field(font)?;
+                    }
                     KeyboardKey::Back => effects.redraw = self.go_back(font)?,
                     KeyboardKey::Forward => effects.redraw = self.go_forward(font)?,
                     KeyboardKey::Reload => effects.redraw = self.reload(font)?,
@@ -5921,6 +5924,54 @@ mod demo {
             let chrome_changed = previous_chrome != self.chrome_focus;
             let feedback_changed = self.update_chrome_feedback();
             button_changed || link_changed || page_changed || chrome_changed || feedback_changed
+        }
+
+        fn focus_address_field(&mut self, font: &dyn TextMeasurer) -> Result<bool, DemoError> {
+            let previous_chrome_focus = self.chrome_focus;
+            let previous_page_focus = self.focus_target();
+            let keyboard_focus_changed = self.keyboard.set_focused_target(&self.scene, None);
+            let link_focus_changed = self.links.set_focused_link(&self.scene, None);
+            let page_focus_changed = previous_page_focus != self.focus_target();
+            self.chrome_focus = Some(ChromeControl::Address);
+            self.chrome_pressed_pointer = None;
+            self.chrome_pressed_space = None;
+            self.address.select_all();
+
+            if page_focus_changed || previous_chrome_focus != self.chrome_focus {
+                self.recent_primary_click = None;
+                self.primary_click_candidate = None;
+                self.text_input_pointer_gesture = None;
+            }
+
+            let menu_focus_lost = self
+                .single_select_menu
+                .as_ref()
+                .is_some_and(|menu| self.focus_target() != Some(menu.select));
+            let menu_changed = if menu_focus_lost {
+                if let Some(metrics) = self.metrics {
+                    self.close_single_select_menu(metrics.logical_viewport())
+                } else {
+                    self.single_select_menu.take().is_some()
+                }
+            } else {
+                false
+            };
+            let style_changed = if page_focus_changed {
+                self.apply_pending_interaction_restyle(font)?
+            } else {
+                false
+            };
+            let overlay_changed = self.update_selection_overlay();
+            self.normalize_chrome_interaction_state();
+            let chrome_changed = self.refresh_address_chrome(font)?;
+            Ok(keyboard_focus_changed
+                || link_focus_changed
+                || page_focus_changed
+                || previous_chrome_focus != self.chrome_focus
+                || menu_changed
+                || style_changed
+                || overlay_changed
+                || chrome_changed)
         }
 
         fn advance_tab_focus(
@@ -9345,6 +9396,7 @@ mod demo {
             KeyboardKey::Other => Some(BrowserKey::Other),
             KeyboardKey::Back
             | KeyboardKey::Forward
+            | KeyboardKey::FocusAddress
             | KeyboardKey::Reload
             | KeyboardKey::Copy
             | KeyboardKey::ZoomIn
@@ -16116,6 +16168,7 @@ mod demo {
             for key in [
                 KeyboardKey::Back,
                 KeyboardKey::Forward,
+                KeyboardKey::FocusAddress,
                 KeyboardKey::Reload,
                 KeyboardKey::Copy,
             ] {
@@ -16127,6 +16180,123 @@ mod demo {
             );
             assert_eq!(browser_key(KeyboardKey::Delete), Some(BrowserKey::Delete));
             assert_eq!(browser_key(KeyboardKey::Other), Some(BrowserKey::Other));
+        }
+
+        #[test]
+        fn command_l_focuses_selects_and_replaces_address_without_navigating() {
+            let mut model = rendered_model(800.0);
+            let window = WindowId::new(1);
+            let location = model.navigation.location().clone();
+            let generation = model.navigation.generation();
+            let history_len = model.navigation.history_len();
+            assert!(model.links.focus_next_link(&model.scene, false));
+            assert!(model.focus_target().is_some());
+
+            let focus_effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::FocusAddress,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(focus_effects.page_keydown_task, None);
+            assert_eq!(model.chrome_focus, Some(ChromeControl::Address));
+            assert_eq!(model.focus_target(), None);
+            assert_eq!(
+                model.address.selected_text(),
+                Some("fixture://local/index.html")
+            );
+            assert_eq!(model.navigation.location(), &location);
+            assert_eq!(model.navigation.generation(), generation);
+            assert_eq!(model.navigation.history_len(), history_len);
+            assert!(focus_effects.redraw);
+
+            let first_text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(
+                "fixture://local/details.html",
+            )
+            .expect("fixture address fits the platform text payload");
+            let first_input = model
+                .event(
+                    PlatformEvent::TextInput {
+                        window,
+                        text: first_text,
+                        commit_id: 1,
+                        chunk_index: 0,
+                        chunk_count: 1,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(first_input.page_task, None);
+            assert_eq!(model.address.value.as_ref(), "fixture://local/details.html");
+            assert_eq!(model.navigation.location(), &location);
+
+            model.chrome_focus = Some(ChromeControl::Back);
+            model.chrome_pressed_pointer = Some(ChromeControl::Back);
+            model.chrome_pressed_space = Some(ChromeControl::Back);
+            let toolbar_focus_effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::FocusAddress,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(toolbar_focus_effects.page_keydown_task, None);
+            assert_eq!(model.chrome_focus, Some(ChromeControl::Address));
+            assert_eq!(model.chrome_pressed_pointer, None);
+            assert_eq!(model.chrome_pressed_space, None);
+            assert_eq!(
+                model.address.selected_text(),
+                Some("fixture://local/details.html")
+            );
+            assert!(toolbar_focus_effects.redraw);
+
+            assert!(model.address.move_horizontal(true, false));
+            let refocus_effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::FocusAddress,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(refocus_effects.page_keydown_task, None);
+            assert_eq!(
+                model.address.selected_text(),
+                Some("fixture://local/details.html")
+            );
+
+            let replacement = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(
+                "fixture://local/index.html",
+            )
+            .expect("fixture address fits the platform text payload");
+            let replacement_effects = model
+                .event(
+                    PlatformEvent::TextInput {
+                        window,
+                        text: replacement,
+                        commit_id: 2,
+                        chunk_index: 0,
+                        chunk_count: 1,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(replacement_effects.page_task, None);
+            assert_eq!(model.address.value.as_ref(), "fixture://local/index.html");
+            assert_eq!(model.navigation.location(), &location);
+            assert_eq!(model.navigation.generation(), generation);
+            assert_eq!(model.navigation.history_len(), history_len);
         }
 
         #[test]

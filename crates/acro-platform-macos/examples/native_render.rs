@@ -1218,6 +1218,7 @@ impl ApplicationHandler for RenderApplication {
                 KeyboardKey::Back
                 | KeyboardKey::Forward
                 | KeyboardKey::Reload
+                | KeyboardKey::FocusAddress
                 | KeyboardKey::SelectAll
                 | KeyboardKey::ZoomIn
                 | KeyboardKey::ZoomOut

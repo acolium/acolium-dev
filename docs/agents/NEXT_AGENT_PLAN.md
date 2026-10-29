@@ -4,9 +4,9 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head: `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` (`browser: expose Stop for pending external loads`), parent `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848`.
-- Current branch head before this correction: `92e455d0` (`docs: sync active address shortcut handover`), parent `ec7fa9b8`.
+- Current branch head before the address-shortcut feature commit: `e9b820a4` (`docs: record handover correction review`), parent `92e455d0`.
 - Source head: `4ba34874c8dcf8ccb421bbd541b05dbb0978a713`; the Command/Control+L feature is in the working tree and has not yet been committed. The unrelated `/reference/acrolium_architecture_handoff_20261029` ignore entry and `latest_source_20261029a.zip` remain untouched and excluded from this work.
-- Prior handover: `92e455d0`, following the correction chain `ec7fa9b8`, `68b57ae` and `f199b1b`. Fresh GPT-6 Luna High exact review by `/root/review_handover_92e455d` found no actionable findings, confirmed the active target's 11-path scope matched the working tree and the unrelated `.gitignore`/ZIP changes were excluded, and passed the exact diff and no-CI checks. This correction records that review outcome.
+- Prior handover: `e9b820a4`, following the correction chain `92e455d0`, `ec7fa9b8`, `68b57ae` and `f199b1b`. Fresh GPT-6 Luna High exact review by `/root/review_handover_e9b820a` found no actionable findings, confirmed the active target scope and handover evidence, and passed the exact diff and no-CI checks. The next commit will contain the verified address-shortcut feature and this review record.
 - The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
 - The unrelated working-tree addition `/reference/acrolium_architecture_handoff_20261029` in `.gitignore` and untracked `latest_source_20261029a.zip` remain untouched and must stay out of commits.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate correction commit and review that correction before continuing.
@@ -19,6 +19,7 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 
 - `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` — `browser: expose Stop for pending external loads`. Fresh GPT-6 Luna High exact review by `/root/stop_commit_review_4ba3487` against `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848` found no actionable findings. The reviewer checked toolbar labels and activation, pending-state cleanup, cancellation dispatch, late-response rejection, documentation and tests; it ran `git diff --check` but did not run tests.
 - `92e455d0` — `docs: sync active address shortcut handover`. Fresh GPT-6 Luna High exact review by `/root/review_handover_92e455d` found no actionable findings, verified its 11-path target list against the pending feature scope, and passed `git diff --check` and `./scripts/assert-no-ci.sh`.
+- `e9b820a4` — `docs: record handover correction review`. Fresh GPT-6 Luna High exact review by `/root/review_handover_e9b820a` found no actionable findings; it confirmed the handover state/verification, exact path scope and local-only PR/CI constraints, and passed the exact diff and no-CI checks.
 - `ec7fa9b8` — `docs: record handover review correction`. Fresh GPT-6 Luna High exact review by `/root/handover_review_ec7fa9b` found that its handover was stale because the next address-shortcut implementation had begun in the working tree. This correction records that implementation and its verification before the feature commit.
 - `68b57ae` — `docs: make address shortcut baselines runnable`. The fresh exact review by `/root/address_handover_fix_review_68b57ae` confirmed all four test names/target selectors and successfully compiled both test targets with `cargo test --no-run`; the reviewer’s separate execution attempt stalled before harness output and was interrupted. The review found the missing handover-state/verification record, corrected here.
 - `f199b1b` — `docs: hand over address shortcut target`. Fresh exact review by `/root/address_handover_review_f199b1b` found that the three named interactive-demo baselines lacked direct commands; `68b57ae` added them.
@@ -39,6 +40,7 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 - The exact feature reviewer performed source review and `git diff --check`; the reviewer did not rerun tests.
 - For handover commit `68b57ae`, the reviewer confirmed the new target selectors and test names and successfully compiled both targets with `cargo test --no-run`; its separate execution attempt stalled before harness output and was interrupted. Our four listed baseline test runs passed. This correction is documentation-only; validate it with `git diff --check`, the no-CI guard and a fresh exact review.
 - For handover commit `92e455d0`, fresh GPT-6 Luna High review found no actionable findings, confirmed the staged target list matched the active scope, and passed `git diff --check` and `./scripts/assert-no-ci.sh`. This handover correction is documentation-only; check its diff and no-CI guard, then require its exact review before creating the shortcut feature commit.
+- For handover commit `e9b820a4`, fresh GPT-6 Luna High review found no actionable findings, confirmed the active target and evidence, and passed `git diff --check` and `./scripts/assert-no-ci.sh`. The shortcut implementation and full local gate are already green; the feature commit is the next bounded concern.
 
 ## Verification limits
 
@@ -57,7 +59,7 @@ Before this slice, the application already had loader cancellation and stale-com
 
 ## Why this agent stopped
 
-This is a handover correction before committing the active address-shortcut slice, not completion of the product-readiness goal. The Stop slice is implemented, locally green, documented and exact-reviewed. The address shortcut is implemented and locally green in the working tree; `92e455d0` has a clean fresh exact review, recorded above. Commit the feature only after this handover correction itself receives a fresh exact review.
+The address shortcut is implemented and locally green in the working tree; both handover corrections (`92e455d0` and `e9b820a4`) received clean fresh exact reviews, recorded above. The next coherent commit is the feature itself. The broader product-readiness goal remains active.
 
 ## Active bounded target — Command/Control+L focuses the address field
 
@@ -73,7 +75,7 @@ Add the conventional browser shortcut that moves focus to the existing address f
 
 ## Remaining actions for the active target
 
-1. Inspect the complete source/docs diff and stage only the 11 target paths listed above; exclude `.gitignore` and `latest_source_20261029a.zip`.
+1. Inspect the complete source/docs diff and stage only the 11 target paths listed above plus this handover review record; exclude `.gitignore` and `latest_source_20261029a.zip`.
 2. Commit the verified feature as one coherent concern. Require a fresh GPT-6 Luna High subagent to review that exact commit before beginning another commit; resolve actionable findings in a separate correction commit and review it before continuing.
 3. After the exact feature review is clean, choose the next bounded readiness gap from current source and roadmap evidence, update this handover before starting that implementation, and preserve the local-only PR/CI constraints.
 

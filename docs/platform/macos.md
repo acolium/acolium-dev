@@ -6,6 +6,8 @@ The opt-in `interactive_demo` example provides a persistent window with two comp
 
 While a main-document request is pending, the existing Reload toolbar slot becomes Stop and cancels that request through the loader's current cancellation path. The attempted address and committed view/history remain available; late completion is rejected. See [pending external-load Stop evidence](../evidence/external-load-stop.md).
 
+Command+L focuses and selects the complete address field value so committed text replaces it. Navigation still requires Enter, and page scripts receive no shortcut task. The deterministic key adapter and demo tests cover this path; physical keyboard delivery was not verified.
+
 ## Local fixture preview bundle
 
 On macOS, `CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh` builds the demo, copies its executable into `target/AcroliumPreview.app` and ad-hoc signs the bundle with the `dev.acrolium.preview` identifier. The script validates the bundle layout, executable copy, `Info.plist`, signature and identifier. Launch it with `/usr/bin/open -n "$PWD/target/AcroliumPreview.app"`. This local signature binds the bundle identity but is not developer signing, release signing or notarization. The app's address bar supports validated static HTTPS documents under the same bounded network and script-free interaction policy as the demo.

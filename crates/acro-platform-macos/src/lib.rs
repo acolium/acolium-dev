@@ -619,6 +619,9 @@ mod macos {
             PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
             PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
             PhysicalKey::Code(KeyCode::KeyA) if command_or_control => Some(KeyboardKey::SelectAll),
+            PhysicalKey::Code(KeyCode::KeyL) if command_or_control => {
+                Some(KeyboardKey::FocusAddress)
+            }
             PhysicalKey::Code(KeyCode::KeyR) if command_or_control => Some(KeyboardKey::Reload),
             PhysicalKey::Code(KeyCode::Equal | KeyCode::NumpadAdd) if command_or_control => {
                 Some(KeyboardKey::ZoomIn)
@@ -1212,6 +1215,14 @@ mod macos {
             assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::Digit0), true, false),
                 Some(KeyboardKey::ZoomReset)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::KeyL), true, false),
+                Some(KeyboardKey::FocusAddress)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::KeyL), false, false),
+                None
             );
             assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::Equal), false, false),
