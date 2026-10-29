@@ -35,7 +35,34 @@
 
 **Before/after, limits and stop reason:** the repository now has a reviewed browsing-context contract and repeatable measurement/test scaffolding. It still has no live multi-tab/window/frame/worker lifecycle: the `acro-profile` tab ledger is accounting, and generated scenarios are only fixture inputs. This architecture work changed no Rust runtime behavior and did not measure process-tree memory, reclamation or multitab latency. Further behavior changes are not justified until those browser contexts exist and matched correctness, OS-memory and latency evidence can be collected.
 
-**Next bounded architecture target:** run an observational, matched single-page macOS process-tree and input-to-paint baseline through the existing demo, worker and snapshot paths. Do not build a fake tab-count harness or make memory/performance claims from fixture counts or ledger totals. Preserve the active opacity target above. Keep this branch local, leave `.github/workflows/` absent, and do not create an unapproved PR or rewrite shared history.
+**Next bounded architecture target at the scaffold checkpoint:** run an observational, matched single-page macOS process-tree and input-to-paint baseline through the existing demo, worker and snapshot paths. The current B2/B3/B4 status and continuation are recorded below. Do not build a fake tab-count harness or make memory/performance claims from fixture counts or ledger totals. Preserve the active opacity target above. Keep this branch local, leave `.github/workflows/` absent, and do not create an unapproved PR or rewrite shared history.
+
+## Architecture/performance continuation — B2/B3/B4 checkpoint (2026-10-30)
+
+**Target and source checkpoint:** continue the local architecture/performance handoff through bounded instrumentation and a trustworthy single-page baseline. The B3 evidence/correction checkpoint is `79a431d2` (`docs: clarify root-only vmmap sample`). This handover is being prepared on `codex/product-readiness-css-js-2026-10-23` at peer HEAD `c7cdf30f` (`docs: fix opacity evidence anchors`); its own commit will follow that exact source state. No browser-runtime or cross-platform memory behavior was added by this workstream.
+
+**Completed commits and exact reviews:**
+
+- `c38181f4` completed A2 comparator hardening. Its 14 tests pass, ordinary finite output remains byte-identical to the earlier implementation on representative inputs, and its fresh exact review found no actionable findings.
+- `8614a906` added the B1 source ownership and measurement-gap note. Its fresh exact review found no actionable findings against parent source `26b50738`.
+- `3b6c29d0` added the B3 external macOS process-tree sampler, tests and methodology updates. It uses `/usr/bin/footprint` with the exact root PID and documented child-targeting flag, validates root identity, records per-process footprint and separate RSS/virtual readings, and leaves unavailable values null. `vmmap` is a root-only cross-check. Its fresh exact review ended with no actionable findings after direct outside-sandbox execution resolved a help-text-only concern.
+- `0abb40a4` added a test asserting the exact root PID, child-tree flag and byte format in the sampler invocation. Its fresh exact review found no actionable findings.
+- `11787b96` clarified that `ea9ff156` was the latest standalone handover-only commit before the renderer work; its fresh exact review found no actionable findings.
+- `79a431d2` corrected the B3 evidence note to say that the smoke child retained its footprint and `ps` row and that the sampler does not invoke `vmmap` for children. Its fresh exact review found no actionable findings.
+
+**Verification and environment:** freshly on source HEAD `c7cdf30f`, `python3 -B -m unittest scripts.test_generate_multitab_fixtures scripts.test_compare_multitab_metrics scripts.test_sample_macos_process_tree -v` passed all 26 tests. The handoff bundle checksum audit, `git diff --check`, source-reference line checks, and `./scripts/assert-no-ci.sh` also pass on macOS 14.7.1 / Darwin 23.6.0 arm64 with Python 3.13.2, Cargo 1.95.0 and rustc 1.95.0. Inherited from the B3 work, both sampler files passed `py_compile`; an outside-sandbox sampler smoke against a temporary two-process Python tree returned `status: available`, two process rows and a 13,552,448-byte process-tree footprint with a separate root `vmmap` reading. A sandboxed task-owned `footprint` attempt returned status 66 with `Operation not permitted`; the sampler preserves required-tool and root-identity failures as unavailable/null. The B3 docs' relative links resolve and exact documentation diffs pass `git show --check`. No Rust build, browser smoke, Acrolium process sample or latency benchmark was run in this continuation. These checks validate the local tool contract only; no Acrolium process was sampled and no raw browser baseline was saved.
+
+**B2 and B4 status, before/after and limits:** B2 runtime probes are deferred. A snapshot-clone timer alone would cover only producer cloning; it would not connect page input, worker completion, snapshot consumption and displayed pixels. `interactive_demo --verify-interactions` has no event-to-present timestamp and performs synchronous per-event `eprintln!` diagnostics (`crates/acro-platform-macos/examples/interactive_demo.rs:9759`), so its timings would include diagnostic overhead. The native path dispatches redraw at `crates/acro-platform-macos/src/lib.rs:334`, calls `renderer.render` at `crates/acro-platform-macos/examples/interactive_demo.rs:9831`, and presents the surface at `crates/acro-gpu-wgpu/src/macos.rs:2945`, but no existing correlation links input events to the frame that presents their effects. The only previously running Acrolium binary started and was modified about 18 hours before the then-current source commit, so it was not sampled or used as a baseline. No matched cold/warm runs, interaction p95/p99, input-to-present data, post-close footprint or sampler-overhead study exists. The process-tree sampler is an external observation tool and adds no browser polling; it does not collect pressure notifications or establish GPU/driver accounting.
+
+No Phase C optimization is justified. Snapshot-copy cost remains a hypothesis; renderer capacities and the synthetic `ProfileMemoryLedger` are not evidence of process reclamation or user-visible latency improvement. The D phases still require a measured baseline and a written threat model. The E/F multi-context and platform targets remain unsupported by live runtime capability.
+
+**Why this checkpoint stops:** B3 is usable and tested, but there is no source-bound event-to-present distribution or Acrolium process sample. The existing interaction-verification mode writes synchronously on every event, and the previously running app binary was stale relative to the source checkpoint. Adding hot-path probes without a bounded correlation design and an enabled/disabled overhead study would not meet B2 or support B4's performance claims.
+
+**Next bounded architecture target:** add and validate one optional, privacy-safe event-to-present observation path for the existing single-page interactive demo; do not change browser behavior or optimize based on the current evidence. First command: `rg -n 'RedrawRequested|request_redraw|render\(|present\(' crates/acro-platform-macos/src/lib.rs crates/acro-platform-macos/examples/interactive_demo.rs crates/acro-gpu-wgpu/src/macos.rs`. Scope the probe to the event-to-present path, using bounded numeric samples only; do not record page text, URLs, or user content, and keep synchronous logging, file I/O, and global locks off input/render callbacks. Add deterministic tests for bounded sample storage, reset/lifecycle behavior, and event/frame pairing; confirm existing render traces and native RGB output remain unchanged. Build from a pinned source HEAD and record the executable identity. Compare repeated runs with the probe disabled and enabled on the same local fixture workload before accepting it. If measured overhead exceeds the predeclared noise band, pairing is ambiguous, or the actual presentation endpoint cannot be observed safely, defer B2/B4 and report only stage timings that can be supported. Only after an overhead-validated probe exists, collect at least five independent cold and warm single-page runs at idle, load, 30-second idle, input/DOM update, scroll, navigation, reload, snapshot/scene/cache, and shutdown checkpoints, with enough individual interactions for p95/p99. Keep process-tree footprint, RSS, virtual size, renderer allocations, and GPU/driver estimates separate. Do not infer multi-tab behavior from fixtures or accept a Phase C optimization before matched correctness, memory, and latency evidence exists.
+
+**Concurrent opacity work to preserve:** `fd545588` committed the opacity-zero native fixture, capture checks and updated evidence; the peer reports all ten targeted opacity-zero captures, normal RGB baselines, zoom and block-scroll probes, the full local workspace gate, and render-trace smoke passed. `df05c012` clarified the verified opacity boundary in the render-pipeline and roadmap docs. Follow-up commit `c7cdf30f` corrected the evidence anchors and passed a fresh exact review. The peer has resumed its next bounded target: render ordered nested block/flex opacity groups into reusable per-depth WGPU targets, composite each group once with premultiplied alpha, and place group outlines inside their owning targets while preserving the no-opacity path. Its acceptance evidence includes ordering/math tests, a native overlapping-content capture, and the local gates. Keep that source workstream untouched and re-read the branch before each commit.
+
+**PR/CI constraints:** keep the branch local; do not push, create a PR or enable hosted CI. Keep `.github/workflows/` absent and do not rewrite shared history.
 
 ## Target completed — expose Stop for a pending external main-document load
 
@@ -168,41 +195,13 @@ The normative behavior is in [CSS Color Module Level 3 §3.2](https://www.w3.org
 
 No new pull request, push or hosted CI without explicit authorization.
 
-## In-progress parallel handoff — Acrolium production architecture
+## Historical handover — architecture scaffold starting state (superseded)
 
-The additive workstream in `/reference/acrolium_architecture_handoff_20261029`
-is being executed on this branch alongside the CSS opacity target above. Its
-seven-file scaffold proposes architecture and measurement contracts plus
-deterministic local fixtures; it does not add multi-tab, frame, worker, process,
-or memory-reclamation runtime support. Preserve this handover's CSS opacity
-scope as the next browser implementation target.
-
-Completed so far: commit `916fed0` adds the browsing-context and agent
-architecture contract. It distinguishes HTML `Navigable`,
-`TraversableNavigable`, browsing-context and `Document` identities, adds
-normative HTML/worker references, and marks the proposed topology as
-unimplemented. `git diff --cached --check` passed. The exact review found no
-architecture/specification issue; its handover-staleness finding is recorded
-above.
-
-The handoff package checksums and repository preflight passed at HEAD
-`77e5f0f0`; `git apply --check` confirmed the seven new paths applied without
-collisions, and the subsequent architecture commit was applied on top. Python
-fixture/comparator tests pass (10 tests). Two generated 1/10/50 fixture sets
-matched byte-for-byte across 16 files; the manifest SHA256 is
-`a5cf858bf1447c5eebefd124098c46f9035c503581fb7fa37d7fc7a3e8cd75f5`. These
-files remain reference inputs, not browser capability evidence.
-
-Continue with the measurement-contract commit, fixture-generator commit and
-comparator commit, each reviewed before the next commit. Then verify the
-execution plan against the live branch and commit a final handover that records
-all completed work and the next bounded architecture action. Do not claim live
-1/10/50-tab behavior: the current code has a page-state accounting ledger and
-single-page path, and the necessary real-tab runtime and process-tree
-measurements are unavailable. Defer behavior changes until matched correctness,
-latency and memory evidence exists. Keep the branch local, do not create a PR
-or hosted CI, and leave the unrelated `.gitignore` line and source ZIP
-unstaged.
+The initial scaffold handover is preserved in Git history. Its planned
+measurement-contract, fixture-generator, comparator, and execution-plan
+commits have since been completed and are recorded above. The current B2/B3/B4
+status, limits, and next bounded action are in “Architecture/performance
+continuation — B2/B3/B4 checkpoint” near the top of this file.
 
 ## Historical handover — static HTTPS integration planned (superseded)
 
