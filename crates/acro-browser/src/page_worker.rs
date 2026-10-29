@@ -2836,6 +2836,88 @@ mod tests {
     }
 
     #[test]
+    fn worker_dispatch_result_carries_prevention_from_a_labeled_submitter_click() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><form><label id='label' for='submit'>Send</label><input id='submit' type='submit'></form></body></html>",
+        )
+        .expect("form fixture parses");
+        let label = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(acro_dom::Node::kind),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "label"))
+            })
+            .expect("label has a stable node ID");
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let mut listener_registered = false;
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, runtime| {
+                if !listener_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            "document.getElementById('submit').addEventListener('click', event => event.preventDefault())"
+                        ),
+                        Ok(ScriptValue::Undefined)
+                    );
+                    listener_registered = true;
+                }
+                let BrowserTaskEvent::Click { target } = task.event() else {
+                    panic!("a label and its associated submitter dispatch clicks");
+                };
+                PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(target))
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+        let task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: label })
+            .with_dispatch_result_id(43);
+        assert_eq!(
+            submit_after_transient_contention(&worker, task),
+            PageWorkerSubmitOutcome::Queued
+        );
+
+        let mut received = None;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while received.is_none() {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "the worker publishes the click result"
+            );
+            wake_receiver
+                .recv_timeout(remaining)
+                .expect("the worker result wakes the owner");
+            worker.take_dispatch_results(|result| received = Some(result));
+        }
+        let result = received.expect("the label task result is returned");
+        assert_eq!(result.task, task);
+        assert_eq!(result.task.dispatch_result_id(), Some(43));
+        assert_eq!(
+            result.outcome.click,
+            Some(acro_script::ScriptClickDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: true,
+                listener_error: false,
+            }),
+            "the correlated result includes the forwarded submitter click cancellation"
+        );
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
     fn worker_task_ingress_is_bounded_nonblocking_and_shutdown_discards_queued_work() {
         let generation = generation();
         let document = Document::new();
