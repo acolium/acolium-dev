@@ -18188,6 +18188,139 @@ mod demo {
         }
 
         #[test]
+        fn opacity_zero_link_remains_keyboard_activatable_and_respects_cancellation() {
+            let make_focused_request = || {
+                let mut model = rendered_model_with_html(
+                    "<div style='opacity:0'><a href='details.html#destination'>Hidden link</a></div>",
+                    800.0,
+                );
+                assert!(
+                    model
+                        .scene
+                        .opacity_groups()
+                        .iter()
+                        .any(|group| group.opacity == 0.0)
+                );
+                let link = model
+                    .scene
+                    .link_hit_regions()
+                    .iter()
+                    .find(|region| region.target.as_ref() == "details.html#destination")
+                    .expect("opacity-zero link remains in keyboard candidate data");
+                let target = link.target_node;
+                assert!(model.links.focus_next_link(&model.scene, false));
+                assert_eq!(model.links.focused_link(), Some(target));
+                let generation = model.document_generation().unwrap();
+                let effects = model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window: WindowId::new(1),
+                            key: KeyboardKey::Enter,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                assert!(matches!(
+                    effects.page_keydown_task,
+                    Some(BrowserTaskEvent::KeyDown {
+                        target: keydown_target,
+                        key: BrowserKey::Enter,
+                        shift: false,
+                    }) if keydown_target == target
+                ));
+                let request = effects
+                    .pending_link_default
+                    .expect("focused opacity-zero link records a pending Enter default");
+                assert_eq!(request.source_node, target);
+                assert_eq!(request.href.as_ref(), "details.html#destination");
+                (model, target, generation, request)
+            };
+            let dispatch_result = |generation, target, outcome| PageWorkerDispatchResult {
+                task: BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::KeyDown {
+                        target,
+                        key: BrowserKey::Enter,
+                        shift: false,
+                    },
+                )
+                .with_dispatch_result_id(17),
+                outcome,
+            };
+
+            let (mut allowed_model, allowed_target, allowed_generation, allowed_request) =
+                make_focused_request();
+            let allowed_pending = PendingLinkDefault {
+                dispatch_result_id: 17,
+                generation: allowed_generation,
+                request: allowed_request,
+            };
+            let allowed = dispatch_result(
+                allowed_generation,
+                allowed_target,
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome::default()),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([allowed_pending]);
+            let ready = take_ready_link_default(
+                &allowed_model,
+                &mut pending_defaults,
+                allowed_generation,
+                allowed,
+            )
+            .expect("matching uncanceled keydown authorizes the link default");
+            assert!(
+                allowed_model
+                    .navigate_request(ready.request, &TestMeasurer)
+                    .unwrap()
+            );
+            assert_eq!(
+                allowed_model.navigation.location().page,
+                FixturePage::Details
+            );
+            assert_eq!(
+                allowed_model.navigation.location().fragment.as_deref(),
+                Some("destination")
+            );
+
+            let (prevented_model, prevented_target, prevented_generation, prevented_request) =
+                make_focused_request();
+            let prevented_pending = PendingLinkDefault {
+                dispatch_result_id: 17,
+                generation: prevented_generation,
+                request: prevented_request,
+            };
+            let prevented = dispatch_result(
+                prevented_generation,
+                prevented_target,
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome {
+                        default_prevented: true,
+                        ..acro_script::ScriptKeyDownDispatchOutcome::default()
+                    }),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([prevented_pending]);
+            assert_eq!(
+                take_ready_link_default(
+                    &prevented_model,
+                    &mut pending_defaults,
+                    prevented_generation,
+                    prevented,
+                ),
+                None
+            );
+            assert_eq!(
+                prevented_model.navigation.location().page,
+                FixturePage::Index
+            );
+        }
+
+        #[test]
         fn tab_default_requires_a_matching_uncancelled_current_keydown_result() {
             let mut model = rendered_model(800.0);
             let target = focus_fixture_keyboard_button(&mut model);
