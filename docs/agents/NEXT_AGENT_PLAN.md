@@ -62,7 +62,11 @@ Add the conventional browser shortcut that moves focus to the existing address f
 
 1. Read `crates/acro-platform-macos/src/lib.rs` around `map_key` and `command_shortcuts_map_plus_minus_and_zero_to_zoom_keys`; read `crates/acro-platform/src/lib.rs`'s `KeyboardKey` contract and `crates/acro-platform-macos/examples/interactive_demo.rs` around the `KeyDown` handler, `focus_next_keyboard_target`, `chrome_pointer_down` and address editing.
 2. Read `docs/evidence/interactive-demo.md`, `docs/evidence/browser-navigation-controller.md`, `docs/platform/macos.md`, and the toolbar/testing sections in `docs/architecture/04-platform-scene-gpu.md` and `docs/testing/00-testing-strategy.md`.
-3. Establish the baseline with `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --lib command_shortcuts_map_plus_minus_and_zero_to_zoom_keys` and focused interactive-demo tests `chrome_and_internal_command_keys_do_not_dispatch_to_the_page`, `address_tab_focus_selects_text_and_space_does_not_submit`, and `address_field_submits_validated_https_without_changing_fixture_history`.
+3. Establish the baseline with these four runnable commands:
+   - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --lib command_shortcuts_map_plus_minus_and_zero_to_zoom_keys`
+   - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo chrome_and_internal_command_keys_do_not_dispatch_to_the_page`
+   - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo address_tab_focus_selects_text_and_space_does_not_submit`
+   - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo address_field_submits_validated_https_without_changing_fixture_history`
 4. After implementation, run `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh`. Do not claim physical input acceptance if CUA cannot attach.
 
 ## Invariants to preserve
