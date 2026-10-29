@@ -412,9 +412,9 @@ environment; it does not describe the later local verification environment.
   comparator CLI; it reported the descriptive median delta and suppressed
   p95/p99 as required for sparse samples. A mismatched-unit CLI run returned a
   controlled argparse error (exit 2) without a traceback.
-- Two independent runs of
-  `python3 scripts/generate_multitab_fixtures.py --tab-counts 1,10,50` wrote
-  15 fixture payload files each. The generated payloads and manifest matched
+- Two independent runs of the fixture generator, each directed to a distinct
+  temporary output directory and passed `--tab-counts 1,10,50`, wrote 15
+  fixture payload files each. The generated payloads and manifest matched
   byte-for-byte across 16 files; manifest SHA256:
   `a5cf858bf1447c5eebefd124098c46f9035c503581fb7fa37d7fc7a3e8cd75f5`.
 - The generator has no networking code; its origin URLs are fixture content.
