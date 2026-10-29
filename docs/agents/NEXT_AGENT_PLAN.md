@@ -4,7 +4,7 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head: `9a789d303f5ab0cea0a926e38033db7412634865` (`browser: clear stale implicit submission state`), parent `300981318bc37390fd75d39681132ec8922f21b8`.
-- The preceding handover commit is `8f2b1f45ee66fa92e62f6c19ce893be570f21adc`. The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
+- The preceding handover commit is `134ca5c8fe42ac9fb5f33ea440950df1f4a4755a` (`docs: correct implicit Enter coverage claim`). The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
 - Review each exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate correction commit and review that exact correction before continuing.
 
 ## Target completed — static HTTPS GET forms through direct controls, labels and implicit Enter
@@ -18,6 +18,7 @@ External rendered submit controls retain direct pointer/Enter/Space activation a
 - `300981318bc37390fd75d39681132ec8922f21b8` — `browser: submit external forms on implicit Enter`. Fresh exact review `/root/review_implicit_enter_3009813` found P2: worker replacement omitted cleanup of the three new pending/deferred queues, which could leave later user input deferred.
 - `9a789d303f5ab0cea0a926e38033db7412634865` — `browser: clear stale implicit submission state`. It clears those queues when a worker is retired/replaced and factors current generation/source validation into a tested helper. Fresh exact review `/root/review_implicit_replace_9a789d3` found no actionable issues and confirmed replacement, generation/source, and two-slot capacity coverage. The reviewer did not run tests.
 - `dbeee5e9` — `docs: record implicit Enter form support`. Fresh exact review `/root/review_implicit_enter_docs_dbeee5e` found that the evidence summary claimed a no-default-button DOM case although no such test exists. This documentation correction removes that unsupported coverage claim. The correction commit's exact hash and review must be recorded by the next handover before another commit.
+- `134ca5c8fe42ac9fb5f33ea440950df1f4a4755a` — `docs: correct implicit Enter coverage claim`. Fresh exact review `/root/review_no_default_docs_134ca5c` found the corrected test-coverage wording accurate, the handover coherent, and the next fallback target appropriately bounded. `git diff --check` passed; no tests were needed for this documentation-only correction.
 - This handover commit's exact hash and review must be recorded by the next handover.
 
 ## Verification actually performed
@@ -26,6 +27,7 @@ External rendered submit controls retain direct pointer/Enter/Space activation a
 - Focused platform tests passed: `implicit_submission` (3 tests) and `implicit_enter` (1 test). The three `acro-dom implicit_submission` tests passed after the DOM resolver was added.
 - `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed. No rendering code changed, so no native render capture was run.
 - Exact review of `3009813` identified the queue cleanup finding; the correction `9a789d3` received a clean exact review. The reviewers ran no tests.
+- The documentation correction in `134ca5c8fe42ac9fb5f33ea440950df1f4a4755a` passed `git diff --check` and `scripts/assert-no-ci.sh`; its fresh exact review independently confirmed the coverage claim and clean worktree. No tests were run because no executable source changed.
 
 ## Verification limits
 
@@ -43,7 +45,7 @@ Before this slice, Enter in a supported external text input did not submit its f
 
 ## Why this handover was prepared
 
-The enabled-default-button path and its worker lifecycle correction are implemented, locally green and exact-reviewed. The source worktree is clean; this documentation commit aligns the handover and product-support summaries. Continue the broad product-readiness goal without implying full conformance.
+The enabled-default-button path and its worker lifecycle correction are implemented, locally green and exact-reviewed. The unsupported no-default test claim is corrected and exact-reviewed. Continue the broad product-readiness goal without implying full conformance.
 
 ## Next bounded target — implicit Enter fallback when a form has no submit button
 
