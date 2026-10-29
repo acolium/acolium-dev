@@ -38,12 +38,12 @@ production-page memory, multi-tab scaling, OS reclamation, or latency gains.
 This macOS host has `/usr/bin/footprint` and `/usr/bin/vmmap`. The sampler's
 end-to-end smoke against a temporary two-process Python tree returned an
 available 13,552,448-byte process-tree footprint, two per-process rows, and a
-root `vmmap` observation. A child that disappeared before its `vmmap` check
-was labeled unavailable. A separate sandboxed `footprint` attempt against a
-task-owned process returned status 66 with `Operation not permitted`; the
-same read outside the command sandbox succeeded. These checks validate the
-local tool interface and missing-permission behavior, not Acrolium runtime
-memory or measurement stability.
+root `vmmap` observation. The child retained its own footprint and `ps` row;
+the sampler intentionally does not run `vmmap` for child processes. A separate
+sandboxed `footprint` attempt against a task-owned process returned status 66
+with `Operation not permitted`; the same read outside the command sandbox
+succeeded. These checks validate the local tool interface and missing-
+permission behavior, not Acrolium runtime memory or measurement stability.
 
 For a single-page baseline, use the compiled-in fixture route first to avoid
 network variance, then a controlled HTTPS fixture only if the same-page
