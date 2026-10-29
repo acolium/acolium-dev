@@ -1,16 +1,26 @@
 # Next Agent Plan — CSS 3.0, ES2026 JavaScript, and User Interactivity
 
-## Repository state
+## Current checkpoint and repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source checkpoint before this handover: `f8d10a0` (`test: route opacity-zero links through demo`), following the renderer lifecycle and opacity-zero pointer coverage recorded below.
-- Recent commits after `7ac06ab` are `1a9f1164` (event-probe handover), `8a1d5a8d` (record no existing PR), `2423edde` (check snapshot before waiting), `7485c677` (enforce the snapshot deadline after retrieval), `fbfa8f0c` (opacity resize recovery probe), `b4bede96` (preserve metrics API and correct accounting claim), `ef48f08` (engine-level opacity-zero link activation), and `f8d10a0` (demo pointer navigation through an opacity-zero link). The exact review of `1a9f1164` found the missing PR status; `8a1d5a8d` was clean. The exact review of `2423edde` found the post-retrieval deadline gap; `7485c677` was clean.
-- The exact review of `fbfa8f0c` found a public-struct source compatibility break, an unsupported resource-reuse claim and this stale handover. `b4bede96` moved resize state to an additive renderer getter, reports unchanged target accounting, and is clean on fresh GPT-6 Luna High review. Fresh exact reviews of `ef48f08` and `f8d10a0` found no actionable findings.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on `f8d10a0`, including workspace tests/doctests, strict Clippy, formatting, the no-hosted-CI guard, 266 interactive-demo tests and 2 native-render example tests. Focused opacity-zero engine and demo tests each passed. Render smoke and elevated native-render smoke passed on `b4bede96`; later commits changed only tests and evidence docs. The native smoke passed ten baselines plus zoom, block-scroll and single-axis clipping; opacity lifecycle assertions passed with 309,760 retained target bytes and unchanged accounting. The first non-elevated native launch failed before app startup with a Launch Services communication error; the authorized elevated retry passed.
-- The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
-- Existing PR: none for this branch; it has no upstream and a GitHub PR search for its head ref returned no results on 2026-10-30.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; current source checkpoint: `4bc1a35` (`style: reject negative underflowed lengths`).
+- `4b84fbf` added CSS Values and Units Level 3 absolute units to the shared length parser. Its fresh exact review found that a negative nonzero value could underflow to `-0.0` at `f32` conversion; `e9f4ac0` guarded the sign before that narrowing. Its fresh exact review then found the same issue could occur at `f64` parsing; `4bc1a35` detects nonzero digits in a negative significand before conversion. Fresh GPT-6 Luna High review of `4bc1a35` found no actionable findings.
+- On `4bc1a35`, `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style absolute_length_units` passed both parser/style tests. `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed workspace tests, doctests, examples, strict Clippy, formatting and the no-hosted-CI guard; 267 interactive-demo tests and 2 native-render example tests passed. One earlier full run hit a transient timeout in `enter_submits_keydown_before_its_default_click`; that exact test passed alone and the subsequent full run passed. `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` also passed.
+- Native GUI interaction and pixel capture were not performed for the CSS length changes. The Mac was locked, so physical input acceptance remains unverified. No render-smoke result is claimed for these changes.
+- The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent. No current pull request is attached to this branch.
 - The unrelated `.gitignore` addition, untracked `latest_code_20261030a.zip`, and untracked `reference/` directory remain untouched and must stay out of commits.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate correction commit and review that correction before continuing.
+
+## Completed bounded target — absolute CSS length units and sign safety
+
+The shared parser now accepts `px`, `in`, `cm`, `mm`, `Q`, `pt` and `pc` where existing supported declarations use absolute lengths. Conversion uses the CSS-pixel ratios recorded in [absolute length evidence](../evidence/css-absolute-lengths.md). Property-specific sign and range rules remain in effect; negative zero remains accepted, negative nonzero values that would round to zero are rejected for nonnegative properties, and signed margin/text-spacing values stay supported. Parser, style and layout coverage verifies unit conversion and font-size geometry. `4b84fbf`, `e9f4ac0` and `4bc1a35` each received a fresh exact review before the following commit; the first two findings were corrected and the latest review is clean.
+
+## Next bounded target — absolute-length `calc()` sums
+
+Implement a deliberately limited `calc()` subset in the shared CSS length parser: one or more absolute-length terms combined with `+` or `-`, using the seven supported absolute units and CSS whitespace on both sides of each operator. Support at least 20 terms. Evaluate in `f64`, reject malformed/non-finite or unrepresentable results, then apply the existing caller's sign and range handling to the evaluated value. Keep ordinary unitless zero behavior unchanged; a term inside `calc()` must carry an absolute length unit. Percentage/relative terms, multiplication/division, nested/grouped expressions and computed-style serialization remain unsupported and must not be implied as supported.
+
+**Invariants:** valid ordinary lengths and other existing declarations retain their behavior; unsupported or malformed functions do not partially apply; each caller keeps its existing sign, percentage and range contract; arithmetic stays finite and bounded before conversion to layout's `f32` geometry. Do not claim full CSS Values `calc()` conformance.
+
+**Evidence:** read the CSS style parser, the current absolute-length evidence, `docs/architecture/01-data-model.md`, `docs/architecture/03-render-pipeline.md`, `docs/testing/00-testing-strategy.md` and the `calc()` syntax/type/range sections of [CSS Values and Units Level 3 §8.1](https://www.w3.org/TR/css-values-3/#calc-notation). Add parser cases for unit mixing, operator whitespace, the 20-term boundary, unitless/relative/percentage rejection and overflow; add style/cascade and layout regressions for computed pixel values and property constraints. Run the focused tests, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, formatting, `git diff --check`, and `./scripts/assert-no-ci.sh`. Run render smoke if the change affects an existing captured fixture. Inspect the complete diff and obtain a fresh GPT-6 Luna High review before the next commit.
 
 ## Completed target — optional event-to-present observation
 
@@ -197,21 +207,9 @@ The bounded opacity foundation parses a default-one, non-inherited value and ide
 
 Before these tests, opacity pixels and retained scene hit data were verified but pointer activation was not. The engine and demo now cover the synthetic controller and navigation paths. Physical native pointer activation remains unverified; do not describe these tests as device acceptance.
 
-## Next bounded target — keyboard activation of opacity-zero links
+## Completed bounded target — keyboard activation of opacity-zero links
 
-Verify that a link inside an opacity-zero ancestor remains in keyboard link order and that Enter follows the existing correlated keydown/default path. Use a trusted demo fixture with a cross-page link and exercise both an allowed keydown result and a canceled result if the existing worker harness permits it without new unbounded state. Keep the visible opacity compositor, pointer filtering, hidden-by-display behavior, focus styling and navigation generation checks unchanged.
-
-**Invariants:** opacity affects group painting only; it does not remove keyboard candidates or suppress the established Enter activation default. `display:none` and disconnected links remain excluded. A prevented or stale keydown must not navigate, and accepted navigation must resolve the same href/source node from the focused current scene. Physical native keyboard input is outside this deterministic target.
-
-**Evidence:** add a focused demo/worker regression, run its exact test, then run `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, `cargo +1.87.0 fmt --all -- --check` and `./scripts/assert-no-ci.sh`. Use render smoke only if the change touches rendering. Keep the native-device evidence boundary explicit.
-
-## First actions for the next bounded target
-
-1. Read `/docs/agents/MASTER_AGENT_PLAN.md`, this handover, `docs/architecture/04-platform-scene-gpu.md`, `docs/architecture/05-javascript-runtime.md`, `docs/testing/00-testing-strategy.md`, and the focused keyboard-link tests in `crates/acro-platform-macos/examples/interactive_demo.rs`.
-2. Trace link focus enumeration, Enter keydown capture, correlated worker result handling, and `DemoModel::navigate_request`; establish how current tests inject allowed and prevented results.
-3. Add the smallest opacity-zero fixture regression that proves focus eligibility and the accepted/prevented keyboard default without changing general focus policy.
-4. Run the focused test and complete local gate; inspect the exact diff and keep the current opacity pointer and renderer lifecycle evidence intact.
-5. Commit one coherent concern at a time and obtain a fresh GPT-6 Luna High exact review before the next commit. Keep the branch local and `.github/workflows/` absent.
+The interactive-demo regression `opacity_zero_link_remains_keyboard_activatable_and_respects_cancellation` verifies that an opacity-zero link follows the established focused Enter path and that a prevented keydown does not navigate. It complements the engine pointer/default path and renderer pixel coverage recorded above. The current full local gate passes this regression. Physical native keyboard input remains unverified.
 
 ## Invariants to preserve
 
