@@ -318,6 +318,17 @@ fn image_texture_plan<T>(scene: &Scene, cached: &HashMap<ImageResourceId, T>) ->
     plan
 }
 
+fn is_opacity_draw_command(command: &DisplayCommand) -> bool {
+    matches!(
+        command,
+        DisplayCommand::FillRect { .. }
+            | DisplayCommand::FillRoundedRect { .. }
+            | DisplayCommand::FillRoundedBorder { .. }
+            | DisplayCommand::DrawImage { .. }
+            | DisplayCommand::DrawText { .. }
+    )
+}
+
 fn opacity_target_plan(
     scene: &Scene,
     physical_size: PhysicalSize,
@@ -341,9 +352,7 @@ fn opacity_target_plan(
         .map_err(WgpuRendererError::InvalidViewportOverlay)?
         .unwrap_or(commands.len());
     let mut group_depths: Vec<usize> = Vec::with_capacity(groups.len());
-    let mut live_group_depths: Vec<usize> = Vec::with_capacity(groups.len());
     let mut outline_cursor = 0;
-    let mut target_depth = 0;
 
     for (group_index, group) in groups.iter().enumerate() {
         if !group.opacity.is_finite() || !(0.0..1.0).contains(&group.opacity) {
@@ -397,24 +406,6 @@ fn opacity_target_plan(
             }
         }
 
-        let live_depth = if group.opacity == 0.0 {
-            0
-        } else if let Some(parent_index) = group.parent_group {
-            let parent_depth = live_group_depths[parent_index as usize];
-            if parent_depth == 0 {
-                0
-            } else {
-                parent_depth + 1
-            }
-        } else {
-            1
-        };
-        if live_depth > MAX_OPACITY_GROUP_DEPTH {
-            return Err(WgpuRendererError::OpacityGroupDepthExceeded);
-        }
-        live_group_depths.push(live_depth);
-        target_depth = target_depth.max(live_depth);
-
         for (outline_index, outline) in outlines
             [group.outline_command_start..group.outline_command_end]
             .iter()
@@ -441,6 +432,70 @@ fn opacity_target_plan(
     }
     if outline_cursor != outlines.len() {
         return Err(WgpuRendererError::InvalidOpacityGroup);
+    }
+
+    let mut group_has_drawable_command = vec![false; groups.len()];
+    let mut active_groups: Vec<usize> = Vec::with_capacity(MAX_OPACITY_GROUP_DEPTH);
+    let mut next_group = 0;
+    for (command_index, command) in commands[..document_command_end].iter().enumerate() {
+        while active_groups
+            .last()
+            .is_some_and(|&group_index| groups[group_index].command_end <= command_index)
+        {
+            active_groups.pop();
+        }
+        while groups
+            .get(next_group)
+            .is_some_and(|group| group.command_start <= command_index)
+        {
+            let group_index = next_group;
+            next_group += 1;
+            if groups[group_index].command_end > command_index {
+                active_groups.push(group_index);
+            }
+        }
+        if is_opacity_draw_command(command) {
+            if let Some(&group_index) = active_groups.last() {
+                group_has_drawable_command[group_index] = true;
+            }
+        }
+    }
+
+    let mut visible_group_output = vec![false; groups.len()];
+    for (group_index, group) in groups.iter().enumerate().rev() {
+        let has_group_output = group.opacity > 0.0
+            && (group_has_drawable_command[group_index]
+                || group.outline_command_start < group.outline_command_end);
+        visible_group_output[group_index] = has_group_output;
+        if has_group_output {
+            if let Some(parent_index) = group.parent_group {
+                group_has_drawable_command[parent_index as usize] = true;
+            }
+        }
+    }
+
+    let mut live_group_depths: Vec<usize> = Vec::with_capacity(groups.len());
+    let mut target_depth = 0;
+    for (group_index, group) in groups.iter().enumerate() {
+        let live_depth = if !visible_group_output[group_index] {
+            0
+        } else if let Some(parent_index) = group.parent_group {
+            let parent_depth = live_group_depths[parent_index as usize];
+            if parent_depth == 0 {
+                0
+            } else {
+                parent_depth
+                    .checked_add(1)
+                    .ok_or(WgpuRendererError::OpacityGroupDepthExceeded)?
+            }
+        } else {
+            1
+        };
+        if live_depth > MAX_OPACITY_GROUP_DEPTH {
+            return Err(WgpuRendererError::OpacityGroupDepthExceeded);
+        }
+        live_group_depths.push(live_depth);
+        target_depth = target_depth.max(live_depth);
     }
 
     if target_depth == 0 || physical_size.width == 0 || physical_size.height == 0 {
@@ -3903,9 +3958,9 @@ mod tests {
         ));
 
         let scene = opacity_scene(
-            vec![opacity_group(0, None, 0, 1, 0.5, 0, 0)],
+            vec![opacity_group(0, None, 0, 1, 0.5, 0, 1)],
             Vec::new(),
-            Vec::new(),
+            vec![fill_command()],
         );
         assert_eq!(
             opacity_target_plan(
@@ -3931,6 +3986,28 @@ mod tests {
             ),
             Err(WgpuRendererError::OpacityTargetBudgetExceeded)
         ));
+
+        let empty_scene = opacity_scene(
+            vec![opacity_group(0, None, 0, 1, 0.5, 0, 0)],
+            Vec::new(),
+            Vec::new(),
+        );
+        assert_eq!(
+            opacity_target_plan(
+                &empty_scene,
+                PhysicalSize {
+                    width: u32::MAX,
+                    height: u32::MAX,
+                },
+                1,
+            )
+            .unwrap(),
+            OpacityTargetPlan {
+                group_count: 1,
+                target_depth: 0,
+                target_bytes: 0,
+            }
+        );
         assert!(matches!(
             opacity_target_plan(
                 &scene,
@@ -3968,6 +4045,31 @@ mod tests {
         assert_eq!(
             opacity_target_plan(
                 &scene,
+                PhysicalSize {
+                    width: u32::MAX,
+                    height: u32::MAX,
+                },
+                1,
+            )
+            .unwrap(),
+            OpacityTargetPlan {
+                group_count: 2,
+                target_depth: 0,
+                target_bytes: 0,
+            }
+        );
+
+        let invisible_subtree = opacity_scene(
+            vec![
+                opacity_group(0, None, 0, 4, 0.5, 0, 1),
+                opacity_group(1, Some(0), 1, 3, 0.0, 0, 1),
+            ],
+            Vec::new(),
+            vec![fill_command()],
+        );
+        assert_eq!(
+            opacity_target_plan(
+                &invisible_subtree,
                 PhysicalSize {
                     width: u32::MAX,
                     height: u32::MAX,
