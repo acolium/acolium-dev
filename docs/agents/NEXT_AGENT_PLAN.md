@@ -4,8 +4,10 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head: `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` (`browser: expose Stop for pending external loads`), parent `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848`.
-- Prior handover: `6fd22b6` (`docs: record Stop target handoff review`), exact-reviewed clean. The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
-- The unrelated untracked `latest_source_20261029a.zip` remains untouched and must stay out of commits.
+- Current branch head before this correction: `68b57ae` (`docs: make address shortcut baselines runnable`), parent `f199b1b`.
+- Prior handover: `68b57ae`, following `f199b1b` (`docs: hand over address shortcut target`). The first exact review of `f199b1b` found missing runnable commands for three named demo baselines. `68b57ae` added all four commands; its exact review confirmed those commands but found that this new handover state and verification record were not yet recorded. This correction records that history and the checks below.
+- The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
+- The unrelated working-tree addition `/reference/acrolium_architecture_handoff_20261029` in `.gitignore` and untracked `latest_source_20261029a.zip` remain untouched and must stay out of commits.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate correction commit and review that correction before continuing.
 
 ## Target completed — expose Stop for a pending external main-document load
@@ -15,6 +17,8 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 ## Commits and exact reviews
 
 - `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` — `browser: expose Stop for pending external loads`. Fresh GPT-6 Luna High exact review by `/root/stop_commit_review_4ba3487` against `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848` found no actionable findings. The reviewer checked toolbar labels and activation, pending-state cleanup, cancellation dispatch, late-response rejection, documentation and tests; it ran `git diff --check` but did not run tests.
+- `68b57ae` — `docs: make address shortcut baselines runnable`. The fresh exact review by `/root/address_handover_fix_review_68b57ae` confirmed all four test names/target selectors and successfully compiled both test targets with `cargo test --no-run`; the reviewer’s separate execution attempt stalled before harness output and was interrupted. The review found the missing handover-state/verification record, corrected here.
+- `f199b1b` — `docs: hand over address shortcut target`. Fresh exact review by `/root/address_handover_review_f199b1b` found that the three named interactive-demo baselines lacked direct commands; `68b57ae` added them.
 - `6fd22b6` — `docs: record Stop target handoff review`; exact-reviewed clean by `/root/review_stop_handoff_review_6fd22b6`.
 - `473673c` — `docs: add Stop target handoff pointers`; it corrected the previous handover's missing source paths, baseline tests and runnable commands. Fresh exact review by `/root/review_stop_handoff_correction_473673c` was clean.
 - `21adda2` — `docs: hand over implicit Enter fallback`; fresh exact review by `/root/review_fallback_handover_21adda2` found that concrete next-target paths, tests and commands were missing; `473673c` corrected that finding.
@@ -24,10 +28,12 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 ## Verification actually performed
 
 - Focused command `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo pending_external_load_can_be_stopped` passed both new tests.
+- Before address-shortcut implementation, all four named baseline tests passed individually: `command_shortcuts_map_plus_minus_and_zero_to_zoom_keys`, `chrome_and_internal_command_keys_do_not_dispatch_to_the_page`, `address_tab_focus_selects_text_and_space_does_not_submit` and `address_field_submits_validated_https_without_changing_fixture_history`.
 - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on the committed source: workspace checks, workspace unit/doc tests, example tests and strict Clippy passed, including all 259 interactive-demo tests. One live HTTPS transport test was ignored because it requires network access. The script's no-hosted-CI assertion also passed.
 - `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and the no-CI guard passed.
 - `CARGO_NET_OFFLINE=true cargo +1.87.0 run -p acro-platform-macos --example interactive_demo` built and launched the native executable. CUA could not attach to the window (app lookup failed/timed out); the process was stopped. No native interaction or changed-pixel presentation was observed.
 - The exact feature reviewer performed source review and `git diff --check`; the reviewer did not rerun tests.
+- For handover commit `68b57ae`, the reviewer confirmed the new target selectors and test names and successfully compiled both targets with `cargo test --no-run`; its separate execution attempt stalled before harness output and was interrupted. Our four listed baseline test runs passed. This correction is documentation-only; validate it with `git diff --check`, the no-CI guard and a fresh exact review.
 
 ## Verification limits
 
