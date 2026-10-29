@@ -33,8 +33,11 @@ PS_OUTPUT = (
 
 
 def successful_runner(*, report: dict[str, object] | None = None,
-                      ps_output: str = PS_OUTPUT):
+                      ps_output: str = PS_OUTPUT,
+                      calls: list[list[str]] | None = None):
     def run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        if calls is not None:
+            calls.append(args)
         if args[0] == sampler.FOOTPRINT:
             output_path = Path(args[args.index("--json") + 1])
             output_path.write_text(json.dumps(report or REPORT), encoding="utf-8")
@@ -64,6 +67,17 @@ def sample(*, runner, pid: int = ROOT_PID) -> dict[str, object]:
 
 
 class SampleProcessTreeTests(unittest.TestCase):
+    def test_footprint_command_requests_the_exact_root_and_its_children(self) -> None:
+        calls: list[list[str]] = []
+
+        sample(runner=successful_runner(calls=calls))
+
+        footprint_args = calls[0]
+        self.assertEqual(footprint_args[:2], [sampler.FOOTPRINT, "--pid"])
+        self.assertEqual(footprint_args[2], str(ROOT_PID))
+        self.assertIn("-t", footprint_args)
+        self.assertEqual(footprint_args[footprint_args.index("--format") + 1], "bytes")
+
     def test_records_footprint_rss_vsz_and_vmmap_as_separate_metrics(self) -> None:
         result = sample(runner=successful_runner())
 
