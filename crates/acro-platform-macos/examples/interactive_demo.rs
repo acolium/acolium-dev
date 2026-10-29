@@ -47,7 +47,7 @@ mod demo {
     use acro_scene::{
         OverlayRect, Scene, SceneBlockScrollPort, SceneGeneration, SceneHit, ScrollbarOverlayRect,
     };
-    use acro_script::{ScriptLimits, ScriptRuntime, ScriptValue};
+    use acro_script::{ScriptFocusRequest, ScriptLimits, ScriptRuntime, ScriptValue};
     use acro_style::{
         Color, Display, LinkedStylesheetSource, Overflow, OverscrollBehavior, ScrollbarColor,
         ScrollbarStyle, ViewportOverflow, Visibility,
@@ -1844,6 +1844,7 @@ mod demo {
         rendered_hover_target: Option<acro_foundation::NodeId>,
         rendered_focus_target: Option<acro_foundation::NodeId>,
         rendered_focus_visible_target: Option<acro_foundation::NodeId>,
+        focus_owner_revision: u64,
         keyboard_focus_modality: bool,
         active_target: Option<acro_foundation::NodeId>,
         rendered_active_target: Option<acro_foundation::NodeId>,
@@ -1923,6 +1924,7 @@ mod demo {
                 rendered_hover_target: None,
                 rendered_focus_target: None,
                 rendered_focus_visible_target: None,
+                focus_owner_revision: 0,
                 keyboard_focus_modality: false,
                 active_target: None,
                 rendered_active_target: None,
@@ -1991,7 +1993,10 @@ mod demo {
             event: PlatformEvent,
             font: &dyn TextMeasurer,
         ) -> Result<DemoEffects, DemoError> {
-            match self.dispatch_event(event, font) {
+            let previous_focus_state = (self.focus_target(), self.focus_visible_target());
+            let result = self.dispatch_event(event, font);
+            self.advance_focus_owner_revision(previous_focus_state);
+            match result {
                 Ok(mut effects) => {
                     effects.external_load_action = self.external_load_action.take();
                     Ok(effects)
@@ -5101,6 +5106,61 @@ mod demo {
             self.keyboard
                 .focused_target()
                 .or_else(|| self.links.focused_link())
+        }
+
+        fn advance_focus_owner_revision(
+            &mut self,
+            previous_focus_state: (
+                Option<acro_foundation::NodeId>,
+                Option<acro_foundation::NodeId>,
+            ),
+        ) {
+            if previous_focus_state != (self.focus_target(), self.focus_visible_target()) {
+                self.focus_owner_revision = self.focus_owner_revision.saturating_add(1);
+            }
+        }
+
+        fn apply_script_focus_request(
+            &mut self,
+            request: ScriptFocusRequest,
+            font: &dyn TextMeasurer,
+        ) -> Result<bool, DemoError> {
+            if request.owner_focus_revision != self.focus_owner_revision {
+                return Ok(false);
+            }
+            let target_kind = match request.target {
+                Some(target) => match self.page_focus_kind_for_target(target) {
+                    Some(kind) => Some(kind),
+                    None => return Ok(false),
+                },
+                None => None,
+            };
+            let previous_target = self.focus_target();
+            let keyboard_target = request
+                .target
+                .filter(|_| target_kind != Some(PageFocusKind::Link));
+            let link_target = request
+                .target
+                .filter(|_| target_kind == Some(PageFocusKind::Link));
+            let keyboard_changed = self
+                .keyboard
+                .set_focused_target(&self.scene, keyboard_target);
+            let link_changed = self.links.set_focused_link(&self.scene, link_target);
+            let page_changed = previous_target != self.focus_target();
+            if page_changed {
+                self.chrome_focus = None;
+                self.recent_primary_click = None;
+                self.primary_click_candidate = None;
+                if self
+                    .text_input_pointer_gesture
+                    .is_some_and(|gesture| self.focus_target() != Some(gesture.target))
+                {
+                    self.text_input_pointer_gesture = None;
+                }
+                self.update_chrome_feedback();
+            }
+            let redraw = self.apply_pending_interaction_restyle(font)?;
+            Ok(keyboard_changed || link_changed || page_changed || redraw)
         }
 
         fn focus_visible_target(&self) -> Option<acro_foundation::NodeId> {
@@ -10370,6 +10430,7 @@ mod demo {
             let document_target = self.model.current_target_target();
             let document_focus_target = self.model.focus_target();
             let document_focus_visible_target = self.model.focus_visible_target();
+            let focus_owner_revision = self.model.focus_owner_revision;
             let document_hover_target = self.model.hover_target;
             let document_active_target = self.model.active_style_target();
             if let Some(worker) = self.page_worker.as_ref().filter(|worker| {
@@ -10397,12 +10458,11 @@ mod demo {
                     self.external_form_submissions.clear();
                 } else {
                     worker.worker.set_document_target(document_target);
-                    worker
-                        .worker
-                        .set_document_focus_target(document_focus_target);
-                    worker
-                        .worker
-                        .set_document_focus_visible_target(document_focus_visible_target);
+                    worker.worker.set_document_focus_owner_state(
+                        document_focus_target,
+                        document_focus_visible_target,
+                        focus_owner_revision,
+                    );
                     worker
                         .worker
                         .set_document_hover_target(document_hover_target);
@@ -10474,8 +10534,11 @@ mod demo {
                 )
             };
             worker.set_document_target(document_target);
-            worker.set_document_focus_target(document_focus_target);
-            worker.set_document_focus_visible_target(document_focus_visible_target);
+            worker.set_document_focus_owner_state(
+                document_focus_target,
+                document_focus_visible_target,
+                focus_owner_revision,
+            );
             worker.set_document_hover_target(document_hover_target);
             worker.set_document_active_target(document_active_target);
             self.page_worker = Some(LivePageWorker {
@@ -11230,6 +11293,7 @@ mod demo {
             let mut completed_implicit_submission_keydown = None;
             let mut completed_implicit_submission_click = false;
             let mut ready_navigation_default = None;
+            let mut script_focus_request = None;
             let model = &self.model;
             let pending_link_defaults = &mut self.pending_link_defaults;
             let pending_external_form_defaults = &mut self.pending_external_form_defaults;
@@ -11243,6 +11307,9 @@ mod demo {
             let pending_label_defaults = &mut self.pending_label_defaults;
             let pending_single_select_menu_defaults = &mut self.pending_single_select_menu_defaults;
             let update = worker.worker.take_updates(generation, |result| {
+                if result.task.generation() == generation {
+                    script_focus_request = result.focus_request.or(script_focus_request);
+                }
                 if let Some(pending) =
                     take_ready_link_default(model, pending_link_defaults, generation, result)
                 {
@@ -11368,6 +11435,20 @@ mod demo {
                 | DocumentSnapshotTakeOutcome::Retired => None,
             };
             let Some(font) = font else {
+                if let Some(request) = script_focus_request {
+                    if let Some(worker) = self
+                        .page_worker
+                        .as_ref()
+                        .filter(|worker| worker.generation == generation)
+                    {
+                        worker.worker.acknowledge_focus_request(
+                            request,
+                            self.model.focus_target(),
+                            self.model.focus_visible_target(),
+                            self.model.focus_owner_revision,
+                        );
+                    }
+                }
                 if snapshot.is_some()
                     || ready_navigation_default.is_some()
                     || completed_tab_default.is_some()
@@ -11386,6 +11467,24 @@ mod demo {
             let mut redraw = snapshot.is_some();
             if let Some(snapshot) = snapshot {
                 self.apply_page_snapshot(snapshot, font);
+            }
+            if let Some(request) = script_focus_request {
+                match self.model.apply_script_focus_request(request, font) {
+                    Ok(changed) => redraw |= changed,
+                    Err(error) => self.error = Some(error.to_string()),
+                }
+                if let Some(worker) = self
+                    .page_worker
+                    .as_ref()
+                    .filter(|worker| worker.generation == generation)
+                {
+                    worker.worker.acknowledge_focus_request(
+                        request,
+                        self.model.focus_target(),
+                        self.model.focus_visible_target(),
+                        self.model.focus_owner_revision,
+                    );
+                }
             }
             let mut replay_implicit_submission_events = completed_implicit_submission_click;
             if let Some(completed) = completed_implicit_submission_keydown {
@@ -12014,12 +12113,16 @@ mod demo {
         }
 
         fn apply_page_snapshot(&mut self, snapshot: DocumentSnapshot, font: &dyn TextMeasurer) {
+            let previous_focus_state =
+                (self.model.focus_target(), self.model.focus_visible_target());
             match self.model.apply_snapshot(snapshot, font) {
                 Ok(SnapshotApplyOutcome::Applied) => {}
                 Ok(SnapshotApplyOutcome::StaleGeneration | SnapshotApplyOutcome::StaleRevision) => {
                 }
                 Err(error) => self.error = Some(error.to_string()),
             }
+            self.model
+                .advance_focus_owner_revision(previous_focus_state);
         }
 
         fn print_verification_targets(&self) {
@@ -16805,6 +16908,7 @@ mod demo {
                 )
                 .with_dispatch_result_id(pending.dispatch_result_id),
                 outcome,
+                focus_request: None,
             };
             let allowed = result(
                 BrowserKey::ArrowRight,
@@ -16877,6 +16981,7 @@ mod demo {
                 )
                 .with_dispatch_result_id(pending.keydown_result_id),
                 outcome,
+                focus_request: None,
             };
             let allowed = result(
                 text_input,
@@ -17083,6 +17188,7 @@ mod demo {
                 )
                 .with_dispatch_result_id(pending.dispatch_result_id),
                 outcome: PageTaskDispatchOutcome::default(),
+                focus_request: None,
             };
             let mut pending_defaults = VecDeque::from([pending]);
             let completed =
@@ -17102,6 +17208,7 @@ mod demo {
                 )
                 .with_dispatch_result_id(pending.dispatch_result_id),
                 outcome: PageTaskDispatchOutcome::default(),
+                focus_request: None,
             };
             let mut pending_defaults = VecDeque::from([pending]);
             let completed =
@@ -17127,6 +17234,7 @@ mod demo {
                 task: BrowserTask::new(generation, BrowserTaskEvent::Click { target })
                     .with_dispatch_result_id(pending.dispatch_result_id),
                 outcome,
+                focus_request: None,
             };
             let allowed = result(
                 label,
@@ -18142,6 +18250,7 @@ mod demo {
                 )
                 .with_dispatch_result_id(17),
                 outcome,
+                focus_request: None,
             };
             let allowed = result(PageTaskDispatchOutcome {
                 keydown: Some(acro_script::ScriptKeyDownDispatchOutcome::default()),
@@ -18247,6 +18356,7 @@ mod demo {
                 )
                 .with_dispatch_result_id(17),
                 outcome,
+                focus_request: None,
             };
 
             let (mut allowed_model, allowed_target, allowed_generation, allowed_request) =
@@ -18342,6 +18452,7 @@ mod demo {
                 )
                 .with_dispatch_result_id(pending.dispatch_result_id),
                 outcome,
+                focus_request: None,
             };
 
             let allowed = result(
@@ -19086,6 +19197,120 @@ mod demo {
                 model.styles.as_ref().unwrap().get(parent).background,
                 acro_style::Color::rgb(18, 52, 86)
             );
+        }
+
+        #[test]
+        fn script_focus_requests_use_rendered_owner_validation_and_native_revisions() {
+            let mut model = rendered_model_with_html(
+                r##"<style>
+                    #target:focus { background-color: #abcdef; }
+                    #target:focus-visible { color: #cc0000; }
+                </style>
+                <button id="target">Focus target</button>
+                <button id="other">Other target</button>
+                <div id="hidden" tabindex="0" style="display:none">Hidden target</div>"##,
+                800.0,
+            );
+            let document = model
+                .retained_document
+                .as_ref()
+                .expect("rendered fixture retains its document")
+                .1
+                .clone();
+            let target = element_with_id(&document, "target").expect("focus target exists");
+            let mut runtime =
+                ScriptRuntime::new(ScriptLimits::default()).expect("the focus test runtime starts");
+            runtime
+                .bind_document(document)
+                .expect("the rendered fixture binds to the runtime");
+
+            assert_eq!(
+                runtime.evaluate("document.getElementById('target').focus()"),
+                Ok(ScriptValue::Undefined)
+            );
+            let request = runtime
+                .take_focus_request()
+                .expect("script focus produces an owner request");
+            assert_eq!(request.owner_focus_revision, 0);
+            assert!(
+                model
+                    .apply_script_focus_request(request, &TestMeasurer)
+                    .expect("the rendered target restyles successfully")
+            );
+            assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(model.focus_visible_target(), None);
+            assert_eq!(
+                model.styles.as_ref().unwrap().get(target).background,
+                acro_style::Color::rgb(171, 205, 239)
+            );
+
+            assert_eq!(
+                runtime.evaluate("document.getElementById('hidden').focus()"),
+                Ok(ScriptValue::Undefined)
+            );
+            let hidden_request = runtime
+                .take_focus_request()
+                .expect("the worker can request a tabindex target");
+            assert!(
+                !model
+                    .apply_script_focus_request(hidden_request, &TestMeasurer)
+                    .expect("hidden targets are rejected without restyling")
+            );
+            assert_eq!(model.focus_target(), Some(target));
+            assert!(
+                runtime
+                    .acknowledge_focus_request(
+                        hidden_request.generation,
+                        hidden_request.sequence,
+                        Some(target),
+                        None,
+                        0,
+                    )
+                    .expect("the owner rejection restores its current focus")
+            );
+
+            assert_eq!(
+                runtime.evaluate("document.getElementById('other').focus()"),
+                Ok(ScriptValue::Undefined)
+            );
+            let stale_request = runtime
+                .take_focus_request()
+                .expect("the next task can request another target");
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .expect("native keyboard input updates focus modality");
+            assert_eq!(model.focus_visible_target(), Some(target));
+            assert_eq!(model.focus_owner_revision, 1);
+            assert!(
+                !model
+                    .apply_script_focus_request(stale_request, &TestMeasurer)
+                    .expect("stale requests are rejected without restyling")
+            );
+            assert_eq!(model.focus_target(), Some(target));
+
+            runtime
+                .set_document_focus_owner_state(Some(target), Some(target), 1)
+                .expect("the runtime receives the native focus revision");
+            assert_eq!(
+                runtime.evaluate("document.getElementById('target').blur()"),
+                Ok(ScriptValue::Undefined)
+            );
+            let blur_request = runtime
+                .take_focus_request()
+                .expect("blur of the current target produces an owner request");
+            assert!(
+                model
+                    .apply_script_focus_request(blur_request, &TestMeasurer)
+                    .expect("owner focus clears and restyles successfully")
+            );
+            assert_eq!(model.focus_target(), None);
         }
 
         #[test]
@@ -23031,6 +23256,7 @@ mod demo {
                     click: Some(acro_script::ScriptClickDispatchOutcome::default()),
                     ..PageTaskDispatchOutcome::default()
                 },
+                focus_request: None,
             };
             let mut pending_defaults = VecDeque::from([pending]);
             let mut submissions = VecDeque::from([submission.clone()]);
@@ -23633,6 +23859,7 @@ mod demo {
                     click: Some(acro_script::ScriptClickDispatchOutcome::default()),
                     ..PageTaskDispatchOutcome::default()
                 },
+                focus_request: None,
             };
             let mut pending_defaults = VecDeque::from([pending.clone()]);
             let mut submissions = VecDeque::from([submission.clone()]);
@@ -23657,6 +23884,7 @@ mod demo {
                     }),
                     ..PageTaskDispatchOutcome::default()
                 },
+                focus_request: None,
             };
             let mut pending_defaults = VecDeque::from([pending.clone()]);
             let mut submissions = VecDeque::from([submission.clone()]);
@@ -26097,6 +26325,7 @@ mod demo {
                     }),
                     ..PageTaskDispatchOutcome::default()
                 },
+                focus_request: None,
             };
             let mut pending_defaults = VecDeque::from([pending]);
             let completed = take_completed_single_select_menu_default(
@@ -26130,6 +26359,7 @@ mod demo {
                     }),
                     ..PageTaskDispatchOutcome::default()
                 },
+                focus_request: None,
             };
             let mut pending_defaults = VecDeque::from([pending]);
             let completed = take_completed_single_select_menu_default(
@@ -26166,6 +26396,7 @@ mod demo {
                     }),
                     ..PageTaskDispatchOutcome::default()
                 },
+                focus_request: None,
             };
             let mut pending_defaults = VecDeque::from([pending]);
             let completed = take_completed_single_select_menu_default(
@@ -26201,6 +26432,7 @@ mod demo {
                     }),
                     ..PageTaskDispatchOutcome::default()
                 },
+                focus_request: None,
             };
             let mut pending_defaults = VecDeque::from([pending]);
             let completed = take_completed_single_select_menu_default(
@@ -26238,6 +26470,7 @@ mod demo {
                     }),
                     ..PageTaskDispatchOutcome::default()
                 },
+                focus_request: None,
             };
             let mut pending_defaults = VecDeque::from([pending]);
             let completed = take_completed_single_select_menu_default(

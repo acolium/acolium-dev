@@ -2,7 +2,7 @@
 
 ## Scope
 
-The frozen trusted-fixture `document` object exposes a live, read-only `activeElement` accessor. It reads the exact connected element supplied through Acrolium's existing ordinary focus owner path and wraps that node in the current document generation. It does not create a separate focus state or alter focus arbitration, CSS, rendering, or native input routing.
+The frozen trusted-fixture `document` object exposes a live, read-only `activeElement` accessor. It reads the exact connected element supplied through Acrolium's ordinary focus owner path and wraps that node in the current document generation. The bounded `HTMLElement.focus()` and `blur()` fixture methods can request changes through this same state; they do not create a parallel focus target. See [script focus evidence](dom-script-focus.md).
 
 When the owner has no element focus target, the getter returns the first direct `body` or `frameset` element child of the document element. If there is no such child, it returns the document element; when the document has no element child, it returns `null`. A disconnected or invalid focus target fails closed to the same fallback. Extraction and rebinding reset owner focus, and wrappers from the prior generation become stale.
 

@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock, TryLockError};
 use std::thread::{self, JoinHandle};
@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use acro_dom::Document;
 use acro_foundation::NodeId;
-use acro_script::{ScriptLimits, ScriptRuntime};
+use acro_script::{ScriptFocusRequest, ScriptLimits, ScriptRuntime};
 
 use crate::task_runner::PageDispatchDiagnosticsHandle;
 use crate::{
@@ -34,6 +34,16 @@ pub struct PageWorkerDispatchResult {
     pub task: BrowserTask,
     /// Script event results, with listener errors kept separate from cancellation.
     pub outcome: PageTaskDispatchOutcome,
+    /// Latest script-requested focus change made during the task checkpoint, if any.
+    pub focus_request: Option<ScriptFocusRequest>,
+}
+
+#[derive(Clone, Copy)]
+struct PendingFocusAcknowledgement {
+    request: ScriptFocusRequest,
+    focus_target: Option<NodeId>,
+    focus_visible_target: Option<NodeId>,
+    owner_focus_revision: u64,
 }
 
 struct PageWorkerIngress {
@@ -42,6 +52,10 @@ struct PageWorkerIngress {
     document_target: AtomicU32,
     document_focus_target: AtomicU32,
     document_focus_visible_target: AtomicU32,
+    document_focus_owner_revision: AtomicU64,
+    document_focus_state_version: AtomicU64,
+    focus_state_writer: Mutex<()>,
+    focus_acknowledgement: Mutex<Option<PendingFocusAcknowledgement>>,
     document_hover_target: AtomicU32,
     document_active_target: AtomicU32,
     retry_requested: AtomicBool,
@@ -66,6 +80,10 @@ impl PageWorkerIngress {
             document_target: AtomicU32::new(0),
             document_focus_target: AtomicU32::new(0),
             document_focus_visible_target: AtomicU32::new(0),
+            document_focus_owner_revision: AtomicU64::new(0),
+            document_focus_state_version: AtomicU64::new(0),
+            focus_state_writer: Mutex::new(()),
+            focus_acknowledgement: Mutex::new(None),
             document_hover_target: AtomicU32::new(0),
             document_active_target: AtomicU32::new(0),
             retry_requested: AtomicBool::new(false),
@@ -82,6 +100,139 @@ impl PageWorkerIngress {
     fn request_capacity_retry(&self) {
         self.retry_requested.store(true, Ordering::Release);
         self.wake_worker();
+    }
+
+    fn set_focus_target(&self, target: Option<NodeId>) {
+        let _writer = self
+            .focus_state_writer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let previous_target =
+            decode_document_target(self.document_focus_target.load(Ordering::Relaxed));
+        let previous_revision = self.document_focus_owner_revision.load(Ordering::Relaxed);
+        let owner_focus_revision = if previous_target != target {
+            previous_revision.saturating_add(1)
+        } else {
+            previous_revision
+        };
+        self.publish_focus_state_locked(
+            target,
+            decode_document_target(self.document_focus_visible_target.load(Ordering::Relaxed)),
+            owner_focus_revision,
+        );
+        if previous_target != target {
+            self.wake_worker();
+        }
+    }
+
+    fn set_focus_visible_target(&self, target: Option<NodeId>) {
+        let _writer = self
+            .focus_state_writer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let previous_target =
+            decode_document_target(self.document_focus_visible_target.load(Ordering::Relaxed));
+        let previous_revision = self.document_focus_owner_revision.load(Ordering::Relaxed);
+        let owner_focus_revision = if previous_target != target {
+            previous_revision.saturating_add(1)
+        } else {
+            previous_revision
+        };
+        self.publish_focus_state_locked(
+            decode_document_target(self.document_focus_target.load(Ordering::Relaxed)),
+            target,
+            owner_focus_revision,
+        );
+        if previous_target != target {
+            self.wake_worker();
+        }
+    }
+
+    fn set_focus_owner_state(
+        &self,
+        focus_target: Option<NodeId>,
+        focus_visible_target: Option<NodeId>,
+        owner_focus_revision: u64,
+    ) {
+        let _writer = self
+            .focus_state_writer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let previous_revision = self.document_focus_owner_revision.load(Ordering::Relaxed);
+        self.publish_focus_state_locked(focus_target, focus_visible_target, owner_focus_revision);
+        if previous_revision != owner_focus_revision {
+            self.wake_worker();
+        }
+    }
+
+    fn publish_focus_state_locked(
+        &self,
+        focus_target: Option<NodeId>,
+        focus_visible_target: Option<NodeId>,
+        owner_focus_revision: u64,
+    ) {
+        let previous_version = self
+            .document_focus_state_version
+            .fetch_add(1, Ordering::AcqRel);
+        debug_assert_eq!(previous_version & 1, 0);
+        self.document_focus_target
+            .store(encode_document_target(focus_target), Ordering::Relaxed);
+        self.document_focus_visible_target.store(
+            encode_document_target(focus_visible_target),
+            Ordering::Relaxed,
+        );
+        self.document_focus_owner_revision
+            .store(owner_focus_revision, Ordering::Relaxed);
+        let previous_version = self
+            .document_focus_state_version
+            .fetch_add(1, Ordering::Release);
+        debug_assert_eq!(previous_version & 1, 1);
+    }
+
+    fn focus_owner_state(&self) -> (Option<NodeId>, Option<NodeId>, u64) {
+        loop {
+            let version = self.document_focus_state_version.load(Ordering::Acquire);
+            if version & 1 != 0 {
+                std::hint::spin_loop();
+                continue;
+            }
+            let focus_target =
+                decode_document_target(self.document_focus_target.load(Ordering::Relaxed));
+            let focus_visible_target =
+                decode_document_target(self.document_focus_visible_target.load(Ordering::Relaxed));
+            let owner_focus_revision = self.document_focus_owner_revision.load(Ordering::Relaxed);
+            if self.document_focus_state_version.load(Ordering::Acquire) == version {
+                return (focus_target, focus_visible_target, owner_focus_revision);
+            }
+        }
+    }
+
+    fn acknowledge_focus_request(
+        &self,
+        request: ScriptFocusRequest,
+        focus_target: Option<NodeId>,
+        focus_visible_target: Option<NodeId>,
+        owner_focus_revision: u64,
+    ) {
+        self.set_focus_owner_state(focus_target, focus_visible_target, owner_focus_revision);
+        *self
+            .focus_acknowledgement
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some(PendingFocusAcknowledgement {
+                request,
+                focus_target,
+                focus_visible_target,
+                owner_focus_revision,
+            });
+        self.wake_worker();
+    }
+
+    fn take_focus_acknowledgement(&self) -> Option<PendingFocusAcknowledgement> {
+        self.focus_acknowledgement
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
     }
 }
 
@@ -339,34 +490,61 @@ impl PageWorker {
     }
 
     /// Publishes the latest owner-resolved focused element for the worker's document.
+    ///
+    /// A changed target advances the owner focus revision and wakes a worker waiting on a script
+    /// focus request.
     pub fn set_document_focus_target(&self, focus_target: Option<NodeId>) {
-        self.ingress
-            .document_focus_target
-            .store(encode_document_target(focus_target), Ordering::Release);
+        self.ingress.set_focus_target(focus_target);
     }
 
     /// Returns the latest focused element requested by the document owner.
     #[must_use]
     pub fn requested_document_focus_target(&self) -> Option<NodeId> {
-        decode_document_target(self.ingress.document_focus_target.load(Ordering::Acquire))
+        self.ingress.focus_owner_state().0
     }
 
     /// Publishes the latest owner-resolved focused element eligible for visible focus indication.
+    ///
+    /// A changed target advances the owner focus revision and wakes a worker waiting on a script
+    /// focus request.
     pub fn set_document_focus_visible_target(&self, focus_visible_target: Option<NodeId>) {
-        self.ingress.document_focus_visible_target.store(
-            encode_document_target(focus_visible_target),
-            Ordering::Release,
-        );
+        self.ingress.set_focus_visible_target(focus_visible_target);
     }
 
     /// Returns the latest visible focus element requested by the document owner.
     #[must_use]
     pub fn requested_document_focus_visible_target(&self) -> Option<NodeId> {
-        decode_document_target(
-            self.ingress
-                .document_focus_visible_target
-                .load(Ordering::Acquire),
-        )
+        self.ingress.focus_owner_state().1
+    }
+
+    /// Publishes owner-resolved focus with the revision that supersedes provisional script focus.
+    pub fn set_document_focus_owner_state(
+        &self,
+        focus_target: Option<NodeId>,
+        focus_visible_target: Option<NodeId>,
+        owner_focus_revision: u64,
+    ) {
+        self.ingress.set_focus_owner_state(
+            focus_target,
+            focus_visible_target,
+            owner_focus_revision,
+        );
+    }
+
+    /// Acknowledges the latest script focus request with the owner-accepted focus state.
+    pub fn acknowledge_focus_request(
+        &self,
+        request: ScriptFocusRequest,
+        focus_target: Option<NodeId>,
+        focus_visible_target: Option<NodeId>,
+        owner_focus_revision: u64,
+    ) {
+        self.ingress.acknowledge_focus_request(
+            request,
+            focus_target,
+            focus_visible_target,
+            owner_focus_revision,
+        );
     }
 
     /// Publishes the latest owner-resolved hovered element for the worker's document.
@@ -887,14 +1065,28 @@ where
         runner.set_document_target(decode_document_target(
             ingress.document_target.load(Ordering::Acquire),
         ));
-        runner.set_document_focus_target(decode_document_target(
-            ingress.document_focus_target.load(Ordering::Acquire),
-        ));
-        runner.set_document_focus_visible_target(decode_document_target(
-            ingress
-                .document_focus_visible_target
-                .load(Ordering::Acquire),
-        ));
+        let (focus_target, focus_visible_target, owner_focus_revision) =
+            ingress.focus_owner_state();
+        runner.set_document_focus_owner_state(
+            focus_target,
+            focus_visible_target,
+            owner_focus_revision,
+        );
+        if let Some(acknowledgement) = ingress.take_focus_acknowledgement() {
+            runner.acknowledge_focus_request(
+                acknowledgement.request,
+                acknowledgement.focus_target,
+                acknowledgement.focus_visible_target,
+                acknowledgement.owner_focus_revision,
+            );
+            let (focus_target, focus_visible_target, owner_focus_revision) =
+                ingress.focus_owner_state();
+            runner.set_document_focus_owner_state(
+                focus_target,
+                focus_visible_target,
+                owner_focus_revision,
+            );
+        }
         runner.set_document_hover_target(decode_document_target(
             ingress.document_hover_target.load(Ordering::Acquire),
         ));
@@ -943,15 +1135,37 @@ where
                             discarded_active_task: true,
                         };
                     }
-                    if !publish_dispatch_result(
-                        task,
-                        dispatched_outcome.unwrap_or_default(),
-                        &channels.dispatch_results,
-                        &channels.notifications,
-                        stop_requested,
-                        callbacks.notify_dispatch_results,
-                        &mut callbacks.update_ready,
-                    ) {
+                    let focus_request = runner.take_focus_request();
+                    let focus_request = if callbacks.notify_dispatch_results {
+                        focus_request
+                    } else {
+                        if let Some(request) = focus_request {
+                            let (focus_target, focus_visible_target, owner_focus_revision) =
+                                ingress.focus_owner_state();
+                            runner.acknowledge_focus_request(
+                                request,
+                                focus_target,
+                                focus_visible_target,
+                                owner_focus_revision,
+                            );
+                        }
+                        None
+                    };
+                    let dispatch_outcome = dispatched_outcome.unwrap_or_default();
+                    if focus_request.is_none()
+                        && !publish_dispatch_result(
+                            PageWorkerDispatchResult {
+                                task,
+                                outcome: dispatch_outcome,
+                                focus_request: None,
+                            },
+                            &channels.dispatch_results,
+                            &channels.notifications,
+                            stop_requested,
+                            callbacks.notify_dispatch_results,
+                            &mut callbacks.update_ready,
+                        )
+                    {
                         return PageWorkerExit::Shutdown {
                             discarded_queued_tasks: 0,
                             discarded_active_task: true,
@@ -966,6 +1180,25 @@ where
                         }
                         DocumentSnapshotCaptureOutcome::Unchanged { .. } => {}
                         outcome => {
+                            if focus_request.is_some()
+                                && !publish_dispatch_result(
+                                    PageWorkerDispatchResult {
+                                        task,
+                                        outcome: dispatch_outcome,
+                                        focus_request: None,
+                                    },
+                                    &channels.dispatch_results,
+                                    &channels.notifications,
+                                    stop_requested,
+                                    callbacks.notify_dispatch_results,
+                                    &mut callbacks.update_ready,
+                                )
+                            {
+                                return PageWorkerExit::Shutdown {
+                                    discarded_queued_tasks: 0,
+                                    discarded_active_task: true,
+                                };
+                            }
                             notify_update(
                                 &channels.notifications,
                                 &mut callbacks.update_ready,
@@ -978,11 +1211,39 @@ where
                             };
                         }
                     }
+                    if let Some(request) = focus_request {
+                        if !publish_dispatch_result(
+                            PageWorkerDispatchResult {
+                                task,
+                                outcome: dispatch_outcome,
+                                focus_request: Some(request),
+                            },
+                            &channels.dispatch_results,
+                            &channels.notifications,
+                            stop_requested,
+                            false,
+                            &mut callbacks.update_ready,
+                        ) {
+                            return PageWorkerExit::Shutdown {
+                                discarded_queued_tasks: 0,
+                                discarded_active_task: true,
+                            };
+                        }
+                        update_ready = true;
+                    }
                     notify_update(
                         &channels.notifications,
                         &mut callbacks.update_ready,
                         update_ready,
                     );
+                    if let Some(request) = focus_request {
+                        if !wait_for_focus_resolution(runner, ingress, request, stop_requested) {
+                            return PageWorkerExit::Shutdown {
+                                discarded_queued_tasks: 0,
+                                discarded_active_task: true,
+                            };
+                        }
+                    }
                     break;
                 }
                 PageTaskRunOutcome::RuntimeRetired {
@@ -992,20 +1253,23 @@ where
                     discarded_tasks,
                     document_preserved,
                 } => {
-                    if !publish_dispatch_result(
-                        task,
-                        dispatched_outcome.unwrap_or_default(),
-                        &channels.dispatch_results,
-                        &channels.notifications,
-                        stop_requested,
-                        callbacks.notify_dispatch_results,
-                        &mut callbacks.update_ready,
-                    ) {
-                        return PageWorkerExit::Shutdown {
-                            discarded_queued_tasks: 0,
-                            discarded_active_task: true,
-                        };
-                    }
+                    let focus_request = runner.take_focus_request();
+                    let focus_request = if callbacks.notify_dispatch_results {
+                        focus_request
+                    } else {
+                        if let Some(request) = focus_request {
+                            let (focus_target, focus_visible_target, owner_focus_revision) =
+                                ingress.focus_owner_state();
+                            runner.acknowledge_focus_request(
+                                request,
+                                focus_target,
+                                focus_visible_target,
+                                owner_focus_revision,
+                            );
+                        }
+                        None
+                    };
+                    let dispatch_outcome = dispatched_outcome.unwrap_or_default();
                     let mut update_ready = diagnostics_changed;
                     let snapshot_capture = runner.capture_document_snapshot(&snapshots);
                     if matches!(
@@ -1015,6 +1279,24 @@ where
                     ) {
                         update_ready = true;
                     }
+                    if !publish_dispatch_result(
+                        PageWorkerDispatchResult {
+                            task,
+                            outcome: dispatch_outcome,
+                            focus_request,
+                        },
+                        &channels.dispatch_results,
+                        &channels.notifications,
+                        stop_requested,
+                        callbacks.notify_dispatch_results || focus_request.is_some(),
+                        &mut callbacks.update_ready,
+                    ) {
+                        return PageWorkerExit::Shutdown {
+                            discarded_queued_tasks: 0,
+                            discarded_active_task: true,
+                        };
+                    }
+                    update_ready |= focus_request.is_some();
                     notify_update(
                         &channels.notifications,
                         &mut callbacks.update_ready,
@@ -1058,19 +1340,58 @@ where
     }
 }
 
+fn wait_for_focus_resolution(
+    runner: &mut PageTaskRunner,
+    ingress: &PageWorkerIngress,
+    request: ScriptFocusRequest,
+    stop_requested: &AtomicBool,
+) -> bool {
+    loop {
+        if stop_requested.load(Ordering::Acquire) {
+            return false;
+        }
+        let (focus_target, focus_visible_target, owner_focus_revision) =
+            ingress.focus_owner_state();
+        runner.set_document_focus_owner_state(
+            focus_target,
+            focus_visible_target,
+            owner_focus_revision,
+        );
+        if let Some(acknowledgement) = ingress.take_focus_acknowledgement() {
+            if runner.acknowledge_focus_request(
+                acknowledgement.request,
+                acknowledgement.focus_target,
+                acknowledgement.focus_visible_target,
+                acknowledgement.owner_focus_revision,
+            ) {
+                let (focus_target, focus_visible_target, owner_focus_revision) =
+                    ingress.focus_owner_state();
+                runner.set_document_focus_owner_state(
+                    focus_target,
+                    focus_visible_target,
+                    owner_focus_revision,
+                );
+                return true;
+            }
+        }
+        if owner_focus_revision != request.owner_focus_revision {
+            return true;
+        }
+        thread::park();
+    }
+}
+
 fn publish_dispatch_result<Wake: FnMut()>(
-    task: BrowserTask,
-    outcome: PageTaskDispatchOutcome,
+    result: PageWorkerDispatchResult,
     dispatch_results: &SyncSender<PageWorkerDispatchResult>,
     notifications: &SyncSender<()>,
     stop_requested: &AtomicBool,
     notify_result: bool,
     on_update_ready: &mut Wake,
 ) -> bool {
-    if task.dispatch_result_id().is_none() {
+    if result.task.dispatch_result_id().is_none() && result.focus_request.is_none() {
         return true;
     }
-    let result = PageWorkerDispatchResult { task, outcome };
     loop {
         match dispatch_results.try_send(result) {
             Ok(()) => {
@@ -1476,6 +1797,11 @@ mod tests {
             let dispatch_result_id = u64::try_from(index + 1).expect("test result ID fits");
             worker.set_document_focus_target(focus_target);
             worker.set_document_focus_visible_target(visible_target);
+            assert_eq!(worker.requested_document_focus_target(), focus_target);
+            assert_eq!(
+                worker.requested_document_focus_visible_target(),
+                visible_target
+            );
             let task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: first })
                 .with_dispatch_result_id(dispatch_result_id);
             assert_eq!(
@@ -2908,6 +3234,257 @@ mod tests {
             }),
             "the correlated result includes the forwarded submitter click cancellation"
         );
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn worker_publishes_script_focus_and_applies_owner_ack_before_the_next_task() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><button id='target'>Focus target</button></body></html>",
+        )
+        .expect("focus fixture parses");
+        let target = document
+            .node_ids()
+            .find(|&node_id| {
+                matches!(document.node(node_id).map(acro_dom::Node::kind),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "target"))
+            })
+            .expect("focus target exists");
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let (observed_sender, observed_receiver) = mpsc::channel();
+        let mut first_task = true;
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |_, runtime| {
+                if first_task {
+                    first_task = false;
+                    assert_eq!(
+                        runtime.evaluate("document.getElementById('target').focus()"),
+                        Ok(ScriptValue::Undefined)
+                    );
+                } else {
+                    observed_sender
+                        .send(runtime.evaluate(
+                            "document.activeElement === document.getElementById('target') && document.querySelector(':focus') === document.getElementById('target')",
+                        ))
+                        .expect("the test observes owner-acknowledged focus");
+                }
+                PageTaskDispatchOutcome::default()
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            submit_after_transient_contention(&worker, click(generation, target.index())),
+            PageWorkerSubmitOutcome::Queued
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut received = None;
+        while received.is_none() {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(!remaining.is_zero(), "the focus request is published");
+            wake_receiver
+                .recv_timeout(remaining)
+                .expect("the focus request wakes the owner");
+            let _ = worker.take_updates(generation, |result| {
+                if result.focus_request.is_some() {
+                    received = Some(result);
+                }
+            });
+        }
+        let result = received.expect("the focus result is returned");
+        let request = result
+            .focus_request
+            .expect("script requested a focus change");
+        assert_eq!(result.task.dispatch_result_id(), None);
+        assert_eq!(request.target, Some(target));
+        assert_eq!(request.previous_target, None);
+        worker.acknowledge_focus_request(request, Some(target), None, 0);
+
+        let next_task = click(generation, target.index()).with_dispatch_result_id(99);
+        assert_eq!(
+            submit_after_transient_contention(&worker, next_task),
+            PageWorkerSubmitOutcome::Queued
+        );
+        assert_eq!(
+            observed_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("the next task observes the acknowledgement"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        wait_for_requested_dispatch_result(&worker, &wake_receiver, 99);
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
+    }
+
+    #[test]
+    fn shutdown_unparks_a_worker_waiting_for_script_focus_ack() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><button id='target'>Focus target</button></body></html>",
+        )
+        .expect("focus fixture parses");
+        let target = document
+            .node_ids()
+            .find(|&node_id| {
+                matches!(document.node(node_id).map(acro_dom::Node::kind),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "target"))
+            })
+            .expect("focus target exists");
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let dispatch_count = Arc::new(AtomicUsize::new(0));
+        let worker_dispatch_count = Arc::clone(&dispatch_count);
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |_, runtime| {
+                if worker_dispatch_count.fetch_add(1, Ordering::Relaxed) == 0 {
+                    assert_eq!(
+                        runtime.evaluate("document.getElementById('target').focus()"),
+                        Ok(ScriptValue::Undefined)
+                    );
+                }
+                PageTaskDispatchOutcome::default()
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            submit_after_transient_contention(&worker, click(generation, target.index())),
+            PageWorkerSubmitOutcome::Queued
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut received = None;
+        while received.is_none() {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(!remaining.is_zero(), "the focus request is published");
+            wake_receiver
+                .recv_timeout(remaining)
+                .expect("the focus request wakes the owner");
+            let _ = worker.take_updates(generation, |result| {
+                if result.focus_request.is_some() {
+                    received = Some(result);
+                }
+            });
+        }
+        assert_eq!(
+            submit_after_transient_contention(&worker, click(generation, target.index())),
+            PageWorkerSubmitOutcome::Queued
+        );
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 1,
+                discarded_active_task: true,
+            })
+        ));
+        assert_eq!(dispatch_count.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn newer_owner_focus_revision_unparks_and_supersedes_script_focus() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><button id='script'>Script target</button><button id='native'>Native target</button></body></html>",
+        )
+        .expect("focus fixture parses");
+        let target = |id: &str| {
+            document
+                .node_ids()
+                .find(|&node_id| {
+                    matches!(document.node(node_id).map(acro_dom::Node::kind),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == id))
+                })
+                .expect("focus target exists")
+        };
+        let script_target = target("script");
+        let native_target = target("native");
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let (observed_sender, observed_receiver) = mpsc::channel();
+        let mut first_task = true;
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |_, runtime| {
+                if first_task {
+                    first_task = false;
+                    assert_eq!(
+                        runtime.evaluate("document.getElementById('script').focus()"),
+                        Ok(ScriptValue::Undefined)
+                    );
+                } else {
+                    observed_sender
+                        .send(runtime.evaluate(
+                            "document.activeElement === document.getElementById('native')",
+                        ))
+                        .expect("the next task observes the native owner target");
+                }
+                PageTaskDispatchOutcome::default()
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+
+        assert_eq!(
+            submit_after_transient_contention(&worker, click(generation, script_target.index())),
+            PageWorkerSubmitOutcome::Queued
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut received = false;
+        while !received {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(!remaining.is_zero(), "the focus request is published");
+            wake_receiver
+                .recv_timeout(remaining)
+                .expect("the focus request wakes the owner");
+            let _ = worker.take_updates(generation, |result| {
+                received |= result.focus_request.is_some();
+            });
+        }
+        worker.set_document_focus_target(Some(native_target));
+        assert_eq!(
+            worker.requested_document_focus_target(),
+            Some(native_target)
+        );
+        let next_task = click(generation, native_target.index()).with_dispatch_result_id(101);
+        assert_eq!(
+            submit_after_transient_contention(&worker, next_task),
+            PageWorkerSubmitOutcome::Queued
+        );
+        assert_eq!(
+            observed_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("the next task runs after revision supersession"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        wait_for_requested_dispatch_result(&worker, &wake_receiver, 101);
         assert!(matches!(
             worker.shutdown(),
             Ok(PageWorkerExit::Shutdown {

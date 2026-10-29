@@ -7,8 +7,8 @@ use acro_dom::{Document, NodeKind, TextInputCaretMove};
 use acro_foundation::{MAX_TEXT_INPUT_COMMIT_BYTES, NodeId};
 use acro_script::{
     DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptBeforeInputDispatchOutcome,
-    ScriptClickDispatchOutcome, ScriptError, ScriptInputType, ScriptKeyDownDispatchOutcome,
-    ScriptLimits, ScriptRuntime,
+    ScriptClickDispatchOutcome, ScriptError, ScriptFocusRequest, ScriptInputType,
+    ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime,
 };
 
 use crate::{
@@ -1726,28 +1726,52 @@ impl PageTaskRunner {
         }
     }
 
-    pub(crate) fn set_document_focus_target(&mut self, focus_target: Option<NodeId>) {
-        let Some(runtime) = self.runtime.as_mut() else {
-            return;
-        };
-        if runtime.set_document_focus_target(focus_target).is_err() {
-            let _ = runtime.set_document_focus_target(None);
-        }
-    }
-
-    pub(crate) fn set_document_focus_visible_target(
+    pub(crate) fn set_document_focus_owner_state(
         &mut self,
+        focus_target: Option<NodeId>,
         focus_visible_target: Option<NodeId>,
+        owner_focus_revision: u64,
     ) {
         let Some(runtime) = self.runtime.as_mut() else {
             return;
         };
         if runtime
-            .set_document_focus_visible_target(focus_visible_target)
+            .set_document_focus_owner_state(
+                focus_target,
+                focus_visible_target,
+                owner_focus_revision,
+            )
             .is_err()
         {
-            let _ = runtime.set_document_focus_visible_target(None);
+            let _ = runtime.set_document_focus_owner_state(None, None, owner_focus_revision);
         }
+    }
+
+    pub(crate) fn take_focus_request(&mut self) -> Option<ScriptFocusRequest> {
+        self.runtime.as_mut()?.take_focus_request()
+    }
+
+    pub(crate) fn acknowledge_focus_request(
+        &mut self,
+        request: ScriptFocusRequest,
+        focus_target: Option<NodeId>,
+        focus_visible_target: Option<NodeId>,
+        owner_focus_revision: u64,
+    ) -> bool {
+        self.runtime
+            .as_mut()
+            .and_then(|runtime| {
+                runtime
+                    .acknowledge_focus_request(
+                        request.generation,
+                        request.sequence,
+                        focus_target,
+                        focus_visible_target,
+                        owner_focus_revision,
+                    )
+                    .ok()
+            })
+            .unwrap_or(false)
     }
 
     pub(crate) fn set_document_hover_target(&mut self, hover_target: Option<NodeId>) {

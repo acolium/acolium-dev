@@ -7,7 +7,7 @@ use dom_binding::PointerEventDispatch;
 
 pub use dom_binding::{
     DocumentBindingError, DocumentGeneration, MAX_CLICK_LISTENERS,
-    MAX_EVENT_LISTENERS_PER_DOCUMENT, MAX_PENDING_SELECT_EVENTS, NodeHandle,
+    MAX_EVENT_LISTENERS_PER_DOCUMENT, MAX_PENDING_SELECT_EVENTS, NodeHandle, ScriptFocusRequest,
 };
 
 use std::{
@@ -645,6 +645,47 @@ impl ScriptRuntime {
         focus_target: Option<NodeId>,
     ) -> Result<(), DocumentBindingError> {
         self.dom_binding.set_document_focus_target(focus_target)
+    }
+
+    /// Supplies the owner focus state and its monotonic revision before a page task.
+    ///
+    /// An outstanding script focus request remains visible to script while the owner revision is
+    /// unchanged. A newer owner revision supersedes that optimistic state.
+    pub fn set_document_focus_owner_state(
+        &mut self,
+        focus_target: Option<NodeId>,
+        focus_visible_target: Option<NodeId>,
+        owner_focus_revision: u64,
+    ) -> Result<(), DocumentBindingError> {
+        self.dom_binding.set_document_focus_owner_state(
+            focus_target,
+            focus_visible_target,
+            owner_focus_revision,
+        )
+    }
+
+    /// Takes the latest focus request made during the current task checkpoint.
+    #[must_use]
+    pub fn take_focus_request(&mut self) -> Option<ScriptFocusRequest> {
+        self.dom_binding.take_focus_request()
+    }
+
+    /// Applies an owner acknowledgement if it matches the newest outstanding request.
+    pub fn acknowledge_focus_request(
+        &mut self,
+        generation: DocumentGeneration,
+        sequence: u64,
+        focus_target: Option<NodeId>,
+        focus_visible_target: Option<NodeId>,
+        owner_focus_revision: u64,
+    ) -> Result<bool, DocumentBindingError> {
+        self.dom_binding.acknowledge_focus_request(
+            generation,
+            sequence,
+            focus_target,
+            focus_visible_target,
+            owner_focus_revision,
+        )
     }
 
     /// Supplies the owner-resolved focused element when the focus-indication heuristic applies.
@@ -5146,6 +5187,234 @@ mod tests {
             Ok(ScriptValue::Boolean(true)),
             "a document without a focused area or document element returns null"
         );
+    }
+
+    #[test]
+    fn element_focus_and_blur_update_worker_state_synchronously() {
+        let mut document = Document::new();
+        let html = document
+            .create_element("html", Vec::new())
+            .expect("html fits the fixture");
+        let body = document
+            .create_element("body", Vec::new())
+            .expect("body fits the fixture");
+        let button = document
+            .create_element("button", vec![Attribute::new("id", "button")])
+            .expect("button fits the fixture");
+        let input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "input"),
+                    Attribute::new("type", "text"),
+                ],
+            )
+            .expect("input fits the fixture");
+        let hidden_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "hidden-input"),
+                    Attribute::new("type", "hidden"),
+                    Attribute::new("tabindex", "0"),
+                ],
+            )
+            .expect("hidden input fits the fixture");
+        let unsupported_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "unsupported-input"),
+                    Attribute::new("type", "email"),
+                ],
+            )
+            .expect("unsupported input fits the fixture");
+        let image_map_area = document
+            .create_element(
+                "area",
+                vec![
+                    Attribute::new("id", "image-map-area"),
+                    Attribute::new("href", "#target"),
+                    Attribute::new("tabindex", "0"),
+                ],
+            )
+            .expect("image-map area fits the fixture");
+        let generic = document
+            .create_element(
+                "div",
+                vec![
+                    Attribute::new("id", "generic"),
+                    Attribute::new("tabindex", "-1"),
+                ],
+            )
+            .expect("focusable generic fits the fixture");
+        let unfocusable = document
+            .create_element("div", vec![Attribute::new("id", "unfocusable")])
+            .expect("generic element fits the fixture");
+        let disabled = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "disabled"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .expect("disabled button fits the fixture");
+        document
+            .append_child(document.root(), html)
+            .expect("html is detached");
+        document.append_child(html, body).expect("body is detached");
+        for child in [
+            button,
+            input,
+            hidden_input,
+            unsupported_input,
+            image_map_area,
+            generic,
+            unfocusable,
+            disabled,
+        ] {
+            document
+                .append_child(body, child)
+                .expect("fixture target is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const button = document.getElementById('button');
+                  return button.focus instanceof Function && button.focus.length === 0 &&
+                    button.focus() === undefined && document.activeElement === button &&
+                    button.matches(':focus') && !button.matches(':focus-visible');
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "focus changes activeElement and :focus before the calling task continues; exception: {:?}",
+            runtime.last_exception_details()
+        );
+        let first_request = runtime
+            .take_focus_request()
+            .expect("focus creates a worker-to-owner request");
+        assert_eq!(first_request.sequence, 1);
+        assert_eq!(first_request.target, Some(button));
+        assert_eq!(first_request.previous_target, None);
+        assert_eq!(first_request.owner_focus_revision, 0);
+        runtime
+            .set_document_focus_owner_state(None, None, 0)
+            .expect("an outstanding script request keeps its optimistic target");
+        assert_eq!(
+            runtime.evaluate("document.activeElement === document.getElementById('button')"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert!(
+            runtime
+                .acknowledge_focus_request(
+                    first_request.generation,
+                    first_request.sequence,
+                    Some(button),
+                    None,
+                    0
+                )
+                .expect("the current request acknowledgement is valid")
+        );
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const button = document.getElementById('button');
+                  const input = document.getElementById('input');
+                  button.focus();
+                  const sameTargetIsNoop = document.activeElement === button;
+                  input.focus();
+                  const movedSynchronously = document.activeElement === input &&
+                    input.matches(':focus') && !button.matches(':focus');
+                  button.blur();
+                  const otherBlurIsNoop = document.activeElement === input;
+                  input.blur();
+                  return sameTargetIsNoop && movedSynchronously && otherBlurIsNoop &&
+                    document.activeElement === document.querySelector('body') &&
+                    document.querySelectorAll(':focus').length === 0;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "focus and blur are visible in the same JavaScript task"
+        );
+        let latest_request = runtime
+            .take_focus_request()
+            .expect("the latest request in the task is retained");
+        assert_eq!(latest_request.sequence, 3);
+        assert_eq!(latest_request.target, None);
+        assert_eq!(latest_request.previous_target, Some(input));
+        assert_eq!(
+            runtime.take_focus_request(),
+            None,
+            "the task exposes at most its latest coalesced focus request"
+        );
+        assert!(
+            !runtime
+                .acknowledge_focus_request(
+                    first_request.generation,
+                    first_request.sequence,
+                    Some(button),
+                    None,
+                    0
+                )
+                .expect("an older request acknowledgement is ignored")
+        );
+        runtime
+            .set_document_focus_owner_state(None, None, 1)
+            .expect("a newer owner revision supersedes the optimistic script request");
+        assert_eq!(
+            runtime.evaluate("document.activeElement === document.querySelector('body')"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert!(
+            !runtime
+                .acknowledge_focus_request(
+                    latest_request.generation,
+                    latest_request.sequence,
+                    None,
+                    None,
+                    0
+                )
+                .expect("a stale request acknowledgement is ignored")
+        );
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  document.getElementById('unfocusable').focus();
+                  document.getElementById('disabled').focus();
+                  document.getElementById('hidden-input').focus();
+                  document.getElementById('unsupported-input').focus();
+                  document.getElementById('image-map-area').focus();
+                  return document.activeElement === document.querySelector('body') &&
+                    document.querySelectorAll(':focus').length === 0;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "non-focusable and disabled elements do not change focus"
+        );
+        assert_eq!(runtime.take_focus_request(), None);
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const generic = document.getElementById('generic');
+                  generic.focus();
+                  return document.activeElement === generic && generic.matches(':focus');
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "negative tabindex permits script focus without joining sequential order"
+        );
+        let generic_request = runtime
+            .take_focus_request()
+            .expect("explicit negative tabindex is programmatically focusable");
+        assert_eq!(generic_request.sequence, 4);
+        assert_eq!(generic_request.target, Some(generic));
     }
 
     #[test]

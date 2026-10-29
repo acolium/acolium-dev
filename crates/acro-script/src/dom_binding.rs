@@ -4494,6 +4494,8 @@ const DOM_BOOTSTRAP: &str = r#"
         throw namedError("HierarchyRequestError", "The requested replacement would violate the node hierarchy");
       }
     } },
+    focus: { value() { bridge.requestFocus(handleFor(this)); } },
+    blur: { value() { bridge.requestBlur(handleFor(this)); } },
     append: { value() { insertElementChild(this, arguments, false); } },
     prepend: { value() { insertElementChild(this, arguments, true); } },
     closest: { value(selectors) {
@@ -4708,6 +4710,21 @@ pub struct NodeHandle {
     generation: DocumentGeneration,
     node_id: NodeId,
     _owner_thread_bound: PhantomData<Rc<()>>,
+}
+
+/// One trusted-fixture request to move the document's focused element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScriptFocusRequest {
+    /// The runtime document generation that produced the request.
+    pub generation: DocumentGeneration,
+    /// Monotonic request sequence within the document generation.
+    pub sequence: u64,
+    /// The focus target requested by script, or `None` for blur.
+    pub target: Option<NodeId>,
+    /// The previous worker-local target observed before this request.
+    pub previous_target: Option<NodeId>,
+    /// Owner focus revision supplied when the current task began.
+    pub owner_focus_revision: u64,
 }
 
 /// A rejected document or node operation at the script boundary.
@@ -4970,6 +4987,10 @@ struct BindingState {
     document: Option<Document>,
     target_target: Option<NodeId>,
     focus_target: Option<NodeId>,
+    focus_request_sequence: u64,
+    owner_focus_revision: u64,
+    pending_focus_request: Option<ScriptFocusRequest>,
+    outstanding_focus_request_sequence: Option<u64>,
     focus_visible_target: Option<NodeId>,
     hover_target: Option<NodeId>,
     active_target: Option<NodeId>,
@@ -5046,6 +5067,10 @@ impl DomBinding {
                 document: None,
                 target_target: None,
                 focus_target: None,
+                focus_request_sequence: 0,
+                owner_focus_revision: 0,
+                pending_focus_request: None,
+                outstanding_focus_request_sequence: None,
                 focus_visible_target: None,
                 hover_target: None,
                 active_target: None,
@@ -5065,6 +5090,10 @@ impl DomBinding {
         state.document = Some(document);
         state.target_target = None;
         state.focus_target = None;
+        state.focus_request_sequence = 0;
+        state.owner_focus_revision = 0;
+        state.pending_focus_request = None;
+        state.outstanding_focus_request_sequence = None;
         state.focus_visible_target = None;
         state.hover_target = None;
         state.active_target = None;
@@ -5118,6 +5147,9 @@ impl DomBinding {
         focus_target: Option<NodeId>,
     ) -> Result<(), DocumentBindingError> {
         let mut state = self.state.borrow_mut();
+        state.owner_focus_revision = state.owner_focus_revision.saturating_add(1);
+        state.pending_focus_request = None;
+        state.outstanding_focus_request_sequence = None;
         state.focus_target = None;
         state.focus_visible_target = None;
         let document = bound_document(&state)?;
@@ -5134,6 +5166,59 @@ impl DomBinding {
         }
         state.focus_target = focus_target;
         Ok(())
+    }
+
+    pub(crate) fn set_document_focus_owner_state(
+        &mut self,
+        focus_target: Option<NodeId>,
+        focus_visible_target: Option<NodeId>,
+        owner_focus_revision: u64,
+    ) -> Result<(), DocumentBindingError> {
+        let mut state = self.state.borrow_mut();
+        let owner_changed = state.owner_focus_revision != owner_focus_revision;
+        if state.outstanding_focus_request_sequence.is_some() && !owner_changed {
+            return Ok(());
+        }
+        state.pending_focus_request = None;
+        state.outstanding_focus_request_sequence = None;
+        state.focus_target = None;
+        state.focus_visible_target = None;
+        let document = bound_document(&state)?;
+        let (focus_target, focus_visible_target) =
+            resolved_focus_targets(document, focus_target, focus_visible_target);
+        state.owner_focus_revision = owner_focus_revision;
+        state.focus_target = focus_target;
+        state.focus_visible_target = focus_visible_target;
+        Ok(())
+    }
+
+    pub(crate) fn take_focus_request(&mut self) -> Option<ScriptFocusRequest> {
+        self.state.borrow_mut().pending_focus_request.take()
+    }
+
+    pub(crate) fn acknowledge_focus_request(
+        &mut self,
+        generation: DocumentGeneration,
+        sequence: u64,
+        focus_target: Option<NodeId>,
+        focus_visible_target: Option<NodeId>,
+        owner_focus_revision: u64,
+    ) -> Result<bool, DocumentBindingError> {
+        let mut state = self.state.borrow_mut();
+        if state.generation != Some(generation)
+            || state.outstanding_focus_request_sequence != Some(sequence)
+        {
+            return Ok(false);
+        }
+        let document = bound_document(&state)?;
+        let (focus_target, focus_visible_target) =
+            resolved_focus_targets(document, focus_target, focus_visible_target);
+        state.focus_target = focus_target;
+        state.focus_visible_target = focus_visible_target;
+        state.owner_focus_revision = owner_focus_revision;
+        state.outstanding_focus_request_sequence = None;
+        state.pending_focus_request = None;
+        Ok(true)
     }
 
     pub(crate) fn set_document_focus_visible_target(
@@ -5223,6 +5308,8 @@ impl DomBinding {
         state.generation = None;
         state.target_target = None;
         state.focus_target = None;
+        state.pending_focus_request = None;
+        state.outstanding_focus_request_sequence = None;
         state.focus_visible_target = None;
         state.hover_target = None;
         state.active_target = None;
@@ -6315,6 +6402,28 @@ impl DomBinding {
                 let handle =
                     parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
                 read_disabled_attribute(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "requestFocus",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                request_document_focus(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "requestBlur",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                request_document_blur(&state, handle)
                     .map_err(|error| throw_binding_error(&ctx, error))
             })?,
         )?;
@@ -7801,6 +7910,130 @@ fn set_tab_index(
     tab_index: i32,
 ) -> Result<(), DocumentBindingError> {
     set_attribute(state, handle, "tabindex", &tab_index.to_string())
+}
+
+fn request_document_focus(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document(&state, handle)?;
+    if !is_programmatically_focusable(document, handle.node_id)
+        || state.focus_target == Some(handle.node_id)
+    {
+        return Ok(());
+    }
+    queue_focus_request(&mut state, Some(handle.node_id))
+}
+
+fn request_document_blur(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    checked_document(&state, handle)?;
+    if state.focus_target != Some(handle.node_id) {
+        return Ok(());
+    }
+    queue_focus_request(&mut state, None)
+}
+
+fn queue_focus_request(
+    state: &mut BindingState,
+    target: Option<NodeId>,
+) -> Result<(), DocumentBindingError> {
+    let generation = state.generation.ok_or(DocumentBindingError::NoDocument)?;
+    let sequence = state
+        .focus_request_sequence
+        .checked_add(1)
+        .ok_or(DocumentBindingError::GenerationExhausted)?;
+    let previous_target = state.focus_target;
+    state.focus_request_sequence = sequence;
+    state.focus_target = target;
+    state.focus_visible_target = None;
+    state.outstanding_focus_request_sequence = Some(sequence);
+    state.pending_focus_request = Some(ScriptFocusRequest {
+        generation,
+        sequence,
+        target,
+        previous_target,
+        owner_focus_revision: state.owner_focus_revision,
+    });
+    Ok(())
+}
+
+fn is_programmatically_focusable(document: &Document, target: NodeId) -> bool {
+    if !query_selector_node_is_connected(document, target)
+        || document.is_within_disabled_supported_form_control(target)
+    {
+        return false;
+    }
+    let Some(NodeKind::Element(element)) = document.node(target).map(Node::kind) else {
+        return false;
+    };
+    let has_explicit_tab_index = element.attributes.iter().any(|attribute| {
+        attribute.name.eq_ignore_ascii_case("tabindex")
+            && parse_tab_index_long(&attribute.value).is_some()
+    });
+    let tag = element.tag_name.as_ref();
+    if tag.eq_ignore_ascii_case("area") {
+        return false;
+    }
+    if tag.eq_ignore_ascii_case("input") {
+        let input_type = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+            .map(|attribute| attribute.value.as_ref());
+        if input_type.is_some_and(|input_type| input_type.eq_ignore_ascii_case("hidden")) {
+            return false;
+        }
+        if has_explicit_tab_index {
+            return true;
+        }
+        return input_type.is_some_and(|input_type| {
+            ["button", "checkbox", "radio", "reset", "submit", "text"]
+                .iter()
+                .any(|supported| input_type.eq_ignore_ascii_case(supported))
+        });
+    }
+    if has_explicit_tab_index {
+        return true;
+    }
+    if ["button", "select", "textarea"]
+        .iter()
+        .any(|name| tag.eq_ignore_ascii_case(name))
+    {
+        return true;
+    }
+    if tag.eq_ignore_ascii_case("a") {
+        return element
+            .attributes
+            .iter()
+            .any(|attribute| attribute.name.eq_ignore_ascii_case("href"));
+    }
+    tag.eq_ignore_ascii_case("summary") && document.summary_details_owner(target).is_some()
+}
+
+fn resolved_focus_targets(
+    document: &Document,
+    focus_target: Option<NodeId>,
+    focus_visible_target: Option<NodeId>,
+) -> (Option<NodeId>, Option<NodeId>) {
+    let focus_target = focus_target.filter(|focus_target| {
+        document.node(*focus_target).is_some_and(|node| {
+            matches!(node.kind(), NodeKind::Element(_))
+                && query_selector_node_is_connected(document, *focus_target)
+        })
+    });
+    let focus_visible_target = focus_visible_target.filter(|focus_visible_target| {
+        focus_target == Some(*focus_visible_target)
+            && document.node(*focus_visible_target).is_some_and(|node| {
+                matches!(node.kind(), NodeKind::Element(_))
+                    && query_selector_node_is_connected(document, *focus_visible_target)
+            })
+    });
+    (focus_target, focus_visible_target)
 }
 
 fn parse_tab_index_long(value: &str) -> Option<i32> {
