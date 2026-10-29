@@ -972,6 +972,7 @@ pub struct ComputedStyle {
     pub relative_offset_x: f32,
     pub relative_offset_y: f32,
     pub color: Color,
+    pub opacity: f32,
     pub caret_color: CaretColor,
     pub background: Color,
     pub background_clip: BackgroundClip,
@@ -1053,6 +1054,7 @@ impl Default for ComputedStyle {
             relative_offset_x: 0.0,
             relative_offset_y: 0.0,
             color: Color::BLACK,
+            opacity: 1.0,
             caret_color: CaretColor::Auto,
             background: Color::TRANSPARENT,
             background_clip: BackgroundClip::BorderBox,
@@ -2374,6 +2376,7 @@ fn apply_property(
     use css::Property;
     match property {
         Property::Color(value) => style.color = value,
+        Property::Opacity(value) => style.opacity = value,
         Property::CaretColor(value) => style.caret_color = value,
         Property::BackgroundColor(value) => style.background = value,
         Property::BackgroundClip(value) => style.background_clip = value,
@@ -7259,6 +7262,25 @@ mod tests {
             styles.get(node_with_id(&document, "important")).object_fit,
             ObjectFit::ScaleDown
         );
+    }
+
+    #[test]
+    fn opacity_defaults_to_one_is_non_inherited_and_cascades() {
+        let document = parse(
+            "<style>#parent { opacity: .25; } #author { opacity: .75; } #important { opacity: .5 !important; } #important { opacity: .9; }</style><div id='parent'><div id='child'></div></div><div id='author'></div><div id='inline' style='opacity: 1e-1'></div><div id='important' style='opacity: .8'></div><div id='default'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(styles.get(node_with_id(&document, "parent")).opacity, 0.25);
+        assert_eq!(styles.get(node_with_id(&document, "child")).opacity, 1.0);
+        assert_eq!(styles.get(node_with_id(&document, "author")).opacity, 0.75);
+        assert_eq!(styles.get(node_with_id(&document, "inline")).opacity, 0.1);
+        assert_eq!(
+            styles.get(node_with_id(&document, "important")).opacity,
+            0.5
+        );
+        assert_eq!(styles.get(node_with_id(&document, "default")).opacity, 1.0);
     }
 
     #[test]

@@ -3,9 +3,10 @@
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Branch head (reviewed state): `f654ca6e` (`docs: record opacity preflight review`), parent `ffa8d84b`.
-- Current branch head before this handover review record: `f654ca6e`.
-- The unrelated `/reference/acrolium_architecture_handoff_20261029` ignore entry and `latest_source_20261029a.zip` remain untouched and excluded from commits.
+- Branch head before this opacity increment: `d292f8b2` (`docs: correct shared worker review history`), from the independent architecture/performance scaffold. Its review status was not confirmed in the opacity stream; it is not an opacity commit.
+- Latest exact-reviewed opacity handover: `255ff0cd` (`docs: record opacity plan review`); fresh GPT-6 Luna High exact review by `/root/review_opacity_handover_255ff0c` found no actionable findings.
+- The current worktree contains the first opacity increment in `crates/acro-style/src/css.rs`, `crates/acro-style/src/lib.rs`, `crates/acro-layout/src/lib.rs`, and five render-trace fixtures, plus this handover. Full local checks and both smoke scripts passed. It records non-inherited opacity parsing and visual subtree intervals; painting/compositing are not implemented yet.
+- The unrelated `/reference/acrolium_architecture_handoff_20261029` ignore entry, architecture scaffold files, scripts, and `latest_source_20261029a.zip` remain untouched and excluded from opacity commits.
 - Prior handover: `a983865b`, following the correction chain `916fed0`, `48142d9d`, `e9b820a4`, `92e455d0`, `ec7fa9b8`, `68b57ae` and `f199b1b`. Review by `/root/review_arch_a` found the stale handover after `916fed0`; our exact review also found that the SharedWorker key omitted its constructor URL. `f128a59d` added the URL, and exact review then identified the non-closing-scope and secure-context checks; `a9e50ff5` added those conditions. Fresh GPT-6 Luna High exact review of `a9e50ff5` found no actionable findings. This handover records those intervening commits and the current bounded CSS target.
 - The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
 - The unrelated working-tree addition `/reference/acrolium_architecture_handoff_20261029` in `.gitignore` and untracked `latest_source_20261029a.zip` remain untouched and must stay out of commits.
@@ -31,6 +32,9 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 - `96cae618` — `docs: tighten opacity budget handoff`. Fresh GPT-6 Luna High review by `/root/review_opacity_handover_96cae61` verified the byte arithmetic, 590-test baseline, exact one-path diff and no-CI state, but found a medium ambiguity: CPU layout/paint/scene creation can precede renderer preflight. This correction narrows the no-mutation guarantee to renderer-side GPU work and requires resize/rejection evidence at that boundary.
 - `ffa8d84b` — `docs: bound opacity preflight contract`. Fresh GPT-6 Luna High exact review by `/root/review_opacity_handover_ffa8d84` found no actionable findings, verified the renderer/CPU boundary, resize deferral, 64 MiB arithmetic, local-only/no-CI constraints, and passed exact diff and no-CI checks. Tests were not rerun for this docs-only commit.
 - `f654ca6e` — `docs: record opacity preflight review`. Fresh GPT-6 Luna High exact review by `/root/review_opacity_handover_f654ca6` found no actionable findings, verified its exact handover diff, current head/parent, opacity target, and local-only/no-CI constraints. The reviewer confirmed the existing unrelated working-tree changes remain excluded.
+- `255ff0cd` — `docs: record opacity plan review`. Fresh GPT-6 Luna High exact review by `/root/review_opacity_handover_255ff0c` found no actionable findings. It verified the handover's target, paths, caps, renderer preflight boundary, local-only/no-CI rules, and external scaffold exclusions.
+- `b9e47529` — `performance: define multitab measurement contract`. This parallel architecture/performance-scaffold commit adds only `docs/performance/01-multitab-memory-and-latency-methodology.md`; its fresh exact review was still running when this handover was updated. Keep it separate from the opacity implementation.
+- Parallel scaffold commits after `b9e47529` added the deterministic fixture generator (`7ad3fe00`), metric comparison (`46d1c238`), negative-latency validation (`1028e682`), the architecture execution plan (`cd53f8b9`), and its review-history correction (`d292f8b2`). Their files are not part of the opacity increment; do not stage them.
 - `92e455d0` — `docs: sync active address shortcut handover`. Fresh GPT-6 Luna High exact review by `/root/review_handover_92e455d` found no actionable findings, verified its 11-path target list against the pending feature scope, and passed `git diff --check` and `./scripts/assert-no-ci.sh`.
 - `e9b820a4` — `docs: record handover correction review`. Fresh GPT-6 Luna High exact review by `/root/review_handover_e9b820a` found no actionable findings; it confirmed the handover state/verification, exact path scope and local-only PR/CI constraints, and passed the exact diff and no-CI checks.
 - `ec7fa9b8` — `docs: record handover review correction`. Fresh GPT-6 Luna High exact review by `/root/handover_review_ec7fa9b` found that its handover was stale because the next address-shortcut implementation had begun in the working tree. This correction records that implementation and its verification before the feature commit.
@@ -56,6 +60,11 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 - At `916fed02`, `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` and `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed; the native smoke matched all nine checked-in RGB baselines and left tracked evidence unchanged. `git diff --check` and `./scripts/assert-no-ci.sh` passed. The native command needed host GUI access; the out-of-sandbox retry succeeded.
 - At current source head `a9e50ff5`, reran `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` and `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh`; both exited successfully. The native smoke needed host GUI access and its out-of-sandbox run succeeded. `git status` showed no changes to checked-in capture evidence.
 - At source revision `514a60dc`, `CARGO_NET_OFFLINE=true cargo +1.87.0 test --quiet --lib -p acro-style -p acro-layout -p acro-paint -p acro-scene --locked` passed all 590 tests: 260 style, 220 layout, 63 paint and 47 scene. These are pre-implementation baselines.
+- For the current opacity foundation, `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-layout opacity` passed all four new parser/cascade/layout tests. The wider style/layout/paint/scene run passed 594 tests: 262 style, 222 layout, 63 paint and 47 scene.
+- `cargo +1.87.0 fmt --all --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed with the opacity foundation. The author CSS fixture's single style block passed the source-preserving CSS scanner (`lexical_status: OK`, balanced; grammar status unknown); the fixture itself was unchanged.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed with the opacity foundation, including all workspace tests, 260 interactive-demo tests, both native-render tests, doc tests and strict Clippy.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed after refreshing five trace snapshots. Before writing them, each generated trace matched its previous snapshot exactly after removing only the newly printed `opacity: 1.0` field; no layout or paint output changed.
+- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed with host GUI/GPU access. All nine visual baselines, zoomed overlay and block-scroll probes matched; tracked RGB evidence remained unchanged. The CSS author fixture's one style block remained unchanged and passed the strict source-preserving lexical scanner (`lexical_status: OK`, balanced; grammar status unknown).
 
 ## Verification limits
 
@@ -64,6 +73,8 @@ The Stop and address-focus behavior have deterministic model/event coverage only
 ## Before/after observations
 
 Before the Stop slice, the toolbar exposed only Reload and gave users no visible way to cancel a pending main-document request. It now exposes the existing cancellation path while retaining the last committed view/history. Before the address-shortcut slice, users could focus the address field only by pointer or sequential keyboard navigation; Command/Control+L now selects the current value directly, clears stale page/toolbar focus, and leaves route/history state unchanged until submission.
+
+The current opacity foundation adds a default-one, non-inherited `opacity` computed value and identifies supported nested block/flex subtree intervals in visual order, including flex `order`. Existing no-opacity trace geometry, paint counts and native RGB evidence are unchanged; trace text now prints the default property. This checkpoint does not yet alter rendered pixels or provide user-visible opacity compositing.
 
 ## Known limitations and risks
 
@@ -98,8 +109,8 @@ The normative behavior is in [CSS Color Module Level 3 §3.2](https://www.w3.org
 1. Read `/docs/agents/MASTER_AGENT_PLAN.md`, `/docs/agents/NEXT_AGENT_PLAN.md`, `/docs/architecture/03-render-pipeline.md`, `/docs/performance/00-performance-charter.md`, the paint/GPU component contracts and local testing docs.
 2. Inspect `ComputedStyle` and declaration parsing in `crates/acro-style/src/css.rs`; block/flex paint traversal and group boundaries in `crates/acro-paint/src/lib.rs`; WGPU draw batches, capture targets and renderer memory stats in `crates/acro-gpu-wgpu/src/macos.rs`.
 3. Re-run both established smoke baselines at the current source head before implementation; compare all output outside the opacity fixture.
-4. Implement the parser, visual subtree metadata, grouped outline sidecars and WGPU path as one coherent vertical slice. Stage only the exact opacity source, test, evidence and required docs paths; leave all unrelated scaffold files unstaged.
-5. Commit the green slice, review that exact commit with a fresh GPT-6 Luna High sub-agent, record its outcome in the handover, and only then begin another commit. Keep the branch local and `.github/workflows/` absent.
+4. The parser/layout increment is now complete and its opacity-free traces/native pixels passed. Next implement paint/scene command ownership and grouped-outline sidecars, with tests preserving original clip/scroll mappings. Then implement WGPU nested targets and renderer-entry preflight; finish with native RGB evidence and the rendering/performance/testing/roadmap documentation. Do not claim the target complete until its full stop condition is proven.
+5. Stage only the exact opacity source, tests, evidence and required docs paths; leave the unrelated scaffold files unstaged. Review each exact commit with a fresh GPT-6 Luna High sub-agent before creating the next commit. Keep the branch local and `.github/workflows/` absent.
 
 ## Invariants to preserve
 

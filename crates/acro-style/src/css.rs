@@ -25,6 +25,7 @@ const HOVERED_NODE_BITS: usize = 64;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
     Color(Color),
+    Opacity(f32),
     CaretColor(CaretColor),
     BackgroundColor(Color),
     BackgroundClip(BackgroundClip),
@@ -3238,6 +3239,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::Color)
                 .into_iter()
                 .collect(),
+            "opacity" => parse_opacity(value)
+                .map(Property::Opacity)
+                .into_iter()
+                .collect(),
             "caret-color" => parse_caret_color(value)
                 .map(Property::CaretColor)
                 .into_iter()
@@ -4695,6 +4700,11 @@ fn parse_non_negative_finite_number(source: &str) -> Option<f32> {
     (value.is_finite() && value >= 0.0).then_some(value)
 }
 
+fn parse_opacity(source: &str) -> Option<f32> {
+    let value = parse_css_number(trim_css_whitespace(source))?;
+    value.is_finite().then_some(value.clamp(0.0, 1.0) as f32)
+}
+
 fn parse_tab_size(source: &str) -> Option<TabSize> {
     let source = trim_css_whitespace(source);
     if let Ok(value) = source.parse::<f32>() {
@@ -5363,6 +5373,27 @@ mod tests {
                 Property::BackgroundClip(BackgroundClip::ContentBox),
             ]
         );
+    }
+
+    #[test]
+    fn parses_finite_opacity_numbers_and_clamps_to_unit_interval() {
+        assert_eq!(
+            parse_declarations(
+                "opacity:0; opacity:.25; opacity:1e-3; opacity:-2; opacity:3; opacity:+0.5;"
+            ),
+            [
+                Property::Opacity(0.0),
+                Property::Opacity(0.25),
+                Property::Opacity(0.001),
+                Property::Opacity(0.0),
+                Property::Opacity(1.0),
+                Property::Opacity(0.5),
+            ]
+        );
+        assert!(parse_declarations(
+            "opacity:; opacity:NaN; opacity:Infinity; opacity:1e309; opacity:1e; opacity:0.5px; opacity:calc(0.5); opacity:var(--alpha);"
+        )
+        .is_empty());
     }
 
     #[test]

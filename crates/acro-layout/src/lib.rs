@@ -325,6 +325,16 @@ pub struct BlockScrollPort {
     pub max_scroll_x: f32,
 }
 
+/// One supported non-root block/flex opacity subtree in visual preorder.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LayoutOpacityGroup {
+    pub node: NodeId,
+    pub parent_group: Option<u32>,
+    pub start_order: u32,
+    pub end_order: u32,
+    pub opacity: f32,
+}
+
 pub struct ClipContextCursor<'a> {
     contexts: &'a [ClipContext],
     next_context: usize,
@@ -520,6 +530,7 @@ pub struct LayoutOutput {
     pub text_input_hit_fragment: Option<TextInputHitFragment>,
     pub textarea_scroll_hit_regions: Vec<TextareaScrollHitRegion>,
     pub block_scroll_ports: Vec<BlockScrollPort>,
+    pub opacity_groups: Vec<LayoutOpacityGroup>,
     pub paint_order: Vec<PaintItem>,
     pub clip_contexts: Vec<ClipContext>,
     pub copy_text_nodes: Vec<CopyTextNode>,
@@ -561,6 +572,8 @@ pub struct LayoutMemoryStats {
     pub textarea_scroll_hit_region_capacity_bytes: usize,
     pub block_scroll_port_count: usize,
     pub block_scroll_port_capacity_bytes: usize,
+    pub opacity_group_count: usize,
+    pub opacity_group_capacity_bytes: usize,
     pub paint_order_count: usize,
     pub paint_order_capacity_bytes: usize,
     pub clip_context_count: usize,
@@ -582,6 +595,7 @@ impl LayoutMemoryStats {
             .saturating_add(self.image_fragment_capacity_bytes)
             .saturating_add(self.textarea_scroll_hit_region_capacity_bytes)
             .saturating_add(self.block_scroll_port_capacity_bytes)
+            .saturating_add(self.opacity_group_capacity_bytes)
             .saturating_add(self.paint_order_capacity_bytes)
             .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
@@ -622,6 +636,11 @@ impl LayoutOutput {
                 .block_scroll_ports
                 .capacity()
                 .saturating_mul(std::mem::size_of::<BlockScrollPort>()),
+            opacity_group_count: self.opacity_groups.len(),
+            opacity_group_capacity_bytes: self
+                .opacity_groups
+                .capacity()
+                .saturating_mul(std::mem::size_of::<LayoutOpacityGroup>()),
             paint_order_count: self.paint_order.len(),
             paint_order_capacity_bytes: self
                 .paint_order
@@ -808,6 +827,7 @@ fn layout_document_with_tab_refinement_limit(
     let mut copy_hard_breaks_before_next_text = 0_u32;
     let mut node_order = vec![u32::MAX; document.len()];
     let mut flex_paint_parents = Vec::new();
+    let mut has_opacity_group_candidate = false;
     let mut next_node_order = 0_u32;
     let mut events = vec![Event::Visit {
         node_id: document.root(),
@@ -864,6 +884,7 @@ fn layout_document_with_tab_refinement_limit(
                     style.overflow_x = Overflow::Visible;
                     style.overflow_y = Overflow::Visible;
                 }
+                has_opacity_group_candidate |= is_opacity_group_candidate(node, style);
                 if style.display == Display::None {
                     continue;
                 }
@@ -2515,7 +2536,9 @@ fn layout_document_with_tab_refinement_limit(
     output.peak_flex_order_capacity_bytes = flow.peak_flex_order_capacity_bytes;
     output.peak_justify_opportunity_capacity_bytes = flow.peak_justify_opportunity_capacity_bytes;
     let mut clip_subtree_lengths = Vec::new();
-    let visual_order_scratch_bytes = if flex_paint_parents.is_empty() {
+    let visual_order_scratch_bytes = if flex_paint_parents.is_empty()
+        && !has_opacity_group_candidate
+    {
         0
     } else {
         clip_subtree_lengths.reserve(output.clip_contexts.len());
@@ -2531,6 +2554,7 @@ fn layout_document_with_tab_refinement_limit(
             &flex_paint_parents,
             &mut node_order,
             next_node_order as usize,
+            &mut output.opacity_groups,
         );
         for (context, subtree_len) in output.clip_contexts.iter_mut().zip(&clip_subtree_lengths) {
             if let Some(fragment) = usize::try_from(context.source_box_index)
@@ -2785,13 +2809,30 @@ fn build_visual_node_order(
     flex_paint_parents: &[bool],
     node_order: &mut [u32],
     expected_node_count: usize,
+    opacity_groups: &mut Vec<LayoutOpacityGroup>,
 ) -> usize {
+    enum VisualOrderEvent {
+        Visit(NodeId),
+        ExitOpacityGroup(usize),
+    }
+
     let mut pending = Vec::new();
     let mut children = Vec::new();
+    let mut active_opacity_groups = Vec::new();
     let mut next_order = 0_u32;
-    pending.push(document.root());
+    pending.push(VisualOrderEvent::Visit(document.root()));
 
-    while let Some(node_id) = pending.pop() {
+    while let Some(event) = pending.pop() {
+        let node_id = match event {
+            VisualOrderEvent::Visit(node_id) => node_id,
+            VisualOrderEvent::ExitOpacityGroup(group_index) => {
+                if let Some(group) = opacity_groups.get_mut(group_index) {
+                    group.end_order = next_order;
+                }
+                active_opacity_groups.pop();
+                continue;
+            }
+        };
         let Some(node) = document.node(node_id) else {
             continue;
         };
@@ -2802,6 +2843,22 @@ fn build_visual_node_order(
         if styles.get(node_id).display == Display::None {
             continue;
         }
+
+        let style = styles.get(node_id);
+        let group_index = if is_opacity_group_candidate(node, style) {
+            let group_index = opacity_groups.len();
+            opacity_groups.push(LayoutOpacityGroup {
+                node: node_id,
+                parent_group: active_opacity_groups.last().map(|index| *index as u32),
+                start_order: next_order.saturating_sub(1),
+                end_order: next_order,
+                opacity: style.opacity,
+            });
+            active_opacity_groups.push(group_index);
+            Some(group_index)
+        } else {
+            None
+        };
 
         children.clear();
         let mut child = node.first_child();
@@ -2826,18 +2883,35 @@ fn build_visual_node_order(
                 )
             });
         }
-        pending.extend(children.iter().rev().copied());
+        if let Some(group_index) = group_index {
+            pending.push(VisualOrderEvent::ExitOpacityGroup(group_index));
+        }
+        pending.extend(children.iter().rev().copied().map(VisualOrderEvent::Visit));
     }
 
     debug_assert_eq!(next_order as usize, expected_node_count);
     pending
         .capacity()
-        .saturating_mul(std::mem::size_of::<NodeId>())
+        .saturating_mul(std::mem::size_of::<VisualOrderEvent>())
         .saturating_add(
             children
                 .capacity()
                 .saturating_mul(std::mem::size_of::<NodeId>()),
         )
+        .saturating_add(
+            active_opacity_groups
+                .capacity()
+                .saturating_mul(std::mem::size_of::<usize>()),
+        )
+}
+
+fn is_opacity_group_candidate(node: &acro_dom::Node, style: ComputedStyle) -> bool {
+    if style.opacity >= 1.0 || !matches!(style.display, Display::Block | Display::Flex) {
+        return false;
+    }
+    matches!(node.kind(), NodeKind::Element(element)
+        if !element.tag_name.eq_ignore_ascii_case("html")
+            && !element.tag_name.eq_ignore_ascii_case("body"))
 }
 
 fn link_target_for(
@@ -9040,6 +9114,56 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["A", "B", "C", "D"]
         );
+    }
+
+    #[test]
+    fn opacity_groups_follow_nested_and_flex_visual_order() {
+        let document = parse(
+            "<div id='outer' style='opacity:.5'><div id='before'></div><div id='inner' style='opacity:0'></div><div id='after'></div></div><div id='flex' style='display:flex;opacity:.8'><div id='late' style='width:10px;height:10px;order:2;opacity:.3'></div><div id='early' style='width:10px;height:10px;order:-1;opacity:.4'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 80.0), &FixedMeasurer).unwrap();
+        let group_for = |id: &str| {
+            let node = node_with_id(&document, id);
+            layout
+                .opacity_groups
+                .iter()
+                .enumerate()
+                .find(|(_, group)| group.node == node)
+                .unwrap_or_else(|| panic!("missing opacity group for {id}"))
+        };
+
+        let (outer_index, outer) = group_for("outer");
+        let (_, inner) = group_for("inner");
+        assert_eq!(inner.parent_group, Some(outer_index as u32));
+        assert!(outer.start_order < inner.start_order);
+        assert!(inner.end_order <= outer.end_order);
+        assert_eq!(inner.opacity, 0.0);
+
+        let (flex_index, flex) = group_for("flex");
+        let (early_index, early) = group_for("early");
+        let (_, late) = group_for("late");
+        assert_eq!(early.parent_group, Some(flex_index as u32));
+        assert_eq!(late.parent_group, Some(flex_index as u32));
+        assert!(flex.start_order < early.start_order);
+        assert!(early.end_order <= late.start_order);
+        assert!(late.end_order <= flex.end_order);
+        assert_eq!(layout.opacity_groups[early_index].opacity, 0.4);
+    }
+
+    #[test]
+    fn opacity_groups_exclude_canvas_roots_inline_elements_and_full_opacity() {
+        let document = parse(
+            "<html style='opacity:.4'><body style='opacity:.2'><main id='full' style='opacity:1'><span id='inline' style='opacity:.5'></span></main></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 80.0), &FixedMeasurer).unwrap();
+
+        assert!(layout.opacity_groups.is_empty());
     }
 
     #[test]
