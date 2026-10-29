@@ -3,10 +3,10 @@
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head: `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` (`browser: expose Stop for pending external loads`), parent `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848`.
-- Current branch head before the address-shortcut feature commit: `e9b820a4` (`docs: record handover correction review`), parent `92e455d0`.
-- Source head: `4ba34874c8dcf8ccb421bbd541b05dbb0978a713`; the Command/Control+L feature is in the working tree and has not yet been committed. The unrelated `/reference/acrolium_architecture_handoff_20261029` ignore entry and `latest_source_20261029a.zip` remain untouched and excluded from this work.
-- Prior handover: `e9b820a4`, following the correction chain `92e455d0`, `ec7fa9b8`, `68b57ae` and `f199b1b`. Fresh GPT-6 Luna High exact review by `/root/review_handover_e9b820a` found no actionable findings, confirmed the active target scope and handover evidence, and passed the exact diff and no-CI checks. The next commit will contain the verified address-shortcut feature and this review record.
+- Source head: `48142d9d4701d125e0c7b2ec8ad835aeafa78b75` (`browser: add address focus shortcut`), parent `e9b820a4565d08c2ce6751399edc428b46a8e0fb`.
+- Current branch head before this handover correction: `48142d9d` (`browser: add address focus shortcut`), parent `e9b820a4`.
+- The unrelated `/reference/acrolium_architecture_handoff_20261029` ignore entry and `latest_source_20261029a.zip` remain untouched and excluded from commits.
+- Prior handover: `e9b820a4`, following the correction chain `92e455d0`, `ec7fa9b8`, `68b57ae` and `f199b1b`. Fresh GPT-6 Luna High exact review by `/root/review_address_shortcut_48142d9` found no actionable source issues but reported P2 because the handover still described the feature as uncommitted and omitted the source commit/review result. This correction records that outcome and the next bounded CSS target.
 - The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
 - The unrelated working-tree addition `/reference/acrolium_architecture_handoff_20261029` in `.gitignore` and untracked `latest_source_20261029a.zip` remain untouched and must stay out of commits.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate correction commit and review that correction before continuing.
@@ -15,9 +15,14 @@
 
 The existing Reload toolbar slot now displays Stop while an external main-document request is pending. Pointer activation and focused Enter activation cancel the pending request, clear its pending history action and loading status, keep the attempted URL visible, preserve the committed page/history and reject a late response by request identity. The slot returns to Reload when idle. Linked-resource requests and navigation policy are unchanged.
 
+## Target completed — Command/Control+L focuses the address field
+
+`48142d9d` maps Command+L on macOS (and Control+L through the command/control abstraction) to browser-owned address focus. It selects the full current value, clears page focus and transient toolbar press state, accepts committed replacement text without navigating until Enter, and keeps navigation/history unchanged. The focused shortcut never becomes a page-worker task; unmodified L remains ordinary text input.
+
 ## Commits and exact reviews
 
 - `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` — `browser: expose Stop for pending external loads`. Fresh GPT-6 Luna High exact review by `/root/stop_commit_review_4ba3487` against `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848` found no actionable findings. The reviewer checked toolbar labels and activation, pending-state cleanup, cancellation dispatch, late-response rejection, documentation and tests; it ran `git diff --check` but did not run tests.
+- `48142d9d4701d125e0c7b2ec8ad835aeafa78b75` — `browser: add address focus shortcut`. Fresh GPT-6 Luna High exact review by `/root/review_address_shortcut_48142d9` found no actionable source issues and passed `git diff --check`; its P2 finding was that the handover was stale after this commit. This correction records the review and the next target.
 - `92e455d0` — `docs: sync active address shortcut handover`. Fresh GPT-6 Luna High exact review by `/root/review_handover_92e455d` found no actionable findings, verified its 11-path target list against the pending feature scope, and passed `git diff --check` and `./scripts/assert-no-ci.sh`.
 - `e9b820a4` — `docs: record handover correction review`. Fresh GPT-6 Luna High exact review by `/root/review_handover_e9b820a` found no actionable findings; it confirmed the handover state/verification, exact path scope and local-only PR/CI constraints, and passed the exact diff and no-CI checks.
 - `ec7fa9b8` — `docs: record handover review correction`. Fresh GPT-6 Luna High exact review by `/root/handover_review_ec7fa9b` found that its handover was stale because the next address-shortcut implementation had begun in the working tree. This correction records that implementation and its verification before the feature commit.
@@ -33,51 +38,57 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 
 - Focused command `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo pending_external_load_can_be_stopped` passed both new tests.
 - Before address-shortcut implementation, all four named baseline tests passed individually: `command_shortcuts_map_plus_minus_and_zero_to_zoom_keys`, `chrome_and_internal_command_keys_do_not_dispatch_to_the_page`, `address_tab_focus_selects_text_and_space_does_not_submit` and `address_field_submits_validated_https_without_changing_fixture_history`.
-- The new `command_l_focuses_selects_and_replaces_address_without_navigating` demo test and `command_shortcuts_map_plus_minus_and_zero_to_zoom_keys` adapter test passed on the active working tree. The prior focused baseline tests also passed before implementation.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on the active working tree: workspace checks, workspace unit/doc tests, example tests and strict Clippy passed, including all 260 interactive-demo tests and both native-render tests. One live HTTPS transport test was ignored because it requires network access. The script's no-hosted-CI assertion also passed.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the active working tree.
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 run -p acro-platform-macos --example interactive_demo` built and launched the native executable. CUA could not attach to the window (app lookup failed/timed out); the process was stopped. No native interaction or changed-pixel presentation was observed.
-- The exact feature reviewer performed source review and `git diff --check`; the reviewer did not rerun tests.
-- For handover commit `68b57ae`, the reviewer confirmed the new target selectors and test names and successfully compiled both targets with `cargo test --no-run`; its separate execution attempt stalled before harness output and was interrupted. Our four listed baseline test runs passed. This correction is documentation-only; validate it with `git diff --check`, the no-CI guard and a fresh exact review.
-- For handover commit `92e455d0`, fresh GPT-6 Luna High review found no actionable findings, confirmed the staged target list matched the active scope, and passed `git diff --check` and `./scripts/assert-no-ci.sh`. This handover correction is documentation-only; check its diff and no-CI guard, then require its exact review before creating the shortcut feature commit.
-- For handover commit `e9b820a4`, fresh GPT-6 Luna High review found no actionable findings, confirmed the active target and evidence, and passed `git diff --check` and `./scripts/assert-no-ci.sh`. The shortcut implementation and full local gate are already green; the feature commit is the next bounded concern.
+- `command_l_focuses_selects_and_replaces_address_without_navigating` passed, covering page and toolbar focus, pressed-state cleanup, re-selection, text replacement and unchanged navigation/history. `command_shortcuts_map_plus_minus_and_zero_to_zoom_keys` passed, covering Command/Control+L mapping and unmodified L. The page-task regression also confirms the command is browser-owned.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on the feature commit: workspace checks, unit/doc tests, example tests and strict Clippy passed, including all 260 interactive-demo tests and both native-render tests. One live HTTPS transport test was ignored because it requires network access. The script's no-hosted-CI assertion also passed.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the feature commit.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 run -p acro-platform-macos --example interactive_demo` built and launched the native executable. The desktop inventory showed Acrolium Preview, but CUA could not attach to the app by bundle ID before timeout. No physical key event or changed-pixel presentation was observed.
+- Fresh exact review of `48142d9d` by `/root/review_address_shortcut_48142d9` found no actionable source issues and passed `git diff --check`. It found the stale handover state recorded above; the reviewer did not rerun tests.
+- For handover commit `68b57ae`, the reviewer confirmed the test names/target selectors and successfully compiled both test targets with `cargo test --no-run`; its separate execution attempt stalled before harness output and was interrupted. Our four baseline test runs passed.
+- For handover commits `92e455d0` and `e9b820a4`, fresh GPT-6 Luna High reviews found no actionable findings, confirmed the target and verification records, and passed their exact diff and no-CI checks.
 
 ## Verification limits
 
-The Stop behavior has deterministic model/event coverage only. Physical macOS pointer/keyboard delivery, live URLSession cancellation, native rendering, non-macOS runtime, assistive technology, allocation/RSS and latency were not verified. The ignored HTTPS test is the only network-dependent full-gate case. Full CSS 3.0 and ECMAScript 2026 conformance remain unproven. The limited external-page worker remains script-free, and the preview URL path is not a production network security boundary.
+The Stop and address-focus behavior have deterministic model/event coverage only. Physical macOS pointer/keyboard delivery, live URLSession cancellation, native rendering, non-macOS runtime, assistive technology, allocation/RSS and latency were not verified. The ignored HTTPS test is the only network-dependent full-gate case. Full CSS 3.0 and ECMAScript 2026 conformance remain unproven. The limited external-page worker remains script-free, and the preview URL path is not a production network security boundary.
 
 ## Before/after observations
 
-Before this slice, the application already had loader cancellation and stale-completion rejection, but the toolbar exposed only Reload and gave users no visible way to stop a pending main-document request. It now exposes the existing cancellation path in the Reload slot and retains the last committed view/history while the attempt is stopped.
+Before the Stop slice, the toolbar exposed only Reload and gave users no visible way to cancel a pending main-document request. It now exposes the existing cancellation path while retaining the last committed view/history. Before the address-shortcut slice, users could focus the address field only by pointer or sequential keyboard navigation; Command/Control+L now selects the current value directly, clears stale page/toolbar focus, and leaves route/history state unchanged until submission.
 
 ## Known limitations and risks
 
 - The native CUA bridge did not attach to the demo window, so this commit's rendered label and physical input were not observed in the running app.
+- Native Command+L input and pixel presentation remain unverified because the CUA bridge timed out while attaching to Acrolium Preview.
 - Cancellation is limited to the main-document request. It does not cancel linked stylesheet/image work.
 - The preview continues to have incomplete URL destination policy and is not suitable as a production security boundary.
 - This toolbar improvement does not establish full CSS, ECMAScript or browser readiness.
 
-## Why this agent stopped
+## Why this handover is being corrected
 
-The address shortcut is implemented and locally green in the working tree; both handover corrections (`92e455d0` and `e9b820a4`) received clean fresh exact reviews, recorded above. The next coherent commit is the feature itself. The broader product-readiness goal remains active.
+Fresh exact review of `48142d9d` found no actionable source issue, but it correctly reported that this handover still described the feature as uncommitted. This correction records the source commit, its verification and review, and the next bounded target before another source commit. The overall CSS/ECMAScript/browser-readiness goal remains active.
 
-## Active bounded target — Command/Control+L focuses the address field
+## Next bounded target — CSS Color 3 block-group opacity
 
-Add the conventional browser shortcut that moves focus to the existing address field and selects its full current value, so subsequent committed text replaces it. Map Command+L on macOS and Control+L on platforms using the current command/control abstraction. Reuse the address field's existing validation and submission behavior. The implementation is currently uncommitted in `crates/acro-platform/src/lib.rs`, `crates/acro-platform-macos/src/lib.rs`, `crates/acro-platform-macos/examples/interactive_demo.rs`, `crates/acro-platform-macos/examples/native_render.rs`, `docs/architecture/04-platform-scene-gpu.md`, `docs/evidence/address-shortcut.md`, `docs/evidence/browser-navigation-controller.md`, `docs/evidence/interactive-demo.md`, `docs/platform/macos.md`, `docs/roadmap/00-roadmap.md` and `docs/testing/00-testing-strategy.md`. The `.gitignore` change and ZIP artifact are unrelated and must not be staged.
+Implement the first bounded CSS Color Module Level 3 `opacity` subset for block and flex-container boxes. A supported element's background, borders and complete descendant paint (including text and images) must be composited as one group; multiplying alpha into each draw command is insufficient because overlapping children would blend differently. The value is non-inherited, defaults to `1`, accepts a finite CSS number and clamps to `[0, 1]`. Values at `1` bypass group rendering; at `0`, paint is suppressed while layout, hit testing, pointer/focus routing and document state stay intact. The supported slice includes nested block/flex groups and preserves the renderer's current paint order. Inline element opacity, filters, blend modes, SVG, animation and z-index/complete stacking-context behavior remain outside the slice.
 
-**Invariants:** consume the shortcut as browser chrome input without dispatching it to fixture JavaScript. Clear prior page keyboard/link focus and pressed-toolbar state, select the full current address, request the needed redraw, and leave the document and history unchanged until submission. Repeating the shortcut while the address field is focused selects the value again. Ordinary L keeps its current behavior. Do not add URL search/provider behavior, other shortcuts or native text claims.
+The normative behavior is in [CSS Color Module Level 3 §3.2](https://www.w3.org/TR/css-color-3/#transparency), which applies opacity after rendering the element and descendants to an RGBA offscreen image, and [Compositing and Blending Level 1 §8](https://www.w3.org/TR/compositing-1/#compositing-groups), which defines group composition. Do not claim general CSS 3.0 conformance from this subset.
 
-**Evidence:** adapter tests for Command/Control+L mapping and unmodified L; demo tests for focusing/selecting the address from page and toolbar focus, replacing the selection with committed text, repeat invocation, page-focus cleanup and no page-task dispatch. Regress Tab/Shift+Tab address focus, Enter submission, Escape restoration, Stop/Reload and Command/Control+R. Run focused platform and demo tests, the complete local gate, formatting, diff checks and the no-CI guard. Record native UI limits if CUA attachment remains unavailable.
+**Scope:** style parsing/cascade/computed value, layout-to-paint group boundaries for supported block/flex boxes, a reusable bounded WGPU offscreen-group path, memory accounting, deterministic paint tests, native RGB evidence and the relevant architecture/performance/roadmap/testing/evidence docs. Establish exact file scope from current code after reading the required component contracts.
 
-**Current verification:** the focused adapter/demo tests and full `./scripts/check-local.sh` passed; formatting, diff and no-CI guards passed. The full gate ran against the active worktree. Native UI input/pixel presentation is unverified because the desktop CUA bridge could not attach to the demo window.
+**Invariants:** a group applies opacity once after its subtree is painted; nested group opacity composes multiplicatively. Preserve source paint order and all layout geometry, interaction hit regions, focus and navigation behavior. `opacity:1` adds no compositing pass. Reuse retained group targets without per-frame allocation churn; set a hard byte and nesting budget, account for it, and test the deterministic outcome when that budget is reached. Do not allocate without a bound or silently apply opacity per primitive.
 
-**Stop condition:** Command/Control+L selects the address without changing page/history or dispatching to the page, ordinary L remains unchanged, local gates pass, and the exact feature commit receives a fresh review before another commit.
+**Evidence:** establish and retain `./scripts/render-smoke.sh` and `./scripts/native-render-smoke.sh` baselines before changing rendering. Add parser/cascade tests for default, non-inheritance, clamping and malformed values; paint/group-order tests for nested groups; and a fresh native RGB capture that distinguishes group opacity from per-command alpha using overlapping descendants at opacity 0, 0.5 and 1. Verify hit testing/layout invariance and the offscreen byte/depth budget. Run `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, both smoke scripts, formatting, `git diff --check` and `./scripts/assert-no-ci.sh`; inspect memory accounting and compare captured output before/after.
 
-## Remaining actions for the active target
+**Non-goals:** inline element opacity, stacking/z-index redesign, filters, blending, transformed or animated opacity, support claims for SVG, and enabling external-page scripts.
 
-1. Inspect the complete source/docs diff and stage only the 11 target paths listed above plus this handover review record; exclude `.gitignore` and `latest_source_20261029a.zip`.
-2. Commit the verified feature as one coherent concern. Require a fresh GPT-6 Luna High subagent to review that exact commit before beginning another commit; resolve actionable findings in a separate correction commit and review it before continuing.
-3. After the exact feature review is clean, choose the next bounded readiness gap from current source and roadmap evidence, update this handover before starting that implementation, and preserve the local-only PR/CI constraints.
+**Stop condition:** the supported block/flex subtree is composited correctly as a group for nested and overlapping content, zero/one/clamped values behave as specified within this subset, layout and interaction geometry remain unchanged, renderer memory stays within an explicit tested bound, fresh native RGB evidence matches expectations, local gates pass, and the exact implementation commit receives a fresh GPT-6 Luna High review before another commit.
+
+## First actions
+
+1. Read `/docs/agents/MASTER_AGENT_PLAN.md`, `/docs/agents/NEXT_AGENT_PLAN.md`, `/docs/architecture/03-render-pipeline.md`, `/docs/performance/00-performance-charter.md`, the paint/GPU component contracts and local testing docs.
+2. Inspect `ComputedStyle` and declaration parsing in `crates/acro-style/src/css.rs`; block/flex paint traversal and group boundaries in `crates/acro-paint/src/lib.rs`; WGPU draw batches, capture targets and renderer memory stats in `crates/acro-gpu-wgpu/src/macos.rs`.
+3. Establish `./scripts/render-smoke.sh`, `./scripts/native-render-smoke.sh` and the relevant style/layout/paint test baselines. Record unchanged reference output before editing.
+4. Set exact group-target byte/depth limits and the budget-exhaustion outcome before implementing the renderer path. Stage only the chosen opacity files and this handover update; leave the unrelated `.gitignore` line and `latest_source_20261029a.zip` untouched.
+5. Make one coherent implementation commit, review that exact commit with a fresh GPT-6 Luna High sub-agent, record its outcome in the handover, and only then begin another commit. Keep the branch local and `.github/workflows/` absent.
 
 ## Invariants to preserve
 
