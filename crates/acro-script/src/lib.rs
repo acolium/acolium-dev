@@ -12110,6 +12110,150 @@ mod tests {
     }
 
     #[test]
+    fn element_click_dispatches_an_untrusted_synthetic_pointer_event_synchronously() {
+        let mut document = Document::new();
+        let parent = document
+            .create_element("div", vec![Attribute::new("id", "parent")])
+            .expect("parent fits default document limits");
+        let target = document
+            .create_element("div", vec![Attribute::new("id", "target")])
+            .expect("target fits default document limits");
+        document
+            .append_child(document.root(), parent)
+            .expect("parent is detached");
+        document
+            .append_child(parent, target)
+            .expect("target is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.parent = document.getElementById('parent'); globalThis.target = document.getElementById('target'); globalThis.trace = []; target.addEventListener('click', event => { trace.push(['target', event.isTrusted, event.detail, event.pointerId, event.pointerType, event.isPrimary, event.clientX, event.clientY, event.width, event.height, event.pressure, event.bubbles, event.cancelable, event.composed, event.target === target, Object.isFrozen(event), Reflect.set(event, 'isTrusted', true)].join(':')); target.click(); }); parent.addEventListener('click', event => trace.push('parent:' + (event.target === target))); for (const type of ['pointerdown', 'pointerup', 'pointermove']) target.addEventListener(type, () => trace.push(type)); const firstResult = target.click(); const secondResult = target.click(); trace.join('|') + ':' + (firstResult === undefined) + ':' + (secondResult === undefined)"
+            ),
+            Ok(ScriptValue::String(
+                "target:false:0:0::false:0:0:1:1:0:true:true:true:true:true:false|parent:true|target:false:0:0::false:0:0:1:1:0:true:true:true:true:true:false|parent:true:true:true".into()
+            )),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
+    fn element_click_skips_disabled_controls_and_rejects_unhandled_activation_targets() {
+        let mut document = Document::new();
+        let disabled = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "disabled"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .expect("disabled button fits default document limits");
+        let fieldset = document
+            .create_element(
+                "fieldset",
+                vec![
+                    Attribute::new("id", "fieldset"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .expect("disabled fieldset fits default document limits");
+        let inherited = document
+            .create_element("button", vec![Attribute::new("id", "inherited")])
+            .expect("inherited button fits default document limits");
+        let enabled = document
+            .create_element("button", vec![Attribute::new("id", "enabled")])
+            .expect("enabled button fits default document limits");
+        let activation_targets = [
+            ("input", "input", None),
+            ("label", "label", None),
+            ("option", "option", None),
+            ("select", "select", None),
+            ("summary", "summary", None),
+            ("textarea", "textarea", None),
+            ("anchor", "a", Some("href")),
+            ("area", "area", Some("href")),
+        ]
+        .into_iter()
+        .map(|(id, tag, extra_attribute)| {
+            let mut attributes = vec![Attribute::new("id", id)];
+            if let Some(name) = extra_attribute {
+                attributes.push(Attribute::new(name, "#target"));
+            }
+            document
+                .create_element(tag, attributes)
+                .expect("activation target fits default document limits")
+        })
+        .collect::<Vec<_>>();
+        document
+            .append_child(document.root(), disabled)
+            .expect("disabled button is detached");
+        document
+            .append_child(document.root(), fieldset)
+            .expect("disabled fieldset is detached");
+        document
+            .append_child(fieldset, inherited)
+            .expect("inherited button is detached");
+        document
+            .append_child(document.root(), enabled)
+            .expect("enabled button is detached");
+        for activation_target in activation_targets {
+            document
+                .append_child(document.root(), activation_target)
+                .expect("activation target is detached");
+        }
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; const disabled = document.getElementById('disabled'); const inherited = document.getElementById('inherited'); for (const element of [disabled, inherited]) element.addEventListener('click', () => trace.push(element.id)); disabled.click(); inherited.click(); const errorNames = []; for (const id of ['enabled', 'input', 'label', 'option', 'select', 'summary', 'textarea', 'anchor', 'area']) { try { document.getElementById(id).click(); errorNames.push('missing error'); } catch (error) { errorNames.push(error.name); } } trace.join(',') + ':' + errorNames.join(',')"
+            ),
+            Ok(ScriptValue::String(
+                ":NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn nested_element_click_listener_errors_reach_the_host_dispatch_outcome() {
+        let mut document = Document::new();
+        let parent = document
+            .create_element("div", vec![Attribute::new("id", "parent")])
+            .expect("parent fits default document limits");
+        let child = document
+            .create_element("div", vec![Attribute::new("id", "child")])
+            .expect("child fits default document limits");
+        document
+            .append_child(document.root(), parent)
+            .expect("parent is detached");
+        document
+            .append_child(parent, child)
+            .expect("child is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "const parent = document.getElementById('parent'); const child = document.getElementById('child'); parent.addEventListener('click', event => { if (event.target === parent) child.click(); }); child.addEventListener('click', () => { throw new Error('nested click listener'); });"
+            ),
+            Ok(ScriptValue::Undefined),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        assert_eq!(
+            runtime.dispatch_click_with_outcome(parent),
+            Ok(ScriptClickDispatchOutcome {
+                listeners_invoked: true,
+                default_prevented: false,
+                listener_error: true,
+            })
+        );
+    }
+
+    #[test]
     fn object_event_listener_uses_handle_event_identity_and_current_method() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");

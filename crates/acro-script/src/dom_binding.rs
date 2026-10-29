@@ -3366,6 +3366,11 @@ const DOM_BOOTSTRAP: &str = r#"
   const cacheDelete = Map.prototype.delete;
   const setHas = Set.prototype.has;
   const setAdd = Set.prototype.add;
+  const setDelete = Set.prototype.delete;
+  const clickInProgress = new SetCtor();
+  const clickActivationTags = new SetCtor([
+    "BUTTON", "INPUT", "LABEL", "OPTION", "SELECT", "SUMMARY", "TEXTAREA"
+  ]);
   const arrayPush = Array.prototype.push;
   const arraySplice = Array.prototype.splice;
   const arrayJoin = Array.prototype.join;
@@ -3736,7 +3741,7 @@ const DOM_BOOTSTRAP: &str = r#"
     wrapperRuntime = null;
     wrapperGeneration = null;
   };
-  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0, identityToken = null, isTrusted = false) => {
+  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0, identityToken = null, isTrusted = false, syntheticPointer = false) => {
     const isClick = type === "click";
     const isDoubleClick = type === "dblclick";
     const isKeyDown = type === "keydown";
@@ -3760,14 +3765,23 @@ const DOM_BOOTSTRAP: &str = r#"
     const frameIndex = dispatchDepth;
     let frame = dispatchFrames[frameIndex];
     if (frame === undefined) {
-      frame = { path: [], eligibleCallbacks: [], dispatchState: null, aborted: false };
+      frame = {
+        path: [],
+        eligibleCallbacks: [],
+        dispatchState: null,
+        aborted: false,
+        nestedListenerError: false
+      };
       dispatchFrames[frameIndex] = frame;
     }
     frame.path.length = 0;
     frame.eligibleCallbacks.length = 0;
     frame.dispatchState = null;
     frame.aborted = false;
+    frame.nestedListenerError = false;
     dispatchDepth = frameIndex + 1;
+    let failed = false;
+    let firstError;
     try {
       const listeners = listenersFor(runtime, generation, type, false);
       let hasListeners = false;
@@ -3825,11 +3839,16 @@ const DOM_BOOTSTRAP: &str = r#"
         eventInit.clientY = clientY;
       }
       if (isClick) {
-        eventInit.pointerId = detail === 0 ? -1 : 1;
+        eventInit.pointerId = syntheticPointer ? 0 : detail === 0 ? -1 : 1;
         eventInit.pointerType = detail === 0 ? "" : "mouse";
         eventInit.isPrimary = false;
         eventInit.button = 0;
         eventInit.buttons = 0;
+      }
+      if (syntheticPointer) {
+        eventInit.width = 1;
+        eventInit.height = 1;
+        eventInit.pressure = 0;
       }
       if (isTextEdit) {
         eventInit.cancelable = isBeforeInput;
@@ -3846,7 +3865,7 @@ const DOM_BOOTSTRAP: &str = r#"
       } else if (isReset) {
         eventInit.composed = false;
       }
-      if (isPointerEvent || isDoubleClick) eventInit.composed = true;
+      if (syntheticPointer || isPointerEvent || isDoubleClick) eventInit.composed = true;
       if (type === "keydown" || type === "keyup") {
         eventInit.key = key;
         eventInit.shiftKey = shiftKey;
@@ -3864,8 +3883,6 @@ const DOM_BOOTSTRAP: &str = r#"
         eventInit.pressure = pointerEvent.pressure;
       }
       const event = apply(freeze, null, [eventInit]);
-      let failed = false;
-      let firstError;
       const eligibleCallbackIndex = record => {
         for (let index = 0; index < frame.eligibleCallbacks.length; index++) {
           if (frame.eligibleCallbacks[index] === record) return index;
@@ -3926,14 +3943,23 @@ const DOM_BOOTSTRAP: &str = r#"
         }
       }
       if (frame.aborted) return 0;
-      if (failed && !isClick && !isDoubleClick && !isKeyDown && !isBeforeInput && !isReset && !isPointerMove && !isPointerDown && !isPointerUp) throw firstError;
+      const listenerError = failed || frame.nestedListenerError;
+      const reportsOutcome = isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isPointerMove || isPointerDown || isPointerUp;
+      if (failed && !reportsOutcome) throw firstError;
+      if (frame.nestedListenerError && !reportsOutcome) {
+        throw new ErrorCtor("nested event listener failed");
+      }
       if (isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isPointerMove || isPointerDown || isPointerUp) {
         return 1
           | (dispatchState.defaultPrevented ? 2 : 0)
-          | (failed ? 4 : 0);
+          | (listenerError ? 4 : 0);
       }
       return 1;
     } finally {
+      if (failed || frame.nestedListenerError) {
+        const parentFrame = frameIndex === 0 ? undefined : dispatchFrames[frameIndex - 1];
+        if (parentFrame !== undefined) parentFrame.nestedListenerError = true;
+      }
       frame.path.length = 0;
       frame.eligibleCallbacks.length = 0;
       if (frame.dispatchState !== null) {
@@ -4473,6 +4499,29 @@ const DOM_BOOTSTRAP: &str = r#"
     }
   };
   Object.defineProperties(elementPrototype, {
+    click: { value() {
+      const handle = handleFor(this);
+      if (bridge.nodeType(handle) !== 1) {
+        throw new TypeErrorCtor("click requires an Element receiver");
+      }
+      if (bridge.isDisabledFormControl(handle)) return;
+      const key = stringify(handle.runtime) + ":" + stringify(handle.generation) + ":" + stringify(handle.node);
+      if (apply(setHas, clickInProgress, [key])) return;
+      const nodeName = bridge.nodeName(handle);
+      if (apply(setHas, clickActivationTags, [nodeName])
+        || ((nodeName === "A" || nodeName === "AREA") && bridge.hasAttribute(handle, "href"))) {
+        throw namedError("NotSupportedError", "Synthetic click activation is not supported for this element");
+      }
+      apply(setAdd, clickInProgress, [key]);
+      try {
+        dispatchEvent(
+          "click", handle.runtime, handle.generation, handle.node, "", false,
+          null, null, 0, 0, 0, handle, false, true
+        );
+      } finally {
+        apply(setDelete, clickInProgress, [key]);
+      }
+    } },
     replaceChildren: { value() {
       const parent = handleFor(this);
       if (bridge.nodeType(parent) !== 1) {
@@ -6409,6 +6458,17 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "isDisabledFormControl",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                supported_form_control_is_disabled(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "requestFocus",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -7874,6 +7934,15 @@ fn read_disabled_attribute(
         .attributes
         .iter()
         .any(|attribute| attribute.name.eq_ignore_ascii_case("disabled")))
+}
+
+fn supported_form_control_is_disabled(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(document.supported_form_control_is_disabled(handle.node_id) == Some(true))
 }
 
 fn read_tab_index(
