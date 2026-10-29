@@ -16,6 +16,7 @@ acro-scene = { path = "../acro-scene" }
 acro-style = { path = "../acro-style" }
 
 [dev-dependencies]
+acro-foundation = { path = "../acro-foundation" }
 acro-dom = { path = "../acro-dom" }
 acro-engine = { path = "../acro-engine" }
 

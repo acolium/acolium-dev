@@ -83,6 +83,7 @@ dependencies = [
  "ab_glyph",
  "acro-dom",
  "acro-engine",
+ "acro-foundation",
  "acro-geometry",
  "acro-gpu",
  "acro-image",

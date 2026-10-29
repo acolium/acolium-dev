@@ -33,6 +33,9 @@ const MAX_CLIP_CONTEXT_BUFFER_BYTES: u64 = 8 * 1024 * 1024;
 const GPU_BLOCK_SCROLL_OFFSET_BYTES: u64 = 16;
 const MAX_BLOCK_SCROLL_OFFSET_BUFFER_BYTES: u64 = 8 * 1024 * 1024;
 const NO_BLOCK_SCROLL_PORT: u32 = u32::MAX;
+const MAX_OPACITY_GROUPS: usize = 256;
+const MAX_OPACITY_GROUP_DEPTH: usize = 4;
+const MAX_OPACITY_TARGET_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WgpuFrameMetrics {
@@ -71,6 +74,9 @@ pub struct WgpuFrameMetrics {
     pub text_source_bytes: usize,
     pub text_source_capacity_bytes: usize,
     pub frame_target_bytes: u64,
+    pub opacity_group_count: usize,
+    pub opacity_target_depth: usize,
+    pub opacity_target_required_bytes: u64,
     pub vertex_buffer_used_bytes: u64,
     pub vertex_buffer_capacity_bytes: u64,
     pub vertex_scratch_capacity_bytes: u64,
@@ -141,6 +147,13 @@ struct ImageTexture {
 struct ImageTexturePlan {
     active: HashSet<ImageResourceId>,
     missing: HashSet<ImageResourceId>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct OpacityTargetPlan {
+    group_count: usize,
+    target_depth: usize,
+    target_bytes: u64,
 }
 
 const MAX_RENDER_VERTEX_BYTES: u64 = (MAX_RENDER_VERTICES * std::mem::size_of::<Vertex>()) as u64;
@@ -220,6 +233,11 @@ pub enum WgpuRendererError {
     BlockScrollOffsetBufferTooLarge,
     SceneTooLarge,
     InvalidFrameSize,
+    InvalidOpacityGroup,
+    OpacityGroupLimitExceeded,
+    OpacityGroupDepthExceeded,
+    OpacityTargetDimensionExceeded,
+    OpacityTargetBudgetExceeded,
     Capture(CaptureError),
     Readback(String),
 }
@@ -249,6 +267,19 @@ impl std::fmt::Display for WgpuRendererError {
             }
             Self::SceneTooLarge => f.write_str("scene exceeds the bounded vertex capacity"),
             Self::InvalidFrameSize => f.write_str("frame size overflows capture storage"),
+            Self::InvalidOpacityGroup => f.write_str("scene opacity group metadata is invalid"),
+            Self::OpacityGroupLimitExceeded => {
+                f.write_str("scene exceeds the bounded opacity group count")
+            }
+            Self::OpacityGroupDepthExceeded => {
+                f.write_str("scene exceeds the bounded opacity group depth")
+            }
+            Self::OpacityTargetDimensionExceeded => {
+                f.write_str("opacity target exceeds the GPU texture dimension limit")
+            }
+            Self::OpacityTargetBudgetExceeded => {
+                f.write_str("opacity targets exceed the bounded retained memory budget")
+            }
             Self::Capture(error) => write!(f, "frame capture failed: {error:?}"),
             Self::Readback(error) => write!(f, "GPU readback failed: {error}"),
         }
@@ -287,12 +318,165 @@ fn image_texture_plan<T>(scene: &Scene, cached: &HashMap<ImageResourceId, T>) ->
     plan
 }
 
+fn opacity_target_plan(
+    scene: &Scene,
+    physical_size: PhysicalSize,
+    max_texture_dimension_2d: u32,
+) -> Result<OpacityTargetPlan, WgpuRendererError> {
+    let groups = scene.opacity_groups();
+    if groups.is_empty() {
+        return if scene.opacity_outline_commands().is_empty() {
+            Ok(OpacityTargetPlan::default())
+        } else {
+            Err(WgpuRendererError::InvalidOpacityGroup)
+        };
+    }
+    if groups.len() > MAX_OPACITY_GROUPS {
+        return Err(WgpuRendererError::OpacityGroupLimitExceeded);
+    }
+
+    let commands = scene.commands();
+    let outlines = scene.opacity_outline_commands();
+    let document_command_end = viewport_overlay_start(commands)
+        .map_err(WgpuRendererError::InvalidViewportOverlay)?
+        .unwrap_or(commands.len());
+    let mut group_depths: Vec<usize> = Vec::with_capacity(groups.len());
+    let mut live_group_depths: Vec<usize> = Vec::with_capacity(groups.len());
+    let mut outline_cursor = 0;
+    let mut target_depth = 0;
+
+    for (group_index, group) in groups.iter().enumerate() {
+        if !group.opacity.is_finite() || !(0.0..1.0).contains(&group.opacity) {
+            return Err(WgpuRendererError::InvalidOpacityGroup);
+        }
+        if group.start_order > group.end_order
+            || group.command_start > group.command_end
+            || group.command_end > document_command_end
+            || group.outline_command_start != outline_cursor
+            || group.outline_command_start > group.outline_command_end
+            || group.outline_command_end > outlines.len()
+        {
+            return Err(WgpuRendererError::InvalidOpacityGroup);
+        }
+
+        let depth = match group.parent_group {
+            Some(parent_index) => {
+                let parent_index = usize::try_from(parent_index)
+                    .map_err(|_| WgpuRendererError::InvalidOpacityGroup)?;
+                if parent_index >= group_index {
+                    return Err(WgpuRendererError::InvalidOpacityGroup);
+                }
+                let parent = &groups[parent_index];
+                if group.start_order < parent.start_order
+                    || group.end_order > parent.end_order
+                    || group.command_start < parent.command_start
+                    || group.command_end > parent.command_end
+                {
+                    return Err(WgpuRendererError::InvalidOpacityGroup);
+                }
+                group_depths[parent_index]
+                    .checked_add(1)
+                    .ok_or(WgpuRendererError::OpacityGroupDepthExceeded)?
+            }
+            None => 1,
+        };
+        if depth > MAX_OPACITY_GROUP_DEPTH {
+            return Err(WgpuRendererError::OpacityGroupDepthExceeded);
+        }
+        group_depths.push(depth);
+
+        if let Some(previous_sibling) = groups[..group_index]
+            .iter()
+            .rev()
+            .find(|previous| previous.parent_group == group.parent_group)
+        {
+            if previous_sibling.end_order > group.start_order
+                || previous_sibling.command_end > group.command_start
+            {
+                return Err(WgpuRendererError::InvalidOpacityGroup);
+            }
+        }
+
+        let live_depth = if group.opacity == 0.0 {
+            0
+        } else if let Some(parent_index) = group.parent_group {
+            let parent_depth = live_group_depths[parent_index as usize];
+            if parent_depth == 0 {
+                0
+            } else {
+                parent_depth + 1
+            }
+        } else {
+            1
+        };
+        if live_depth > MAX_OPACITY_GROUP_DEPTH {
+            return Err(WgpuRendererError::OpacityGroupDepthExceeded);
+        }
+        live_group_depths.push(live_depth);
+        target_depth = target_depth.max(live_depth);
+
+        for (outline_index, outline) in outlines
+            [group.outline_command_start..group.outline_command_end]
+            .iter()
+            .enumerate()
+        {
+            if outline.group_index != group_index as u32
+                || outline.command_index >= document_command_end
+                || outline.clip_context_id.is_some_and(|id| {
+                    usize::try_from(id).map_or(true, |id| id >= scene.clip_contexts().len())
+                })
+                || !matches!(
+                    commands.get(outline.command_index),
+                    Some(
+                        DisplayCommand::FillRect { .. }
+                            | DisplayCommand::FillRoundedRect { .. }
+                            | DisplayCommand::FillRoundedBorder { .. }
+                    )
+                )
+            {
+                return Err(WgpuRendererError::InvalidOpacityGroup);
+            }
+            outline_cursor = group.outline_command_start + outline_index + 1;
+        }
+    }
+    if outline_cursor != outlines.len() {
+        return Err(WgpuRendererError::InvalidOpacityGroup);
+    }
+
+    if target_depth == 0 || physical_size.width == 0 || physical_size.height == 0 {
+        return Ok(OpacityTargetPlan {
+            group_count: groups.len(),
+            target_depth,
+            target_bytes: 0,
+        });
+    }
+    if physical_size.width > max_texture_dimension_2d
+        || physical_size.height > max_texture_dimension_2d
+    {
+        return Err(WgpuRendererError::OpacityTargetDimensionExceeded);
+    }
+    let target_bytes = u64::from(physical_size.width)
+        .checked_mul(u64::from(physical_size.height))
+        .and_then(|pixels| pixels.checked_mul(4))
+        .and_then(|bytes| bytes.checked_mul(target_depth as u64))
+        .ok_or(WgpuRendererError::OpacityTargetBudgetExceeded)?;
+    if target_bytes > MAX_OPACITY_TARGET_BYTES {
+        return Err(WgpuRendererError::OpacityTargetBudgetExceeded);
+    }
+    Ok(OpacityTargetPlan {
+        group_count: groups.len(),
+        target_depth,
+        target_bytes,
+    })
+}
+
 pub struct WgpuRenderer {
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     surface_config: wgpu::SurfaceConfiguration,
+    pending_surface_resize: Option<PhysicalSize>,
     font: SystemFont,
     atlas: GlyphAtlas,
     atlas_texture: wgpu::Texture,
@@ -612,6 +796,7 @@ impl WgpuRenderer {
             device,
             queue,
             surface_config,
+            pending_surface_resize: None,
             font,
             atlas: GlyphAtlas::default(),
             atlas_texture,
@@ -2056,6 +2241,16 @@ impl WgpuRenderer {
         }
     }
 
+    fn apply_deferred_surface_resize(&mut self, size: PhysicalSize) {
+        let resize_pending = self.pending_surface_resize.take().is_some();
+        if resize_pending
+            || self.surface_config.width != size.width
+            || self.surface_config.height != size.height
+        {
+            self.configure_surface(size);
+        }
+    }
+
     fn release_frame_target(&mut self) {
         if self.frame_target.take().is_some() || self.frame_target_bytes != 0 {
             self.frame_target_bytes = 0;
@@ -2069,7 +2264,6 @@ impl WgpuRenderer {
             self.release_frame_target();
             return Ok(());
         }
-        self.configure_surface(size);
         if self
             .frame_target
             .as_ref()
@@ -2211,12 +2405,16 @@ impl GpuRenderer for WgpuRenderer {
     type Error = WgpuRendererError;
 
     fn resize(&mut self, metrics: SurfaceMetrics) -> Result<(), Self::Error> {
-        self.configure_surface(metrics.physical_size());
-        self.release_frame_target();
+        self.pending_surface_resize = Some(metrics.physical_size());
         Ok(())
     }
 
     fn render(&mut self, scene: &Scene, frame: FrameDescriptor) -> Result<FrameStats, Self::Error> {
+        let opacity_plan = opacity_target_plan(
+            scene,
+            frame.physical_size,
+            self.device.limits().max_texture_dimension_2d,
+        )?;
         self.last_upload_bytes = 0;
         let resources = scene.resource_stats();
         self.last_frame_metrics = WgpuFrameMetrics {
@@ -2227,6 +2425,9 @@ impl GpuRenderer for WgpuRenderer {
             text_resource_count: resources.text_resource_count,
             text_source_bytes: resources.text_source_bytes,
             text_source_capacity_bytes: resources.text_source_capacity_bytes,
+            opacity_group_count: opacity_plan.group_count,
+            opacity_target_depth: opacity_plan.target_depth,
+            opacity_target_required_bytes: opacity_plan.target_bytes,
             ..WgpuFrameMetrics::default()
         };
         if self.cached_scene_generation != Some(frame.scene_generation)
@@ -2284,6 +2485,7 @@ impl GpuRenderer for WgpuRenderer {
             self.last_frame_metrics.viewport_feedback_rebuilt = true;
         }
         self.sync_block_scroll_offsets(scene, frame.logical_viewport)?;
+        self.apply_deferred_surface_resize(frame.physical_size);
         if self.capture_next_frame {
             self.ensure_frame_target(frame.physical_size)?;
         } else {
@@ -3506,23 +3708,26 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
 mod tests {
     use std::collections::HashMap;
 
+    use acro_foundation::NodeId;
     use acro_geometry::{AxisClip, ClipAxes, CornerRadius, Point, Rect, RoundedRect, Size};
     use acro_gpu::{FrameDescriptor, ScissorRect};
     use acro_image::{ImageResourceId, ImageResources, ImageResourcesBuilder};
-    use acro_paint::{DisplayCommand, DisplayList};
+    use acro_paint::{DisplayCommand, DisplayList, PaintOpacityGroup, PaintOpacityOutlineCommand};
     use acro_scene::Scene;
     use acro_style::Color;
 
     use super::{
         BatchTexture, GPU_BLOCK_SCROLL_OFFSET_BYTES, GPU_CLIP_CONTEXT_BYTES, GpuBlockScrollOffset,
-        GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES, MAX_RENDER_VERTEX_BYTES,
-        MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS, SceneTransform, append_quad,
-        append_rounded_border, append_rounded_fill, append_rounded_fill_with_limit,
+        GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES, MAX_OPACITY_GROUP_DEPTH, MAX_OPACITY_GROUPS,
+        MAX_OPACITY_TARGET_BYTES, MAX_RENDER_VERTEX_BYTES, MAX_RENDER_VERTICES,
+        MAX_ROUNDED_OUTLINE_POINTS, OpacityTargetPlan, SceneTransform, WgpuRendererError,
+        append_quad, append_rounded_border, append_rounded_fill, append_rounded_fill_with_limit,
         block_scroll_offset_ndc_x, block_scroll_offset_ndc_y, clip_scissor, color_to_linear_array,
-        color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity, push_selection_draw_batch,
-        rounded_border_side, rounded_outline, rounded_segments, scene_transform,
-        selection_clip_instance, viewport_clip_scissor,
+        color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity, opacity_target_plan,
+        push_selection_draw_batch, rounded_border_side, rounded_outline, rounded_segments,
+        scene_transform, selection_clip_instance, viewport_clip_scissor,
     };
+    use acro_platform::PhysicalSize;
 
     fn image_display_list(resource: ImageResourceId, images: ImageResources) -> DisplayList {
         DisplayList {
@@ -3534,6 +3739,315 @@ mod tests {
             image_resources: images,
             ..DisplayList::default()
         }
+    }
+
+    fn opacity_group(
+        index: usize,
+        parent_group: Option<u32>,
+        start_order: u32,
+        end_order: u32,
+        opacity: f32,
+        command_start: usize,
+        command_end: usize,
+    ) -> PaintOpacityGroup {
+        PaintOpacityGroup {
+            node: NodeId::from_index(index).expect("test node ID fits"),
+            parent_group,
+            start_order,
+            end_order,
+            opacity,
+            command_start,
+            command_end,
+            outline_command_start: 0,
+            outline_command_end: 0,
+        }
+    }
+
+    fn opacity_scene(
+        groups: Vec<PaintOpacityGroup>,
+        opacity_outlines: Vec<PaintOpacityOutlineCommand>,
+        commands: Vec<DisplayCommand>,
+    ) -> Scene {
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            commands,
+            opacity_groups: groups,
+            opacity_outline_commands: opacity_outlines,
+            ..DisplayList::default()
+        });
+        scene
+    }
+
+    fn fill_command() -> DisplayCommand {
+        DisplayCommand::FillRect {
+            rect: Rect::new(0.0, 0.0, 1.0, 1.0),
+            color: Color::WHITE,
+        }
+    }
+
+    #[test]
+    fn opacity_preflight_computes_nested_target_depth_and_checked_bytes() {
+        let commands = vec![fill_command()];
+        let groups = (0..MAX_OPACITY_GROUP_DEPTH)
+            .map(|index| {
+                opacity_group(
+                    index,
+                    index.checked_sub(1).map(|parent| parent as u32),
+                    0,
+                    10,
+                    0.5,
+                    0,
+                    1,
+                )
+            })
+            .collect();
+        let scene = opacity_scene(groups, Vec::new(), commands.clone());
+        assert_eq!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 2048,
+                    height: 2048,
+                },
+                8192,
+            )
+            .unwrap(),
+            OpacityTargetPlan {
+                group_count: MAX_OPACITY_GROUP_DEPTH,
+                target_depth: MAX_OPACITY_GROUP_DEPTH,
+                target_bytes: MAX_OPACITY_TARGET_BYTES,
+            }
+        );
+
+        let too_deep = (0..=MAX_OPACITY_GROUP_DEPTH)
+            .map(|index| {
+                opacity_group(
+                    index,
+                    index.checked_sub(1).map(|parent| parent as u32),
+                    0,
+                    10,
+                    0.5,
+                    0,
+                    1,
+                )
+            })
+            .collect();
+        let scene = opacity_scene(too_deep, Vec::new(), commands);
+        assert!(matches!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 1,
+                    height: 1,
+                },
+                8192,
+            ),
+            Err(WgpuRendererError::OpacityGroupDepthExceeded)
+        ));
+    }
+
+    #[test]
+    fn opacity_preflight_enforces_group_count_dimensions_and_target_budget() {
+        let groups = (0..MAX_OPACITY_GROUPS)
+            .map(|index| {
+                opacity_group(
+                    index,
+                    None,
+                    (index * 2) as u32,
+                    (index * 2 + 1) as u32,
+                    0.5,
+                    0,
+                    0,
+                )
+            })
+            .collect();
+        let scene = opacity_scene(groups, Vec::new(), Vec::new());
+        assert_eq!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 1,
+                    height: 1,
+                },
+                8192,
+            )
+            .unwrap()
+            .group_count,
+            MAX_OPACITY_GROUPS
+        );
+
+        let groups = (0..=MAX_OPACITY_GROUPS)
+            .map(|index| {
+                opacity_group(
+                    index,
+                    None,
+                    (index * 2) as u32,
+                    (index * 2 + 1) as u32,
+                    0.5,
+                    0,
+                    0,
+                )
+            })
+            .collect();
+        let scene = opacity_scene(groups, Vec::new(), Vec::new());
+        assert!(matches!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 1,
+                    height: 1,
+                },
+                8192,
+            ),
+            Err(WgpuRendererError::OpacityGroupLimitExceeded)
+        ));
+
+        let scene = opacity_scene(
+            vec![opacity_group(0, None, 0, 1, 0.5, 0, 0)],
+            Vec::new(),
+            Vec::new(),
+        );
+        assert_eq!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 4096,
+                    height: 4096,
+                },
+                8192,
+            )
+            .unwrap()
+            .target_bytes,
+            MAX_OPACITY_TARGET_BYTES
+        );
+        assert!(matches!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 4097,
+                    height: 4096,
+                },
+                8192,
+            ),
+            Err(WgpuRendererError::OpacityTargetBudgetExceeded)
+        ));
+        assert!(matches!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 8193,
+                    height: 1,
+                },
+                8192,
+            ),
+            Err(WgpuRendererError::OpacityTargetDimensionExceeded)
+        ));
+        assert!(matches!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: u32::MAX,
+                    height: u32::MAX,
+                },
+                u32::MAX,
+            ),
+            Err(WgpuRendererError::OpacityTargetBudgetExceeded)
+        ));
+    }
+
+    #[test]
+    fn opacity_preflight_skips_targets_below_zero_opacity_ancestors() {
+        let scene = opacity_scene(
+            vec![
+                opacity_group(0, None, 0, 4, 0.0, 0, 1),
+                opacity_group(1, Some(0), 1, 3, 0.5, 0, 1),
+            ],
+            Vec::new(),
+            vec![fill_command()],
+        );
+        assert_eq!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: u32::MAX,
+                    height: u32::MAX,
+                },
+                1,
+            )
+            .unwrap(),
+            OpacityTargetPlan {
+                group_count: 2,
+                target_depth: 0,
+                target_bytes: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn opacity_preflight_rejects_invalid_ranges_and_outline_ownership() {
+        let scene = opacity_scene(
+            vec![opacity_group(0, None, 0, 1, 0.5, 0, 2)],
+            Vec::new(),
+            vec![fill_command()],
+        );
+        assert!(matches!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 1,
+                    height: 1,
+                },
+                8192,
+            ),
+            Err(WgpuRendererError::InvalidOpacityGroup)
+        ));
+
+        let scene = opacity_scene(
+            vec![PaintOpacityGroup {
+                outline_command_end: 1,
+                ..opacity_group(0, None, 0, 1, 0.5, 0, 1)
+            }],
+            vec![PaintOpacityOutlineCommand {
+                group_index: 1,
+                command_index: 0,
+                clip_rect: None,
+                clip_context_id: None,
+            }],
+            vec![fill_command()],
+        );
+        assert!(matches!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 1,
+                    height: 1,
+                },
+                8192,
+            ),
+            Err(WgpuRendererError::InvalidOpacityGroup)
+        ));
+
+        let scene = opacity_scene(
+            Vec::new(),
+            vec![PaintOpacityOutlineCommand {
+                group_index: 0,
+                command_index: 0,
+                clip_rect: None,
+                clip_context_id: None,
+            }],
+            vec![fill_command()],
+        );
+        assert!(matches!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 1,
+                    height: 1,
+                },
+                8192,
+            ),
+            Err(WgpuRendererError::InvalidOpacityGroup)
+        ));
     }
 
     #[test]
