@@ -14,6 +14,7 @@ When an external form has no submit button, Enter in its focused, supported and 
 ## Commits and exact reviews
 
 - 3c9aa2636729aae258f26b166920f827f55f0bc4 — browser: support no-button implicit Enter fallback. Fresh exact GPT-6 Luna High review by /root/review_no_button_fallback_3c9aa26 found no actionable issues. The reviewer checked form ownership and blocking-field rules, no-submitter entries, result/generation/source correlation, bounded capacity, preserved default-button routing, tests and docs; the reviewer did not run tests.
+- 21adda2 — docs: hand over implicit Enter fallback. Fresh exact review by /root/review_fallback_handover_21adda2 found P2: the Stop target lacked concrete first files, tests and commands. This correction adds those first-action pointers. The reviewer confirmed that the target is bounded and supported by the existing loader and toolbar.
 - 91048f92 — docs: record implicit Enter coverage review. Fresh exact review by /root/review_enter_coverage_handover_91048f9 was clean.
 - 134ca5c8 — docs: correct implicit Enter coverage claim. Fresh exact review by /root/review_no_default_docs_134ca5c was clean.
 - Earlier default-button, direct-control, label and correction commits are documented in the historical handovers below.
@@ -53,6 +54,13 @@ The app already has a bounded asynchronous main-document loader and an internal 
 **Evidence:** deterministic tests for Stop through pointer and Tab/Enter, disabled or absent Stop while idle, cancellation emission, unchanged committed page and history, cleared loading presentation, and ignored late completion. Regress idle Reload, Back/Forward and cancellation by a new navigation. Run focused interactive-demo tests and the required full local gate, formatting, diff checks and no-CI guard. Keep physical native input and live-transport evidence limits explicit.
 
 **Stop condition:** toolbar Stop cancels only the current pending main-document request, all local checks pass, the exact feature commit is reviewed before another commit, and the following handover records the result and next target.
+
+## Recommended first actions
+
+1. Read crates/acro-platform-macos/examples/interactive_demo.rs around ChromeControl, fixture_chrome_commands, chrome_control_enabled, chrome_control_at, activate_chrome_control, begin_external_load, cancel_pending_external_load and complete_external_load_parts. Trace toolbar pointer/keyboard state and the external-load action/result owner before editing.
+2. Read docs/architecture/04-platform-scene-gpu.md, docs/evidence/interactive-demo.md, the fixture navigation chrome section in docs/testing/00-testing-strategy.md, and docs/performance/00-performance-charter.md's toolbar feedback/accounting notes.
+3. Establish the baseline by running cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo. Confirm it includes address_field_submits_validated_https_without_changing_fixture_history, stale_external_completions_cannot_replace_newer_or_fixture_navigation, failed_external_reload_preserves_the_last_committed_document, toolbar_blocks_the_full_strip_and_uses_fixture_history_actions, and toolbar_keyboard_order_skips_disabled_controls_and_activates_on_keyup_for_space.
+4. After implementation, run RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh, cargo +1.87.0 fmt --all -- --check, git diff --check and ./scripts/assert-no-ci.sh. The bounded toolbar change does not need a renderer capture unless pixels or rendering behavior change; make no latency/allocation claim without a measurement.
 
 ## Invariants to preserve
 
