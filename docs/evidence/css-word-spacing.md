@@ -2,15 +2,15 @@
 
 ## Implemented contract
 
-Acrolium supports an inherited subset of CSS Text Level 3 `word-spacing` for collapsed whitespace. `normal` and unitless zero add no spacing. Signed finite CSS absolute lengths converted to pixels from -4096px through 4096px are accepted. Unsupported or out-of-range declarations are ignored, allowing the inherited value to remain in effect.
+Acrolium supports an inherited subset of CSS Text Level 3 `word-spacing` for collapsed whitespace. `normal` and unitless zero add no spacing. Signed finite CSS absolute lengths or absolute-length `calc()` sums/differences converted to pixels from -4096px through 4096px are accepted. Unsupported or out-of-range declarations are ignored, allowing the inherited value to remain in effect.
 
 The value is added to the measured width of a supported collapsed whitespace run. Negative used gaps are floored at zero so text flow does not reverse. The pending gap retains the width derived from the text run that produced it, including when the following text has a different style. Wrapping, inline boxes, inline images, controls and scene link hit regions consume the same adjusted width.
 
-Preserved whitespace in `pre`, `pre-wrap` and `break-spaces` is unchanged. Other separators, relative and functional lengths, writing-mode variations, and spacing inside editable input/textarea values or placeholders are not supported by this slice. These limits mean this is not full CSS Text conformance.
+Preserved whitespace in `pre`, `pre-wrap` and `break-spaces` is unchanged. Other separators, relative units and calc forms outside the absolute-length sum/difference subset, writing-mode variations, and spacing inside editable input/textarea values or placeholders are not supported by this slice. These limits mean this is not full CSS Text conformance.
 
 ## Verification
 
-- `acro-style` parser tests cover `normal`, positive and negative pixel values, unitless zero, both accepted bounds, and rejection of relative, percentage, functional, non-finite and out-of-range values.
+- `acro-style` parser tests cover `normal`, positive and negative pixel values, absolute-length `calc()` sums/differences, unitless zero, both accepted bounds, and rejection of relative, percentage, unsupported calc forms, non-finite and out-of-range values.
 - Cascade tests cover inheritance through nested elements, explicit `normal` reset, signed override and invalid-declaration omission.
 - Layout tests cover default, positive, negative and zero-floored gaps, soft wrapping, `pre-line`, preserved whitespace, a styled inline boundary, and spacing before an inline box, image and input control. Plain-text copy remains unchanged.
 - A scene test confirms a point in an expanded linked gap still resolves to the link and pointer cursor.

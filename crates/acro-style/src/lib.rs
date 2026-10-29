@@ -4780,6 +4780,42 @@ mod tests {
     }
 
     #[test]
+    fn absolute_length_calc_sums_resolve_and_preserve_cascade_rules() {
+        let document = parse(
+            "<style>#important { width: calc(1pc + 24px) !important; }</style><div id='valid' style='width:calc(1in + 24px);margin-left:calc(1px - 4px);padding-top:calc(1pt + 1px);font-size:calc(12pt + 4px);line-height:calc(12px + 4px);position:relative;left:calc(1pc + 12px);border-left-width:calc(1pt + 1px);outline-width:calc(1px + 1px);outline-offset:calc(1px - 2px);tab-size:calc(1pc + 8px);text-indent:calc(1pc - 4px);word-spacing:calc(1px + 2px);letter-spacing:calc(1px + 3px);row-gap:calc(1pc + 8px);column-gap:calc(1pt + 2px);flex-basis:calc(1in - 56px)'></div><div id='invalid' style='width:calc(1in + 24px);width:calc(1em + 2px)'></div><div id='important' style='width:calc(1in + 24px)'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let valid = styles.get(node_with_id(&document, "valid"));
+        let invalid = styles.get(node_with_id(&document, "invalid"));
+        let important = styles.get(node_with_id(&document, "important"));
+
+        assert_eq!(valid.width, Some(LengthPercentage::Length(120.0)));
+        assert_eq!(valid.margin_left, -3.0);
+        assert!((valid.padding_top - (96.0 / 72.0 + 1.0)).abs() < 0.0001);
+        assert_eq!(valid.font_size, 20.0);
+        assert!(matches!(valid.line_height, LineHeight::Length(value) if value == 16.0));
+        assert_eq!(valid.position, Position::Relative);
+        assert_eq!(valid.relative_offset_x, 28.0);
+        assert!((valid.border.widths[3] - (96.0 / 72.0 + 1.0)).abs() < 0.0001);
+        assert_eq!(valid.outline.width, 2.0);
+        assert_eq!(valid.outline.offset, -1.0);
+        assert!(valid.tab_size.is_length());
+        assert_eq!(valid.tab_size.value(), 24.0);
+        assert_eq!(valid.text_indent, LengthPercentage::Length(12.0));
+        assert_eq!(valid.word_spacing, 3.0);
+        assert_eq!(valid.letter_spacing, 4.0);
+        assert_eq!(valid.row_gap, LengthPercentage::Length(24.0));
+        assert!(matches!(
+            valid.column_gap,
+            LengthPercentage::Length(value) if (value - (96.0 / 72.0 + 2.0)).abs() < 0.0001
+        ));
+        assert_eq!(valid.flex_basis, FlexBasis::Length(40.0));
+        assert_eq!(invalid.width, Some(LengthPercentage::Length(120.0)));
+        assert_eq!(important.width, Some(LengthPercentage::Length(40.0)));
+    }
+
+    #[test]
     fn relative_font_weight_keywords_follow_the_parent_mapping() {
         let mappings = [
             (100, 400, 100),

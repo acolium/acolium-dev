@@ -4146,6 +4146,9 @@ fn parse_object_position_component(source: &str) -> Option<ObjectPositionCompone
     if source.eq_ignore_ascii_case("center") {
         return Some(ObjectPositionComponent::Center);
     }
+    if has_calc_prefix(source) {
+        return None;
+    }
     parse_length_percentage(source, true).map(ObjectPositionComponent::Position)
 }
 
@@ -4637,17 +4640,87 @@ fn absolute_length_unit(source: &str) -> Option<(&'static str, f64)> {
 }
 
 fn has_negative_nonzero_significand(source: &str) -> bool {
-    let Some(unsigned) = source.strip_prefix('-') else {
-        return false;
-    };
+    source.starts_with('-') && has_nonzero_significand(source)
+}
+
+fn has_nonzero_significand(source: &str) -> bool {
+    let unsigned = source
+        .strip_prefix('-')
+        .or_else(|| source.strip_prefix('+'))
+        .unwrap_or(source);
     let significand_end = unsigned.find(['e', 'E']).unwrap_or(unsigned.len());
     unsigned[..significand_end]
         .bytes()
         .any(|digit| (b'1'..=b'9').contains(&digit))
 }
 
+fn has_calc_prefix(source: &str) -> bool {
+    source
+        .get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("calc("))
+}
+
+fn parse_absolute_length_calc(source: &str) -> Option<f64> {
+    if !has_calc_prefix(source) || !source.ends_with(')') {
+        return None;
+    }
+    let expression_end = source.len().checked_sub(1)?;
+    let expression = source.get(5..expression_end)?;
+    if expression.contains('(') || expression.contains(')') {
+        return None;
+    }
+
+    let mut terms = expression
+        .split(is_css_whitespace)
+        .filter(|term| !term.is_empty());
+    let mut term_count = 1;
+    let mut result = parse_absolute_length_calc_term(terms.next()?)?;
+    while let Some(operator) = terms.next() {
+        let subtract = match operator {
+            "+" => false,
+            "-" => true,
+            _ => return None,
+        };
+        let term = parse_absolute_length_calc_term(terms.next()?)?;
+        term_count += 1;
+        if term_count > 20 {
+            return None;
+        }
+        result = if subtract {
+            result - term
+        } else {
+            result + term
+        };
+        if !result.is_finite() {
+            return None;
+        }
+    }
+    Some(result)
+}
+
+fn parse_absolute_length_calc_term(source: &str) -> Option<f64> {
+    let (unit, factor) = absolute_length_unit(source)?;
+    let number_end = source.len().checked_sub(unit.len())?;
+    let number_source = source.get(..number_end)?;
+    let number = parse_css_number(number_source)?;
+    if !number.is_finite() || (number == 0.0 && has_nonzero_significand(number_source)) {
+        return None;
+    }
+    let px_value = number * factor;
+    (px_value.is_finite() && (number == 0.0 || px_value != 0.0)).then_some(px_value)
+}
+
 fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
     let source = trim_css_whitespace(source);
+    if has_calc_prefix(source) {
+        let px_value = parse_absolute_length_calc(source)?;
+        if !px_value.is_finite() || (!allow_negative && px_value < 0.0) {
+            return None;
+        }
+        let value = px_value as f32;
+        return (value.is_finite() && (allow_negative || value >= 0.0)).then_some(value);
+    }
+
     let (number, factor, has_unit) = if let Some((unit, factor)) = absolute_length_unit(source) {
         let unit_start = source.len().checked_sub(unit.len())?;
         (source.get(..unit_start)?, factor, true)
@@ -4767,7 +4840,7 @@ fn parse_line_height(source: &str) -> Option<LineHeightValue> {
     if source.eq_ignore_ascii_case("normal") {
         return Some(LineHeightValue::Normal);
     }
-    if absolute_length_unit(source).is_some() {
+    if absolute_length_unit(source).is_some() || has_calc_prefix(source) {
         return parse_length(source, false).map(LineHeightValue::Length);
     }
     if let Some(value) = source.strip_suffix('%') {
@@ -5805,6 +5878,48 @@ mod tests {
     }
 
     #[test]
+    fn absolute_length_calc_sums_follow_css_whitespace_and_term_limits() {
+        assert_eq!(parse_length("calc(1px)", false), Some(1.0));
+        assert_eq!(parse_length("calc(12px + 1in)", false), Some(108.0));
+        assert_eq!(parse_length("CALC(1in - 12pt + 1pc)", false), Some(96.0));
+        assert_eq!(parse_length("calc(1px - 4px)", false), None);
+        assert_eq!(parse_length("calc(1px - 4px)", true), Some(-3.0));
+        assert_eq!(parse_length("calc(-1e-50in)", false), None);
+        assert_eq!(parse_length("calc(-1e-324px)", false), None);
+
+        let mut twenty_terms = String::from("calc(");
+        for term in 0..20 {
+            if term != 0 {
+                twenty_terms.push_str(" + ");
+            }
+            twenty_terms.push_str("1px");
+        }
+        twenty_terms.push(')');
+        assert_eq!(parse_length(&twenty_terms, false), Some(20.0));
+        twenty_terms.insert_str(twenty_terms.len() - 1, " + 1px");
+        assert_eq!(parse_length(&twenty_terms, false), None);
+
+        for source in [
+            "calc()",
+            "calc(1px +)",
+            "calc(1px 2px)",
+            "calc(1px+ 2px)",
+            "calc(1px +2px)",
+            "calc(1px + 2em)",
+            "calc(1px + 2%)",
+            "calc(0 + 1px)",
+            "calc(1px * 2)",
+            "calc(1px / 2)",
+            "calc((1px + 2px))",
+            "calc(1e308in + 1px)",
+            "calc(1e-324px + 1px)",
+            "calc(3.5e38px + 1px)",
+        ] {
+            assert_eq!(parse_length(source, true), None, "{source}");
+        }
+    }
+
+    #[test]
     fn parses_font_size_pixels_percentages_and_em_without_negative_or_non_finite_values() {
         assert_eq!(
             parse_declarations(
@@ -6303,7 +6418,7 @@ mod tests {
 
         assert_eq!(
             parse_declarations(
-                "object-position: 12px; object-position: 0; object-position: -0; object-position: 12px 8px; object-position: -4px -6px; object-position: left 8px; object-position: right 0; object-position: 8px top; object-position: 0 bottom; object-position: center 8px; object-position: 8px center; object-position: 50% 8px; object-position: 8px 50%; object-position: 1; object-position: 1em 2px; object-position: 2px 1vw; object-position: calc(2px) 0; object-position: top 8px; object-position: 8px left; object-position: left 8px 4px;"
+                "object-position: 12px; object-position: 0; object-position: -0; object-position: 12px 8px; object-position: -4px -6px; object-position: left 8px; object-position: right 0; object-position: 8px top; object-position: 0 bottom; object-position: center 8px; object-position: 8px center; object-position: 50% 8px; object-position: 8px 50%; object-position: 1; object-position: 1em 2px; object-position: 2px 1vw; object-position: calc(2px) 0; object-position: calc(1px + 1px) 0; object-position: top 8px; object-position: 8px left; object-position: left 8px 4px;"
             ),
             [
                 Property::ObjectPosition(ObjectPosition::from_components(
@@ -6987,7 +7102,7 @@ mod tests {
     fn parses_bounded_word_spacing_lengths_and_normal() {
         assert_eq!(
             parse_declarations(
-                "word-spacing: normal; word-spacing: 4px; word-spacing: -2px; word-spacing: 0; word-spacing: +0; word-spacing: 1em; word-spacing: 5%; word-spacing: calc(2px); word-spacing: NaNpx; word-spacing: 4097px; word-spacing: -4097px; word-spacing: 4096px; word-spacing: -4096px;"
+                "word-spacing: normal; word-spacing: 4px; word-spacing: -2px; word-spacing: 0; word-spacing: +0; word-spacing: 1em; word-spacing: 5%; word-spacing: calc(2px + 2px); word-spacing: NaNpx; word-spacing: 4097px; word-spacing: -4097px; word-spacing: 4096px; word-spacing: -4096px;"
             ),
             [
                 Property::WordSpacing(0.0),
@@ -6995,6 +7110,7 @@ mod tests {
                 Property::WordSpacing(-2.0),
                 Property::WordSpacing(0.0),
                 Property::WordSpacing(0.0),
+                Property::WordSpacing(4.0),
                 Property::WordSpacing(4096.0),
                 Property::WordSpacing(-4096.0),
             ]
@@ -7005,7 +7121,7 @@ mod tests {
     fn parses_bounded_letter_spacing_lengths_and_normal() {
         assert_eq!(
             parse_declarations(
-                "letter-spacing: normal; letter-spacing: 4px; letter-spacing: -2px; letter-spacing: 0; letter-spacing: +0; letter-spacing: 1em; letter-spacing: 5%; letter-spacing: calc(2px); letter-spacing: NaNpx; letter-spacing: 4097px; letter-spacing: -4097px; letter-spacing: 4096px; letter-spacing: -4096px;"
+                "letter-spacing: normal; letter-spacing: 4px; letter-spacing: -2px; letter-spacing: 0; letter-spacing: +0; letter-spacing: 1em; letter-spacing: 5%; letter-spacing: calc(2px + 2px); letter-spacing: NaNpx; letter-spacing: 4097px; letter-spacing: -4097px; letter-spacing: 4096px; letter-spacing: -4096px;"
             ),
             [
                 Property::LetterSpacing(0.0),
@@ -7013,6 +7129,7 @@ mod tests {
                 Property::LetterSpacing(-2.0),
                 Property::LetterSpacing(0.0),
                 Property::LetterSpacing(0.0),
+                Property::LetterSpacing(4.0),
                 Property::LetterSpacing(4096.0),
                 Property::LetterSpacing(-4096.0),
             ]

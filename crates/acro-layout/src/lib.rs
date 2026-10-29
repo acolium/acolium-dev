@@ -15548,6 +15548,27 @@ mod tests {
     }
 
     #[test]
+    fn absolute_length_calc_sums_reach_block_geometry() {
+        let document = parse(
+            "<div id='calc' style='width:calc(1in + 24px);height:calc(12pt + 8px);margin-left:calc(1pc - 4px);padding-top:calc(1pt + 1px)'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let node = node_with_id(&document, "calc");
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 100.0), &FixedMeasurer).unwrap();
+        let block = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node)
+            .unwrap();
+
+        assert_eq!(block.rect.origin.x, 12.0);
+        assert_eq!(block.rect.size.width, 120.0);
+        assert!((block.rect.size.height - (24.0 + 96.0 / 72.0 + 1.0)).abs() < 0.0001);
+    }
+
+    #[test]
     fn border_box_sizes_include_padding_and_borders_for_blocks() {
         let document = parse(
             "<div id='fixed' style='box-sizing:border-box;width:60px;height:40px;margin:4px 5px 6px 7px;padding:6px 8px;border-style:solid;border-width:1px 2px 3px 4px'>fixed</div><div id='percent' style='box-sizing:border-box;width:50%;padding:5px;border-style:solid;border-width:1px'>half</div><div id='constrained' style='box-sizing:border-box;width:90px;min-width:50px;max-width:70px;padding:5px;border-style:solid;border-width:1px'>clamped</div><div id='smaller-than-edges' style='box-sizing:border-box;width:8px;padding:5px;border-style:solid;border-width:1px'></div><div id='auto' style='box-sizing:border-box;width:auto;padding:5px;border-style:solid;border-width:1px'>automatic</div><div id='height-constrained' style='box-sizing:border-box;height:90px;min-height:50px;max-height:70px;padding:6px;border-style:solid;border-width:1px 0 3px'>height clamped</div>",

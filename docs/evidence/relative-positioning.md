@@ -3,11 +3,12 @@
 ## Supported slice
 
 The style subset recognizes `position: static|relative` and `left`, `right`, `top` and `bottom`
-with CSS absolute lengths, unitless zero or `auto`. Absolute lengths convert to CSS pixels. For
+with CSS absolute lengths or absolute-length `calc()` sums/differences converted to pixels,
+unitless zero or `auto`. Absolute lengths convert to CSS pixels. For
 the current left-to-right subset, a specified `left` wins; otherwise a specified `right` offsets
 in the negative x direction. A specified `top` wins; otherwise a specified `bottom` offsets in
-the negative y direction. `static` ignores all four offsets. Percentages, relative/functional
-lengths and other position values are ignored. CSS 2.2 defines relative positioning as an offset
+the negative y direction. `static` ignores all four offsets. Percentages, relative units, and
+other position values are ignored. CSS 2.2 defines relative positioning as an offset
 from the box's normal-flow position while leaving later flow as if the box were not offset
 ([W3C CSS 2.2, section 9.4.3](https://www.w3.org/TR/CSS22/visuren.html#relative-positioning)).
 

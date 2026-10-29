@@ -2,9 +2,9 @@
 
 ## Target and limits
 
-This slice implements inherited `text-indent` for supported block containers and table cells. It accepts signed CSS absolute lengths converted to pixels, percentages and unitless zero. Percentages resolve against the block container's content-box inline size. Only the first formatted line is indented; later soft-wrapped lines and lines following `<br>` start at the normal content edge.
+This slice implements inherited `text-indent` for supported block containers and table cells. It accepts signed CSS absolute lengths or absolute-length `calc()` sums/differences converted to pixels, percentages and unitless zero. Percentages resolve against the block container's content-box inline size. Only the first formatted line is indented; later soft-wrapped lines and lines following `<br>` start at the normal content edge.
 
-The implementation omits `hanging` and `each-line`, relative and functional lengths such as `em`, `rem` and `calc()`, text in flex containers, other writing modes, and full CSS Text Level 3 conformance. The property definition is in [CSS Text Level 3](https://www.w3.org/TR/css-text-3/#text-indent-property).
+The implementation omits `hanging` and `each-line`, relative units and calc forms outside the absolute-length sum/difference subset, text in flex containers, other writing modes, and full CSS Text Level 3 conformance. The property definition is in [CSS Text Level 3](https://www.w3.org/TR/css-text-3/#text-indent-property).
 
 ## Before and after
 
