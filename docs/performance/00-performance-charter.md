@@ -121,6 +121,8 @@ The trusted-fixture DOM `:enabled`/`:disabled` matcher uses lazy query-local sta
 
 The trusted-fixture DOM `:required`/`:optional` predicates inspect current control attributes without query scratch or retained DOM state. One optimized arm64 Darwin evaluation-benchmark run queried and returned all 4,096 eligible inputs, measuring 15.646 ms/query for `input:required` and 16.040 ms/query for `input:optional` across 128 calls. This is a synthetic single run with no baseline; it includes selector traversal, result wrappers and JavaScript evaluation, and does not isolate allocation/RSS cost or establish real-page or cross-platform latency.
 
+External implicit-submission checks run only for Enter in a focused text input. The DOM resolver traverses the document with temporary nearest-form scratch bounded by the 65,536-node limit; when the form has no submit button, the worker also builds successful entries using node-bounded form-context scratch. The buffers are released after resolution or iteration. No allocation, latency or RSS benchmark was added for this interaction path.
+
 The trusted-fixture timeout scheduler stores at most 64 active callbacks in a fixed array and uses bounded timer IDs plus monotonic deadlines. Cancellation, firing, navigation replacement and runtime teardown release callback roots. The owner worker parks until the earliest deadline, and input or shutdown unparks it. This adds no recurring timers or per-frame polling; no timer-latency benchmark is recorded.
 
 Adding `box-sizing` to `ComputedStyle` did not increase its measured size on macOS arm64 with Rust 1.95.0: it remains 140 bytes, matching the prior target-specific observation. This measurement does not include the `StyleTree` vector header or allocator overhead.

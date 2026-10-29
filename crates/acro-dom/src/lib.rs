@@ -194,16 +194,56 @@ struct FormSubmissionContext {
     first_legend: Option<NodeId>,
 }
 
-/// Tree-ordered successful string entries for one enabled form submitter.
+/// Tree-ordered successful string entries for a form submission.
 pub struct FormSubmissionEntries<'a> {
     document: &'a Document,
-    submitter: NodeId,
+    submitter: Option<NodeId>,
     form: NodeId,
     tree_root: NodeId,
     current: Option<NodeId>,
     contexts: Vec<FormSubmissionContext>,
     form_id: Option<&'a str>,
     form_id_is_first_match: bool,
+}
+
+/// The bounded implicit-submission state for a supported connected text input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImplicitSubmissionInfo {
+    /// The form has a first submit button in tree order.
+    DefaultButton { form: NodeId, button: NodeId },
+    /// The form has no submit button. The count is saturated at two.
+    NoSubmitButton { form: NodeId, blocking_fields: u8 },
+}
+
+impl ImplicitSubmissionInfo {
+    /// Returns the current form owner.
+    #[must_use]
+    pub const fn form(self) -> NodeId {
+        match self {
+            Self::DefaultButton { form, .. } | Self::NoSubmitButton { form, .. } => form,
+        }
+    }
+
+    /// Returns the first submit button, or `None` when the form has no submit button.
+    #[must_use]
+    pub const fn default_button(self) -> Option<NodeId> {
+        match self {
+            Self::DefaultButton { button, .. } => Some(button),
+            Self::NoSubmitButton { .. } => None,
+        }
+    }
+
+    /// Returns whether more than one input field blocks implicit submission.
+    #[must_use]
+    pub const fn has_multiple_blocking_fields(self) -> bool {
+        matches!(
+            self,
+            Self::NoSubmitButton {
+                blocking_fields: 2..,
+                ..
+            }
+        )
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -3574,48 +3614,40 @@ impl Document {
         let Some(NodeKind::Element(_)) = self.node(submitter).map(Node::kind) else {
             return Ok(None);
         };
-        let tree_root = self.root();
         let Some(form) = self.form_associated_control_owner(submitter) else {
             return Ok(None);
         };
-        let Some(NodeKind::Element(form_element)) = self.node(form).map(Node::kind) else {
-            return Ok(None);
-        };
-        if !form_element.tag_name.eq_ignore_ascii_case("form") {
-            return Ok(None);
-        }
-
-        let mut contexts = Vec::new();
-        contexts
-            .try_reserve_exact(self.nodes.len())
-            .map_err(|_| DomError::FormSubmissionCapacityExceeded)?;
-        contexts.resize(self.nodes.len(), FormSubmissionContext::default());
-
-        let form_id = element_attribute_value(form_element, "id");
-        let form_id_is_first_match =
-            form_id.is_some_and(|id| self.first_element_with_id(id) == Some(form));
-
-        Ok(Some(FormSubmissionEntries {
-            document: self,
-            submitter,
-            form,
-            tree_root,
-            current: Some(tree_root),
-            contexts,
-            form_id,
-            form_id_is_first_match,
-        }))
+        self.form_submission_entries_for_form(form, Some(submitter))
     }
 
-    /// Returns the first submit button in tree order for a supported single-line text input.
+    /// Creates successful entries for the no-button implicit-submission fallback.
     ///
-    /// The result may be disabled or unsupported for activation. Callers must not skip that
-    /// default button to choose a later one. Explicit form ownership follows the first-ID-match
-    /// rule. The bounded ancestry scratch is proportional to the document node limit.
-    pub fn implicit_submission_default_button(
+    /// Returns no entries unless the connected supported text input has a form owner with no
+    /// submit button and at most one blocking input field. No submitter entry is included.
+    pub fn form_submission_entries_for_implicit_fallback(
         &self,
         text_input: NodeId,
-    ) -> Result<Option<NodeId>, DomError> {
+    ) -> Result<Option<FormSubmissionEntries<'_>>, DomError> {
+        let Some(ImplicitSubmissionInfo::NoSubmitButton {
+            form,
+            blocking_fields: 0..=1,
+        }) = self.implicit_submission_info(text_input)?
+        else {
+            return Ok(None);
+        };
+        self.form_submission_entries_for_form(form, None)
+    }
+
+    /// Resolves the implicit-submission state for a supported single-line text input.
+    ///
+    /// The first owned submit button is returned even when disabled or unsupported for
+    /// activation. If there is no submit button, the number of form-owned blocking input fields
+    /// is counted and saturated at two. Explicit form ownership follows the first-ID-match rule.
+    /// The bounded ancestry scratch is proportional to the document node limit.
+    pub fn implicit_submission_info(
+        &self,
+        text_input: NodeId,
+    ) -> Result<Option<ImplicitSubmissionInfo>, DomError> {
         let Some(NodeKind::Element(input)) = self.node(text_input).map(Node::kind) else {
             return Ok(None);
         };
@@ -3642,6 +3674,7 @@ impl Document {
             .map_err(|_| DomError::FormSubmissionCapacityExceeded)?;
         nearest_forms.resize(self.nodes.len(), None);
 
+        let mut blocking_fields = 0_u8;
         let mut current = Some(tree_root);
         while let Some(node_id) = current {
             let Some(node) = self.node(node_id) else {
@@ -3656,6 +3689,17 @@ impl Document {
                 continue;
             };
 
+            let owner = match element_attribute_value(element, "form") {
+                Some(reference)
+                    if !reference.is_empty()
+                        && form_id_is_first_match
+                        && form_id == Some(reference) =>
+                {
+                    Some(form)
+                }
+                Some(_) => None,
+                None => parent_form,
+            };
             let is_submit_button = if element.tag_name.eq_ignore_ascii_case("input") {
                 input_type(element).is_some_and(|input_type| {
                     input_type.eq_ignore_ascii_case("submit")
@@ -3664,21 +3708,17 @@ impl Document {
             } else {
                 self.is_form_submitter(node_id, element)
             };
-            if is_submit_button {
-                let owner = match element_attribute_value(element, "form") {
-                    Some(reference)
-                        if !reference.is_empty()
-                            && form_id_is_first_match
-                            && form_id == Some(reference) =>
-                    {
-                        Some(form)
-                    }
-                    Some(_) => None,
-                    None => parent_form,
-                };
-                if owner == Some(form) {
-                    return Ok(Some(node_id));
-                }
+            if owner == Some(form) && is_submit_button {
+                return Ok(Some(ImplicitSubmissionInfo::DefaultButton {
+                    form,
+                    button: node_id,
+                }));
+            }
+            if owner == Some(form)
+                && element.tag_name.eq_ignore_ascii_case("input")
+                && is_implicit_submission_blocking_input(element)
+            {
+                blocking_fields = blocking_fields.saturating_add(1).min(2);
             }
 
             nearest_forms[node_id.index()] = if element.tag_name.eq_ignore_ascii_case("form") {
@@ -3688,7 +3728,64 @@ impl Document {
             };
             current = self.next_node_within_subtree(node_id, tree_root);
         }
-        Ok(None)
+
+        Ok(Some(ImplicitSubmissionInfo::NoSubmitButton {
+            form,
+            blocking_fields,
+        }))
+    }
+
+    /// Returns the first submit button in tree order for a supported single-line text input.
+    ///
+    /// The result may be disabled or unsupported for activation. Callers must not skip that
+    /// default button to choose a later one. Explicit form ownership follows the first-ID-match
+    /// rule. The bounded ancestry scratch is proportional to the document node limit.
+    pub fn implicit_submission_default_button(
+        &self,
+        text_input: NodeId,
+    ) -> Result<Option<NodeId>, DomError> {
+        Ok(self
+            .implicit_submission_info(text_input)?
+            .and_then(ImplicitSubmissionInfo::default_button))
+    }
+
+    fn form_submission_entries_for_form(
+        &self,
+        form: NodeId,
+        submitter: Option<NodeId>,
+    ) -> Result<Option<FormSubmissionEntries<'_>>, DomError> {
+        let Some(NodeKind::Element(form_element)) = self.node(form).map(Node::kind) else {
+            return Ok(None);
+        };
+        if !form_element.tag_name.eq_ignore_ascii_case("form")
+            || submitter.is_some_and(|submitter| {
+                self.form_associated_control_owner(submitter) != Some(form)
+            })
+        {
+            return Ok(None);
+        }
+
+        let tree_root = self.root();
+        let mut contexts = Vec::new();
+        contexts
+            .try_reserve_exact(self.nodes.len())
+            .map_err(|_| DomError::FormSubmissionCapacityExceeded)?;
+        contexts.resize(self.nodes.len(), FormSubmissionContext::default());
+
+        let form_id = element_attribute_value(form_element, "id");
+        let form_id_is_first_match =
+            form_id.is_some_and(|id| self.first_element_with_id(id) == Some(form));
+
+        Ok(Some(FormSubmissionEntries {
+            document: self,
+            submitter,
+            form,
+            tree_root,
+            current: Some(tree_root),
+            contexts,
+            form_id,
+            form_id_is_first_match,
+        }))
     }
 
     /// Resolves an enabled submit button at or above a trusted activation target.
@@ -5767,6 +5864,27 @@ fn is_text_input(element: &ElementData) -> bool {
     .any(|known_type| input_type.eq_ignore_ascii_case(known_type))
 }
 
+fn is_implicit_submission_blocking_input(element: &ElementData) -> bool {
+    is_text_input(element)
+        || input_type(element).is_some_and(|input_type| {
+            [
+                "search",
+                "tel",
+                "url",
+                "email",
+                "password",
+                "date",
+                "month",
+                "week",
+                "time",
+                "datetime-local",
+                "number",
+            ]
+            .iter()
+            .any(|kind| input_type.eq_ignore_ascii_case(kind))
+        })
+}
+
 fn is_textarea(element: &ElementData) -> bool {
     element.tag_name.eq_ignore_ascii_case("textarea")
 }
@@ -6056,13 +6174,13 @@ impl Iterator for SelectOptionNodes<'_> {
 }
 
 impl FormSubmissionEntries<'_> {
-    /// Returns the activated submitter.
+    /// Returns the activated submitter, or `None` for a no-button implicit fallback.
     #[must_use]
-    pub const fn submitter(&self) -> NodeId {
+    pub const fn submitter(&self) -> Option<NodeId> {
         self.submitter
     }
 
-    /// Returns the form associated with the activated submitter.
+    /// Returns the form associated with this submission.
     #[must_use]
     pub const fn form(&self) -> NodeId {
         self.form
@@ -6144,7 +6262,7 @@ impl<'a> Iterator for FormSubmissionEntries<'a> {
                 continue;
             };
 
-            if node_id == self.submitter {
+            if self.submitter == Some(node_id) {
                 let value = element_attribute_value(element, "value").unwrap_or("");
                 return Some((Cow::Borrowed(name), Cow::Borrowed(value)));
             }
@@ -6181,7 +6299,7 @@ impl<'a> Iterator for FormSubmissionEntries<'a> {
 mod tests {
     use super::{
         Attribute, CHECKEDNESS_STATES_PER_BYTE, Document, DocumentLimits, DomError, ElementData,
-        MAX_TEXT_NODE_DATA_BYTES, NodeId, NodeKind, TextInputCaretMove,
+        ImplicitSubmissionInfo, MAX_TEXT_NODE_DATA_BYTES, NodeId, NodeKind, TextInputCaretMove,
         TextInputSelectionDirection,
     };
     use std::borrow::Cow;
@@ -11222,7 +11340,7 @@ mod tests {
             .form_submission_entries_for_activation(implicit_submitter_child)
             .unwrap()
             .unwrap();
-        assert_eq!(descendant_entries.submitter(), implicit_submitter);
+        assert_eq!(descendant_entries.submitter(), Some(implicit_submitter));
         assert_eq!(descendant_entries.form(), owner);
 
         document
@@ -11373,6 +11491,133 @@ mod tests {
         assert!(
             document
                 .implicit_submission_default_button(detached)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn implicit_submission_fallback_requires_no_button_and_at_most_one_blocking_field() {
+        let mut document = Document::new();
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "search")])
+            .unwrap();
+        let text_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "text"),
+                    Attribute::new("name", "q"),
+                    Attribute::new("value", "ready"),
+                ],
+            )
+            .unwrap();
+        let checked = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("name", "active"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, text_input).unwrap();
+        document.append_child(form, checked).unwrap();
+
+        assert_eq!(
+            document.implicit_submission_info(text_input).unwrap(),
+            Some(ImplicitSubmissionInfo::NoSubmitButton {
+                form,
+                blocking_fields: 1,
+            })
+        );
+        let entries = document
+            .form_submission_entries_for_implicit_fallback(text_input)
+            .unwrap()
+            .unwrap();
+        assert_eq!(entries.submitter(), None);
+        assert_eq!(entries.form(), form);
+        assert_eq!(
+            entries.collect::<Vec<_>>(),
+            vec![
+                (Cow::Borrowed("q"), Cow::Borrowed("ready")),
+                (Cow::Borrowed("active"), Cow::Borrowed("on")),
+            ]
+        );
+
+        let disabled_search = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "search"),
+                    Attribute::new("form", "search"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .unwrap();
+        document
+            .append_child(document.root(), disabled_search)
+            .unwrap();
+        assert_eq!(
+            document.implicit_submission_info(text_input).unwrap(),
+            Some(ImplicitSubmissionInfo::NoSubmitButton {
+                form,
+                blocking_fields: 2,
+            })
+        );
+        assert!(
+            document
+                .form_submission_entries_for_implicit_fallback(text_input)
+                .unwrap()
+                .is_none()
+        );
+
+        let unowned_text_input = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        document
+            .append_child(document.root(), unowned_text_input)
+            .unwrap();
+        assert_eq!(
+            document
+                .implicit_submission_info(unowned_text_input)
+                .unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn implicit_submission_fallback_does_not_treat_a_hidden_button_as_absent() {
+        let mut document = Document::new();
+        let form = document.create_element("form", vec![]).unwrap();
+        let text_input = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        let hidden_submit = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("type", "submit"),
+                    Attribute::new("hidden", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, text_input).unwrap();
+        document.append_child(form, hidden_submit).unwrap();
+
+        assert_eq!(
+            document.implicit_submission_info(text_input).unwrap(),
+            Some(ImplicitSubmissionInfo::DefaultButton {
+                form,
+                button: hidden_submit,
+            })
+        );
+        assert!(
+            document
+                .form_submission_entries_for_implicit_fallback(text_input)
                 .unwrap()
                 .is_none()
         );
