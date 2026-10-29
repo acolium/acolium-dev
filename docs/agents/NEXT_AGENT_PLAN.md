@@ -3,7 +3,8 @@
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head before this documentation handover: `54075bcd083cfeb70d776a22462c71adfbf8eadd` (`browser: verify forwarded label click cancellation`), parent `59c3a9c7e56091de73831d3ebf17fdd125c87ef2`.
+- Implementation head: `54075bcd083cfeb70d776a22462c71adfbf8eadd` (`browser: verify forwarded label click cancellation`), parent `59c3a9c7e56091de73831d3ebf17fdd125c87ef2`.
+- Latest documentation commit before this handover: `8f5822c5956ac2c759ee6a60b6c17c874f1ede34` (`docs: record explicit-label GET submission`).
 - The branch remains local. Do not push or create a pull request without explicit authorization. Keep `.github/workflows/` absent; hosted CI is prohibited.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings separately and review the correction before continuing.
 
@@ -22,6 +23,7 @@ Enabled visible rendered external submit controls enter sequential Tab order and
 - `d96bc7c1` recorded the preceding exact documentation-review finding and is preserved in the source history.
 - `59c3a9c7e56091de73831d3ebf17fdd125c87ef2` — `platform: submit external GET forms through labels`. The fresh exact review `/root/review_labeled_get_59c3a9c` alleged the forwarded submitter click cancellation was not carried into the host result. Source tracing showed `PageWorker` invokes the dispatch callback for both label and forwarded control clicks and publishes the latter outcome with the original task ID; the host rejects a prevented result. The regression added next proves this path.
 - `54075bcd083cfeb70d776a22462c71adfbf8eadd` — `browser: verify forwarded label click cancellation`. Fresh exact GPT-6 Luna High review `/root/review_forwarded_cancel_54075bc` was clean and verified the real worker test publishes `default_prevented=true` for the forwarded click with the original label task ID.
+- `8f5822c5956ac2c759ee6a60b6c17c874f1ede34` — `docs: record explicit-label GET submission`. Fresh exact GPT-6 Luna High review `/root/review_label_get_docs_8f5822c` found no actionable issues. The reviewer confirmed the pointer-only same-tree label scope, source/test alignment, handover completeness and implicit-submission plan; no tests were rerun for this documentation-only commit.
 - This handover's own commit hash and exact review cannot be recorded inside itself. The next handover must record both before another commit.
 
 ## Verification performed
@@ -32,6 +34,7 @@ Enabled visible rendered external submit controls enter sequential Tab order and
 - Formatting, diff checks and `scripts/assert-no-ci.sh` passed on the source work. The full workspace gate was not rerun after `54075bcd`, which changed only a browser regression test.
 - Render smoke was not rerun after label submission work because it did not change rendering.
 - The documentation diff passed git diff --check, scripts/assert-no-ci.sh and a local-relative Markdown link-target check across all nine changed documents.
+- The exact review of documentation commit `8f5822c5956ac2c759ee6a60b6c17c874f1ede34` reported no actionable issues and confirmed its link/scope claims; test suites were not rerun for that documentation-only commit.
 
 ## Verification limits
 
@@ -52,7 +55,7 @@ Before the label slice, external submit controls navigated only after direct poi
 
 ## Why this handover was prepared
 
-The explicit-label GET slice now has a regression proving forwarded-click cancellation reaches the existing host gate, and its source/test commits were reviewed individually. Documentation and the next bounded form-interaction target are being aligned before continuing the broader readiness work.
+The explicit-label GET slice now has a regression proving forwarded-click cancellation reaches the existing host gate; its source, regression-test and documentation commits each received an exact fresh review. The documentation is aligned, and the next bounded form-interaction target is implicit Enter submission through the form's default button.
 
 ## Next bounded target — implicit Enter submission through a form default button
 
