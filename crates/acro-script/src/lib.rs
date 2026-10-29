@@ -12034,7 +12034,7 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.action = document.getElementById('action'); globalThis.lastClick = null; globalThis.clickBefore = null; globalThis.clickCount = 0; action.addEventListener('click', function(event) { lastClick = event; clickBefore = event.cancelable + ':' + event.defaultPrevented + ':' + Object.isFrozen(event); event.preventDefault(); clickCount++; document.getElementById('status').firstChild.data = event.type + ':' + (event.target === action) + ':' + (event.currentTarget === action) + ':' + (this === action); }); true"
+                "globalThis.action = document.getElementById('action'); globalThis.lastClick = null; globalThis.clickBefore = null; globalThis.clickCount = 0; action.addEventListener('click', function(event) { lastClick = event; clickBefore = event.cancelable + ':' + event.defaultPrevented + ':' + Object.isFrozen(event) + ':' + event.isTrusted + ':' + Reflect.set(event, 'isTrusted', false); event.preventDefault(); clickCount++; document.getElementById('status').firstChild.data = event.type + ':' + (event.target === action) + ':' + (event.currentTarget === action) + ':' + (this === action); }); true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -12050,7 +12050,9 @@ mod tests {
         assert_eq!(runtime.dispatch_click(action), Ok(true));
         assert_eq!(
             runtime.evaluate("document.getElementById('status').textContent + ':' + clickCount + ':' + clickBefore + ':' + lastClick.defaultPrevented + ':' + (lastClick.currentTarget === null)"),
-            Ok(ScriptValue::String("click:true:true:true:2:true:false:true:true:true".into()))
+            Ok(ScriptValue::String(
+                "click:true:true:true:2:true:false:true:true:false:true:true".into()
+            ))
         );
         assert_eq!(
             runtime.dispatch_click_with_outcome(NodeId::from_index(3).unwrap()),
@@ -12065,7 +12067,7 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "const action = document.getElementById('action'); const status = document.getElementById('status').firstChild; const record = event => { status.data += event.type + ':' + event.detail + ':' + event.clientX + ',' + event.clientY + ':' + (event.type === 'click' ? [event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons].join(',') : event.pointerId === undefined) + ':' + Object.isFrozen(event) + ':' + Reflect.set(event, 'clientX', 9) + ':' + event.clientX + '|'; }; action.addEventListener('click', record); action.addEventListener('dblclick', record);"
+                "const action = document.getElementById('action'); const status = document.getElementById('status').firstChild; const record = event => { status.data += event.type + ':' + event.detail + ':' + event.clientX + ',' + event.clientY + ':' + (event.type === 'click' ? [event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons].join(',') : event.pointerId === undefined) + ':' + event.isTrusted + ':' + Object.isFrozen(event) + ':' + Reflect.set(event, 'clientX', 9) + ':' + event.clientX + '|'; }; action.addEventListener('click', record); action.addEventListener('dblclick', record);"
             ),
             Ok(ScriptValue::Undefined)
         );
@@ -12102,7 +12104,7 @@ mod tests {
         assert_eq!(
             runtime.evaluate("document.getElementById('status').textContent"),
             Ok(ScriptValue::String(
-                "Readyclick:1:12.5,4.25:1,mouse,false,0,0:true:false:12.5|click:2:12.5,4.25:1,mouse,false,0,0:true:false:12.5|click:0:0,0:-1,,false,0,0:true:false:0|dblclick:2:15.25,9.5:true:true:false:15.25|".into()
+                "Readyclick:1:12.5,4.25:1,mouse,false,0,0:true:true:false:12.5|click:2:12.5,4.25:1,mouse,false,0,0:true:true:false:12.5|click:0:0,0:-1,,false,0,0:true:true:false:0|dblclick:2:15.25,9.5:true:true:true:false:15.25|".into()
             ))
         );
     }

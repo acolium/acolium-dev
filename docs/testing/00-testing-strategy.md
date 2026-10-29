@@ -250,3 +250,7 @@ Style tests cover `normal`, numbers, CSS absolute lengths and absolute-length `c
 ## Trusted-fixture script focus methods
 
 `element_focus_and_blur_update_worker_state_synchronously` verifies zero-argument Element `focus()`/`blur()`, same-task `document.activeElement` and `:focus` state, supported and rejected receivers, default-type text input eligibility, and request coalescing. Browser worker tests cover published request identity, accepted acknowledgement before the next task, duplicate rejection, owner-revision supersession and shutdown while waiting. `script_focus_requests_use_rendered_owner_validation_and_native_revisions` covers rendered-candidate acceptance, native focus supersession, restyle and stale request handling in the demo's platform-neutral model. These deterministic tests do not establish physical keyboard behavior, focus/blur event dispatch or full HTML focus processing.
+
+## Trusted-fixture `Event.isTrusted`
+
+`registered_click_listener_receives_direct_target_and_mutates_the_bound_document` verifies that user-agent-dispatched click events expose `isTrusted === true` and that the frozen event record cannot be changed. `click_and_double_click_expose_bounded_frozen_detail_and_client_coordinates` covers trusted pointer and keyboard clicks plus `dblclick`. These tests exercise the worker's host-dispatch contract; they do not establish physical input delivery, the `Event` interface or synthetic `HTMLElement.click()` behavior. See [event trust evidence](../evidence/javascript-event-is-trusted.md).

@@ -209,3 +209,7 @@ The bounded engine-only Test262 feature report and selected Rust-wrapper ES2026 
 ## Local Set-like size compatibility patch — 2026-10-30
 
 The Rust wrapper and its QuickJS-NG 0.17.0 source are now kept under `vendor/rquickjs`, based on upstream commits `c0bef90967bd91fbe12ce882b81d280db94843d0` and `6d46d07d04041b40f4f49eaa7fdebe44c314c699`. The upstream `js_setlike_get_props` rejected every negative numeric size before truncating it; the local condition now checks the truncated value, matching ECMA-262 `ToIntegerOrInfinity` behavior for values such as `-0.5`. Paired engine and `ScriptRuntime` regressions cover this behavior. The source and license provenance are recorded in `vendor/rquickjs/ACROLIUM_PATCHES.md`. This local patch is narrow and does not establish full ES2026 conformance.
+
+## Trusted-fixture `Event.isTrusted`
+
+The frozen event records created by the trusted-fixture dispatcher expose an immutable `isTrusted` Boolean. Host/user-agent dispatch helpers set it to `true`; the dispatcher's internal default is `false` so future synthetic-event entry points must opt into trust explicitly. This covers the current fixture event pipeline only and does not add the `Event` interface, constructors, `EventTarget.dispatchEvent()`, programmatic `HTMLElement.click()` or a user-activation model. See [`Event.isTrusted` evidence](../evidence/javascript-event-is-trusted.md).

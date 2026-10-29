@@ -3736,7 +3736,7 @@ const DOM_BOOTSTRAP: &str = r#"
     wrapperRuntime = null;
     wrapperGeneration = null;
   };
-  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0, identityToken = null) => {
+  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0, identityToken = null, isTrusted = false) => {
     const isClick = type === "click";
     const isDoubleClick = type === "dblclick";
     const isKeyDown = type === "keydown";
@@ -3803,6 +3803,7 @@ const DOM_BOOTSTRAP: &str = r#"
       let immediatePropagationStopped = false;
       const eventInit = {
         type,
+        isTrusted,
         detail,
         target,
         get currentTarget() { return dispatchState.currentTarget; },
@@ -3946,13 +3947,13 @@ const DOM_BOOTSTRAP: &str = r#"
     }
   };
   const dispatchClick = (runtimeId, generationId, node, detail, clientX, clientY) =>
-    dispatchEvent("click", runtimeId, generationId, node, "", false, null, null, detail, clientX, clientY);
+    dispatchEvent("click", runtimeId, generationId, node, "", false, null, null, detail, clientX, clientY, null, true);
   const dispatchFixtureEvent = (type, runtimeId, generationId, node, key, shiftKey, detail = 0) =>
-    dispatchEvent(type, runtimeId, generationId, node, key, shiftKey, null, null, detail);
+    dispatchEvent(type, runtimeId, generationId, node, key, shiftKey, null, null, detail, 0, 0, null, true);
   const dispatchDoubleClick = (runtimeId, generationId, node, clientX, clientY) =>
-    dispatchEvent("dblclick", runtimeId, generationId, node, "", false, null, null, 2, clientX, clientY);
+    dispatchEvent("dblclick", runtimeId, generationId, node, "", false, null, null, 2, clientX, clientY, null, true);
   const dispatchTextEdit = (type, runtimeId, generationId, node, hasData, data, inputType) =>
-    dispatchEvent(type, runtimeId, generationId, node, "", false, { hasData, data, inputType });
+    dispatchEvent(type, runtimeId, generationId, node, "", false, { hasData, data, inputType }, null, 0, 0, 0, null, true);
   const dispatchPointerEvent = (type, runtimeId, generationId, node, clientX, clientY, buttons) =>
     dispatchEvent(type, runtimeId, generationId, node, "", false, null, {
       pointerId: 1,
@@ -3965,7 +3966,7 @@ const DOM_BOOTSTRAP: &str = r#"
       width: 1,
       height: 1,
       pressure: buttons > 0 ? 0.5 : 0
-    });
+    }, 0, 0, 0, null, true);
   const nodePrototype = Object.create(null);
   const handleFor = node => {
     const handle = handles.get(node);
@@ -4224,7 +4225,7 @@ const DOM_BOOTSTRAP: &str = r#"
     reset: { value() {
       const handle = handleFor(this);
       if (!bridge.isForm(handle)) throw new TypeErrorCtor("reset requires a form element");
-      const outcome = dispatchEvent("reset", handle.runtime, handle.generation, handle.node, "", false, null, null, 0, 0, 0, handle);
+      const outcome = dispatchEvent("reset", handle.runtime, handle.generation, handle.node, "", false, null, null, 0, 0, 0, handle, true);
       if ((outcome & 1) !== 0 && (outcome & 2) === 0) bridge.resetForm(handle);
     } },
     addEventListener: { value(type, callback, options) {
