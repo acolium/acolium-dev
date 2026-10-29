@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import json
+import math
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,12 +18,13 @@ except ModuleNotFoundError:
 
 
 def record(value: object, *, build: str = "base", phase: str = "after_open",
-           unit: str = "ms", run_id: str = "run-01") -> dict[str, object]:
+           unit: str = "ms", run_id: str = "run-01",
+           metric: str = "foreground_input_to_paint") -> dict[str, object]:
     return {
         "schema_version": 1, "run_id": run_id, "scenario": "mixed_10_tabs",
         "tab_count": 10, "platform": "linux", "build": build,
         "timestamp_ns": 123456789, "phase": phase,
-        "metric": "foreground_input_to_paint", "value": value, "unit": unit,
+        "metric": metric, "value": value, "unit": unit,
         "measurement_source": "test_monotonic_clock",
     }
 
@@ -64,6 +68,85 @@ class CompareTests(unittest.TestCase):
             self.assertIsNone(group["baseline"]["p95"])
             self.assertIsNone(group["candidate"]["p99"])
             self.assertEqual(group["baseline"]["independent_run_ids"], 1)
+
+    def test_extreme_even_median_remains_finite(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            left, right = Path(temporary) / "left", Path(temporary) / "right"
+            write_lines(left, [record(1e308), record(1e308, run_id="run-02")])
+            write_lines(right, [record(1e308, build="next"),
+                                record(1e308, build="next", run_id="run-02")])
+            group = compare(left, right)["comparisons"][0]
+            self.assertEqual(group["baseline"]["median"], 1e308)
+            self.assertTrue(math.isfinite(group["baseline"]["median"]))
+            json.dumps(group, allow_nan=False)
+
+    def test_even_subnormal_median_preserves_nonzero_baseline(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            left, right = Path(temporary) / "left", Path(temporary) / "right"
+            write_lines(left, [record(5e-324), record(5e-324, run_id="run-02")])
+            write_lines(right, [record(5e-324, build="next"),
+                                record(5e-324, build="next", run_id="run-02")])
+            group = compare(left, right)["comparisons"][0]
+            self.assertEqual(group["baseline"]["median"], 5e-324)
+            self.assertEqual(group["median_change_percent"], 0)
+            self.assertNotIn("median_change_status", group)
+
+    def test_extreme_opposite_sign_delta_uses_finite_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            left, right = Path(temporary) / "left", Path(temporary) / "right"
+            write_lines(left, [record(1e308, unit="px", metric="signed_offset")])
+            write_lines(right, [record(-1e308, build="next", unit="px",
+                                       metric="signed_offset")])
+            group = compare(left, right)["comparisons"][0]
+            self.assertEqual(group["median_change_percent"], -200)
+            self.assertNotIn("median_change_status", group)
+
+    def test_unrepresentable_delta_has_overflow_status(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            left, right = Path(temporary) / "left", Path(temporary) / "right"
+            write_lines(left, [record(1e-308)])
+            write_lines(right, [record(1e308, build="next")])
+            group = compare(left, right)["comparisons"][0]
+            self.assertIsNone(group["median_change_percent"])
+            self.assertEqual(group["median_change_status"], "overflow")
+            json.dumps(group, allow_nan=False)
+
+    def test_zero_baseline_is_distinct_from_overflow(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            left, right = Path(temporary) / "left", Path(temporary) / "right"
+            write_lines(left, [record(0)])
+            write_lines(right, [record(1, build="next")])
+            group = compare(left, right)["comparisons"][0]
+            self.assertIsNone(group["median_change_percent"])
+            self.assertEqual(group["median_change_status"], "zero_baseline")
+
+    def test_cli_output_is_strict_json_for_overflow(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            left, right = Path(temporary) / "left", Path(temporary) / "right"
+            write_lines(left, [record(1e-308)])
+            write_lines(right, [record(1e308, build="next")])
+            completed = subprocess.run(
+                [sys.executable, str(Path(__file__).with_name("compare_multitab_metrics.py")),
+                 "--baseline", str(left), "--candidate", str(right)],
+                check=True, capture_output=True, text=True,
+            )
+            report = json.loads(
+                completed.stdout,
+                parse_constant=lambda token: (_ for _ in ()).throw(
+                    ValueError(f"nonstandard JSON constant: {token}")
+                ),
+            )
+            group = report["comparisons"][0]
+            self.assertIsNone(group["median_change_percent"])
+            self.assertEqual(group["median_change_status"], "overflow")
+
+    def test_negative_non_latency_values_remain_allowed(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "signed-metric"
+            write_lines(path, [record(-1, unit="px", metric="signed_offset")])
+            self.assertIn(("mixed_10_tabs", 10, "linux", "after_open",
+                           "signed_offset", "px", "test_monotonic_clock"),
+                          read_metrics(path))
 
     def test_tail_thresholds_and_run_counts(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

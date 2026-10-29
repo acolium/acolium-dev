@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import statistics
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -80,13 +79,40 @@ def _percentile(values: list[float], fraction: float) -> float:
     return sorted(values)[max(0, math.ceil(fraction * len(values)) - 1)]
 
 
+def _median(values: list[float]) -> float:
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    lower, upper = ordered[middle - 1], ordered[middle]
+    total = lower + upper
+    if math.isfinite(total):
+        return total / 2
+    return lower / 2 + upper / 2
+
+
+def _median_change_percent(baseline: float, candidate: float) -> tuple[float | None, str | None]:
+    if baseline == 0:
+        return None, "zero_baseline"
+
+    change = (candidate - baseline) / abs(baseline) * 100
+    if math.isfinite(change):
+        return change, None
+
+    scaled_change = candidate / abs(baseline) - baseline / abs(baseline)
+    change = scaled_change * 100
+    if math.isfinite(change):
+        return change, None
+    return None, "overflow"
+
+
 def _summary(records: list[dict[str, Any]], unit: str) -> dict[str, Any]:
     values = [float(record["value"]) for record in records]
     result: dict[str, Any] = {
         "observations": len(values),
         "independent_run_ids": len({record["run_id"] for record in records}),
         "min": min(values),
-        "median": statistics.median(values),
+        "median": _median(values),
         "max": max(values),
     }
     if unit in LATENCY_UNITS:
@@ -110,8 +136,7 @@ def compare(baseline_path: Path, candidate_path: Path) -> dict[str, Any]:
     for key in sorted(baseline):
         left = _summary(baseline[key], key[5])
         right = _summary(candidate[key], key[5])
-        previous = left["median"]
-        delta = ((right["median"] - previous) / abs(previous) * 100) if previous else None
+        delta, delta_status = _median_change_percent(left["median"], right["median"])
         row = {name: value for name, value in zip(GROUP_KEYS, key)}
         row.update({
             "baseline": left,
@@ -122,6 +147,8 @@ def compare(baseline_path: Path, candidate_path: Path) -> dict[str, Any]:
                 "cross-platform equivalence is inferred"
             ),
         })
+        if delta_status is not None:
+            row["median_change_status"] = delta_status
         report.append(row)
     return {
         "schema_version": 1,
@@ -141,9 +168,10 @@ def main() -> int:
     args = parser.parse_args()
     try:
         result = compare(args.baseline, args.candidate)
+        output = json.dumps(result, indent=2, sort_keys=True, allow_nan=False)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
-    print(json.dumps(result, indent=2, sort_keys=True))
+    print(output)
     return 0
 
 
