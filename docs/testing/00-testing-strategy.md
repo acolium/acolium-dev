@@ -246,3 +246,7 @@ Style tests cover `normal`, numbers, CSS absolute lengths and absolute-length `c
 ## Checked-control DOM selector coverage
 
 `checked_selectors_follow_live_input_and_single_select_state_across_dom_methods` verifies live checkedness and selectedness through all six DOM selector APIs, checkbox/radio changes and group normalization, the supported single-select default and property update, checkbox/radio form reset, static `NodeList` membership, malformed pseudo syntax and term bounds. Multiple-select selectedness and other input types remain outside this script DOM selector subset.
+
+## Trusted-fixture script focus methods
+
+`element_focus_and_blur_update_worker_state_synchronously` verifies zero-argument Element `focus()`/`blur()`, same-task `document.activeElement` and `:focus` state, supported and rejected receivers, default-type text input eligibility, and request coalescing. Browser worker tests cover published request identity, accepted acknowledgement before the next task, duplicate rejection, owner-revision supersession and shutdown while waiting. `script_focus_requests_use_rendered_owner_validation_and_native_revisions` covers rendered-candidate acceptance, native focus supersession, restyle and stale request handling in the demo's platform-neutral model. These deterministic tests do not establish physical keyboard behavior, focus/blur event dispatch or full HTML focus processing.
