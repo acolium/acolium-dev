@@ -9405,6 +9405,195 @@ mod demo {
         }
     }
 
+    const EVENT_TO_PRESENT_SAMPLE_CAPACITY: usize = 256;
+    const EVENT_TO_PRESENT_MAX_PENDING: Duration = Duration::from_secs(5);
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    struct PresentationVisualState {
+        scene_generation: u64,
+        selection_overlay_revision: u64,
+        viewport_overlay_revision: u64,
+        viewport_feedback_revision: u64,
+        scroll_x_bits: u32,
+        scroll_y_bits: u32,
+        page_zoom_bits: u32,
+        viewport_width_bits: u32,
+        viewport_height_bits: u32,
+        scale_factor_bits: u32,
+        physical_width: u32,
+        physical_height: u32,
+    }
+
+    fn presentation_visual_state(model: &DemoModel) -> PresentationVisualState {
+        let viewport = model.metrics.map(SurfaceMetrics::logical_viewport);
+        let physical_size = model.metrics.map(SurfaceMetrics::physical_size);
+        let scale_factor = model
+            .metrics
+            .map_or(0.0, SurfaceMetrics::normalized_scale_factor);
+        PresentationVisualState {
+            scene_generation: model.scene.generation().get(),
+            selection_overlay_revision: model.scene.selection_overlay_revision(),
+            viewport_overlay_revision: model.scene.viewport_overlay_revision(),
+            viewport_feedback_revision: model.scene.viewport_feedback_revision(),
+            scroll_x_bits: model.scroll_offset.x.to_bits(),
+            scroll_y_bits: model.scroll_offset.y.to_bits(),
+            page_zoom_bits: model.page_zoom.to_bits(),
+            viewport_width_bits: viewport.map_or(0.0, |size| size.width).to_bits(),
+            viewport_height_bits: viewport.map_or(0.0, |size| size.height).to_bits(),
+            scale_factor_bits: scale_factor.to_bits(),
+            physical_width: physical_size.map_or(0, |size| size.width),
+            physical_height: physical_size.map_or(0, |size| size.height),
+        }
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    struct PendingPresentationInput {
+        started_at: Instant,
+        visual_state: PresentationVisualState,
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    struct EventToPresentProbe {
+        pending: Option<PendingPresentationInput>,
+        samples_ns: [u64; EVENT_TO_PRESENT_SAMPLE_CAPACITY],
+        sample_len: usize,
+        next_sample: usize,
+        completed_samples: u64,
+        overwritten_samples: u64,
+        coalesced_inputs: u64,
+        expired_inputs: u64,
+        unpresented_inputs: u64,
+    }
+
+    impl Default for EventToPresentProbe {
+        fn default() -> Self {
+            Self {
+                pending: None,
+                samples_ns: [0; EVENT_TO_PRESENT_SAMPLE_CAPACITY],
+                sample_len: 0,
+                next_sample: 0,
+                completed_samples: 0,
+                overwritten_samples: 0,
+                coalesced_inputs: 0,
+                expired_inputs: 0,
+                unpresented_inputs: 0,
+            }
+        }
+    }
+
+    impl EventToPresentProbe {
+        fn observe_input(&mut self, started_at: Instant, visual_state: PresentationVisualState) {
+            if let Some(pending) = self.pending {
+                match started_at.checked_duration_since(pending.started_at) {
+                    Some(elapsed) if elapsed > EVENT_TO_PRESENT_MAX_PENDING => {
+                        self.expired_inputs = self.expired_inputs.saturating_add(1);
+                    }
+                    Some(_) => {
+                        self.coalesced_inputs = self.coalesced_inputs.saturating_add(1);
+                    }
+                    None => {
+                        self.unpresented_inputs = self.unpresented_inputs.saturating_add(1);
+                    }
+                }
+            }
+            self.pending = Some(PendingPresentationInput {
+                started_at,
+                visual_state,
+            });
+        }
+
+        fn observe_present(
+            &mut self,
+            presented_at: Instant,
+            submitted: bool,
+            visual_state: PresentationVisualState,
+        ) {
+            let Some(pending) = self.pending else {
+                return;
+            };
+            let Some(elapsed) = presented_at.checked_duration_since(pending.started_at) else {
+                self.pending = None;
+                self.unpresented_inputs = self.unpresented_inputs.saturating_add(1);
+                return;
+            };
+            if elapsed > EVENT_TO_PRESENT_MAX_PENDING {
+                self.pending = None;
+                self.expired_inputs = self.expired_inputs.saturating_add(1);
+            } else if submitted && visual_state != pending.visual_state {
+                let elapsed_ns = u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX);
+                self.push_sample(elapsed_ns);
+                self.pending = None;
+            }
+        }
+
+        fn push_sample(&mut self, sample_ns: u64) {
+            self.samples_ns[self.next_sample] = sample_ns;
+            self.next_sample = (self.next_sample + 1) % EVENT_TO_PRESENT_SAMPLE_CAPACITY;
+            self.completed_samples = self.completed_samples.saturating_add(1);
+            if self.sample_len < EVENT_TO_PRESENT_SAMPLE_CAPACITY {
+                self.sample_len += 1;
+            } else {
+                self.overwritten_samples = self.overwritten_samples.saturating_add(1);
+            }
+        }
+
+        fn finish(&mut self) -> String {
+            if let Some(pending) = self.pending.take() {
+                if Instant::now()
+                    .checked_duration_since(pending.started_at)
+                    .is_some_and(|elapsed| elapsed > EVENT_TO_PRESENT_MAX_PENDING)
+                {
+                    self.expired_inputs = self.expired_inputs.saturating_add(1);
+                } else {
+                    self.unpresented_inputs = self.unpresented_inputs.saturating_add(1);
+                }
+            }
+            let mut sorted = self.samples_ns;
+            sorted[..self.sample_len].sort_unstable();
+            let percentile = |numerator: usize| {
+                if self.sample_len == 0 {
+                    return None;
+                }
+                let rank = self
+                    .sample_len
+                    .saturating_mul(numerator)
+                    .div_ceil(100)
+                    .max(1);
+                Some(sorted[rank - 1])
+            };
+            format!(
+                "samples={} retained={} p50_ns={:?} p95_ns={:?} p99_ns={:?} coalesced_inputs={} overwritten_samples={} expired_inputs={} unpresented_inputs={}",
+                self.completed_samples,
+                self.sample_len,
+                percentile(50),
+                percentile(95),
+                percentile(99),
+                self.coalesced_inputs,
+                self.overwritten_samples,
+                self.expired_inputs,
+                self.unpresented_inputs,
+            )
+        }
+    }
+
+    fn is_event_to_present_input(event: PlatformEvent) -> bool {
+        matches!(
+            event,
+            PlatformEvent::PointerMoved { .. }
+                | PlatformEvent::PointerDown { .. }
+                | PlatformEvent::PointerUp { .. }
+                | PlatformEvent::PointerLeft { .. }
+                | PlatformEvent::FocusChanged { .. }
+                | PlatformEvent::Resized { .. }
+                | PlatformEvent::KeyDown { .. }
+                | PlatformEvent::KeyUp { .. }
+                | PlatformEvent::TextInput { .. }
+                | PlatformEvent::Scroll { .. }
+                | PlatformEvent::PageZoom { .. }
+                | PlatformEvent::PageZoomDelta { .. }
+        )
+    }
+
     #[derive(Default)]
     struct VerificationCounters {
         total: usize,
@@ -9546,6 +9735,7 @@ mod demo {
         error: Option<String>,
         verify_interactions: bool,
         verification_counters: VerificationCounters,
+        event_to_present_probe: Option<EventToPresentProbe>,
         dispatch_diagnostics: PageDispatchDiagnostics,
         native_pointer_sample: Option<MacPointerSample>,
         event_loop_waker: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -9577,6 +9767,11 @@ mod demo {
 
     impl ApplicationHandler for InteractiveDemo {
         fn event(&mut self, event: PlatformEvent) {
+            let probe_input = self
+                .event_to_present_probe
+                .as_ref()
+                .filter(|_| is_event_to_present_input(event))
+                .map(|_| (Instant::now(), presentation_visual_state(&self.model)));
             if matches!(event, PlatformEvent::CloseRequested { .. }) {
                 self.model.cancel_pending_external_load();
                 if let Some(loader) = self.main_document_loader.as_ref() {
@@ -9728,6 +9923,13 @@ mod demo {
                 self.error = Some(error.to_string());
                 return;
             }
+            let event_to_present_candidate = probe_input.is_some()
+                && (effects.redraw
+                    || effects.page_keydown_task.is_some()
+                    || effects.page_keyup_task.is_some()
+                    || effects.page_pointer_task.is_some()
+                    || effects.page_task.is_some()
+                    || effects.pending_link_default.is_some());
             if self.model.navigation.location().page != previous_page
                 || self.model.external_mode != previous_external_mode
                 || self.model.external_url != previous_external_url
@@ -9828,14 +10030,32 @@ mod demo {
                 frame.page_zoom = self.model.page_zoom;
                 frame.scroll_offset = self.model.scroll_offset;
                 frame.document_origin = Point::new(0.0, CHROME_HEIGHT);
-                if let Err(error) = renderer.render(&self.model.scene, frame) {
-                    self.error = Some(error.to_string());
-                    return;
+                match renderer.render(&self.model.scene, frame) {
+                    Ok(stats) => {
+                        if let Some(probe) = self.event_to_present_probe.as_mut() {
+                            probe.observe_present(
+                                Instant::now(),
+                                stats.submission_count > 0,
+                                presentation_visual_state(&self.model),
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        return;
+                    }
                 }
             }
             if effects.redraw {
                 if let Some(renderer) = self.renderer.as_ref() {
                     renderer.request_redraw();
+                }
+            }
+            if event_to_present_candidate {
+                if let (Some((started_at, visual_state)), Some(probe)) =
+                    (probe_input, self.event_to_present_probe.as_mut())
+                {
+                    probe.observe_input(started_at, visual_state);
                 }
             }
         }
@@ -11808,8 +12028,11 @@ mod demo {
 
     pub fn run() -> Result<(), Box<dyn Error>> {
         let verify_interactions = std::env::args().any(|arg| arg == "--verify-interactions");
+        let measure_event_to_present =
+            std::env::args().any(|arg| arg == "--measure-event-to-present");
         let mut application = InteractiveDemo {
             verify_interactions,
+            event_to_present_probe: measure_event_to_present.then(EventToPresentProbe::default),
             ..InteractiveDemo::default()
         };
         if verify_interactions {
@@ -11818,6 +12041,9 @@ mod demo {
             );
         }
         let result = MacApplication.run_native(&mut application);
+        if let Some(probe) = application.event_to_present_probe.as_mut() {
+            eprintln!("event-to-present probe: {}", probe.finish());
+        }
         if let Some(error) = application.error {
             return Err(std::io::Error::other(error).into());
         }
@@ -11855,14 +12081,15 @@ mod demo {
         use acro_style::Color;
         use std::collections::VecDeque;
         use std::sync::Arc;
-        use std::time::Duration;
+        use std::time::{Duration, Instant};
         use unicode_segmentation::UnicodeSegmentation;
 
         const BLOCK_SCROLLBAR_CAPTURE_HTML: &str = "<div id='port' style='width:180px;height:48px;overflow-y:auto'><div style='height:48px'>one</div><div style='height:48px'>two</div><div style='height:48px'>three</div><div style='height:48px'>four</div><div style='height:48px'>five</div></div><div style='height:600px'>page overflow</div>";
 
         use super::{
             ADDRESS_CARET_WIDTH, AddressEntryError, CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl,
-            DemoInputOutcome, DemoModel, Document, ExternalFormSubmission, ExternalHistoryAction,
+            DemoInputOutcome, DemoModel, Document, EVENT_TO_PRESENT_SAMPLE_CAPACITY,
+            EventToPresentProbe, ExternalFormSubmission, ExternalHistoryAction,
             ExternalImageAction, ExternalLoadAction, ExternalLoadRequest, ExternalStylesheetAction,
             FixtureAddressEditor, FixtureLocation, FixtureNavigationError, FixtureNavigator,
             FixturePage, INDEX_HTML, ImplicitSubmissionTarget, InteractiveDemo, LivePageWorker,
@@ -11871,14 +12098,15 @@ mod demo {
             PageFocusCandidate, PageFocusKind, PendingExternalFormDefault,
             PendingImplicitSubmissionClick, PendingImplicitSubmissionKeydown, PendingLabelDefault,
             PendingLinkDefault, PendingRadioDefault, PendingSingleSelectMenuDefault,
-            PendingTabDefault, PendingTextareaNavigation, PrimaryDoubleClickThresholds,
-            RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS, SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX,
-            SINGLE_SELECT_MENU_VISIBLE_ROWS, ScrollbarAxis, SingleSelectMenuDefaultAction,
-            SnapshotApplyOutcome, VerificationCounters, ZOOM_GROUP_RIGHT_INSET, browser_key,
-            element_with_id, event_kind, external_form_submission_for_activation,
+            PendingTabDefault, PendingTextareaNavigation, PresentationVisualState,
+            PrimaryDoubleClickThresholds, RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS,
+            SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX, SINGLE_SELECT_MENU_VISIBLE_ROWS, ScrollbarAxis,
+            SingleSelectMenuDefaultAction, SnapshotApplyOutcome, VerificationCounters,
+            ZOOM_GROUP_RIGHT_INSET, browser_key, element_with_id, event_kind,
+            external_form_submission_for_activation,
             external_implicit_submission_target_if_current, fixture_image_resources,
-            hit_text_input_caret, interactive_demo_window_title, primary_double_click_matches,
-            resolve_fixture_href, spawn_external_document_worker,
+            hit_text_input_caret, interactive_demo_window_title, is_event_to_present_input,
+            primary_double_click_matches, resolve_fixture_href, spawn_external_document_worker,
             take_completed_implicit_submission_click, take_completed_implicit_submission_keydown,
             take_completed_label_default, take_completed_radio_default,
             take_completed_single_select_menu_default, take_completed_tab_default,
@@ -28658,6 +28886,92 @@ mod demo {
                 }),
                 "key-up"
             );
+        }
+
+        #[test]
+        fn event_to_present_probe_pairs_only_submitted_changed_frames() {
+            let baseline = PresentationVisualState::default();
+            let changed = PresentationVisualState {
+                scene_generation: 1,
+                ..baseline
+            };
+            let started_at = Instant::now();
+            let mut probe = EventToPresentProbe::default();
+            probe.observe_input(started_at, baseline);
+
+            probe.observe_present(started_at + Duration::from_millis(2), false, changed);
+            probe.observe_present(started_at + Duration::from_millis(3), true, baseline);
+            assert_eq!(probe.completed_samples, 0);
+            assert!(probe.pending.is_some());
+
+            probe.observe_present(started_at + Duration::from_millis(4), true, changed);
+            assert_eq!(probe.completed_samples, 1);
+            assert!(probe.pending.is_none());
+            assert!(probe.finish().contains("p50_ns=Some(4000000)"));
+        }
+
+        #[test]
+        fn event_to_present_probe_expires_and_bounds_retained_samples() {
+            let started_at = Instant::now();
+            let mut probe = EventToPresentProbe::default();
+            probe.observe_input(started_at, PresentationVisualState::default());
+            probe.observe_present(
+                started_at + Duration::from_secs(6),
+                true,
+                PresentationVisualState {
+                    scene_generation: 1,
+                    ..PresentationVisualState::default()
+                },
+            );
+            assert_eq!(probe.expired_inputs, 1);
+            assert_eq!(probe.completed_samples, 0);
+
+            for sample in 0..=EVENT_TO_PRESENT_SAMPLE_CAPACITY {
+                probe.push_sample(sample as u64);
+            }
+            assert_eq!(probe.sample_len, EVENT_TO_PRESENT_SAMPLE_CAPACITY);
+            assert_eq!(
+                probe.completed_samples,
+                (EVENT_TO_PRESENT_SAMPLE_CAPACITY + 1) as u64
+            );
+            assert_eq!(probe.overwritten_samples, 1);
+            let summary = probe.finish();
+            assert!(summary.contains("retained=256"));
+            assert!(summary.contains("overwritten_samples=1"));
+        }
+
+        #[test]
+        fn event_to_present_probe_coalesces_and_accounts_for_unpresented_shutdown() {
+            let started_at = Instant::now();
+            let visual_state = PresentationVisualState::default();
+            let mut probe = EventToPresentProbe::default();
+            probe.observe_input(started_at, visual_state);
+            probe.observe_input(started_at + Duration::from_millis(1), visual_state);
+            assert_eq!(probe.coalesced_inputs, 1);
+            probe.observe_present(started_at + Duration::from_millis(2), true, visual_state);
+            assert!(probe.pending.is_some());
+
+            let summary = probe.finish();
+            assert!(probe.pending.is_none());
+            assert_eq!(probe.coalesced_inputs, 1);
+            assert_eq!(probe.completed_samples, 0);
+            assert!(summary.contains("unpresented_inputs=1"));
+            assert!(probe.finish().contains("unpresented_inputs=1"));
+        }
+
+        #[test]
+        fn event_to_present_input_filter_includes_resize_but_excludes_redraw() {
+            let window = WindowId::new(1);
+            assert!(is_event_to_present_input(PlatformEvent::Resized {
+                window,
+                metrics: SurfaceMetrics {
+                    logical_size: Size::new(800.0, 600.0),
+                    scale_factor: 2.0,
+                },
+            }));
+            assert!(!is_event_to_present_input(PlatformEvent::RedrawRequested {
+                window
+            }));
         }
 
         #[test]
