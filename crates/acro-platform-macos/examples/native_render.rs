@@ -65,6 +65,7 @@ struct RenderApplication {
     images_page: bool,
     css_page: bool,
     block_scroll_page: bool,
+    opacity_page: bool,
     block_scroll_probe_phase: u8,
     block_scroll_probe_metrics: Option<WgpuFrameMetrics>,
     block_scrollbar_style: Option<(ScrollbarStyle, ScrollbarVisibility)>,
@@ -133,7 +134,9 @@ impl RenderApplication {
             .font
             .as_ref()
             .ok_or("system font was not initialized")?;
-        let source = if self.block_scroll_page {
+        let source = if self.opacity_page {
+            include_str!("../../../tests/fixtures/opacity-zero.html")
+        } else if self.block_scroll_page {
             include_str!("../../../tests/fixtures/block-scroll.html")
         } else if self.css_page {
             include_str!("../../../tests/fixtures/author-css.html")
@@ -259,7 +262,12 @@ impl RenderApplication {
     }
 
     fn tall_fixture_active(&self) -> bool {
-        self.tall_page && !self.list_page && !self.links_page && !self.images_page && !self.css_page
+        self.tall_page
+            && !self.list_page
+            && !self.links_page
+            && !self.images_page
+            && !self.css_page
+            && !self.opacity_page
     }
 
     fn set_selection_binding_probe(&mut self) -> bool {
@@ -586,6 +594,7 @@ fn capture_path(capture_count: u8) -> Option<String> {
         6 => Some(format!("{CAPTURE_DIRECTORY}/links-420x520.ppm")),
         7 => Some(format!("{CAPTURE_DIRECTORY}/images-440x540.ppm")),
         8 => Some(format!("{CAPTURE_DIRECTORY}/author-css-500x520.ppm")),
+        9 => Some(format!("{CAPTURE_DIRECTORY}/opacity-zero-121x80.ppm")),
         _ => None,
     }
 }
@@ -893,6 +902,12 @@ impl ApplicationHandler for RenderApplication {
                                                     return;
                                                 }
                                                 self.block_scroll_probe_phase = 2;
+                                                self.block_scroll_page = false;
+                                                self.css_page = false;
+                                                self.tall_page = false;
+                                                self.opacity_page = true;
+                                                self.scroll_offset = Point::default();
+                                                renderer.request_inner_size(Size::new(121.0, 80.0));
                                                 return;
                                             }
                                             _ => {
@@ -1001,6 +1016,7 @@ impl ApplicationHandler for RenderApplication {
                                             self.block_scroll_page = true;
                                             renderer.request_inner_size(Size::new(120.0, 80.0));
                                         }
+                                        10 => {}
                                         _ => {
                                             self.error = Some("unexpected capture count".to_owned())
                                         }
@@ -1014,7 +1030,7 @@ impl ApplicationHandler for RenderApplication {
                 }
             }
             PlatformEvent::CloseRequested { .. }
-                if self.capture_count != 9 || self.block_scroll_probe_phase != 2 =>
+                if self.capture_count != 10 || self.block_scroll_probe_phase != 2 =>
             {
                 self.error = Some("native window closed before all captures completed".to_owned());
             }
@@ -1292,7 +1308,7 @@ impl MacWindowHandler for RenderApplication {
     }
 
     fn should_exit(&self) -> bool {
-        (self.capture_count == 9 && self.block_scroll_probe_phase == 2) || self.error.is_some()
+        (self.capture_count == 10 && self.block_scroll_probe_phase == 2) || self.error.is_some()
     }
 }
 
@@ -1511,6 +1527,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         images_page: false,
         css_page: false,
         block_scroll_page: false,
+        opacity_page: false,
         block_scroll_probe_phase: 0,
         block_scroll_probe_metrics: None,
         block_scrollbar_style: None,
@@ -1540,7 +1557,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .clone()
         .or_else(|| run_result.as_ref().err().map(ToString::to_string))
         .or_else(|| {
-            (application.capture_count != 9 || application.block_scroll_probe_phase != 2)
+            (application.capture_count != 10 || application.block_scroll_probe_phase != 2)
                 .then(|| "native render exited before completing all captures".to_owned())
         })
         .or_else(|| {

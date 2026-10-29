@@ -87,7 +87,7 @@ def read_simple_rgb_png(path):
 
 status = json.loads((directory / "run-status.json").read_text())
 assert status["successful"] is True, status
-assert status["capture_count"] == 9, status
+assert status["capture_count"] == 10, status
 assert status["steady_redraw_uploaded_bytes"] == 0, status
 assert status["scroll_uploaded_bytes"] == 16, status
 assert status["image_redraw_uploaded_bytes"] == 0, status
@@ -173,6 +173,7 @@ names = (
     "links-420x520",
     "images-440x540",
     "author-css-500x520",
+    "opacity-zero-121x80",
 )
 for name in names:
     capture = directory / f"{name}.ppm"
@@ -250,19 +251,23 @@ for name in names:
         + metadata["renderer_image_texture_bytes"]
     ), (name, metadata)
     assert metadata["submission_count"] == 1, (name, metadata)
-    expected_draw_calls = (
-        8
-        if name == "images-440x540"
-        else 6
-        if name == "author-css-500x520"
-        else 5
-        if name.startswith("tall-")
-        else 2
-    )
+    if name == "opacity-zero-121x80":
+        expected_draw_calls = 2
+    elif name == "images-440x540":
+        expected_draw_calls = 8
+    elif name == "author-css-500x520":
+        expected_draw_calls = 6
+    elif name.startswith("tall-"):
+        expected_draw_calls = 5
+    else:
+        expected_draw_calls = 2
     assert metadata["renderer_draw_call_count"] == expected_draw_calls, (name, metadata)
     if name != "tall-scrolled-320x480":
         assert metadata["renderer_scene_rebuilt"] is True, (name, metadata)
-        assert metadata["renderer_text_commands_processed"] > 0, (name, metadata)
+        if name == "opacity-zero-121x80":
+            assert metadata["renderer_text_commands_processed"] == 0, (name, metadata)
+        else:
+            assert metadata["renderer_text_commands_processed"] > 0, (name, metadata)
     stride = width * 3
     raw = b"".join(b"\0" + lines[3][y * stride : (y + 1) * stride] for y in range(height))
 
@@ -444,6 +449,26 @@ assert css["renderer_clip_context_count"] == 2, css
 assert css["renderer_clip_context_upload_bytes"] == 192, css
 assert css["renderer_image_texture_count"] == 0, css
 assert css["renderer_image_texture_bytes"] == 0, css
+opacity_zero = json.loads((directory / "opacity-zero-121x80.json").read_text())
+assert opacity_zero["logical_viewport"] == [121, 80], opacity_zero
+assert opacity_zero["physical_size"] == [242, 160], opacity_zero
+assert opacity_zero["scene_generation"] >= 10, opacity_zero
+assert opacity_zero["scene_link_hit_region_count"] > 0, opacity_zero
+assert opacity_zero["pipeline_text_fragments"] > 0, opacity_zero
+assert opacity_zero["renderer_text_commands_processed"] == 0, opacity_zero
+assert opacity_zero["renderer_glyph_rasterization_count"] == 0, opacity_zero
+assert opacity_zero["renderer_opacity_group_count"] == 1, opacity_zero
+assert opacity_zero["renderer_opacity_target_depth"] == 0, opacity_zero
+assert opacity_zero["renderer_opacity_target_required_bytes"] == 0, opacity_zero
+assert sample_logical_pixel("opacity-zero-121x80", 10, 10) == (255, 255, 255), (
+    "zero-opacity background or child content changed the canvas pixels"
+)
+assert sample_logical_pixel("opacity-zero-121x80", 81, 20) == (255, 255, 255), (
+    "zero-opacity outline changed the canvas pixels"
+)
+assert sample_logical_pixel("opacity-zero-121x80", 10, 45) == (0, 170, 0), (
+    "visible sibling after zero-opacity group did not render"
+)
 small = json.loads((directory / "basic-320x480.json").read_text())
 tall_small = json.loads((directory / "tall-top-320x480.json").read_text())
 assert small["renderer_frame_target_bytes"] == tall_small["renderer_frame_target_bytes"], (small, tall_small)
@@ -489,5 +514,5 @@ if update_evidence:
     evidence.write_text(json.dumps(performance, indent=2, sort_keys=True) + "\n")
     print("native render smoke passed and checked-in evidence was explicitly updated")
 else:
-    print("native render smoke passed: nine visual baselines, zoomed overlay, and block-scroll probe matched; tracked evidence unchanged")
+    print("native render smoke passed: ten visual baselines, zoomed overlay, and block-scroll probe matched; tracked evidence unchanged")
 PY
