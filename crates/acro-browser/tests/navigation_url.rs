@@ -106,6 +106,15 @@ fn form_data_accepts_the_dom_entry_iterator_directly() {
 }
 
 #[test]
+fn form_data_values_accept_owned_as_ref_pairs() {
+    let action = NavigationUrl::parse("https://example.test/search?old=value").unwrap();
+    let submitted = action
+        .with_urlencoded_form_data_values([("q".to_owned(), "a b".to_owned())])
+        .unwrap();
+    assert_eq!(submitted.as_str(), "https://example.test/search?q=a+b");
+}
+
+#[test]
 fn decoded_fragment_supports_dom_identifiers_and_keeps_plus_literal() {
     let page = NavigationUrl::parse("https://example.test/#foo%20bar+%E2%9C%93").unwrap();
     assert_eq!(page.decoded_fragment().as_deref(), Some("foo bar+✓"));

@@ -59,11 +59,7 @@ impl NavigationUrl {
         &self,
         entries: impl IntoIterator<Item = (&'a str, &'a str)>,
     ) -> Result<Self, NavigationUrlError> {
-        self.with_urlencoded_form_entries(
-            entries
-                .into_iter()
-                .map(|(name, value)| (Cow::Borrowed(name), Cow::Borrowed(value))),
-        )
+        self.with_urlencoded_form_items(entries)
     }
 
     /// Replaces this URL's query with bounded form data from owned or borrowed DOM entries.
@@ -71,6 +67,31 @@ impl NavigationUrl {
         &self,
         entries: impl IntoIterator<Item = (Cow<'a, str>, Cow<'a, str>)>,
     ) -> Result<Self, NavigationUrlError> {
+        self.with_urlencoded_form_items(entries)
+    }
+
+    /// Replaces this URL's query with bounded form data from values implementing `AsRef<str>`.
+    pub fn with_urlencoded_form_data_values<Entries, Name, Value>(
+        &self,
+        entries: Entries,
+    ) -> Result<Self, NavigationUrlError>
+    where
+        Entries: IntoIterator<Item = (Name, Value)>,
+        Name: AsRef<str>,
+        Value: AsRef<str>,
+    {
+        self.with_urlencoded_form_items(entries)
+    }
+
+    fn with_urlencoded_form_items<Entries, Name, Value>(
+        &self,
+        entries: Entries,
+    ) -> Result<Self, NavigationUrlError>
+    where
+        Entries: IntoIterator<Item = (Name, Value)>,
+        Name: AsRef<str>,
+        Value: AsRef<str>,
+    {
         let mut url = self.0.clone();
         url.set_query(None);
         let query_capacity = MAX_NAVIGATION_URL_BYTES
