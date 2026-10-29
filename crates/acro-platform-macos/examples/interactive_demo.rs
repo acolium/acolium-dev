@@ -3,7 +3,8 @@ mod demo {
     use std::collections::{HashMap, VecDeque};
     use std::error::Error;
     use std::fmt;
-    use std::sync::{Arc, OnceLock};
+    use std::sync::mpsc::{Receiver, SyncSender};
+    use std::sync::{Arc, Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
     use acro_browser::{
@@ -127,6 +128,7 @@ mod demo {
     const PENDING_TEXTAREA_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_LABEL_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_SINGLE_SELECT_MENU_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
+    const EXTERNAL_FORM_SUBMISSION_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     struct PrimaryDoubleClickThresholds {
@@ -420,6 +422,14 @@ mod demo {
     }
 
     #[derive(Clone, Debug, PartialEq, Eq)]
+    struct ExternalFormSubmission {
+        dispatch_result_id: u64,
+        generation: NavigationGeneration,
+        document_url: NavigationUrl,
+        outcome: Result<NavigationUrl, AddressEntryError>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
     enum ExternalLoadAction {
         Submit(ExternalLoadRequest),
         Cancel,
@@ -481,6 +491,7 @@ mod demo {
     enum AddressEntryError {
         Invalid,
         Unsupported,
+        UnsupportedForm,
         TooLong,
         Loading,
         LoadFailed,
@@ -491,6 +502,7 @@ mod demo {
             match self {
                 Self::Invalid => "Invalid address",
                 Self::Unsupported => "Unsupported address",
+                Self::UnsupportedForm => "Unsupported form submission",
                 Self::TooLong => "Address exceeds 8192 UTF-8 bytes",
                 Self::Loading => "Loading HTTPS document…",
                 Self::LoadFailed => "HTTPS document could not be loaded",
@@ -1164,6 +1176,19 @@ mod demo {
         request: NavigationRequest,
     }
 
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct PendingExternalFormDefault {
+        dispatch_result_id: u64,
+        generation: NavigationGeneration,
+        source_url: NavigationUrl,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    enum ReadyNavigationDefault {
+        Link(PendingLinkDefault),
+        Form(ExternalFormSubmission),
+    }
+
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct PendingTabDefault {
         dispatch_result_id: u64,
@@ -1326,6 +1351,48 @@ mod demo {
             return None;
         }
         Some(pending)
+    }
+
+    fn take_ready_external_form_default(
+        pending_defaults: &mut VecDeque<PendingExternalFormDefault>,
+        submissions: &mut VecDeque<ExternalFormSubmission>,
+        generation: NavigationGeneration,
+        result: PageWorkerDispatchResult,
+    ) -> Option<ExternalFormSubmission> {
+        let dispatch_result_id = result.task.dispatch_result_id()?;
+        let pending_index = pending_defaults
+            .iter()
+            .position(|pending| pending.dispatch_result_id == dispatch_result_id)?;
+        let pending = pending_defaults.remove(pending_index)?;
+        let submission_index = submissions
+            .iter()
+            .position(|submission| submission.dispatch_result_id == dispatch_result_id)?;
+        let submission = submissions.remove(submission_index)?;
+        let event_matches = matches!(
+            result.task.event(),
+            BrowserTaskEvent::Click { .. }
+                | BrowserTaskEvent::ClickWithTextInputCaret { .. }
+                | BrowserTaskEvent::ClickWithPosition { .. }
+                | BrowserTaskEvent::ClickAndDoubleClick { .. }
+                | BrowserTaskEvent::ClickAndDoubleClickWithPosition { .. }
+                | BrowserTaskEvent::KeyboardActivate {
+                    key: KeyboardActivationKey::Enter | KeyboardActivationKey::Space,
+                    ..
+                }
+        );
+        if pending.generation != generation
+            || result.task.generation() != pending.generation
+            || submission.generation != pending.generation
+            || submission.document_url != pending.source_url
+            || !event_matches
+            || result
+                .outcome
+                .click
+                .is_none_or(|click| click.default_prevented)
+        {
+            return None;
+        }
+        Some(submission)
     }
 
     fn take_completed_tab_default(
@@ -5091,7 +5158,8 @@ mod demo {
                     .as_ref()
                     .is_some_and(|face| face.select == target))
                 || (kind == PageFocusKind::Button
-                    && self.external_reset_control_is_supported(target))
+                    && (self.external_reset_control_is_supported(target)
+                        || self.external_submit_control_is_supported(target)))
         }
 
         fn external_reset_control_is_supported(&self, target: acro_foundation::NodeId) -> bool {
@@ -5101,6 +5169,44 @@ mod demo {
             self.retained_document_is_current(*generation)
                 && matches!(document.node(target).map(|node| node.kind()),
                     Some(NodeKind::Element(element)) if is_reset_control_element(element))
+        }
+
+        fn external_submit_control_is_supported(&self, target: acro_foundation::NodeId) -> bool {
+            self.retained_document
+                .as_ref()
+                .filter(|(generation, _)| self.retained_document_is_current(*generation))
+                .is_some_and(|(_, document)| {
+                    document.form_submitter_for_activation(target) == Some(target)
+                })
+        }
+
+        fn external_form_submission_source(
+            &self,
+            event: BrowserTaskEvent,
+        ) -> Option<(NavigationGeneration, NavigationUrl)> {
+            if !self.external_mode || self.pending_external_load.is_some() {
+                return None;
+            }
+            let target = match event {
+                BrowserTaskEvent::Click { target }
+                | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+                | BrowserTaskEvent::ClickWithPosition { target, .. }
+                | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
+                | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. } => target,
+                BrowserTaskEvent::KeyboardActivate {
+                    target,
+                    key: KeyboardActivationKey::Enter | KeyboardActivationKey::Space,
+                } => target,
+                _ => return None,
+            };
+            let (generation, document) = self.retained_document.as_ref()?;
+            if self.retained_document_is_current(*generation)
+                && document.form_submitter_for_activation(target).is_some()
+            {
+                Some((*generation, self.external_url.clone()?))
+            } else {
+                None
+            }
         }
 
         fn focused_text_input_target(&self) -> Option<acro_foundation::NodeId> {
@@ -6490,6 +6596,9 @@ mod demo {
                 }) {
                     return Some(BrowserTaskEvent::Click { target });
                 }
+                if document.form_submitter_for_activation(target).is_some() {
+                    return Some(BrowserTaskEvent::Click { target });
+                }
                 let kind = self.page_focus_kind_for_target(target)?;
                 return self
                     .external_interactive_kind_is_supported(target, kind)
@@ -6668,7 +6777,8 @@ mod demo {
                         KeyboardActivationKey::Enter | KeyboardActivationKey::Space
                     )
                 ) || (control_kind == Some(PageFocusKind::Button)
-                    && self.external_reset_control_is_supported(target)
+                    && (self.external_reset_control_is_supported(target)
+                        || self.external_submit_control_is_supported(target))
                     && matches!(
                         key,
                         KeyboardActivationKey::Enter | KeyboardActivationKey::Space
@@ -6762,7 +6872,10 @@ mod demo {
                 PageFocusKind::Disclosure => {
                     matches!(key, KeyboardKey::Enter | KeyboardKey::Space)
                 }
-                PageFocusKind::Button if self.external_reset_control_is_supported(target) => {
+                PageFocusKind::Button
+                    if self.external_reset_control_is_supported(target)
+                        || self.external_submit_control_is_supported(target) =>
+                {
                     matches!(key, KeyboardKey::Enter | KeyboardKey::Space)
                 }
                 PageFocusKind::Link | PageFocusKind::Button | PageFocusKind::Generic => false,
@@ -8036,6 +8149,7 @@ mod demo {
                 .is_some_and(|attribute| {
                     attribute.value.eq_ignore_ascii_case("button")
                         || attribute.value.eq_ignore_ascii_case("reset")
+                        || attribute.value.eq_ignore_ascii_case("submit")
                 })
     }
 
@@ -8472,15 +8586,24 @@ mod demo {
         document: Document,
         event_loop_waker: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<PageWorker, DemoError> {
-        spawn_page_worker(generation, document, event_loop_waker, true)
+        spawn_page_worker(generation, document, event_loop_waker, true, None, None)
     }
 
     fn spawn_external_document_worker(
         generation: NavigationGeneration,
         document: Document,
+        document_url: Arc<Mutex<NavigationUrl>>,
+        form_submissions: SyncSender<ExternalFormSubmission>,
         event_loop_waker: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<PageWorker, DemoError> {
-        spawn_page_worker(generation, document, event_loop_waker, false)
+        spawn_page_worker(
+            generation,
+            document,
+            event_loop_waker,
+            false,
+            Some(document_url),
+            Some(form_submissions),
+        )
     }
 
     fn spawn_page_worker(
@@ -8488,6 +8611,8 @@ mod demo {
         document: Document,
         event_loop_waker: Arc<dyn Fn() + Send + Sync>,
         install_fixture_listeners: bool,
+        external_document_url: Option<Arc<Mutex<NavigationUrl>>>,
+        form_submissions: Option<SyncSender<ExternalFormSubmission>>,
     ) -> Result<PageWorker, DemoError> {
         let mut listener_registration_attempted = !install_fixture_listeners;
         PageWorker::spawn_with_update_wakeup(
@@ -8508,7 +8633,7 @@ mod demo {
                         _ => {}
                     }
                 }
-                match task.event() {
+                let outcome = match task.event() {
                     BrowserTaskEvent::Click { target }
                     | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
                     | BrowserTaskEvent::ClickWithPosition { target, .. }
@@ -8584,11 +8709,134 @@ mod demo {
                     BrowserTaskEvent::Timer { .. } => {
                         unreachable!("timer tasks bypass the fixture host dispatcher")
                     }
+                };
+                if !install_fixture_listeners
+                    && outcome
+                        .click
+                        .is_some_and(|click| !click.default_prevented)
+                {
+                    if let (
+                        Some(dispatch_result_id),
+                        Some(document_url),
+                        Some(form_submissions),
+                    ) = (
+                        task.dispatch_result_id(),
+                        external_document_url.as_ref(),
+                        form_submissions.as_ref(),
+                    ) {
+                        let document_url = document_url
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .clone();
+                        let submission = runtime
+                            .with_document(|document| {
+                                external_form_submission_for_activation(
+                                    task,
+                                    generation,
+                                    &document_url,
+                                    document,
+                                )
+                            })
+                            .unwrap_or(None);
+                        if let Some(submission) =
+                            submission.filter(|value| value.dispatch_result_id == dispatch_result_id)
+                        {
+                            if form_submissions.try_send(submission).is_err() {
+                                eprintln!("interactive demo: dropping an excess form submission");
+                            }
+                        }
+                    }
                 }
+                outcome
             },
             move || event_loop_waker(),
         )
         .map_err(|error| DemoError(format!("start page worker failed: {error:?}")))
+    }
+
+    fn external_form_submission_for_activation(
+        task: BrowserTask,
+        generation: NavigationGeneration,
+        document_url: &NavigationUrl,
+        document: &Document,
+    ) -> Option<ExternalFormSubmission> {
+        let dispatch_result_id = task.dispatch_result_id()?;
+        let target = match task.event() {
+            BrowserTaskEvent::Click { target }
+            | BrowserTaskEvent::ClickWithTextInputCaret { target, .. }
+            | BrowserTaskEvent::ClickWithPosition { target, .. }
+            | BrowserTaskEvent::ClickAndDoubleClick { target, .. }
+            | BrowserTaskEvent::ClickAndDoubleClickWithPosition { target, .. }
+            | BrowserTaskEvent::KeyboardActivate { target, .. } => target,
+            _ => return None,
+        };
+        let entries = match document.form_submission_entries_for_activation(target) {
+            Ok(Some(entries)) => entries,
+            Ok(None) => return None,
+            Err(_) => {
+                return Some(ExternalFormSubmission {
+                    dispatch_result_id,
+                    generation,
+                    document_url: document_url.clone(),
+                    outcome: Err(AddressEntryError::UnsupportedForm),
+                });
+            }
+        };
+        let submitter = entries.submitter();
+        let form = entries.form();
+        let method = element_attribute_value(document, submitter, "formmethod")
+            .or_else(|| element_attribute_value(document, form, "method"));
+        let encoding = element_attribute_value(document, submitter, "formenctype")
+            .or_else(|| element_attribute_value(document, form, "enctype"));
+        let target_context = element_attribute_value(document, submitter, "formtarget")
+            .or_else(|| element_attribute_value(document, form, "target"));
+
+        let outcome = if method.is_some_and(|method| !method.eq_ignore_ascii_case("get"))
+            || encoding.is_some_and(|encoding| {
+                !encoding.eq_ignore_ascii_case("application/x-www-form-urlencoded")
+            })
+            || target_context
+                .is_some_and(|target| !target.is_empty() && !target.eq_ignore_ascii_case("_self"))
+        {
+            Err(AddressEntryError::UnsupportedForm)
+        } else {
+            let action = element_attribute_value(document, submitter, "formaction")
+                .or_else(|| element_attribute_value(document, form, "action"));
+            let action_url = match action.filter(|action| !action.is_empty()) {
+                Some(action) => document_url
+                    .document_base_url(document)
+                    .resolve(action)
+                    .map_err(AddressEntryError::from_url),
+                None => Ok(document_url.clone()),
+            };
+            action_url.and_then(|action| {
+                action
+                    .with_urlencoded_form_entries(entries)
+                    .map_err(AddressEntryError::from_url)
+            })
+        };
+
+        Some(ExternalFormSubmission {
+            dispatch_result_id,
+            generation,
+            document_url: document_url.clone(),
+            outcome,
+        })
+    }
+
+    fn element_attribute_value<'a>(
+        document: &'a Document,
+        id: acro_foundation::NodeId,
+        name: &str,
+    ) -> Option<&'a str> {
+        let NodeKind::Element(element) = document.node(id)?.kind() else {
+            return None;
+        };
+        element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
+            .map(|attribute| attribute.value.as_ref())
     }
 
     fn collect_anchor_offsets(output: &RenderOutput) -> HashMap<String, f32> {
@@ -8866,6 +9114,8 @@ mod demo {
         generation: NavigationGeneration,
         external_document: bool,
         worker: PageWorker,
+        external_form_submissions: Option<Receiver<ExternalFormSubmission>>,
+        external_document_url: Option<Arc<Mutex<NavigationUrl>>>,
     }
 
     #[derive(Default)]
@@ -8899,6 +9149,8 @@ mod demo {
         pending_single_select_menu_defaults: VecDeque<PendingSingleSelectMenuDefault>,
         deferred_single_select_menu_activation: Option<DeferredSingleSelectMenuActivation>,
         deferred_single_select_menu_events: VecDeque<PlatformEvent>,
+        pending_external_form_defaults: VecDeque<PendingExternalFormDefault>,
+        external_form_submissions: VecDeque<ExternalFormSubmission>,
     }
 
     impl ApplicationHandler for InteractiveDemo {
@@ -9417,6 +9669,8 @@ mod demo {
                 self.pending_single_select_menu_defaults.clear();
                 self.deferred_single_select_menu_activation = None;
                 self.deferred_single_select_menu_events.clear();
+                self.pending_external_form_defaults.clear();
+                self.external_form_submissions.clear();
                 self.next_dispatch_result_id = None;
                 self.page_worker.take();
                 self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
@@ -9445,6 +9699,8 @@ mod demo {
                     self.pending_single_select_menu_defaults.clear();
                     self.deferred_single_select_menu_activation = None;
                     self.deferred_single_select_menu_events.clear();
+                    self.pending_external_form_defaults.clear();
+                    self.external_form_submissions.clear();
                 } else {
                     worker.worker.set_document_target(document_target);
                     worker
@@ -9459,6 +9715,15 @@ mod demo {
                     worker
                         .worker
                         .set_document_active_target(document_active_target);
+                    if let (Some(shared_url), Some(current_url)) = (
+                        worker.external_document_url.as_ref(),
+                        self.model.external_url.as_ref(),
+                    ) {
+                        *shared_url
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                            current_url.clone();
+                    }
                 }
                 return Ok(());
             }
@@ -9476,6 +9741,8 @@ mod demo {
             self.pending_single_select_menu_defaults.clear();
             self.deferred_single_select_menu_activation = None;
             self.deferred_single_select_menu_events.clear();
+            self.pending_external_form_defaults.clear();
+            self.external_form_submissions.clear();
             self.next_dispatch_result_id = None;
             self.page_worker.take();
             self.set_dispatch_diagnostics(PageDispatchDiagnostics::default());
@@ -9485,10 +9752,29 @@ mod demo {
             let Some(event_loop_waker) = self.event_loop_waker.clone() else {
                 return Err(DemoError("event-loop wake route is unavailable".into()));
             };
-            let worker = if external_document {
-                spawn_external_document_worker(generation, document, event_loop_waker)?
+            let (worker, external_form_submissions, external_document_url) = if external_document {
+                let Some(document_url) = self.model.external_url.clone() else {
+                    return Err(DemoError(
+                        "external document URL is unavailable for its worker".into(),
+                    ));
+                };
+                let shared_url = Arc::new(Mutex::new(document_url));
+                let (submission_sender, submission_receiver) =
+                    std::sync::mpsc::sync_channel(EXTERNAL_FORM_SUBMISSION_CAPACITY);
+                let worker = spawn_external_document_worker(
+                    generation,
+                    document,
+                    Arc::clone(&shared_url),
+                    submission_sender,
+                    event_loop_waker,
+                )?;
+                (worker, Some(submission_receiver), Some(shared_url))
             } else {
-                spawn_fixture_worker(generation, document, event_loop_waker)?
+                (
+                    spawn_fixture_worker(generation, document, event_loop_waker)?,
+                    None,
+                    None,
+                )
             };
             worker.set_document_target(document_target);
             worker.set_document_focus_target(document_focus_target);
@@ -9499,6 +9785,8 @@ mod demo {
                 generation,
                 external_document,
                 worker,
+                external_form_submissions,
+                external_document_url,
             });
             self.next_dispatch_result_id = Some(0);
             Ok(())
@@ -9647,6 +9935,7 @@ mod demo {
                     + self.pending_textarea_navigations.len()
                     + self.pending_label_defaults.len()
                     + self.pending_single_select_menu_defaults.len()
+                    + self.pending_external_form_defaults.len()
                     < PENDING_DEFAULT_CAPACITY;
                 let result_id = if (is_matching_enter
                     || tracks_tab_default
@@ -9751,6 +10040,19 @@ mod demo {
                 let _ = self.submit_page_task_for_generation(generation, event);
             }
             if let Some(event) = page_task {
+                let external_form_source = self.model.external_form_submission_source(event);
+                let can_track_form_submission = external_form_source.is_some()
+                    && self.pending_link_defaults.len()
+                        + self.pending_tab_defaults.len()
+                        + self.pending_radio_defaults.len()
+                        + self.pending_textarea_navigations.len()
+                        + self.pending_label_defaults.len()
+                        + self.pending_single_select_menu_defaults.len()
+                        + self.pending_external_form_defaults.len()
+                        < PENDING_DEFAULT_CAPACITY;
+                let form_result_id = can_track_form_submission
+                    .then(|| self.reserve_dispatch_result_id())
+                    .flatten();
                 let single_select_menu = self.model.single_select_menu_default_for_click(event);
                 let label = match event {
                     BrowserTaskEvent::Click { target }
@@ -9791,7 +10093,30 @@ mod demo {
                     };
                     self.submit_label_activation(deferred);
                 } else {
-                    self.submit_page_task(event);
+                    let Some(dispatch_result_id) = form_result_id else {
+                        self.submit_page_task(event);
+                        return;
+                    };
+                    let Some(task_generation) =
+                        input_generation.or_else(|| self.model.document_generation())
+                    else {
+                        return;
+                    };
+                    let task = BrowserTask::new(task_generation, event)
+                        .with_dispatch_result_id(dispatch_result_id);
+                    if let Some(submission) = self.submit_browser_task(task) {
+                        if submission.accepted {
+                            if let Some((generation, source_url)) = external_form_source {
+                                self.pending_external_form_defaults.push_back(
+                                    PendingExternalFormDefault {
+                                        dispatch_result_id,
+                                        generation,
+                                        source_url,
+                                    },
+                                );
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -9831,6 +10156,7 @@ mod demo {
                     + self.pending_textarea_navigations.len()
                     + self.pending_label_defaults.len()
                     + self.pending_single_select_menu_defaults.len()
+                    + self.pending_external_form_defaults.len()
                     >= PENDING_DEFAULT_CAPACITY
             {
                 self.deferred_label_activation = Some(activation);
@@ -9883,6 +10209,7 @@ mod demo {
                     + self.pending_textarea_navigations.len()
                     + self.pending_label_defaults.len()
                     + self.pending_single_select_menu_defaults.len()
+                    + self.pending_external_form_defaults.len()
                     >= PENDING_DEFAULT_CAPACITY
             {
                 self.deferred_single_select_menu_activation = Some(activation);
@@ -9929,6 +10256,7 @@ mod demo {
                     + self.pending_textarea_navigations.len()
                     + self.pending_label_defaults.len()
                     + self.pending_single_select_menu_defaults.len()
+                    + self.pending_external_form_defaults.len()
                     < PENDING_DEFAULT_CAPACITY
             {
                 self.submit_single_select_menu_activation(activation);
@@ -9951,6 +10279,7 @@ mod demo {
                     + self.pending_textarea_navigations.len()
                     + self.pending_label_defaults.len()
                     + self.pending_single_select_menu_defaults.len()
+                    + self.pending_external_form_defaults.len()
                     < PENDING_DEFAULT_CAPACITY
             {
                 self.submit_label_activation(activation);
@@ -10117,6 +10446,8 @@ mod demo {
                 self.pending_single_select_menu_defaults.clear();
                 self.deferred_single_select_menu_activation = None;
                 self.deferred_single_select_menu_events.clear();
+                self.pending_external_form_defaults.clear();
+                self.external_form_submissions.clear();
                 return;
             };
             let Some(worker) = self
@@ -10137,17 +10468,31 @@ mod demo {
                 self.pending_single_select_menu_defaults.clear();
                 self.deferred_single_select_menu_activation = None;
                 self.deferred_single_select_menu_events.clear();
+                self.pending_external_form_defaults.clear();
+                self.external_form_submissions.clear();
                 return;
             };
 
-            let mut ready_default = None;
+            if let Some(receiver) = worker.external_form_submissions.as_ref() {
+                while let Ok(submission) = receiver.try_recv() {
+                    if self.external_form_submissions.len() < EXTERNAL_FORM_SUBMISSION_CAPACITY {
+                        self.external_form_submissions.push_back(submission);
+                    } else {
+                        eprintln!("interactive demo: dropping an excess form submission result");
+                    }
+                }
+            }
+
             let mut completed_tab_default = None;
             let mut completed_radio_default = None;
             let mut completed_textarea_navigation = None;
             let mut completed_label_default = None;
             let mut completed_single_select_menu_default = None;
+            let mut ready_navigation_default = None;
             let model = &self.model;
             let pending_link_defaults = &mut self.pending_link_defaults;
+            let pending_external_form_defaults = &mut self.pending_external_form_defaults;
+            let external_form_submissions = &mut self.external_form_submissions;
             let pending_tab_defaults = &mut self.pending_tab_defaults;
             let pending_radio_defaults = &mut self.pending_radio_defaults;
             let pending_textarea_navigations = &mut self.pending_textarea_navigations;
@@ -10157,8 +10502,18 @@ mod demo {
                 if let Some(pending) =
                     take_ready_link_default(model, pending_link_defaults, generation, result)
                 {
-                    if ready_default.is_none() {
-                        ready_default = Some(pending);
+                    if ready_navigation_default.is_none() {
+                        ready_navigation_default = Some(ReadyNavigationDefault::Link(pending));
+                    }
+                }
+                if let Some(submission) = take_ready_external_form_default(
+                    pending_external_form_defaults,
+                    external_form_submissions,
+                    generation,
+                    result,
+                ) {
+                    if ready_navigation_default.is_none() {
+                        ready_navigation_default = Some(ReadyNavigationDefault::Form(submission));
                     }
                 }
                 if let Some(completed) =
@@ -10216,7 +10571,9 @@ mod demo {
                 self.pending_single_select_menu_defaults.clear();
                 self.deferred_single_select_menu_activation = None;
                 self.deferred_single_select_menu_events.clear();
-                ready_default = None;
+                self.pending_external_form_defaults.clear();
+                self.external_form_submissions.clear();
+                ready_navigation_default = None;
                 completed_tab_default = None;
                 completed_radio_default = None;
                 completed_textarea_navigation = None;
@@ -10232,7 +10589,7 @@ mod demo {
             };
             let Some(font) = font else {
                 if snapshot.is_some()
-                    || ready_default.is_some()
+                    || ready_navigation_default.is_some()
                     || completed_tab_default.is_some()
                     || completed_radio_default.is_some()
                     || completed_textarea_navigation.is_some()
@@ -10372,24 +10729,60 @@ mod demo {
                     self.deferred_single_select_menu_activation = None;
                 }
             }
-            if let Some(pending) = ready_default {
-                if let Some(request) = self
-                    .model
-                    .current_link_default_request(generation, &pending.request)
-                {
-                    if let Some(click) = self.model.fixture_script_task(&request) {
-                        let _ = self.submit_page_task_for_generation(generation, click);
-                    }
-                    match self.model.navigate_request(request, font) {
-                        Ok(navigated) => {
-                            redraw |= navigated;
-                            if let Err(error) = self.sync_page_worker() {
-                                self.error = Some(error.to_string());
-                            }
+            match ready_navigation_default {
+                Some(ReadyNavigationDefault::Link(pending)) => {
+                    if let Some(request) = self
+                        .model
+                        .current_link_default_request(generation, &pending.request)
+                    {
+                        if let Some(click) = self.model.fixture_script_task(&request) {
+                            let _ = self.submit_page_task_for_generation(generation, click);
                         }
-                        Err(error) => self.error = Some(error.to_string()),
+                        match self.model.navigate_request(request, font) {
+                            Ok(navigated) => {
+                                redraw |= navigated;
+                                if let Err(error) = self.sync_page_worker() {
+                                    self.error = Some(error.to_string());
+                                }
+                            }
+                            Err(error) => self.error = Some(error.to_string()),
+                        }
                     }
                 }
+                Some(ReadyNavigationDefault::Form(submission)) => {
+                    let current = self.model.external_mode
+                        && self.model.document_generation() == Some(generation)
+                        && self.model.external_url.as_ref() == Some(&submission.document_url)
+                        && self.model.pending_external_load.is_none();
+                    if current {
+                        match submission.outcome {
+                            Ok(url) => match self.model.begin_external_load(
+                                url,
+                                ExternalHistoryAction::Visit,
+                                font,
+                            ) {
+                                Ok(changed) => {
+                                    redraw |= changed;
+                                    if let Some(action) = self.model.external_load_action.take() {
+                                        match self.apply_external_load_action(action, font) {
+                                            Ok(changed) => redraw |= changed,
+                                            Err(error) => self.error = Some(error.to_string()),
+                                        }
+                                    }
+                                }
+                                Err(error) => self.error = Some(error.to_string()),
+                            },
+                            Err(error) => {
+                                self.model.address.error = Some(error);
+                                match self.model.refresh_address_chrome(font) {
+                                    Ok(changed) => redraw |= changed,
+                                    Err(error) => self.error = Some(error.to_string()),
+                                }
+                            }
+                        }
+                    }
+                }
+                None => {}
             }
             if replay_tab_events {
                 self.replay_deferred_tab_events(font);
@@ -10792,9 +11185,9 @@ mod demo {
         };
         use acro_browser::{
             BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
-            KeyboardActivationKey, PageDispatchDiagnostics, PageTaskDispatchOutcome, PageWorker,
-            PageWorkerDispatchResult, PageWorkerExit, PageWorkerSnapshotWaitOutcome,
-            PageWorkerSubmitOutcome,
+            KeyboardActivationKey, NavigationController, PageDispatchDiagnostics,
+            PageTaskDispatchOutcome, PageWorker, PageWorkerDispatchResult, PageWorkerExit,
+            PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
         };
         use acro_engine::{
             render_document_with_linked_stylesheets_and_images, render_html_with_images,
@@ -10821,24 +11214,25 @@ mod demo {
 
         use super::{
             ADDRESS_CARET_WIDTH, AddressEntryError, CHROME_CONTROLS, CHROME_HEIGHT, ChromeControl,
-            DemoInputOutcome, DemoModel, Document, ExternalHistoryAction, ExternalImageAction,
-            ExternalLoadAction, ExternalLoadRequest, ExternalStylesheetAction,
+            DemoInputOutcome, DemoModel, Document, ExternalFormSubmission, ExternalHistoryAction,
+            ExternalImageAction, ExternalLoadAction, ExternalLoadRequest, ExternalStylesheetAction,
             FixtureAddressEditor, FixtureLocation, FixtureNavigationError, FixtureNavigator,
             FixturePage, INDEX_HTML, InteractiveDemo, LivePageWorker, MAX_ADDRESS_INPUT_BYTES,
             MAX_HISTORY_ENTRIES, MacWindowHandler, MainDocumentFetchError, MainDocumentResponse,
             NavigationUrl, PRIMARY_DOUBLE_CLICK_THRESHOLDS, PageFocusCandidate, PageFocusKind,
-            PendingLabelDefault, PendingLinkDefault, PendingRadioDefault,
-            PendingSingleSelectMenuDefault, PendingTabDefault, PendingTextareaNavigation,
-            PrimaryDoubleClickThresholds, RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS,
-            SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX, SINGLE_SELECT_MENU_VISIBLE_ROWS, ScrollbarAxis,
-            SingleSelectMenuDefaultAction, SnapshotApplyOutcome, VerificationCounters,
-            ZOOM_GROUP_RIGHT_INSET, browser_key, element_with_id, event_kind,
+            PendingExternalFormDefault, PendingLabelDefault, PendingLinkDefault,
+            PendingRadioDefault, PendingSingleSelectMenuDefault, PendingTabDefault,
+            PendingTextareaNavigation, PrimaryDoubleClickThresholds, RecentPrimaryClick,
+            SCROLLBAR_THIN_THICKNESS, SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX,
+            SINGLE_SELECT_MENU_VISIBLE_ROWS, ScrollbarAxis, SingleSelectMenuDefaultAction,
+            SnapshotApplyOutcome, VerificationCounters, ZOOM_GROUP_RIGHT_INSET, browser_key,
+            element_with_id, event_kind, external_form_submission_for_activation,
             fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
             primary_double_click_matches, resolve_fixture_href, take_completed_label_default,
             take_completed_radio_default, take_completed_single_select_menu_default,
             take_completed_tab_default, take_completed_textarea_navigation,
-            take_ready_link_default, unicode_word_range_at, verification_pointer_details,
-            verification_targets_changed,
+            take_ready_external_form_default, take_ready_link_default, unicode_word_range_at,
+            verification_pointer_details, verification_targets_changed,
         };
         use acro_browser::{
             MainDocumentResponseMetadata, StylesheetResponseSet, discover_stylesheet_references,
@@ -13015,6 +13409,8 @@ mod demo {
                 page_worker: Some(LivePageWorker {
                     generation,
                     external_document: false,
+                    external_form_submissions: None,
+                    external_document_url: None,
                     worker,
                 }),
                 ..InteractiveDemo::default()
@@ -13171,6 +13567,8 @@ mod demo {
                 page_worker: Some(LivePageWorker {
                     generation,
                     external_document: false,
+                    external_form_submissions: None,
+                    external_document_url: None,
                     worker,
                 }),
                 ..InteractiveDemo::default()
@@ -15825,6 +16223,8 @@ mod demo {
             application.page_worker = Some(LivePageWorker {
                 generation,
                 external_document: false,
+                external_form_submissions: None,
+                external_document_url: None,
                 worker,
             });
             application.next_dispatch_result_id = Some(0);
@@ -16054,6 +16454,8 @@ mod demo {
             application.page_worker = Some(LivePageWorker {
                 generation,
                 external_document: false,
+                external_form_submissions: None,
+                external_document_url: None,
                 worker,
             });
             application.next_dispatch_result_id = Some(0);
@@ -16143,6 +16545,8 @@ mod demo {
             application.page_worker = Some(LivePageWorker {
                 generation,
                 external_document: false,
+                external_form_submissions: None,
+                external_document_url: None,
                 worker,
             });
             application.next_dispatch_result_id = Some(0);
@@ -16251,6 +16655,8 @@ mod demo {
             application.page_worker = Some(LivePageWorker {
                 generation,
                 external_document: false,
+                external_form_submissions: None,
+                external_document_url: None,
                 worker,
             });
             application.next_dispatch_result_id = Some(0);
@@ -18096,6 +18502,8 @@ mod demo {
                 page_worker: Some(LivePageWorker {
                     generation,
                     external_document: false,
+                    external_form_submissions: None,
+                    external_document_url: None,
                     worker,
                 }),
                 ..InteractiveDemo::default()
@@ -18323,6 +18731,8 @@ mod demo {
                 page_worker: Some(LivePageWorker {
                     generation,
                     external_document: false,
+                    external_form_submissions: None,
+                    external_document_url: None,
                     worker,
                 }),
                 ..InteractiveDemo::default()
@@ -20268,13 +20678,14 @@ mod demo {
             );
             assert!(scene_draws_image(&model));
 
-            let (input, input_label, textarea, disabled_input, status, body) = {
+            let (input, input_label, textarea, disabled_input, button, status, body) = {
                 let document = &model.retained_document.as_ref().unwrap().1;
                 (
                     element_with_id(document, "fixture-text-input").unwrap(),
                     element_with_id(document, "text-input-label").unwrap(),
                     element_with_id(document, "remote-textarea").unwrap(),
                     element_with_id(document, "disabled-remote-input").unwrap(),
+                    element_with_id(document, "remote-button").unwrap(),
                     element_with_id(document, "script-status").unwrap(),
                     element_with_id(document, "fixture-page").unwrap(),
                 )
@@ -20282,8 +20693,8 @@ mod demo {
             model.refresh_page_focus_candidates();
             assert_eq!(
                 model.page_focus_candidates.len(),
-                2,
-                "external Tab stops are limited to supported text controls and links"
+                3,
+                "external Tab stops include supported text controls and submit buttons"
             );
             assert_eq!(
                 model.page_focus_kind_for_target(input),
@@ -20292,6 +20703,10 @@ mod demo {
             assert_eq!(
                 model.page_focus_kind_for_target(textarea),
                 Some(PageFocusKind::TextInput)
+            );
+            assert_eq!(
+                model.page_focus_kind_for_target(button),
+                Some(PageFocusKind::Button)
             );
             assert_eq!(model.page_focus_kind_for_target(disabled_input), None);
 
@@ -20516,18 +20931,23 @@ mod demo {
                 )
             };
             model.refresh_page_focus_candidates();
-            assert_eq!(model.page_focus_candidates.len(), 3);
+            assert_eq!(model.page_focus_candidates.len(), 4);
             assert_eq!(
                 model
                     .page_focus_candidates
                     .iter()
-                    .filter(|candidate| candidate.radio_tab_stop)
+                    .filter(|candidate| {
+                        candidate.kind == PageFocusKind::Radio && candidate.radio_tab_stop
+                    })
                     .count(),
-                2,
+                1,
                 "a named radio group contributes one external Tab stop"
             );
             assert_eq!(model.page_focus_kind_for_target(disabled_checkbox), None);
-            assert_eq!(model.page_focus_kind_for_target(submit), None);
+            assert_eq!(
+                model.page_focus_kind_for_target(submit),
+                Some(PageFocusKind::Button)
+            );
             assert_eq!(
                 model.styles.as_ref().unwrap().get(radio_one_label).color,
                 Color::rgb(20, 83, 45)
@@ -20542,7 +20962,25 @@ mod demo {
                 ..InteractiveDemo::default()
             };
             application.sync_page_worker().unwrap();
-            assert!(application.model.page_element_click_task(submit).is_none());
+            assert!(application.model.page_element_click_task(submit).is_some());
+            let generation = application.model.document_generation().unwrap();
+            let current_url = application.model.external_url.clone().unwrap();
+            for event in [
+                BrowserTaskEvent::Click { target: submit },
+                BrowserTaskEvent::KeyboardActivate {
+                    target: submit,
+                    key: KeyboardActivationKey::Enter,
+                },
+                BrowserTaskEvent::KeyboardActivate {
+                    target: submit,
+                    key: KeyboardActivationKey::Space,
+                },
+            ] {
+                assert_eq!(
+                    application.model.external_form_submission_source(event),
+                    Some((generation, current_url.clone()))
+                );
+            }
             assert!(
                 application
                     .model
@@ -20554,7 +20992,6 @@ mod demo {
                 Some(checkbox)
             );
 
-            let generation = application.model.document_generation().unwrap();
             let checkbox_click = external_page_pointer_click(&mut application, checkbox_label);
             application.submit_page_effects(
                 Some(generation),
@@ -20781,6 +21218,381 @@ mod demo {
         }
 
         #[test]
+        fn external_get_forms_encode_current_controls_in_document_order() {
+            let mut model = rendered_model(640.0);
+            let request = load_external_html(
+                &mut model,
+                "https://example.test/dir/index.html",
+                r#"<html><head><base href="/forms/"></head><body>
+                    <form method="GET" action="../search?old=discard#results">
+                        <input id="term" type="text" name="q" value="default">
+                        <textarea id="message" name="message">first</textarea>
+                        <input id="agree" type="checkbox" name="agree" value="yes" checked>
+                        <input id="skip" type="checkbox" name="skip" value="no">
+                        <button id="send" type="submit" name="send" value="go"><span id="send-label">Search</span></button>
+                    </form>
+                </body></html>"#,
+            );
+            let (term, message, agree, send_label) = {
+                let document = &mut model.retained_document.as_mut().unwrap().1;
+                let term = element_with_id(document, "term").unwrap();
+                let message = element_with_id(document, "message").unwrap();
+                let agree = element_with_id(document, "agree").unwrap();
+                let send_label = element_with_id(document, "send-label").unwrap();
+                document.set_text_input_value(term, "typed value").unwrap();
+                document
+                    .set_textarea_value(message, "first\r\nsecond")
+                    .unwrap();
+                document.set_input_checkedness(agree, true).unwrap();
+                (term, message, agree, send_label)
+            };
+            assert_eq!(
+                model.page_element_click_task(send_label),
+                Some(BrowserTaskEvent::Click { target: send_label })
+            );
+            let task = BrowserTask::new(
+                request.generation,
+                BrowserTaskEvent::Click { target: send_label },
+            )
+            .with_dispatch_result_id(7);
+            let submission = external_form_submission_for_activation(
+                task,
+                request.generation,
+                &request.url,
+                &model.retained_document.as_ref().unwrap().1,
+            )
+            .expect("the activated submitter has a bounded entry list");
+
+            assert_eq!(submission.dispatch_result_id, 7);
+            assert_eq!(submission.generation, request.generation);
+            assert_eq!(submission.document_url, request.url);
+            assert_eq!(
+                submission.outcome.unwrap().as_str(),
+                "https://example.test/search?q=typed+value&message=first%0D%0Asecond&agree=yes&send=go#results"
+            );
+            let document = &model.retained_document.as_ref().unwrap().1;
+            assert_eq!(
+                document.text_input_value(term).as_deref(),
+                Some("typed value")
+            );
+            assert_eq!(
+                document.textarea_value(message).as_deref(),
+                Some("first\nsecond")
+            );
+            assert_eq!(document.input_checkedness(agree), Some(true));
+        }
+
+        #[test]
+        fn external_get_forms_accept_pointer_enter_and_space_submitter_activation() {
+            let mut model = rendered_model(640.0);
+            load_external_html(
+                &mut model,
+                "https://example.test/forms",
+                r#"<html><head><style>#send { display:block; width:160px; height:24px; }</style></head><body>
+                    <form action="search"><input name="q" value="ready">
+                        <button id="send" type="submit" name="submit" value="go">Search</button>
+                    </form>
+                </body></html>"#,
+            );
+            let viewport = model.metrics.unwrap().logical_viewport();
+            model.rebuild_scene(viewport, &TestMeasurer, false).unwrap();
+            let send =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "send").unwrap();
+            let mut application = InteractiveDemo {
+                model,
+                ..InteractiveDemo::default()
+            };
+            let pointer = external_page_pointer_click(&mut application, send);
+
+            tab_to_keyboard_control(&mut application.model, send);
+            let enter = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_task
+                .expect("Enter activates the focused submitter");
+
+            tab_to_keyboard_control(&mut application.model, send);
+            let space_down = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(space_down.page_task, None);
+            let space = application
+                .model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_task
+                .expect("Space activates the focused submitter on keyup");
+
+            let generation = application.model.document_generation().unwrap();
+            for (dispatch_result_id, event) in [pointer, enter, space].into_iter().enumerate() {
+                assert!(
+                    application
+                        .model
+                        .external_form_submission_source(event)
+                        .is_some()
+                );
+                let submission = external_form_submission_for_activation(
+                    BrowserTask::new(generation, event)
+                        .with_dispatch_result_id(dispatch_result_id as u64 + 1),
+                    generation,
+                    application.model.external_url.as_ref().unwrap(),
+                    &application.model.retained_document.as_ref().unwrap().1,
+                )
+                .expect("each user activation produces one bounded submission");
+                assert_eq!(
+                    submission.outcome.unwrap().as_str(),
+                    "https://example.test/search?q=ready&submit=go"
+                );
+            }
+        }
+
+        #[test]
+        fn external_get_forms_honor_submitter_overrides_and_reject_unsupported_modes() {
+            let mut model = rendered_model(640.0);
+            let request = load_external_html(
+                &mut model,
+                "https://example.test/dir/index.html",
+                r#"<html><head><base href="/forms/"></head><body>
+                    <form id="owner" method="get" action="form-target?old=discard">
+                        <input name="q" value="value">
+                    </form>
+                    <button id="send" type="submit" form="owner" name="send" value="go"
+                        formmethod="GET" formenctype="application/x-www-form-urlencoded"
+                        formtarget="_self" formaction="../submit?old=discard#done">Send</button>
+                </body></html>"#,
+            );
+            let (owner, send) = {
+                let document = &model.retained_document.as_ref().unwrap().1;
+                (
+                    element_with_id(document, "owner").unwrap(),
+                    element_with_id(document, "send").unwrap(),
+                )
+            };
+            let submission = |model: &DemoModel| {
+                external_form_submission_for_activation(
+                    BrowserTask::new(request.generation, BrowserTaskEvent::Click { target: send })
+                        .with_dispatch_result_id(8),
+                    request.generation,
+                    &request.url,
+                    &model.retained_document.as_ref().unwrap().1,
+                )
+                .unwrap()
+            };
+            assert_eq!(
+                submission(&model).outcome.unwrap().as_str(),
+                "https://example.test/submit?q=value&send=go#done"
+            );
+
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .remove_element_attribute(send, "formmethod")
+                .unwrap();
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute(owner, "method", "post")
+                .unwrap();
+            assert_eq!(
+                submission(&model).outcome,
+                Err(AddressEntryError::UnsupportedForm)
+            );
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute(owner, "method", "get")
+                .unwrap();
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute(owner, "target", "_blank")
+                .unwrap();
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .remove_element_attribute(send, "formtarget")
+                .unwrap();
+            assert_eq!(
+                submission(&model).outcome,
+                Err(AddressEntryError::UnsupportedForm)
+            );
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .remove_element_attribute(owner, "target")
+                .unwrap();
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute(send, "formmethod", "post")
+                .unwrap();
+            assert_eq!(
+                submission(&model).outcome,
+                Err(AddressEntryError::UnsupportedForm)
+            );
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .remove_element_attribute(send, "formmethod")
+                .unwrap();
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute(
+                    send,
+                    "formaction",
+                    "https://user:password@example.test/private",
+                )
+                .unwrap();
+            assert_eq!(submission(&model).outcome, Err(AddressEntryError::Invalid));
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute(send, "formaction", "http://example.test/private")
+                .unwrap();
+            assert_eq!(
+                submission(&model).outcome,
+                Err(AddressEntryError::Unsupported)
+            );
+        }
+
+        #[test]
+        fn external_form_defaults_match_click_dispatch_and_reject_prevented_or_stale_results() {
+            let source_url = NavigationUrl::parse("https://example.test/form").unwrap();
+            let generation = NavigationController::new(source_url.clone()).reload();
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::Click {
+                    target: NodeId::from_index(3).unwrap(),
+                },
+            )
+            .with_dispatch_result_id(11);
+            let submission = ExternalFormSubmission {
+                dispatch_result_id: 11,
+                generation,
+                document_url: source_url.clone(),
+                outcome: Ok(NavigationUrl::parse("https://example.test/form?q=value").unwrap()),
+            };
+            let pending = PendingExternalFormDefault {
+                dispatch_result_id: 11,
+                generation,
+                source_url: source_url.clone(),
+            };
+            let result = PageWorkerDispatchResult {
+                task,
+                outcome: PageTaskDispatchOutcome {
+                    click: Some(acro_script::ScriptClickDispatchOutcome::default()),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            };
+            let mut pending_defaults = VecDeque::from([pending.clone()]);
+            let mut submissions = VecDeque::from([submission.clone()]);
+            assert_eq!(
+                take_ready_external_form_default(
+                    &mut pending_defaults,
+                    &mut submissions,
+                    generation,
+                    result,
+                ),
+                Some(submission.clone())
+            );
+            assert!(pending_defaults.is_empty());
+            assert!(submissions.is_empty());
+
+            let prevented = PageWorkerDispatchResult {
+                task,
+                outcome: PageTaskDispatchOutcome {
+                    click: Some(acro_script::ScriptClickDispatchOutcome {
+                        default_prevented: true,
+                        ..acro_script::ScriptClickDispatchOutcome::default()
+                    }),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            };
+            let mut pending_defaults = VecDeque::from([pending.clone()]);
+            let mut submissions = VecDeque::from([submission.clone()]);
+            assert_eq!(
+                take_ready_external_form_default(
+                    &mut pending_defaults,
+                    &mut submissions,
+                    generation,
+                    prevented,
+                ),
+                None
+            );
+
+            let mut pending_defaults = VecDeque::from([pending.clone()]);
+            let mut submissions = VecDeque::from([submission.clone()]);
+            assert_eq!(
+                take_ready_external_form_default(
+                    &mut pending_defaults,
+                    &mut submissions,
+                    NavigationController::new(source_url.clone()).reload(),
+                    result,
+                ),
+                None
+            );
+
+            let mut pending_defaults = VecDeque::from([pending]);
+            let mut mismatched_submission = submission;
+            mismatched_submission.document_url =
+                NavigationUrl::parse("https://example.test/other-form").unwrap();
+            let mut submissions = VecDeque::from([mismatched_submission]);
+            assert_eq!(
+                take_ready_external_form_default(
+                    &mut pending_defaults,
+                    &mut submissions,
+                    generation,
+                    result,
+                ),
+                None
+            );
+        }
+
+        #[test]
         fn external_reset_controls_support_pointer_enter_and_space_without_scripts() {
             let mut model = rendered_model(640.0);
             load_external_html(
@@ -20804,7 +21616,7 @@ mod demo {
                     <button id="space-reset" type="reset" form="space-owner">Reset on Space</button>
                     <form id="pointer-owner"><input id="pointer-text" type="text" value="delta"></form>
                     <button id="pointer-reset" type="reset" form="pointer-owner">Reset on Pointer</button>
-                    <button id="submit" type="submit">Submit</button>
+                    <button id="submit" type="submit" form="explicit-owner">Submit</button>
                     <button id="ordinary">Ordinary</button>
                     <fieldset disabled><button id="disabled-reset" type="reset">Disabled</button></fieldset>
                     <button id="hidden-reset" type="reset" style="display:none">Hidden</button>
@@ -20882,11 +21694,24 @@ mod demo {
                     .filter(|candidate| candidate.kind == PageFocusKind::Button)
                     .map(|candidate| candidate.target)
                     .collect::<Vec<_>>(),
-                [input_reset, button_reset, space_reset, pointer_reset],
-                "only the visible reset controls join external button focus order"
+                [
+                    input_reset,
+                    button_reset,
+                    space_reset,
+                    pointer_reset,
+                    submit,
+                    ordinary
+                ],
+                "visible reset and submit buttons join external button focus order"
             );
-            assert_eq!(model.page_focus_kind_for_target(submit), None);
-            assert_eq!(model.page_focus_kind_for_target(ordinary), None);
+            assert_eq!(
+                model.page_focus_kind_for_target(submit),
+                Some(PageFocusKind::Button)
+            );
+            assert_eq!(
+                model.page_focus_kind_for_target(ordinary),
+                Some(PageFocusKind::Button)
+            );
             assert_eq!(model.page_focus_kind_for_target(disabled_reset), None);
             assert_eq!(model.page_focus_kind_for_target(hidden_reset), None);
 
@@ -20903,12 +21728,23 @@ mod demo {
                 application.model.page_label_control(input_reset_label),
                 Some(input_reset)
             );
-            assert!(application.model.page_element_click_task(submit).is_none());
+            assert!(application.model.page_element_click_task(submit).is_some());
             assert!(
                 application
                     .model
                     .page_element_click_task(ordinary)
-                    .is_none()
+                    .is_some()
+            );
+            let generation = application.model.document_generation().unwrap();
+            assert!(
+                external_form_submission_for_activation(
+                    BrowserTask::new(generation, BrowserTaskEvent::Click { target: ordinary })
+                        .with_dispatch_result_id(12),
+                    generation,
+                    application.model.external_url.as_ref().unwrap(),
+                    &application.model.retained_document.as_ref().unwrap().1,
+                )
+                .is_none()
             );
             assert!(
                 application
@@ -20916,8 +21752,6 @@ mod demo {
                     .page_element_click_task(disabled_reset)
                     .is_none()
             );
-            let generation = application.model.document_generation().unwrap();
-
             let label_click = external_page_pointer_click(&mut application, input_reset_label);
             application.submit_page_effects(Some(generation), None, None, Some(label_click), None);
             consume_page_updates_until(&mut application, &wake_receiver, |application| {
@@ -25985,6 +26819,8 @@ mod demo {
                 page_worker: Some(LivePageWorker {
                     generation,
                     external_document: false,
+                    external_form_submissions: None,
+                    external_document_url: None,
                     worker,
                 }),
                 ..InteractiveDemo::default()
