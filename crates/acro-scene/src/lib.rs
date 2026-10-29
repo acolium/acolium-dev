@@ -10,7 +10,8 @@ use acro_layout::{
 };
 use acro_paint::{
     DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion, NO_CLIP_CONTEXT_ID,
-    TextHitRegion, ViewportOverlayError, viewport_overlay_start,
+    PaintOpacityGroup, PaintOpacityOutlineCommand, TextHitRegion, ViewportOverlayError,
+    viewport_overlay_start,
 };
 use acro_style::Color;
 use acro_text::{ShapedText, ShapedTextId, TextResourceId, TextResources};
@@ -92,6 +93,10 @@ pub struct SceneResourceStats {
     pub textarea_scroll_hit_region_capacity: usize,
     pub block_scroll_port_count: usize,
     pub block_scroll_port_capacity: usize,
+    pub opacity_group_count: usize,
+    pub opacity_group_capacity: usize,
+    pub opacity_outline_command_count: usize,
+    pub opacity_outline_command_capacity: usize,
     pub block_scroll_offset_support_capacity_bytes: usize,
     pub clip_context_child_capacity_bytes: usize,
     pub hit_test_item_count: usize,
@@ -128,6 +133,8 @@ pub struct Scene {
     text_input_hit_region: Option<TextInputHitFragment>,
     textarea_scroll_hit_regions: Vec<TextareaScrollHitRegion>,
     block_scroll_ports: Vec<SceneBlockScrollPort>,
+    opacity_groups: Vec<PaintOpacityGroup>,
+    opacity_outline_commands: Vec<PaintOpacityOutlineCommand>,
     block_scroll_offset_supported: Vec<bool>,
     clip_context_has_child: Vec<bool>,
     block_scroll_offset_revision: u64,
@@ -368,6 +375,16 @@ impl Scene {
     #[must_use]
     pub fn block_scroll_ports(&self) -> &[SceneBlockScrollPort] {
         &self.block_scroll_ports
+    }
+
+    #[must_use]
+    pub fn opacity_groups(&self) -> &[PaintOpacityGroup] {
+        &self.opacity_groups
+    }
+
+    #[must_use]
+    pub fn opacity_outline_commands(&self) -> &[PaintOpacityOutlineCommand] {
+        &self.opacity_outline_commands
     }
 
     #[must_use]
@@ -1111,6 +1128,10 @@ impl Scene {
             textarea_scroll_hit_region_capacity: self.textarea_scroll_hit_regions.capacity(),
             block_scroll_port_count: self.block_scroll_ports.len(),
             block_scroll_port_capacity: self.block_scroll_ports.capacity(),
+            opacity_group_count: self.opacity_groups.len(),
+            opacity_group_capacity: self.opacity_groups.capacity(),
+            opacity_outline_command_count: self.opacity_outline_commands.len(),
+            opacity_outline_command_capacity: self.opacity_outline_commands.capacity(),
             block_scroll_offset_support_capacity_bytes: self
                 .block_scroll_offset_supported
                 .capacity()
@@ -1170,6 +1191,14 @@ impl Scene {
                 .block_scroll_ports
                 .capacity()
                 .saturating_mul(std::mem::size_of::<SceneBlockScrollPort>()),
+            opacity_group_capacity_bytes: self
+                .opacity_groups
+                .capacity()
+                .saturating_mul(std::mem::size_of::<PaintOpacityGroup>()),
+            opacity_outline_command_capacity_bytes: self
+                .opacity_outline_commands
+                .capacity()
+                .saturating_mul(std::mem::size_of::<PaintOpacityOutlineCommand>()),
             block_scroll_offset_support_capacity_bytes: self
                 .block_scroll_offset_supported
                 .capacity()
@@ -1222,6 +1251,8 @@ impl Scene {
     pub fn replace(&mut self, display_list: &DisplayList) -> SceneGeneration {
         self.commands.clear();
         self.block_scroll_ports.clear();
+        self.opacity_groups.clear();
+        self.opacity_outline_commands.clear();
         self.block_scroll_offset_supported.clear();
         self.clip_context_has_child.clear();
         self.commands.extend_from_slice(&display_list.commands);
@@ -1277,6 +1308,10 @@ impl Scene {
                 scroll_offset_x: 0.0,
             });
         }
+        self.opacity_groups
+            .extend_from_slice(&display_list.opacity_groups);
+        self.opacity_outline_commands
+            .extend_from_slice(&display_list.opacity_outline_commands);
         self.clip_contexts.clear();
         self.clip_contexts
             .extend_from_slice(&display_list.clip_contexts);
@@ -1334,6 +1369,8 @@ impl Scene {
         self.text_hit_regions.shrink_to_fit();
         self.textarea_scroll_hit_regions.shrink_to_fit();
         self.block_scroll_ports.shrink_to_fit();
+        self.opacity_groups.shrink_to_fit();
+        self.opacity_outline_commands.shrink_to_fit();
         self.block_scroll_offset_supported.shrink_to_fit();
         self.clip_context_has_child.shrink_to_fit();
         self.hit_test_items.shrink_to_fit();
@@ -1353,6 +1390,8 @@ pub struct SceneMemoryStats {
     pub text_hit_region_capacity_bytes: usize,
     pub textarea_scroll_hit_region_capacity_bytes: usize,
     pub block_scroll_port_capacity_bytes: usize,
+    pub opacity_group_capacity_bytes: usize,
+    pub opacity_outline_command_capacity_bytes: usize,
     pub block_scroll_offset_support_capacity_bytes: usize,
     pub clip_context_child_capacity_bytes: usize,
     pub hit_test_item_capacity_bytes: usize,
@@ -1372,6 +1411,8 @@ impl SceneMemoryStats {
             .saturating_add(self.text_hit_region_capacity_bytes)
             .saturating_add(self.textarea_scroll_hit_region_capacity_bytes)
             .saturating_add(self.block_scroll_port_capacity_bytes)
+            .saturating_add(self.opacity_group_capacity_bytes)
+            .saturating_add(self.opacity_outline_command_capacity_bytes)
             .saturating_add(self.block_scroll_offset_support_capacity_bytes)
             .saturating_add(self.clip_context_child_capacity_bytes)
             .saturating_add(self.hit_test_item_capacity_bytes)
@@ -1473,8 +1514,8 @@ mod tests {
     };
 
     use super::{
-        MAX_SCROLLBAR_OVERLAYS, MAX_VIEWPORT_FEEDBACK_RECTS, OverlayRect, Scene,
-        SceneBlockScrollPort, SceneHit, ScrollbarOverlayRect,
+        MAX_SCROLLBAR_OVERLAYS, MAX_VIEWPORT_FEEDBACK_RECTS, OverlayRect, PaintOpacityGroup,
+        PaintOpacityOutlineCommand, Scene, SceneBlockScrollPort, SceneHit, ScrollbarOverlayRect,
     };
 
     struct FixedMeasurer;
@@ -1564,6 +1605,54 @@ mod tests {
         let next_generation = scene.replace(&DisplayList::default());
         assert!(next_generation > first_generation);
         assert!(scene.block_scroll_ports().is_empty());
+    }
+
+    #[test]
+    fn scene_retains_opacity_groups_outline_mappings_and_memory_accounting() {
+        let document = parse(
+            "<div style='opacity:.5;outline:1px solid red'><div style='opacity:.25;overflow:hidden;outline:2px solid blue'><a href='/target'>linked</a></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        assert_eq!(display.opacity_groups.len(), 2);
+        assert!(!display.opacity_outline_commands.is_empty());
+
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        assert_eq!(scene.opacity_groups(), display.opacity_groups);
+        assert_eq!(
+            scene.opacity_outline_commands(),
+            display.opacity_outline_commands
+        );
+        assert_eq!(scene.resource_stats().opacity_group_count, 2);
+        assert_eq!(
+            scene.resource_stats().opacity_outline_command_count,
+            display.opacity_outline_commands.len()
+        );
+        let memory = scene.memory_stats();
+        assert_eq!(
+            memory.opacity_group_capacity_bytes,
+            scene
+                .resource_stats()
+                .opacity_group_capacity
+                .saturating_mul(std::mem::size_of::<PaintOpacityGroup>())
+        );
+        assert_eq!(
+            memory.opacity_outline_command_capacity_bytes,
+            scene
+                .resource_stats()
+                .opacity_outline_command_capacity
+                .saturating_mul(std::mem::size_of::<PaintOpacityOutlineCommand>())
+        );
+        assert!(memory.accounted_bytes() >= memory.opacity_group_capacity_bytes);
+        assert!(memory.accounted_bytes() >= memory.opacity_outline_command_capacity_bytes);
+
+        scene.replace(&DisplayList::default());
+        assert!(scene.opacity_groups().is_empty());
+        assert!(scene.opacity_outline_commands().is_empty());
     }
 
     #[test]

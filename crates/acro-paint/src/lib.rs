@@ -93,6 +93,29 @@ pub struct PaintBlockScrollPort {
     pub owner_hit_test_item: Option<usize>,
 }
 
+/// Contiguous document-command range owned by one layout opacity subtree.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaintOpacityGroup {
+    pub node: NodeId,
+    pub parent_group: Option<u32>,
+    pub start_order: u32,
+    pub end_order: u32,
+    pub opacity: f32,
+    pub command_start: usize,
+    pub command_end: usize,
+    pub outline_command_start: usize,
+    pub outline_command_end: usize,
+}
+
+/// One group-owned outline draw, retaining its source command and clip mapping.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaintOpacityOutlineCommand {
+    pub group_index: u32,
+    pub command_index: usize,
+    pub clip_rect: Option<AxisClip>,
+    pub clip_context_id: Option<u32>,
+}
+
 struct BlockScrollPortBuild {
     port: BlockScrollPort,
     command_start: usize,
@@ -271,6 +294,8 @@ pub struct DisplayList {
     pub text_input_hit_region: Option<TextInputHitFragment>,
     pub textarea_scroll_hit_regions: Vec<TextareaScrollHitRegion>,
     pub block_scroll_ports: Vec<PaintBlockScrollPort>,
+    pub opacity_groups: Vec<PaintOpacityGroup>,
+    pub opacity_outline_commands: Vec<PaintOpacityOutlineCommand>,
     pub hit_test_items: Vec<HitTestItem>,
     pub copy_text_nodes: Vec<CopyTextNode>,
     pub canvas_cursor: Option<Cursor>,
@@ -278,6 +303,8 @@ pub struct DisplayList {
     pub peak_clip_stack_capacity_bytes: usize,
     /// Peak temporary capacity used to build block scrollport command and hit ranges.
     pub peak_block_scroll_port_scratch_capacity_bytes: usize,
+    /// Peak temporary capacity used to track nested opacity groups during paint.
+    pub peak_opacity_group_scratch_capacity_bytes: usize,
 }
 
 impl DisplayList {
@@ -348,6 +375,14 @@ impl DisplayList {
                 .block_scroll_ports
                 .capacity()
                 .saturating_mul(std::mem::size_of::<PaintBlockScrollPort>()),
+            opacity_group_capacity_bytes: self
+                .opacity_groups
+                .capacity()
+                .saturating_mul(std::mem::size_of::<PaintOpacityGroup>()),
+            opacity_outline_command_capacity_bytes: self
+                .opacity_outline_commands
+                .capacity()
+                .saturating_mul(std::mem::size_of::<PaintOpacityOutlineCommand>()),
             clip_context_capacity_bytes: self
                 .clip_contexts
                 .capacity()
@@ -363,6 +398,8 @@ impl DisplayList {
             peak_clip_stack_capacity_bytes: self.peak_clip_stack_capacity_bytes,
             peak_block_scroll_port_scratch_capacity_bytes: self
                 .peak_block_scroll_port_scratch_capacity_bytes,
+            peak_opacity_group_scratch_capacity_bytes: self
+                .peak_opacity_group_scratch_capacity_bytes,
         }
     }
 }
@@ -375,11 +412,14 @@ pub struct DisplayListMemoryStats {
     pub text_hit_region_capacity_bytes: usize,
     pub textarea_scroll_hit_region_capacity_bytes: usize,
     pub block_scroll_port_capacity_bytes: usize,
+    pub opacity_group_capacity_bytes: usize,
+    pub opacity_outline_command_capacity_bytes: usize,
     pub clip_context_capacity_bytes: usize,
     pub hit_test_item_capacity_bytes: usize,
     pub copy_text_node_capacity_bytes: usize,
     pub peak_clip_stack_capacity_bytes: usize,
     pub peak_block_scroll_port_scratch_capacity_bytes: usize,
+    pub peak_opacity_group_scratch_capacity_bytes: usize,
 }
 
 impl DisplayListMemoryStats {
@@ -391,6 +431,8 @@ impl DisplayListMemoryStats {
             .saturating_add(self.text_hit_region_capacity_bytes)
             .saturating_add(self.textarea_scroll_hit_region_capacity_bytes)
             .saturating_add(self.block_scroll_port_capacity_bytes)
+            .saturating_add(self.opacity_group_capacity_bytes)
+            .saturating_add(self.opacity_outline_command_capacity_bytes)
             .saturating_add(self.clip_context_capacity_bytes)
             .saturating_add(self.hit_test_item_capacity_bytes)
             .saturating_add(self.copy_text_node_capacity_bytes)
@@ -472,6 +514,23 @@ pub fn build_display_list_with_images(
         .collect::<Vec<_>>();
     let mut next_block_scroll_port = 0;
     let mut active_block_scroll_ports = Vec::with_capacity(layout.block_scroll_ports.len());
+    let mut opacity_groups = layout
+        .opacity_groups
+        .iter()
+        .map(|group| PaintOpacityGroup {
+            node: group.node,
+            parent_group: group.parent_group,
+            start_order: group.start_order,
+            end_order: group.end_order,
+            opacity: group.opacity,
+            command_start: 0,
+            command_end: 0,
+            outline_command_start: 0,
+            outline_command_end: 0,
+        })
+        .collect::<Vec<_>>();
+    let mut next_opacity_group = 0;
+    let mut active_opacity_groups = Vec::new();
     commands.push(DisplayCommand::ClearCanvas {
         color: layout.canvas_background.color,
     });
@@ -486,6 +545,41 @@ pub fn build_display_list_with_images(
     let mut current_clip_context = None;
     let mut clip_cursor = ClipContextCursor::new(&layout.clip_contexts);
     for item in &layout.paint_order {
+        let opacity_boundary = active_opacity_groups
+            .last()
+            .is_some_and(|index: &usize| opacity_groups[*index].end_order <= item.node_order)
+            || opacity_groups
+                .get(next_opacity_group)
+                .is_some_and(|group| group.start_order <= item.node_order);
+        if opacity_boundary {
+            flush_line_through(
+                &mut commands,
+                &mut pending_line_through_rects,
+                &mut pending_line_through_color,
+                &mut pending_line_through_style,
+            );
+        }
+        while active_opacity_groups
+            .last()
+            .is_some_and(|index: &usize| opacity_groups[*index].end_order <= item.node_order)
+        {
+            let index = active_opacity_groups.pop().expect("active group exists");
+            opacity_groups[index].command_end = commands.len();
+        }
+        while opacity_groups
+            .get(next_opacity_group)
+            .is_some_and(|group| group.start_order <= item.node_order)
+        {
+            let index = next_opacity_group;
+            next_opacity_group += 1;
+            if opacity_groups[index].end_order <= item.node_order {
+                opacity_groups[index].command_start = commands.len();
+                opacity_groups[index].command_end = commands.len();
+            } else {
+                opacity_groups[index].command_start = commands.len();
+                active_opacity_groups.push(index);
+            }
+        }
         while active_block_scroll_ports
             .last()
             .is_some_and(|index: &usize| {
@@ -1023,6 +1117,14 @@ pub fn build_display_list_with_images(
         block_scroll_ports[index].command_end = commands.len();
         block_scroll_ports[index].hit_test_item_end = hit_test_items.len();
     }
+    while let Some(index) = active_opacity_groups.pop() {
+        opacity_groups[index].command_end = commands.len();
+    }
+    while next_opacity_group < opacity_groups.len() {
+        opacity_groups[next_opacity_group].command_start = commands.len();
+        opacity_groups[next_opacity_group].command_end = commands.len();
+        next_opacity_group += 1;
+    }
     while let Some(build) = block_scroll_ports.get_mut(next_block_scroll_port) {
         build.command_start = commands.len();
         build.command_end = commands.len();
@@ -1033,12 +1135,32 @@ pub fn build_display_list_with_images(
 
     let mut peak_clip_stack_capacity_bytes = clip_cursor.capacity_bytes();
     drop(clip_cursor);
+    let mut opacity_outline_commands = Vec::new();
     if outlined_fragment_count != 0 {
         next_block_scroll_port = 0;
+        next_opacity_group = 0;
+        active_opacity_groups.clear();
         let mut outline_clip_cursor = ClipContextCursor::new(&layout.clip_contexts);
         let mut outline_clip = current_clip;
         let mut outline_clip_context = current_clip_context;
         for item in &layout.paint_order {
+            while active_opacity_groups
+                .last()
+                .is_some_and(|index: &usize| opacity_groups[*index].end_order <= item.node_order)
+            {
+                active_opacity_groups.pop();
+            }
+            while layout
+                .opacity_groups
+                .get(next_opacity_group)
+                .is_some_and(|group| group.start_order <= item.node_order)
+            {
+                let index = next_opacity_group;
+                next_opacity_group += 1;
+                if layout.opacity_groups[index].end_order > item.node_order {
+                    active_opacity_groups.push(index);
+                }
+            }
             while active_block_scroll_ports
                 .last()
                 .is_some_and(|index: &usize| {
@@ -1084,7 +1206,29 @@ pub fn build_display_list_with_images(
                 });
                 outline_clip_context = clip_state.context_id;
             }
+            let outline_command_start = commands.len();
             push_outline_commands(&mut commands, fragment);
+            if let Some(group_index) = active_opacity_groups.last().copied() {
+                for command_index in outline_command_start..commands.len() {
+                    if matches!(
+                        commands.get(command_index),
+                        Some(
+                            DisplayCommand::FillRect { .. }
+                                | DisplayCommand::FillRoundedRect { .. }
+                                | DisplayCommand::FillRoundedBorder { .. }
+                        )
+                    ) {
+                        opacity_outline_commands.push(PaintOpacityOutlineCommand {
+                            group_index: u32::try_from(group_index).unwrap_or(u32::MAX),
+                            command_index,
+                            clip_rect: clip_state.clip,
+                            clip_context_id: clip_state
+                                .context_id
+                                .and_then(|id| u32::try_from(id).ok()),
+                        });
+                    }
+                }
+            }
         }
         while let Some(index) = active_block_scroll_ports.pop() {
             block_scroll_ports[index].outline_command_end = commands.len();
@@ -1111,6 +1255,20 @@ pub fn build_display_list_with_images(
         }
     }
 
+    opacity_outline_commands
+        .sort_unstable_by_key(|outline| (outline.group_index, outline.command_index));
+    let mut outline_sidecar_index = 0;
+    for (group_index, group) in opacity_groups.iter_mut().enumerate() {
+        group.outline_command_start = outline_sidecar_index;
+        while opacity_outline_commands
+            .get(outline_sidecar_index)
+            .is_some_and(|outline| outline.group_index == group_index as u32)
+        {
+            outline_sidecar_index += 1;
+        }
+        group.outline_command_end = outline_sidecar_index;
+    }
+
     let peak_block_scroll_port_scratch_capacity_bytes = block_scroll_ports
         .capacity()
         .saturating_mul(std::mem::size_of::<BlockScrollPortBuild>())
@@ -1119,6 +1277,9 @@ pub fn build_display_list_with_images(
                 .capacity()
                 .saturating_mul(std::mem::size_of::<usize>()),
         );
+    let peak_opacity_group_scratch_capacity_bytes = active_opacity_groups
+        .capacity()
+        .saturating_mul(std::mem::size_of::<usize>());
     debug_assert!(
         commands.len() <= reserved_command_capacity,
         "display-list command reservation underestimated output"
@@ -1157,11 +1318,14 @@ pub fn build_display_list_with_images(
         text_input_hit_region: layout.text_input_hit_fragment.clone(),
         textarea_scroll_hit_regions: layout.textarea_scroll_hit_regions.clone(),
         block_scroll_ports,
+        opacity_groups,
+        opacity_outline_commands,
         hit_test_items,
         copy_text_nodes: layout.copy_text_nodes.clone(),
         canvas_cursor: layout.canvas_cursor,
         peak_clip_stack_capacity_bytes,
         peak_block_scroll_port_scratch_capacity_bytes,
+        peak_opacity_group_scratch_capacity_bytes,
     }
 }
 
@@ -2506,6 +2670,114 @@ mod tests {
         assert!(inner.command_end <= outer.command_end);
         assert!(outer.hit_test_item_start <= inner.hit_test_item_start);
         assert!(inner.hit_test_item_end <= outer.hit_test_item_end);
+    }
+
+    #[test]
+    fn opacity_groups_own_visual_commands_and_outline_sidecars() {
+        let document = parse(
+            "<div id='outer' style='width:40px;height:20px;overflow:auto;opacity:.5;outline:1px solid red'><div id='inner' style='height:60px;white-space:nowrap;opacity:.25;outline:2px solid blue'><a href='/target'>linked content</a></div></div><div id='flex' style='display:flex;opacity:.8'><div id='late' style='width:10px;height:10px;order:2;opacity:.3;background:red'></div><div id='early' style='width:10px;height:10px;order:-1;opacity:.4;background:blue'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let node_with_id = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        matches!(node.kind(), NodeKind::Element(element) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                    })
+                })
+                .unwrap_or_else(|| panic!("missing node id {target}"))
+        };
+        let group_for = |target: &str| {
+            let node = node_with_id(target);
+            display
+                .opacity_groups
+                .iter()
+                .enumerate()
+                .find(|(_, group)| group.node == node)
+                .unwrap_or_else(|| panic!("missing paint opacity group for {target}"))
+        };
+
+        let (outer_index, outer) = group_for("outer");
+        let (inner_index, inner) = group_for("inner");
+        assert_eq!(inner.parent_group, Some(outer_index as u32));
+        assert!(outer.command_start <= inner.command_start);
+        assert!(inner.command_end <= outer.command_end);
+        assert!(
+            display.commands[inner.command_start..inner.command_end]
+                .iter()
+                .any(|command| matches!(command, DisplayCommand::DrawText { .. }))
+        );
+
+        let (flex_index, flex) = group_for("flex");
+        let (_, early) = group_for("early");
+        let (_, late) = group_for("late");
+        assert_eq!(early.parent_group, Some(flex_index as u32));
+        assert_eq!(late.parent_group, Some(flex_index as u32));
+        assert!(flex.command_start < early.command_start);
+        assert!(early.command_end <= late.command_start);
+        assert!(late.command_end <= flex.command_end);
+
+        let scroll_port = display
+            .block_scroll_ports
+            .iter()
+            .find(|port| port.node == outer.node)
+            .unwrap();
+        assert!(outer.command_start <= scroll_port.command_start);
+        assert!(scroll_port.command_end <= outer.command_end);
+        assert!(scroll_port.command_start < scroll_port.command_end);
+        let inner_outline_sidecar = &display.opacity_outline_commands
+            [inner.outline_command_start..inner.outline_command_end];
+        assert!(!inner_outline_sidecar.is_empty());
+        assert!(inner_outline_sidecar.iter().all(|outline| {
+            outline.group_index == inner_index as u32
+                && (scroll_port.outline_command_start..scroll_port.outline_command_end)
+                    .contains(&outline.command_index)
+                && matches!(
+                    display.commands.get(outline.command_index),
+                    Some(
+                        DisplayCommand::FillRect { .. }
+                            | DisplayCommand::FillRoundedRect { .. }
+                            | DisplayCommand::FillRoundedBorder { .. }
+                    )
+                )
+        }));
+        assert!(
+            inner_outline_sidecar
+                .iter()
+                .any(|outline| outline.clip_rect.is_some() && outline.clip_context_id.is_some())
+        );
+
+        assert_eq!(display.link_hit_regions.len(), 1);
+        assert_eq!(&*display.link_hit_regions[0].target, "/target");
+        assert!(
+            display
+                .hit_test_items
+                .iter()
+                .any(|item| matches!(item, HitTestItem::Text { .. }))
+        );
+        let stats = display.memory_stats();
+        assert_eq!(
+            stats.opacity_group_capacity_bytes,
+            display
+                .opacity_groups
+                .capacity()
+                .saturating_mul(std::mem::size_of::<super::PaintOpacityGroup>())
+        );
+        assert_eq!(
+            stats.opacity_outline_command_capacity_bytes,
+            display
+                .opacity_outline_commands
+                .capacity()
+                .saturating_mul(std::mem::size_of::<super::PaintOpacityOutlineCommand>())
+        );
+        assert!(stats.accounted_bytes() >= stats.opacity_group_capacity_bytes);
+        assert!(stats.accounted_bytes() >= stats.opacity_outline_command_capacity_bytes);
+        assert!(flex.command_end > flex.command_start);
     }
 
     #[test]
