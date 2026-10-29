@@ -4,8 +4,9 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head: `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` (`browser: expose Stop for pending external loads`), parent `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848`.
-- Current branch head before this correction: `68b57ae` (`docs: make address shortcut baselines runnable`), parent `f199b1b`.
-- Prior handover: `68b57ae`, following `f199b1b` (`docs: hand over address shortcut target`). The first exact review of `f199b1b` found missing runnable commands for three named demo baselines. `68b57ae` added all four commands; its exact review confirmed those commands but found that this new handover state and verification record were not yet recorded. This correction records that history and the checks below.
+- Current branch head before this correction: `ec7fa9b8` (`docs: record handover review correction`), parent `68b57ae`.
+- Source head: `4ba34874c8dcf8ccb421bbd541b05dbb0978a713`; the Command/Control+L feature is in the working tree and has not yet been committed. The unrelated `/reference/acrolium_architecture_handoff_20261029` ignore entry and `latest_source_20261029a.zip` remain untouched and excluded from this work.
+- Prior handover: `ec7fa9b8`, following the correction chain `68b57ae` and `f199b1b`. Fresh GPT-6 Luna High exact review by `/root/handover_review_ec7fa9b` found the prior handover stale because the Command/Control+L source/docs work had already started. This correction records that active target, its current working-tree scope and verification.
 - The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
 - The unrelated working-tree addition `/reference/acrolium_architecture_handoff_20261029` in `.gitignore` and untracked `latest_source_20261029a.zip` remain untouched and must stay out of commits.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate correction commit and review that correction before continuing.
@@ -17,6 +18,7 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 ## Commits and exact reviews
 
 - `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` — `browser: expose Stop for pending external loads`. Fresh GPT-6 Luna High exact review by `/root/stop_commit_review_4ba3487` against `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848` found no actionable findings. The reviewer checked toolbar labels and activation, pending-state cleanup, cancellation dispatch, late-response rejection, documentation and tests; it ran `git diff --check` but did not run tests.
+- `ec7fa9b8` — `docs: record handover review correction`. Fresh GPT-6 Luna High exact review by `/root/handover_review_ec7fa9b` found that its handover was stale because the next address-shortcut implementation had begun in the working tree. This correction records that implementation and its verification before the feature commit.
 - `68b57ae` — `docs: make address shortcut baselines runnable`. The fresh exact review by `/root/address_handover_fix_review_68b57ae` confirmed all four test names/target selectors and successfully compiled both test targets with `cargo test --no-run`; the reviewer’s separate execution attempt stalled before harness output and was interrupted. The review found the missing handover-state/verification record, corrected here.
 - `f199b1b` — `docs: hand over address shortcut target`. Fresh exact review by `/root/address_handover_review_f199b1b` found that the three named interactive-demo baselines lacked direct commands; `68b57ae` added them.
 - `6fd22b6` — `docs: record Stop target handoff review`; exact-reviewed clean by `/root/review_stop_handoff_review_6fd22b6`.
@@ -29,8 +31,9 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 
 - Focused command `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo pending_external_load_can_be_stopped` passed both new tests.
 - Before address-shortcut implementation, all four named baseline tests passed individually: `command_shortcuts_map_plus_minus_and_zero_to_zoom_keys`, `chrome_and_internal_command_keys_do_not_dispatch_to_the_page`, `address_tab_focus_selects_text_and_space_does_not_submit` and `address_field_submits_validated_https_without_changing_fixture_history`.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on the committed source: workspace checks, workspace unit/doc tests, example tests and strict Clippy passed, including all 259 interactive-demo tests. One live HTTPS transport test was ignored because it requires network access. The script's no-hosted-CI assertion also passed.
-- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and the no-CI guard passed.
+- The new `command_l_focuses_selects_and_replaces_address_without_navigating` demo test and `command_shortcuts_map_plus_minus_and_zero_to_zoom_keys` adapter test passed on the active working tree. The prior focused baseline tests also passed before implementation.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on the active working tree: workspace checks, workspace unit/doc tests, example tests and strict Clippy passed, including all 260 interactive-demo tests and both native-render tests. One live HTTPS transport test was ignored because it requires network access. The script's no-hosted-CI assertion also passed.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed on the active working tree.
 - `CARGO_NET_OFFLINE=true cargo +1.87.0 run -p acro-platform-macos --example interactive_demo` built and launched the native executable. CUA could not attach to the window (app lookup failed/timed out); the process was stopped. No native interaction or changed-pixel presentation was observed.
 - The exact feature reviewer performed source review and `git diff --check`; the reviewer did not rerun tests.
 - For handover commit `68b57ae`, the reviewer confirmed the new target selectors and test names and successfully compiled both targets with `cargo test --no-run`; its separate execution attempt stalled before harness output and was interrupted. Our four listed baseline test runs passed. This correction is documentation-only; validate it with `git diff --check`, the no-CI guard and a fresh exact review.
@@ -52,28 +55,25 @@ Before this slice, the application already had loader cancellation and stale-com
 
 ## Why this agent stopped
 
-This is a bounded handoff checkpoint, not completion of the product-readiness goal. The Stop slice is implemented, locally green, documented and exact-reviewed; this plan records the next target before further commits.
+This is a handover correction before committing the active address-shortcut slice, not completion of the product-readiness goal. The Stop slice is implemented, locally green, documented and exact-reviewed. The address shortcut is implemented and locally green in the working tree; commit it only after inspecting the full diff and confirming only its intended paths are staged, then require a fresh exact review before beginning the next commit.
 
-## Next bounded target — Command/Control+L focuses the address field
+## Active bounded target — Command/Control+L focuses the address field
 
-Add the conventional browser shortcut that moves focus to the existing address field and selects its full current value, so subsequent committed text replaces it. Map Command+L on macOS and Control+L on platforms using the current command/control abstraction. Reuse the address field's existing validation and submission behavior.
+Add the conventional browser shortcut that moves focus to the existing address field and selects its full current value, so subsequent committed text replaces it. Map Command+L on macOS and Control+L on platforms using the current command/control abstraction. Reuse the address field's existing validation and submission behavior. The implementation is currently uncommitted in `crates/acro-platform/src/lib.rs`, `crates/acro-platform-macos/src/lib.rs`, `crates/acro-platform-macos/examples/interactive_demo.rs`, `crates/acro-platform-macos/examples/native_render.rs`, `docs/architecture/04-platform-scene-gpu.md`, `docs/evidence/address-shortcut.md`, `docs/evidence/browser-navigation-controller.md`, `docs/evidence/interactive-demo.md`, `docs/platform/macos.md`, `docs/roadmap/00-roadmap.md` and `docs/testing/00-testing-strategy.md`. The `.gitignore` change and ZIP artifact are unrelated and must not be staged.
 
 **Invariants:** consume the shortcut as browser chrome input without dispatching it to fixture JavaScript. Clear prior page keyboard/link focus and pressed-toolbar state, select the full current address, request the needed redraw, and leave the document and history unchanged until submission. Repeating the shortcut while the address field is focused selects the value again. Ordinary L keeps its current behavior. Do not add URL search/provider behavior, other shortcuts or native text claims.
 
 **Evidence:** adapter tests for Command/Control+L mapping and unmodified L; demo tests for focusing/selecting the address from page and toolbar focus, replacing the selection with committed text, repeat invocation, page-focus cleanup and no page-task dispatch. Regress Tab/Shift+Tab address focus, Enter submission, Escape restoration, Stop/Reload and Command/Control+R. Run focused platform and demo tests, the complete local gate, formatting, diff checks and the no-CI guard. Record native UI limits if CUA attachment remains unavailable.
 
+**Current verification:** the focused adapter/demo tests and full `./scripts/check-local.sh` passed; formatting, diff and no-CI guards passed. The full gate ran against the active worktree. Native UI input/pixel presentation is unverified because the desktop CUA bridge could not attach to the demo window.
+
 **Stop condition:** Command/Control+L selects the address without changing page/history or dispatching to the page, ordinary L remains unchanged, local gates pass, and the exact feature commit receives a fresh review before another commit.
 
-## Recommended first actions
+## Remaining actions for the active target
 
-1. Read `crates/acro-platform-macos/src/lib.rs` around `map_key` and `command_shortcuts_map_plus_minus_and_zero_to_zoom_keys`; read `crates/acro-platform/src/lib.rs`'s `KeyboardKey` contract and `crates/acro-platform-macos/examples/interactive_demo.rs` around the `KeyDown` handler, `focus_next_keyboard_target`, `chrome_pointer_down` and address editing.
-2. Read `docs/evidence/interactive-demo.md`, `docs/evidence/browser-navigation-controller.md`, `docs/platform/macos.md`, and the toolbar/testing sections in `docs/architecture/04-platform-scene-gpu.md` and `docs/testing/00-testing-strategy.md`.
-3. Establish the baseline with these four runnable commands:
-   - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --lib command_shortcuts_map_plus_minus_and_zero_to_zoom_keys`
-   - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo chrome_and_internal_command_keys_do_not_dispatch_to_the_page`
-   - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo address_tab_focus_selects_text_and_space_does_not_submit`
-   - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo address_field_submits_validated_https_without_changing_fixture_history`
-4. After implementation, run `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`, `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh`. Do not claim physical input acceptance if CUA cannot attach.
+1. Inspect the complete source/docs diff and stage only the 11 target paths listed above; exclude `.gitignore` and `latest_source_20261029a.zip`.
+2. Commit the verified feature as one coherent concern. Require a fresh GPT-6 Luna High subagent to review that exact commit before beginning another commit; resolve actionable findings in a separate correction commit and review it before continuing.
+3. After the exact feature review is clean, choose the next bounded readiness gap from current source and roadmap evidence, update this handover before starting that implementation, and preserve the local-only PR/CI constraints.
 
 ## Invariants to preserve
 
