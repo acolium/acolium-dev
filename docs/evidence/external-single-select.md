@@ -6,7 +6,7 @@ Each committed static HTTPS document represents at most its first tree-order vis
 
 Committed-text type-ahead works while the menu is open or closed. Its first chunk must follow an uncanceled `Other` keydown for the focused select. A complete bounded prefix searches the supported direct-option and direct-optgroup option sequence, skips disabled options, and follows the worker's selectedness update path. While open, the matched option becomes both active and selected and the popup remains visible. Worker snapshots update the selected label and `:checked` styles. Popup state carries its navigation generation and closes when a replacement document reuses the same node ID.
 
-External workers do not install trusted fixture event listeners. Page scripts and inline event-handler attributes remain inert. Additional selects, external listboxes, buttons, form submission, form reset and general focus APIs remain unsupported.
+External workers do not install trusted fixture event listeners. Page scripts and inline event-handler attributes remain inert. This single-select slice does not cover additional selects, external listboxes, ordinary button defaults, form reset or general focus APIs. Direct submitter activation has a separate bounded GET path, documented in [external form-submission evidence](external-form-submission.md).
 
 ## Deterministic coverage
 

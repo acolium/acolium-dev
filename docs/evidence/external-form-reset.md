@@ -4,7 +4,7 @@
 
 Enabled, visible, rendered external `button[type=reset]` and `input[type=reset]` controls join sequential Tab order and accept primary-pointer, Enter and Space activation. A supported explicit label forwards pointer activation to its reset input. The worker resolves the activated reset control's current form owner when applying the uncanceled click default. Reset restores supported text-state input and textarea values from their current defaults and checkbox/radio checkedness from current `checked` attributes.
 
-The host checks that the retained document generation is current before exposing an external reset control to focus or activation. The worker rejects stale generation tasks. External scripts and inline event-handler attributes remain inert, so external pages cannot install reset listeners to cancel the reset event. Ordinary and submit buttons are not added to external Tab order; disabled controls/fieldsets and hidden controls remain ineligible. Form submission, constraint validation and other form APIs are unsupported.
+The host checks that the retained document generation is current before exposing an external reset control to focus or activation. The worker rejects stale generation tasks. External scripts and inline event-handler attributes remain inert, so external pages cannot install reset listeners to cancel the reset event. Ordinary buttons are not added to external Tab order; direct submitter controls have a separate bounded GET path, while disabled controls/fieldsets and hidden controls remain ineligible. Constraint validation and general form APIs are unsupported.
 
 ## Deterministic coverage
 
