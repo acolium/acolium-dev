@@ -77,6 +77,9 @@ pub struct WgpuFrameMetrics {
     pub opacity_group_count: usize,
     pub opacity_target_depth: usize,
     pub opacity_target_required_bytes: u64,
+    pub opacity_target_retained_bytes: u64,
+    pub opacity_composite_draw_call_count: u32,
+    pub opacity_composite_vertex_buffer_bytes: u64,
     pub opacity_visibility_scratch_capacity_bytes: u64,
     pub vertex_buffer_used_bytes: u64,
     pub vertex_buffer_capacity_bytes: u64,
@@ -136,6 +139,26 @@ struct DrawBatch {
     clip_instance: u32,
     viewport_overlay: bool,
     selection_overlay: bool,
+    command_index: usize,
+    opacity_group_index: Option<usize>,
+    opacity_boundary_revision: usize,
+    opacity_outline: bool,
+}
+
+#[derive(Clone, Copy)]
+struct DrawBatchContext {
+    command_index: usize,
+    opacity_group_index: Option<usize>,
+    opacity_boundary_revision: usize,
+    opacity_outline: bool,
+}
+
+#[derive(Clone, Copy)]
+struct OpacityOverlayDrawState {
+    root_initialized: bool,
+    selection_drawn: bool,
+    viewport_overlay_drawn: bool,
+    viewport_feedback_drawn: bool,
 }
 
 struct ImageTexture {
@@ -156,6 +179,7 @@ struct OpacityCommandVisibility<'a> {
     active_groups: [usize; MAX_OPACITY_GROUP_DEPTH],
     active_group_count: usize,
     zero_opacity_group_count: usize,
+    boundary_revision: usize,
 }
 
 impl<'a> OpacityCommandVisibility<'a> {
@@ -166,6 +190,7 @@ impl<'a> OpacityCommandVisibility<'a> {
             active_groups: [0; MAX_OPACITY_GROUP_DEPTH],
             active_group_count: 0,
             zero_opacity_group_count: 0,
+            boundary_revision: 0,
         }
     }
 
@@ -177,6 +202,7 @@ impl<'a> OpacityCommandVisibility<'a> {
                 break;
             }
             self.active_group_count -= 1;
+            self.boundary_revision += 1;
             if group.opacity == 0.0 {
                 self.zero_opacity_group_count -= 1;
             }
@@ -198,6 +224,7 @@ impl<'a> OpacityCommandVisibility<'a> {
             }
             self.active_groups[self.active_group_count] = group_index;
             self.active_group_count += 1;
+            self.boundary_revision += 1;
             if group.opacity == 0.0 {
                 self.zero_opacity_group_count += 1;
             }
@@ -205,13 +232,38 @@ impl<'a> OpacityCommandVisibility<'a> {
 
         self.zero_opacity_group_count == 0
     }
+
+    fn current_group_index(&self) -> Option<usize> {
+        self.active_group_count
+            .checked_sub(1)
+            .map(|index| self.active_groups[index])
+    }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct OpacityTargetPlan {
     group_count: usize,
     target_depth: usize,
     target_bytes: u64,
+    group_target_depths: [usize; MAX_OPACITY_GROUPS],
+}
+
+impl Default for OpacityTargetPlan {
+    fn default() -> Self {
+        Self {
+            group_count: 0,
+            target_depth: 0,
+            target_bytes: 0,
+            group_target_depths: [0; MAX_OPACITY_GROUPS],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OpacityRenderOp {
+    BeginGroup(usize),
+    DrawBatch(usize),
+    EndGroup(usize),
 }
 
 const MAX_RENDER_VERTEX_BYTES: u64 = (MAX_RENDER_VERTICES * std::mem::size_of::<Vertex>()) as u64;
@@ -221,6 +273,14 @@ const MAX_RENDER_VERTEX_BYTES: u64 = (MAX_RENDER_VERTICES * std::mem::size_of::<
 struct BlitVertex {
     position: [f32; 2],
     uv: [f32; 2],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct OpacityCompositeVertex {
+    position: [f32; 2],
+    uv: [f32; 2],
+    opacity: f32,
 }
 
 #[repr(C)]
@@ -265,8 +325,20 @@ const SCENE_ATTRIBUTES: &[wgpu::VertexAttribute] = &wgpu::vertex_attr_array![
 ];
 const BLIT_ATTRIBUTES: &[wgpu::VertexAttribute] =
     &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2];
+const OPACITY_COMPOSITE_ATTRIBUTES: &[wgpu::VertexAttribute] =
+    &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32];
+const OPACITY_COMPOSITE_VERTEX_BYTES: u64 =
+    (MAX_OPACITY_GROUPS * 6 * std::mem::size_of::<OpacityCompositeVertex>()) as u64;
+const NO_OPACITY_COMPOSITE_VERTEX: u32 = u32::MAX;
 
 struct FrameTarget {
+    _texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    bind_group: wgpu::BindGroup,
+    size: PhysicalSize,
+}
+
+struct OpacityTarget {
     _texture: wgpu::Texture,
     view: wgpu::TextureView,
     bind_group: wgpu::BindGroup,
@@ -444,7 +516,7 @@ fn opacity_target_plan(
     let document_command_end = viewport_overlay_start(commands)
         .map_err(WgpuRendererError::InvalidViewportOverlay)?
         .unwrap_or(commands.len());
-    let mut group_depths: Vec<usize> = Vec::with_capacity(groups.len());
+    let mut group_depths = [0usize; MAX_OPACITY_GROUPS];
     let mut outline_cursor = 0;
     let opacity_body_command_end = groups
         .iter()
@@ -490,7 +562,7 @@ fn opacity_target_plan(
         if depth > MAX_OPACITY_GROUP_DEPTH {
             return Err(WgpuRendererError::OpacityGroupDepthExceeded);
         }
-        group_depths.push(depth);
+        group_depths[group_index] = depth;
 
         if let Some(previous_sibling) = groups[..group_index]
             .iter()
@@ -533,15 +605,15 @@ fn opacity_target_plan(
         return Err(WgpuRendererError::InvalidOpacityGroup);
     }
 
-    let mut group_has_drawable_command = vec![false; groups.len()];
-    let mut active_groups: Vec<usize> = Vec::with_capacity(MAX_OPACITY_GROUP_DEPTH);
+    let mut group_has_drawable_command = [false; MAX_OPACITY_GROUPS];
+    let mut active_groups = [0usize; MAX_OPACITY_GROUP_DEPTH];
+    let mut active_group_count = 0usize;
     let mut next_group = 0;
     for (command_index, command) in commands[..document_command_end].iter().enumerate() {
-        while active_groups
-            .last()
-            .is_some_and(|&group_index| groups[group_index].command_end <= command_index)
+        while active_group_count > 0
+            && groups[active_groups[active_group_count - 1]].command_end <= command_index
         {
-            active_groups.pop();
+            active_group_count -= 1;
         }
         while groups
             .get(next_group)
@@ -550,17 +622,19 @@ fn opacity_target_plan(
             let group_index = next_group;
             next_group += 1;
             if groups[group_index].command_end > command_index {
-                active_groups.push(group_index);
+                if active_group_count == MAX_OPACITY_GROUP_DEPTH {
+                    return Err(WgpuRendererError::OpacityGroupDepthExceeded);
+                }
+                active_groups[active_group_count] = group_index;
+                active_group_count += 1;
             }
         }
-        if is_opacity_draw_command(command) {
-            if let Some(&group_index) = active_groups.last() {
-                group_has_drawable_command[group_index] = true;
-            }
+        if is_opacity_draw_command(command) && active_group_count > 0 {
+            group_has_drawable_command[active_groups[active_group_count - 1]] = true;
         }
     }
 
-    let mut visible_group_output = vec![false; groups.len()];
+    let mut visible_group_output = [false; MAX_OPACITY_GROUPS];
     for (group_index, group) in groups.iter().enumerate().rev() {
         let has_group_output = group.opacity > 0.0
             && (group_has_drawable_command[group_index]
@@ -573,7 +647,7 @@ fn opacity_target_plan(
         }
     }
 
-    let mut live_group_depths: Vec<usize> = Vec::with_capacity(groups.len());
+    let mut live_group_depths = [0usize; MAX_OPACITY_GROUPS];
     let mut target_depth = 0;
     for (group_index, group) in groups.iter().enumerate() {
         let live_depth = if !visible_group_output[group_index] {
@@ -593,7 +667,7 @@ fn opacity_target_plan(
         if live_depth > MAX_OPACITY_GROUP_DEPTH {
             return Err(WgpuRendererError::OpacityGroupDepthExceeded);
         }
-        live_group_depths.push(live_depth);
+        live_group_depths[group_index] = live_depth;
         target_depth = target_depth.max(live_depth);
     }
 
@@ -602,6 +676,7 @@ fn opacity_target_plan(
             group_count: groups.len(),
             target_depth,
             target_bytes: 0,
+            group_target_depths: live_group_depths,
         });
     }
     if physical_size.width > max_texture_dimension_2d
@@ -621,7 +696,246 @@ fn opacity_target_plan(
         group_count: groups.len(),
         target_depth,
         target_bytes,
+        group_target_depths: live_group_depths,
     })
+}
+
+fn build_opacity_render_ops(
+    groups: &[PaintOpacityGroup],
+    group_target_depths: &[usize],
+    batches: &[DrawBatch],
+    document_command_end: usize,
+    ops: &mut Vec<OpacityRenderOp>,
+) -> Result<(), WgpuRendererError> {
+    ops.clear();
+    if groups.len() != group_target_depths.len() {
+        return Err(WgpuRendererError::InvalidOpacityGroup);
+    }
+    if groups.is_empty() {
+        return Ok(());
+    }
+
+    let mut outline_batches = Vec::new();
+    for (batch_index, batch) in batches.iter().enumerate() {
+        if batch.command_index >= document_command_end
+            || batch
+                .opacity_group_index
+                .is_some_and(|group_index| group_index >= groups.len())
+        {
+            return Err(WgpuRendererError::InvalidOpacityGroup);
+        }
+        if batch.opacity_outline {
+            let Some(group_index) = batch.opacity_group_index else {
+                return Err(WgpuRendererError::InvalidOpacityGroup);
+            };
+            outline_batches.push((group_index, batch_index));
+        }
+    }
+    let group_close_orders = opacity_group_close_orders(groups, document_command_end)?;
+    outline_batches.sort_unstable_by_key(|&(group_index, batch_index)| {
+        (
+            group_close_orders[group_index],
+            batches[batch_index].command_index,
+        )
+    });
+
+    let mut active_groups = [0usize; MAX_OPACITY_GROUP_DEPTH];
+    let mut active_group_count = 0usize;
+    let mut next_group = 0usize;
+    let mut next_batch = 0usize;
+    let mut next_outline_batch = 0usize;
+
+    for command_index in 0..=document_command_end {
+        while groups
+            .get(next_group)
+            .is_some_and(|group| group.command_start <= command_index)
+        {
+            let group_index = next_group;
+            let group = &groups[group_index];
+            while active_group_count > 0 {
+                let parent_index = active_groups[active_group_count - 1];
+                if groups[parent_index].command_end > command_index
+                    || group.parent_group == Some(parent_index as u32)
+                {
+                    break;
+                }
+                append_opacity_group_end_ops(
+                    parent_index,
+                    group_target_depths,
+                    &group_close_orders,
+                    &outline_batches,
+                    &mut next_outline_batch,
+                    ops,
+                )?;
+                active_group_count -= 1;
+            }
+            if group.command_start != command_index
+                || group_target_depths[group_index] > MAX_OPACITY_GROUP_DEPTH
+                || (group_index > 0 && groups[group_index - 1].command_start > group.command_start)
+                || active_group_count == MAX_OPACITY_GROUP_DEPTH
+                || group.parent_group.is_some_and(|parent_index| {
+                    active_group_count == 0
+                        || active_groups[active_group_count - 1] != parent_index as usize
+                })
+                || (group.parent_group.is_none() && active_group_count != 0)
+            {
+                return Err(WgpuRendererError::InvalidOpacityGroup);
+            }
+            if group_target_depths[group_index] > 0 {
+                ops.push(OpacityRenderOp::BeginGroup(group_index));
+            }
+            active_groups[active_group_count] = group_index;
+            active_group_count += 1;
+            next_group += 1;
+        }
+
+        while active_group_count > 0
+            && groups[active_groups[active_group_count - 1]].command_end <= command_index
+        {
+            let group_index = active_groups[active_group_count - 1];
+            append_opacity_group_end_ops(
+                group_index,
+                group_target_depths,
+                &group_close_orders,
+                &outline_batches,
+                &mut next_outline_batch,
+                ops,
+            )?;
+            active_group_count -= 1;
+        }
+
+        if batches
+            .get(next_batch)
+            .is_some_and(|batch| batch.command_index < command_index)
+        {
+            return Err(WgpuRendererError::InvalidOpacityGroup);
+        }
+        while batches
+            .get(next_batch)
+            .is_some_and(|batch| batch.command_index == command_index)
+        {
+            let batch = &batches[next_batch];
+            if !batch.opacity_outline {
+                let active_group = active_group_count
+                    .checked_sub(1)
+                    .map(|index| active_groups[index]);
+                if batch.opacity_group_index != active_group {
+                    return Err(WgpuRendererError::InvalidOpacityGroup);
+                }
+                if batch
+                    .opacity_group_index
+                    .is_some_and(|group_index| group_target_depths[group_index] == 0)
+                {
+                    return Err(WgpuRendererError::InvalidOpacityGroup);
+                }
+                ops.push(OpacityRenderOp::DrawBatch(next_batch));
+            }
+            next_batch += 1;
+        }
+    }
+
+    if active_group_count != 0
+        || next_group != groups.len()
+        || next_batch != batches.len()
+        || next_outline_batch != outline_batches.len()
+    {
+        return Err(WgpuRendererError::InvalidOpacityGroup);
+    }
+    Ok(())
+}
+
+fn opacity_group_close_orders(
+    groups: &[PaintOpacityGroup],
+    document_command_end: usize,
+) -> Result<[usize; MAX_OPACITY_GROUPS], WgpuRendererError> {
+    if groups.len() > MAX_OPACITY_GROUPS {
+        return Err(WgpuRendererError::OpacityGroupLimitExceeded);
+    }
+    let mut close_orders = [usize::MAX; MAX_OPACITY_GROUPS];
+    let mut active_groups = [0usize; MAX_OPACITY_GROUP_DEPTH];
+    let mut active_group_count = 0usize;
+    let mut next_group = 0usize;
+    let mut close_order = 0usize;
+
+    for command_index in 0..=document_command_end {
+        while groups
+            .get(next_group)
+            .is_some_and(|group| group.command_start <= command_index)
+        {
+            let group_index = next_group;
+            let group = &groups[group_index];
+            while active_group_count > 0 {
+                let parent_index = active_groups[active_group_count - 1];
+                if groups[parent_index].command_end > command_index
+                    || group.parent_group == Some(parent_index as u32)
+                {
+                    break;
+                }
+                close_orders[parent_index] = close_order;
+                close_order = close_order.saturating_add(1);
+                active_group_count -= 1;
+            }
+            if group.command_start != command_index
+                || active_group_count == MAX_OPACITY_GROUP_DEPTH
+                || group.parent_group.is_some_and(|parent_index| {
+                    active_group_count == 0
+                        || active_groups[active_group_count - 1] != parent_index as usize
+                })
+                || (group.parent_group.is_none() && active_group_count != 0)
+            {
+                return Err(WgpuRendererError::InvalidOpacityGroup);
+            }
+            active_groups[active_group_count] = group_index;
+            active_group_count += 1;
+            next_group += 1;
+        }
+
+        while active_group_count > 0
+            && groups[active_groups[active_group_count - 1]].command_end <= command_index
+        {
+            let group_index = active_groups[active_group_count - 1];
+            close_orders[group_index] = close_order;
+            close_order = close_order.saturating_add(1);
+            active_group_count -= 1;
+        }
+    }
+
+    if active_group_count != 0 || next_group != groups.len() {
+        return Err(WgpuRendererError::InvalidOpacityGroup);
+    }
+    Ok(close_orders)
+}
+
+fn append_opacity_group_end_ops(
+    group_index: usize,
+    group_target_depths: &[usize],
+    group_close_orders: &[usize; MAX_OPACITY_GROUPS],
+    outline_batches: &[(usize, usize)],
+    next_outline_batch: &mut usize,
+    ops: &mut Vec<OpacityRenderOp>,
+) -> Result<(), WgpuRendererError> {
+    if group_target_depths[group_index] > 0 {
+        while let Some(&(outline_group, batch_index)) = outline_batches.get(*next_outline_batch) {
+            if group_close_orders[outline_group] < group_close_orders[group_index] {
+                return Err(WgpuRendererError::InvalidOpacityGroup);
+            }
+            if group_close_orders[outline_group] != group_close_orders[group_index] {
+                break;
+            }
+            if outline_group != group_index {
+                return Err(WgpuRendererError::InvalidOpacityGroup);
+            }
+            ops.push(OpacityRenderOp::DrawBatch(batch_index));
+            *next_outline_batch += 1;
+        }
+        ops.push(OpacityRenderOp::EndGroup(group_index));
+    } else if outline_batches
+        .get(*next_outline_batch)
+        .is_some_and(|&(outline_group, _)| outline_group == group_index)
+    {
+        return Err(WgpuRendererError::InvalidOpacityGroup);
+    }
+    Ok(())
 }
 
 pub struct WgpuRenderer {
@@ -636,6 +950,8 @@ pub struct WgpuRenderer {
     atlas_texture: wgpu::Texture,
     atlas_bind_group: wgpu::BindGroup,
     frame_target: Option<FrameTarget>,
+    opacity_targets: Vec<OpacityTarget>,
+    opacity_target_bytes: u64,
     texture_layout: wgpu::BindGroupLayout,
     clip_context_layout: wgpu::BindGroupLayout,
     clip_context_buffer: wgpu::Buffer,
@@ -648,6 +964,8 @@ pub struct WgpuRenderer {
     block_scroll_port_command_indices: Vec<u32>,
     opacity_group_render_visibility: Vec<bool>,
     hidden_opacity_outline_commands: Vec<usize>,
+    opacity_outline_command_groups: Vec<(usize, usize)>,
+    opacity_render_ops: Vec<OpacityRenderOp>,
     first_opacity_outline_command: usize,
     transform_buffer: wgpu::Buffer,
     transform_bind_group: wgpu::BindGroup,
@@ -657,7 +975,12 @@ pub struct WgpuRenderer {
     scene_pipeline: wgpu::RenderPipeline,
     direct_scene_pipeline: wgpu::RenderPipeline,
     blit_pipeline: wgpu::RenderPipeline,
+    opacity_composite_surface_pipeline: wgpu::RenderPipeline,
+    opacity_composite_frame_pipeline: wgpu::RenderPipeline,
     blit_buffer: wgpu::Buffer,
+    opacity_composite_vertex_buffer: wgpu::Buffer,
+    opacity_composite_vertex_count: u32,
+    opacity_composite_vertex_offsets: [u32; MAX_OPACITY_GROUPS],
     vertices: Vec<Vertex>,
     draw_batches: Vec<DrawBatch>,
     viewport_overlay_vertices: Vec<Vertex>,
@@ -911,6 +1234,10 @@ impl WgpuRenderer {
             surface_format,
         );
         let blit_pipeline = create_blit_pipeline(&device, &texture_layout, surface_format);
+        let opacity_composite_surface_pipeline =
+            create_opacity_composite_pipeline(&device, &texture_layout, surface_format);
+        let opacity_composite_frame_pipeline =
+            create_opacity_composite_pipeline(&device, &texture_layout, FRAME_FORMAT);
         let blit_vertices = [
             BlitVertex {
                 position: [-1.0, 1.0],
@@ -942,11 +1269,18 @@ impl WgpuRenderer {
             contents: bytemuck::cast_slice(&blit_vertices),
             usage: wgpu::BufferUsages::VERTEX,
         });
+        let opacity_composite_vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Acrolium bounded opacity composite vertices"),
+            size: OPACITY_COMPOSITE_VERTEX_BYTES,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let initial_gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
             + 2 * std::mem::size_of::<SceneTransform>() as u64
             + clip_context_buffer.size()
             + block_scroll_offset_buffer.size()
-            + blit_buffer.size();
+            + blit_buffer.size()
+            + opacity_composite_vertex_buffer.size();
         let mut renderer = Self {
             window,
             surface,
@@ -959,6 +1293,8 @@ impl WgpuRenderer {
             atlas_texture,
             atlas_bind_group,
             frame_target: None,
+            opacity_targets: Vec::new(),
+            opacity_target_bytes: 0,
             texture_layout,
             clip_context_layout,
             clip_context_buffer,
@@ -971,6 +1307,8 @@ impl WgpuRenderer {
             block_scroll_port_command_indices: Vec::new(),
             opacity_group_render_visibility: Vec::new(),
             hidden_opacity_outline_commands: Vec::new(),
+            opacity_outline_command_groups: Vec::new(),
+            opacity_render_ops: Vec::new(),
             first_opacity_outline_command: usize::MAX,
             transform_buffer,
             transform_bind_group,
@@ -980,7 +1318,12 @@ impl WgpuRenderer {
             scene_pipeline,
             direct_scene_pipeline,
             blit_pipeline,
+            opacity_composite_surface_pipeline,
+            opacity_composite_frame_pipeline,
             blit_buffer,
+            opacity_composite_vertex_buffer,
+            opacity_composite_vertex_count: 0,
+            opacity_composite_vertex_offsets: [NO_OPACITY_COMPOSITE_VERTEX; MAX_OPACITY_GROUPS],
             vertices: Vec::new(),
             draw_batches: Vec::new(),
             viewport_overlay_vertices: Vec::new(),
@@ -1099,10 +1442,26 @@ impl WgpuRenderer {
                     self.hidden_opacity_outline_commands
                         .capacity()
                         .saturating_mul(std::mem::size_of::<usize>()),
-                ),
+                )
+                .saturating_add(
+                    self.opacity_outline_command_groups
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<(usize, usize)>()),
+                )
+                .saturating_add(
+                    self.opacity_render_ops
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<OpacityRenderOp>()),
+                )
+                .saturating_add(std::mem::size_of_val(
+                    &self.opacity_composite_vertex_offsets,
+                )),
         )
         .unwrap_or(u64::MAX);
         self.last_frame_metrics.frame_target_bytes = self.frame_target_bytes;
+        self.last_frame_metrics.opacity_target_retained_bytes = self.opacity_target_bytes;
+        self.last_frame_metrics
+            .opacity_composite_vertex_buffer_bytes = self.opacity_composite_vertex_buffer.size();
         self.last_frame_metrics.vertex_buffer_used_bytes =
             u64::from(self.vertex_count) * std::mem::size_of::<Vertex>() as u64;
         self.last_frame_metrics.vertex_buffer_capacity_bytes =
@@ -1167,10 +1526,12 @@ impl WgpuRenderer {
     fn update_gpu_capacity_bytes(&mut self) {
         self.gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
             + self.frame_target_bytes
+            + self.opacity_target_bytes
             + 2 * std::mem::size_of::<SceneTransform>() as u64
             + self.clip_context_buffer.size()
             + self.block_scroll_offset_buffer.size()
             + self.blit_buffer.size()
+            + self.opacity_composite_vertex_buffer.size()
             + self.image_texture_bytes
             + self.vertex_buffer.as_ref().map_or(0, wgpu::Buffer::size)
             + self
@@ -1196,7 +1557,10 @@ impl WgpuRenderer {
         plan.missing
     }
 
-    fn rebuild_opacity_visibility_metadata(&mut self, scene: &Scene) {
+    fn rebuild_opacity_visibility_metadata(
+        &mut self,
+        scene: &Scene,
+    ) -> Result<(), WgpuRendererError> {
         fill_opacity_group_render_visibility(
             scene.opacity_groups(),
             &mut self.opacity_group_render_visibility,
@@ -1206,11 +1570,479 @@ impl WgpuRenderer {
             &self.opacity_group_render_visibility,
             &mut self.hidden_opacity_outline_commands,
         );
+        self.hidden_opacity_outline_commands.sort_unstable();
+        self.opacity_outline_command_groups.clear();
+        for (group_index, group) in scene.opacity_groups().iter().enumerate() {
+            for outline in scene
+                .opacity_outline_commands()
+                .get(group.outline_command_start..group.outline_command_end)
+                .ok_or(WgpuRendererError::InvalidOpacityGroup)?
+            {
+                self.opacity_outline_command_groups
+                    .push((outline.command_index, group_index));
+            }
+        }
+        self.opacity_outline_command_groups
+            .sort_unstable_by_key(|&(command_index, _)| command_index);
+        if self
+            .opacity_outline_command_groups
+            .windows(2)
+            .any(|pair| pair[0].0 == pair[1].0)
+        {
+            return Err(WgpuRendererError::InvalidOpacityGroup);
+        }
         self.first_opacity_outline_command = self
             .hidden_opacity_outline_commands
             .first()
             .copied()
             .unwrap_or(usize::MAX);
+        Ok(())
+    }
+
+    fn rebuild_opacity_render_ops(
+        &mut self,
+        scene: &Scene,
+        opacity_plan: &OpacityTargetPlan,
+    ) -> Result<(), WgpuRendererError> {
+        let document_command_end = viewport_overlay_start(scene.commands())
+            .map_err(WgpuRendererError::InvalidViewportOverlay)?
+            .unwrap_or(scene.commands().len());
+        build_opacity_render_ops(
+            scene.opacity_groups(),
+            &opacity_plan.group_target_depths[..opacity_plan.group_count],
+            &self.draw_batches,
+            document_command_end,
+            &mut self.opacity_render_ops,
+        )
+    }
+
+    fn upload_opacity_composite_vertices(
+        &mut self,
+        scene: &Scene,
+        opacity_plan: &OpacityTargetPlan,
+    ) -> Result<u64, WgpuRendererError> {
+        let group_count = scene.opacity_groups().len();
+        if group_count != opacity_plan.group_count || group_count > MAX_OPACITY_GROUPS {
+            return Err(WgpuRendererError::InvalidOpacityGroup);
+        }
+        let mut vertices = [OpacityCompositeVertex::zeroed(); MAX_OPACITY_GROUPS * 6];
+        let vertex_count = fill_opacity_composite_vertices(
+            scene.opacity_groups(),
+            &opacity_plan.group_target_depths[..group_count],
+            &mut vertices,
+            &mut self.opacity_composite_vertex_offsets[..group_count],
+        )?;
+        let count = u32::try_from(vertex_count).map_err(|_| WgpuRendererError::SceneTooLarge)?;
+        if vertex_count > 0 {
+            self.queue.write_buffer(
+                &self.opacity_composite_vertex_buffer,
+                0,
+                bytemuck::cast_slice(&vertices[..vertex_count]),
+            );
+        }
+        self.opacity_composite_vertex_count = count;
+        Ok(u64::from(count) * std::mem::size_of::<OpacityCompositeVertex>() as u64)
+    }
+
+    fn encode_opacity_render_ops(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        scene_view: &wgpu::TextureView,
+        capture_frame: bool,
+        frame: FrameDescriptor,
+        viewport_scissor: ScissorRect,
+        opacity_plan: &OpacityTargetPlan,
+    ) -> Result<(u32, bool), WgpuRendererError> {
+        let mut target_needs_clear = [true; MAX_OPACITY_GROUP_DEPTH + 1];
+        let mut active_groups = [0usize; MAX_OPACITY_GROUP_DEPTH];
+        let mut active_group_count = 0usize;
+        let mut composite_draw_count = 0u32;
+        let has_scissor_area = viewport_scissor.width > 0 && viewport_scissor.height > 0;
+        let vertex_buffer = self
+            .vertex_buffer
+            .as_ref()
+            .expect("scene rebuild creates the vertex buffer");
+        let mut op_index = 0usize;
+
+        while op_index < self.opacity_render_ops.len() {
+            match self.opacity_render_ops[op_index] {
+                OpacityRenderOp::BeginGroup(group_index) => {
+                    if active_group_count == MAX_OPACITY_GROUP_DEPTH
+                        || opacity_plan.group_target_depths[group_index] == 0
+                    {
+                        return Err(WgpuRendererError::InvalidOpacityGroup);
+                    }
+                    active_groups[active_group_count] = group_index;
+                    active_group_count += 1;
+                    let target_depth = opacity_plan.group_target_depths[group_index];
+                    target_needs_clear[target_depth] = true;
+                    op_index += 1;
+                }
+                OpacityRenderOp::DrawBatch(_) => {
+                    let destination_depth = active_group_count
+                        .checked_sub(1)
+                        .map(|index| opacity_plan.group_target_depths[active_groups[index]])
+                        .unwrap_or(0);
+                    if destination_depth > MAX_OPACITY_GROUP_DEPTH {
+                        return Err(WgpuRendererError::InvalidOpacityGroup);
+                    }
+                    let run_start = op_index;
+                    while matches!(
+                        self.opacity_render_ops.get(op_index),
+                        Some(OpacityRenderOp::DrawBatch(_))
+                    ) {
+                        op_index += 1;
+                    }
+                    if !has_scissor_area {
+                        continue;
+                    }
+                    let target_view = if destination_depth == 0 {
+                        scene_view
+                    } else {
+                        &self.opacity_targets[destination_depth - 1].view
+                    };
+                    let clear_color = if destination_depth == 0 {
+                        color_to_wgpu(frame.clear_color)
+                    } else {
+                        wgpu::Color {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 0.0,
+                        }
+                    };
+                    let attachments = [Some(wgpu::RenderPassColorAttachment {
+                        view: target_view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: if target_needs_clear[destination_depth] {
+                                wgpu::LoadOp::Clear(clear_color)
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })];
+                    {
+                        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("Acrolium opacity scene batch pass"),
+                            color_attachments: &attachments,
+                            depth_stencil_attachment: None,
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                        });
+                        let pipeline = if destination_depth == 0 && !capture_frame {
+                            &self.direct_scene_pipeline
+                        } else {
+                            &self.scene_pipeline
+                        };
+                        pass.set_pipeline(pipeline);
+                        pass.set_bind_group(1, &self.transform_bind_group, &[]);
+                        pass.set_bind_group(2, &self.clip_context_bind_group, &[]);
+                        pass.set_bind_group(3, &self.block_scroll_offset_bind_group, &[]);
+                        pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+                        pass.set_scissor_rect(
+                            viewport_scissor.x,
+                            viewport_scissor.y,
+                            viewport_scissor.width,
+                            viewport_scissor.height,
+                        );
+                        let mut current_scissor = Some(viewport_scissor);
+                        for op in &self.opacity_render_ops[run_start..op_index] {
+                            let OpacityRenderOp::DrawBatch(batch_index) = *op else {
+                                unreachable!("opacity draw runs contain only draw operations");
+                            };
+                            let batch = &self.draw_batches[batch_index];
+                            let scissor = match batch.clip_rect {
+                                Some(clip) => clip_scissor(frame, viewport_scissor, clip),
+                                None => Some(viewport_scissor),
+                            };
+                            let Some(scissor) = scissor else {
+                                continue;
+                            };
+                            if current_scissor != Some(scissor) {
+                                pass.set_scissor_rect(
+                                    scissor.x,
+                                    scissor.y,
+                                    scissor.width,
+                                    scissor.height,
+                                );
+                                current_scissor = Some(scissor);
+                            }
+                            let bind_group = match batch.texture {
+                                BatchTexture::GlyphAtlas => &self.atlas_bind_group,
+                                BatchTexture::Image(resource) => {
+                                    &self
+                                        .image_textures
+                                        .get(&resource)
+                                        .expect("scene rebuild uploads referenced image textures")
+                                        .bind_group
+                                }
+                            };
+                            pass.set_bind_group(0, bind_group, &[]);
+                            pass.draw(
+                                batch.start_vertex..batch.start_vertex + batch.vertex_count,
+                                batch.clip_instance..batch.clip_instance + 1,
+                            );
+                        }
+                    }
+                    target_needs_clear[destination_depth] = false;
+                }
+                OpacityRenderOp::EndGroup(group_index) => {
+                    if active_group_count == 0
+                        || active_groups[active_group_count - 1] != group_index
+                    {
+                        return Err(WgpuRendererError::InvalidOpacityGroup);
+                    }
+                    active_group_count -= 1;
+                    let source_depth = opacity_plan.group_target_depths[group_index];
+                    if source_depth == 0 || source_depth > MAX_OPACITY_GROUP_DEPTH {
+                        return Err(WgpuRendererError::InvalidOpacityGroup);
+                    }
+                    let destination_depth = active_group_count
+                        .checked_sub(1)
+                        .map(|index| opacity_plan.group_target_depths[active_groups[index]])
+                        .unwrap_or(0);
+                    if !has_scissor_area {
+                        op_index += 1;
+                        continue;
+                    }
+
+                    if target_needs_clear[source_depth] {
+                        let source_view = &self.opacity_targets[source_depth - 1].view;
+                        let attachments = [Some(wgpu::RenderPassColorAttachment {
+                            view: source_view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(wgpu::Color {
+                                    r: 0.0,
+                                    g: 0.0,
+                                    b: 0.0,
+                                    a: 0.0,
+                                }),
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })];
+                        let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("Acrolium empty opacity target clear"),
+                            color_attachments: &attachments,
+                            depth_stencil_attachment: None,
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                        });
+                        target_needs_clear[source_depth] = false;
+                    }
+
+                    let target_view = if destination_depth == 0 {
+                        scene_view
+                    } else {
+                        &self.opacity_targets[destination_depth - 1].view
+                    };
+                    let clear_color = if destination_depth == 0 {
+                        color_to_wgpu(frame.clear_color)
+                    } else {
+                        wgpu::Color {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 0.0,
+                        }
+                    };
+                    let attachments = [Some(wgpu::RenderPassColorAttachment {
+                        view: target_view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: if target_needs_clear[destination_depth] {
+                                wgpu::LoadOp::Clear(clear_color)
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })];
+                    {
+                        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("Acrolium opacity group composite pass"),
+                            color_attachments: &attachments,
+                            depth_stencil_attachment: None,
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                        });
+                        let pipeline = if destination_depth == 0 && !capture_frame {
+                            &self.opacity_composite_surface_pipeline
+                        } else {
+                            &self.opacity_composite_frame_pipeline
+                        };
+                        pass.set_pipeline(pipeline);
+                        pass.set_bind_group(
+                            0,
+                            &self.opacity_targets[source_depth - 1].bind_group,
+                            &[],
+                        );
+                        pass.set_vertex_buffer(0, self.opacity_composite_vertex_buffer.slice(..));
+                        pass.set_scissor_rect(
+                            viewport_scissor.x,
+                            viewport_scissor.y,
+                            viewport_scissor.width,
+                            viewport_scissor.height,
+                        );
+                        let start = self.opacity_composite_vertex_offsets[group_index];
+                        if start == NO_OPACITY_COMPOSITE_VERTEX
+                            || start.saturating_add(6) > self.opacity_composite_vertex_count
+                        {
+                            return Err(WgpuRendererError::InvalidOpacityGroup);
+                        }
+                        pass.draw(start..start + 6, 0..1);
+                    }
+                    target_needs_clear[destination_depth] = false;
+                    composite_draw_count = composite_draw_count.saturating_add(1);
+                    op_index += 1;
+                }
+            }
+        }
+
+        if active_group_count != 0 {
+            return Err(WgpuRendererError::InvalidOpacityGroup);
+        }
+        Ok((composite_draw_count, !target_needs_clear[0]))
+    }
+
+    fn encode_opacity_overlays(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        scene_view: &wgpu::TextureView,
+        capture_frame: bool,
+        frame: FrameDescriptor,
+        viewport_scissor: ScissorRect,
+        draw_state: OpacityOverlayDrawState,
+    ) {
+        let OpacityOverlayDrawState {
+            root_initialized,
+            selection_drawn,
+            viewport_overlay_drawn,
+            viewport_feedback_drawn,
+        } = draw_state;
+        let attachments = [Some(wgpu::RenderPassColorAttachment {
+            view: scene_view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: if root_initialized {
+                    wgpu::LoadOp::Load
+                } else {
+                    wgpu::LoadOp::Clear(color_to_wgpu(frame.clear_color))
+                },
+                store: wgpu::StoreOp::Store,
+            },
+        })];
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Acrolium opacity viewport overlay pass"),
+            color_attachments: &attachments,
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        });
+        let pipeline = if capture_frame {
+            &self.scene_pipeline
+        } else {
+            &self.direct_scene_pipeline
+        };
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &self.atlas_bind_group, &[]);
+        pass.set_bind_group(1, &self.transform_bind_group, &[]);
+        pass.set_bind_group(2, &self.clip_context_bind_group, &[]);
+        pass.set_bind_group(3, &self.block_scroll_offset_bind_group, &[]);
+        if selection_drawn {
+            pass.set_vertex_buffer(
+                0,
+                self.selection_vertex_buffer
+                    .as_ref()
+                    .expect("non-empty overlay allocates a vertex buffer")
+                    .slice(..),
+            );
+            pass.set_scissor_rect(
+                frame.scissor.x,
+                frame.scissor.y,
+                viewport_scissor.width,
+                viewport_scissor.height,
+            );
+            for batch in self
+                .draw_batches
+                .iter()
+                .filter(|batch| batch.selection_overlay)
+            {
+                pass.draw(
+                    batch.start_vertex..batch.start_vertex + batch.vertex_count,
+                    batch.clip_instance..batch.clip_instance + 1,
+                );
+            }
+        }
+        if viewport_overlay_drawn {
+            pass.set_bind_group(1, &self.viewport_transform_bind_group, &[]);
+            pass.set_vertex_buffer(
+                0,
+                self.viewport_overlay_vertex_buffer
+                    .as_ref()
+                    .expect("non-empty viewport overlay allocates a vertex buffer")
+                    .slice(..),
+            );
+            pass.set_scissor_rect(
+                viewport_scissor.x,
+                viewport_scissor.y,
+                viewport_scissor.width,
+                viewport_scissor.height,
+            );
+            let mut current_scissor = Some(viewport_scissor);
+            for batch in &self.viewport_overlay_draw_batches {
+                let scissor = match batch.clip_rect {
+                    Some(clip) => viewport_clip_scissor(frame, viewport_scissor, clip.rect),
+                    None => Some(viewport_scissor),
+                };
+                let Some(scissor) = scissor else {
+                    continue;
+                };
+                if current_scissor != Some(scissor) {
+                    pass.set_scissor_rect(scissor.x, scissor.y, scissor.width, scissor.height);
+                    current_scissor = Some(scissor);
+                }
+                let bind_group = match batch.texture {
+                    BatchTexture::GlyphAtlas => &self.atlas_bind_group,
+                    BatchTexture::Image(resource) => {
+                        &self
+                            .image_textures
+                            .get(&resource)
+                            .expect("scene rebuild uploads referenced image textures")
+                            .bind_group
+                    }
+                };
+                pass.set_bind_group(0, bind_group, &[]);
+                pass.draw(
+                    batch.start_vertex..batch.start_vertex + batch.vertex_count,
+                    batch.clip_instance..batch.clip_instance + 1,
+                );
+            }
+        }
+        if viewport_feedback_drawn {
+            pass.set_bind_group(0, &self.atlas_bind_group, &[]);
+            pass.set_bind_group(1, &self.viewport_transform_bind_group, &[]);
+            pass.set_vertex_buffer(
+                0,
+                self.viewport_feedback_vertex_buffer
+                    .as_ref()
+                    .expect("non-empty feedback allocates a vertex buffer")
+                    .slice(..),
+            );
+            pass.set_scissor_rect(
+                viewport_scissor.x,
+                viewport_scissor.y,
+                viewport_scissor.width,
+                viewport_scissor.height,
+            );
+            pass.draw(0..self.viewport_feedback_vertex_count, 0..1);
+        }
     }
 
     fn ensure_image_texture(
@@ -1491,13 +2323,15 @@ impl WgpuRenderer {
         &mut self,
         scene: &Scene,
         frame: FrameDescriptor,
+        opacity_plan: &OpacityTargetPlan,
     ) -> Result<TextProcessingMetrics, WgpuRendererError> {
-        self.rebuild_opacity_visibility_metadata(scene);
+        self.rebuild_opacity_visibility_metadata(scene)?;
         let mut pending_image_textures = self.retain_scene_image_textures(scene);
         self.prepare_clip_contexts(scene, frame.logical_viewport)?;
         for attempt in 0..2 {
             self.vertices.clear();
             self.draw_batches.clear();
+            self.opacity_render_ops.clear();
             self.viewport_overlay_vertices.clear();
             self.viewport_overlay_draw_batches.clear();
             self.atlas.begin_rebuild();
@@ -1510,6 +2344,7 @@ impl WgpuRenderer {
                     }
                     Err(error) => return Err(error),
                 };
+            self.rebuild_opacity_render_ops(scene, opacity_plan)?;
             self.selection_draw_batch_start = self.draw_batches.len();
             std::mem::swap(&mut self.vertices, &mut self.viewport_overlay_vertices);
             std::mem::swap(
@@ -1538,6 +2373,8 @@ impl WgpuRenderer {
                     .command_count
                     .saturating_add(overlay_text_metrics.command_count),
             };
+            let opacity_composite_upload_bytes =
+                self.upload_opacity_composite_vertices(scene, opacity_plan)?;
 
             let (atlas_upload_region_count, atlas_upload_bytes) = self.upload_dirty_glyph_atlas();
 
@@ -1573,8 +2410,10 @@ impl WgpuRenderer {
             self.last_frame_metrics.glyph_atlas_upload_bytes = atlas_upload_bytes as u64;
             self.last_frame_metrics.glyph_atlas_upload_region_count = atlas_upload_region_count;
             self.update_gpu_capacity_bytes();
-            self.last_upload_bytes +=
-                atlas_upload_bytes as u64 + vertex_upload_bytes + viewport_overlay_upload_bytes;
+            self.last_upload_bytes += atlas_upload_bytes as u64
+                + vertex_upload_bytes
+                + viewport_overlay_upload_bytes
+                + opacity_composite_upload_bytes;
             self.cached_scene_generation = Some(frame.scene_generation);
             self.cached_viewport = Some(frame.logical_viewport);
             self.cached_scale_factor = frame.scale_factor * frame.normalized_page_zoom();
@@ -1962,6 +2801,12 @@ impl WgpuRenderer {
                 continue;
             }
             let command_opacity_visible = opacity_visibility.command_is_visible(command_index);
+            let opacity_boundary_revision = opacity_visibility.boundary_revision;
+            let opacity_outline_group = self
+                .opacity_outline_command_groups
+                .binary_search_by_key(&command_index, |&(index, _)| index)
+                .ok()
+                .map(|index| self.opacity_outline_command_groups[index].1);
             let hidden_outline = command_index >= self.first_opacity_outline_command
                 && self
                     .hidden_opacity_outline_commands
@@ -2144,6 +2989,16 @@ impl WgpuRenderer {
                 clip_rect,
                 clip_instance,
                 viewport_overlay,
+                DrawBatchContext {
+                    command_index,
+                    opacity_group_index: opacity_outline_group.or_else(|| {
+                        command_opacity_visible
+                            .then(|| opacity_visibility.current_group_index())
+                            .flatten()
+                    }),
+                    opacity_boundary_revision,
+                    opacity_outline: opacity_outline_group.is_some(),
+                },
             )?;
         }
         Ok(text_metrics)
@@ -2219,6 +3074,12 @@ impl WgpuRenderer {
                 },
                 0,
                 true,
+                DrawBatchContext {
+                    command_index: usize::MAX,
+                    opacity_group_index: None,
+                    opacity_boundary_revision: 0,
+                    opacity_outline: false,
+                },
             )?;
         }
         Ok(text_metrics)
@@ -2231,6 +3092,7 @@ impl WgpuRenderer {
         clip_rect: Option<AxisClip>,
         clip_instance: u32,
         viewport_overlay: bool,
+        context: DrawBatchContext,
     ) -> Result<(), WgpuRendererError> {
         let Some(vertex_count) = self.vertices.len().checked_sub(start_vertex) else {
             return Err(WgpuRendererError::SceneTooLarge);
@@ -2247,6 +3109,9 @@ impl WgpuRenderer {
                 && previous.clip_rect == clip_rect
                 && previous.clip_instance == clip_instance
                 && previous.viewport_overlay == viewport_overlay
+                && previous.opacity_group_index == context.opacity_group_index
+                && previous.opacity_boundary_revision == context.opacity_boundary_revision
+                && previous.opacity_outline == context.opacity_outline
                 && previous.start_vertex + previous.vertex_count == start_vertex
             {
                 previous.vertex_count = previous
@@ -2264,6 +3129,10 @@ impl WgpuRenderer {
             clip_instance,
             viewport_overlay,
             selection_overlay: false,
+            command_index: context.command_index,
+            opacity_group_index: context.opacity_group_index,
+            opacity_boundary_revision: context.opacity_boundary_revision,
+            opacity_outline: context.opacity_outline,
         });
         Ok(())
     }
@@ -2459,6 +3328,59 @@ impl WgpuRenderer {
         }
     }
 
+    fn ensure_opacity_targets(&mut self, size: PhysicalSize, depth: usize, required_bytes: u64) {
+        if depth == 0 || size.width == 0 || size.height == 0 {
+            if !self.opacity_targets.is_empty() || self.opacity_target_bytes != 0 {
+                self.opacity_targets.clear();
+                self.opacity_target_bytes = 0;
+                self.update_gpu_capacity_bytes();
+                self.refresh_storage_metrics();
+            }
+            return;
+        }
+        if self.opacity_targets.len() == depth
+            && self
+                .opacity_targets
+                .iter()
+                .all(|target| target.size == size)
+        {
+            self.opacity_target_bytes = required_bytes;
+            return;
+        }
+
+        let mut targets = Vec::with_capacity(depth);
+        for _ in 0..depth {
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Acrolium opacity group target"),
+                size: wgpu::Extent3d {
+                    width: size.width,
+                    height: size.height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: FRAME_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let view = texture.create_view(&Default::default());
+            let bind_group =
+                texture_bind_group(&self.device, &self.texture_layout, &view, &self.sampler);
+            targets.push(OpacityTarget {
+                _texture: texture,
+                view,
+                bind_group,
+                size,
+            });
+        }
+        self.opacity_targets = targets;
+        self.opacity_target_bytes = required_bytes;
+        self.update_gpu_capacity_bytes();
+        self.refresh_storage_metrics();
+    }
+
     fn ensure_frame_target(&mut self, size: PhysicalSize) -> Result<(), WgpuRendererError> {
         if size.width == 0 || size.height == 0 {
             self.release_frame_target();
@@ -2628,6 +3550,7 @@ impl GpuRenderer for WgpuRenderer {
             opacity_group_count: opacity_plan.group_count,
             opacity_target_depth: opacity_plan.target_depth,
             opacity_target_required_bytes: opacity_plan.target_bytes,
+            opacity_target_retained_bytes: self.opacity_target_bytes,
             ..WgpuFrameMetrics::default()
         };
         if self.cached_scene_generation != Some(frame.scene_generation)
@@ -2635,7 +3558,7 @@ impl GpuRenderer for WgpuRenderer {
             || self.cached_scale_factor != frame.scale_factor * frame.normalized_page_zoom()
         {
             let started = Instant::now();
-            let text_metrics = self.rebuild_scene(scene, frame)?;
+            let text_metrics = self.rebuild_scene(scene, frame, &opacity_plan)?;
             self.last_frame_metrics.scene_rebuilt = true;
             self.last_frame_metrics.scene_rebuild_cpu_ns = elapsed_ns(started);
             self.last_frame_metrics.text_processing_ns = text_metrics.duration_ns;
@@ -2659,7 +3582,7 @@ impl GpuRenderer for WgpuRenderer {
                 Err(WgpuRendererError::AtlasFull) => {
                     self.atlas.clear();
                     let started = Instant::now();
-                    let text_metrics = self.rebuild_scene(scene, frame)?;
+                    let text_metrics = self.rebuild_scene(scene, frame, &opacity_plan)?;
                     self.last_frame_metrics.scene_rebuilt = true;
                     self.last_frame_metrics.scene_rebuild_cpu_ns = elapsed_ns(started);
                     self.last_frame_metrics.text_processing_ns = text_metrics.duration_ns;
@@ -2685,6 +3608,11 @@ impl GpuRenderer for WgpuRenderer {
             self.last_frame_metrics.viewport_feedback_rebuilt = true;
         }
         self.sync_block_scroll_offsets(scene, frame.logical_viewport)?;
+        self.ensure_opacity_targets(
+            frame.physical_size,
+            opacity_plan.target_depth,
+            opacity_plan.target_bytes,
+        );
         self.apply_deferred_surface_resize(frame.physical_size);
         if self.capture_next_frame {
             self.ensure_frame_target(frame.physical_size)?;
@@ -2763,154 +3691,191 @@ impl GpuRenderer for WgpuRenderer {
         let selection_drawn = width > 0 && height > 0 && self.selection_vertex_count > 0;
         let viewport_feedback_drawn =
             width > 0 && height > 0 && self.viewport_feedback_vertex_count > 0;
-        {
-            let attachments = [Some(wgpu::RenderPassColorAttachment {
-                view: scene_view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(color_to_wgpu(frame.clear_color)),
-                    store: wgpu::StoreOp::Store,
+        let opacity_composite_draw_call_count;
+        if opacity_plan.target_depth > 0 {
+            let (composite_draw_count, root_initialized) = self.encode_opacity_render_ops(
+                &mut encoder,
+                scene_view,
+                capture_frame,
+                frame,
+                viewport_scissor,
+                &opacity_plan,
+            )?;
+            self.encode_opacity_overlays(
+                &mut encoder,
+                scene_view,
+                capture_frame,
+                frame,
+                viewport_scissor,
+                OpacityOverlayDrawState {
+                    root_initialized,
+                    selection_drawn,
+                    viewport_overlay_drawn,
+                    viewport_feedback_drawn,
                 },
-            })];
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Acrolium scene pass"),
-                color_attachments: &attachments,
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-            pass.set_pipeline(scene_pipeline);
-            pass.set_bind_group(0, &self.atlas_bind_group, &[]);
-            pass.set_bind_group(1, &self.transform_bind_group, &[]);
-            pass.set_bind_group(2, &self.clip_context_bind_group, &[]);
-            pass.set_bind_group(3, &self.block_scroll_offset_bind_group, &[]);
-            pass.set_vertex_buffer(0, vertex_buffer.slice(..));
-            if scene_drawn {
-                pass.set_scissor_rect(
-                    viewport_scissor.x,
-                    viewport_scissor.y,
-                    viewport_scissor.width,
-                    viewport_scissor.height,
-                );
-                let mut current_scissor = Some(viewport_scissor);
-                for batch in self
-                    .draw_batches
-                    .iter()
-                    .take_while(|batch| !batch.viewport_overlay && !batch.selection_overlay)
-                {
-                    let scissor = match batch.clip_rect {
-                        Some(clip) => clip_scissor(frame, viewport_scissor, clip),
-                        None if width > 0 && height > 0 => Some(viewport_scissor),
-                        None => None,
-                    };
-                    let Some(scissor) = scissor else {
-                        continue;
-                    };
-                    if current_scissor != Some(scissor) {
-                        pass.set_scissor_rect(scissor.x, scissor.y, scissor.width, scissor.height);
-                        current_scissor = Some(scissor);
-                    }
-                    let bind_group = match batch.texture {
-                        BatchTexture::GlyphAtlas => &self.atlas_bind_group,
-                        BatchTexture::Image(resource) => {
-                            &self
-                                .image_textures
-                                .get(&resource)
-                                .expect("scene rebuild uploads referenced image textures")
-                                .bind_group
-                        }
-                    };
-                    pass.set_bind_group(0, bind_group, &[]);
-                    pass.draw(
-                        batch.start_vertex..batch.start_vertex + batch.vertex_count,
-                        batch.clip_instance..batch.clip_instance + 1,
-                    );
-                }
-            }
-            if selection_drawn {
+            );
+            opacity_composite_draw_call_count = composite_draw_count;
+        } else {
+            opacity_composite_draw_call_count = 0;
+            {
+                let attachments = [Some(wgpu::RenderPassColorAttachment {
+                    view: scene_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(color_to_wgpu(frame.clear_color)),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })];
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("Acrolium scene pass"),
+                    color_attachments: &attachments,
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                });
+                pass.set_pipeline(scene_pipeline);
                 pass.set_bind_group(0, &self.atlas_bind_group, &[]);
-                pass.set_vertex_buffer(
-                    0,
-                    self.selection_vertex_buffer
-                        .as_ref()
-                        .expect("non-empty overlay allocates a vertex buffer")
-                        .slice(..),
-                );
-                pass.set_scissor_rect(frame.scissor.x, frame.scissor.y, width, height);
-                for batch in self
-                    .draw_batches
-                    .iter()
-                    .filter(|batch| batch.selection_overlay)
-                {
-                    pass.draw(
-                        batch.start_vertex..batch.start_vertex + batch.vertex_count,
-                        batch.clip_instance..batch.clip_instance + 1,
+                pass.set_bind_group(1, &self.transform_bind_group, &[]);
+                pass.set_bind_group(2, &self.clip_context_bind_group, &[]);
+                pass.set_bind_group(3, &self.block_scroll_offset_bind_group, &[]);
+                pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+                if scene_drawn {
+                    pass.set_scissor_rect(
+                        viewport_scissor.x,
+                        viewport_scissor.y,
+                        viewport_scissor.width,
+                        viewport_scissor.height,
                     );
-                }
-            }
-            if viewport_overlay_drawn {
-                pass.set_bind_group(1, &self.viewport_transform_bind_group, &[]);
-                pass.set_vertex_buffer(
-                    0,
-                    self.viewport_overlay_vertex_buffer
-                        .as_ref()
-                        .expect("non-empty viewport overlay allocates a vertex buffer")
-                        .slice(..),
-                );
-                pass.set_scissor_rect(
-                    viewport_scissor.x,
-                    viewport_scissor.y,
-                    viewport_scissor.width,
-                    viewport_scissor.height,
-                );
-                let mut current_scissor = Some(viewport_scissor);
-                for batch in &self.viewport_overlay_draw_batches {
-                    let scissor = match batch.clip_rect {
-                        Some(clip) => viewport_clip_scissor(frame, viewport_scissor, clip.rect),
-                        None => Some(viewport_scissor),
-                    };
-                    let Some(scissor) = scissor else {
-                        continue;
-                    };
-                    if current_scissor != Some(scissor) {
-                        pass.set_scissor_rect(scissor.x, scissor.y, scissor.width, scissor.height);
-                        current_scissor = Some(scissor);
-                    }
-                    let bind_group = match batch.texture {
-                        BatchTexture::GlyphAtlas => &self.atlas_bind_group,
-                        BatchTexture::Image(resource) => {
-                            &self
-                                .image_textures
-                                .get(&resource)
-                                .expect("scene rebuild uploads referenced image textures")
-                                .bind_group
+                    let mut current_scissor = Some(viewport_scissor);
+                    for batch in self
+                        .draw_batches
+                        .iter()
+                        .take_while(|batch| !batch.viewport_overlay && !batch.selection_overlay)
+                    {
+                        let scissor = match batch.clip_rect {
+                            Some(clip) => clip_scissor(frame, viewport_scissor, clip),
+                            None if width > 0 && height > 0 => Some(viewport_scissor),
+                            None => None,
+                        };
+                        let Some(scissor) = scissor else {
+                            continue;
+                        };
+                        if current_scissor != Some(scissor) {
+                            pass.set_scissor_rect(
+                                scissor.x,
+                                scissor.y,
+                                scissor.width,
+                                scissor.height,
+                            );
+                            current_scissor = Some(scissor);
                         }
-                    };
-                    pass.set_bind_group(0, bind_group, &[]);
-                    pass.draw(
-                        batch.start_vertex..batch.start_vertex + batch.vertex_count,
-                        batch.clip_instance..batch.clip_instance + 1,
-                    );
+                        let bind_group = match batch.texture {
+                            BatchTexture::GlyphAtlas => &self.atlas_bind_group,
+                            BatchTexture::Image(resource) => {
+                                &self
+                                    .image_textures
+                                    .get(&resource)
+                                    .expect("scene rebuild uploads referenced image textures")
+                                    .bind_group
+                            }
+                        };
+                        pass.set_bind_group(0, bind_group, &[]);
+                        pass.draw(
+                            batch.start_vertex..batch.start_vertex + batch.vertex_count,
+                            batch.clip_instance..batch.clip_instance + 1,
+                        );
+                    }
                 }
-            }
-            if viewport_feedback_drawn {
-                pass.set_bind_group(0, &self.atlas_bind_group, &[]);
-                pass.set_bind_group(1, &self.viewport_transform_bind_group, &[]);
-                pass.set_vertex_buffer(
-                    0,
-                    self.viewport_feedback_vertex_buffer
-                        .as_ref()
-                        .expect("non-empty feedback allocates its vertex buffer")
-                        .slice(..),
-                );
-                pass.set_scissor_rect(
-                    viewport_scissor.x,
-                    viewport_scissor.y,
-                    viewport_scissor.width,
-                    viewport_scissor.height,
-                );
-                pass.draw(0..self.viewport_feedback_vertex_count, 0..1);
+                if selection_drawn {
+                    pass.set_bind_group(0, &self.atlas_bind_group, &[]);
+                    pass.set_vertex_buffer(
+                        0,
+                        self.selection_vertex_buffer
+                            .as_ref()
+                            .expect("non-empty overlay allocates a vertex buffer")
+                            .slice(..),
+                    );
+                    pass.set_scissor_rect(frame.scissor.x, frame.scissor.y, width, height);
+                    for batch in self
+                        .draw_batches
+                        .iter()
+                        .filter(|batch| batch.selection_overlay)
+                    {
+                        pass.draw(
+                            batch.start_vertex..batch.start_vertex + batch.vertex_count,
+                            batch.clip_instance..batch.clip_instance + 1,
+                        );
+                    }
+                }
+                if viewport_overlay_drawn {
+                    pass.set_bind_group(1, &self.viewport_transform_bind_group, &[]);
+                    pass.set_vertex_buffer(
+                        0,
+                        self.viewport_overlay_vertex_buffer
+                            .as_ref()
+                            .expect("non-empty viewport overlay allocates a vertex buffer")
+                            .slice(..),
+                    );
+                    pass.set_scissor_rect(
+                        viewport_scissor.x,
+                        viewport_scissor.y,
+                        viewport_scissor.width,
+                        viewport_scissor.height,
+                    );
+                    let mut current_scissor = Some(viewport_scissor);
+                    for batch in &self.viewport_overlay_draw_batches {
+                        let scissor = match batch.clip_rect {
+                            Some(clip) => viewport_clip_scissor(frame, viewport_scissor, clip.rect),
+                            None => Some(viewport_scissor),
+                        };
+                        let Some(scissor) = scissor else {
+                            continue;
+                        };
+                        if current_scissor != Some(scissor) {
+                            pass.set_scissor_rect(
+                                scissor.x,
+                                scissor.y,
+                                scissor.width,
+                                scissor.height,
+                            );
+                            current_scissor = Some(scissor);
+                        }
+                        let bind_group = match batch.texture {
+                            BatchTexture::GlyphAtlas => &self.atlas_bind_group,
+                            BatchTexture::Image(resource) => {
+                                &self
+                                    .image_textures
+                                    .get(&resource)
+                                    .expect("scene rebuild uploads referenced image textures")
+                                    .bind_group
+                            }
+                        };
+                        pass.set_bind_group(0, bind_group, &[]);
+                        pass.draw(
+                            batch.start_vertex..batch.start_vertex + batch.vertex_count,
+                            batch.clip_instance..batch.clip_instance + 1,
+                        );
+                    }
+                }
+                if viewport_feedback_drawn {
+                    pass.set_bind_group(0, &self.atlas_bind_group, &[]);
+                    pass.set_bind_group(1, &self.viewport_transform_bind_group, &[]);
+                    pass.set_vertex_buffer(
+                        0,
+                        self.viewport_feedback_vertex_buffer
+                            .as_ref()
+                            .expect("non-empty feedback allocates its vertex buffer")
+                            .slice(..),
+                    );
+                    pass.set_scissor_rect(
+                        viewport_scissor.x,
+                        viewport_scissor.y,
+                        viewport_scissor.width,
+                        viewport_scissor.height,
+                    );
+                    pass.draw(0..self.viewport_feedback_vertex_count, 0..1);
+                }
             }
         }
         if capture_frame {
@@ -2983,7 +3948,10 @@ impl GpuRenderer for WgpuRenderer {
         };
         self.last_frame_metrics.viewport_feedback_draw_call_count =
             u32::from(viewport_feedback_drawn);
+        self.last_frame_metrics.opacity_composite_draw_call_count =
+            opacity_composite_draw_call_count;
         self.last_frame_metrics.draw_call_count = scene_draw_call_count
+            .saturating_add(opacity_composite_draw_call_count)
             .saturating_add(self.last_frame_metrics.viewport_overlay_draw_call_count)
             .saturating_add(u32::from(selection_drawn))
             .saturating_add(u32::from(viewport_feedback_drawn))
@@ -3028,6 +3996,8 @@ impl GpuRenderer for WgpuRenderer {
         self.block_scroll_port_command_indices = Vec::new();
         self.opacity_group_render_visibility = Vec::new();
         self.hidden_opacity_outline_commands = Vec::new();
+        self.opacity_outline_command_groups = Vec::new();
+        self.opacity_render_ops = Vec::new();
         self.first_opacity_outline_command = usize::MAX;
         let empty_block_scroll_offset = GpuBlockScrollOffset::zeroed();
         self.block_scroll_offset_buffer =
@@ -3064,6 +4034,9 @@ impl GpuRenderer for WgpuRenderer {
         self.viewport_overlay_vertex_count = 0;
         self.frame_target = None;
         self.frame_target_bytes = 0;
+        self.opacity_targets.clear();
+        self.opacity_target_bytes = 0;
+        self.opacity_composite_vertex_count = 0;
         self.cached_scene_generation = None;
         self.cached_block_scroll_offset_scene_generation = None;
         self.cached_block_scroll_offset_revision = None;
@@ -3131,6 +4104,10 @@ fn push_selection_draw_batch(
         clip_instance,
         viewport_overlay: false,
         selection_overlay: true,
+        command_index: usize::MAX,
+        opacity_group_index: None,
+        opacity_boundary_revision: 0,
+        opacity_outline: false,
     });
     Ok(())
 }
@@ -3271,6 +4248,111 @@ fn create_blit_pipeline(
         multiview: None,
         cache: None,
     })
+}
+
+fn create_opacity_composite_pipeline(
+    device: &wgpu::Device,
+    texture_layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Acrolium opacity group composite shader"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("opacity_composite.wgsl").into()),
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Acrolium opacity group composite pipeline layout"),
+        bind_group_layouts: &[texture_layout],
+        push_constant_ranges: &[],
+    });
+    let targets = [Some(wgpu::ColorTargetState {
+        format,
+        blend: Some(wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                operation: wgpu::BlendOperation::Add,
+            },
+        }),
+        write_mask: wgpu::ColorWrites::ALL,
+    })];
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("Acrolium opacity group composite pipeline"),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs_main"),
+            compilation_options: Default::default(),
+            buffers: &[wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<OpacityCompositeVertex>() as wgpu::BufferAddress,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: OPACITY_COMPOSITE_ATTRIBUTES,
+            }],
+        },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs_main"),
+            compilation_options: Default::default(),
+            targets: &targets,
+        }),
+        multiview: None,
+        cache: None,
+    })
+}
+
+fn opacity_composite_vertices(opacity: f32) -> [OpacityCompositeVertex; 6] {
+    let vertex = |position, uv| OpacityCompositeVertex {
+        position,
+        uv,
+        opacity,
+    };
+    [
+        vertex([-1.0, 1.0], [0.0, 0.0]),
+        vertex([-1.0, -1.0], [0.0, 1.0]),
+        vertex([1.0, 1.0], [1.0, 0.0]),
+        vertex([1.0, 1.0], [1.0, 0.0]),
+        vertex([-1.0, -1.0], [0.0, 1.0]),
+        vertex([1.0, -1.0], [1.0, 1.0]),
+    ]
+}
+
+fn fill_opacity_composite_vertices(
+    groups: &[PaintOpacityGroup],
+    group_target_depths: &[usize],
+    vertices: &mut [OpacityCompositeVertex],
+    vertex_offsets: &mut [u32],
+) -> Result<usize, WgpuRendererError> {
+    if groups.len() != group_target_depths.len()
+        || groups.len() != vertex_offsets.len()
+        || groups.len() > MAX_OPACITY_GROUPS
+        || vertices.len() < groups.len().saturating_mul(6)
+    {
+        return Err(WgpuRendererError::InvalidOpacityGroup);
+    }
+    vertex_offsets.fill(NO_OPACITY_COMPOSITE_VERTEX);
+    let mut vertex_count = 0usize;
+    for (group_index, group) in groups.iter().enumerate() {
+        if group_target_depths[group_index] == 0 {
+            continue;
+        }
+        let vertex_end = vertex_count
+            .checked_add(6)
+            .filter(|&end| end <= vertices.len())
+            .ok_or(WgpuRendererError::SceneTooLarge)?;
+        vertex_offsets[group_index] =
+            u32::try_from(vertex_count).map_err(|_| WgpuRendererError::SceneTooLarge)?;
+        vertices[vertex_count..vertex_end]
+            .copy_from_slice(&opacity_composite_vertices(group.opacity));
+        vertex_count = vertex_end;
+    }
+    Ok(vertex_count)
 }
 
 fn append_quad(
@@ -3918,15 +5000,18 @@ mod tests {
     use acro_paint::{DisplayCommand, DisplayList, PaintOpacityGroup, PaintOpacityOutlineCommand};
     use acro_scene::Scene;
     use acro_style::Color;
+    use bytemuck::Zeroable;
 
     use super::{
-        BatchTexture, GPU_BLOCK_SCROLL_OFFSET_BYTES, GPU_CLIP_CONTEXT_BYTES, GpuBlockScrollOffset,
-        GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES, MAX_OPACITY_GROUP_DEPTH, MAX_OPACITY_GROUPS,
-        MAX_OPACITY_TARGET_BYTES, MAX_RENDER_VERTEX_BYTES, MAX_RENDER_VERTICES,
-        MAX_ROUNDED_OUTLINE_POINTS, OpacityCommandVisibility, OpacityTargetPlan, SceneTransform,
-        WgpuRendererError, append_quad, append_rounded_border, append_rounded_fill,
+        BatchTexture, DrawBatch, GPU_BLOCK_SCROLL_OFFSET_BYTES, GPU_CLIP_CONTEXT_BYTES,
+        GpuBlockScrollOffset, GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES,
+        MAX_OPACITY_GROUP_DEPTH, MAX_OPACITY_GROUPS, MAX_OPACITY_TARGET_BYTES,
+        MAX_RENDER_VERTEX_BYTES, MAX_RENDER_VERTICES, MAX_ROUNDED_OUTLINE_POINTS,
+        NO_OPACITY_COMPOSITE_VERTEX, OpacityCommandVisibility, OpacityRenderOp, OpacityTargetPlan,
+        SceneTransform, WgpuRendererError, append_quad, append_rounded_border, append_rounded_fill,
         append_rounded_fill_with_limit, block_scroll_offset_ndc_x, block_scroll_offset_ndc_y,
-        clip_scissor, color_to_linear_array, color_to_wgpu, fill_hidden_opacity_outline_commands,
+        build_opacity_render_ops, clip_scissor, color_to_linear_array, color_to_wgpu,
+        fill_hidden_opacity_outline_commands, fill_opacity_composite_vertices,
         fill_opacity_group_render_visibility, image_texture_plan, next_vertex_buffer_capacity,
         opacity_target_plan, push_selection_draw_batch, rounded_border_side, rounded_outline,
         rounded_segments, scene_transform, selection_clip_instance, viewport_clip_scissor,
@@ -3964,6 +5049,32 @@ mod tests {
             command_end,
             outline_command_start: 0,
             outline_command_end: 0,
+        }
+    }
+
+    fn opacity_depth_array(depths: &[usize]) -> [usize; MAX_OPACITY_GROUPS] {
+        let mut result = [0; MAX_OPACITY_GROUPS];
+        result[..depths.len()].copy_from_slice(depths);
+        result
+    }
+
+    fn opacity_batch(
+        command_index: usize,
+        opacity_group_index: Option<usize>,
+        opacity_outline: bool,
+    ) -> DrawBatch {
+        DrawBatch {
+            texture: BatchTexture::GlyphAtlas,
+            clip_rect: None,
+            start_vertex: 0,
+            vertex_count: 6,
+            clip_instance: 0,
+            viewport_overlay: false,
+            selection_overlay: false,
+            command_index,
+            opacity_group_index,
+            opacity_boundary_revision: 0,
+            opacity_outline,
         }
     }
 
@@ -4020,6 +5131,9 @@ mod tests {
                 group_count: MAX_OPACITY_GROUP_DEPTH,
                 target_depth: MAX_OPACITY_GROUP_DEPTH,
                 target_bytes: MAX_OPACITY_TARGET_BYTES,
+                group_target_depths: opacity_depth_array(
+                    &(1..=MAX_OPACITY_GROUP_DEPTH).collect::<Vec<_>>(),
+                ),
             }
         );
 
@@ -4155,6 +5269,7 @@ mod tests {
                 group_count: 1,
                 target_depth: 0,
                 target_bytes: 0,
+                group_target_depths: opacity_depth_array(&[0]),
             }
         );
         assert!(matches!(
@@ -4205,6 +5320,7 @@ mod tests {
                 group_count: 2,
                 target_depth: 0,
                 target_bytes: 0,
+                group_target_depths: opacity_depth_array(&[0, 0]),
             }
         );
 
@@ -4230,7 +5346,108 @@ mod tests {
                 group_count: 2,
                 target_depth: 0,
                 target_bytes: 0,
+                group_target_depths: opacity_depth_array(&[0, 0]),
             }
+        );
+    }
+
+    #[test]
+    fn opacity_composite_vertices_skip_groups_without_visible_targets() {
+        let hidden_scene = opacity_scene(
+            vec![opacity_group(0, None, 0, 1, 0.0, 0, 1)],
+            Vec::new(),
+            vec![fill_command()],
+        );
+        let hidden_plan = opacity_target_plan(
+            &hidden_scene,
+            PhysicalSize {
+                width: 16,
+                height: 16,
+            },
+            8192,
+        )
+        .unwrap();
+        let mut vertices = [super::OpacityCompositeVertex::zeroed(); MAX_OPACITY_GROUPS * 6];
+        let mut offsets = [NO_OPACITY_COMPOSITE_VERTEX; 1];
+        assert_eq!(
+            fill_opacity_composite_vertices(
+                hidden_scene.opacity_groups(),
+                &hidden_plan.group_target_depths[..hidden_plan.group_count],
+                &mut vertices,
+                &mut offsets,
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(offsets, [NO_OPACITY_COMPOSITE_VERTEX]);
+
+        let mixed_scene = opacity_scene(
+            vec![
+                opacity_group(0, None, 0, 1, 0.0, 0, 1),
+                opacity_group(1, None, 2, 3, 0.5, 1, 2),
+            ],
+            Vec::new(),
+            vec![fill_command(), fill_command()],
+        );
+        let mixed_plan = opacity_target_plan(
+            &mixed_scene,
+            PhysicalSize {
+                width: 16,
+                height: 16,
+            },
+            8192,
+        )
+        .unwrap();
+        let mut offsets = [NO_OPACITY_COMPOSITE_VERTEX; 2];
+        assert_eq!(
+            fill_opacity_composite_vertices(
+                mixed_scene.opacity_groups(),
+                &mixed_plan.group_target_depths[..mixed_plan.group_count],
+                &mut vertices,
+                &mut offsets,
+            )
+            .unwrap(),
+            6
+        );
+        assert_eq!(offsets, [NO_OPACITY_COMPOSITE_VERTEX, 0]);
+    }
+
+    #[test]
+    fn opacity_render_ops_close_nested_groups_before_their_parent_outlines() {
+        let groups = vec![
+            PaintOpacityGroup {
+                outline_command_start: 0,
+                outline_command_end: 1,
+                ..opacity_group(0, None, 0, 3, 0.5, 0, 2)
+            },
+            PaintOpacityGroup {
+                outline_command_start: 1,
+                outline_command_end: 2,
+                ..opacity_group(1, Some(0), 1, 2, 0.5, 1, 2)
+            },
+        ];
+        let batches = vec![
+            opacity_batch(0, Some(0), false),
+            opacity_batch(1, Some(1), false),
+            opacity_batch(2, Some(0), true),
+            opacity_batch(3, Some(1), true),
+        ];
+        let mut ops = Vec::new();
+
+        build_opacity_render_ops(&groups, &[1, 2], &batches, 4, &mut ops).unwrap();
+
+        assert_eq!(
+            ops,
+            [
+                OpacityRenderOp::BeginGroup(0),
+                OpacityRenderOp::DrawBatch(0),
+                OpacityRenderOp::BeginGroup(1),
+                OpacityRenderOp::DrawBatch(1),
+                OpacityRenderOp::DrawBatch(3),
+                OpacityRenderOp::EndGroup(1),
+                OpacityRenderOp::DrawBatch(2),
+                OpacityRenderOp::EndGroup(0),
+            ]
         );
     }
 

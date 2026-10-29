@@ -17,7 +17,7 @@ Reproduce the current baselines with `./scripts/native-render-smoke.sh`. The scr
 | `links-420x520` | 420×520 | 840×1040 | 7 | 35,960 | 8,217,808 B |
 | `images-440x540` | 440×540 | 880×1080 | 8 | 41,100 | 8,529,104 B |
 | `author-css-500x520` | 500×520 | 1000×1040 | 9 | 109,112 | 8,485,840 B |
-| `opacity-zero-121x80` | 121×80 | 242×160 | 27 | 240 | 4,481,232 B |
+| `opacity-groups-121x80` | 121×80 | 242×160 | 27 | 2,880 | 4,821,712 B |
 
 These numbers belong to the recorded run that generated the evidence. They are observations, not benchmark thresholds. Later source changes require a new successful run before the same values or pixels can be claimed for that later head.
 
@@ -45,7 +45,7 @@ The captured author-CSS frame documents embedded stylesheet/inline-style behavio
 
 The current basic fixture adds two links positioned in a limited single-line row Flexbox layout. Compared with the earlier `basic-800x600` baseline, only that row and the following content change; the visual comparison recorded 9,129 changed pixels out of 1,920,000 (0.4755%) at 1600×1200. The expected row addition moves following text down by 36 CSS pixels. The current native smoke was rerun after that comparison and all ten frames matched their checked-in RGB baselines.
 
-The `opacity-zero-121x80` fixture paints a red parent, a blue linked child and a blue outline inside `opacity:0`, followed by a visible green sibling. Pixel assertions verify that the hidden background, child and outline leave the white canvas unchanged while the sibling remains green. Capture metadata confirms the hidden link remains in the scene hit regions, renderer text processing skips both hidden text fragments, and the invisible group needs no opacity target. This verifies zero-opacity pixel behavior and retained hit metadata; it does not exercise pointer activation or fractional-opacity compositing.
+The `opacity-groups-121x80` fixture keeps the zero-opacity red parent, linked blue child and outline ahead of a visible green sibling, then overlaps nested 0.5-opacity groups over that sibling using translucent blue content. Native pixel assertions preserve the hidden-content checks and distinguish single group compositing from applying opacity to each draw. Metadata confirms the hidden link remains in scene hit regions, hidden text is skipped before GPU preparation, the two visible groups require two retained targets, and both group outlines are composited. The capture does not exercise pointer activation.
 
 ## Runtime/resource accounting
 

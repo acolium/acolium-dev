@@ -173,7 +173,7 @@ names = (
     "links-420x520",
     "images-440x540",
     "author-css-500x520",
-    "opacity-zero-121x80",
+    "opacity-groups-121x80",
 )
 for name in names:
     capture = directory / f"{name}.ppm"
@@ -236,10 +236,15 @@ for name in names:
     assert metadata["renderer_glyph_atlas_upload_bytes"] <= metadata["renderer_glyph_atlas_accounted_bytes"], (name, metadata)
     assert metadata["renderer_glyph_rasterization_count"] <= metadata["renderer_glyph_count"], (name, metadata)
     assert metadata["renderer_frame_target_bytes"] == width * height * 4, (name, metadata)
+    assert metadata["renderer_opacity_target_retained_bytes"] == metadata[
+        "renderer_opacity_target_required_bytes"
+    ], (name, metadata)
     assert metadata["renderer_vertex_buffer_used_bytes"] <= metadata["renderer_vertex_buffer_capacity_bytes"], (name, metadata)
     assert metadata["renderer_gpu_capacity_bytes"] == (
         metadata["renderer_glyph_atlas_capacity_bytes"]
         + metadata["renderer_frame_target_bytes"]
+        + metadata["renderer_opacity_target_retained_bytes"]
+        + metadata["renderer_opacity_composite_vertex_buffer_bytes"]
         + 32
         + status["reload_blit_buffer_bytes"]
         + metadata["renderer_vertex_buffer_capacity_bytes"]
@@ -251,8 +256,8 @@ for name in names:
         + metadata["renderer_image_texture_bytes"]
     ), (name, metadata)
     assert metadata["submission_count"] == 1, (name, metadata)
-    if name == "opacity-zero-121x80":
-        expected_draw_calls = 2
+    if name == "opacity-groups-121x80":
+        expected_draw_calls = 8
     elif name == "images-440x540":
         expected_draw_calls = 8
     elif name == "author-css-500x520":
@@ -264,7 +269,7 @@ for name in names:
     assert metadata["renderer_draw_call_count"] == expected_draw_calls, (name, metadata)
     if name != "tall-scrolled-320x480":
         assert metadata["renderer_scene_rebuilt"] is True, (name, metadata)
-        if name == "opacity-zero-121x80":
+        if name == "opacity-groups-121x80":
             assert metadata["renderer_text_commands_processed"] == 0, (name, metadata)
         else:
             assert metadata["renderer_text_commands_processed"] > 0, (name, metadata)
@@ -449,25 +454,37 @@ assert css["renderer_clip_context_count"] == 2, css
 assert css["renderer_clip_context_upload_bytes"] == 192, css
 assert css["renderer_image_texture_count"] == 0, css
 assert css["renderer_image_texture_bytes"] == 0, css
-opacity_zero = json.loads((directory / "opacity-zero-121x80.json").read_text())
-assert opacity_zero["logical_viewport"] == [121, 80], opacity_zero
-assert opacity_zero["physical_size"] == [242, 160], opacity_zero
-assert opacity_zero["scene_generation"] >= 10, opacity_zero
-assert opacity_zero["scene_link_hit_region_count"] > 0, opacity_zero
-assert opacity_zero["pipeline_text_fragments"] > 0, opacity_zero
-assert opacity_zero["renderer_text_commands_processed"] == 0, opacity_zero
-assert opacity_zero["renderer_glyph_rasterization_count"] == 0, opacity_zero
-assert opacity_zero["renderer_opacity_group_count"] == 1, opacity_zero
-assert opacity_zero["renderer_opacity_target_depth"] == 0, opacity_zero
-assert opacity_zero["renderer_opacity_target_required_bytes"] == 0, opacity_zero
-assert sample_logical_pixel("opacity-zero-121x80", 10, 10) == (255, 255, 255), (
+opacity_groups = json.loads((directory / "opacity-groups-121x80.json").read_text())
+assert opacity_groups["logical_viewport"] == [121, 80], opacity_groups
+assert opacity_groups["physical_size"] == [242, 160], opacity_groups
+assert opacity_groups["scene_generation"] >= 10, opacity_groups
+assert opacity_groups["scene_link_hit_region_count"] > 0, opacity_groups
+assert opacity_groups["pipeline_text_fragments"] > 0, opacity_groups
+assert opacity_groups["renderer_text_commands_processed"] == 0, opacity_groups
+assert opacity_groups["renderer_glyph_rasterization_count"] == 0, opacity_groups
+assert opacity_groups["renderer_opacity_group_count"] == 3, opacity_groups
+assert opacity_groups["renderer_opacity_target_depth"] == 2, opacity_groups
+assert opacity_groups["renderer_opacity_target_required_bytes"] == 309760, opacity_groups
+assert opacity_groups["renderer_opacity_target_retained_bytes"] == 309760, opacity_groups
+assert opacity_groups["renderer_opacity_composite_draw_call_count"] == 2, opacity_groups
+assert opacity_groups["renderer_opacity_composite_vertex_buffer_bytes"] > 0, opacity_groups
+assert sample_logical_pixel("opacity-groups-121x80", 10, 10) == (255, 255, 255), (
     "zero-opacity background or child content changed the canvas pixels"
 )
-assert sample_logical_pixel("opacity-zero-121x80", 81, 20) == (255, 255, 255), (
+assert sample_logical_pixel("opacity-groups-121x80", 81, 20) == (255, 255, 255), (
     "zero-opacity outline changed the canvas pixels"
 )
-assert sample_logical_pixel("opacity-zero-121x80", 10, 45) == (0, 170, 0), (
+assert sample_logical_pixel("opacity-groups-121x80", 10, 45) == (0, 170, 0), (
     "visible sibling after zero-opacity group did not render"
+)
+assert sample_logical_pixel("opacity-groups-121x80", 40, 50) == (164, 124, 99), (
+    "nested opacity groups did not composite the overlapping content as a group"
+)
+assert sample_logical_pixel("opacity-groups-121x80", 80, 50) == (255, 225, 188), (
+    "nested child outline was not composited inside its opacity group"
+)
+assert sample_logical_pixel("opacity-groups-121x80", 18, 50) == (188, 124, 188), (
+    "parent outline was not composited inside its opacity group"
 )
 small = json.loads((directory / "basic-320x480.json").read_text())
 tall_small = json.loads((directory / "tall-top-320x480.json").read_text())
