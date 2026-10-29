@@ -3,10 +3,10 @@
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head: `48142d9d4701d125e0c7b2ec8ad835aeafa78b75` (`browser: add address focus shortcut`), parent `e9b820a4565d08c2ce6751399edc428b46a8e0fb`.
-- Current branch head before this handover correction: `48142d9d` (`browser: add address focus shortcut`), parent `e9b820a4`.
+- Source head: `916fed028f759a7a75c1883641322df554a0668d` (`architecture: specify browsing context and agent isolation`), parent `77e5f0f0d3fa553256cc16ef0feb10ca037b72cc`.
+- Current branch head before this handover correction: `916fed0` (`architecture: specify browsing context and agent isolation`), parent `77e5f0f0`.
 - The unrelated `/reference/acrolium_architecture_handoff_20261029` ignore entry and `latest_source_20261029a.zip` remain untouched and excluded from commits.
-- Prior handover: `e9b820a4`, following the correction chain `92e455d0`, `ec7fa9b8`, `68b57ae` and `f199b1b`. Fresh GPT-6 Luna High exact review by `/root/review_address_shortcut_48142d9` found no actionable source issues but reported P2 because the handover still described the feature as uncommitted and omitted the source commit/review result. This correction records that outcome and the next bounded CSS target.
+- Prior handover: `77e5f0f0`, following the correction chain `48142d9d`, `e9b820a4`, `92e455d0`, `ec7fa9b8`, `68b57ae` and `f199b1b`. Fresh GPT-6 Luna High exact review by `/root/review_arch_a` found no architecture or specification issue in `916fed0`, but reported that this handover omitted the new contract and had a stale source head. This correction records that commit and review while preserving the active CSS opacity target.
 - The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
 - The unrelated working-tree addition `/reference/acrolium_architecture_handoff_20261029` in `.gitignore` and untracked `latest_source_20261029a.zip` remain untouched and must stay out of commits.
 - Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate correction commit and review that correction before continuing.
@@ -23,6 +23,7 @@ The existing Reload toolbar slot now displays Stop while an external main-docume
 
 - `4ba34874c8dcf8ccb421bbd541b05dbb0978a713` — `browser: expose Stop for pending external loads`. Fresh GPT-6 Luna High exact review by `/root/stop_commit_review_4ba3487` against `6fd22b6ce0dddc4bcd6b6c120f9d82b075dca848` found no actionable findings. The reviewer checked toolbar labels and activation, pending-state cleanup, cancellation dispatch, late-response rejection, documentation and tests; it ran `git diff --check` but did not run tests.
 - `48142d9d4701d125e0c7b2ec8ad835aeafa78b75` — `browser: add address focus shortcut`. Fresh GPT-6 Luna High exact review by `/root/review_address_shortcut_48142d9` found no actionable source issues and passed `git diff --check`; its P2 finding was that the handover was stale after this commit. This correction records the review and the next target.
+- `916fed028f759a7a75c1883641322df554a0668d` — `architecture: specify browsing context and agent isolation`. Fresh GPT-6 Luna High exact review by `/root/review_arch_a` against `77e5f0f0d3fa553256cc16ef0feb10ca037b72cc` found no architecture/specification issue and passed the exact diff check; it found that this handover needed to record the new contract and current source head. This correction records that result.
 - `92e455d0` — `docs: sync active address shortcut handover`. Fresh GPT-6 Luna High exact review by `/root/review_handover_92e455d` found no actionable findings, verified its 11-path target list against the pending feature scope, and passed `git diff --check` and `./scripts/assert-no-ci.sh`.
 - `e9b820a4` — `docs: record handover correction review`. Fresh GPT-6 Luna High exact review by `/root/review_handover_e9b820a` found no actionable findings; it confirmed the handover state/verification, exact path scope and local-only PR/CI constraints, and passed the exact diff and no-CI checks.
 - `ec7fa9b8` — `docs: record handover review correction`. Fresh GPT-6 Luna High exact review by `/root/handover_review_ec7fa9b` found that its handover was stale because the next address-shortcut implementation had begun in the working tree. This correction records that implementation and its verification before the feature commit.
@@ -100,6 +101,42 @@ The normative behavior is in [CSS Color Module Level 3 §3.2](https://www.w3.org
 ## PR / CI constraints
 
 No new pull request, push or hosted CI without explicit authorization.
+
+## In-progress parallel handoff — Acrolium production architecture
+
+The additive workstream in `/reference/acrolium_architecture_handoff_20261029`
+is being executed on this branch alongside the CSS opacity target above. Its
+seven-file scaffold proposes architecture and measurement contracts plus
+deterministic local fixtures; it does not add multi-tab, frame, worker, process,
+or memory-reclamation runtime support. Preserve this handover's CSS opacity
+scope as the next browser implementation target.
+
+Completed so far: commit `916fed0` adds the browsing-context and agent
+architecture contract. It distinguishes HTML `Navigable`,
+`TraversableNavigable`, browsing-context and `Document` identities, adds
+normative HTML/worker references, and marks the proposed topology as
+unimplemented. `git diff --cached --check` passed. The exact review found no
+architecture/specification issue; its handover-staleness finding is recorded
+above.
+
+The handoff package checksums and repository preflight passed at HEAD
+`77e5f0f0`; `git apply --check` confirmed the seven new paths applied without
+collisions, and the subsequent architecture commit was applied on top. Python
+fixture/comparator tests pass (10 tests). Two generated 1/10/50 fixture sets
+matched byte-for-byte across 16 files; the manifest SHA256 is
+`a5cf858bf1447c5eebefd124098c46f9035c503581fb7fa37d7fc7a3e8cd75f5`. These
+files remain reference inputs, not browser capability evidence.
+
+Continue with the measurement-contract commit, fixture-generator commit and
+comparator commit, each reviewed before the next commit. Then verify the
+execution plan against the live branch and commit a final handover that records
+all completed work and the next bounded architecture action. Do not claim live
+1/10/50-tab behavior: the current code has a page-state accounting ledger and
+single-page path, and the necessary real-tab runtime and process-tree
+measurements are unavailable. Defer behavior changes until matched correctness,
+latency and memory evidence exists. Keep the branch local, do not create a PR
+or hosted CI, and leave the unrelated `.gitignore` line and source ZIP
+unstaged.
 
 ## Historical handover — static HTTPS integration planned (superseded)
 
