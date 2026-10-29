@@ -9,7 +9,7 @@ use acro_gpu::{
 };
 use acro_image::{DecodedImage, ImageResourceId};
 use acro_layout::{MAX_CLIP_CONTEXT_DEPTH, MAX_CLIP_CONTEXTS};
-use acro_paint::{DisplayCommand, ViewportOverlayError, viewport_overlay_start};
+use acro_paint::{DisplayCommand, PaintOpacityGroup, ViewportOverlayError, viewport_overlay_start};
 use acro_platform::{PhysicalSize, SurfaceMetrics};
 use acro_scene::Scene;
 use acro_style::Color;
@@ -77,6 +77,7 @@ pub struct WgpuFrameMetrics {
     pub opacity_group_count: usize,
     pub opacity_target_depth: usize,
     pub opacity_target_required_bytes: u64,
+    pub opacity_visibility_scratch_capacity_bytes: u64,
     pub vertex_buffer_used_bytes: u64,
     pub vertex_buffer_capacity_bytes: u64,
     pub vertex_scratch_capacity_bytes: u64,
@@ -147,6 +148,63 @@ struct ImageTexture {
 struct ImageTexturePlan {
     active: HashSet<ImageResourceId>,
     missing: HashSet<ImageResourceId>,
+}
+
+struct OpacityCommandVisibility<'a> {
+    groups: &'a [PaintOpacityGroup],
+    next_group: usize,
+    active_groups: [usize; MAX_OPACITY_GROUP_DEPTH],
+    active_group_count: usize,
+    zero_opacity_group_count: usize,
+}
+
+impl<'a> OpacityCommandVisibility<'a> {
+    fn new(groups: &'a [PaintOpacityGroup]) -> Self {
+        Self {
+            groups,
+            next_group: 0,
+            active_groups: [0; MAX_OPACITY_GROUP_DEPTH],
+            active_group_count: 0,
+            zero_opacity_group_count: 0,
+        }
+    }
+
+    fn command_is_visible(&mut self, command_index: usize) -> bool {
+        while self.active_group_count > 0 {
+            let group_index = self.active_groups[self.active_group_count - 1];
+            let group = &self.groups[group_index];
+            if group.command_end > command_index {
+                break;
+            }
+            self.active_group_count -= 1;
+            if group.opacity == 0.0 {
+                self.zero_opacity_group_count -= 1;
+            }
+        }
+
+        while self
+            .groups
+            .get(self.next_group)
+            .is_some_and(|group| group.command_start <= command_index)
+        {
+            let group_index = self.next_group;
+            self.next_group += 1;
+            let group = &self.groups[group_index];
+            if group.command_end <= command_index {
+                continue;
+            }
+            if self.active_group_count == MAX_OPACITY_GROUP_DEPTH {
+                return false;
+            }
+            self.active_groups[self.active_group_count] = group_index;
+            self.active_group_count += 1;
+            if group.opacity == 0.0 {
+                self.zero_opacity_group_count += 1;
+            }
+        }
+
+        self.zero_opacity_group_count == 0
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -308,7 +366,11 @@ impl From<CaptureError> for WgpuRendererError {
 
 fn image_texture_plan<T>(scene: &Scene, cached: &HashMap<ImageResourceId, T>) -> ImageTexturePlan {
     let mut plan = ImageTexturePlan::default();
-    for command in scene.commands() {
+    let mut opacity_visibility = OpacityCommandVisibility::new(scene.opacity_groups());
+    for (command_index, command) in scene.commands().iter().enumerate() {
+        if !opacity_visibility.command_is_visible(command_index) {
+            continue;
+        }
         if let DisplayCommand::DrawImage { resource, .. } = command {
             if plan.active.insert(*resource) && !cached.contains_key(resource) {
                 plan.missing.insert(*resource);
@@ -316,6 +378,37 @@ fn image_texture_plan<T>(scene: &Scene, cached: &HashMap<ImageResourceId, T>) ->
         }
     }
     plan
+}
+
+fn fill_opacity_group_render_visibility(groups: &[PaintOpacityGroup], visible: &mut Vec<bool>) {
+    visible.clear();
+    visible.resize(groups.len(), false);
+    for (group_index, group) in groups.iter().enumerate() {
+        let parent_visible = group
+            .parent_group
+            .and_then(|parent_index| visible.get(parent_index as usize))
+            .copied()
+            .unwrap_or(true);
+        visible[group_index] = group.opacity > 0.0 && parent_visible;
+    }
+}
+
+fn fill_hidden_opacity_outline_commands(
+    scene: &Scene,
+    group_visibility: &[bool],
+    hidden_commands: &mut Vec<usize>,
+) {
+    hidden_commands.clear();
+    for outline in scene.opacity_outline_commands() {
+        if group_visibility
+            .get(outline.group_index as usize)
+            .is_some_and(|visible| !visible)
+        {
+            hidden_commands.push(outline.command_index);
+        }
+    }
+    hidden_commands.sort_unstable();
+    hidden_commands.dedup();
 }
 
 fn is_opacity_draw_command(command: &DisplayCommand) -> bool {
@@ -353,6 +446,11 @@ fn opacity_target_plan(
         .unwrap_or(commands.len());
     let mut group_depths: Vec<usize> = Vec::with_capacity(groups.len());
     let mut outline_cursor = 0;
+    let opacity_body_command_end = groups
+        .iter()
+        .map(|group| group.command_end)
+        .max()
+        .unwrap_or(0);
 
     for (group_index, group) in groups.iter().enumerate() {
         if !group.opacity.is_finite() || !(0.0..1.0).contains(&group.opacity) {
@@ -413,6 +511,7 @@ fn opacity_target_plan(
         {
             if outline.group_index != group_index as u32
                 || outline.command_index >= document_command_end
+                || outline.command_index < opacity_body_command_end
                 || outline.clip_context_id.is_some_and(|id| {
                     usize::try_from(id).map_or(true, |id| id >= scene.clip_contexts().len())
                 })
@@ -547,6 +646,9 @@ pub struct WgpuRenderer {
     block_scroll_offset_bind_group: wgpu::BindGroup,
     block_scroll_offset_records: Vec<GpuBlockScrollOffset>,
     block_scroll_port_command_indices: Vec<u32>,
+    opacity_group_render_visibility: Vec<bool>,
+    hidden_opacity_outline_commands: Vec<usize>,
+    first_opacity_outline_command: usize,
     transform_buffer: wgpu::Buffer,
     transform_bind_group: wgpu::BindGroup,
     viewport_transform_bind_group: wgpu::BindGroup,
@@ -867,6 +969,9 @@ impl WgpuRenderer {
             block_scroll_offset_bind_group,
             block_scroll_offset_records: Vec::new(),
             block_scroll_port_command_indices: Vec::new(),
+            opacity_group_render_visibility: Vec::new(),
+            hidden_opacity_outline_commands: Vec::new(),
+            first_opacity_outline_command: usize::MAX,
             transform_buffer,
             transform_bind_group,
             viewport_transform_bind_group,
@@ -985,6 +1090,18 @@ impl WgpuRenderer {
                 .saturating_mul(std::mem::size_of::<u32>()),
         )
         .unwrap_or(u64::MAX);
+        self.last_frame_metrics
+            .opacity_visibility_scratch_capacity_bytes = u64::try_from(
+            self.opacity_group_render_visibility
+                .capacity()
+                .saturating_mul(std::mem::size_of::<bool>())
+                .saturating_add(
+                    self.hidden_opacity_outline_commands
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<usize>()),
+                ),
+        )
+        .unwrap_or(u64::MAX);
         self.last_frame_metrics.frame_target_bytes = self.frame_target_bytes;
         self.last_frame_metrics.vertex_buffer_used_bytes =
             u64::from(self.vertex_count) * std::mem::size_of::<Vertex>() as u64;
@@ -1077,6 +1194,23 @@ impl WgpuRenderer {
         self.image_texture_bytes = self.image_textures.values().map(|image| image.bytes).sum();
         self.update_gpu_capacity_bytes();
         plan.missing
+    }
+
+    fn rebuild_opacity_visibility_metadata(&mut self, scene: &Scene) {
+        fill_opacity_group_render_visibility(
+            scene.opacity_groups(),
+            &mut self.opacity_group_render_visibility,
+        );
+        fill_hidden_opacity_outline_commands(
+            scene,
+            &self.opacity_group_render_visibility,
+            &mut self.hidden_opacity_outline_commands,
+        );
+        self.first_opacity_outline_command = self
+            .hidden_opacity_outline_commands
+            .first()
+            .copied()
+            .unwrap_or(usize::MAX);
     }
 
     fn ensure_image_texture(
@@ -1358,6 +1492,7 @@ impl WgpuRenderer {
         scene: &Scene,
         frame: FrameDescriptor,
     ) -> Result<TextProcessingMetrics, WgpuRendererError> {
+        self.rebuild_opacity_visibility_metadata(scene);
         let mut pending_image_textures = self.retain_scene_image_textures(scene);
         self.prepare_clip_contexts(scene, frame.logical_viewport)?;
         for attempt in 0..2 {
@@ -1814,6 +1949,7 @@ impl WgpuRenderer {
         let mut clip_rect: Option<AxisClip> = None;
         let mut clip_instance = 0;
         let mut viewport_overlay = false;
+        let mut opacity_visibility = OpacityCommandVisibility::new(scene.opacity_groups());
 
         for (command_index, command) in scene.commands().iter().enumerate() {
             if matches!(command, DisplayCommand::BeginViewportOverlay) {
@@ -1823,6 +1959,15 @@ impl WgpuRenderer {
                 continue;
             }
             if viewport_overlay {
+                continue;
+            }
+            let command_opacity_visible = opacity_visibility.command_is_visible(command_index);
+            let hidden_outline = command_index >= self.first_opacity_outline_command
+                && self
+                    .hidden_opacity_outline_commands
+                    .binary_search(&command_index)
+                    .is_ok();
+            if (!command_opacity_visible || hidden_outline) && is_opacity_draw_command(command) {
                 continue;
             }
             let vertex_start = self.vertices.len();
@@ -2881,6 +3026,9 @@ impl GpuRenderer for WgpuRenderer {
         }
         self.block_scroll_offset_records = Vec::new();
         self.block_scroll_port_command_indices = Vec::new();
+        self.opacity_group_render_visibility = Vec::new();
+        self.hidden_opacity_outline_commands = Vec::new();
+        self.first_opacity_outline_command = usize::MAX;
         let empty_block_scroll_offset = GpuBlockScrollOffset::zeroed();
         self.block_scroll_offset_buffer =
             self.device
@@ -3775,12 +3923,13 @@ mod tests {
         BatchTexture, GPU_BLOCK_SCROLL_OFFSET_BYTES, GPU_CLIP_CONTEXT_BYTES, GpuBlockScrollOffset,
         GpuRoundedClip, MAX_CLIP_CONTEXT_BUFFER_BYTES, MAX_OPACITY_GROUP_DEPTH, MAX_OPACITY_GROUPS,
         MAX_OPACITY_TARGET_BYTES, MAX_RENDER_VERTEX_BYTES, MAX_RENDER_VERTICES,
-        MAX_ROUNDED_OUTLINE_POINTS, OpacityTargetPlan, SceneTransform, WgpuRendererError,
-        append_quad, append_rounded_border, append_rounded_fill, append_rounded_fill_with_limit,
-        block_scroll_offset_ndc_x, block_scroll_offset_ndc_y, clip_scissor, color_to_linear_array,
-        color_to_wgpu, image_texture_plan, next_vertex_buffer_capacity, opacity_target_plan,
-        push_selection_draw_batch, rounded_border_side, rounded_outline, rounded_segments,
-        scene_transform, selection_clip_instance, viewport_clip_scissor,
+        MAX_ROUNDED_OUTLINE_POINTS, OpacityCommandVisibility, OpacityTargetPlan, SceneTransform,
+        WgpuRendererError, append_quad, append_rounded_border, append_rounded_fill,
+        append_rounded_fill_with_limit, block_scroll_offset_ndc_x, block_scroll_offset_ndc_y,
+        clip_scissor, color_to_linear_array, color_to_wgpu, fill_hidden_opacity_outline_commands,
+        fill_opacity_group_render_visibility, image_texture_plan, next_vertex_buffer_capacity,
+        opacity_target_plan, push_selection_draw_batch, rounded_border_side, rounded_outline,
+        rounded_segments, scene_transform, selection_clip_instance, viewport_clip_scissor,
     };
     use acro_platform::PhysicalSize;
 
@@ -4130,6 +4279,56 @@ mod tests {
         ));
 
         let scene = opacity_scene(
+            vec![PaintOpacityGroup {
+                outline_command_end: 1,
+                ..opacity_group(0, None, 0, 1, 0.5, 0, 1)
+            }],
+            vec![PaintOpacityOutlineCommand {
+                group_index: 0,
+                command_index: 0,
+                clip_rect: None,
+                clip_context_id: None,
+            }],
+            vec![fill_command()],
+        );
+        assert!(matches!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 1,
+                    height: 1,
+                },
+                8192,
+            ),
+            Err(WgpuRendererError::InvalidOpacityGroup)
+        ));
+
+        let scene = opacity_scene(
+            vec![PaintOpacityGroup {
+                outline_command_end: 1,
+                ..opacity_group(0, None, 0, 1, 0.5, 0, 1)
+            }],
+            vec![PaintOpacityOutlineCommand {
+                group_index: 0,
+                command_index: 1,
+                clip_rect: None,
+                clip_context_id: None,
+            }],
+            vec![fill_command(), fill_command()],
+        );
+        assert!(
+            opacity_target_plan(
+                &scene,
+                PhysicalSize {
+                    width: 1,
+                    height: 1,
+                },
+                8192,
+            )
+            .is_ok()
+        );
+
+        let scene = opacity_scene(
             Vec::new(),
             vec![PaintOpacityOutlineCommand {
                 group_index: 0,
@@ -4150,6 +4349,75 @@ mod tests {
             ),
             Err(WgpuRendererError::InvalidOpacityGroup)
         ));
+    }
+
+    #[test]
+    fn opacity_command_visibility_suppresses_nested_zero_groups_and_restores_siblings() {
+        let groups = [
+            opacity_group(0, None, 0, 10, 0.5, 0, 5),
+            opacity_group(1, Some(0), 1, 5, 0.0, 1, 3),
+            opacity_group(2, Some(1), 2, 4, 0.25, 2, 3),
+            opacity_group(3, Some(0), 5, 8, 0.4, 3, 4),
+        ];
+        let mut visibility = OpacityCommandVisibility::new(&groups);
+        assert!(visibility.command_is_visible(0));
+        assert!(!visibility.command_is_visible(1));
+        assert!(!visibility.command_is_visible(2));
+        assert!(visibility.command_is_visible(3));
+        assert!(visibility.command_is_visible(4));
+        assert!(visibility.command_is_visible(5));
+    }
+
+    #[test]
+    fn opacity_outline_visibility_inherits_zero_ancestors() {
+        let groups = vec![
+            PaintOpacityGroup {
+                outline_command_start: 0,
+                outline_command_end: 1,
+                ..opacity_group(0, None, 0, 4, 0.0, 0, 1)
+            },
+            PaintOpacityGroup {
+                outline_command_start: 1,
+                outline_command_end: 2,
+                ..opacity_group(1, Some(0), 1, 3, 0.5, 0, 1)
+            },
+            PaintOpacityGroup {
+                outline_command_start: 2,
+                outline_command_end: 3,
+                ..opacity_group(2, None, 4, 6, 0.5, 1, 2)
+            },
+        ];
+        let scene = opacity_scene(
+            groups,
+            vec![
+                PaintOpacityOutlineCommand {
+                    group_index: 0,
+                    command_index: 0,
+                    clip_rect: None,
+                    clip_context_id: None,
+                },
+                PaintOpacityOutlineCommand {
+                    group_index: 1,
+                    command_index: 1,
+                    clip_rect: None,
+                    clip_context_id: None,
+                },
+                PaintOpacityOutlineCommand {
+                    group_index: 2,
+                    command_index: 2,
+                    clip_rect: None,
+                    clip_context_id: None,
+                },
+            ],
+            vec![fill_command(), fill_command(), fill_command()],
+        );
+        let mut group_visibility = Vec::new();
+        fill_opacity_group_render_visibility(scene.opacity_groups(), &mut group_visibility);
+        assert_eq!(group_visibility, [false, false, true]);
+
+        let mut hidden_commands = Vec::new();
+        fill_hidden_opacity_outline_commands(&scene, &group_visibility, &mut hidden_commands);
+        assert_eq!(hidden_commands, [0, 1]);
     }
 
     #[test]
@@ -4719,5 +4987,31 @@ mod tests {
             scene.image_resource(second_id).unwrap().rgba8(),
             second_images.get(second_id).unwrap().rgba8()
         );
+    }
+
+    #[test]
+    fn scene_image_cache_plan_ignores_images_inside_zero_opacity_groups() {
+        let mut image_builder = ImageResourcesBuilder::default();
+        let image_id = image_builder
+            .push_encoded(
+                "memory:hidden.png",
+                include_bytes!("../../../tests/fixtures/explicit.png"),
+            )
+            .unwrap();
+        let images = image_builder.finish();
+        let mut display_list = image_display_list(image_id, images);
+        display_list.opacity_groups = vec![opacity_group(0, None, 0, 1, 0.0, 0, 1)];
+
+        let mut scene = Scene::default();
+        scene.replace(&display_list);
+        let plan = image_texture_plan(&scene, &HashMap::<ImageResourceId, ()>::new());
+        assert!(plan.active.is_empty());
+        assert!(plan.missing.is_empty());
+
+        display_list.opacity_groups[0].opacity = 0.5;
+        scene.replace(&display_list);
+        let plan = image_texture_plan(&scene, &HashMap::<ImageResourceId, ()>::new());
+        assert!(plan.active.contains(&image_id));
+        assert!(plan.missing.contains(&image_id));
     }
 }
