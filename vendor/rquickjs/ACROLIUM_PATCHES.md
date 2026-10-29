@@ -1,0 +1,9 @@
+# Acrolium patch record
+
+This directory is based on `rquickjs` commit `c0bef90967bd91fbe12ce882b81d280db94843d0`; its `sys/quickjs` source is QuickJS-NG commit `6d46d07d04041b40f4f49eaa7fdebe44c314c699` (0.17.0). The upstream `LICENSE` files are retained.
+
+## Set-like size conversion
+
+`sys/quickjs/quickjs.c` now checks `trunc(d) < 0` in `js_setlike_get_props`. ECMA-262 applies `ToIntegerOrInfinity` before testing whether a generic set-like object's reported size is negative. A value between -1 and 0 therefore becomes negative zero and is valid. The prior direct `d < 0` check rejected it. `sys/quickjs/tests/test_builtin.js` adds `-0.5` to the existing legal-size cases, and Acrolium's `acro-script` wrapper test verifies the same behavior through `ScriptRuntime`.
+
+When updating either upstream revision, reapply and revalidate this patch against the new implementation. Keep the C-runner regression and Rust-wrapper regression aligned.
