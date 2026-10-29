@@ -3,79 +3,66 @@
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Implementation head: `54075bcd083cfeb70d776a22462c71adfbf8eadd` (`browser: verify forwarded label click cancellation`), parent `59c3a9c7e56091de73831d3ebf17fdd125c87ef2`.
-- Latest documentation commit before this handover: `8f5822c5956ac2c759ee6a60b6c17c874f1ede34` (`docs: record explicit-label GET submission`).
-- The branch remains local. Do not push or create a pull request without explicit authorization. Keep `.github/workflows/` absent; hosted CI is prohibited.
-- Review every exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings separately and review the correction before continuing.
+- Source head: `9a789d303f5ab0cea0a926e38033db7412634865` (`browser: clear stale implicit submission state`), parent `300981318bc37390fd75d39681132ec8922f21b8`.
+- The preceding handover commit is `8f2b1f45ee66fa92e62f6c19ce893be570f21adc`. The branch remains local; no push or new pull request is authorized. Keep `.github/workflows/` absent.
+- Review each exact commit with a fresh GPT-6 Luna High subagent before creating the next commit. Address actionable findings in a separate correction commit and review that exact correction before continuing.
 
-## Target completed — static HTTPS GET through direct controls and explicit labels
+## Target completed — static HTTPS GET forms through direct controls, labels and implicit Enter
 
-Enabled visible rendered external submit controls enter sequential Tab order and support primary-pointer, Enter and Space activation. A supported pointer click on an explicit same-tree label for an enabled rendered `input[type=submit]` also forwards a click to that submitter. The label and forwarded control defaults share one dispatch result ID and are admitted only when both bounded pending-default slots are available. After an uncanceled correlated click, the static page worker serializes the current supported successful controls in tree order. The host accepts only absent/GET methods, absent or URL-encoded encoding, empty/`_self` targets and validated credential-free HTTPS actions, then uses the existing asynchronous main-document loader and external history path. External scripts remain inert.
+External rendered submit controls retain direct pointer/Enter/Space activation and pointer activation through a supported explicit label. Enter in a supported rendered single-line text input now resolves its form's first submit button in tree order by current form ownership. Only an enabled, supported and rendered default can be activated. The host waits for the current uncanceled keydown, dispatches a correlated click to that exact default, and accepts at most one uncanceled GET candidate for the same document generation and source URL. It does not skip an unusable first default. Requests continue through the existing bounded URL validator and asynchronous loader; external scripts remain inert.
 
 ## Commits and exact reviews
 
-- `ae4cfc1dcd536c232afe4b5946cd1f0304398fa4` — `browser: add bounded form submission primitives`. Fresh GPT-6 Luna High review `/root/review_form_primitives_ae4cfc1` found empty-iterator type ambiguity.
-- `063c5ad650fa3afa300e0eb2ea95820f469072af` — `browser: preserve empty form encoder inference`. Fresh GPT-6 Luna High review `/root/review_form_encoder_compat_063c5ad` found the change narrowed the new `AsRef<str>` surface.
-- `75e08831a9d7e113fca5c0664aab2385d85ff179` — `browser: retain generic form value encoding`. Fresh GPT-6 Luna High review `/root/review_form_values_api_75e0883` found no actionable issues.
-- `be7f301df3027f0ac9161325fa7412726d1433f7` — `platform: submit bounded external GET forms`. Fresh GPT-6 Luna High review `/root/review_external_get_forms_be7f301` found no actionable issues after tracing activation correlation, bounds, staleness and URL validation.
-- `57b2cf240d9e2da7d8f2dd873286dc2b4358bb74` — `docs: record bounded external GET forms`. Review `/root/review_external_get_docs_57b2cf2` found that `docs/platform/macos.md` incorrectly said buttons and form submission were unsupported after direct GET support had landed.
-- `b5bca14a1fa5aa4d0e70688e5fb6ab1f693320e4` — `docs: correct macOS form support summary`. Review `/root/review_macos_form_summary_b5bca14` found that the prior handover omitted the stale claim and why GET support made it false; the correction recorded that exact finding.
-- `d96bc7c1` recorded the preceding exact documentation-review finding and is preserved in the source history.
-- `59c3a9c7e56091de73831d3ebf17fdd125c87ef2` — `platform: submit external GET forms through labels`. The fresh exact review `/root/review_labeled_get_59c3a9c` alleged the forwarded submitter click cancellation was not carried into the host result. Source tracing showed `PageWorker` invokes the dispatch callback for both label and forwarded control clicks and publishes the latter outcome with the original task ID; the host rejects a prevented result. The regression added next proves this path.
-- `54075bcd083cfeb70d776a22462c71adfbf8eadd` — `browser: verify forwarded label click cancellation`. Fresh exact GPT-6 Luna High review `/root/review_forwarded_cancel_54075bc` was clean and verified the real worker test publishes `default_prevented=true` for the forwarded click with the original label task ID.
-- `8f5822c5956ac2c759ee6a60b6c17c874f1ede34` — `docs: record explicit-label GET submission`. Fresh exact GPT-6 Luna High review `/root/review_label_get_docs_8f5822c` found no actionable issues. The reviewer confirmed the pointer-only same-tree label scope, source/test alignment, handover completeness and implicit-submission plan; no tests were rerun for this documentation-only commit.
-- This handover's own commit hash and exact review cannot be recorded inside itself. The next handover must record both before another commit.
+- Earlier form groundwork: `ae4cfc1dcd536c232afe4b5946cd1f0304398fa4` (`browser: add bounded form submission primitives`) received a review finding about empty-iterator type ambiguity; `063c5ad650fa3afa300e0eb2ea95820f469072af` (`browser: preserve empty form encoder inference`) received a finding about narrowing the `AsRef<str>` surface; `75e08831a9d7e113fca5c0664aab2385d85ff179` (`browser: retain generic form value encoding`) was clean; `be7f301df3027f0ac9161325fa7412726d1433f7` (`platform: submit bounded external GET forms`) was clean after bounds, activation, staleness and URL validation review.
+- The direct/label documentation chain remains recorded: review of `57b2cf240d9e2da7d8f2dd873286dc2b4358bb74` found the macOS support summary stale; `b5bca14a1fa5aa4d0e70688e5fb6ab1f693320e4` corrected it, and review of that correction found the previous handover had omitted the stale claim. `d96bc7c1` records that finding. Label support landed in `59c3a9c7e56091de73831d3ebf17fdd125c87ef2`; its reviewer questioned forwarded-click cancellation, then `54075bcd083cfeb70d776a22462c71adfbf8eadd` added a real worker regression and received a clean exact review. Documentation commit `8f5822c5956ac2c759ee6a60b6c17c874f1ede34` and handover commit `8f2b1f45ee66fa92e62f6c19ce893be570f21adc` both received clean exact reviews.
+- `300981318bc37390fd75d39681132ec8922f21b8` — `browser: submit external forms on implicit Enter`. Fresh exact review `/root/review_implicit_enter_3009813` found P2: worker replacement omitted cleanup of the three new pending/deferred queues, which could leave later user input deferred.
+- `9a789d303f5ab0cea0a926e38033db7412634865` — `browser: clear stale implicit submission state`. It clears those queues when a worker is retired/replaced and factors current generation/source validation into a tested helper. Fresh exact review `/root/review_implicit_replace_9a789d3` found no actionable issues and confirmed replacement, generation/source, and two-slot capacity coverage. The reviewer did not run tests.
+- This handover commit's exact hash and review must be recorded by the next handover.
 
-## Verification performed
+## Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on source commit `59c3a9c7e56091de73831d3ebf17fdd125c87ef2`, including workspace tests and doctests, 250 interactive-demo tests, two native-render tests, strict checks and the no-hosted-CI guard.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 cargo +1.87.0 test --locked -p acro-browser` passed after the test-only correction `54075bcd`: 178 browser unit tests, 7 image-reference tests, 16 navigation URL tests, 13 stylesheet URL tests, one snapshot test and doctests. `cargo fmt --all -- --check` also passed.
-- Focused pre-commit coverage passed for DOM explicit-label first-ID/same-tree resolution, the external GET form cases, the shared two-slot capacity boundary and all four browser label-activation regressions.
-- Formatting, diff checks and `scripts/assert-no-ci.sh` passed on the source work. The full workspace gate was not rerun after `54075bcd`, which changed only a browser regression test.
-- Render smoke was not rerun after label submission work because it did not change rendering.
-- The documentation diff passed git diff --check, scripts/assert-no-ci.sh and a local-relative Markdown link-target check across all nine changed documents.
-- The exact review of documentation commit `8f5822c5956ac2c759ee6a60b6c17c874f1ede34` reported no actionable issues and confirmed its link/scope claims; test suites were not rerun for that documentation-only commit.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed after `9a789d3`: workspace checks, tests and doc tests passed, including 254 interactive-demo tests and 2 native-render tests; strict local checks and the no-hosted-CI guard passed.
+- Focused platform tests passed: `implicit_submission` (3 tests) and `implicit_enter` (1 test). The three `acro-dom implicit_submission` tests passed after the DOM resolver was added.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` passed. No rendering code changed, so no native render capture was run.
+- Exact review of `3009813` identified the queue cleanup finding; the correction `9a789d3` received a clean exact review. The reviewers ran no tests.
 
 ## Verification limits
 
-- No live GET against an endpoint, native-window form input, assistive-technology path, external-browser interoperability, non-macOS runtime, allocation/RSS measurement, complete CSS 3.0 suite or ECMAScript 2026 conformance suite was performed.
-- Pointer and keyboard behavior is covered through deterministic CPU/model events; it does not prove physical input delivery or a real network request.
-- External scripts are inert. Constraint validation, the `submit` event, implicit submission, keyboard activation through labels, POST, files, image submitters, arbitrary target browsing contexts and general form APIs remain unsupported.
-- The existing transport validates credential-free HTTPS and rejects redirects, but does not restrict loopback/private addresses, ports or DNS rebinding. Do not treat the preview as a production network security boundary.
+No native-window input, assistive-technology behavior, real form endpoint, network navigation initiated by this form, external-browser interoperability, non-macOS runtime, allocation/RSS measurement, complete CSS 3.0 suite or ECMAScript 2026 suite was verified. External documents remain script-free; constraint validation, the `submit` event, the no-submit-button implicit fallback, keyboard label activation, POST, files, image submitters, arbitrary browsing contexts and general form APIs remain unsupported. The current GET preview is not a production network security boundary: the transport does not restrict loopback/private addresses, ports or DNS rebinding.
 
 ## Before/after observations
 
-Before the label slice, external submit controls navigated only after direct pointer or keyboard activation. A supported pointer click on an explicit label associated with a rendered submit input now uses that submitter's same bounded GET path. Label and control defaults share one pending-cap reservation and one result ID; the forwarded click's cancellation is preserved in the worker result. The successful-control set, URL policy, reset path and history behavior are unchanged.
+Before this slice, Enter in a supported external text input did not submit its form. It now waits for the keydown result, resolves the first form-owned default button, then routes one uncanceled click through the existing bounded GET path. The first implementation review found stale state could survive worker replacement; the correction clears keydown, click and deferred-input state and adds a generation-replacement regression.
 
 ## Known limitations and risks
 
-- The successful-control set remains named text inputs, textareas, checked checkboxes/radios and the activated submitter. Password, file and other input states are excluded; constraint validation and the `submit` event do not run.
-- Only pointer activation through the supported explicit submit label is included; keyboard label activation and implicit Enter submission from a text input remain outside scope.
-- Native input and actual network submission remain unverified. CSS parsing/layout and JavaScript are subsets; this evidence does not establish CSS 3.0, ES2026 or production-browser readiness.
+- The supported default search is bounded to the current parser/DOM's supported submit buttons and current rendered external controls. Disabled, hidden, unsupported or image defaults block selection of later submit buttons and do not submit.
+- No-button fallback, constraint validation and the `submit` event remain unsupported. Native input and an actual network form submission remain unverified.
+- These form-interaction changes do not establish broad CSS, JavaScript or browser readiness.
 
 ## Why this handover was prepared
 
-The explicit-label GET slice now has a regression proving forwarded-click cancellation reaches the existing host gate; its source, regression-test and documentation commits each received an exact fresh review. The documentation is aligned, and the next bounded form-interaction target is implicit Enter submission through the form's default button.
+The enabled-default-button path and its worker lifecycle correction are implemented, locally green and exact-reviewed. The source worktree is clean; this documentation commit aligns the handover and product-support summaries. Continue the broad product-readiness goal without implying full conformance.
 
-## Next bounded target — implicit Enter submission through a form default button
+## Next bounded target — implicit Enter fallback when a form has no submit button
 
-For a committed external document, support implicit submission only when Enter is pressed in a supported single-line text input whose form has an enabled, supported default submit button. Resolve the form's first submit button in tree order using its current form owner, following the [HTML Standard implicit-submission rule](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission); wait for the correlated uncanceled keydown, then dispatch its click through the existing bounded page-worker and GET-navigation paths. Scope this slice to forms whose default button is enabled and supported; keep the no-button fallback out of scope.
+Add the HTML Standard's no-submit-button fallback only for a supported, rendered single-line `input[type=text]` whose current form has no submit button in tree order and exactly one field that blocks implicit submission, namely that focused input. Build the form entry list without an activated submitter and route it through the existing current-generation HTTPS GET path. Do not infer “no submit button” merely because the first button is disabled, hidden, an image submitter or otherwise unsupported.
 
-**Invariants:** canceled Enter keydown produces no click or navigation; resolve the default button by form ownership and tree order without skipping a disabled first default to choose a later button; correlate keydown and forwarded click results with current worker generation/source URL; admit every pending default within the shared capacity cap; produce at most one candidate; preserve direct/label submit, reset, link and address behavior; keep external scripts inert; do not add cookies, credentials, POST or validation; retain bounded state.
+**Invariants:** follow the [HTML Standard implicit-submission rule](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission): return without submitting when more than one blocking field belongs to the form; submit from the form itself when there is no submit button and at most one blocking field. For this first slice, only the focused supported text input is an eligible blocking field; count other recognized blocking input types to reject unsupported combinations. Do not add POST, validation, a `submit` event, cookies, credentials or external scripts. Keep result IDs, event queues and form entries bounded; preserve direct button, explicit-label, current default-button Enter, reset, navigation and history behavior.
 
-**Evidence:** test text-input Enter mapping, default-button owner/tree-order resolution, disabled or unsupported default behavior, keydown and click cancellation, exactly-once GET candidate creation, stale generation/source rejection, shared-cap saturation and regressions to direct/label/reset activation. Add DOM helper coverage where resolution needs a new API. Run focused tests, Rust 1.87 platform tests, the local gate, formatting, diff checks and the no-CI guard. Report native interaction and real-network evidence separately if obtained.
+**Evidence:** test no-button form submission from one text input, no submission with multiple blocking controls, no submission when any submit button exists (including disabled/hidden/unsupported first defaults), current-source/generation rejection, exactly-once GET candidate creation and shared-cap saturation. Regress direct pointer/keyboard, explicit label and default-button Enter form routes. Add the smallest DOM API that distinguishes a form with no submit buttons from an absent form owner. Run focused tests, Rust 1.87 platform and DOM tests, `scripts/check-local.sh`, formatting, diff checks and the no-CI guard. Keep native/network evidence limits explicit.
 
-**Stop condition:** the bounded enabled-default-button path works from an uncanceled Enter keydown with no regressions, every exact commit has its fresh review before the next commit, and this handover records verification and the next target. Continue the broader CSS 3.0, ES2026 and user-interactivity goal; do not imply complete standards conformance.
+**Stop condition:** this bounded fallback follows the standard's no-button gate without broadening unsupported form behavior; all local checks pass, every exact commit is reviewed before another commit, and the next handover records the results.
 
 ## Invariants to preserve
 
-- Worker, candidate and host defaults remain bounded and generation/source-URL checked. Any keydown and follow-on click defaults must not exceed aggregate capacity or create duplicate navigation.
-- The page worker remains script-free for fetched documents. Do not add cookies, credentials, POST, constraint validation or general browsing-context support without a separately evidenced bounded target.
-- Keep `.github/workflows/` absent. Do not push or create a pull request without explicit authorization.
+- Keep worker, DOM, form-candidate and host navigation state bounded and generation/source-URL checked. Paired keydown and click dispatch results must fit the shared capacity and produce at most one navigation.
+- Fetched pages remain static and script-free. Do not add cookies, credentials, POST, validation, general browsing-context support or external scripts without a separate bounded target and evidence.
+- Keep `.github/workflows/` absent. Do not push or create a pull request without explicit authorization. Do not claim complete CSS 3.0, ES2026 or browser readiness without matching conformance evidence.
 
 ## PR / CI constraints
 
-Do not create a new PR or push without explicit authorization. Do not add hosted CI. Do not claim overall browser readiness without evidence for the full product target.
+No new pull request, push or hosted CI without explicit authorization.
 
 ## Historical handover — static HTTPS integration planned (superseded)
 
