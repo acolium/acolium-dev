@@ -39,6 +39,7 @@ const MAX_OPACITY_TARGET_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WgpuFrameMetrics {
+    pub surface_resize_pending: bool,
     pub scene_rebuilt: bool,
     pub viewport_overlay_rebuilt: bool,
     pub selection_overlay_rebuilt: bool,
@@ -1404,6 +1405,7 @@ impl WgpuRenderer {
     fn refresh_storage_metrics(&mut self) {
         let extent = self.atlas.used_extent();
         let shaping = self.font.shaping_cache_stats();
+        self.last_frame_metrics.surface_resize_pending = self.pending_surface_resize.is_some();
         self.last_frame_metrics.glyph_count = self.atlas.glyph_count();
         self.last_frame_metrics.glyph_cache_capacity_entries = self.atlas.glyph_capacity();
         self.last_frame_metrics.glyph_atlas_extent_width = extent.0;
@@ -3528,6 +3530,7 @@ impl GpuRenderer for WgpuRenderer {
 
     fn resize(&mut self, metrics: SurfaceMetrics) -> Result<(), Self::Error> {
         self.pending_surface_resize = Some(metrics.physical_size());
+        self.last_frame_metrics.surface_resize_pending = true;
         Ok(())
     }
 
@@ -3540,6 +3543,7 @@ impl GpuRenderer for WgpuRenderer {
         self.last_upload_bytes = 0;
         let resources = scene.resource_stats();
         self.last_frame_metrics = WgpuFrameMetrics {
+            surface_resize_pending: self.pending_surface_resize.is_some(),
             scene_command_count: resources.command_count,
             clip_context_count: resources.clip_context_count,
             selection_rect_count: resources.selection_rect_count,

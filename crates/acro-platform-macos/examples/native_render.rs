@@ -3,9 +3,9 @@ use acro_engine::{PipelineMetrics, render_html, render_html_with_images};
 #[cfg(target_os = "macos")]
 use acro_geometry::{Point, Rect, Size};
 #[cfg(target_os = "macos")]
-use acro_gpu::{FrameDescriptor, GpuRenderer, PixelFormat};
+use acro_gpu::{FrameCapture, FrameDescriptor, GpuRenderer, PixelFormat};
 #[cfg(target_os = "macos")]
-use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuFrameMetrics, WgpuRenderer};
+use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuFrameMetrics, WgpuRenderer, WgpuRendererError};
 #[cfg(target_os = "macos")]
 use acro_image::ImageResourcesBuilder;
 #[cfg(target_os = "macos")]
@@ -17,7 +17,9 @@ use acro_interaction::{
 #[cfg(target_os = "macos")]
 use acro_paint::DisplayCommand;
 #[cfg(target_os = "macos")]
-use acro_platform::{ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, SurfaceMetrics};
+use acro_platform::{
+    ApplicationHandler, CursorStyle, KeyboardKey, PhysicalSize, PlatformEvent, SurfaceMetrics,
+};
 #[cfg(target_os = "macos")]
 use acro_platform_macos::{MacApplication, MacWindow, MacWindowHandler};
 #[cfg(target_os = "macos")]
@@ -68,6 +70,7 @@ struct RenderApplication {
     opacity_page: bool,
     block_scroll_probe_phase: u8,
     block_scroll_probe_metrics: Option<WgpuFrameMetrics>,
+    opacity_resize_probe_metrics: Option<OpacityResizeProbeMetrics>,
     block_scrollbar_style: Option<(ScrollbarStyle, ScrollbarVisibility)>,
     capture_count: u8,
     warm_redraw_pending: bool,
@@ -113,6 +116,18 @@ struct ReloadMetrics {
     trim_idempotent: bool,
     restore_metrics: WgpuFrameMetrics,
     restore_upload_bytes: u64,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy, Debug, Default)]
+struct OpacityResizeProbeMetrics {
+    budget_rejected: bool,
+    resize_pending_after_rejection: bool,
+    recovery_pixels_match: bool,
+    targets_reused_after_rejection: bool,
+    target_bytes_before: u64,
+    target_bytes_after: u64,
+    recovery_submissions: u32,
 }
 
 #[cfg(target_os = "macos")]
@@ -526,6 +541,107 @@ fn verify_repeated_reloads(
 }
 
 #[cfg(target_os = "macos")]
+fn verify_opacity_resize_rejection(
+    scene: &Scene,
+    renderer: &mut WgpuRenderer,
+    frame: FrameDescriptor,
+    metrics: SurfaceMetrics,
+    before_capture: &FrameCapture,
+) -> Result<OpacityResizeProbeMetrics, Box<dyn std::error::Error>> {
+    let before = renderer.frame_metrics();
+    let gpu_capacity_before = renderer.gpu_capacity_bytes();
+    if before.opacity_target_depth == 0
+        || before.opacity_target_required_bytes == 0
+        || before.opacity_target_required_bytes != before.opacity_target_retained_bytes
+        || before.opacity_target_retained_bytes > 64 * 1024 * 1024
+    {
+        return Err(
+            format!("opacity targets were not retained before rejection: {before:?}").into(),
+        );
+    }
+
+    renderer.resize(metrics)?;
+    let pending = renderer.frame_metrics();
+    if !pending.surface_resize_pending {
+        return Err("resize probe did not record a pending surface resize".into());
+    }
+    let gpu_capacity_pending = renderer.gpu_capacity_bytes();
+    let mut rejected_frame = frame;
+    // This stays under the texture dimension limit but exceeds the fixture's two-level byte budget.
+    rejected_frame.physical_size = PhysicalSize {
+        width: 2900,
+        height: 2900,
+    };
+    rejected_frame.scissor.width = rejected_frame.physical_size.width;
+    rejected_frame.scissor.height = rejected_frame.physical_size.height;
+    if !matches!(
+        renderer.render(scene, rejected_frame),
+        Err(WgpuRendererError::OpacityTargetBudgetExceeded)
+    ) {
+        return Err("over-budget opacity frame was not rejected during preflight".into());
+    }
+    let after_rejection = renderer.frame_metrics();
+    if after_rejection != pending
+        || !after_rejection.surface_resize_pending
+        || renderer.gpu_capacity_bytes() != gpu_capacity_pending
+    {
+        return Err(format!(
+            "opacity preflight rejection changed renderer state: before={pending:?}, after={after_rejection:?}"
+        )
+        .into());
+    }
+
+    renderer.request_capture_next_frame();
+    let recovery_stats = renderer.render(scene, frame)?;
+    let recovery_metrics = renderer.frame_metrics();
+    let recovery_capture = renderer
+        .take_capture()
+        .ok_or("valid opacity render after rejection did not capture a frame")?;
+    if recovery_stats.submission_count != 1
+        || recovery_metrics.surface_resize_pending
+        || recovery_metrics.opacity_target_depth != before.opacity_target_depth
+        || recovery_metrics.opacity_target_required_bytes != before.opacity_target_required_bytes
+        || recovery_metrics.opacity_target_retained_bytes != before.opacity_target_retained_bytes
+        || recovery_metrics.opacity_target_retained_bytes > 64 * 1024 * 1024
+        || recovery_capture.pixels != before_capture.pixels
+    {
+        return Err(format!(
+            "opacity render did not recover identically after rejection: stats={recovery_stats:?}, metrics={recovery_metrics:?}"
+        )
+        .into());
+    }
+
+    let reuse_stats = renderer.render(scene, frame)?;
+    let reuse_metrics = renderer.frame_metrics();
+    let gpu_capacity_after_reuse = renderer.gpu_capacity_bytes();
+    let expected_gpu_capacity_after_reuse =
+        gpu_capacity_before.saturating_sub(before.frame_target_bytes);
+    if reuse_stats.submission_count != 1
+        || reuse_metrics.surface_resize_pending
+        || reuse_metrics.opacity_target_depth != before.opacity_target_depth
+        || reuse_metrics.opacity_target_required_bytes != before.opacity_target_required_bytes
+        || reuse_metrics.opacity_target_retained_bytes != before.opacity_target_retained_bytes
+        || reuse_metrics.frame_target_bytes != 0
+        || gpu_capacity_after_reuse != expected_gpu_capacity_after_reuse
+    {
+        return Err(format!(
+            "repeated opacity render did not reuse targets after rejection: stats={reuse_stats:?}, metrics={reuse_metrics:?}, gpu_capacity={gpu_capacity_after_reuse}, expected_gpu_capacity={expected_gpu_capacity_after_reuse}"
+        )
+        .into());
+    }
+
+    Ok(OpacityResizeProbeMetrics {
+        budget_rejected: true,
+        resize_pending_after_rejection: after_rejection.surface_resize_pending,
+        recovery_pixels_match: recovery_capture.pixels == before_capture.pixels,
+        targets_reused_after_rejection: true,
+        target_bytes_before: before.opacity_target_retained_bytes,
+        target_bytes_after: reuse_metrics.opacity_target_retained_bytes,
+        recovery_submissions: recovery_stats.submission_count,
+    })
+}
+
+#[cfg(target_os = "macos")]
 fn trim_releases_reported_capacity(
     before: WgpuFrameMetrics,
     after: WgpuFrameMetrics,
@@ -824,6 +940,23 @@ impl ApplicationHandler for RenderApplication {
                                     ) {
                                         self.error = Some(error.to_string());
                                         return;
+                                    }
+                                    if self.capture_count == 9 && self.opacity_page {
+                                        match verify_opacity_resize_rejection(
+                                            &self.scene,
+                                            renderer,
+                                            frame,
+                                            metrics,
+                                            &capture,
+                                        ) {
+                                            Ok(probe) => {
+                                                self.opacity_resize_probe_metrics = Some(probe);
+                                            }
+                                            Err(error) => {
+                                                self.error = Some(error.to_string());
+                                                return;
+                                            }
+                                        }
                                     }
                                     println!(
                                         "capture={} logical={}x{} physical={}x{} scale={} scroll_y={} uploaded_bytes={} submissions={} scene_rebuilt={} text_commands={} glyphs={} glyph_rasters={} atlas_capacity={} gpu_capacity={}",
@@ -1533,6 +1666,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         opacity_page: false,
         block_scroll_probe_phase: 0,
         block_scroll_probe_metrics: None,
+        opacity_resize_probe_metrics: None,
         block_scrollbar_style: None,
         capture_count: 0,
         warm_redraw_pending: false,
@@ -1644,6 +1778,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .reload_metrics
                 .is_none()
                 .then(|| "repeated page reload measurement did not complete".to_owned())
+        })
+        .or_else(|| {
+            application
+                .opacity_resize_probe_metrics
+                .is_none_or(|metrics| {
+                    !metrics.budget_rejected
+                        || !metrics.resize_pending_after_rejection
+                        || !metrics.recovery_pixels_match
+                        || !metrics.targets_reused_after_rejection
+                        || metrics.target_bytes_before == 0
+                        || metrics.target_bytes_before > 64 * 1024 * 1024
+                        || metrics.target_bytes_before != metrics.target_bytes_after
+                        || metrics.recovery_submissions != 1
+                })
+                .then(|| "opacity rejection/resize recovery probe did not complete".to_owned())
         });
     let error_value = error
         .as_deref()
@@ -1755,6 +1904,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             block_scroll_metrics.block_scroll_offset_upload_bytes,
             block_scroll_metrics.scene_rebuilt,
             block_scroll_metrics.text_commands_processed,
+        ),
+    );
+    let opacity_metrics = application.opacity_resize_probe_metrics.unwrap_or_default();
+    let status = status.replace(
+        "  \"error\": ",
+        &format!(
+            "  \"opacity_resize_probe_budget_rejected\": {},\n  \"opacity_resize_pending_after_rejection\": {},\n  \"opacity_resize_recovery_pixels_match\": {},\n  \"opacity_targets_reused_after_rejection\": {},\n  \"opacity_target_bytes_before_rejection\": {},\n  \"opacity_target_bytes_after_recovery\": {},\n  \"opacity_recovery_submissions\": {},\n  \"error\": ",
+            opacity_metrics.budget_rejected,
+            opacity_metrics.resize_pending_after_rejection,
+            opacity_metrics.recovery_pixels_match,
+            opacity_metrics.targets_reused_after_rejection,
+            opacity_metrics.target_bytes_before,
+            opacity_metrics.target_bytes_after,
+            opacity_metrics.recovery_submissions,
         ),
     );
     std::fs::write(format!("{CAPTURE_DIRECTORY}/run-status.json"), status)?;
