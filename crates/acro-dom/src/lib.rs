@@ -364,11 +364,13 @@ pub struct CheckboxActivation {
 
 /// Reversible pre-activation state for one radio click.
 ///
-/// The token is consumed by [`Document::cancel_radio_activation`] when activation is canceled.
+/// The token retains the target's prior checkedness and group selection so canceled activation
+/// can follow the input's current-type branch after click listeners run.
 #[must_use]
 pub struct RadioActivation {
     node: NodeId,
     previous_checked: Option<NodeId>,
+    previous_target_checkedness: bool,
     revision_before_activation: u64,
 }
 
@@ -4123,6 +4125,9 @@ impl Document {
             return Ok(None);
         }
 
+        let previous_target_checkedness = self
+            .input_checkedness(id)
+            .expect("radio inputs expose checkedness");
         let revision_before_activation = self.mutation_revision;
         let previous_checked = self.checked_radio_group_member(id).filter(|candidate| {
             self.same_radio_group(id, *candidate)
@@ -4132,11 +4137,12 @@ impl Document {
         Ok(Some(RadioActivation {
             node: id,
             previous_checked,
+            previous_target_checkedness,
             revision_before_activation,
         }))
     }
 
-    /// Restores the prior radio group selection from a canceled activation token.
+    /// Applies the canceled-activation behavior for the input's current type and consumes its token.
     pub fn cancel_radio_activation(
         &mut self,
         activation: RadioActivation,
@@ -4148,8 +4154,23 @@ impl Document {
         let NodeKind::Element(element) = &node.kind else {
             return Err(DomError::InvalidNode);
         };
+        if is_checkbox_input(element) {
+            return match self
+                .set_checkbox_checkedness(activation.node, activation.previous_target_checkedness)
+            {
+                Err(DomError::MutationRevisionExhausted)
+                    if self.mutation_revision > activation.revision_before_activation =>
+                {
+                    self.restore_checkbox_checkedness_without_revision(
+                        activation.node,
+                        activation.previous_target_checkedness,
+                    )
+                }
+                result => result,
+            };
+        }
         if !is_radio_input(element) {
-            return Err(DomError::InvalidNode);
+            return Ok(false);
         }
 
         let restore = if let Some(previous) = activation
@@ -4211,6 +4232,41 @@ impl Document {
         } else {
             self.remove_checked_radio_group_index_for_node(id);
         }
+        Ok(true)
+    }
+
+    fn restore_checkbox_checkedness_without_revision(
+        &mut self,
+        id: NodeId,
+        checked: bool,
+    ) -> Result<bool, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Err(DomError::InvalidNode);
+        };
+        if !is_checkbox_input(element) {
+            return Err(DomError::InvalidNode);
+        }
+
+        let current = self
+            .input_checkedness(id)
+            .expect("checkbox inputs expose checkedness");
+        let state = checkedness_state(&self.checkedness_states, id.index());
+        if checkedness_is_dirty(state) && current == checked {
+            return Ok(false);
+        }
+
+        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+        self.checkedness_states.resize(state_bytes, 0);
+        set_checkedness_state(
+            &mut self.checkedness_states,
+            id.index(),
+            if checked {
+                CHECKEDNESS_DIRTY_CHECKED
+            } else {
+                CHECKEDNESS_DIRTY_UNCHECKED
+            },
+        );
         Ok(true)
     }
 
@@ -12514,6 +12570,128 @@ mod tests {
         let activation = document.pre_activate_radio(unnamed).unwrap().unwrap();
         assert_eq!(document.cancel_radio_activation(activation), Ok(true));
         assert_eq!(document.input_checkedness(unnamed), Some(false));
+    }
+
+    #[test]
+    fn canceled_radio_activation_uses_the_current_input_type() {
+        let mut document = Document::new();
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let second = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .unwrap();
+        let initially_checked = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "other"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let to_text = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "text"),
+                ],
+            )
+            .unwrap();
+        for node in [first, second, initially_checked, to_text] {
+            document.append_child(document.root(), node).unwrap();
+        }
+
+        let activation = document.pre_activate_radio(second).unwrap().unwrap();
+        assert_eq!(document.input_checkedness(first), Some(false));
+        assert_eq!(document.input_checkedness(second), Some(true));
+        document
+            .set_element_attribute(second, "type", "checkbox")
+            .unwrap();
+        assert_eq!(document.cancel_radio_activation(activation), Ok(true));
+        assert_eq!(document.input_checkedness(first), Some(false));
+        assert_eq!(document.input_checkedness(second), Some(false));
+
+        let activation = document
+            .pre_activate_radio(initially_checked)
+            .unwrap()
+            .unwrap();
+        document
+            .set_element_attribute(initially_checked, "type", "checkbox")
+            .unwrap();
+        assert_eq!(
+            document.cancel_radio_activation(activation),
+            Ok(false),
+            "a target that was already checked remains checked"
+        );
+        assert_eq!(document.input_checkedness(initially_checked), Some(true));
+
+        let activation = document.pre_activate_radio(to_text).unwrap().unwrap();
+        document
+            .set_element_attribute(to_text, "type", "text")
+            .unwrap();
+        assert_eq!(document.cancel_radio_activation(activation), Ok(false));
+        document
+            .set_element_attribute(to_text, "type", "radio")
+            .unwrap();
+        assert_eq!(
+            document.input_checkedness(to_text),
+            Some(true),
+            "a non-checkable current type has no canceled-activation rollback branch"
+        );
+    }
+
+    #[test]
+    fn canceled_radio_to_checkbox_activation_survives_revision_exhaustion() {
+        let mut document = Document::new();
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let second = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), first).unwrap();
+        document.append_child(document.root(), second).unwrap();
+        document.mutation_revision = u64::MAX - 2;
+
+        let activation = document.pre_activate_radio(second).unwrap().unwrap();
+        assert_eq!(document.mutation_revision(), u64::MAX - 1);
+        document
+            .set_element_attribute(second, "type", "checkbox")
+            .unwrap();
+        assert_eq!(document.mutation_revision(), u64::MAX);
+        assert_eq!(document.cancel_radio_activation(activation), Ok(true));
+        assert_eq!(document.mutation_revision(), u64::MAX);
+        assert_eq!(document.input_checkedness(first), Some(false));
+        assert_eq!(document.input_checkedness(second), Some(false));
     }
 
     #[test]

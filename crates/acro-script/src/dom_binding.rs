@@ -10,7 +10,7 @@ use std::{
 
 use acro_dom::{
     CheckboxActivation, DEFAULT_MAX_DOCUMENT_STRING_BYTES, Document, DomError, ElementData,
-    MAX_TEXT_NODE_DATA_BYTES, Node, NodeKind, TextInputSelectionDirection,
+    MAX_TEXT_NODE_DATA_BYTES, Node, NodeKind, RadioActivation, TextInputSelectionDirection,
 };
 use acro_foundation::NodeId;
 use rquickjs::{
@@ -3977,7 +3977,7 @@ const DOM_BOOTSTRAP: &str = r#"
       "click", handle.runtime, handle.generation, handle.node, "", false,
       null, null, 0, 0, 0, handle, false, true
     );
-  const dispatchCheckboxActivationEvent = (handle, type) => {
+  const dispatchCheckableInputActivationEvent = (handle, type) => {
     if (type === "click") return dispatchSyntheticClickForElement(handle);
     return dispatchEvent(
       type, handle.runtime, handle.generation, handle.node, "", false,
@@ -4520,15 +4520,16 @@ const DOM_BOOTSTRAP: &str = r#"
       const key = stringify(handle.runtime) + ":" + stringify(handle.generation) + ":" + stringify(handle.node);
       if (apply(setHas, clickInProgress, [key])) return;
       const nodeName = bridge.nodeName(handle);
-      const checkboxInput = nodeName === "INPUT" && bridge.elementType(handle) === "checkbox";
-      if ((apply(setHas, clickActivationTags, [nodeName]) && !checkboxInput)
+      const inputType = nodeName === "INPUT" ? bridge.elementType(handle) : null;
+      const checkableInput = inputType === "checkbox" || inputType === "radio";
+      if ((apply(setHas, clickActivationTags, [nodeName]) && !checkableInput)
         || ((nodeName === "A" || nodeName === "AREA") && bridge.hasAttribute(handle, "href"))) {
         throw namedError("NotSupportedError", "Synthetic click activation is not supported for this element");
       }
       apply(setAdd, clickInProgress, [key]);
       try {
-        if (checkboxInput) {
-          bridge.runCheckboxClick(handle, type => dispatchCheckboxActivationEvent(handle, type));
+        if (checkableInput) {
+          bridge.runCheckableInputClick(handle, type => dispatchCheckableInputActivationEvent(handle, type));
         } else {
           dispatchSyntheticClickForElement(handle);
         }
@@ -6196,7 +6197,7 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
-            "runCheckboxClick",
+            "runCheckableInputClick",
             Function::new(
                 ctx.clone(),
                 move |ctx: Ctx<'js>, token: Object<'js>, dispatch_event: Function<'js>| {
@@ -6206,23 +6207,39 @@ impl DomBinding {
                         let mut state = state.borrow_mut();
                         let document = checked_document_mut(&mut state, handle)
                             .map_err(|error| throw_binding_error(&ctx, error))?;
-                        document
-                            .pre_activate_checkbox(handle.node_id)
-                            .map_err(|error| {
-                                throw_binding_error(&ctx, DocumentBindingError::Dom(error))
-                            })?
+                        let is_checkbox = document
+                            .node(handle.node_id)
+                            .and_then(|node| match node.kind() {
+                                NodeKind::Element(element) => Some(is_checkbox_input(element)),
+                                NodeKind::Document | NodeKind::Text(_) => None,
+                            })
+                            .ok_or_else(|| {
+                                throw_binding_error(&ctx, DocumentBindingError::WrongNodeKind)
+                            })?;
+                        let activation = if is_checkbox {
+                            document
+                                .pre_activate_checkbox(handle.node_id)
+                                .map(|activation| {
+                                    activation.map(CheckableInputActivation::Checkbox)
+                                })
+                        } else {
+                            document
+                                .pre_activate_radio(handle.node_id)
+                                .map(|activation| activation.map(CheckableInputActivation::Radio))
+                        };
+                        activation.map_err(|error| {
+                            throw_binding_error(&ctx, DocumentBindingError::Dom(error))
+                        })?
                     };
-                    let Some(activation) = activation else {
-                        return Err(throw_binding_error(
-                            &ctx,
-                            DocumentBindingError::WrongNodeKind,
-                        ));
-                    };
+                    let activation = activation.ok_or_else(|| {
+                        throw_binding_error(&ctx, DocumentBindingError::WrongNodeKind)
+                    })?;
 
                     let click_outcome = match dispatch_event.call::<_, u32>(("click",)) {
                         Ok(outcome) => outcome,
                         Err(error) => {
-                            let rollback = cancel_checkbox_activation(&state, handle, activation);
+                            let rollback =
+                                cancel_checkable_input_activation(&state, handle, activation);
                             if let Err(rollback_error) = rollback {
                                 return Err(throw_binding_error(&ctx, rollback_error));
                             }
@@ -6230,7 +6247,7 @@ impl DomBinding {
                         }
                     };
                     if click_outcome & crate::EVENT_DISPATCH_DEFAULT_PREVENTED != 0 {
-                        cancel_checkbox_activation(&state, handle, activation)
+                        cancel_checkable_input_activation(&state, handle, activation)
                             .map_err(|error| throw_binding_error(&ctx, error))?;
                         return Ok(());
                     }
@@ -8345,17 +8362,25 @@ fn is_checkbox_input(element: &ElementData) -> bool {
             .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case("checkbox"))
 }
 
-fn cancel_checkbox_activation(
+enum CheckableInputActivation {
+    Checkbox(CheckboxActivation),
+    Radio(RadioActivation),
+}
+
+fn cancel_checkable_input_activation(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
-    activation: CheckboxActivation,
+    activation: CheckableInputActivation,
 ) -> Result<(), DocumentBindingError> {
     let mut state = state.borrow_mut();
     let document = checked_document_mut(&mut state, handle)?;
-    document
-        .cancel_checkbox_activation(activation)
-        .map(|_| ())
-        .map_err(DocumentBindingError::Dom)
+    let result = match activation {
+        CheckableInputActivation::Checkbox(activation) => {
+            document.cancel_checkbox_activation(activation)
+        }
+        CheckableInputActivation::Radio(activation) => document.cancel_radio_activation(activation),
+    };
+    result.map(|_| ()).map_err(DocumentBindingError::Dom)
 }
 
 fn checkable_input_activation_is_connected(

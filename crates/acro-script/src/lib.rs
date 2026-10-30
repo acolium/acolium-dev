@@ -1998,6 +1998,38 @@ mod tests {
         (document, parent, checkbox)
     }
 
+    fn document_with_radio_group() -> (Document, NodeId, NodeId) {
+        let mut document = Document::new();
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "first"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .expect("first radio fits default document limits");
+        let second = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "second"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .expect("second radio fits default document limits");
+        document
+            .append_child(document.root(), first)
+            .expect("first radio is detached");
+        document
+            .append_child(document.root(), second)
+            .expect("second radio is detached");
+        (document, first, second)
+    }
+
     fn document_with_click_target() -> (Document, NodeId) {
         let mut document = Document::new();
         let action = document
@@ -12325,6 +12357,155 @@ mod tests {
     }
 
     #[test]
+    fn radio_element_click_preselects_group_and_dispatches_trusted_events() {
+        let (mut document, first, second) = document_with_radio_group();
+        let isolated = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "isolated"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "other"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .expect("isolated radio fits default document limits");
+        document
+            .append_child(document.root(), isolated)
+            .expect("isolated radio is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.first = document.getElementById('first'); globalThis.second = document.getElementById('second'); const isolated = document.getElementById('isolated'); globalThis.trace = []; let clicks = 0; second.addEventListener('click', event => { clicks++; trace.push(`click:${event.isTrusted}:${first.checked}:${second.checked}:${event.detail}`); second.click(); }); second.addEventListener('input', event => { trace.push(['input', event.isTrusted, event.bubbles, event.cancelable, event.composed, event.target === second, event.currentTarget === second, Object.isFrozen(event)].join(':')); throw new Error('input listener'); }); second.addEventListener('input', () => trace.push('input-next')); second.addEventListener('change', event => trace.push(['change', event.isTrusted, event.bubbles, event.cancelable, event.composed, event.target === second, event.currentTarget === second, Object.isFrozen(event)].join(':'))); const result = second.click(); `${trace.join('|')}|${first.checked}:${second.checked}:${isolated.checked}:${clicks}:${result === undefined}`"
+            ),
+            Ok(ScriptValue::String(
+                "click:false:false:true:0|input:true:true:false:true:true:true:true|input-next|change:true:true:false:false:true:true:true|false:true:true:1:true".into()
+            )),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second),
+                document.input_checkedness(isolated),
+            )),
+            Ok((Some(false), Some(true), Some(true)))
+        );
+    }
+
+    #[test]
+    fn canceled_radio_element_click_uses_current_type_and_group() {
+        let (document, first, second) = document_with_radio_group();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "const first = document.getElementById('first'); const second = document.getElementById('second'); second.addEventListener('click', event => { second.type = 'checkbox'; event.preventDefault(); }); second.click(); `${first.checked}:${second.checked}:${second.type}`"
+            ),
+            Ok(ScriptValue::String("false:false:checkbox".into())),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second),
+            )),
+            Ok((Some(false), Some(false)))
+        );
+    }
+
+    #[test]
+    fn canceled_radio_script_click_respects_group_mutation_before_rollback() {
+        let (document, first, second) = document_with_radio_group();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "const first = document.getElementById('first'); const second = document.getElementById('second'); second.addEventListener('click', event => { second.name = 'other'; event.preventDefault(); }); second.click(); `${first.checked}:${second.checked}:${second.name}`"
+            ),
+            Ok(ScriptValue::String("false:false:other".into())),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second),
+            )),
+            Ok((Some(false), Some(false)))
+        );
+    }
+
+    #[test]
+    fn uncanceled_radio_script_click_dispatches_events_for_its_current_checkbox_type() {
+        let (document, _, _) = document_with_radio_group();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "const second = document.getElementById('second'); const trace = []; second.addEventListener('click', () => { second.type = 'checkbox'; }); second.addEventListener('input', event => trace.push(`input:${event.isTrusted}:${second.checked}`)); second.addEventListener('change', event => trace.push(`change:${event.isTrusted}:${second.checked}`)); second.click(); `${second.type}:${second.checked}:${trace.join('|')}`"
+            ),
+            Ok(ScriptValue::String(
+                "checkbox:true:input:true:true|change:true:true".into()
+            )),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
+    fn disconnected_radio_script_click_skips_automatic_events() {
+        let (document, _, second) = document_with_radio_group();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "const second = document.getElementById('second'); let clicks = 0; let defaults = 0; second.addEventListener('click', () => clicks++); second.addEventListener('input', () => defaults++); second.addEventListener('change', () => defaults++); second.remove(); second.click(); `${second.isConnected}:${second.checked}:${clicks}:${defaults}`"
+            ),
+            Ok(ScriptValue::String("false:true:1:0".into())),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.input_checkedness(second)),
+            Ok(Some(true))
+        );
+    }
+
+    #[test]
+    fn interrupted_radio_script_click_restores_the_previous_group_selection() {
+        let (document, first, second) = document_with_radio_group();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.second = document.getElementById('second'); second.addEventListener('click', () => { while (true) {} });"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.evaluate("second.click()"),
+            Err(ScriptError::Interrupted)
+        );
+        assert_eq!(
+            runtime.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second),
+            )),
+            Ok((Some(true), Some(false)))
+        );
+    }
+
+    #[test]
     fn element_click_skips_disabled_controls_and_rejects_unhandled_activation_targets() {
         let mut document = Document::new();
         let disabled = document
@@ -12346,6 +12527,16 @@ mod tests {
                 ],
             )
             .expect("disabled checkbox fits default document limits");
+        let disabled_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "disabled-radio"),
+                    Attribute::new("type", "radio"),
+                    Attribute::new("disabled", ""),
+                ],
+            )
+            .expect("disabled radio fits default document limits");
         let fieldset = document
             .create_element(
                 "fieldset",
@@ -12389,6 +12580,9 @@ mod tests {
             .append_child(document.root(), disabled_checkbox)
             .expect("disabled checkbox is detached");
         document
+            .append_child(document.root(), disabled_radio)
+            .expect("disabled radio is detached");
+        document
             .append_child(document.root(), fieldset)
             .expect("disabled fieldset is detached");
         document
@@ -12407,7 +12601,7 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
-                "globalThis.trace = []; const disabled = document.getElementById('disabled'); const disabledCheckbox = document.getElementById('disabled-checkbox'); const inherited = document.getElementById('inherited'); for (const element of [disabled, disabledCheckbox, inherited]) element.addEventListener('click', () => trace.push(element.id)); disabled.click(); disabledCheckbox.click(); inherited.click(); const errorNames = []; for (const id of ['enabled', 'input', 'label', 'option', 'select', 'summary', 'textarea', 'anchor', 'area']) { try { document.getElementById(id).click(); errorNames.push('missing error'); } catch (error) { errorNames.push(error.name); } } trace.join(',') + ':' + errorNames.join(',')"
+                "globalThis.trace = []; const disabled = document.getElementById('disabled'); const disabledCheckbox = document.getElementById('disabled-checkbox'); const disabledRadio = document.getElementById('disabled-radio'); const inherited = document.getElementById('inherited'); for (const element of [disabled, disabledCheckbox, disabledRadio, inherited]) element.addEventListener('click', () => trace.push(element.id)); disabled.click(); disabledCheckbox.click(); disabledRadio.click(); inherited.click(); const errorNames = []; for (const id of ['enabled', 'input', 'label', 'option', 'select', 'summary', 'textarea', 'anchor', 'area']) { try { document.getElementById(id).click(); errorNames.push('missing error'); } catch (error) { errorNames.push(error.name); } } trace.join(',') + ':' + errorNames.join(',')"
             ),
             Ok(ScriptValue::String(
                 ":NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError".into()
