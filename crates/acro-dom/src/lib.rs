@@ -3991,6 +3991,8 @@ impl Document {
 
     /// Applies checkbox pre-activation and returns a token that can restore canceled activation.
     ///
+    /// Returns `None` for non-checkbox nodes without changing their state.
+    ///
     /// Checkedness and indeterminateness are updated under one revision before listeners run so
     /// their reads and writes observe ordinary live state. A cancellation token keeps both prior
     /// values available even if listener mutations exhaust the revision counter before rollback.
@@ -3998,9 +4000,16 @@ impl Document {
         &mut self,
         id: NodeId,
     ) -> Result<Option<CheckboxActivation>, DomError> {
-        let Some(previous_checkedness) = self.input_checkedness(id) else {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
             return Ok(None);
         };
+        if !is_checkbox_input(element) {
+            return Ok(None);
+        }
+        let previous_checkedness = self
+            .input_checkedness(id)
+            .expect("checkbox inputs expose checkedness");
         let previous_indeterminate = self
             .input_indeterminate(id)
             .expect("checkbox inputs expose indeterminateness");
@@ -10488,6 +10497,32 @@ mod tests {
         assert_eq!(document.input_checkedness(checkbox), Some(false));
         assert_eq!(document.input_indeterminate(checkbox), Some(true));
         assert_eq!(document.mutation_revision(), before_activation_revision + 2);
+    }
+
+    #[test]
+    fn checkbox_pre_activation_ignores_checked_radio_state() {
+        let mut document = Document::new();
+        let radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document.set_input_indeterminate(radio, true).unwrap();
+        let before_revision = document.mutation_revision();
+        let before_memory = document.memory_stats();
+
+        assert!(document.pre_activate_checkbox(radio).unwrap().is_none());
+        assert_eq!(document.input_checkedness(radio), Some(true));
+        assert_eq!(document.input_indeterminate(radio), Some(true));
+        assert_eq!(document.mutation_revision(), before_revision);
+        assert_eq!(
+            document.memory_stats().checkedness_state_bytes,
+            before_memory.checkedness_state_bytes
+        );
     }
 
     #[test]

@@ -8756,6 +8756,50 @@ mod tests {
     }
 
     #[test]
+    fn canceled_click_on_selected_radio_preserves_indeterminateness() {
+        let generation = generation();
+        let (mut document, first, second, status_text) = document_with_radio_group_and_status();
+        document
+            .set_input_indeterminate(first, true)
+            .expect("radio accepts its independent indeterminate state");
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, first.index());
+        enqueue(&mut runner, task);
+
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "const first = document.getElementById('first'); const status = document.getElementById('status'); first.addEventListener('click', event => { status.firstChild.data = `click:${first.checked}:${first.indeterminate}`; event.preventDefault(); });"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(first))
+        });
+        assert!(matches!(
+            outcome,
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(first),
+                document.input_checkedness(second),
+                document.input_indeterminate(first),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((
+                Some(true),
+                Some(false),
+                Some(true),
+                Some("click:true:true".to_owned())
+            ))
+        );
+    }
+
+    #[test]
     fn disabled_radio_click_is_dropped_before_script_dispatch() {
         let generation = generation();
         let (mut document, first, second, _) = document_with_radio_group_and_status();
