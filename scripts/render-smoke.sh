@@ -7,15 +7,18 @@ cd "$root"
 
 actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-render-smoke.XXXXXX")
 absolute_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-absolute-position-render-smoke.XXXXXX")
+fixed_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-fixed-position-render-smoke.XXXXXX")
 gap_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-flex-gap-render-smoke.XXXXXX")
 textarea_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-textarea-render-smoke.XXXXXX")
 word_spacing_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-word-spacing-render-smoke.XXXXXX")
 letter_spacing_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-letter-spacing-render-smoke.XXXXXX")
-trap 'rm -f "$actual" "$absolute_actual" "$gap_actual" "$textarea_actual" "$word_spacing_actual" "$letter_spacing_actual"' EXIT HUP INT TERM
+trap 'rm -f "$actual" "$absolute_actual" "$fixed_actual" "$gap_actual" "$textarea_actual" "$word_spacing_actual" "$letter_spacing_actual"' EXIT HUP INT TERM
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/basic.html --dump >"$actual"
 diff -u tests/fixtures/basic.trace "$actual"
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/absolute-position.html --dump >"$absolute_actual"
 diff -u tests/fixtures/absolute-position.trace "$absolute_actual"
+cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/fixed-position.html --dump >"$fixed_actual"
+diff -u tests/fixtures/fixed-position.trace "$fixed_actual"
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/flex-gap-percent.html --dump >"$gap_actual"
 diff -u tests/fixtures/flex-gap-percent.trace "$gap_actual"
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/textarea.html --dump >"$textarea_actual"

@@ -633,6 +633,12 @@ pub fn build_display_list_with_images(
     let mut link_merge_allowed = false;
     let mut current_clip = None;
     let mut current_clip_context = None;
+    let mut viewport_fixed_content_started = false;
+    let mut viewport_fixed_marker_index = None;
+    let mut viewport_fixed_page_clip = None;
+    let mut viewport_fixed_page_clip_context = None;
+    let mut viewport_fixed_hit_test_start = None;
+    let mut viewport_fixed_text_region_start = None;
     let mut clip_cursor = ClipContextCursor::new(&layout.clip_contexts);
     for item in &layout.paint_order {
         let opacity_boundary = active_opacity_groups
@@ -700,6 +706,30 @@ pub fn build_display_list_with_images(
             } else {
                 active_block_scroll_ports.push(index);
             }
+        }
+        if !viewport_fixed_content_started
+            && layout
+                .viewport_fixed_start_order
+                .is_some_and(|start| item.node_order >= start)
+        {
+            flush_line_through(
+                &mut commands,
+                &mut pending_line_through_rects,
+                &mut pending_line_through_color,
+                &mut pending_line_through_style,
+            );
+            viewport_fixed_marker_index = Some(commands.len());
+            viewport_fixed_page_clip = Some(current_clip);
+            viewport_fixed_page_clip_context = Some(current_clip_context);
+            commands.push(DisplayCommand::BeginViewportFixed);
+            viewport_fixed_hit_test_start = Some(hit_test_items.len());
+            viewport_fixed_text_region_start = Some(text_hit_regions.len());
+            viewport_fixed_content_started = true;
+            current_clip = None;
+            current_clip_context = None;
+            below_text_decoration_commands = [None; 4];
+            active_below_text_decoration = None;
+            link_merge_allowed = false;
         }
         let clip_state = clip_cursor.clip_for_order(item.node_order);
         let clip_rect = clip_state.clip;
@@ -1225,14 +1255,18 @@ pub fn build_display_list_with_images(
 
     let mut peak_clip_stack_capacity_bytes = clip_cursor.capacity_bytes();
     drop(clip_cursor);
+    let main_commands_end = commands.len();
     let mut opacity_outline_commands = Vec::new();
+    let mut viewport_fixed_outline_command_start = None;
     if outlined_fragment_count != 0 {
         next_block_scroll_port = 0;
         next_opacity_group = 0;
         active_opacity_groups.clear();
         let mut outline_clip_cursor = ClipContextCursor::new(&layout.clip_contexts);
-        let mut outline_clip = current_clip;
-        let mut outline_clip_context = current_clip_context;
+        let mut outline_clip = viewport_fixed_page_clip.unwrap_or(current_clip);
+        let mut outline_clip_context =
+            viewport_fixed_page_clip_context.unwrap_or(current_clip_context);
+        let mut outline_fixed_content_started = false;
         for item in &layout.paint_order {
             while active_opacity_groups
                 .last()
@@ -1272,6 +1306,16 @@ pub fn build_display_list_with_images(
                 } else {
                     active_block_scroll_ports.push(index);
                 }
+            }
+            if !outline_fixed_content_started
+                && layout
+                    .viewport_fixed_start_order
+                    .is_some_and(|start| item.node_order >= start)
+            {
+                viewport_fixed_outline_command_start = Some(commands.len());
+                outline_fixed_content_started = true;
+                outline_clip = current_clip;
+                outline_clip_context = current_clip_context;
             }
             if !item.visible || item.kind != PaintItemKind::Box {
                 continue;
@@ -1320,6 +1364,11 @@ pub fn build_display_list_with_images(
                 }
             }
         }
+        if viewport_fixed_marker_index.is_some() && !outline_fixed_content_started {
+            viewport_fixed_outline_command_start = Some(commands.len());
+            outline_clip = current_clip;
+            outline_clip_context = current_clip_context;
+        }
         while let Some(index) = active_block_scroll_ports.pop() {
             block_scroll_ports[index].outline_command_end = commands.len();
         }
@@ -1342,6 +1391,39 @@ pub fn build_display_list_with_images(
         for build in &mut block_scroll_ports {
             build.outline_command_start = commands.len();
             build.outline_command_end = commands.len();
+        }
+    }
+
+    if let (Some(marker_index), Some(fixed_outline_start)) = (
+        viewport_fixed_marker_index,
+        viewport_fixed_outline_command_start,
+    ) {
+        let fixed_main_command_count = main_commands_end.saturating_sub(marker_index);
+        let page_outline_command_count = fixed_outline_start.saturating_sub(main_commands_end);
+        if page_outline_command_count != 0 {
+            commands[marker_index..fixed_outline_start].rotate_right(page_outline_command_count);
+            for build in &mut block_scroll_ports {
+                build.outline_command_start = move_page_outline_index_before_fixed(
+                    build.outline_command_start,
+                    main_commands_end,
+                    fixed_outline_start,
+                    fixed_main_command_count,
+                );
+                build.outline_command_end = move_page_outline_index_before_fixed(
+                    build.outline_command_end,
+                    main_commands_end,
+                    fixed_outline_start,
+                    fixed_main_command_count,
+                );
+            }
+            for outline in &mut opacity_outline_commands {
+                outline.command_index = move_page_outline_index_before_fixed(
+                    outline.command_index,
+                    main_commands_end,
+                    fixed_outline_start,
+                    fixed_main_command_count,
+                );
+            }
         }
     }
 
@@ -1399,8 +1481,8 @@ pub fn build_display_list_with_images(
 
     DisplayList {
         commands,
-        viewport_fixed_hit_test_start: None,
-        viewport_fixed_text_region_start: None,
+        viewport_fixed_hit_test_start,
+        viewport_fixed_text_region_start,
         clip_contexts: layout.clip_contexts.clone(),
         text_sources: layout.text_sources.clone(),
         image_resources: image_resources.clone(),
@@ -1980,6 +2062,19 @@ fn push_outline_commands(commands: &mut Vec<DisplayCommand>, fragment: &acro_lay
 fn push_outline_rect(commands: &mut Vec<DisplayCommand>, rect: Rect, color: Color) {
     if is_hittable_rect(rect) {
         push_border_rect(commands, rect, color);
+    }
+}
+
+fn move_page_outline_index_before_fixed(
+    index: usize,
+    main_commands_end: usize,
+    fixed_outline_start: usize,
+    fixed_main_command_count: usize,
+) -> usize {
+    if (main_commands_end..=fixed_outline_start).contains(&index) {
+        index.saturating_sub(fixed_main_command_count)
+    } else {
+        index
     }
 }
 
@@ -4971,6 +5066,48 @@ mod tests {
                         focused.rect.size.width + 10.0,
                         2.0,
                     ))
+        }));
+    }
+
+    #[test]
+    fn page_outlines_precede_fixed_content_and_fixed_outlines_follow_it() {
+        let page_outline_color = Color::rgb(220, 0, 0);
+        let fixed_outline_color = Color::rgb(0, 0, 220);
+        let document = parse(
+            "<div id='page' style='width:30px;height:20px;opacity:.5;outline:2px solid #dc0000'>page</div><div id='fixed' style='position:fixed;left:8px;top:8px;width:30px;height:20px;outline:2px solid #0000dc'>fixed</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let fixed_section = display
+            .commands
+            .iter()
+            .position(|command| matches!(command, DisplayCommand::BeginViewportFixed))
+            .unwrap();
+        let page_outline = display
+            .commands
+            .iter()
+            .position(|command| {
+                matches!(command,
+                DisplayCommand::FillRect { color, .. } if *color == page_outline_color)
+            })
+            .unwrap();
+        let fixed_outline = display
+            .commands
+            .iter()
+            .position(|command| {
+                matches!(command,
+                DisplayCommand::FillRect { color, .. } if *color == fixed_outline_color)
+            })
+            .unwrap();
+
+        assert!(page_outline < fixed_section);
+        assert!(fixed_section < fixed_outline);
+        assert!(display.opacity_outline_commands.iter().any(|outline| {
+            matches!(display.commands.get(outline.command_index),
+                Some(DisplayCommand::FillRect { color, .. }) if *color == page_outline_color)
         }));
     }
 

@@ -1987,6 +1987,61 @@ mod tests {
     }
 
     #[test]
+    fn fixed_text_stays_topmost_and_hit_testable_after_page_scroll() {
+        let document = parse(
+            "<a id='fixed' href='/fixed' style='display:block;position:fixed;left:10px;top:10px;width:40px;height:20px'>fixed</a><a id='page' href='/page' style='display:block;position:absolute;left:10px;top:110px;width:40px;height:20px'>page</a>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let fixed_text = layout
+            .text
+            .iter()
+            .find(|fragment| layout.text_sources.source(fragment.source) == Some("fixed"))
+            .unwrap();
+        let page_text = layout
+            .text
+            .iter()
+            .find(|fragment| layout.text_sources.source(fragment.source) == Some("page"))
+            .unwrap();
+        let fixed_node = fixed_text.node;
+        let page_node = page_text.node;
+        let point = Point::new(
+            fixed_text.rect.origin.x + 2.0,
+            fixed_text.rect.origin.y + 2.0,
+        );
+        let display = build_display_list(&layout);
+        assert!(display.viewport_fixed_hit_test_start.is_some());
+        assert!(
+            acro_paint::viewport_fixed_start(&display.commands)
+                .unwrap()
+                .is_some()
+        );
+        let mut scene = Scene::default();
+        scene.replace(&display);
+
+        assert!(scene.is_viewport_fixed_node(fixed_node));
+        assert!(!scene.is_viewport_fixed_node(page_node));
+        assert_eq!(
+            scene
+                .hit_test_text_region_with_point(point, Point::new(0.0, 100.0))
+                .map(|(region, _, fixed)| (region.node, fixed)),
+            Some((fixed_node, true))
+        );
+        assert_eq!(
+            scene.hit_test_topmost(point, Point::new(0.0, 100.0)),
+            Some(SceneHit::Text(fixed_node))
+        );
+        assert_eq!(
+            scene
+                .hit_test_link_region(point, Point::new(0.0, 100.0))
+                .map(|region| region.target.as_ref()),
+            Some("/fixed")
+        );
+    }
+
+    #[test]
     fn right_bottom_absolute_text_keeps_paint_and_hit_order_aligned() {
         let document = parse(
             "<div style='position:relative;width:40px;height:12px'><div style='position:absolute;left:0;top:0;width:40px;height:12px'>back</div><div style='position:absolute;right:0;bottom:0;width:40px;height:12px'>move</div></div>",

@@ -896,6 +896,7 @@ pub enum Position {
     Static,
     Relative,
     Absolute,
+    Fixed,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -1903,20 +1904,22 @@ fn sanitize_absolute_positions(
     styles: &mut [ComputedStyle],
     absolute_inset_overrides: &mut Vec<AbsoluteInsetOverride>,
 ) {
+    let mut fixed_subtree = Vec::new();
     for node_id in document.node_ids() {
         let Some(style) = styles.get(node_id.index()).copied() else {
             continue;
         };
-        if style.position != Position::Absolute {
+        if !matches!(style.position, Position::Absolute | Position::Fixed) {
             continue;
         }
 
+        let is_fixed = style.position == Position::Fixed;
         let uses_bottom = absolute_inset_overrides
             .binary_search_by_key(&node_id.index(), |inset| inset.node.index())
             .ok()
             .and_then(|index| absolute_inset_overrides.get(index))
             .is_some_and(|inset| inset.bottom);
-        let supported = matches!(document.node(node_id).map(|node| node.kind()),
+        let supported_shape = matches!(document.node(node_id).map(|node| node.kind()),
             Some(NodeKind::Element(element))
                 if supports_absolute_block_tag(&element.tag_name))
             && style.display == Display::Block
@@ -1928,26 +1931,43 @@ fn sanitize_absolute_positions(
                     if !matches!(parent_style.display, Display::Block | Display::Flex) {
                         return false;
                     }
-                    let mut ancestor = Some(parent_id);
-                    let mut positioned_ancestor = None;
-                    while let Some(ancestor_id) = ancestor {
-                        if styles[ancestor_id.index()].position != Position::Static {
-                            positioned_ancestor = Some(ancestor_id);
-                            break;
-                        }
-                        ancestor = document.node(ancestor_id).and_then(|node| node.parent());
-                    }
-                    match positioned_ancestor {
-                        Some(ancestor_id) => {
-                            ancestor_id == parent_id
-                                && (!uses_bottom
-                                    || (parent_style.height.is_some() && !parent_style.height_auto))
-                        }
-                        None => matches!(document.node(parent_id).map(|node| node.kind()),
+                    if is_fixed {
+                        matches!(document.node(parent_id).map(|node| node.kind()),
                             Some(NodeKind::Element(element))
-                                if matches!(element.tag_name.as_ref(), "html" | "body")),
+                                if element.tag_name.eq_ignore_ascii_case("html")
+                                    || element.tag_name.eq_ignore_ascii_case("body"))
+                    } else {
+                        let mut ancestor = Some(parent_id);
+                        let mut positioned_ancestor = None;
+                        while let Some(ancestor_id) = ancestor {
+                            if styles[ancestor_id.index()].position != Position::Static {
+                                positioned_ancestor = Some(ancestor_id);
+                                break;
+                            }
+                            ancestor = document.node(ancestor_id).and_then(|node| node.parent());
+                        }
+                        match positioned_ancestor {
+                            Some(ancestor_id) => {
+                                ancestor_id == parent_id
+                                    && (!uses_bottom
+                                        || (parent_style.height.is_some()
+                                            && !parent_style.height_auto))
+                            }
+                            None => matches!(document.node(parent_id).map(|node| node.kind()),
+                                Some(NodeKind::Element(element))
+                                    if element.tag_name.eq_ignore_ascii_case("html")
+                                        || element.tag_name.eq_ignore_ascii_case("body")),
+                        }
                     }
                 });
+        let supported = supported_shape
+            && (!is_fixed
+                || fixed_subtree_uses_bounded_layout(
+                    document,
+                    styles,
+                    node_id,
+                    &mut fixed_subtree,
+                ) && fixed_ancestors_use_bounded_layout(document, styles, node_id));
 
         if !supported {
             if let Some(style) = styles.get_mut(node_id.index()) {
@@ -1960,8 +1980,68 @@ fn sanitize_absolute_positions(
     absolute_inset_overrides.retain(|inset| {
         styles
             .get(inset.node.index())
-            .is_some_and(|style| style.position == Position::Absolute)
+            .is_some_and(|style| matches!(style.position, Position::Absolute | Position::Fixed))
     });
+}
+
+fn fixed_subtree_uses_bounded_layout(
+    document: &Document,
+    styles: &[ComputedStyle],
+    root: NodeId,
+    pending: &mut Vec<NodeId>,
+) -> bool {
+    pending.clear();
+    pending.push(root);
+    while let Some(node_id) = pending.pop() {
+        let Some(node) = document.node(node_id) else {
+            continue;
+        };
+        let Some(style) = styles.get(node_id.index()).copied() else {
+            continue;
+        };
+        if style.display == Display::None {
+            continue;
+        }
+        if (style.opacity < 1.0 && matches!(style.display, Display::Block | Display::Flex))
+            || is_block_scroll_port(style)
+        {
+            return false;
+        }
+        let mut child = node.first_child();
+        while let Some(child_id) = child {
+            pending.push(child_id);
+            child = document
+                .node(child_id)
+                .and_then(|child_node| child_node.next_sibling());
+        }
+    }
+    true
+}
+
+fn fixed_ancestors_use_bounded_layout(
+    document: &Document,
+    styles: &[ComputedStyle],
+    root: NodeId,
+) -> bool {
+    let mut ancestor = document.node(root).and_then(|node| node.parent());
+    while let Some(node_id) = ancestor {
+        let Some(style) = styles.get(node_id.index()).copied() else {
+            return false;
+        };
+        if (style.opacity < 1.0 && matches!(style.display, Display::Block | Display::Flex))
+            || is_block_scroll_port(style)
+        {
+            return false;
+        }
+        ancestor = document.node(node_id).and_then(|node| node.parent());
+    }
+    true
+}
+
+fn is_block_scroll_port(style: ComputedStyle) -> bool {
+    style.display == Display::Block
+        && (matches!(style.overflow_x, Overflow::Auto | Overflow::Scroll)
+            || matches!(style.overflow_y, Overflow::Auto | Overflow::Scroll))
 }
 
 fn supports_absolute_block_tag(tag_name: &str) -> bool {
@@ -2741,7 +2821,7 @@ impl ComputedStyle {
                 .top
                 .unwrap_or_else(|| -offsets.bottom.unwrap_or(0.0));
             None
-        } else if self.position == Position::Absolute {
+        } else if matches!(self.position, Position::Absolute | Position::Fixed) {
             let horizontal = match (offsets.left, offsets.right) {
                 (Some(left), Some(right)) if left.is_finite() && right.is_finite() => {
                     Some((left, false))
@@ -6282,6 +6362,56 @@ mod tests {
                 styles.get(node_with_id(&document, id)).position,
                 Position::Static,
                 "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn fixed_position_is_limited_to_direct_root_blocks_with_bounded_subtrees() {
+        let document = parse(
+            "<div id='fixed-left' style='position:fixed;left:5px;top:7px;width:20px;height:10px'></div><div id='fixed-far' style='position:fixed;inset:auto 3px 4px auto;width:20px;height:10px'></div><div id='fixed-no-width' style='position:fixed;left:1px;top:2px;width:auto;height:10px'></div><div id='fixed-opacity' style='position:fixed;left:1px;top:2px;width:20px;height:10px;opacity:.5'></div><div id='fixed-descendant-opacity' style='position:fixed;left:1px;top:2px;width:20px;height:10px'><div style='opacity:.5'></div></div><div id='fixed-scrollport' style='position:fixed;left:1px;top:2px;width:20px;height:10px'><div style='display:block;overflow:auto'></div></div><div id='fixed-nested-parent' style='position:relative'><div id='fixed-nested' style='position:fixed;left:1px;top:2px;width:20px;height:10px'></div></div><img id='fixed-image' style='position:fixed;left:1px;top:2px;width:20px;height:10px'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(style_for("fixed-left").position, Position::Fixed);
+        assert_eq!(style_for("fixed-left").relative_offset_x, 5.0);
+        assert_eq!(style_for("fixed-left").relative_offset_y, 7.0);
+        assert_eq!(style_for("fixed-far").position, Position::Fixed);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "fixed-far")),
+            AbsoluteInsetEdges {
+                right: true,
+                bottom: true,
+            }
+        );
+        for id in [
+            "fixed-no-width",
+            "fixed-opacity",
+            "fixed-descendant-opacity",
+            "fixed-scrollport",
+            "fixed-nested",
+            "fixed-image",
+        ] {
+            assert_eq!(style_for(id).position, Position::Static, "{id}");
+        }
+        assert_eq!(styles.memory_stats().absolute_inset_override_count, 1);
+    }
+
+    #[test]
+    fn fixed_position_falls_back_under_root_opacity_or_scrollports() {
+        for root_style in ["opacity:.5", "overflow-y:auto"] {
+            let document = parse(&format!(
+                "<style>body{{{root_style}}}</style><div id='fixed' style='position:fixed;left:1px;top:2px;width:20px;height:10px'></div>"
+            ))
+            .unwrap();
+            let styles = compute_styles(&document);
+
+            assert_eq!(
+                styles.get(node_with_id(&document, "fixed")).position,
+                Position::Static,
+                "body style {root_style}"
             );
         }
     }

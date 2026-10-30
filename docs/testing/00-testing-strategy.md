@@ -285,4 +285,9 @@ Scene tests check overlapping text hit order against paint order, and an engine 
 capacity in render memory statistics. The fixture trace covers nested right/bottom positioning and
 over-constrained insets. Layout tests also verify that a trailing absolute child does not increase
 visual-order scratch capacity. The implementation scope and feature-specific verification are
-recorded in [absolute-positioning evidence](../evidence/absolute-positioning.md).
+recorded in [absolute-positioning evidence](../evidence/absolute-positioning.md). Fixed-position tests
+cover parser/cascade fallback for unsupported ancestors and subtrees, direct-root anchoring independent
+of root translation, exclusion from flow/page extents, final page paint order, outline command and
+opacity-sidecar ordering, and fixed/page scene hits under nonzero scroll. A deterministic fixture trace
+checks page outlines before fixed content and fixed outlines afterward; it does not establish native
+pixel output or physical input. See [fixed-positioning evidence](../evidence/fixed-positioning.md).

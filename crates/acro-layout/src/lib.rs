@@ -533,6 +533,8 @@ pub struct LayoutOutput {
     pub block_scroll_ports: Vec<BlockScrollPort>,
     pub opacity_groups: Vec<LayoutOpacityGroup>,
     pub paint_order: Vec<PaintItem>,
+    /// First visual node order occupied by viewport-fixed content, after out-of-flow ordering.
+    pub viewport_fixed_start_order: Option<u32>,
     pub clip_contexts: Vec<ClipContext>,
     pub copy_text_nodes: Vec<CopyTextNode>,
     pub text_sources: TextResources,
@@ -829,7 +831,7 @@ fn layout_document_with_tab_refinement_limit(
     let mut node_order = vec![u32::MAX; document.len()];
     let mut flex_paint_parents = Vec::new();
     let mut has_opacity_group_candidate = false;
-    let mut needs_absolute_visual_order = false;
+    let mut needs_out_of_flow_visual_order = false;
     let mut next_node_order = 0_u32;
     let mut events = vec![Event::Visit {
         node_id: document.root(),
@@ -887,10 +889,11 @@ fn layout_document_with_tab_refinement_limit(
                     style.overflow_y = Overflow::Visible;
                 }
                 has_opacity_group_candidate |= is_opacity_group_candidate(node, style);
-                if style.position == Position::Absolute {
-                    needs_absolute_visual_order |= node
-                        .next_sibling()
-                        .is_some_and(|next| styles.get(next).position != Position::Absolute);
+                let position_rank = positioned_paint_rank(style.position);
+                if position_rank != 0 {
+                    needs_out_of_flow_visual_order |= node.next_sibling().is_some_and(|next| {
+                        position_rank > positioned_paint_rank(styles.get(next).position)
+                    });
                 }
                 if style.display == Display::None {
                     continue;
@@ -1886,32 +1889,38 @@ fn layout_document_with_tab_refinement_limit(
                         );
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
-                        let absolute_origin = if style.position == Position::Absolute {
-                            Some(absolute_block_origin(
-                                document,
-                                &flow,
-                                &output.boxes,
-                                styles,
-                                AbsoluteBlockPosition {
-                                    node: node_id,
-                                    style,
-                                    inset_edges: styles.absolute_inset_edges(node_id),
-                                    viewport,
-                                },
-                            )?)
-                        } else {
-                            None
-                        };
-                        let absolute_restore = absolute_origin.map(|origin| {
+                        let positioned_origin =
+                            if matches!(style.position, Position::Absolute | Position::Fixed) {
+                                Some(positioned_block_origin(
+                                    document,
+                                    &flow,
+                                    &output.boxes,
+                                    styles,
+                                    PositionedBlockPosition {
+                                        node: node_id,
+                                        style,
+                                        inset_edges: styles.absolute_inset_edges(node_id),
+                                        viewport,
+                                        fixed: style.position == Position::Fixed,
+                                    },
+                                )?)
+                            } else {
+                                None
+                            };
+                        let positioned_restore = positioned_origin.map(|origin| {
                             let restore = (
                                 flow.y,
                                 flow.pending_block_margin.take().map(|(_, margin)| margin),
+                                flow.overflow_bottom,
                             );
+                            if style.position == Position::Fixed {
+                                flow.overflow_bottom = None;
+                            }
                             flow.y = origin.y;
                             restore
                         });
                         let (top_strut, top_collapsed_with_parent, start_y) =
-                            if absolute_origin.is_some() {
+                            if positioned_origin.is_some() {
                                 (MarginStrut::default(), false, flow.y)
                             } else {
                                 flow.begin_block(
@@ -1923,7 +1932,7 @@ fn layout_document_with_tab_refinement_limit(
                                     &mut output.boxes,
                                 )
                             };
-                        let box_x = absolute_origin
+                        let box_x = positioned_origin
                             .map_or(flow.line_start_x + style.margin_left, |origin| origin.x);
                         let width_basis = containing_block_width(&flow);
                         let horizontal_edges = style.padding_left
@@ -1993,11 +2002,18 @@ fn layout_document_with_tab_refinement_limit(
                                 .blocks
                                 .last()
                                 .is_some_and(|parent| parent.tracks_horizontal_extent);
-                        let previous_output_offset = flow.enter_position(
-                            style.position,
-                            style.relative_offset_x,
-                            style.relative_offset_y,
-                        );
+                        let previous_output_offset = if style.position == Position::Fixed {
+                            let previous = (flow.output_offset_x, flow.output_offset_y);
+                            flow.output_offset_x = 0.0;
+                            flow.output_offset_y = 0.0;
+                            previous
+                        } else {
+                            flow.enter_position(
+                                style.position,
+                                style.relative_offset_x,
+                                style.relative_offset_y,
+                            )
+                        };
                         let box_index = output.boxes.len();
                         let mut box_rect = Rect::new(box_x, start_y, box_width, 0.0);
                         offset_rect(&mut box_rect, flow.output_offset_x, flow.output_offset_y);
@@ -2040,8 +2056,10 @@ fn layout_document_with_tab_refinement_limit(
                             margin_bottom: MarginStrut::from_margin(style.margin_bottom),
                             top_strut,
                             top_collapsed_with_parent,
-                            allows_margin_collapse: style.position != Position::Absolute
-                                && style.display != Display::Flex
+                            allows_margin_collapse: !matches!(
+                                style.position,
+                                Position::Absolute | Position::Fixed
+                            ) && style.display != Display::Flex
                                 && !contains_child_margins
                                 && element.tag_name.as_ref() != "html",
                             previous_line_start_x,
@@ -2052,17 +2070,24 @@ fn layout_document_with_tab_refinement_limit(
                             previous_tab_stop_font,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
-                            role: if let Some((previous_y, previous_pending_block_margin)) =
-                                absolute_restore
-                            {
-                                BlockRole::Absolute {
+                            role: match positioned_restore {
+                                Some((
                                     previous_y,
                                     previous_pending_block_margin,
+                                    previous_overflow_bottom,
+                                )) if style.position == Position::Fixed => BlockRole::Fixed {
+                                    previous_y,
+                                    previous_pending_block_margin,
+                                    previous_overflow_bottom,
+                                },
+                                Some((previous_y, previous_pending_block_margin, _)) => {
+                                    BlockRole::Absolute {
+                                        previous_y,
+                                        previous_pending_block_margin,
+                                    }
                                 }
-                            } else if element.tag_name.as_ref() == "table" {
-                                BlockRole::Table
-                            } else {
-                                BlockRole::Normal
+                                None if element.tag_name.as_ref() == "table" => BlockRole::Table,
+                                None => BlockRole::Normal,
                             },
                             content_start_y,
                             has_in_flow_content: false,
@@ -2600,7 +2625,7 @@ fn layout_document_with_tab_refinement_limit(
     let mut clip_subtree_lengths = Vec::new();
     let visual_order_scratch_bytes = if flex_paint_parents.is_empty()
         && !has_opacity_group_candidate
-        && !needs_absolute_visual_order
+        && !needs_out_of_flow_visual_order
     {
         0
     } else {
@@ -2667,6 +2692,11 @@ fn layout_document_with_tab_refinement_limit(
     }
     debug_assert_eq!(next_scroll_port, output.block_scroll_ports.len());
     let clip_parent_stack_capacity_bytes = assign_clip_context_parents(&mut output.clip_contexts)?;
+    output.viewport_fixed_start_order = document
+        .node_ids()
+        .filter(|node_id| styles.get(*node_id).position == Position::Fixed)
+        .filter_map(|node_id| node_order.get(node_id.index()).copied())
+        .min();
     let (paint_order, order_scratch_bytes) = build_paint_order(
         &output.boxes,
         &output.images,
@@ -2691,6 +2721,12 @@ fn layout_document_with_tab_refinement_limit(
                 .map_or(flow.y, |bottom| flow.y.max(bottom)),
         ),
         |(visible_right, visible_bottom), item| {
+            if output
+                .viewport_fixed_start_order
+                .is_some_and(|start| item.node_order >= start)
+            {
+                return (visible_right, visible_bottom);
+            }
             let rect = match item.kind {
                 PaintItemKind::Box => output
                     .boxes
@@ -2937,12 +2973,14 @@ fn build_visual_node_order(
             .unwrap_or(false)
         {
             children.sort_unstable_by_key(|child_id| {
+                let position = styles.get(*child_id).position;
+                let position_rank = positioned_paint_rank(position);
                 (
-                    styles.get(*child_id).position == Position::Absolute,
-                    if styles.get(*child_id).position == Position::Absolute {
-                        0
-                    } else {
+                    position_rank,
+                    if position_rank == 0 {
                         styles.get(*child_id).order
+                    } else {
+                        0
                     },
                     node_order
                         .get(child_id.index())
@@ -2952,11 +2990,11 @@ fn build_visual_node_order(
             });
         } else if children
             .iter()
-            .any(|child_id| styles.get(*child_id).position == Position::Absolute)
+            .any(|child_id| positioned_paint_rank(styles.get(*child_id).position) != 0)
         {
             children.sort_unstable_by_key(|child_id| {
                 (
-                    styles.get(*child_id).position == Position::Absolute,
+                    positioned_paint_rank(styles.get(*child_id).position),
                     node_order
                         .get(child_id.index())
                         .copied()
@@ -2984,6 +3022,14 @@ fn build_visual_node_order(
                 .capacity()
                 .saturating_mul(std::mem::size_of::<usize>()),
         )
+}
+
+fn positioned_paint_rank(position: Position) -> u8 {
+    match position {
+        Position::Static | Position::Relative => 0,
+        Position::Absolute => 1,
+        Position::Fixed => 2,
+    }
 }
 
 fn is_opacity_group_candidate(node: &acro_dom::Node, style: ComputedStyle) -> bool {
@@ -3060,25 +3106,27 @@ fn image_dimension(element: &acro_dom::ElementData, name: &str) -> Option<f32> {
 }
 
 #[derive(Clone, Copy)]
-struct AbsoluteBlockPosition {
+struct PositionedBlockPosition {
     node: NodeId,
     style: ComputedStyle,
     inset_edges: AbsoluteInsetEdges,
     viewport: Size,
+    fixed: bool,
 }
 
-fn absolute_block_origin(
+fn positioned_block_origin(
     document: &Document,
     flow: &Flow,
     boxes: &[BoxFragment],
     styles: &StyleTree,
-    positioning: AbsoluteBlockPosition,
+    positioning: PositionedBlockPosition,
 ) -> Result<Point, LayoutError> {
-    let AbsoluteBlockPosition {
+    let PositionedBlockPosition {
         node: node_id,
         style,
         inset_edges,
         viewport,
+        fixed,
     } = positioning;
     let horizontal_edges = style.padding_left
         + style.padding_right
@@ -3105,10 +3153,11 @@ fn absolute_block_origin(
         .and_then(|node| node.parent())
         .ok_or(LayoutError::InvalidTextMetrics)?;
     let parent_style = styles.get(parent_id);
-    let (padding_origin_x, padding_origin_y, padding_width, padding_height) = if matches!(
-        parent_style.position,
-        Position::Relative | Position::Absolute
-    ) {
+    let (padding_origin_x, padding_origin_y, padding_width, padding_height) = if !fixed
+        && matches!(
+            parent_style.position,
+            Position::Relative | Position::Absolute | Position::Fixed
+        ) {
         let context = flow.blocks.last().ok_or(LayoutError::InvalidTextMetrics)?;
         let fragment = context
             .box_index
@@ -4349,8 +4398,9 @@ fn build_flex_context(
     let mut tallest_item_height = 0.0_f32;
     let mut previous_order = None;
     let mut paint_order_changed = false;
-    let mut has_absolute_item = false;
-    let mut has_in_flow_after_absolute = false;
+    let mut has_out_of_flow_item = false;
+    let mut has_fixed_item = false;
+    let mut has_in_flow_after_out_of_flow = false;
     let mut child = document.node(node_id)?.first_child();
     while let Some(child_id) = child {
         let child_node = document.node(child_id)?;
@@ -4360,11 +4410,15 @@ fn build_flex_context(
         if child_style.display == Display::None {
             continue;
         }
-        if child_style.position == Position::Absolute {
-            has_absolute_item = true;
+        if matches!(child_style.position, Position::Absolute | Position::Fixed) {
+            if child_style.position == Position::Absolute && has_fixed_item {
+                paint_order_changed = true;
+            }
+            has_out_of_flow_item = true;
+            has_fixed_item |= child_style.position == Position::Fixed;
             continue;
         }
-        has_in_flow_after_absolute |= has_absolute_item;
+        has_in_flow_after_out_of_flow |= has_out_of_flow_item;
         let NodeKind::Element(element) = child_node.kind() else {
             match child_node.kind() {
                 NodeKind::Text(text)
@@ -4655,7 +4709,7 @@ fn build_flex_context(
         }
     }
 
-    paint_order_changed |= has_absolute_item && has_in_flow_after_absolute;
+    paint_order_changed |= has_out_of_flow_item && has_in_flow_after_out_of_flow;
 
     let mut ordered_items = Vec::new();
     if paint_order_changed {
@@ -7442,6 +7496,11 @@ enum BlockRole {
         previous_y: f32,
         previous_pending_block_margin: Option<MarginStrut>,
     },
+    Fixed {
+        previous_y: f32,
+        previous_pending_block_margin: Option<MarginStrut>,
+        previous_overflow_bottom: Option<f32>,
+    },
     TableCell(usize),
 }
 
@@ -8905,7 +8964,16 @@ impl Flow {
             BlockRole::Absolute {
                 previous_y,
                 previous_pending_block_margin,
-            } => Some((previous_y, previous_pending_block_margin)),
+            } => Some((previous_y, previous_pending_block_margin, None)),
+            BlockRole::Fixed {
+                previous_y,
+                previous_pending_block_margin,
+                previous_overflow_bottom,
+            } => Some((
+                previous_y,
+                previous_pending_block_margin,
+                Some(previous_overflow_bottom),
+            )),
             _ => None,
         };
         match context.role {
@@ -8927,7 +8995,7 @@ impl Flow {
                     self.y = row.start_y;
                 }
             }
-            BlockRole::Absolute { .. } => {}
+            BlockRole::Absolute { .. } | BlockRole::Fixed { .. } => {}
         }
         self.blocks.pop();
         self.block_depth = self.block_depth.saturating_sub(1);
@@ -8945,10 +9013,15 @@ impl Flow {
         self.tab_stop_font = context.previous_tab_stop_font;
         self.output_offset_x = context.previous_output_offset_x;
         self.output_offset_y = context.previous_output_offset_y;
-        if let Some((previous_y, previous_pending_block_margin)) = out_of_flow_restore {
+        if let Some((previous_y, previous_pending_block_margin, previous_overflow_bottom)) =
+            out_of_flow_restore
+        {
             self.y = previous_y;
             self.pending_block_margin =
                 previous_pending_block_margin.map(|margin| (self.block_depth, margin));
+            if let Some(previous_overflow_bottom) = previous_overflow_bottom {
+                self.overflow_bottom = previous_overflow_bottom;
+            }
         }
         self.x = context.previous_line_start_x;
         if let Some(parent) = self.blocks.last_mut() {
@@ -8956,7 +9029,10 @@ impl Flow {
                 parent.has_in_flow_content |= !collapsed_empty;
                 parent.last_child_is_block = true;
             }
-            if parent.tracks_horizontal_extent && context.tracks_horizontal_extent {
+            if parent.tracks_horizontal_extent
+                && context.tracks_horizontal_extent
+                && !matches!(context.role, BlockRole::Fixed { .. })
+            {
                 let child_right = if context.clips_overflow_x {
                     context.border_right_x
                 } else {
@@ -13033,6 +13109,69 @@ mod tests {
                 .unwrap()
         };
         assert!(paint_rank("direct") > paint_rank("inner"));
+    }
+
+    #[test]
+    fn fixed_blocks_anchor_to_the_viewport_without_advancing_flow_or_page_extent() {
+        let document = parse(include_str!("../../../tests/fixtures/fixed-position.html")).unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 90.0), &FixedMeasurer).unwrap();
+        let box_for = |target: &str| {
+            output
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, target))
+                .unwrap()
+        };
+
+        assert_eq!(box_for("fixed-first").rect, Rect::new(5.0, 7.0, 20.0, 10.0));
+        assert_eq!(
+            box_for("fixed-link").rect,
+            Rect::new(66.0, 72.0, 30.0, 12.0)
+        );
+        assert_eq!(box_for("fixed-long").rect, Rect::new(0.0, 0.0, 10.0, 300.0));
+        assert_eq!(box_for("flow-before").rect.origin.x, 9.0);
+        assert_eq!(box_for("flow-before").rect.origin.y, 11.0);
+        assert_eq!(
+            box_for("absolute-page").rect.origin,
+            Point::new(14.0, 118.0)
+        );
+        assert!(output.viewport_fixed_start_order.is_some());
+
+        let document_without_fixed = parse(
+            "<style>body { position:relative;left:9px;top:11px;margin:0 } #before{height:20px} #page{position:absolute;left:5px;top:107px;width:20px;height:10px} #after{height:15px}</style><body><div id='before'></div><div id='page'></div><div id='after'></div></body>",
+        )
+        .unwrap();
+        let styles_without_fixed = compute_styles(&document_without_fixed);
+        let output_without_fixed = layout_document(
+            &document_without_fixed,
+            &styles_without_fixed,
+            Size::new(100.0, 90.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert_eq!(output.content_size, output_without_fixed.content_size);
+        let flow_after_without_fixed = output_without_fixed
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == node_with_id(&document_without_fixed, "after"))
+            .unwrap();
+        assert_eq!(box_for("flow-after").rect, flow_after_without_fixed.rect);
+
+        let paint_rank = |target: &str| {
+            let node = node_with_id(&document, target);
+            output
+                .paint_order
+                .iter()
+                .position(|item| {
+                    item.kind == super::PaintItemKind::Box
+                        && output.boxes[item.fragment_index].node == node
+                })
+                .unwrap()
+        };
+        assert!(paint_rank("fixed-link") > paint_rank("absolute-page"));
+        assert!(paint_rank("fixed-long") > paint_rank("fixed-link"));
     }
 
     #[test]

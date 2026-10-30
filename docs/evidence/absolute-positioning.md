@@ -45,8 +45,9 @@ Its stack-level paint model is specified in [§9.9.1](https://www.w3.org/TR/CSS2
 Acrolium currently assumes LTR because `direction` is unsupported. Its direct sibling order is a
 bounded implementation rule, not full stacking-context conformance. Auto/intrinsic sizing,
 percentages, margins, non-initial min/max sizing, replaced and table elements, inline positioning,
-static intermediaries, general positioned descendants, `z-index`, fixed and sticky positioning
-remain unsupported.
+static intermediaries, general positioned descendants and `z-index` remain unsupported. Fixed positioning has a separate
+bounded direct-root subset in [fixed-positioning evidence](fixed-positioning.md); sticky positioning
+remains unsupported.
 
 ## Correctness evidence
 

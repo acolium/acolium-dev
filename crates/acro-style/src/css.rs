@@ -3733,6 +3733,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 "static" => Some(Property::Position(Position::Static)),
                 "relative" => Some(Property::Position(Position::Relative)),
                 "absolute" => Some(Property::Position(Position::Absolute)),
+                "fixed" => Some(Property::Position(Position::Fixed)),
                 _ => None,
             }
             .into_iter()
@@ -7421,6 +7422,7 @@ mod tests {
                 Property::Right(None),
                 Property::Top(Some(0.0)),
                 Property::Bottom(Some(3.0)),
+                Property::Position(Position::Fixed),
             ]
         );
         assert_eq!(
