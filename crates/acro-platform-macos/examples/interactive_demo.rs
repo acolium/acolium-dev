@@ -8446,6 +8446,10 @@ mod demo {
                     .focused_target()
                     .and_then(|target| self.scene.clip_context_id_for_node(target))
                     .unwrap_or(acro_paint::NO_CLIP_CONTEXT_ID);
+                let focus_viewport_fixed = self
+                    .keyboard
+                    .focused_target()
+                    .is_some_and(|target| self.scene.is_viewport_fixed_node(target));
                 let focus_overlays =
                     focus_outline
                         .into_iter()
@@ -8453,24 +8457,11 @@ mod demo {
                         .map(move |rect| OverlayRect {
                             rect,
                             clip_context_id: focus_target,
+                            viewport_fixed: focus_viewport_fixed,
                         });
                 if image_selection_active {
-                    let image_clip = self
-                        .images
-                        .selected_image(&self.scene)
-                        .map_or(acro_paint::NO_CLIP_CONTEXT_ID, |selection| {
-                            selection.clip_context_id
-                        });
                     return self.scene.set_selection_overlays(
-                        self.images
-                            .selection_rects()
-                            .iter()
-                            .copied()
-                            .map(move |rect| OverlayRect {
-                                rect,
-                                clip_context_id: image_clip,
-                            })
-                            .chain(focus_overlays),
+                        self.images.selection_overlays().chain(focus_overlays),
                     );
                 }
                 return self
@@ -8486,10 +8477,12 @@ mod demo {
                         .hovered_link_outline(&self.scene)
                         .map(|outline| (self.links.hovered_link(), outline))
                 });
-            let clip_context_id = link_outline
-                .and_then(|(target, _)| target)
+            let outline_target = link_outline.and_then(|(target, _)| target);
+            let clip_context_id = outline_target
                 .and_then(|target| self.scene.clip_context_id_for_node(target))
                 .unwrap_or(acro_paint::NO_CLIP_CONTEXT_ID);
+            let viewport_fixed =
+                outline_target.is_some_and(|target| self.scene.is_viewport_fixed_node(target));
             self.scene.set_selection_overlays(
                 link_outline
                     .into_iter()
@@ -8497,6 +8490,7 @@ mod demo {
                     .map(move |rect| OverlayRect {
                         rect,
                         clip_context_id,
+                        viewport_fixed,
                     }),
             )
         }

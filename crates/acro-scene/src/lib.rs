@@ -11,7 +11,7 @@ use acro_layout::{
 use acro_paint::{
     DisplayCommand, DisplayList, HitTestItem, ImageHitRegion, LinkHitRegion, NO_CLIP_CONTEXT_ID,
     PaintOpacityGroup, PaintOpacityOutlineCommand, TextHitRegion, ViewportOverlayError,
-    viewport_overlay_start,
+    viewport_fixed_start, viewport_overlay_start,
 };
 use acro_style::Color;
 use acro_text::{ShapedText, ShapedTextId, TextResourceId, TextResources};
@@ -37,6 +37,7 @@ pub enum SceneHit {
 pub struct OverlayRect {
     pub rect: Rect,
     pub clip_context_id: u32,
+    pub viewport_fixed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,6 +76,7 @@ impl OverlayRect {
         Self {
             rect,
             clip_context_id: NO_CLIP_CONTEXT_ID,
+            viewport_fixed: false,
         }
     }
 }
@@ -107,6 +109,7 @@ pub struct SceneResourceStats {
     pub copy_text_node_capacity: usize,
     pub selection_rect_count: usize,
     pub selection_rect_capacity: usize,
+    pub selection_coordinate_capacity_bytes: usize,
     pub scrollbar_overlay_count: usize,
     pub scrollbar_overlay_capacity: usize,
     pub viewport_feedback_rect_count: usize,
@@ -139,10 +142,13 @@ pub struct Scene {
     clip_context_has_child: Vec<bool>,
     block_scroll_offset_revision: u64,
     hit_test_items: Vec<HitTestItem>,
+    viewport_fixed_hit_test_start: Option<usize>,
+    viewport_fixed_text_region_start: Option<usize>,
     canvas_cursor: Option<Cursor>,
     copy_text_nodes: Vec<CopyTextNode>,
     selection_rects: Vec<acro_geometry::Rect>,
     selection_clip_context_ids: Vec<u32>,
+    selection_viewport_fixed: Vec<bool>,
     scrollbar_overlays: [Option<ScrollbarOverlayRect>; MAX_SCROLLBAR_OVERLAYS],
     scrollbar_overlay_count: usize,
     selection_overlay_revision: u64,
@@ -467,10 +473,71 @@ impl Scene {
             .iter()
             .copied()
             .zip(self.selection_clip_context_ids.iter().copied())
-            .map(|(rect, clip_context_id)| OverlayRect {
+            .zip(self.selection_viewport_fixed.iter().copied())
+            .map(|((rect, clip_context_id), viewport_fixed)| OverlayRect {
                 rect,
                 clip_context_id,
+                viewport_fixed,
             })
+    }
+
+    #[must_use]
+    pub fn is_viewport_fixed_text_region(&self, index: usize) -> bool {
+        self.viewport_fixed_text_region_start
+            .is_some_and(|start| index >= start && index < self.text_hit_regions.len())
+    }
+
+    #[must_use]
+    pub fn is_viewport_fixed_image_region(&self, index: usize) -> bool {
+        self.hit_test_items
+            .iter()
+            .enumerate()
+            .any(|(item_index, item)| {
+                matches!(item, HitTestItem::Image { region_index, .. } if *region_index == index)
+                    && self.is_viewport_fixed_hit_test_item(item_index)
+            })
+    }
+
+    #[must_use]
+    pub fn is_viewport_fixed_node(&self, node: NodeId) -> bool {
+        self.hit_test_items
+            .iter()
+            .enumerate()
+            .any(|(item_index, item)| {
+                let targets_node = match *item {
+                    HitTestItem::Box { node: target, .. } => target == node,
+                    HitTestItem::Text {
+                        region_index,
+                        link_region_index,
+                        ..
+                    } => {
+                        self.text_hit_regions
+                            .get(region_index)
+                            .is_some_and(|region| region.node == node)
+                            || link_region_index
+                                .and_then(|index| self.link_hit_regions.get(index))
+                                .is_some_and(|region| region.target_node == node)
+                    }
+                    HitTestItem::Image {
+                        region_index,
+                        link_region_index,
+                        ..
+                    } => {
+                        self.image_hit_regions
+                            .get(region_index)
+                            .is_some_and(|region| region.node == node)
+                            || link_region_index
+                                .and_then(|index| self.link_hit_regions.get(index))
+                                .is_some_and(|region| region.target_node == node)
+                    }
+                };
+                targets_node && self.is_viewport_fixed_hit_test_item(item_index)
+            })
+    }
+
+    fn is_viewport_fixed_hit_test_item(&self, index: usize) -> bool {
+        self.viewport_fixed_hit_test_start
+            .is_some_and(|start| index >= start && index < self.hit_test_items.len())
     }
 
     pub fn scrollbar_overlays(&self) -> impl Iterator<Item = ScrollbarOverlayRect> + Clone + '_ {
@@ -527,8 +594,10 @@ impl Scene {
     /// Linked text includes its merged link bounds, including inline whitespace gaps.
     #[must_use]
     pub fn hit_test_topmost(&self, point: Point, scroll_offset: Point) -> Option<SceneHit> {
-        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        match self.topmost_hit_test_item(document_point, true, true)?.1 {
+        match self
+            .topmost_hit_test_item(point, scroll_offset, true, true)?
+            .1
+        {
             HitTestItem::Box { node, .. } => Some(SceneHit::Box(node)),
             HitTestItem::Text { region_index, .. } => self
                 .text_hit_regions
@@ -630,11 +699,13 @@ impl Scene {
             .selection_rects
             .iter()
             .copied()
-            .zip(self.selection_clip_context_ids.iter().copied());
+            .zip(self.selection_clip_context_ids.iter().copied())
+            .zip(self.selection_viewport_fixed.iter().copied());
         let mut next = overlays.clone().filter(|overlay| is_drawable(overlay.rect));
         let same = loop {
             match (current.next(), next.next()) {
-                (Some(current), Some(next)) if current == (next.rect, next.clip_context_id) => {}
+                (Some(current), Some(next))
+                    if current == ((next.rect, next.clip_context_id), next.viewport_fixed) => {}
                 (None, None) => break true,
                 _ => break false,
             }
@@ -644,10 +715,12 @@ impl Scene {
         }
         self.selection_rects.clear();
         self.selection_clip_context_ids.clear();
+        self.selection_viewport_fixed.clear();
         for overlay in overlays.filter(|overlay| is_drawable(overlay.rect)) {
             self.selection_rects.push(overlay.rect);
             self.selection_clip_context_ids
                 .push(overlay.clip_context_id);
+            self.selection_viewport_fixed.push(overlay.viewport_fixed);
         }
         self.selection_overlay_revision = self.selection_overlay_revision.wrapping_add(1);
         true
@@ -719,7 +792,7 @@ impl Scene {
 
         for (item_index, item) in self.hit_test_items.iter().enumerate().rev() {
             let (geometry_point, clip_point) =
-                self.hit_test_points_for_item(item_index, document_point);
+                self.hit_test_points_for_item(item_index, point, document_point);
             match *item {
                 HitTestItem::Box {
                     node,
@@ -823,18 +896,41 @@ impl Scene {
         point: Point,
         scroll_offset: Point,
     ) -> Option<&TextHitRegion> {
-        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
+        self.hit_test_text_region_with_point(point, scroll_offset)
+            .map(|(region, _, _)| region)
+    }
+
+    /// Returns the topmost text hit with the geometry point in that item's coordinate space.
+    #[must_use]
+    pub fn hit_test_text_region_with_point(
+        &self,
+        viewport_point: Point,
+        scroll_offset: Point,
+    ) -> Option<(&TextHitRegion, Point, bool)> {
+        let document_point = Point::new(
+            viewport_point.x + scroll_offset.x,
+            viewport_point.y + scroll_offset.y,
+        );
         if self.hit_test_items.is_empty() {
             return self
                 .text_hit_regions
                 .iter()
                 .rev()
-                .find(|region| contains_with_clip(region.rect, region.clip_rect, document_point));
+                .find(|region| contains_with_clip(region.rect, region.clip_rect, document_point))
+                .map(|region| (region, document_point, false));
         }
-        match self.topmost_hit_test_item(document_point, false, false)?.1 {
-            HitTestItem::Text { region_index, .. } => self.text_hit_regions.get(region_index),
-            HitTestItem::Box { .. } | HitTestItem::Image { .. } => None,
-        }
+        let (item_index, item) =
+            self.topmost_hit_test_item(viewport_point, scroll_offset, false, false)?;
+        let HitTestItem::Text { region_index, .. } = item else {
+            return None;
+        };
+        let region = self.text_hit_regions.get(region_index)?;
+        let (geometry_point, _) =
+            self.hit_test_points_for_item(item_index, viewport_point, document_point);
+        let viewport_fixed = self
+            .viewport_fixed_text_region_start
+            .is_some_and(|start| region_index >= start);
+        Some((region, geometry_point, viewport_fixed))
     }
 
     #[must_use]
@@ -843,18 +939,42 @@ impl Scene {
         point: Point,
         scroll_offset: Point,
     ) -> Option<&ImageHitRegion> {
-        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
+        self.hit_test_image_region_with_point(point, scroll_offset)
+            .map(|(region, _, _)| region)
+    }
+
+    /// Returns the topmost image hit with its geometry point and coordinate space.
+    #[must_use]
+    pub fn hit_test_image_region_with_point(
+        &self,
+        viewport_point: Point,
+        scroll_offset: Point,
+    ) -> Option<(&ImageHitRegion, Point, bool)> {
+        let document_point = Point::new(
+            viewport_point.x + scroll_offset.x,
+            viewport_point.y + scroll_offset.y,
+        );
         if self.hit_test_items.is_empty() {
             return self
                 .image_hit_regions
                 .iter()
                 .rev()
-                .find(|region| contains_with_clip(region.rect, region.clip_rect, document_point));
+                .find(|region| contains_with_clip(region.rect, region.clip_rect, document_point))
+                .map(|region| (region, document_point, false));
         }
-        match self.topmost_hit_test_item(document_point, false, false)?.1 {
-            HitTestItem::Image { region_index, .. } => self.image_hit_regions.get(region_index),
-            HitTestItem::Box { .. } | HitTestItem::Text { .. } => None,
-        }
+        let (item_index, item) =
+            self.topmost_hit_test_item(viewport_point, scroll_offset, false, false)?;
+        let HitTestItem::Image { region_index, .. } = item else {
+            return None;
+        };
+        let region = self.image_hit_regions.get(region_index)?;
+        let (geometry_point, _) =
+            self.hit_test_points_for_item(item_index, viewport_point, document_point);
+        Some((
+            region,
+            geometry_point,
+            self.is_viewport_fixed_hit_test_item(item_index),
+        ))
     }
 
     /// Returns image geometry only when it belongs to the topmost pointer-enabled hit record.
@@ -865,14 +985,36 @@ impl Scene {
         point: Point,
         scroll_offset: Point,
     ) -> Option<&ImageHitRegion> {
+        self.hit_test_pointer_image_region_with_point(point, scroll_offset)
+            .map(|(region, _, _)| region)
+    }
+
+    /// Returns the topmost pointer-enabled image hit with its coordinate space.
+    #[must_use]
+    pub fn hit_test_pointer_image_region_with_point(
+        &self,
+        viewport_point: Point,
+        scroll_offset: Point,
+    ) -> Option<(&ImageHitRegion, Point, bool)> {
         if self.hit_test_items.is_empty() {
-            return self.hit_test_image_region(point, scroll_offset);
+            return self.hit_test_image_region_with_point(viewport_point, scroll_offset);
         }
-        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        match self.topmost_hit_test_item(document_point, false, true)?.1 {
-            HitTestItem::Image { region_index, .. } => self.image_hit_regions.get(region_index),
-            HitTestItem::Box { .. } | HitTestItem::Text { .. } => None,
-        }
+        let (item_index, item) =
+            self.topmost_hit_test_item(viewport_point, scroll_offset, false, true)?;
+        let HitTestItem::Image { region_index, .. } = item else {
+            return None;
+        };
+        let document_point = Point::new(
+            viewport_point.x + scroll_offset.x,
+            viewport_point.y + scroll_offset.y,
+        );
+        let (geometry_point, _) =
+            self.hit_test_points_for_item(item_index, viewport_point, document_point);
+        Some((
+            self.image_hit_regions.get(region_index)?,
+            geometry_point,
+            self.is_viewport_fixed_hit_test_item(item_index),
+        ))
     }
 
     /// Returns focused text-input metadata when its box is the topmost geometric hit.
@@ -883,15 +1025,31 @@ impl Scene {
         point: Point,
         scroll_offset: Point,
     ) -> Option<&TextInputHitFragment> {
+        self.hit_test_text_input_region_with_point(point, scroll_offset)
+            .map(|(region, _)| region)
+    }
+
+    /// Returns the focused text input and the winning box's geometry point.
+    #[must_use]
+    pub fn hit_test_text_input_region_with_point(
+        &self,
+        viewport_point: Point,
+        scroll_offset: Point,
+    ) -> Option<(&TextInputHitFragment, Point)> {
         let region = self.text_input_hit_region.as_ref()?;
-        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        let (item_index, item) = self.topmost_hit_test_item(document_point, false, false)?;
-        let (geometry_point, _) = self.hit_test_points_for_item(item_index, document_point);
+        let (item_index, item) =
+            self.topmost_hit_test_item(viewport_point, scroll_offset, false, false)?;
+        let document_point = Point::new(
+            viewport_point.x + scroll_offset.x,
+            viewport_point.y + scroll_offset.y,
+        );
+        let (geometry_point, _) =
+            self.hit_test_points_for_item(item_index, viewport_point, document_point);
         if !region.rect.contains(geometry_point) {
             return None;
         }
         match item {
-            HitTestItem::Box { node, .. } if node == region.node => Some(region),
+            HitTestItem::Box { node, .. } if node == region.node => Some((region, geometry_point)),
             HitTestItem::Box { .. } | HitTestItem::Text { .. } | HitTestItem::Image { .. } => None,
         }
     }
@@ -903,8 +1061,10 @@ impl Scene {
         point: Point,
         scroll_offset: Point,
     ) -> Option<&TextareaScrollHitRegion> {
-        let document_point = Point::new(point.x + scroll_offset.x, point.y + scroll_offset.y);
-        let node = match self.topmost_hit_test_item(document_point, false, true)?.1 {
+        let node = match self
+            .topmost_hit_test_item(point, scroll_offset, false, true)?
+            .1
+        {
             HitTestItem::Box { node, .. } => node,
             HitTestItem::Text { region_index, .. } => self.text_hit_regions.get(region_index)?.node,
             HitTestItem::Image { region_index, .. } => {
@@ -925,17 +1085,22 @@ impl Scene {
 
     fn topmost_hit_test_item(
         &self,
-        document_point: Point,
+        viewport_point: Point,
+        scroll_offset: Point,
         include_linked_text_gaps: bool,
         pointer_target_only: bool,
     ) -> Option<(usize, HitTestItem)> {
+        let document_point = Point::new(
+            viewport_point.x + scroll_offset.x,
+            viewport_point.y + scroll_offset.y,
+        );
         self.hit_test_items
             .iter()
             .enumerate()
             .rev()
             .find_map(|(item_index, item)| {
                 let (geometry_point, clip_point) =
-                    self.hit_test_points_for_item(item_index, document_point);
+                    self.hit_test_points_for_item(item_index, viewport_point, document_point);
                 let hit = match *item {
                     HitTestItem::Box {
                         rect,
@@ -1065,14 +1230,31 @@ impl Scene {
         }
     }
 
-    fn hit_test_points_for_item(&self, item_index: usize, point: Point) -> (Point, Point) {
+    fn hit_test_points_for_item(
+        &self,
+        item_index: usize,
+        viewport_point: Point,
+        document_point: Point,
+    ) -> (Point, Point) {
+        let point = if self
+            .viewport_fixed_hit_test_start
+            .is_some_and(|start| item_index >= start)
+        {
+            viewport_point
+        } else {
+            document_point
+        };
         let port_index = self
             .block_scroll_ports
             .partition_point(|port| port.hit_test_item_start <= item_index)
             .checked_sub(1);
         let (scroll_offset_x, scroll_offset_y) = port_index
             .and_then(|index| self.block_scroll_ports.get(index))
-            .filter(|port| item_index < port.hit_test_item_end)
+            .filter(|port| {
+                self.viewport_fixed_hit_test_start
+                    .is_none_or(|start| item_index < start)
+                    && item_index < port.hit_test_item_end
+            })
             .map_or((0.0, 0.0), |port| {
                 (port.scroll_offset_x, port.scroll_offset_y)
             });
@@ -1148,6 +1330,10 @@ impl Scene {
             copy_text_node_capacity: self.copy_text_nodes.capacity(),
             selection_rect_count: self.selection_rects.len(),
             selection_rect_capacity: self.selection_rects.capacity(),
+            selection_coordinate_capacity_bytes: self
+                .selection_viewport_fixed
+                .capacity()
+                .saturating_mul(std::mem::size_of::<bool>()),
             scrollbar_overlay_count: self.scrollbar_overlay_count,
             scrollbar_overlay_capacity: MAX_SCROLLBAR_OVERLAYS,
             viewport_feedback_rect_count: self.viewport_feedback_rects.len(),
@@ -1227,6 +1413,10 @@ impl Scene {
                 .selection_clip_context_ids
                 .capacity()
                 .saturating_mul(std::mem::size_of::<u32>()),
+            selection_coordinate_capacity_bytes: self
+                .selection_viewport_fixed
+                .capacity()
+                .saturating_mul(std::mem::size_of::<bool>()),
             viewport_feedback_capacity_bytes: self
                 .viewport_feedback_rects
                 .capacity()
@@ -1257,6 +1447,14 @@ impl Scene {
         self.clip_context_has_child.clear();
         self.commands.extend_from_slice(&display_list.commands);
         let command_count = self.commands.len();
+        let fixed_section = viewport_fixed_start(&self.commands).ok().flatten();
+        self.viewport_fixed_hit_test_start = fixed_section
+            .and(display_list.viewport_fixed_hit_test_start)
+            .filter(|start| *start <= display_list.hit_test_items.len());
+        self.viewport_fixed_text_region_start = self
+            .viewport_fixed_hit_test_start
+            .and(display_list.viewport_fixed_text_region_start)
+            .filter(|start| *start <= display_list.text_hit_regions.len());
         for port in &display_list.block_scroll_ports {
             let valid_rect = port.viewport_rect.origin.x.is_finite()
                 && port.viewport_rect.origin.y.is_finite()
@@ -1342,6 +1540,7 @@ impl Scene {
         if !self.selection_rects.is_empty() {
             self.selection_rects.clear();
             self.selection_clip_context_ids.clear();
+            self.selection_viewport_fixed.clear();
             selection_overlay_changed = true;
         }
         if self.scrollbar_overlay_count != 0 {
@@ -1378,6 +1577,7 @@ impl Scene {
         self.copy_text_nodes.shrink_to_fit();
         self.selection_rects.shrink_to_fit();
         self.selection_clip_context_ids.shrink_to_fit();
+        self.selection_viewport_fixed.shrink_to_fit();
         self.viewport_feedback_rects.shrink_to_fit();
     }
 }
@@ -1399,6 +1599,7 @@ pub struct SceneMemoryStats {
     pub copy_text_node_capacity_bytes: usize,
     pub selection_rect_capacity_bytes: usize,
     pub selection_clip_context_capacity_bytes: usize,
+    pub selection_coordinate_capacity_bytes: usize,
     pub viewport_feedback_capacity_bytes: usize,
 }
 
@@ -1420,6 +1621,7 @@ impl SceneMemoryStats {
             .saturating_add(self.copy_text_node_capacity_bytes)
             .saturating_add(self.selection_rect_capacity_bytes)
             .saturating_add(self.selection_clip_context_capacity_bytes)
+            .saturating_add(self.selection_coordinate_capacity_bytes)
             .saturating_add(self.viewport_feedback_capacity_bytes)
     }
 }
@@ -1532,6 +1734,110 @@ mod tests {
         let first = scene.replace(&DisplayList::default());
         let second = scene.replace(&DisplayList::default());
         assert!(second > first);
+    }
+
+    #[test]
+    fn fixed_hit_items_use_viewport_coordinates_and_skip_scroll_offsets() {
+        let flow_node = NodeId::from_index(1).unwrap();
+        let fixed_node = NodeId::from_index(2).unwrap();
+        let clip_rect = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let fixed_hit_item = HitTestItem::Box {
+            node: fixed_node,
+            rect: Rect::new(20.0, 20.0, 10.0, 10.0),
+            clip_rect: None,
+            clip_context_id: 0,
+            border_radii: [CornerRadius::default(); 4],
+            border_radius_corners: CornerMask::ALL,
+            cursor: Cursor::Pointer,
+            pointer_enabled: true,
+        };
+        let mut scene = Scene::default();
+        let display = DisplayList {
+            commands: vec![
+                DisplayCommand::FillRect {
+                    rect: Rect::new(0.0, 0.0, 100.0, 100.0),
+                    color: Color::WHITE,
+                },
+                DisplayCommand::BeginViewportFixed,
+                DisplayCommand::FillRect {
+                    rect: Rect::new(20.0, 20.0, 10.0, 10.0),
+                    color: Color::BLACK,
+                },
+            ],
+            viewport_fixed_hit_test_start: Some(1),
+            clip_contexts: vec![ClipContext {
+                start_order: 0,
+                end_order: 1,
+                source_box_index: 0,
+                shape: RoundedRect::uniform(clip_rect, 0.0),
+                axes: acro_geometry::ClipAxes::BOTH,
+                rounded: false,
+                parent_clip: None,
+                depth: 1,
+            }],
+            block_scroll_ports: vec![acro_paint::PaintBlockScrollPort {
+                port_index: 0,
+                node: fixed_node,
+                start_order: 0,
+                end_order: 1,
+                clip_context_id: 0,
+                viewport_rect: clip_rect,
+                max_scroll_y: 40.0,
+                max_scroll_x: 40.0,
+                command_start: 0,
+                command_end: 3,
+                outline_command_start: 0,
+                outline_command_end: 0,
+                hit_test_item_start: 1,
+                hit_test_item_end: 2,
+                owner_hit_test_item: None,
+            }],
+            link_hit_regions: vec![LinkHitRegion {
+                target_node: fixed_node,
+                rect: Rect::new(20.0, 20.0, 10.0, 10.0),
+                clip_rect: None,
+                target: Arc::from("/fixed"),
+            }],
+            hit_test_items: vec![
+                HitTestItem::Box {
+                    node: flow_node,
+                    rect: Rect::new(110.0, 110.0, 10.0, 10.0),
+                    clip_rect: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
+                    border_radii: [CornerRadius::default(); 4],
+                    border_radius_corners: CornerMask::ALL,
+                    cursor: Cursor::Default,
+                    pointer_enabled: true,
+                },
+                fixed_hit_item,
+            ],
+            ..DisplayList::default()
+        };
+        let generation = scene.replace(&display);
+        assert_eq!(scene.block_scroll_ports().len(), 1);
+        assert!(scene.is_viewport_fixed_node(fixed_node));
+        assert!(!scene.is_viewport_fixed_node(flow_node));
+        assert!(scene.set_block_scroll_offset(generation, 0, 10.0));
+
+        let page_scroll = Point::new(100.0, 100.0);
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(15.0, 15.0), page_scroll),
+            Some(SceneHit::Box(flow_node))
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(25.0, 25.0), page_scroll),
+            Some(SceneHit::Box(fixed_node))
+        );
+        assert_eq!(
+            scene
+                .hit_test_link_region(Point::new(25.0, 25.0), page_scroll)
+                .map(|region| region.target.as_ref()),
+            Some("/fixed")
+        );
+        assert_eq!(
+            scene.hit_test_topmost(Point::new(125.0, 125.0), page_scroll),
+            None
+        );
     }
 
     #[test]
@@ -2990,6 +3296,7 @@ mod tests {
         let overlay = OverlayRect {
             rect,
             clip_context_id: 3,
+            viewport_fixed: false,
         };
 
         assert!(scene.set_selection_overlays(std::iter::once(overlay)));

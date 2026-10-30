@@ -58,10 +58,19 @@ impl ContentViewport {
     /// Converts logical window points to CSS-pixel document coordinates.
     #[must_use]
     pub fn page_position(self, window_position: Point) -> Option<Point> {
-        if !point_is_finite(window_position)
-            || !point_is_finite(self.scroll_offset)
-            || !self.content_rect.contains(window_position)
-        {
+        if !point_is_finite(self.scroll_offset) {
+            return None;
+        }
+        let mut point = self.viewport_position(window_position)?;
+        point.x += self.scroll_offset.x;
+        point.y += self.scroll_offset.y;
+        point_is_finite(point).then_some(point)
+    }
+
+    /// Converts a logical window point to CSS pixels relative to the content viewport.
+    #[must_use]
+    pub fn viewport_position(self, window_position: Point) -> Option<Point> {
+        if !point_is_finite(window_position) || !self.content_rect.contains(window_position) {
             return None;
         }
         let page_scale = if self.page_scale.is_finite() && self.page_scale > 0.0 {
@@ -70,8 +79,8 @@ impl ContentViewport {
             1.0
         };
         let point = Point::new(
-            (window_position.x - self.content_rect.origin.x) / page_scale + self.scroll_offset.x,
-            (window_position.y - self.content_rect.origin.y) / page_scale + self.scroll_offset.y,
+            (window_position.x - self.content_rect.origin.x) / page_scale,
+            (window_position.y - self.content_rect.origin.y) / page_scale,
         );
         point_is_finite(point).then_some(point)
     }
@@ -909,6 +918,7 @@ struct TextPress {
     position: Point,
     anchor_point: Point,
     anchor_line_y: f32,
+    viewport_fixed: bool,
     anchor: TextPosition,
     anchor_affinity: CaretAffinity,
     down_position: TextPosition,
@@ -942,6 +952,7 @@ pub struct TextSelectionController {
     active: bool,
     selection_rects: Vec<Rect>,
     selection_clip_context_ids: Vec<u32>,
+    selection_viewport_fixed: Vec<bool>,
     caret_region_order: Vec<usize>,
     caret_index_generation: Option<SceneGeneration>,
 }
@@ -962,6 +973,7 @@ impl Default for TextSelectionController {
             active: true,
             selection_rects: Vec::new(),
             selection_clip_context_ids: Vec::new(),
+            selection_viewport_fixed: Vec::new(),
             caret_region_order: Vec::new(),
             caret_index_generation: None,
         }
@@ -1059,11 +1071,13 @@ impl TextSelectionController {
         if self.selection.is_none() && self.caret_position.is_none() {
             self.selection_rects.clear();
             self.selection_clip_context_ids.clear();
+            self.selection_viewport_fixed.clear();
             return;
         }
 
         self.selection_rects.clear();
         self.selection_clip_context_ids.clear();
+        self.selection_viewport_fixed.clear();
         if self.column_selection_active {
             for selection in &self.column_selections {
                 build_selection_rects_with_policy(
@@ -1073,6 +1087,7 @@ impl TextSelectionController {
                     false,
                     &mut self.selection_rects,
                     &mut self.selection_clip_context_ids,
+                    &mut self.selection_viewport_fixed,
                 );
             }
         } else if let Some(selection) = self.selection {
@@ -1083,6 +1098,7 @@ impl TextSelectionController {
                 self.selection_allows_unselectable,
                 &mut self.selection_rects,
                 &mut self.selection_clip_context_ids,
+                &mut self.selection_viewport_fixed,
             );
         }
     }
@@ -1123,9 +1139,11 @@ impl TextSelectionController {
             .iter()
             .copied()
             .zip(self.selection_clip_context_ids.iter().copied())
-            .map(|(rect, clip_context_id)| OverlayRect {
+            .zip(self.selection_viewport_fixed.iter().copied())
+            .map(|((rect, clip_context_id), viewport_fixed)| OverlayRect {
                 rect,
                 clip_context_id,
+                viewport_fixed,
             })
     }
 
@@ -1138,6 +1156,11 @@ impl TextSelectionController {
                 self.selection_clip_context_ids
                     .capacity()
                     .saturating_mul(std::mem::size_of::<u32>()),
+            )
+            .saturating_add(
+                self.selection_viewport_fixed
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<bool>()),
             )
             .saturating_add(
                 self.column_selections
@@ -1167,6 +1190,7 @@ impl TextSelectionController {
             self.pressed = None;
             self.selection_rects.clear();
             self.selection_clip_context_ids.clear();
+            self.selection_viewport_fixed.clear();
         }
     }
 
@@ -1195,14 +1219,16 @@ impl TextSelectionController {
             self.pressed = None;
             return TextSelectionOutcome::default();
         }
-        let Some(point) = viewport.page_position(position) else {
+        let Some(viewport_point) = viewport.viewport_position(position) else {
             self.pressed = None;
             if !extend {
                 return self.replace_selection(scene, None);
             }
             return TextSelectionOutcome::default();
         };
-        let Some(region) = scene.hit_test_text_region(point, Point::default()) else {
+        let Some((region, point, viewport_fixed)) =
+            scene.hit_test_text_region_with_point(viewport_point, viewport.scroll_offset)
+        else {
             self.pressed = None;
             if !extend {
                 return self.replace_selection(scene, None);
@@ -1237,6 +1263,7 @@ impl TextSelectionController {
             position,
             anchor_point: point,
             anchor_line_y: line_y,
+            viewport_fixed,
             anchor,
             anchor_affinity,
             down_position: hit,
@@ -1272,7 +1299,12 @@ impl TextSelectionController {
         }
         self.pressed = Some(press);
         if press.column_selection {
-            let Some(focus_point) = viewport.page_position(position) else {
+            let focus_point = if press.viewport_fixed {
+                viewport.viewport_position(position)
+            } else {
+                viewport.page_position(position)
+            };
+            let Some(focus_point) = focus_point else {
                 return TextSelectionOutcome {
                     drag_started,
                     ..TextSelectionOutcome::default()
@@ -1289,7 +1321,7 @@ impl TextSelectionController {
         }
         let anchor = press.anchor;
         let allow_unselectable = press.allow_unselectable;
-        let Some((focus, line_y)) =
+        let Some((focus, line_y, _)) =
             hit_text_caret_with_policy(scene, viewport, position, allow_unselectable)
         else {
             return TextSelectionOutcome {
@@ -1329,7 +1361,12 @@ impl TextSelectionController {
             press.dragged = true;
         }
         if press.dragged && press.column_selection {
-            let Some(focus_point) = viewport.page_position(position) else {
+            let focus_point = if press.viewport_fixed {
+                viewport.viewport_position(position)
+            } else {
+                viewport.page_position(position)
+            };
+            let Some(focus_point) = focus_point else {
                 return TextSelectionOutcome::default();
             };
             return self.update_column_selection(
@@ -1394,6 +1431,7 @@ impl TextSelectionController {
         self.caret_line_y = None;
         self.selection_rects.clear();
         self.selection_clip_context_ids.clear();
+        self.selection_viewport_fixed.clear();
         changed
     }
 
@@ -1545,6 +1583,7 @@ impl TextSelectionController {
             self.selection_allows_unselectable = selection.is_some() && allow_unselectable;
             self.selection_rects.clear();
             self.selection_clip_context_ids.clear();
+            self.selection_viewport_fixed.clear();
             if let Some(selection) = selection {
                 if selection.is_collapsed() {
                     let stop = caret_stop
@@ -1573,6 +1612,7 @@ impl TextSelectionController {
                         {
                             self.selection_rects.push(caret_rect);
                             self.selection_clip_context_ids.push(stop.clip_context_id);
+                            self.selection_viewport_fixed.push(stop.viewport_fixed);
                         }
                     }
                 } else {
@@ -1583,6 +1623,7 @@ impl TextSelectionController {
                         self.selection_allows_unselectable,
                         &mut self.selection_rects,
                         &mut self.selection_clip_context_ids,
+                        &mut self.selection_viewport_fixed,
                     );
                 }
             }
@@ -1610,6 +1651,7 @@ impl TextSelectionController {
             self.pressed = None;
             self.selection_rects.clear();
             self.selection_clip_context_ids.clear();
+            self.selection_viewport_fixed.clear();
             self.caret_region_order.clear();
             self.caret_region_order
                 .shrink_to(scene.text_hit_regions().len());
@@ -1695,6 +1737,7 @@ impl TextSelectionController {
         if changed {
             self.selection_rects.clear();
             self.selection_clip_context_ids.clear();
+            self.selection_viewport_fixed.clear();
             for selection in &self.column_selections {
                 build_selection_rects_with_policy(
                     scene,
@@ -1703,6 +1746,7 @@ impl TextSelectionController {
                     false,
                     &mut self.selection_rects,
                     &mut self.selection_clip_context_ids,
+                    &mut self.selection_viewport_fixed,
                 );
             }
         }
@@ -1797,6 +1841,7 @@ pub struct ImageSelection {
     pub rect: Rect,
     pub clip_rect: Option<acro_geometry::AxisClip>,
     pub clip_context_id: u32,
+    pub viewport_fixed: bool,
     pub scene_generation: SceneGeneration,
 }
 
@@ -1846,6 +1891,20 @@ impl ImageSelectionController {
         &self.selection_rects
     }
 
+    pub fn selection_overlays(&self) -> impl Iterator<Item = OverlayRect> + Clone + '_ {
+        let selection = self.selection;
+        self.selection_rects
+            .iter()
+            .copied()
+            .map(move |rect| OverlayRect {
+                rect,
+                clip_context_id: selection.map_or(acro_paint::NO_CLIP_CONTEXT_ID, |selection| {
+                    selection.clip_context_id
+                }),
+                viewport_fixed: selection.is_some_and(|selection| selection.viewport_fixed),
+            })
+    }
+
     #[must_use]
     pub fn retained_capacity_bytes(&self) -> usize {
         self.selection_rects
@@ -1892,10 +1951,11 @@ impl ImageSelectionController {
         self.scene_generation = Some(scene.generation());
         self.pressed = if preserve_press {
             self.pressed.and_then(|mut press| {
-                let region = scene
+                let (region_index, region) = scene
                     .image_hit_regions()
                     .iter()
-                    .find(|region| region.node == press.selection.node)?;
+                    .enumerate()
+                    .find(|(_, region)| region.node == press.selection.node)?;
                 press.selection = ImageSelection {
                     node: region.node,
                     resource: region.resource,
@@ -1903,6 +1963,7 @@ impl ImageSelectionController {
                     rect: region.rect,
                     clip_rect: region.clip_rect,
                     clip_context_id: region.clip_context_id,
+                    viewport_fixed: scene.is_viewport_fixed_image_region(region_index),
                     scene_generation: scene.generation(),
                 };
                 Some(press)
@@ -1917,14 +1978,16 @@ impl ImageSelectionController {
         self.selection = scene
             .image_hit_regions()
             .iter()
-            .find(|region| region.node == selection.node)
-            .map(|region| ImageSelection {
+            .enumerate()
+            .find(|(_, region)| region.node == selection.node)
+            .map(|(region_index, region)| ImageSelection {
                 node: region.node,
                 resource: region.resource,
                 alt_text: region.alt_text,
                 rect: region.rect,
                 clip_rect: region.clip_rect,
                 clip_context_id: region.clip_context_id,
+                viewport_fixed: scene.is_viewport_fixed_image_region(region_index),
                 scene_generation: scene.generation(),
             });
         self.selection_rects.clear();
@@ -1958,7 +2021,7 @@ impl ImageSelectionController {
             self.pressed = None;
             return ImageSelectionOutcome::default();
         }
-        let Some(region) = hit_image_region(scene, viewport, position) else {
+        let Some((region, viewport_fixed)) = hit_image_region(scene, viewport, position) else {
             self.pressed = None;
             return ImageSelectionOutcome {
                 changed: self.replace_selection(None),
@@ -1974,6 +2037,7 @@ impl ImageSelectionController {
                 rect: region.rect,
                 clip_rect: region.clip_rect,
                 clip_context_id: region.clip_context_id,
+                viewport_fixed,
                 scene_generation: scene.generation(),
             },
             dragged: false,
@@ -2046,7 +2110,7 @@ impl ImageSelectionController {
             };
         }
         if hit_image_region(scene, viewport, position)
-            .is_none_or(|region| region.node != press.selection.node)
+            .is_none_or(|(region, _)| region.node != press.selection.node)
         {
             return ImageSelectionOutcome {
                 targeted_image: true,
@@ -2277,11 +2341,11 @@ fn hit_image_region(
     scene: &Scene,
     viewport: ContentViewport,
     window_position: Point,
-) -> Option<ImageHitRegion> {
-    let point = viewport.page_position(window_position)?;
+) -> Option<(ImageHitRegion, bool)> {
+    let point = viewport.viewport_position(window_position)?;
     scene
-        .hit_test_pointer_image_region(point, Point::default())
-        .copied()
+        .hit_test_pointer_image_region_with_point(point, viewport.scroll_offset)
+        .map(|(region, _, viewport_fixed)| (*region, viewport_fixed))
 }
 
 fn append_image_outline(
@@ -2364,8 +2428,9 @@ pub fn hit_text_input_caret(
     viewport: ContentViewport,
     window_position: Point,
 ) -> Option<(NodeId, usize)> {
-    let point = viewport.page_position(window_position)?;
-    let region = scene.hit_test_text_input_region(point, Point::default())?;
+    let viewport_point = viewport.viewport_position(window_position)?;
+    let (region, point) =
+        scene.hit_test_text_input_region_with_point(viewport_point, viewport.scroll_offset)?;
     let first_visible_line = region
         .visible_visual_line_start
         .saturating_sub(region.first_visual_line_index);
@@ -2527,6 +2592,7 @@ fn hit_text_caret(
     window_position: Point,
 ) -> Option<(TextPosition, f32)> {
     hit_text_caret_with_policy(scene, viewport, window_position, false)
+        .map(|(position, line_y, _)| (position, line_y))
 }
 
 fn hit_text_caret_with_policy(
@@ -2534,12 +2600,15 @@ fn hit_text_caret_with_policy(
     viewport: ContentViewport,
     window_position: Point,
     allow_unselectable: bool,
-) -> Option<(TextPosition, f32)> {
-    let point = viewport.page_position(window_position)?;
+) -> Option<(TextPosition, f32, bool)> {
+    let viewport_point = viewport.viewport_position(window_position)?;
     // CSS UI keeps text selection available even when pointer-events excludes the box
     // from event targeting, so caret mapping uses the geometric text query.
-    let region = scene.hit_test_text_region(point, Point::default())?;
-    text_caret_for_region_with_policy(scene, region, point, allow_unselectable)
+    let (region, point, viewport_fixed) =
+        scene.hit_test_text_region_with_point(viewport_point, viewport.scroll_offset)?;
+    let (position, line_y) =
+        text_caret_for_region_with_policy(scene, region, point, allow_unselectable)?;
+    Some((position, line_y, viewport_fixed))
 }
 
 fn text_caret_for_region_with_policy(
@@ -2622,6 +2691,7 @@ struct CaretStop {
     line_height: f32,
     clip_rect: Option<acro_geometry::AxisClip>,
     clip_context_id: u32,
+    viewport_fixed: bool,
     is_range_start: bool,
     is_range_end: bool,
 }
@@ -2705,8 +2775,8 @@ fn find_caret_stop_in_line(
 }
 
 fn visit_caret_stops(scene: &Scene, mut visit: impl FnMut(CaretStop) -> bool) -> bool {
-    for region in scene.text_hit_regions() {
-        if visit_caret_stops_in_region(scene, region, &mut visit) {
+    for (region_index, region) in scene.text_hit_regions().iter().enumerate() {
+        if visit_caret_stops_in_region(scene, region_index, region, &mut visit) {
             return true;
         }
     }
@@ -2715,6 +2785,7 @@ fn visit_caret_stops(scene: &Scene, mut visit: impl FnMut(CaretStop) -> bool) ->
 
 fn visit_caret_stops_in_region(
     scene: &Scene,
+    region_index: usize,
     region: &acro_paint::TextHitRegion,
     visit: &mut impl FnMut(CaretStop) -> bool,
 ) -> bool {
@@ -2811,6 +2882,7 @@ fn visit_caret_stops_in_region(
                             line_height: region.rect.size.height,
                             clip_rect: region.clip_rect,
                             clip_context_id: region.clip_context_id,
+                            viewport_fixed: scene.is_viewport_fixed_text_region(region_index),
                             is_range_start: offset == range_start,
                             is_range_end: offset == range_end,
                         })
@@ -2852,6 +2924,7 @@ fn visit_caret_stops_in_region(
                             line_height: region.rect.size.height,
                             clip_rect: region.clip_rect,
                             clip_context_id: region.clip_context_id,
+                            viewport_fixed: scene.is_viewport_fixed_text_region(region_index),
                             is_range_start: offset == range_start,
                             is_range_end: offset == range_end,
                         })
@@ -3015,7 +3088,7 @@ fn line_region_has_caret_stop(
     let regions = scene.text_hit_regions();
     region_order[start..end]
         .iter()
-        .any(|index| visit_caret_stops_in_region(scene, &regions[*index], &mut |_| true))
+        .any(|index| visit_caret_stops_in_region(scene, *index, &regions[*index], &mut |_| true))
 }
 
 fn visit_line_caret_stops(
@@ -3027,7 +3100,7 @@ fn visit_line_caret_stops(
 ) -> bool {
     let regions = scene.text_hit_regions();
     for index in &region_order[start..end] {
-        if visit_caret_stops_in_region(scene, &regions[*index], &mut visit) {
+        if visit_caret_stops_in_region(scene, *index, &regions[*index], &mut visit) {
             return true;
         }
     }
@@ -3394,6 +3467,7 @@ fn build_selection_rects(
         false,
         rects,
         clip_context_ids,
+        &mut Vec::new(),
     );
 }
 
@@ -3404,11 +3478,13 @@ fn build_selection_rects_with_policy(
     allow_unselectable: bool,
     rects: &mut Vec<Rect>,
     clip_context_ids: &mut Vec<u32>,
+    viewport_fixed: &mut Vec<bool>,
 ) {
     if selection.is_collapsed() {
         if let Some(stop) = find_caret_stop(scene, selection.focus, preferred_line_y) {
             rects.push(Rect::new(stop.x, stop.line_y, 1.0, stop.line_height));
             clip_context_ids.push(stop.clip_context_id);
+            viewport_fixed.push(stop.viewport_fixed);
         }
         return;
     }
@@ -3439,7 +3515,7 @@ fn build_selection_rects_with_policy(
             )
         };
     let mut previous_clip = None;
-    for region in scene.text_hit_regions() {
+    for (region_index, region) in scene.text_hit_regions().iter().enumerate() {
         if !region.selection_enabled && !allow_unselectable {
             previous_clip = None;
             continue;
@@ -3478,7 +3554,8 @@ fn build_selection_rects_with_policy(
             continue;
         };
         let clip_key = Some((region.clip_rect, region.clip_context_id));
-        if previous_clip == clip_key {
+        let fixed_coordinate = scene.is_viewport_fixed_text_region(region_index);
+        if previous_clip == clip_key && viewport_fixed.last() == Some(&fixed_coordinate) {
             if let Some(previous) = rects.last_mut() {
                 if previous.origin.y == rect.origin.y
                     && previous.size.height == rect.size.height
@@ -3494,6 +3571,7 @@ fn build_selection_rects_with_policy(
         }
         rects.push(rect);
         clip_context_ids.push(region.clip_context_id);
+        viewport_fixed.push(fixed_coordinate);
         previous_clip = clip_key;
     }
 }
@@ -3619,9 +3697,9 @@ fn hit_target_and_cursor(
     window_position: Point,
 ) -> (Option<&acro_paint::LinkHitRegion>, Cursor) {
     viewport
-        .page_position(window_position)
-        .map_or((None, Cursor::Default), |page_position| {
-            scene.hit_test_link_and_cursor(page_position, Point::default())
+        .viewport_position(window_position)
+        .map_or((None, Cursor::Default), |viewport_point| {
+            scene.hit_test_link_and_cursor(viewport_point, viewport.scroll_offset)
         })
 }
 
@@ -3962,6 +4040,10 @@ mod tests {
         assert_eq!(
             viewport.page_position(Point::new(30.0, 40.0)),
             Some(Point::new(15.0, 17.0))
+        );
+        assert_eq!(
+            viewport.viewport_position(Point::new(30.0, 40.0)),
+            Some(Point::new(10.0, 10.0))
         );
         assert_eq!(viewport.page_position(Point::new(9.0, 40.0)), None);
         assert_eq!(
@@ -4564,6 +4646,7 @@ mod tests {
             [OverlayRect {
                 rect: visible_clip,
                 clip_context_id: 7,
+                viewport_fixed: false,
             }]
         );
 
@@ -4582,6 +4665,37 @@ mod tests {
         );
         assert!(rects.is_empty());
         assert!(clip_context_ids.is_empty());
+    }
+
+    #[test]
+    fn fixed_text_hit_and_caret_ignore_document_scroll() {
+        let mut display =
+            text_display_list(&[(0, "fixed text", Rect::new(0.0, 0.0, 80.0, 10.0), 0)]);
+        display
+            .commands
+            .push(acro_paint::DisplayCommand::BeginViewportFixed);
+        display.viewport_fixed_hit_test_start = Some(0);
+        display.viewport_fixed_text_region_start = Some(0);
+        display.hit_test_items = vec![HitTestItem::Text {
+            region_index: 0,
+            link_region_index: None,
+            clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+            pointer_enabled: true,
+        }];
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let viewport =
+            ContentViewport::new(Rect::new(0.0, 0.0, 100.0, 100.0), Point::new(0.0, 120.0));
+        let position = Point::new(1.0, 5.0);
+
+        assert!(hit_text_position(&scene, viewport, position).is_some());
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(&scene, viewport, PointerButton::Primary, position, false);
+        controller.pointer_up(&scene, viewport, PointerButton::Primary, position, false);
+        let overlays = controller.selection_overlays().collect::<Vec<_>>();
+        assert_eq!(overlays.len(), 1);
+        assert!(overlays[0].viewport_fixed);
+        assert_eq!(overlays[0].rect.origin.y, 0.0);
     }
 
     #[test]
@@ -4645,6 +4759,49 @@ mod tests {
         );
 
         assert_eq!(outcome.activated_link.unwrap().href.as_ref(), "/front");
+    }
+
+    #[test]
+    fn fixed_link_activation_uses_viewport_coordinates_when_page_is_scrolled() {
+        let node = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(20.0, 20.0, 40.0, 20.0);
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            commands: vec![acro_paint::DisplayCommand::BeginViewportFixed],
+            viewport_fixed_hit_test_start: Some(0),
+            link_hit_regions: vec![LinkHitRegion {
+                target_node: node,
+                rect,
+                clip_rect: None,
+                target: Arc::from("/fixed-link"),
+            }],
+            hit_test_items: vec![HitTestItem::Box {
+                node,
+                rect,
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                border_radii: [Default::default(); 4],
+                border_radius_corners: CornerMask::ALL,
+                cursor: Cursor::Pointer,
+                pointer_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let viewport =
+            ContentViewport::new(Rect::new(0.0, 0.0, 100.0, 100.0), Point::new(0.0, 200.0));
+        let position = Point::new(25.0, 25.0);
+        let mut controller = LinkInteractionController::default();
+
+        controller.pointer_down(&scene, viewport, PointerButton::Primary, position);
+        assert_eq!(
+            controller
+                .pointer_up(&scene, viewport, PointerButton::Primary, position)
+                .activated_link
+                .unwrap()
+                .href
+                .as_ref(),
+            "/fixed-link"
+        );
     }
 
     #[test]
@@ -6206,6 +6363,7 @@ mod tests {
             [OverlayRect {
                 rect: visible_clip,
                 clip_context_id: 7,
+                viewport_fixed: false,
             }]
         );
 
@@ -6402,6 +6560,51 @@ mod tests {
                 .changed
         );
         assert_eq!(images.selection(), None);
+    }
+
+    #[test]
+    fn fixed_image_selection_overlay_uses_the_viewport_transform() {
+        let node = NodeId::from_index(3).unwrap();
+        let rect = Rect::new(10.0, 12.0, 24.0, 16.0);
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            commands: vec![acro_paint::DisplayCommand::BeginViewportFixed],
+            viewport_fixed_hit_test_start: Some(0),
+            image_hit_regions: vec![ImageHitRegion {
+                node,
+                resource: None,
+                alt_text: None,
+                rect,
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                cursor: Cursor::Pointer,
+            }],
+            hit_test_items: vec![HitTestItem::Image {
+                region_index: 0,
+                link_region_index: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let viewport =
+            ContentViewport::new(Rect::new(0.0, 0.0, 100.0, 100.0), Point::new(0.0, 200.0));
+        let position = Point::new(15.0, 16.0);
+        let mut images = ImageSelectionController::default();
+
+        images.pointer_down(&scene, viewport, PointerButton::Primary, position);
+        assert!(
+            images
+                .pointer_up(&scene, viewport, PointerButton::Primary, position, false)
+                .changed
+        );
+        let selection = images.selection().unwrap();
+        assert!(selection.viewport_fixed);
+        assert!(
+            images
+                .selection_overlays()
+                .all(|overlay| overlay.viewport_fixed)
+        );
     }
 
     #[test]

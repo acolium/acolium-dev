@@ -20,7 +20,9 @@ pub enum DisplayCommand {
     ClearCanvas {
         color: Color,
     },
-    /// Starts an optional fixed-to-viewport command section at the end of the document stream.
+    /// Starts the fixed-position page-content section before browser viewport chrome.
+    BeginViewportFixed,
+    /// Starts the bounded browser-chrome section after page and fixed-position content.
     BeginViewportOverlay,
     SetClip {
         rect: Option<AxisClip>,
@@ -59,8 +61,8 @@ pub enum DisplayCommand {
         italic: bool,
         letter_spacing: f32,
     },
-    /// Draws text in viewport coordinates. This command is valid only after
-    /// `BeginViewportOverlay` and intentionally uses an owned, bounded label.
+    /// Draws text in viewport coordinates. This command is valid only within the
+    /// browser-chrome overlay section and uses an owned, bounded label.
     DrawViewportText {
         text: Arc<str>,
         origin: Point,
@@ -144,6 +146,20 @@ impl BlockScrollPortBuild {
 
 pub const MAX_VIEWPORT_OVERLAY_COMMANDS: usize = 64;
 pub const MAX_VIEWPORT_OVERLAY_TEXT_BYTES: usize = 4096;
+pub const MAX_VIEWPORT_FIXED_COMMANDS: usize = 65_536;
+
+fn is_viewport_fixed_content_command(command: &DisplayCommand) -> bool {
+    matches!(
+        command,
+        DisplayCommand::SetClip { .. }
+            | DisplayCommand::SetClipContext { .. }
+            | DisplayCommand::FillRect { .. }
+            | DisplayCommand::FillRoundedRect { .. }
+            | DisplayCommand::FillRoundedBorder { .. }
+            | DisplayCommand::DrawImage { .. }
+            | DisplayCommand::DrawText { .. }
+    )
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ViewportOverlayError {
@@ -172,7 +188,42 @@ impl std::fmt::Display for ViewportOverlayError {
 
 impl std::error::Error for ViewportOverlayError {}
 
-/// Finds and validates the terminal viewport-space section in a display stream.
+/// Finds and validates the fixed-position page-content section before viewport chrome.
+pub fn viewport_fixed_start(
+    commands: &[DisplayCommand],
+) -> Result<Option<usize>, ViewportOverlayError> {
+    let mut marker = None;
+    let mut overlay_started = false;
+    let mut fixed_command_count = 0usize;
+
+    for (index, command) in commands.iter().enumerate() {
+        if matches!(command, DisplayCommand::BeginViewportFixed) {
+            if marker.is_some() || overlay_started {
+                return Err(ViewportOverlayError::DuplicateSection);
+            }
+            marker = Some(index);
+            continue;
+        }
+        if matches!(command, DisplayCommand::BeginViewportOverlay) {
+            overlay_started = true;
+            continue;
+        }
+
+        if marker.is_some() && !overlay_started {
+            if !is_viewport_fixed_content_command(command) {
+                return Err(ViewportOverlayError::UnsupportedCommand);
+            }
+            fixed_command_count = fixed_command_count.saturating_add(1);
+            if fixed_command_count > MAX_VIEWPORT_FIXED_COMMANDS {
+                return Err(ViewportOverlayError::TooManyCommands);
+            }
+        }
+    }
+
+    Ok(marker)
+}
+
+/// Finds and validates the terminal browser-chrome section in a display stream.
 pub fn viewport_overlay_start(
     commands: &[DisplayCommand],
 ) -> Result<Option<usize>, ViewportOverlayError> {
@@ -190,6 +241,7 @@ pub fn viewport_overlay_start(
         }
 
         match (marker, command) {
+            (None, DisplayCommand::BeginViewportFixed) => {}
             (None, DisplayCommand::DrawViewportText { .. }) => {
                 return Err(ViewportOverlayError::TextOutsideSection);
             }
@@ -285,6 +337,10 @@ pub const NO_CLIP_CONTEXT_ID: u32 = u32::MAX;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DisplayList {
     pub commands: Vec<DisplayCommand>,
+    /// First fixed-position hit item; the remaining hit items use viewport coordinates.
+    pub viewport_fixed_hit_test_start: Option<usize>,
+    /// First fixed-position text hit region, when the section contains selectable text.
+    pub viewport_fixed_text_region_start: Option<usize>,
     pub clip_contexts: Vec<ClipContext>,
     pub text_sources: TextResources,
     pub image_resources: ImageResources,
@@ -308,7 +364,41 @@ pub struct DisplayList {
 }
 
 impl DisplayList {
-    /// Appends one bounded viewport-space section after all document commands.
+    /// Appends page content that remains fixed to the viewport as document scrolling changes.
+    pub fn append_viewport_fixed_content(
+        &mut self,
+        commands: &[DisplayCommand],
+        hit_test_item_start: usize,
+        text_hit_region_start: Option<usize>,
+    ) -> Result<(), ViewportOverlayError> {
+        if viewport_fixed_start(&self.commands)?.is_some()
+            || viewport_overlay_start(&self.commands)?.is_some()
+        {
+            return Err(ViewportOverlayError::DuplicateSection);
+        }
+        if commands.len() > MAX_VIEWPORT_FIXED_COMMANDS {
+            return Err(ViewportOverlayError::TooManyCommands);
+        }
+        if hit_test_item_start > self.hit_test_items.len()
+            || text_hit_region_start.is_some_and(|start| start > self.text_hit_regions.len())
+        {
+            return Err(ViewportOverlayError::InvalidGeometry);
+        }
+        if commands
+            .iter()
+            .any(|command| !is_viewport_fixed_content_command(command))
+        {
+            return Err(ViewportOverlayError::UnsupportedCommand);
+        }
+        self.commands.reserve(commands.len().saturating_add(1));
+        self.commands.push(DisplayCommand::BeginViewportFixed);
+        self.commands.extend_from_slice(commands);
+        self.viewport_fixed_hit_test_start = Some(hit_test_item_start);
+        self.viewport_fixed_text_region_start = text_hit_region_start;
+        Ok(())
+    }
+
+    /// Appends the bounded browser-chrome section after all page content.
     pub fn append_viewport_overlay(
         &mut self,
         commands: &[DisplayCommand],
@@ -1309,6 +1399,8 @@ pub fn build_display_list_with_images(
 
     DisplayList {
         commands,
+        viewport_fixed_hit_test_start: None,
+        viewport_fixed_text_region_start: None,
         clip_contexts: layout.clip_contexts.clone(),
         text_sources: layout.text_sources.clone(),
         image_resources: image_resources.clone(),
@@ -2011,6 +2103,72 @@ mod tests {
             viewport_overlay_start(&[DisplayCommand::BeginViewportOverlay, too_long,]),
             Err(ViewportOverlayError::TextTooLong)
         );
+    }
+
+    #[test]
+    fn viewport_fixed_content_precedes_bounded_browser_chrome() {
+        use acro_geometry::Rect;
+
+        use super::{
+            DisplayList, ViewportOverlayError, viewport_fixed_start, viewport_overlay_start,
+        };
+
+        let fixed_fill = DisplayCommand::FillRect {
+            rect: Rect::new(8.0, 12.0, 32.0, 24.0),
+            color: Color::BLACK,
+        };
+        let mut display = DisplayList::default();
+        display.commands.push(DisplayCommand::FillRect {
+            rect: Rect::new(0.0, 0.0, 100.0, 80.0),
+            color: Color::WHITE,
+        });
+        display
+            .append_viewport_fixed_content(std::slice::from_ref(&fixed_fill), 0, None)
+            .unwrap();
+        display
+            .append_viewport_overlay(&[DisplayCommand::FillRect {
+                rect: Rect::new(0.0, 0.0, 100.0, 8.0),
+                color: Color::BLACK,
+            }])
+            .unwrap();
+
+        assert_eq!(viewport_fixed_start(&display.commands), Ok(Some(1)));
+        assert_eq!(viewport_overlay_start(&display.commands), Ok(Some(3)));
+        assert_eq!(display.viewport_fixed_hit_test_start, Some(0));
+        assert_eq!(display.viewport_fixed_text_region_start, None);
+
+        let original_commands = display.commands.clone();
+        assert_eq!(
+            display.append_viewport_fixed_content(
+                &[DisplayCommand::ClearCanvas {
+                    color: Color::WHITE,
+                }],
+                0,
+                None
+            ),
+            Err(ViewportOverlayError::DuplicateSection)
+        );
+        assert_eq!(display.commands, original_commands);
+
+        let mut unsupported = DisplayList::default();
+        assert_eq!(
+            unsupported.append_viewport_fixed_content(
+                &[DisplayCommand::DrawViewportText {
+                    text: std::sync::Arc::from("unowned"),
+                    origin: acro_geometry::Point::default(),
+                    clip_rect: None,
+                    baseline_y: 0.0,
+                    color: Color::BLACK,
+                    font_size: 14.0,
+                    font_weight: 400,
+                    italic: false,
+                }],
+                0,
+                None,
+            ),
+            Err(ViewportOverlayError::UnsupportedCommand)
+        );
+        assert!(unsupported.commands.is_empty());
     }
 
     #[test]

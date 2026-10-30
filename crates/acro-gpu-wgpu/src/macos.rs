@@ -138,6 +138,7 @@ struct DrawBatch {
     clip_rect: Option<AxisClip>,
     clip_instance: u32,
     viewport_overlay: bool,
+    viewport_fixed: bool,
     selection_overlay: bool,
     command_index: usize,
     opacity_group_index: Option<usize>,
@@ -148,6 +149,7 @@ struct DrawBatch {
 #[derive(Clone, Copy)]
 struct DrawBatchContext {
     command_index: usize,
+    viewport_fixed: bool,
     opacity_group_index: Option<usize>,
     opacity_boundary_revision: usize,
     opacity_outline: bool,
@@ -969,6 +971,9 @@ pub struct WgpuRenderer {
     first_opacity_outline_command: usize,
     transform_buffer: wgpu::Buffer,
     transform_bind_group: wgpu::BindGroup,
+    viewport_fixed_transform_buffer: wgpu::Buffer,
+    viewport_fixed_transform_bind_group: wgpu::BindGroup,
+    cached_viewport_fixed_transform: Option<SceneTransform>,
     viewport_transform_bind_group: wgpu::BindGroup,
     cached_transform: Option<SceneTransform>,
     sampler: wgpu::Sampler,
@@ -1192,6 +1197,21 @@ impl WgpuRenderer {
                 resource: viewport_transform_buffer.as_entire_binding(),
             }],
         });
+        let viewport_fixed_transform_buffer =
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Acrolium viewport fixed transform"),
+                contents: bytemuck::bytes_of(&SceneTransform::identity()),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            });
+        let viewport_fixed_transform_bind_group =
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Acrolium viewport fixed transform bind group"),
+                layout: &transform_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: viewport_fixed_transform_buffer.as_entire_binding(),
+                }],
+            });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Acrolium linear texture sampler"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -1276,7 +1296,7 @@ impl WgpuRenderer {
             mapped_at_creation: false,
         });
         let initial_gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
-            + 2 * std::mem::size_of::<SceneTransform>() as u64
+            + 3 * std::mem::size_of::<SceneTransform>() as u64
             + clip_context_buffer.size()
             + block_scroll_offset_buffer.size()
             + blit_buffer.size()
@@ -1312,6 +1332,9 @@ impl WgpuRenderer {
             first_opacity_outline_command: usize::MAX,
             transform_buffer,
             transform_bind_group,
+            viewport_fixed_transform_buffer,
+            viewport_fixed_transform_bind_group,
+            cached_viewport_fixed_transform: Some(SceneTransform::identity()),
             viewport_transform_bind_group,
             cached_transform: Some(SceneTransform::zeroed()),
             sampler,
@@ -1532,7 +1555,7 @@ impl WgpuRenderer {
         self.gpu_capacity_bytes = u64::from(ATLAS_SIZE) * u64::from(ATLAS_SIZE)
             + self.frame_target_bytes
             + self.opacity_target_bytes
-            + 2 * std::mem::size_of::<SceneTransform>() as u64
+            + 3 * std::mem::size_of::<SceneTransform>() as u64
             + self.clip_context_buffer.size()
             + self.block_scroll_offset_buffer.size()
             + self.blit_buffer.size()
@@ -1754,12 +1777,25 @@ impl WgpuRenderer {
                             viewport_scissor.height,
                         );
                         let mut current_scissor = Some(viewport_scissor);
+                        let mut current_viewport_fixed = false;
                         for op in &self.opacity_render_ops[run_start..op_index] {
                             let OpacityRenderOp::DrawBatch(batch_index) = *op else {
                                 unreachable!("opacity draw runs contain only draw operations");
                             };
                             let batch = &self.draw_batches[batch_index];
+                            if current_viewport_fixed != batch.viewport_fixed {
+                                let transform = if batch.viewport_fixed {
+                                    &self.viewport_fixed_transform_bind_group
+                                } else {
+                                    &self.transform_bind_group
+                                };
+                                pass.set_bind_group(1, transform, &[]);
+                                current_viewport_fixed = batch.viewport_fixed;
+                            }
                             let scissor = match batch.clip_rect {
+                                Some(clip) if batch.viewport_fixed => {
+                                    viewport_fixed_clip_scissor(frame, viewport_scissor, clip)
+                                }
                                 Some(clip) => clip_scissor(frame, viewport_scissor, clip),
                                 None => Some(viewport_scissor),
                             };
@@ -1974,11 +2010,21 @@ impl WgpuRenderer {
                 viewport_scissor.width,
                 viewport_scissor.height,
             );
+            let mut current_viewport_fixed = false;
             for batch in self
                 .draw_batches
                 .iter()
                 .filter(|batch| batch.selection_overlay)
             {
+                if current_viewport_fixed != batch.viewport_fixed {
+                    let transform = if batch.viewport_fixed {
+                        &self.viewport_fixed_transform_bind_group
+                    } else {
+                        &self.transform_bind_group
+                    };
+                    pass.set_bind_group(1, transform, &[]);
+                    current_viewport_fixed = batch.viewport_fixed;
+                }
                 pass.draw(
                     batch.start_vertex..batch.start_vertex + batch.vertex_count,
                     batch.clip_instance..batch.clip_instance + 1,
@@ -2186,13 +2232,17 @@ impl WgpuRenderer {
             ) {
                 return Err(WgpuRendererError::SceneTooLarge);
             }
-            let scroll_port_index = scene
-                .block_scroll_port_for_clip_context(overlay.clip_context_id)
-                .unwrap_or(NO_BLOCK_SCROLL_PORT);
+            let scroll_port_index = if overlay.viewport_fixed {
+                NO_BLOCK_SCROLL_PORT
+            } else {
+                scene
+                    .block_scroll_port_for_clip_context(overlay.clip_context_id)
+                    .unwrap_or(NO_BLOCK_SCROLL_PORT)
+            };
             for vertex in &mut self.selection_vertices[vertex_start..] {
                 vertex.scroll_port_index = scroll_port_index;
             }
-            self.append_selection_draw_batch(vertex_start, clip_instance)?;
+            self.append_selection_draw_batch(vertex_start, clip_instance, overlay.viewport_fixed)?;
         }
         for overlay in scene.scrollbar_overlays() {
             let clip_instance =
@@ -2213,7 +2263,7 @@ impl WgpuRenderer {
             for vertex in &mut self.selection_vertices[vertex_start..] {
                 vertex.scroll_port_index = scroll_port_index;
             }
-            self.append_selection_draw_batch(vertex_start, clip_instance)?;
+            self.append_selection_draw_batch(vertex_start, clip_instance, false)?;
         }
         self.selection_vertex_count = u32::try_from(self.selection_vertices.len())
             .map_err(|_| WgpuRendererError::SceneTooLarge)?;
@@ -2253,6 +2303,7 @@ impl WgpuRenderer {
         &mut self,
         start_vertex: usize,
         clip_instance: u32,
+        viewport_fixed: bool,
     ) -> Result<(), WgpuRendererError> {
         let Some(vertex_count) = self.selection_vertices.len().checked_sub(start_vertex) else {
             return Err(WgpuRendererError::SceneTooLarge);
@@ -2269,6 +2320,7 @@ impl WgpuRenderer {
             start_vertex,
             vertex_count,
             clip_instance,
+            viewport_fixed,
         )
     }
 
@@ -2788,16 +2840,26 @@ impl WgpuRenderer {
         let scale_factor = frame.scale_factor * frame.normalized_page_zoom();
         viewport_overlay_start(scene.commands())
             .map_err(WgpuRendererError::InvalidViewportOverlay)?;
+        acro_paint::viewport_fixed_start(scene.commands())
+            .map_err(WgpuRendererError::InvalidViewportOverlay)?;
         self.rebuild_block_scroll_port_command_indices(scene);
         let mut text_metrics = TextProcessingMetrics::default();
         let mut clip_rect: Option<AxisClip> = None;
         let mut clip_instance = 0;
         let mut viewport_overlay = false;
+        let mut viewport_fixed = false;
         let mut opacity_visibility = OpacityCommandVisibility::new(scene.opacity_groups());
 
         for (command_index, command) in scene.commands().iter().enumerate() {
+            if matches!(command, DisplayCommand::BeginViewportFixed) {
+                viewport_fixed = true;
+                clip_rect = None;
+                clip_instance = 0;
+                continue;
+            }
             if matches!(command, DisplayCommand::BeginViewportOverlay) {
                 viewport_overlay = true;
+                viewport_fixed = false;
                 clip_rect = None;
                 clip_instance = 0;
                 continue;
@@ -2826,6 +2888,7 @@ impl WgpuRenderer {
                 _ => BatchTexture::GlyphAtlas,
             };
             match command {
+                DisplayCommand::BeginViewportFixed => unreachable!("marker handled above"),
                 DisplayCommand::BeginViewportOverlay => unreachable!("marker handled above"),
                 DisplayCommand::ClearCanvas { .. } => {}
                 DisplayCommand::SetClip { rect } => clip_rect = *rect,
@@ -2984,7 +3047,11 @@ impl WgpuRenderer {
                         text_metrics.duration_ns.saturating_add(elapsed_ns(started));
                 }
             }
-            let scroll_port_index = self.block_scroll_port_command_indices[command_index];
+            let scroll_port_index = if viewport_fixed {
+                NO_BLOCK_SCROLL_PORT
+            } else {
+                self.block_scroll_port_command_indices[command_index]
+            };
             for vertex in &mut self.vertices[vertex_start..] {
                 vertex.scroll_port_index = scroll_port_index;
             }
@@ -2996,6 +3063,7 @@ impl WgpuRenderer {
                 viewport_overlay,
                 DrawBatchContext {
                     command_index,
+                    viewport_fixed,
                     opacity_group_index: opacity_outline_group.or_else(|| {
                         command_opacity_visible
                             .then(|| opacity_visibility.current_group_index())
@@ -3081,6 +3149,7 @@ impl WgpuRenderer {
                 true,
                 DrawBatchContext {
                     command_index: usize::MAX,
+                    viewport_fixed: false,
                     opacity_group_index: None,
                     opacity_boundary_revision: 0,
                     opacity_outline: false,
@@ -3114,6 +3183,7 @@ impl WgpuRenderer {
                 && previous.clip_rect == clip_rect
                 && previous.clip_instance == clip_instance
                 && previous.viewport_overlay == viewport_overlay
+                && previous.viewport_fixed == context.viewport_fixed
                 && previous.opacity_group_index == context.opacity_group_index
                 && previous.opacity_boundary_revision == context.opacity_boundary_revision
                 && previous.opacity_outline == context.opacity_outline
@@ -3133,6 +3203,7 @@ impl WgpuRenderer {
             clip_rect,
             clip_instance,
             viewport_overlay,
+            viewport_fixed: context.viewport_fixed,
             selection_overlay: false,
             command_index: context.command_index,
             opacity_group_index: context.opacity_group_index,
@@ -3640,6 +3711,16 @@ impl GpuRenderer for WgpuRenderer {
             self.cached_transform = Some(transform);
             self.last_upload_bytes += std::mem::size_of::<SceneTransform>() as u64;
         }
+        let viewport_fixed_transform = viewport_fixed_scene_transform(frame);
+        if self.cached_viewport_fixed_transform != Some(viewport_fixed_transform) {
+            self.queue.write_buffer(
+                &self.viewport_fixed_transform_buffer,
+                0,
+                bytemuck::bytes_of(&viewport_fixed_transform),
+            );
+            self.cached_viewport_fixed_transform = Some(viewport_fixed_transform);
+            self.last_upload_bytes += std::mem::size_of::<SceneTransform>() as u64;
+        }
 
         let surface_texture = match self.surface.get_current_texture() {
             Ok(texture) => texture,
@@ -3753,12 +3834,25 @@ impl GpuRenderer for WgpuRenderer {
                         viewport_scissor.height,
                     );
                     let mut current_scissor = Some(viewport_scissor);
+                    let mut current_viewport_fixed = false;
                     for batch in self
                         .draw_batches
                         .iter()
                         .take_while(|batch| !batch.viewport_overlay && !batch.selection_overlay)
                     {
+                        if current_viewport_fixed != batch.viewport_fixed {
+                            let transform = if batch.viewport_fixed {
+                                &self.viewport_fixed_transform_bind_group
+                            } else {
+                                &self.transform_bind_group
+                            };
+                            pass.set_bind_group(1, transform, &[]);
+                            current_viewport_fixed = batch.viewport_fixed;
+                        }
                         let scissor = match batch.clip_rect {
+                            Some(clip) if batch.viewport_fixed => {
+                                viewport_fixed_clip_scissor(frame, viewport_scissor, clip)
+                            }
                             Some(clip) => clip_scissor(frame, viewport_scissor, clip),
                             None if width > 0 && height > 0 => Some(viewport_scissor),
                             None => None,
@@ -3793,6 +3887,7 @@ impl GpuRenderer for WgpuRenderer {
                     }
                 }
                 if selection_drawn {
+                    pass.set_bind_group(1, &self.transform_bind_group, &[]);
                     pass.set_bind_group(0, &self.atlas_bind_group, &[]);
                     pass.set_vertex_buffer(
                         0,
@@ -3802,11 +3897,21 @@ impl GpuRenderer for WgpuRenderer {
                             .slice(..),
                     );
                     pass.set_scissor_rect(frame.scissor.x, frame.scissor.y, width, height);
+                    let mut current_viewport_fixed = false;
                     for batch in self
                         .draw_batches
                         .iter()
                         .filter(|batch| batch.selection_overlay)
                     {
+                        if current_viewport_fixed != batch.viewport_fixed {
+                            let transform = if batch.viewport_fixed {
+                                &self.viewport_fixed_transform_bind_group
+                            } else {
+                                &self.transform_bind_group
+                            };
+                            pass.set_bind_group(1, transform, &[]);
+                            current_viewport_fixed = batch.viewport_fixed;
+                        }
                         pass.draw(
                             batch.start_vertex..batch.start_vertex + batch.vertex_count,
                             batch.clip_instance..batch.clip_instance + 1,
@@ -4058,6 +4163,7 @@ impl GpuRenderer for WgpuRenderer {
         self.cached_viewport = None;
         self.cached_scale_factor = 0.0;
         self.cached_transform = None;
+        self.cached_viewport_fixed_transform = None;
         self.capture = None;
         self.capture_next_frame = false;
         self.last_upload_bytes = 0;
@@ -4085,6 +4191,7 @@ fn push_selection_draw_batch(
     start_vertex: u32,
     vertex_count: u32,
     clip_instance: u32,
+    viewport_fixed: bool,
 ) -> Result<(), WgpuRendererError> {
     if vertex_count == 0 {
         return Ok(());
@@ -4092,6 +4199,7 @@ fn push_selection_draw_batch(
     if let Some(previous) = batches.last_mut() {
         if previous.selection_overlay
             && previous.clip_instance == clip_instance
+            && previous.viewport_fixed == viewport_fixed
             && previous.start_vertex.checked_add(previous.vertex_count) == Some(start_vertex)
         {
             previous.vertex_count = previous
@@ -4108,6 +4216,7 @@ fn push_selection_draw_batch(
         clip_rect: None,
         clip_instance,
         viewport_overlay: false,
+        viewport_fixed,
         selection_overlay: true,
         command_index: usize::MAX,
         opacity_group_index: None,
@@ -4994,6 +5103,28 @@ fn scene_transform(frame: FrameDescriptor) -> SceneTransform {
     }
 }
 
+fn viewport_fixed_scene_transform(frame: FrameDescriptor) -> SceneTransform {
+    scene_transform(FrameDescriptor {
+        scroll_offset: Point::default(),
+        ..frame
+    })
+}
+
+fn viewport_fixed_clip_scissor(
+    frame: FrameDescriptor,
+    viewport_scissor: ScissorRect,
+    clip: AxisClip,
+) -> Option<ScissorRect> {
+    clip_scissor(
+        FrameDescriptor {
+            scroll_offset: Point::default(),
+            ..frame
+        },
+        viewport_scissor,
+        clip,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -5020,6 +5151,7 @@ mod tests {
         fill_opacity_group_render_visibility, image_texture_plan, next_vertex_buffer_capacity,
         opacity_target_plan, push_selection_draw_batch, rounded_border_side, rounded_outline,
         rounded_segments, scene_transform, selection_clip_instance, viewport_clip_scissor,
+        viewport_fixed_clip_scissor, viewport_fixed_scene_transform,
     };
     use acro_platform::PhysicalSize;
 
@@ -5075,6 +5207,7 @@ mod tests {
             vertex_count: 6,
             clip_instance: 0,
             viewport_overlay: false,
+            viewport_fixed: false,
             selection_overlay: false,
             command_index,
             opacity_group_index,
@@ -5722,10 +5855,10 @@ mod tests {
     #[test]
     fn selection_batches_coalesce_only_adjacent_matching_clip_contexts() {
         let mut batches = Vec::new();
-        push_selection_draw_batch(&mut batches, 0, 6, 2).unwrap();
-        push_selection_draw_batch(&mut batches, 6, 6, 2).unwrap();
-        push_selection_draw_batch(&mut batches, 12, 6, 3).unwrap();
-        push_selection_draw_batch(&mut batches, 18, 6, 2).unwrap();
+        push_selection_draw_batch(&mut batches, 0, 6, 2, false).unwrap();
+        push_selection_draw_batch(&mut batches, 6, 6, 2, false).unwrap();
+        push_selection_draw_batch(&mut batches, 12, 6, 3, true).unwrap();
+        push_selection_draw_batch(&mut batches, 18, 6, 2, false).unwrap();
 
         assert_eq!(batches.len(), 3);
         assert_eq!((batches[0].start_vertex, batches[0].vertex_count), (0, 12));
@@ -5733,6 +5866,9 @@ mod tests {
         assert_eq!((batches[1].start_vertex, batches[1].vertex_count), (12, 6));
         assert_eq!(batches[1].clip_instance, 3);
         assert_eq!((batches[2].start_vertex, batches[2].vertex_count), (18, 6));
+        assert!(!batches[0].viewport_fixed);
+        assert!(batches[1].viewport_fixed);
+        assert!(!batches[2].viewport_fixed);
         assert!(batches.iter().all(|batch| {
             batch.selection_overlay
                 && !batch.viewport_overlay
@@ -6148,6 +6284,63 @@ mod tests {
                 width: 120,
                 height: 60,
             })
+        );
+    }
+
+    #[test]
+    fn viewport_fixed_transform_ignores_scroll_and_keeps_page_zoom() {
+        let frame = FrameDescriptor {
+            logical_viewport: Size::new(200.0, 100.0),
+            physical_size: acro_platform::PhysicalSize {
+                width: 400,
+                height: 200,
+            },
+            scale_factor: 2.0,
+            page_zoom: 1.5,
+            scroll_offset: Point::new(80.0, 120.0),
+            document_origin: Point::new(10.0, 20.0),
+            clear_color: Color::WHITE,
+            scene_generation: 0,
+            scissor: ScissorRect {
+                x: 0,
+                y: 0,
+                width: 400,
+                height: 200,
+            },
+        };
+        let fixed_transform = viewport_fixed_scene_transform(frame);
+        let zero_scroll_transform = scene_transform(FrameDescriptor {
+            scroll_offset: Point::default(),
+            ..frame
+        });
+
+        assert_eq!(fixed_transform, zero_scroll_transform);
+        assert_eq!(
+            viewport_fixed_scene_transform(FrameDescriptor {
+                scroll_offset: Point::new(900.0, 700.0),
+                ..frame
+            }),
+            fixed_transform
+        );
+        assert_eq!(fixed_transform.scale, [1.5, 1.5]);
+        assert_ne!(
+            viewport_fixed_scene_transform(FrameDescriptor {
+                page_zoom: 1.0,
+                ..frame
+            }),
+            fixed_transform
+        );
+        let clip = AxisClip::both(Rect::new(10.0, 20.0, 30.0, 15.0));
+        assert_eq!(
+            viewport_fixed_clip_scissor(frame, frame.scissor, clip),
+            viewport_fixed_clip_scissor(
+                FrameDescriptor {
+                    scroll_offset: Point::default(),
+                    ..frame
+                },
+                frame.scissor,
+                clip,
+            )
         );
     }
 
