@@ -2,7 +2,11 @@
 
 ## Supported slice
 
-The parser recognizes `position:absolute`. Style resolution keeps it only for ordinary
+The parser recognizes `position:absolute` and the physical `inset` shorthand. The shorthand expands
+one to four `auto` or supported absolute-length values to `top`, `right`, `bottom`, and `left` using
+the standard side-copy mapping; spaced absolute-length `calc()` expressions remain one component.
+Percentages and logical inset properties remain unsupported. Style resolution keeps absolute
+positioning only for ordinary
 non-replaced `display:block` elements with finite, nonnegative definite width and height, zero
 margins, initial min/max size constraints, and at least one finite length inset per axis: `left` or
 `right`, and `top` or `bottom`. When both horizontal insets are finite, `left` wins under the
@@ -44,11 +48,12 @@ remain unsupported.
 
 ## Correctness evidence
 
-- `tests/fixtures/absolute-position.html` covers left/top and right/bottom placement in positioned
-  parents, fixed-size opposing insets, a nested relative containing block, margin-collapsing
-  siblings and a following normal-flow sibling.
-- `acro-style` tests cover inset parsing and cascade, sparse edge metadata and memory accounting,
-  acceptance of the bounded shape, left/top precedence for opposing inset pairs, and fallback for
+- `tests/fixtures/absolute-position.html` covers longhand-equivalent left/top and right/bottom
+  placement through `inset`, fixed-size opposing longhands, a nested relative containing block,
+  margin-collapsing siblings and a following normal-flow sibling.
+- `acro-style` tests cover shorthand one-to-four side mapping, `auto`, spaced absolute-length
+  `calc()`, atomic invalid-value rejection, source order/`!important`, sparse edge metadata and
+  memory accounting, acceptance of the bounded shape, opposing-inset precedence, and fallback for
   bottom-only placement in an auto-height positioned parent.
 - `acro-layout` tests cover both padding-edge axes, viewport-root dimensions, relative-parent
   translation, parent flow restoration, visible extents, scroll ranges and exclusion from flex

@@ -3750,6 +3750,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::Bottom)
                 .into_iter()
                 .collect(),
+            "inset" => parse_inset_shorthand(value),
             "font-size" => parse_font_size(value)
                 .map(Property::FontSize)
                 .into_iter()
@@ -4236,6 +4237,36 @@ fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
             Property::PaddingLeft(left),
         ]
     }
+}
+
+fn parse_inset_shorthand(source: &str) -> Vec<Property> {
+    let mut components = [""; 5];
+    let Some(count) = split_top_level_components(source, &mut components) else {
+        return Vec::new();
+    };
+    if !(1..=4).contains(&count) {
+        return Vec::new();
+    }
+    let mut values = [None; 4];
+    for (index, component) in components.iter().take(count).enumerate() {
+        let Some(value) = parse_offset(component) else {
+            return Vec::new();
+        };
+        values[index] = value;
+    }
+    let [top, right, bottom, left] = match count {
+        1 => [values[0]; 4],
+        2 => [values[0], values[1], values[0], values[1]],
+        3 => [values[0], values[1], values[2], values[1]],
+        4 => values,
+        _ => return Vec::new(),
+    };
+    vec![
+        Property::Top(top),
+        Property::Right(right),
+        Property::Bottom(bottom),
+        Property::Left(left),
+    ]
 }
 
 fn parse_border_radius(source: &str) -> Option<[RadiusPair; 4]> {
@@ -7358,6 +7389,45 @@ mod tests {
                 Property::Top(Some(0.0)),
             ]
         );
+    }
+
+    #[test]
+    fn parses_physical_inset_shorthand_and_rejects_invalid_values_atomically() {
+        assert_eq!(
+            parse_declarations(
+                "inset: 1px; inset: 2px 3px; inset: 1px 2px 3px; inset: 1px 2px 3px 4px; inset: auto 4px auto 2px; inset: calc(1pc + 12px) auto 3px 4px;"
+            ),
+            [
+                Property::Top(Some(1.0)),
+                Property::Right(Some(1.0)),
+                Property::Bottom(Some(1.0)),
+                Property::Left(Some(1.0)),
+                Property::Top(Some(2.0)),
+                Property::Right(Some(3.0)),
+                Property::Bottom(Some(2.0)),
+                Property::Left(Some(3.0)),
+                Property::Top(Some(1.0)),
+                Property::Right(Some(2.0)),
+                Property::Bottom(Some(3.0)),
+                Property::Left(Some(2.0)),
+                Property::Top(Some(1.0)),
+                Property::Right(Some(2.0)),
+                Property::Bottom(Some(3.0)),
+                Property::Left(Some(4.0)),
+                Property::Top(None),
+                Property::Right(Some(4.0)),
+                Property::Bottom(None),
+                Property::Left(Some(2.0)),
+                Property::Top(Some(28.0)),
+                Property::Right(None),
+                Property::Bottom(Some(3.0)),
+                Property::Left(Some(4.0)),
+            ]
+        );
+        assert!(parse_declarations(
+            "inset:; inset: 1px 2px 3px 4px 5px; inset: 1%; inset: 1em; inset: calc(1px + 2%); inset: calc(1px +);"
+        )
+        .is_empty());
     }
 
     #[test]

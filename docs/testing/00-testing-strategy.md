@@ -272,9 +272,11 @@ DOM tests cover initially false state, lazy one-bit-per-node storage and memory 
 
 ## CSS absolute block positioning
 
-The bounded `position:absolute` slice has parser/cascade tests for one inset per axis, left/top
-precedence for fixed-size opposing inset pairs under the LTR-only model, auto-height bottom-only
-fallback, and sparse right/bottom edge metadata. Layout tests cover left/top and right/bottom
+The bounded `position:absolute` slice has parser/cascade tests for one inset per axis and the
+physical `inset` shorthand's one-to-four side mapping, `auto`, spaced absolute-length `calc()`,
+atomic invalid-value rejection, source order and `!important`; it also covers left/top precedence
+for fixed-size opposing inset pairs under the LTR-only model, auto-height bottom-only fallback, and
+sparse right/bottom edge metadata. Layout tests cover left/top and right/bottom
 padding-edge coordinates, LTR/top precedence for opposing insets, viewport dimensions,
 relative-parent translation, flow restoration, flex exclusion, visible extents and scroll ranges.
 Scene tests check overlapping text hit order against paint order, and an engine test checks sidecar

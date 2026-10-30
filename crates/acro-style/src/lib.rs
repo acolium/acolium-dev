@@ -6383,6 +6383,43 @@ mod tests {
     }
 
     #[test]
+    fn absolute_position_inset_shorthand_cascades_to_physical_edges() {
+        let document = parse(
+            "<style>#source-order { position:absolute; inset:1px 2px; top:7px; inset:3px 4px 5px 6px; } #important { position:absolute; inset:2px !important; left:9px; } #important-longhand { position:absolute; inset:2px !important; left:9px !important; }</style><div id='one' style='position:absolute;inset:1px;width:20px;height:10px'></div><div id='two' style='position:absolute;inset:2px 3px;width:20px;height:10px'></div><div id='three' style='position:absolute;inset:1px 2px 3px;width:20px;height:10px'></div><div id='four' style='position:absolute;inset:1px 2px 3px 4px;width:20px;height:10px'></div><div id='right-bottom' style='position:absolute;inset:auto 4px 6px auto;width:20px;height:10px'></div><div id='calc' style='position:absolute;inset:calc(1pc + 12px) auto auto 4px;width:20px;height:10px'></div><div id='source-order' style='width:20px;height:10px'></div><div id='important' style='width:20px;height:10px'></div><div id='important-longhand' style='width:20px;height:10px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        for (id, x, y) in [
+            ("one", 1.0, 1.0),
+            ("two", 3.0, 2.0),
+            ("three", 2.0, 1.0),
+            ("four", 4.0, 1.0),
+            ("calc", 4.0, 28.0),
+            ("source-order", 6.0, 3.0),
+            ("important", 2.0, 2.0),
+            ("important-longhand", 9.0, 2.0),
+        ] {
+            let style = style_for(id);
+            assert_eq!(style.position, Position::Absolute, "{id}");
+            assert_eq!(style.relative_offset_x, x, "{id}");
+            assert_eq!(style.relative_offset_y, y, "{id}");
+        }
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "right-bottom")),
+            AbsoluteInsetEdges {
+                right: true,
+                bottom: true,
+            }
+        );
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "calc")),
+            AbsoluteInsetEdges::default()
+        );
+    }
+
+    #[test]
     fn descendant_and_child_selectors_match_dom_ancestry_with_specificity() {
         let document = parse(include_str!(
             "../../../tests/fixtures/selector-combinators.html"
