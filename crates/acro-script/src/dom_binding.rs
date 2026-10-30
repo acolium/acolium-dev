@@ -4566,7 +4566,8 @@ const DOM_BOOTSTRAP: &str = r#"
       const nodeName = bridge.nodeName(handle);
       const inputType = nodeName === "INPUT" ? bridge.elementType(handle) : null;
       const checkableInput = inputType === "checkbox" || inputType === "radio";
-      const nonActivatingButton = nodeName === "BUTTON" && bridge.isNonActivatingButton(handle);
+      const nonActivatingButton = (nodeName === "BUTTON" || (nodeName === "INPUT" && inputType === "button"))
+        && bridge.hasNoModeledClickDefault(handle);
       if ((apply(setHas, clickActivationTags, [nodeName]) && !checkableInput && !nonActivatingButton)
         || ((nodeName === "A" || nodeName === "AREA") && bridge.hasAttribute(handle, "href"))) {
         throw namedError("NotSupportedError", "Synthetic click activation is not supported for this element");
@@ -6622,11 +6623,11 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
-            "isNonActivatingButton",
+            "hasNoModeledClickDefault",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
                     parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
-                button_has_no_modeled_click_default(&state, handle)
+                element_has_no_modeled_click_default(&state, handle)
                     .map_err(|error| throw_binding_error(&ctx, error))
             })?,
         )?;
@@ -7769,7 +7770,7 @@ fn read_element_type(
     .to_owned())
 }
 
-fn button_has_no_modeled_click_default(
+fn element_has_no_modeled_click_default(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
 ) -> Result<bool, DocumentBindingError> {
@@ -7778,9 +7779,18 @@ fn button_has_no_modeled_click_default(
     let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    if !element.tag_name.eq_ignore_ascii_case("button") {
+    let action_attribute_names: &[&str] = if element.tag_name.eq_ignore_ascii_case("button") {
+        &[
+            "command",
+            "commandfor",
+            "popovertarget",
+            "popovertargetaction",
+        ]
+    } else if element.tag_name.eq_ignore_ascii_case("input") {
+        &["popovertarget", "popovertargetaction"]
+    } else {
         return Ok(false);
-    }
+    };
 
     let mut has_type_attribute = false;
     let mut has_button_type = false;
@@ -7789,14 +7799,9 @@ fn button_has_no_modeled_click_default(
         if attribute.name.eq_ignore_ascii_case("type") && !has_type_attribute {
             has_type_attribute = true;
             has_button_type = attribute.value.eq_ignore_ascii_case("button");
-        } else if [
-            "command",
-            "commandfor",
-            "popovertarget",
-            "popovertargetaction",
-        ]
-        .iter()
-        .any(|name| attribute.name.eq_ignore_ascii_case(name))
+        } else if action_attribute_names
+            .iter()
+            .any(|name| attribute.name.eq_ignore_ascii_case(name))
         {
             has_click_default_attribute = true;
         }

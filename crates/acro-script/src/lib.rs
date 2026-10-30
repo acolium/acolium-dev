@@ -12436,6 +12436,110 @@ mod tests {
     }
 
     #[test]
+    fn input_type_button_click_dispatches_without_form_or_popover_defaults() {
+        let mut document = Document::new();
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "form")])
+            .expect("form fits default document limits");
+        let button = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "button"),
+                    Attribute::new("TYPE", "BuTtOn"),
+                ],
+            )
+            .expect("input button fits default document limits");
+        let popover_target = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "popover-target"),
+                    Attribute::new("type", "button"),
+                    Attribute::new("popovertarget", "target"),
+                ],
+            )
+            .expect("popover input fits default document limits");
+        let popover_action = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "popover-action"),
+                    Attribute::new("type", "button"),
+                    Attribute::new("popovertargetaction", "hide"),
+                ],
+            )
+            .expect("popover input fits default document limits");
+        let submit = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "submit"),
+                    Attribute::new("type", "submit"),
+                ],
+            )
+            .expect("submit input fits default document limits");
+        let reset = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "reset"),
+                    Attribute::new("type", "reset"),
+                ],
+            )
+            .expect("reset input fits default document limits");
+        let image = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "image"),
+                    Attribute::new("type", "image"),
+                ],
+            )
+            .expect("image input fits default document limits");
+        let text = document
+            .create_element(
+                "input",
+                vec![Attribute::new("id", "text"), Attribute::new("type", "text")],
+            )
+            .expect("text input fits default document limits");
+        let default_type = document
+            .create_element("input", vec![Attribute::new("id", "default-type")])
+            .expect("default-type input fits default document limits");
+        document
+            .append_child(document.root(), form)
+            .expect("form is detached");
+        for control in [
+            button,
+            popover_target,
+            popover_action,
+            submit,
+            reset,
+            image,
+            text,
+            default_type,
+        ] {
+            document
+                .append_child(form, control)
+                .expect("input is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "const form = document.getElementById('form'); const button = document.getElementById('button'); globalThis.trace = []; globalThis.defaults = []; let cancelAndReenter = true; form.addEventListener('click', event => trace.push('form:' + (event.target === button) + ':' + event.defaultPrevented)); form.addEventListener('reset', () => defaults.push('reset')); for (const type of ['input', 'change']) button.addEventListener(type, () => defaults.push(type)); button.addEventListener('click', event => { trace.push(['input', event.isTrusted, event.detail, event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons, event.width, event.height, event.pressure, event.bubbles, event.cancelable, event.composed, event.defaultPrevented, Object.isFrozen(event), Reflect.set(event, 'isTrusted', true)].join(':')); if (cancelAndReenter) { cancelAndReenter = false; event.preventDefault(); button.click(); } }); const canceledResult = button.click(); const uncanceledResult = button.click(); const errors = []; for (const id of ['popover-target', 'popover-action', 'submit', 'reset', 'image', 'text', 'default-type']) { try { document.getElementById(id).click(); errors.push('missing error'); } catch (error) { errors.push(error.name); } } trace.join('|') + ':' + (canceledResult === undefined) + ':' + (uncanceledResult === undefined) + ':' + button.type + ':' + defaults.join(',') + ':' + errors.join(',')"
+            ),
+            Ok(ScriptValue::String(
+                "input:false:0:0::false:0:0:1:1:0:true:true:true:false:true:false|form:true:true|input:false:0:0::false:0:0:1:1:0:true:true:true:false:true:false|form:true:false:true:true:button::NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError".into()
+            )),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
     fn checkbox_element_click_toggles_before_click_and_fires_trusted_input_then_change() {
         let (document, _, checkbox) = document_with_nested_checkbox(true);
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -12842,6 +12946,15 @@ mod tests {
                 ],
             )
             .expect("inherited button fits default document limits");
+        let inherited_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "inherited-input"),
+                    Attribute::new("type", "button"),
+                ],
+            )
+            .expect("inherited input button fits default document limits");
         let enabled = document
             .create_element("button", vec![Attribute::new("id", "enabled")])
             .expect("enabled button fits default document limits");
@@ -12882,6 +12995,9 @@ mod tests {
             .append_child(fieldset, inherited)
             .expect("inherited button is detached");
         document
+            .append_child(fieldset, inherited_input)
+            .expect("inherited input is detached");
+        document
             .append_child(document.root(), enabled)
             .expect("enabled button is detached");
         for activation_target in activation_targets {
@@ -12894,7 +13010,7 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
-                "globalThis.trace = []; const disabled = document.getElementById('disabled'); const disabledCheckbox = document.getElementById('disabled-checkbox'); const disabledRadio = document.getElementById('disabled-radio'); const inherited = document.getElementById('inherited'); for (const element of [disabled, disabledCheckbox, disabledRadio, inherited]) element.addEventListener('click', () => trace.push(element.id)); disabled.click(); disabledCheckbox.click(); disabledRadio.click(); inherited.click(); const errorNames = []; for (const id of ['enabled', 'input', 'label', 'option', 'select', 'summary', 'textarea', 'anchor', 'area']) { try { document.getElementById(id).click(); errorNames.push('missing error'); } catch (error) { errorNames.push(error.name); } } trace.join(',') + ':' + errorNames.join(',')"
+                "globalThis.trace = []; const disabled = document.getElementById('disabled'); const disabledCheckbox = document.getElementById('disabled-checkbox'); const disabledRadio = document.getElementById('disabled-radio'); const inherited = document.getElementById('inherited'); const inheritedInput = document.getElementById('inherited-input'); for (const element of [disabled, disabledCheckbox, disabledRadio, inherited, inheritedInput]) element.addEventListener('click', () => trace.push(element.id)); disabled.click(); disabledCheckbox.click(); disabledRadio.click(); inherited.click(); inheritedInput.click(); const errorNames = []; for (const id of ['enabled', 'input', 'label', 'option', 'select', 'summary', 'textarea', 'anchor', 'area']) { try { document.getElementById(id).click(); errorNames.push('missing error'); } catch (error) { errorNames.push(error.name); } } trace.join(',') + ':' + errorNames.join(',')"
             ),
             Ok(ScriptValue::String(
                 ":NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError".into()
