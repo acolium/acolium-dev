@@ -25670,6 +25670,93 @@ mod demo {
         }
 
         #[test]
+        fn external_fixed_link_pointer_activation_uses_zoomed_window_coordinates_after_scroll() {
+            let mut model = rendered_model(520.0);
+            model.test_page_coordinates = false;
+            load_external_html(
+                &mut model,
+                "https://example.test/index.html",
+                "<html><head><style>body{margin:0}#fixed-link{display:block;position:fixed;left:24px;top:40px;width:140px;height:30px}#page-spacer{width:1400px;height:1400px}</style></head><body><a id='fixed-link' href='/zoom'>Zoomed link</a><div id='page-spacer'></div></body></html>",
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PageZoom {
+                        window,
+                        factor: 1.5,
+                        anchor: Point::new(400.0, 300.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.page_zoom, 1.5);
+            let offset_before_scroll = model.scroll_offset;
+            assert!(offset_before_scroll.x.is_finite() && offset_before_scroll.y.is_finite());
+
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window,
+                        delta: Point::new(120.0, 120.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.scroll_offset.x, offset_before_scroll.x + 80.0);
+            assert_eq!(model.scroll_offset.y, offset_before_scroll.y + 80.0);
+
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "fixed-link")
+                    .expect("the fixed link is present in the external document");
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target_node == target)
+                .expect("the fixed link reaches the scene hit list");
+            assert_eq!(link.rect.origin, Point::new(24.0, 40.0));
+
+            let page_scale = model.page_zoom_policy.clamp(model.page_zoom);
+            let position = Point::new(
+                (link.rect.origin.x + link.rect.size.width * 0.5) * page_scale,
+                CHROME_HEIGHT + (link.rect.origin.y + link.rect.size.height * 0.5) * page_scale,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let effects = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(
+                effects
+                    .input_outcome
+                    .is_some_and(|outcome| outcome.link_activated)
+            );
+            let request = match effects.external_load_action {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("fixed link activation should submit a load: {action:?}"),
+            };
+            assert_eq!(request.url.as_str(), "https://example.test/zoom");
+        }
+
+        #[test]
         fn external_fragment_navigation_updates_history_and_scroll_without_loading() {
             let mut model = rendered_model(360.0);
             let page = begin_external_request(&mut model, "https://example.test/page");
