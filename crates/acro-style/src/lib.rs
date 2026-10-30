@@ -1154,12 +1154,16 @@ struct AbsoluteInsetOverride {
     node: NodeId,
     right: bool,
     bottom: bool,
+    horizontal_percentage: bool,
+    vertical_percentage: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AbsoluteInsetEdges {
     pub right: bool,
     pub bottom: bool,
+    pub horizontal_percentage: bool,
+    pub vertical_percentage: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1257,6 +1261,8 @@ impl StyleTree {
             .map_or(AbsoluteInsetEdges::default(), |inset| AbsoluteInsetEdges {
                 right: inset.right,
                 bottom: inset.bottom,
+                horizontal_percentage: inset.horizontal_percentage,
+                vertical_percentage: inset.vertical_percentage,
             })
     }
 
@@ -2708,10 +2714,22 @@ fn apply_property(
         Property::WordBreak(value) => style.word_break = value,
         Property::VerticalAlign(value) => style.vertical_align = value,
         Property::Position(value) => style.position = value,
-        Property::Left(value) => position_offsets.left = value,
-        Property::Right(value) => position_offsets.right = value,
-        Property::Top(value) => position_offsets.top = value,
-        Property::Bottom(value) => position_offsets.bottom = value,
+        Property::Left(value) => position_offsets.left = value.map(PositionOffsetValue::Length),
+        Property::Right(value) => position_offsets.right = value.map(PositionOffsetValue::Length),
+        Property::Top(value) => position_offsets.top = value.map(PositionOffsetValue::Length),
+        Property::Bottom(value) => position_offsets.bottom = value.map(PositionOffsetValue::Length),
+        Property::LeftPercentage(value) => {
+            position_offsets.left = Some(PositionOffsetValue::Percentage(value))
+        }
+        Property::RightPercentage(value) => {
+            position_offsets.right = Some(PositionOffsetValue::Percentage(value))
+        }
+        Property::TopPercentage(value) => {
+            position_offsets.top = Some(PositionOffsetValue::Percentage(value))
+        }
+        Property::BottomPercentage(value) => {
+            position_offsets.bottom = Some(PositionOffsetValue::Percentage(value))
+        }
         Property::FontSize(value) => {
             if let Some(value) = resolve_font_size(value, font_basis.font_size) {
                 style.font_size = value;
@@ -2747,10 +2765,35 @@ fn apply_property(
 
 #[derive(Default)]
 struct PositionOffsetScratch {
-    left: Option<f32>,
-    right: Option<f32>,
-    top: Option<f32>,
-    bottom: Option<f32>,
+    left: Option<PositionOffsetValue>,
+    right: Option<PositionOffsetValue>,
+    top: Option<PositionOffsetValue>,
+    bottom: Option<PositionOffsetValue>,
+}
+
+#[derive(Clone, Copy)]
+enum PositionOffsetValue {
+    Length(f32),
+    Percentage(f32),
+}
+
+impl PositionOffsetValue {
+    fn as_length(self) -> Option<f32> {
+        match self {
+            Self::Length(value) => Some(value),
+            Self::Percentage(_) => None,
+        }
+    }
+
+    fn value(self) -> f32 {
+        match self {
+            Self::Length(value) | Self::Percentage(value) => value,
+        }
+    }
+
+    fn is_percentage(self) -> bool {
+        matches!(self, Self::Percentage(_))
+    }
 }
 
 #[derive(Default)]
@@ -2816,30 +2859,54 @@ impl ComputedStyle {
             // Direction is not implemented yet, so relative horizontal offsets use LTR precedence.
             self.relative_offset_x = offsets
                 .left
-                .unwrap_or_else(|| -offsets.right.unwrap_or(0.0));
+                .and_then(PositionOffsetValue::as_length)
+                .unwrap_or_else(|| {
+                    -offsets
+                        .right
+                        .and_then(PositionOffsetValue::as_length)
+                        .unwrap_or(0.0)
+                });
             self.relative_offset_y = offsets
                 .top
-                .unwrap_or_else(|| -offsets.bottom.unwrap_or(0.0));
+                .and_then(PositionOffsetValue::as_length)
+                .unwrap_or_else(|| {
+                    -offsets
+                        .bottom
+                        .and_then(PositionOffsetValue::as_length)
+                        .unwrap_or(0.0)
+                });
             None
         } else if matches!(self.position, Position::Absolute | Position::Fixed) {
-            let horizontal = match (offsets.left, offsets.right) {
-                (Some(left), Some(right)) if left.is_finite() && right.is_finite() => {
+            let supports_percentages = self.position == Position::Fixed;
+            let usable = |offset: Option<PositionOffsetValue>| {
+                offset.filter(|offset| supports_percentages || !offset.is_percentage())
+            };
+            let left = usable(offsets.left);
+            let right = usable(offsets.right);
+            let top = usable(offsets.top);
+            let bottom = usable(offsets.bottom);
+            let horizontal = match (left, right) {
+                (Some(left), Some(right))
+                    if left.value().is_finite() && right.value().is_finite() =>
+                {
                     Some((left, false))
                 }
                 (Some(left), None) => Some((left, false)),
                 (None, Some(right)) => Some((right, true)),
                 _ => None,
             };
-            let vertical = match (offsets.top, offsets.bottom) {
-                (Some(top), Some(bottom)) if top.is_finite() && bottom.is_finite() => {
+            let vertical = match (top, bottom) {
+                (Some(top), Some(bottom))
+                    if top.value().is_finite() && bottom.value().is_finite() =>
+                {
                     Some((top, false))
                 }
                 (Some(top), None) => Some((top, false)),
                 (None, Some(bottom)) => Some((bottom, true)),
                 _ => None,
             };
-            let supported = horizontal.is_some_and(|(value, _)| value.is_finite())
-                && vertical.is_some_and(|(value, _)| value.is_finite())
+            let supported = horizontal.is_some_and(|(value, _)| value.value().is_finite())
+                && vertical.is_some_and(|(value, _)| value.value().is_finite())
                 && matches!(self.width, Some(LengthPercentage::Length(width)) if width.is_finite() && width >= 0.0)
                 && !self.width_auto
                 && self
@@ -2858,13 +2925,19 @@ impl ComputedStyle {
             if supported {
                 let (horizontal_offset, right) = horizontal.expect("supported horizontal inset");
                 let (vertical_offset, bottom) = vertical.expect("supported vertical inset");
-                self.relative_offset_x = horizontal_offset;
-                self.relative_offset_y = vertical_offset;
-                (right || bottom).then_some(AbsoluteInsetOverride {
-                    node,
-                    right,
-                    bottom,
-                })
+                let horizontal_percentage = horizontal_offset.is_percentage();
+                let vertical_percentage = vertical_offset.is_percentage();
+                self.relative_offset_x = horizontal_offset.value();
+                self.relative_offset_y = vertical_offset.value();
+                (right || bottom || horizontal_percentage || vertical_percentage).then_some(
+                    AbsoluteInsetOverride {
+                        node,
+                        right,
+                        bottom,
+                        horizontal_percentage,
+                        vertical_percentage,
+                    },
+                )
             } else {
                 self.position = Position::Static;
                 self.relative_offset_x = 0.0;
@@ -6384,6 +6457,7 @@ mod tests {
             AbsoluteInsetEdges {
                 right: true,
                 bottom: true,
+                ..AbsoluteInsetEdges::default()
             }
         );
         for id in [
@@ -6417,6 +6491,68 @@ mod tests {
     }
 
     #[test]
+    fn fixed_position_accepts_percentage_insets_without_widening_absolute_or_relative_support() {
+        let document = parse(
+            "<div id='fixed-left' style='position:fixed;left:10%;top:25%;width:20px;height:10px'></div><div id='fixed-end' style='position:fixed;inset:auto 20% 30% auto;width:20px;height:10px'></div><div id='fixed-logical' style='position:fixed;inset-block:30% 40%;inset-inline:10% 20%;width:20px;height:10px'></div><div id='fixed-cascade' style='position:fixed;left:5px;left:15%;top:2px;width:20px;height:10px'></div><div id='absolute-mixed' style='position:absolute;left:10%;right:4px;top:3px;width:20px;height:10px'></div><div id='absolute-percent' style='position:absolute;left:10%;top:3%;width:20px;height:10px'></div><div id='relative-mixed' style='position:relative;left:10%;right:4px;top:3px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        let fixed_left = node_with_id(&document, "fixed-left");
+        assert_eq!(style_for("fixed-left").position, Position::Fixed);
+        assert_eq!(style_for("fixed-left").relative_offset_x, 10.0);
+        assert_eq!(style_for("fixed-left").relative_offset_y, 25.0);
+        assert_eq!(
+            styles.absolute_inset_edges(fixed_left),
+            AbsoluteInsetEdges {
+                horizontal_percentage: true,
+                vertical_percentage: true,
+                ..AbsoluteInsetEdges::default()
+            }
+        );
+
+        let fixed_end = node_with_id(&document, "fixed-end");
+        assert_eq!(style_for("fixed-end").position, Position::Fixed);
+        assert_eq!(style_for("fixed-end").relative_offset_x, 20.0);
+        assert_eq!(style_for("fixed-end").relative_offset_y, 30.0);
+        assert_eq!(
+            styles.absolute_inset_edges(fixed_end),
+            AbsoluteInsetEdges {
+                right: true,
+                bottom: true,
+                horizontal_percentage: true,
+                vertical_percentage: true,
+            }
+        );
+
+        assert_eq!(style_for("fixed-logical").position, Position::Fixed);
+        assert_eq!(style_for("fixed-logical").relative_offset_x, 10.0);
+        assert_eq!(style_for("fixed-logical").relative_offset_y, 30.0);
+        assert_eq!(style_for("fixed-cascade").relative_offset_x, 15.0);
+        assert!(
+            styles
+                .absolute_inset_edges(node_with_id(&document, "fixed-cascade"))
+                .horizontal_percentage
+        );
+
+        assert_eq!(style_for("absolute-mixed").position, Position::Absolute);
+        assert_eq!(style_for("absolute-mixed").relative_offset_x, 4.0);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "absolute-mixed")),
+            AbsoluteInsetEdges {
+                right: true,
+                ..AbsoluteInsetEdges::default()
+            }
+        );
+        assert_eq!(style_for("absolute-percent").position, Position::Static);
+        assert_eq!(style_for("relative-mixed").position, Position::Relative);
+        assert_eq!(style_for("relative-mixed").relative_offset_x, -4.0);
+        assert_eq!(style_for("relative-mixed").relative_offset_y, 3.0);
+        assert_eq!(styles.memory_stats().absolute_inset_override_count, 5);
+    }
+
+    #[test]
     fn absolute_position_supports_single_insets_and_requires_definite_bottom_container() {
         let document = parse(
             "<div id='right' style='position:absolute;right:4px;top:3px;width:20px;height:10px'></div><div id='bottom' style='position:absolute;left:5px;bottom:6px;width:20px;height:10px'></div><div id='mixed' style='position:absolute;right:7px;bottom:8px;width:20px;height:10px'></div><div id='both-horizontal' style='position:absolute;left:1px;right:2px;top:3px;width:20px;height:10px'></div><div id='both-vertical' style='position:absolute;left:1px;top:3px;bottom:4px;width:20px;height:10px'></div><div id='both-axes' style='position:absolute;left:2px;right:4px;top:3px;bottom:6px;width:20px;height:10px'></div><div id='auto-bottom-container' style='position:relative'><div id='unsupported-auto-bottom' style='position:absolute;left:1px;bottom:2px;width:20px;height:10px'></div><div id='supported-auto-pair' style='position:absolute;left:1px;top:3px;bottom:4px;width:20px;height:10px'></div></div><div id='fixed-bottom-container' style='position:relative;height:30px'><div id='supported-parent-bottom' style='position:absolute;left:1px;bottom:2px;width:20px;height:10px'></div></div>",
@@ -6432,6 +6568,7 @@ mod tests {
             AbsoluteInsetEdges {
                 right: true,
                 bottom: false,
+                ..AbsoluteInsetEdges::default()
             }
         );
         assert_eq!(style_for("bottom").position, Position::Absolute);
@@ -6441,6 +6578,7 @@ mod tests {
             AbsoluteInsetEdges {
                 right: false,
                 bottom: true,
+                ..AbsoluteInsetEdges::default()
             }
         );
         assert_eq!(style_for("mixed").position, Position::Absolute);
@@ -6449,6 +6587,7 @@ mod tests {
             AbsoluteInsetEdges {
                 right: true,
                 bottom: true,
+                ..AbsoluteInsetEdges::default()
             }
         );
         assert_eq!(
@@ -6541,6 +6680,7 @@ mod tests {
             AbsoluteInsetEdges {
                 right: true,
                 bottom: true,
+                ..AbsoluteInsetEdges::default()
             }
         );
         assert_eq!(
@@ -6587,6 +6727,7 @@ mod tests {
             AbsoluteInsetEdges {
                 right: true,
                 bottom: true,
+                ..AbsoluteInsetEdges::default()
             }
         );
         assert_eq!(
@@ -6634,6 +6775,7 @@ mod tests {
             AbsoluteInsetEdges {
                 right: true,
                 bottom: true,
+                ..AbsoluteInsetEdges::default()
             }
         );
     }

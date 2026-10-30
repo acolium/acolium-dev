@@ -46,8 +46,8 @@ Acrolium currently assumes LTR because `direction` is unsupported. Its direct si
 bounded implementation rule, not full stacking-context conformance. Auto/intrinsic sizing,
 percentages, margins, non-initial min/max sizing, replaced and table elements, inline positioning,
 static intermediaries, general positioned descendants and `z-index` remain unsupported. Fixed positioning has a separate
-bounded direct-root subset in [fixed-positioning evidence](fixed-positioning.md); sticky positioning
-remains unsupported.
+bounded direct-root subset in [fixed-positioning evidence](fixed-positioning.md), including simple
+percentage insets. Absolute/relative percentage insets and sticky positioning remain unsupported.
 
 ## Correctness evidence
 
@@ -65,9 +65,9 @@ remains unsupported.
 - `acro-scene` verifies that overlapping text from both a right/bottom and an over-constrained
   left/top absolute child is the topmost hit target, matching paint order.
 - The `unicode_layout` benchmark's `--positioning-only` mode compares static, relative and absolute
-  layout at nesting depths 4, 16, 64, 256 and 1,024. It measures layout only after parsing and
-  style computation; its output is a synthetic workload and does not establish real-page or
-  renderer performance.
+  layout at nesting depths 4, 16, 64, 256 and 1,024, plus direct-root fixed siblings at the same
+  block counts. It measures layout only after parsing and style computation; its output is a
+  synthetic workload and does not establish real-page or renderer performance.
 
 ## Verification record
 

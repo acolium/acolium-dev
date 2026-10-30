@@ -476,6 +476,77 @@ fn run_absolute_position_case(depth: usize, use_right_bottom: bool) {
     );
 }
 
+fn run_fixed_position_case(block_count: usize, use_percentages: bool, use_right_bottom: bool) {
+    let mut source = String::from("<style>body { margin: 0; }</style><body>");
+    for _ in 0..block_count {
+        let insets = match (use_percentages, use_right_bottom) {
+            (false, false) => "left:10px;top:15px",
+            (true, false) => "left:10%;top:25%",
+            (true, true) => "right:10%;bottom:25%",
+            (false, true) => "right:10px;bottom:15px",
+        };
+        source.push_str("<div style='position:fixed;");
+        source.push_str(insets);
+        source.push_str(";width:8px;height:8px'></div>");
+    }
+    source.push_str("</body>");
+    let document = parse(&source).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = match block_count {
+        0..=32 => 20,
+        33..=128 => 8,
+        _ => 2,
+    };
+
+    for _ in 0..2 {
+        black_box(layout_document(&document, &styles, Size::new(320.0, 600.0), &measurer).unwrap());
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut text_fragment_count = 0;
+    let mut box_count = 0;
+    let mut image_count = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 600.0), &measurer).unwrap();
+            text_fragment_count = layout.text.len();
+            box_count = layout.boxes.len();
+            image_count = layout.images.len();
+            let checksum = layout.boxes.iter().fold(0_u64, |checksum, fragment| {
+                checksum
+                    .wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+                    .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
+            });
+            black_box((
+                layout.content_size,
+                text_fragment_count,
+                box_count,
+                image_count,
+                checksum,
+            ));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "fixed-position-{}-{}-{block_count},{},{text_fragment_count},{box_count},{image_count},{:.3},layout,0,0",
+        if use_percentages {
+            "percentage"
+        } else {
+            "length"
+        },
+        if use_right_bottom {
+            "right-bottom"
+        } else {
+            "left-top"
+        },
+        source.len(),
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}
+
 fn main() {
     println!(
         "workload,source_bytes,text_fragments,block_boxes,image_fragments,median_microseconds,operation,textarea_hit_map_rows,textarea_scroll_range_visual_rows"
@@ -486,6 +557,9 @@ fn main() {
             run_relative_position_case(true, depth);
             run_absolute_position_case(depth, false);
             run_absolute_position_case(depth, true);
+            run_fixed_position_case(depth, false, false);
+            run_fixed_position_case(depth, true, false);
+            run_fixed_position_case(depth, true, true);
         }
         return;
     }

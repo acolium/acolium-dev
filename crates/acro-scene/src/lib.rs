@@ -1989,7 +1989,7 @@ mod tests {
     #[test]
     fn fixed_text_stays_topmost_and_hit_testable_after_page_scroll() {
         let document = parse(
-            "<a id='fixed' href='/fixed' style='display:block;position:fixed;left:10px;top:10px;width:40px;height:20px'>fixed</a><a id='page' href='/page' style='display:block;position:absolute;left:10px;top:110px;width:40px;height:20px'>page</a>",
+            "<a id='fixed' href='/fixed' style='display:block;position:fixed;left:10%;top:25%;width:40px;height:20px'>fixed</a><a id='page' href='/page' style='display:block;position:absolute;left:10px;top:110px;width:40px;height:20px'>page</a>",
         )
         .unwrap();
         let styles = compute_styles(&document);

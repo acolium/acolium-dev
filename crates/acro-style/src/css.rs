@@ -115,6 +115,10 @@ pub(super) enum Property {
     Right(Option<f32>),
     Top(Option<f32>),
     Bottom(Option<f32>),
+    LeftPercentage(f32),
+    RightPercentage(f32),
+    TopPercentage(f32),
+    BottomPercentage(f32),
     FontSize(FontSizeValue),
     LineHeight(LineHeightValue),
     FontWeight(FontWeightValue),
@@ -3739,29 +3743,35 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             .into_iter()
             .collect(),
             "left" => parse_offset(value)
-                .map(Property::Left)
+                .map(|offset| inset_side_property(InsetSide::Left, offset))
                 .into_iter()
                 .collect(),
             "right" => parse_offset(value)
-                .map(Property::Right)
+                .map(|offset| inset_side_property(InsetSide::Right, offset))
                 .into_iter()
                 .collect(),
-            "top" => parse_offset(value).map(Property::Top).into_iter().collect(),
+            "top" => parse_offset(value)
+                .map(|offset| inset_side_property(InsetSide::Top, offset))
+                .into_iter()
+                .collect(),
             "bottom" => parse_offset(value)
-                .map(Property::Bottom)
+                .map(|offset| inset_side_property(InsetSide::Bottom, offset))
                 .into_iter()
                 .collect(),
-            "inset-block-start" => parse_offset(value).map(Property::Top).into_iter().collect(),
+            "inset-block-start" => parse_offset(value)
+                .map(|offset| inset_side_property(InsetSide::Top, offset))
+                .into_iter()
+                .collect(),
             "inset-block-end" => parse_offset(value)
-                .map(Property::Bottom)
+                .map(|offset| inset_side_property(InsetSide::Bottom, offset))
                 .into_iter()
                 .collect(),
             "inset-inline-start" => parse_offset(value)
-                .map(Property::Left)
+                .map(|offset| inset_side_property(InsetSide::Left, offset))
                 .into_iter()
                 .collect(),
             "inset-inline-end" => parse_offset(value)
-                .map(Property::Right)
+                .map(|offset| inset_side_property(InsetSide::Right, offset))
                 .into_iter()
                 .collect(),
             "inset" => parse_inset_shorthand(value),
@@ -4013,11 +4023,48 @@ fn parse_gap_value(source: &str) -> Option<LengthPercentage> {
     }
 }
 
-fn parse_offset(value: &str) -> Option<Option<f32>> {
+#[derive(Clone, Copy)]
+enum InsetSide {
+    Top,
+    Right,
+    Bottom,
+    Left,
+}
+
+#[derive(Clone, Copy)]
+enum InsetOffset {
+    Auto,
+    Length(f32),
+    Percentage(f32),
+}
+
+fn parse_offset(value: &str) -> Option<InsetOffset> {
     if value.eq_ignore_ascii_case("auto") {
-        Some(None)
+        Some(InsetOffset::Auto)
+    } else if let Some(value) = value.strip_suffix('%') {
+        let percentage = value.parse::<f32>().ok()?;
+        percentage
+            .is_finite()
+            .then_some(InsetOffset::Percentage(percentage))
     } else {
-        parse_length(value, true).map(Some)
+        parse_length(value, true).map(InsetOffset::Length)
+    }
+}
+
+fn inset_side_property(side: InsetSide, offset: InsetOffset) -> Property {
+    match (side, offset) {
+        (InsetSide::Top, InsetOffset::Auto) => Property::Top(None),
+        (InsetSide::Right, InsetOffset::Auto) => Property::Right(None),
+        (InsetSide::Bottom, InsetOffset::Auto) => Property::Bottom(None),
+        (InsetSide::Left, InsetOffset::Auto) => Property::Left(None),
+        (InsetSide::Top, InsetOffset::Length(value)) => Property::Top(Some(value)),
+        (InsetSide::Right, InsetOffset::Length(value)) => Property::Right(Some(value)),
+        (InsetSide::Bottom, InsetOffset::Length(value)) => Property::Bottom(Some(value)),
+        (InsetSide::Left, InsetOffset::Length(value)) => Property::Left(Some(value)),
+        (InsetSide::Top, InsetOffset::Percentage(value)) => Property::TopPercentage(value),
+        (InsetSide::Right, InsetOffset::Percentage(value)) => Property::RightPercentage(value),
+        (InsetSide::Bottom, InsetOffset::Percentage(value)) => Property::BottomPercentage(value),
+        (InsetSide::Left, InsetOffset::Percentage(value)) => Property::LeftPercentage(value),
     }
 }
 
@@ -4263,7 +4310,7 @@ fn parse_inset_shorthand(source: &str) -> Vec<Property> {
     if !(1..=4).contains(&count) {
         return Vec::new();
     }
-    let mut values = [None; 4];
+    let mut values = [InsetOffset::Auto; 4];
     for (index, component) in components.iter().take(count).enumerate() {
         let Some(value) = parse_offset(component) else {
             return Vec::new();
@@ -4278,10 +4325,10 @@ fn parse_inset_shorthand(source: &str) -> Vec<Property> {
         _ => return Vec::new(),
     };
     vec![
-        Property::Top(top),
-        Property::Right(right),
-        Property::Bottom(bottom),
-        Property::Left(left),
+        inset_side_property(InsetSide::Top, top),
+        inset_side_property(InsetSide::Right, right),
+        inset_side_property(InsetSide::Bottom, bottom),
+        inset_side_property(InsetSide::Left, left),
     ]
 }
 
@@ -4311,8 +4358,14 @@ fn parse_logical_inset_shorthand(source: &str, axis: InsetAxis) -> Vec<Property>
         start
     };
     match axis {
-        InsetAxis::Block => vec![Property::Top(start), Property::Bottom(end)],
-        InsetAxis::Inline => vec![Property::Left(start), Property::Right(end)],
+        InsetAxis::Block => vec![
+            inset_side_property(InsetSide::Top, start),
+            inset_side_property(InsetSide::Bottom, end),
+        ],
+        InsetAxis::Inline => vec![
+            inset_side_property(InsetSide::Left, start),
+            inset_side_property(InsetSide::Right, end),
+        ],
     }
 }
 
@@ -7440,6 +7493,32 @@ mod tests {
     }
 
     #[test]
+    fn parses_percentage_position_insets_on_physical_and_logical_sides() {
+        assert_eq!(
+            parse_declarations(
+                "left: 10%; top: -5%; right: auto; bottom: 12.5%; inset: 10% 20% 30% 40%; inset-block: 1% 2%; inset-inline-start: 3%;"
+            ),
+            [
+                Property::LeftPercentage(10.0),
+                Property::TopPercentage(-5.0),
+                Property::Right(None),
+                Property::BottomPercentage(12.5),
+                Property::TopPercentage(10.0),
+                Property::RightPercentage(20.0),
+                Property::BottomPercentage(30.0),
+                Property::LeftPercentage(40.0),
+                Property::TopPercentage(1.0),
+                Property::BottomPercentage(2.0),
+                Property::LeftPercentage(3.0),
+            ]
+        );
+        assert!(
+            parse_declarations("left: infinity%; top: calc(10% + 1px); inset: calc(10% + 1px);")
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn parses_physical_inset_shorthand_and_rejects_invalid_values_atomically() {
         assert_eq!(
             parse_declarations(
@@ -7473,7 +7552,7 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "inset:; inset: 1px 2px 3px 4px 5px; inset: 1%; inset: 1em; inset: calc(1px + 2%); inset: calc(1px +);"
+            "inset:; inset: 1px 2px 3px 4px 5px; inset: 1em; inset: calc(1px + 2%); inset: calc(1px +);"
         )
         .is_empty());
     }
@@ -7496,7 +7575,7 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "inset-block:; inset-block: 1px 2px 3px; inset-inline: 1% 2px; inset-inline: 1em; inset-inline: calc(1px +);"
+            "inset-block:; inset-block: 1px 2px 3px; inset-inline: 1em; inset-inline: calc(1px +);"
         )
         .is_empty());
     }
@@ -7515,7 +7594,7 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "inset-block-start: 1%; inset-block-end: 1em; inset-inline-start: calc(1px +); inset-inline-end: calc(1px + 2em);"
+            "inset-block-end: 1em; inset-inline-start: calc(1px +); inset-inline-end: calc(1px + 2em);"
         )
         .is_empty());
     }

@@ -288,6 +288,8 @@ visual-order scratch capacity. The implementation scope and feature-specific ver
 recorded in [absolute-positioning evidence](../evidence/absolute-positioning.md). Fixed-position tests
 cover parser/cascade fallback for unsupported ancestors and subtrees, direct-root anchoring independent
 of root translation, exclusion from flow/page extents, final page paint order, outline command and
-opacity-sidecar ordering, and fixed/page scene hits under nonzero scroll. A deterministic fixture trace
-checks page outlines before fixed content and fixed outlines afterward; it does not establish native
-pixel output or physical input. See [fixed-positioning evidence](../evidence/fixed-positioning.md).
+opacity-sidecar ordering, fixed/page scene hits under nonzero scroll, and physical/logical percentage
+insets resolved against the correct viewport axis after resize. Unresolvable percentage arithmetic
+falls back to static flow before the fixed paint range. A deterministic fixture trace checks page
+outlines before fixed content and fixed outlines afterward; it does not establish native pixel output
+or physical input. See [fixed-positioning evidence](../evidence/fixed-positioning.md).

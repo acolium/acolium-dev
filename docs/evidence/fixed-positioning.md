@@ -2,13 +2,16 @@
 
 ## Supported slice
 
-The parser recognizes `position:fixed` and the existing physical `inset` shorthand and logical
-inset aliases. It keeps fixed positioning only for finite, definite-size, non-replaced block
-elements that are direct children of `html` or `body`, with zero margins and the initial min/max
-constraints. At least one finite CSS absolute-length inset is required on each axis; `auto` and
-spaced absolute-length `calc()` values use the existing bounded value grammar. Percentages,
-intrinsic sizing, nested fixed descendants, replaced/table/inline targets and arbitrary containing
-blocks fall back to static positioning.
+The parser recognizes `position:fixed` and the physical `inset` shorthand and logical inset aliases.
+It keeps fixed positioning only for finite, definite-size, non-replaced block elements that are
+direct children of `html` or `body`, with zero margins and the initial min/max constraints. At least
+one finite inset is required on each axis; supported values are `auto`, finite absolute lengths,
+spaced absolute-length `calc()` values, and simple finite percentages. Left/right percentages
+resolve against the viewport width; top/bottom percentages resolve against the viewport height.
+Absolute and relative percentage insets and mixed length-percentage `calc()` remain unsupported.
+Unresolvable percentage results fall back atomically to static positioning before layout. Intrinsic
+sizing, nested fixed descendants, replaced/table/inline targets and arbitrary containing blocks also
+fall back to static positioning.
 
 The fixed subtree and its root ancestors must not use the currently unsupported opacity-group or
 block-scrollport combinations. Transforms, containment and general stacking contexts are not
@@ -35,13 +38,22 @@ those ancestor cases are intentionally outside this direct-root subset.
 
 - Style tests cover fixed `left`/`top` and `right`/`bottom`, inset-side metadata, unsupported
   dimensions/targets/subtrees, nested fixed fallback, and fallback under root opacity or scrolling.
+- Style and layout tests cover physical/logical percentage insets, cascade, end-edge selection,
+  horizontal/vertical viewport bases, resize-dependent resolution and static fallback when finite
+  percentage arithmetic cannot be represented.
 - Layout tests cover viewport anchoring despite root relative offsets, flow and page-extent
   exclusion, fixed paint-tail ordering, and fixed descendants of supported roots.
 - Paint tests assert that page outlines precede the fixed marker, fixed outlines follow it, and
   page opacity-outline sidecars still point at the moved page outline commands.
-- Scene tests cover fixed and page links at nonzero page scroll and fixed text hit ordering.
+- Scene tests cover fixed and page links at nonzero page scroll and fixed text hit ordering,
+  including a percentage-inset fixed link.
 - The `fixed-position.html` render trace includes root translation, an absolute page child, an
-  outlined fixed block, a fixed link, an over-tall fixed block and following normal-flow content.
+  outlined fixed block, left/top and right/bottom percentage-fixed blocks, a fixed link, an over-tall
+  fixed block and following normal-flow content.
+- The optimized `unicode_layout --positioning-only` benchmark measures direct-root fixed siblings
+  using absolute-length left/top, percentage left/top, and percentage right/bottom insets at 4, 16,
+  64, 256 and 1,024 blocks. Parsing and style computation are outside the timed region; each median
+  covers seven samples.
 
 These are deterministic CPU and render-trace checks. The native window was not exercised for this
 slice, and the trace does not establish pixel equivalence or physical pointer/keyboard delivery.
@@ -49,17 +61,26 @@ This bounded feature does not establish CSS 3.0 conformance or product readiness
 
 ## Verification record
 
-The focused fixed-style, layout, paint and scene tests passed. `RUST_TEST_THREADS=1
-CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` completed workspace tests and
-doctests, example tests, and strict Clippy without a reported failure. The workspace included 231
-layout, 66 paint, 53 scene and 277 style tests; the macOS platform suite passed 50 tests and ignored
-one live-HTTPS test, and the interactive-demo example passed 273 tests. The standalone
-`CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 cargo clippy --workspace --all-targets --locked --
--D warnings`, `cargo +1.87.0 fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check`
-commands also passed. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` matched
-all checked-in traces, including `fixed-position.trace`.
+The fixed style/layout percentage tests, fixed link scene test, focused crate tests, render smoke and
+full local gate passed. The full `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0
+./scripts/check-local.sh` gate includes workspace tests/doctests, examples, strict Clippy, formatting
+and the no-hosted-CI guard. The optimized positioning-only benchmark also completed on Rust 1.87.0.
+Final formatting, diff and no-CI checks passed. After the user unlocked the Mac, the interactive demo
+still emitted a HIServices XPC connection error and presented no window; the packaged native-render
+smoke failed with LaunchServices `kLSServerCommunicationErr (-10822)`. Native pixels and physical
+input remain unverified.
 
-`native-render-smoke.sh` could not launch its app because macOS LaunchServices returned
-`kLSServerCommunicationErr (-10822)`. Directly running the built example reported a HIServices XPC
-connection failure and did not complete captures; that process was interrupted. No native pixel,
-physical input or cross-browser result is claimed.
+One optimized positioning-only benchmark run measured these direct-root siblings:
+
+| Fixed block count | Length left/top µs/layout | Percentage left/top µs/layout | Percentage right/bottom µs/layout |
+| ---: | ---: | ---: | ---: |
+| 4 | 1.512 | 1.566 | 1.514 |
+| 16 | 3.339 | 3.710 | 3.616 |
+| 64 | 9.953 | 11.770 | 11.760 |
+| 256 | 37.021 | 49.646 | 49.416 |
+| 1,024 | 147.021 | 212.666 | 215.395 |
+
+At 1,024 fixed siblings, percentage layout took 0.213–0.215 ms in this synthetic run. The rising
+relative cost reflects repeated sparse metadata resolution in layout and paint ordering; these
+single-host numbers are diagnostics, not page-level latency evidence. The benchmark excludes
+parsing, style computation, rendering, allocator/RSS observations and native interaction.

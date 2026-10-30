@@ -883,7 +883,7 @@ fn layout_document_with_tab_refinement_limit(
                     });
                 }
 
-                let mut style = styles.get(node_id);
+                let mut style = style_for_viewport(styles, node_id, viewport);
                 if viewport_overflow.source == Some(node_id) {
                     style.overflow_x = Overflow::Visible;
                     style.overflow_y = Overflow::Visible;
@@ -892,7 +892,10 @@ fn layout_document_with_tab_refinement_limit(
                 let position_rank = positioned_paint_rank(style.position);
                 if position_rank != 0 {
                     needs_out_of_flow_visual_order |= node.next_sibling().is_some_and(|next| {
-                        position_rank > positioned_paint_rank(styles.get(next).position)
+                        position_rank
+                            > positioned_paint_rank(
+                                style_for_viewport(styles, next, viewport).position,
+                            )
                     });
                 }
                 if style.display == Display::None {
@@ -2126,10 +2129,13 @@ fn layout_document_with_tab_refinement_limit(
                                 document,
                                 styles,
                                 images,
-                                node_id,
-                                Point::new(flow.line_start_x, content_start_y),
-                                content_width,
+                                FlexLayoutStart {
+                                    node: node_id,
+                                    content_start: Point::new(flow.line_start_x, content_start_y),
+                                    content_width,
+                                },
                                 style,
+                                viewport,
                             ) {
                                 if flex_context.paint_order_changed {
                                     if flex_paint_parents.is_empty() {
@@ -2643,6 +2649,7 @@ fn layout_document_with_tab_refinement_limit(
             &mut node_order,
             next_node_order as usize,
             &mut output.opacity_groups,
+            viewport,
         );
         for (context, subtree_len) in output.clip_contexts.iter_mut().zip(&clip_subtree_lengths) {
             if let Some(fragment) = usize::try_from(context.source_box_index)
@@ -2694,7 +2701,9 @@ fn layout_document_with_tab_refinement_limit(
     let clip_parent_stack_capacity_bytes = assign_clip_context_parents(&mut output.clip_contexts)?;
     output.viewport_fixed_start_order = document
         .node_ids()
-        .filter(|node_id| styles.get(*node_id).position == Position::Fixed)
+        .filter(|node_id| {
+            style_for_viewport(styles, *node_id, viewport).position == Position::Fixed
+        })
         .filter_map(|node_id| node_order.get(node_id.index()).copied())
         .min();
     let (paint_order, order_scratch_bytes) = build_paint_order(
@@ -2909,6 +2918,7 @@ fn build_visual_node_order(
     node_order: &mut [u32],
     expected_node_count: usize,
     opacity_groups: &mut Vec<LayoutOpacityGroup>,
+    viewport: Size,
 ) -> usize {
     enum VisualOrderEvent {
         Visit(NodeId),
@@ -2939,11 +2949,11 @@ fn build_visual_node_order(
             *order = next_order;
             next_order = next_order.saturating_add(1);
         }
-        if styles.get(node_id).display == Display::None {
+        let style = style_for_viewport(styles, node_id, viewport);
+        if style.display == Display::None {
             continue;
         }
 
-        let style = styles.get(node_id);
         let group_index = if is_opacity_group_candidate(node, style) {
             let group_index = opacity_groups.len();
             opacity_groups.push(LayoutOpacityGroup {
@@ -2973,12 +2983,12 @@ fn build_visual_node_order(
             .unwrap_or(false)
         {
             children.sort_unstable_by_key(|child_id| {
-                let position = styles.get(*child_id).position;
+                let position = style_for_viewport(styles, *child_id, viewport).position;
                 let position_rank = positioned_paint_rank(position);
                 (
                     position_rank,
                     if position_rank == 0 {
-                        styles.get(*child_id).order
+                        style_for_viewport(styles, *child_id, viewport).order
                     } else {
                         0
                     },
@@ -2988,13 +2998,12 @@ fn build_visual_node_order(
                         .unwrap_or(u32::MAX),
                 )
             });
-        } else if children
-            .iter()
-            .any(|child_id| positioned_paint_rank(styles.get(*child_id).position) != 0)
-        {
+        } else if children.iter().any(|child_id| {
+            positioned_paint_rank(style_for_viewport(styles, *child_id, viewport).position) != 0
+        }) {
             children.sort_unstable_by_key(|child_id| {
                 (
-                    positioned_paint_rank(styles.get(*child_id).position),
+                    positioned_paint_rank(style_for_viewport(styles, *child_id, viewport).position),
                     node_order
                         .get(child_id.index())
                         .copied()
@@ -3030,6 +3039,36 @@ fn positioned_paint_rank(position: Position) -> u8 {
         Position::Absolute => 1,
         Position::Fixed => 2,
     }
+}
+
+fn style_for_viewport(styles: &StyleTree, node: NodeId, viewport: Size) -> ComputedStyle {
+    let mut style = styles.get(node);
+    if style.position != Position::Fixed {
+        return style;
+    }
+    let insets = styles.absolute_inset_edges(node);
+    if !insets.horizontal_percentage && !insets.vertical_percentage {
+        return style;
+    }
+    let horizontal = if insets.horizontal_percentage {
+        LengthPercentage::Percentage(style.relative_offset_x).resolve(viewport.width.max(0.0))
+    } else {
+        Some(style.relative_offset_x)
+    };
+    let vertical = if insets.vertical_percentage {
+        LengthPercentage::Percentage(style.relative_offset_y).resolve(viewport.height.max(0.0))
+    } else {
+        Some(style.relative_offset_y)
+    };
+    let (Some(horizontal), Some(vertical)) = (horizontal, vertical) else {
+        style.position = Position::Static;
+        style.relative_offset_x = 0.0;
+        style.relative_offset_y = 0.0;
+        return style;
+    };
+    style.relative_offset_x = horizontal;
+    style.relative_offset_y = vertical;
+    style
 }
 
 fn is_opacity_group_candidate(node: &acro_dom::Node, style: ComputedStyle) -> bool {
@@ -4335,15 +4374,26 @@ fn definite_flex_block_item_height(style: ComputedStyle, vertical_edges: f32) ->
     (used_height.is_finite() && used_height >= 0.0).then_some(used_height)
 }
 
+#[derive(Clone, Copy)]
+struct FlexLayoutStart {
+    node: NodeId,
+    content_start: Point,
+    content_width: f32,
+}
+
 fn build_flex_context(
     document: &Document,
     styles: &StyleTree,
     images: &ImageResources,
-    node_id: NodeId,
-    content_start: Point,
-    content_width: f32,
+    start: FlexLayoutStart,
     style: ComputedStyle,
+    viewport: Size,
 ) -> Option<FlexContext> {
+    let FlexLayoutStart {
+        node: node_id,
+        content_start,
+        content_width,
+    } = start;
     if style.display != Display::Flex {
         return None;
     }
@@ -4404,7 +4454,7 @@ fn build_flex_context(
     let mut child = document.node(node_id)?.first_child();
     while let Some(child_id) = child {
         let child_node = document.node(child_id)?;
-        let child_style = styles.get(child_id);
+        let child_style = style_for_viewport(styles, child_id, viewport);
         child = child_node.next_sibling();
 
         if child_style.display == Display::None {
@@ -13172,6 +13222,73 @@ mod tests {
         };
         assert!(paint_rank("fixed-link") > paint_rank("absolute-page"));
         assert!(paint_rank("fixed-long") > paint_rank("fixed-link"));
+    }
+
+    #[test]
+    fn fixed_percentage_insets_use_viewport_axis_bases_and_fall_back_when_unresolvable() {
+        let document = parse(
+            "<style>body{margin:0}#before{height:20px}#after{height:15px}</style><body><div id='before'></div><div id='left' style='position:fixed;left:10%;top:25%;width:20px;height:10px'></div><div id='end' style='position:fixed;right:10%;bottom:20%;width:20px;height:10px'></div><div id='logical' style='position:fixed;inset-block:10% 20%;inset-inline:30% 40%;width:20px;height:10px'></div><div id='overflow' style='position:fixed;left:3.4028235e38%;top:10px;width:20px;height:10px'></div><div id='after'></div></body>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let small =
+            layout_document(&document, &styles, Size::new(1000.0, 80.0), &FixedMeasurer).unwrap();
+        let large =
+            layout_document(&document, &styles, Size::new(2000.0, 120.0), &FixedMeasurer).unwrap();
+        let rect_for = |output: &super::LayoutOutput, target: &str| {
+            output
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, target))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect_for(&small, "left"), Rect::new(100.0, 20.0, 20.0, 10.0));
+        assert_eq!(rect_for(&small, "end"), Rect::new(880.0, 54.0, 20.0, 10.0));
+        assert_eq!(
+            rect_for(&small, "logical"),
+            Rect::new(300.0, 8.0, 20.0, 10.0)
+        );
+        assert_eq!(rect_for(&large, "left"), Rect::new(200.0, 30.0, 20.0, 10.0));
+        assert_eq!(rect_for(&large, "end"), Rect::new(1780.0, 86.0, 20.0, 10.0));
+        assert_eq!(
+            rect_for(&large, "logical"),
+            Rect::new(600.0, 12.0, 20.0, 10.0)
+        );
+        assert_eq!(
+            rect_for(&small, "after").origin.y,
+            rect_for(&large, "after").origin.y
+        );
+        assert_eq!(rect_for(&small, "after").origin.y, 30.0);
+
+        let overflow_node = node_with_id(&document, "overflow");
+        assert_eq!(styles.get(overflow_node).position, Position::Fixed);
+        assert!(small.viewport_fixed_start_order.is_some());
+        let overflow_order = small
+            .paint_order
+            .iter()
+            .find(|item| {
+                item.kind == super::PaintItemKind::Box
+                    && small.boxes[item.fragment_index].node == overflow_node
+            })
+            .unwrap()
+            .node_order;
+        assert!(overflow_order < small.viewport_fixed_start_order.unwrap());
+
+        let without_fixed = parse(
+            "<style>body{margin:0}#before{height:20px}#overflow{width:20px;height:10px}#after{height:15px}</style><body><div id='before'></div><div id='overflow'></div><div id='after'></div></body>",
+        )
+        .unwrap();
+        let without_fixed_styles = compute_styles(&without_fixed);
+        let baseline = layout_document(
+            &without_fixed,
+            &without_fixed_styles,
+            Size::new(1000.0, 80.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert_eq!(small.content_size, baseline.content_size);
     }
 
     #[test]
