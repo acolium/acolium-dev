@@ -5,7 +5,8 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Head: `b8884bb09147fba7fcbe0a08c53166436147b6c1` (`script: submit trusted fixture GET forms`), parent `5622d87aff3e62561ed23afbb5f1a483e3560ce4`.
+- Implementation head: `b8884bb09147fba7fcbe0a08c53166436147b6c1` (`script: submit trusted fixture GET forms`), parent `5622d87aff3e62561ed23afbb5f1a483e3560ce4`.
+- Latest handover revision reviewed before this correction: `51ff5ac6275f62f03baf0ea00daef8c39c9bad5d` (`docs: record trusted fixture submit review`), parent `b8884bb09147fba7fcbe0a08c53166436147b6c1`. This document-only correction becomes the new handover revision; its exact commit and review must be added to the next handover update.
 - No pull request is attached to this branch. The branch remains local.
 - Pre-existing `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
 
@@ -19,6 +20,7 @@ The feature commit also updates the architecture, testing and evidence documents
 
 - `b8884bb09147fba7fcbe0a08c53166436147b6c1` — `script: submit trusted fixture GET forms`.
 - Fresh GPT-6 Luna High exact review `/root/review_fixture_submit_commit` against parent `5622d87aff3e62561ed23afbb5f1a483e3560ce4` found no actionable issues. The reviewer passed the `acro-dom`, `acro-script`, `acro-browser` and all 271 `interactive_demo` example tests, plus `git diff --check`.
+- Handover commit `51ff5ac6275f62f03baf0ea00daef8c39c9bad5d` (`docs: record trusted fixture submit review`), parent `b8884bb09147fba7fcbe0a08c53166436147b6c1`, received exact review `/root/review_submit_handover_51ff5ac6`. It found two P2 documentation gaps: the repository state labeled the implementation commit as the branch head, and the handover omitted its own exact commit/review/check record. This correction distinguishes the implementation head from that handover revision and records its review result. The reviewer passed `git diff --check`, `git show --check`, `./scripts/assert-no-ci.sh` and `cargo +1.87.0 fmt --all -- --check`; no tests were run for the docs-only commit. The review request SHA was verified with `git rev-parse` and matches the reviewed repository commit.
 
 ### Verification actually performed
 
