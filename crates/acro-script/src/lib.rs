@@ -12355,6 +12355,87 @@ mod tests {
     }
 
     #[test]
+    fn button_type_button_click_dispatches_without_form_default_actions() {
+        let mut document = Document::new();
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "form")])
+            .expect("form fits default document limits");
+        let button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "button"),
+                    Attribute::new("TYPE", "BuTtOn"),
+                ],
+            )
+            .expect("button fits default document limits");
+        let submit_button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "submit"),
+                    Attribute::new("type", "submit"),
+                ],
+            )
+            .expect("submit button fits default document limits");
+        let reset_button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "reset"),
+                    Attribute::new("type", "reset"),
+                ],
+            )
+            .expect("reset button fits default document limits");
+        let command_button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "command"),
+                    Attribute::new("type", "button"),
+                    Attribute::new("commandfor", "target"),
+                    Attribute::new("command", "--custom"),
+                ],
+            )
+            .expect("command button fits default document limits");
+        let popover_button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "popover"),
+                    Attribute::new("type", "button"),
+                    Attribute::new("popovertarget", "target"),
+                ],
+            )
+            .expect("popover button fits default document limits");
+        document
+            .append_child(document.root(), form)
+            .expect("form is detached");
+        document
+            .append_child(form, button)
+            .expect("button is detached");
+        for target in [submit_button, reset_button, command_button, popover_button] {
+            document
+                .append_child(form, target)
+                .expect("button is detached");
+        }
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "const form = document.getElementById('form'); const button = document.getElementById('button'); globalThis.trace = []; globalThis.defaults = []; form.addEventListener('click', event => trace.push('form:' + (event.target === button) + ':' + event.defaultPrevented)); form.addEventListener('reset', () => defaults.push('reset')); for (const type of ['input', 'change']) button.addEventListener(type, () => defaults.push(type)); button.addEventListener('click', event => { event.preventDefault(); trace.push(['button', event.isTrusted, event.detail, event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons, event.width, event.height, event.pressure, event.bubbles, event.cancelable, event.composed, event.defaultPrevented, Object.isFrozen(event), Reflect.set(event, 'isTrusted', true)].join(':')); button.click(); }); const result = button.click(); const errors = []; for (const id of ['submit', 'reset', 'command', 'popover']) { try { document.getElementById(id).click(); errors.push('missing error'); } catch (error) { errors.push(error.name); } } trace.join('|') + ':' + (result === undefined) + ':' + button.type + ':' + defaults.join(',') + ':' + errors.join(',')"
+            ),
+            Ok(ScriptValue::String(
+                "button:false:0:0::false:0:0:1:1:0:true:true:true:true:true:false|form:true:true:true:button::NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError".into()
+            )),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+    }
+
+    #[test]
     fn checkbox_element_click_toggles_before_click_and_fires_trusted_input_then_change() {
         let (document, _, checkbox) = document_with_nested_checkbox(true);
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -12753,7 +12834,13 @@ mod tests {
             )
             .expect("disabled fieldset fits default document limits");
         let inherited = document
-            .create_element("button", vec![Attribute::new("id", "inherited")])
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "inherited"),
+                    Attribute::new("type", "button"),
+                ],
+            )
             .expect("inherited button fits default document limits");
         let enabled = document
             .create_element("button", vec![Attribute::new("id", "enabled")])

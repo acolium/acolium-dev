@@ -4566,7 +4566,8 @@ const DOM_BOOTSTRAP: &str = r#"
       const nodeName = bridge.nodeName(handle);
       const inputType = nodeName === "INPUT" ? bridge.elementType(handle) : null;
       const checkableInput = inputType === "checkbox" || inputType === "radio";
-      if ((apply(setHas, clickActivationTags, [nodeName]) && !checkableInput)
+      const nonActivatingButton = nodeName === "BUTTON" && bridge.isNonActivatingButton(handle);
+      if ((apply(setHas, clickActivationTags, [nodeName]) && !checkableInput && !nonActivatingButton)
         || ((nodeName === "A" || nodeName === "AREA") && bridge.hasAttribute(handle, "href"))) {
         throw namedError("NotSupportedError", "Synthetic click activation is not supported for this element");
       }
@@ -6621,6 +6622,17 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "isNonActivatingButton",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                button_has_no_modeled_click_default(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "requestFocus",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -7755,6 +7767,41 @@ fn read_element_type(
         "submit"
     }
     .to_owned())
+}
+
+fn button_has_no_modeled_click_default(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !element.tag_name.eq_ignore_ascii_case("button") {
+        return Ok(false);
+    }
+
+    let mut has_type_attribute = false;
+    let mut has_button_type = false;
+    let mut has_click_default_attribute = false;
+    for attribute in &element.attributes {
+        if attribute.name.eq_ignore_ascii_case("type") && !has_type_attribute {
+            has_type_attribute = true;
+            has_button_type = attribute.value.eq_ignore_ascii_case("button");
+        } else if [
+            "command",
+            "commandfor",
+            "popovertarget",
+            "popovertargetaction",
+        ]
+        .iter()
+        .any(|name| attribute.name.eq_ignore_ascii_case(name))
+        {
+            has_click_default_attribute = true;
+        }
+    }
+    Ok(has_button_type && !has_click_default_attribute)
 }
 
 fn supports_name_reflection(element: &ElementData) -> bool {
