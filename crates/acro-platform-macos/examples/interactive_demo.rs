@@ -25849,7 +25849,14 @@ mod demo {
                 element_with_id(&model.retained_document.as_ref().unwrap().1, "fixed-link")
                     .expect("the fixed link is present in the external document");
             let window = WindowId::new(1);
-            for _ in 0..8 {
+            model.refresh_page_focus_candidates();
+            let focus_attempt_limit = CHROME_CONTROLS
+                .iter()
+                .filter(|control| model.chrome_control_enabled(**control))
+                .count()
+                .saturating_add(model.page_focus_candidates.len())
+                .saturating_add(1);
+            for _ in 0..focus_attempt_limit {
                 if model.focus_target() == Some(target) {
                     break;
                 }
