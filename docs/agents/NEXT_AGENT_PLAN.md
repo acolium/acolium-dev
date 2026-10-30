@@ -5,6 +5,54 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Implementation head before this handover: `4092640ffa99afc2ce98b6cf36967ffe6ef8e625` (`render: support bounded viewport-fixed blocks`), parent `5c73cb25907ad65043660db8474df6dc18acde64`.
+- The branch is local-only; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
+
+### Target pursued and completed — bounded viewport-fixed blocks
+
+Connected `position: fixed` to the prior fixed paint/interaction range. The supported subset is limited to finite, definite-size, non-replaced block children of `html` or `body`, with zero margins, initial min/max constraints, and finite absolute-length insets on both axes. The block anchors to the viewport despite root relative offsets; it does not consume flow/flex space or extend page dimensions and scroll ranges. Supported fixed content paints after page content and remains hit-testable after page scrolling. Unsupported descendants or root ancestors using the existing opacity-group/block-scrollport paths fall back atomically to static positioning. Percentages, intrinsic sizing, nested fixed descendants, arbitrary containing blocks, transforms, containment, sticky positioning and general stacking/`z-index` remain outside this slice.
+
+### Commits and exact reviews
+
+- `5c73cb25907ad65043660db8474df6dc18acde64` (`render: add viewport-fixed scene and interaction path`), parent `5831f4b93a116ff3ee471f16692a96cce45fcecc`, added the fixed command/hit section and viewport-coordinate interaction path. Fresh GPT-6 Luna High exact review `/root/review_viewport_fixed_core` found no actionable findings. Native physical input remained unverified.
+- `4092640ffa99afc2ce98b6cf36967ffe6ef8e625` (`render: support bounded viewport-fixed blocks`), parent `5c73cb25907ad65043660db8474df6dc18acde64`, added style sanitization, viewport-anchored layout, fixed paint ordering, scene hits, fixture trace and evidence. Fresh GPT-6 Luna High exact review `/root/review_fixed_feature_commit` found no actionable implementation findings; its P2 handover-staleness finding is resolved by this update. That reviewer did not rerun tests.
+
+### Verification, before/after and limits
+
+- Focused fixed-style and paint tests passed. Layout, scene and renderer tests covering viewport anchoring, flow/page-extent exclusion, fixed paint/hit ordering and scroll-independent hit coordinates passed in the workspace run.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` completed workspace tests/doctests, example tests and strict Clippy without a reported failure. Recorded suite counts include 231 layout, 66 paint, 53 scene, 277 style and 76 interaction tests; the macOS platform suite passed 50 and ignored one live-HTTPS test; the interactive-demo example passed 273.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh`, standalone strict workspace Clippy, `cargo +1.87.0 fmt --all -- --check`, `./scripts/assert-no-ci.sh` and `git diff --check` passed. The new `fixed-position.trace` matched.
+- Before the slice, style and layout had no fixed-position behavior; after it, the bounded fixture trace contains page content, then a fixed command section, while fixed geometry remains absent from page extents. The separate native smoke did not establish pixels: LaunchServices returned `kLSServerCommunicationErr (-10822)`; directly running the example hit a HIServices XPC error and was interrupted. No native pixel or physical pointer/keyboard result is claimed. The new commit has no explicit fixed-text selection/caret regression, so those paths are less directly evidenced than layout and hit testing.
+- The slice does not establish CSS 3.0 conformance, ES2026 conformance, native acceptance or overall product readiness. External documents remain script-free.
+
+### Why this is a checkpoint
+
+The fixed-content implementation target is complete and reviewed. Continue the active `/goal`; do not mark Acrolium ready. The next bounded target improves the viewport-fixed subset with percentage insets.
+
+### Next bounded target — percentage insets for viewport-fixed roots
+
+Support finite percentage values for physical and already-supported logical inset properties on the same direct-root fixed block subset. Resolve left/right percentages against viewport width and top/bottom against viewport height, as defined for inset percentages relative to the containing block's corresponding axis in [CSS Positioned Layout Level 3 §3.1](https://www.w3.org/TR/css-position-3/#insets). Keep absolute/relative inset behavior unchanged. Preserve the selected right/bottom edge metadata and use the current viewport dimensions for each layout so resize changes placement deterministically.
+
+**Scope:** inspect the inset declaration parser and cascade scratch representation, the sparse inset-side metadata, viewport sizing in `acro-layout`, fixed fixture/trace, and the current fixed-position evidence. Add simple percentage values only; keep CSS `calc()` mixing length and percentage out of scope unless the existing value model can represent and resolve it without changing absolute/relative behavior. Cover each physical/logical side, axis-specific basis, `auto` pairing, over-specified LTR precedence, viewport resize, finite/overflow fallback, flow/page-extent exclusion, paint order and scene hits. Update the architecture, roadmap, testing strategy and feature evidence only where the bounded contract changes.
+
+**Invariants:** fixed geometry remains viewport-anchored and independent of document scroll; percentage basis uses width for horizontal sides and height for vertical sides; unsupported or non-finite values fall back atomically; absolute and relative semantics stay byte-for-byte equivalent in existing tests/traces; fixed geometry does not affect normal flow, flex allocation, content extents or scroll ranges; paint, hit and selection/caret transforms share the resolved position.
+
+**Non-goals:** percentage width/height, percentage absolute positioning, auto/intrinsic sizing, margins, nested fixed descendants, arbitrary containing blocks, transforms/containment, sticky positioning, RTL/writing modes, general stacking/`z-index`, external scripts or network behavior.
+
+**Acceptance and stop condition:** deterministic style and layout tests establish parse/cascade, correct viewport-axis resolution and fallback; the fixture trace shows only expected fixed geometry changes; focused crates, the local gate, render smoke, format/diff and no-CI guard pass. Attempt native rendering only when the app launch path is viable and report any failure without claiming a native pass. Commit this one concern, then obtain a fresh exact GPT-6 Luna High review before another commit. At the following handover, record exact commits/reviews, tests and native limitations.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit authorization.
+- Keep `.github/workflows/` absent.
+- Keep the unrelated `.gitignore`, archive and `reference/` changes unstaged and out of commits.
+
+## Historical handover — logical inset longhands (superseded)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Current source head: `59b74ee4703ec6e914d5af15a49cbc6118675453` (`style: support logical inset longhands`), parent `bb5b535c612aa5bcda56e4d36e37b026ef5cb9d5`.
 - This is a local-only development branch. No pull request is attached. Hosted CI remains prohibited; `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
