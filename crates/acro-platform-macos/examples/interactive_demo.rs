@@ -25776,6 +25776,8 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
+            assert_eq!(model.page_zoom, 1.5);
+            let offset_before_scroll = model.scroll_offset;
             model
                 .event(
                     PlatformEvent::Scroll {
@@ -25785,7 +25787,9 @@ mod demo {
                     &TestMeasurer,
                 )
                 .unwrap();
-            assert!(model.scroll_offset.x > 0.0 && model.scroll_offset.y > 0.0);
+            assert_eq!(model.scroll_offset.x, offset_before_scroll.x + 80.0);
+            assert_eq!(model.scroll_offset.y, offset_before_scroll.y + 80.0);
+            let offset_after_scroll = model.scroll_offset;
 
             let target =
                 element_with_id(&model.retained_document.as_ref().unwrap().1, "fixed-link")
@@ -25806,6 +25810,7 @@ mod demo {
                     .unwrap();
             }
             assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(model.scroll_offset, offset_after_scroll);
 
             let link = model
                 .scene
