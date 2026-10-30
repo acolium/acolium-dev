@@ -1952,6 +1952,7 @@ mod demo {
     struct RenderInstallOptions {
         seek_fragment: bool,
         preserve_interactions: bool,
+        preserve_focus: bool,
         preserve_pressed_gesture: bool,
     }
 
@@ -2187,7 +2188,16 @@ mod demo {
                     self.cancel_scrollbar_pointer_capture();
                     self.metrics = Some(metrics);
                     let seek_fragment = self.rendered_page != Some(self.navigation.location().page);
-                    self.rebuild_scene(metrics.logical_viewport(), font, seek_fragment)?;
+                    let preserve_focus = self.document_generation.is_some()
+                        && (self.external_mode
+                            || self.rendered_page == Some(self.navigation.location().page));
+                    self.rebuild_scene_with_options(
+                        metrics.logical_viewport(),
+                        font,
+                        seek_fragment,
+                        false,
+                        preserve_focus,
+                    )?;
                     effects.redraw = true;
                 }
                 PlatformEvent::TextInput {
@@ -4453,7 +4463,7 @@ mod demo {
                 next_zoom,
             );
             self.page_zoom = next_zoom;
-            self.rebuild_scene_with_options(viewport, font, false, true)?;
+            self.rebuild_scene_with_options(viewport, font, false, true, false)?;
             Ok(true)
         }
 
@@ -6957,7 +6967,7 @@ mod demo {
             let Some(metrics) = self.metrics else {
                 return Ok(false);
             };
-            self.rebuild_scene_with_options(metrics.logical_viewport(), font, false, true)?;
+            self.rebuild_scene_with_options(metrics.logical_viewport(), font, false, true, false)?;
             Ok(true)
         }
 
@@ -6998,7 +7008,7 @@ mod demo {
             let Some(metrics) = self.metrics else {
                 return Ok(false);
             };
-            self.rebuild_scene_with_options(metrics.logical_viewport(), font, false, true)?;
+            self.rebuild_scene_with_options(metrics.logical_viewport(), font, false, true, false)?;
             Ok(true)
         }
 
@@ -8059,7 +8069,7 @@ mod demo {
             font: &dyn TextMeasurer,
             seek_fragment: bool,
         ) -> Result<(), DemoError> {
-            self.rebuild_scene_with_options(viewport, font, seek_fragment, false)
+            self.rebuild_scene_with_options(viewport, font, seek_fragment, false, false)
         }
 
         fn rebuild_scene_with_options(
@@ -8068,6 +8078,7 @@ mod demo {
             font: &dyn TextMeasurer,
             seek_fragment: bool,
             preserve_interactions: bool,
+            preserve_focus: bool,
         ) -> Result<(), DemoError> {
             let seek_fragment = seek_fragment && !self.external_mode;
             self.cancel_scrollbar_pointer_capture();
@@ -8167,6 +8178,7 @@ mod demo {
                 RenderInstallOptions {
                     seek_fragment,
                     preserve_interactions,
+                    preserve_focus,
                     ..RenderInstallOptions::default()
                 },
             );
@@ -8188,6 +8200,7 @@ mod demo {
             let RenderInstallOptions {
                 seek_fragment,
                 preserve_interactions,
+                preserve_focus,
                 preserve_pressed_gesture,
             } = options;
             self.textarea_scroll_range_cache = None;
@@ -8316,7 +8329,17 @@ mod demo {
                 self.rendered_active_target = self.active_style_target();
             } else {
                 self.links.pointer_left();
-                self.keyboard.scene_changed(&self.scene);
+                if preserve_focus {
+                    self.links.scene_restyled(&self.scene);
+                    self.keyboard.scene_restyled_preserving_focus(
+                        &self.scene,
+                        keyboard_focus_target.is_none_or(|target| {
+                            self.scene_has_element_hit_in_document(target, &output.document)
+                        }),
+                    );
+                } else {
+                    self.keyboard.scene_changed(&self.scene);
+                }
                 self.hover_target = None;
                 self.rendered_hover_target = None;
                 self.rendered_focus_target = None;
@@ -26011,6 +26034,86 @@ mod demo {
                 action => panic!("pointer activation should submit a load: {action:?}"),
             };
             assert_eq!(request.url.as_str(), "https://example.test/resize");
+        }
+
+        #[test]
+        fn external_fixed_link_keyboard_focus_survives_viewport_resize() {
+            let mut model = rendered_model(520.0);
+            model.test_page_coordinates = false;
+            load_external_html(
+                &mut model,
+                "https://example.test/index.html",
+                "<html><head><style>body{margin:0}#fixed-link{display:block;position:fixed;left:24px;top:40px;width:140px;height:30px}#page-spacer{height:1400px}</style></head><body><a id='fixed-link' href='/resize-keyboard'>Keyboard link</a><div id='page-spacer'></div></body></html>",
+            );
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "fixed-link")
+                    .expect("the fixed link is present in the external document");
+            model.refresh_page_focus_candidates();
+            let focus_attempt_limit = CHROME_CONTROLS
+                .iter()
+                .filter(|control| model.chrome_control_enabled(**control))
+                .count()
+                .saturating_add(model.page_focus_candidates.len())
+                .saturating_add(1);
+            let window = WindowId::new(1);
+            for _ in 0..focus_attempt_limit {
+                if model.focus_target() == Some(target) {
+                    break;
+                }
+                model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Tab,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+            }
+            assert_eq!(model.focus_target(), Some(target));
+
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: metrics_with_width(600.0, 640.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(model.links.focused_link(), Some(target));
+            let outline = model
+                .links
+                .focused_link_outline(&model.scene)
+                .expect("the resized focused link retains a visible outline");
+            let overlays = model.scene.selection_overlays().collect::<Vec<_>>();
+            assert_eq!(overlays.len(), outline.len());
+            assert!(overlays.iter().all(|overlay| overlay.viewport_fixed));
+            assert_eq!(
+                overlays
+                    .iter()
+                    .map(|overlay| overlay.rect)
+                    .collect::<Vec<_>>(),
+                outline
+            );
+
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let request = match effects.external_load_action {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("keyboard activation should submit a load: {action:?}"),
+            };
+            assert_eq!(request.url.as_str(), "https://example.test/resize-keyboard");
         }
 
         #[test]
