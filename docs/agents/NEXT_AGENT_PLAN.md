@@ -5,43 +5,44 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Current source head: `aa091b3330aa44b917e1398dd2c1970faa2335ac` (`style: support logical inset shorthands`), parent `2d07374618c838c0087b702c0b7e89f752330a5b`.
+- Current source head: `59b74ee4703ec6e914d5af15a49cbc6118675453` (`style: support logical inset longhands`), parent `bb5b535c612aa5bcda56e4d36e37b026ef5cb9d5`.
 - This is a local-only development branch. No pull request is attached. Hosted CI remains prohibited; `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
 
 ### Target pursued and completed
 
-Added `inset-block` and `inset-inline` one/two-value shorthand parsing using the existing `auto`, finite absolute-length and spaced absolute-length `calc()` grammar. Under the current horizontal-tb, LTR model, block start/end map to top/bottom and inline start/end map to left/right; a missing end value repeats the start. Atomic rejection, ordinary source order and `!important` remain intact. The absolute-position fixture now uses the logical shorthands for an opposing inset pair, with no computed geometry or paint changes.
+Added the logical `inset-block`/`inset-inline` one/two-value shorthands and all four logical inset longhands using the existing `auto`, finite absolute-length and spaced absolute-length `calc()` grammar. Under the current horizontal-tb, LTR model, block start/end map to top/bottom and inline start/end map to left/right; omitted shorthand end values repeat their start. Atomic rejection, ordinary source order and `!important` remain intact. The absolute-position fixture exercises these mappings through relative and absolute layout. Its updated trace changes only the stylesheet source line; computed geometry and paint remain unchanged.
 
-### Commit and exact review
+### Commits and exact reviews
 
-- `aa091b3330aa44b917e1398dd2c1970faa2335ac` — `style: support logical inset shorthands`, parent `2d07374618c838c0087b702c0b7e89f752330a5b`. Fresh GPT-6 Luna High exact review `/root/review_logical_inset_commit_aa091b33` found no actionable findings. The reviewer confirmed parser limits/atomic rejection, mapping, cascade/importance, absolute side metadata, and the fixture geometry; focused style tests, render smoke, diff/show checks and no-CI check passed.
+- `aa091b3330aa44b917e1398dd2c1970faa2335ac` — `style: support logical inset shorthands`, parent `2d07374618c838c0087b702c0b7e89f752330a5b`. Fresh GPT-6 Luna High exact review `/root/review_logical_inset_commit_aa091b33` found no actionable findings. The reviewer confirmed parser limits/atomic rejection, mapping, cascade/importance, absolute side metadata and fixture geometry; focused style tests, render smoke, diff/show checks and no-CI check passed.
+- `bb5b535c612aa5bcda56e4d36e37b026ef5cb9d5` — `docs: hand over logical inset longhands`, parent `aa091b3330aa44b917e1398dd2c1970faa2335ac`. Fresh GPT-6 Luna High exact review `/root/review_logical_inset_handover_bb5b535c` found no actionable findings; it verified the recorded head/review, next-target scope, W3C section link, exact docs diff, formatting, no-CI guard and unrelated-worktree exclusions.
+- `59b74ee4703ec6e914d5af15a49cbc6118675453` — `style: support logical inset longhands`, parent `bb5b535c612aa5bcda56e4d36e37b026ef5cb9d5`. Fresh GPT-6 Luna High exact review `/root/review_logical_inset_longhands_59b74ee4` found no actionable findings. The reviewer confirmed all four mappings, existing value grammar, cascade/importance, absolute edge metadata, fixture trace and scope docs; focused tests, render smoke, exact diff check and no-CI check passed.
 
 ### Verification and limits
 
-- Before the change, `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style --locked` passed all 271 tests.
-- After the change, `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style --locked` passed all 273 tests; the `logical_inset` filter passed both newly added parser and cascade tests.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed workspace tests and doctests, examples (including all 273 interactive-demo tests and both native-render example tests), strict Clippy, formatting and the no-hosted-CI guard. One live HTTPS test remains intentionally ignored because network access is required.
+- Before the logical shorthand slice, `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style --locked` passed 271 tests; after shorthands it passed 273. Before logical longhands, it passed 273; after longhands, it passed all 275 tests. The `logical_inset_longhands` filter passed both new parser/cascade tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed workspace tests/doctests, all 273 interactive-demo tests, both native-render example tests, strict Clippy, formatting and the no-hosted-CI guard. One live HTTPS test remains intentionally ignored because network access is required.
 - `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed. The absolute-position trace changed on one stylesheet-source line only; all 77 other lines, including computed style and geometry, are byte-identical. The source-preserving CSS scan reported balanced input and `lexical_status: OK`; its conservative grammar status was `UNKNOWN`. Rust 1.87 formatting, `git diff --check`, `git show --check` and `./scripts/assert-no-ci.sh` passed.
-- Native visual rendering and physical macOS input were not verified for this slice. An earlier authorized demo attempt reported that the desktop was locked and could not be unlocked automatically.
-- The positioning feature remains bounded: percentages, logical inset longhands, `direction`, `writing-mode`, intrinsic/auto sizing, margins, replaced/table targets, static intermediaries, general stacking/`z-index`, fixed/sticky positioning, transforms and inline positioning remain unsupported. This checkpoint does not establish complete CSS, ES2026, native acceptance or product readiness.
+- Native visual rendering and physical macOS input were not verified for these slices. An earlier authorized demo attempt reported that the desktop was locked and could not be unlocked automatically.
+- The positioning feature remains bounded: percentages, `direction`, `writing-mode`, intrinsic/auto sizing, margins, replaced/table targets, static intermediaries, general stacking/`z-index`, fixed/sticky positioning, transforms and inline positioning remain unsupported. This checkpoint does not establish complete CSS, ES2026, native acceptance or product readiness.
 
 ### Why this is a checkpoint
 
-The logical shorthand target and its exact review are complete. Continue the `/goal`; do not mark Acrolium product-ready or complete. The next target adds the four flow-relative inset longhands under the same documented horizontal-tb, LTR assumption.
+The logical shorthand and longhand targets and their exact reviews are complete. Continue the `/goal`; do not mark Acrolium product-ready or complete. The next target adds a bounded viewport-fixed block path so fixed content stays anchored and interactive while the document scrolls.
 
-### Next bounded target — logical inset longhands
+### Next bounded target — viewport-fixed blocks
 
-Add `inset-block-start`, `inset-block-end`, `inset-inline-start` and `inset-inline-end` as aliases to the existing physical inset values under horizontal-tb, LTR: respectively top, bottom, left and right. Use the existing `parse_offset` grammar (`auto`, finite absolute lengths and spaced absolute-length `calc()`); preserve ordinary cascade order and `!important`. Do not implement percentages, `direction`, `writing-mode`, sticky/fixed behavior or new layout rules. CSS Positioned Layout Level 3 defines these physical and flow-relative inset properties in [§3.1](https://www.w3.org/TR/css-position-3/#inset-properties); flow-relative mapping follows Acrolium's current default writing model because direction and writing mode are unsupported.
+Support ordinary fixed-size, non-replaced block children of the document root, anchored to the viewport with the existing finite absolute-length/`auto` inset subset. Keep them out of document flow and page scroll extents, and ensure painting, clipping and hit testing remain viewport-relative during document scroll; handle viewport resize and page zoom without stale geometry. Restrict the first slice to the initial viewport fixed containing block because transforms/containment and general stacking contexts are unsupported. CSS Positioned Layout Level 3 defines fixed boxes as viewport-anchored and independent of document scrolling ([specification](https://www.w3.org/TR/css-position-3/)).
 
-Before editing, re-read this handover, `docs/evidence/absolute-positioning.md`, `docs/architecture/03-render-pipeline.md`, `docs/roadmap/00-roadmap.md`, `docs/testing/00-testing-strategy.md`, relevant CSS parser/cascade contracts and `docs/performance/00-performance-charter.md`. Add parser coverage for each alias, invalid forms and supported `calc()`; add cascade tests for physical/logical source order and `!important`; add computed-style/layout evidence that distinguishes each physical edge while preserving the current absolute-position contract. If the fixture changes, compare the render trace and require all non-source geometry/paint lines to remain identical. Run focused style/layout tests, the full local gate, render smoke when traces change, format/diff checks and the no-CI guard.
+Before editing, inspect style sanitization and absolute inset sidecars, layout containing-block traversal, retained scene scroll transforms, clip/hit-coordinate mapping, the current absolute fixture and native-render evidence. Add deterministic layout, scene and interaction tests for root-anchored geometry, exclusion from flow/scroll extent, viewport scroll invariance, clipping and pointer targeting; cover resize/zoom invalidation and paint/hit ordering. Keep percentages, transformed fixed-containing blocks, nested fixed descendants, intrinsic sizing, sticky positioning and general `z-index` out of scope. Capture and compare a renderer trace or native frame when available; keep every non-source geometry delta explained. Run the focused crate tests, full local gate, render/native smoke when available, format/diff checks and no-CI guard.
 
 ### Invariants and recommended first actions
 
-- Preserve the direct positioned-parent/viewport containing-block contract and padding-edge coordinates; keep geometry finite and bounded.
-- Keep absolute subtrees out of parent normal flow, margin collapse, parent sizing and flex-item allocation; descendants inside the absolute box still lay out normally.
+- Preserve absolute-position containing-block and padding-edge coordinates; keep viewport-fixed geometry finite and independent from page scrolling.
+- Keep both absolute and fixed subtrees out of parent normal flow and flex allocation; absolute content may extend supported scroll ranges while fixed content must not.
 - Keep paint order, scene hit order, clipping, selection rectangles, visible extents and scroll ranges consistent.
-- Unsupported declaration forms must retain current fallback behavior; logical aliases must feed the existing physical cascade without partial or duplicate application.
+- Keep fixed painting and hit regions in the same viewport coordinate space across scroll, resize and zoom; reject or fall back atomically for unsupported tree shapes.
 - Keep external documents script-free and do not add network behavior. Native acceptance requires an unlocked desktop.
 - Review every exact commit with a fresh GPT-6 Luna High sub-agent before creating the next commit. Fix findings in their own commits, each with its own fresh exact review.
 - At the next handover, record this handover commit's exact hash/review/check result and all intervening implementation evidence.
