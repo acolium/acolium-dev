@@ -25512,6 +25512,93 @@ mod demo {
         }
 
         #[test]
+        fn external_fixed_link_wins_overlapping_flow_link_after_scroll() {
+            let mut model = rendered_model(520.0);
+            model.test_page_coordinates = false;
+            load_external_html(
+                &mut model,
+                "https://example.test/index.html",
+                "<html><head><style>body{margin:0}#fixed-link{display:block;position:fixed;left:24px;top:40px;width:140px;height:30px}#flow-spacer{height:120px}#flow-link{display:block;margin-left:24px;width:140px;height:30px}#page-spacer{height:1400px}</style></head><body><a id='fixed-link' href='/fixed'>Fixed link</a><div id='flow-spacer'></div><a id='flow-link' href='/flow'>Flow link</a><div id='page-spacer'></div></body></html>",
+            );
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 80.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.scroll_offset.y, 80.0);
+
+            let document = &model.retained_document.as_ref().unwrap().1;
+            let fixed_node = element_with_id(document, "fixed-link")
+                .expect("the fixed link is present in the external document");
+            let flow_node = element_with_id(document, "flow-link")
+                .expect("the flow link is present in the external document");
+            let link_region = |target| {
+                model
+                    .scene
+                    .link_hit_regions()
+                    .iter()
+                    .find(|region| region.target_node == target)
+                    .expect("the link reaches the scene hit list")
+            };
+            let fixed_link = link_region(fixed_node);
+            let flow_link = link_region(flow_node);
+            assert_eq!(fixed_link.rect.origin, Point::new(24.0, 40.0));
+
+            let shared_viewport_point = Point::new(
+                fixed_link.rect.origin.x + 1.0,
+                fixed_link.rect.origin.y + 1.0,
+            );
+            assert!(fixed_link.rect.contains(shared_viewport_point));
+            assert!(flow_link.rect.contains(Point::new(
+                shared_viewport_point.x,
+                shared_viewport_point.y + model.scroll_offset.y,
+            )));
+
+            let position = Point::new(
+                shared_viewport_point.x,
+                CHROME_HEIGHT + shared_viewport_point.y,
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let effects = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(
+                effects
+                    .input_outcome
+                    .is_some_and(|outcome| outcome.link_activated)
+            );
+            let request = match effects.external_load_action {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("fixed link activation should submit a load: {action:?}"),
+            };
+            assert_eq!(request.url.as_str(), "https://example.test/fixed");
+        }
+
+        #[test]
         fn external_fragment_navigation_updates_history_and_scroll_without_loading() {
             let mut model = rendered_model(360.0);
             let page = begin_external_request(&mut model, "https://example.test/page");
