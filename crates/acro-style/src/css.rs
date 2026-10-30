@@ -218,6 +218,7 @@ struct CompoundSelector {
     enabled_count: u16,
     disabled_count: u16,
     checked_count: u16,
+    indeterminate_count: u16,
     required_count: u16,
     optional_count: u16,
     placeholder_shown_count: u16,
@@ -258,6 +259,7 @@ enum SimpleSelector {
     Enabled,
     Disabled,
     Checked,
+    Indeterminate,
     Required,
     Optional,
     PlaceholderShown,
@@ -612,7 +614,12 @@ impl SelectorMatchScratch {
         element: &ElementData,
     ) -> bool {
         if element.tag_name.eq_ignore_ascii_case("input") {
-            return document.input_checkedness(node_id).unwrap_or(false);
+            let checked = document.input_checkedness(node_id).unwrap_or(false);
+            if !checked {
+                return false;
+            }
+            return !has_input_type(element, "checkbox")
+                || document.input_indeterminate(node_id) != Some(true);
         }
         if !element.tag_name.eq_ignore_ascii_case("option") {
             return false;
@@ -620,6 +627,28 @@ impl SelectorMatchScratch {
 
         self.ensure_checked_options(document);
         selector_bit_is_set(&self.checked_options, node_id)
+    }
+
+    fn matches_indeterminate_state(
+        &self,
+        document: &Document,
+        node_id: NodeId,
+        element: &ElementData,
+    ) -> bool {
+        if element.tag_name.eq_ignore_ascii_case("input") {
+            if has_input_type(element, "checkbox") {
+                return document.input_indeterminate(node_id) == Some(true);
+            }
+            if has_input_type(element, "radio") {
+                return document.radio_group_has_checked_member(node_id) == Some(false);
+            }
+            return false;
+        }
+        element.tag_name.eq_ignore_ascii_case("progress")
+            && !element
+                .attributes
+                .iter()
+                .any(|attribute| attribute.name.eq_ignore_ascii_case("value"))
     }
 
     fn ensure_checked_options(&mut self, document: &Document) {
@@ -1427,6 +1456,7 @@ impl CompoundSelector {
                 .saturating_add(self.enabled_count)
                 .saturating_add(self.disabled_count)
                 .saturating_add(self.checked_count)
+                .saturating_add(self.indeterminate_count)
                 .saturating_add(self.required_count)
                 .saturating_add(self.optional_count)
                 .saturating_add(self.placeholder_shown_count)
@@ -1469,6 +1499,7 @@ impl CompoundSelector {
             .saturating_add(usize::from(self.enabled_count))
             .saturating_add(usize::from(self.disabled_count))
             .saturating_add(usize::from(self.checked_count))
+            .saturating_add(usize::from(self.indeterminate_count))
             .saturating_add(usize::from(self.required_count))
             .saturating_add(usize::from(self.optional_count))
             .saturating_add(usize::from(self.placeholder_shown_count))
@@ -1543,6 +1574,8 @@ impl CompoundSelector {
                 || scratch.matches_enabled_state(document, node_id, element, false))
             && (self.checked_count == 0
                 || scratch.matches_checked_state(document, node_id, element))
+            && (self.indeterminate_count == 0
+                || scratch.matches_indeterminate_state(document, node_id, element))
             && (self.required_count == 0 || is_required_control(element))
             && (self.optional_count == 0 || is_optional_control(element))
             && (self.placeholder_shown_count == 0
@@ -1590,6 +1623,15 @@ fn is_unvisited_link(element: &ElementData) -> bool {
             .attributes
             .iter()
             .any(|attribute| attribute.name.eq_ignore_ascii_case("href"))
+}
+
+fn has_input_type(element: &ElementData, expected: &str) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        && element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+            .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case(expected))
 }
 
 fn is_required_control(element: &ElementData) -> bool {
@@ -1754,6 +1796,7 @@ impl SimpleSelector {
             | Self::Enabled
             | Self::Disabled
             | Self::Checked
+            | Self::Indeterminate
             | Self::Required
             | Self::Optional
             | Self::PlaceholderShown
@@ -1819,6 +1862,7 @@ impl SimpleSelector {
             Self::Enabled => scratch.matches_enabled_state(document, node_id, element, true),
             Self::Disabled => scratch.matches_enabled_state(document, node_id, element, false),
             Self::Checked => scratch.matches_checked_state(document, node_id, element),
+            Self::Indeterminate => scratch.matches_indeterminate_state(document, node_id, element),
             Self::Required => is_required_control(element),
             Self::Optional => is_optional_control(element),
             Self::PlaceholderShown => document
@@ -2516,6 +2560,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
     let mut enabled_count = 0_u16;
     let mut disabled_count = 0_u16;
     let mut checked_count = 0_u16;
+    let mut indeterminate_count = 0_u16;
     let mut required_count = 0_u16;
     let mut optional_count = 0_u16;
     let mut placeholder_shown_count = 0_u16;
@@ -2580,6 +2625,8 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
                 disabled_count = disabled_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("checked") {
                 checked_count = checked_count.saturating_add(1);
+            } else if source[start..end].eq_ignore_ascii_case("indeterminate") {
+                indeterminate_count = indeterminate_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("required") {
                 required_count = required_count.saturating_add(1);
             } else if source[start..end].eq_ignore_ascii_case("optional") {
@@ -2693,6 +2740,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         && enabled_count == 0
         && disabled_count == 0
         && checked_count == 0
+        && indeterminate_count == 0
         && required_count == 0
         && optional_count == 0
         && placeholder_shown_count == 0
@@ -2730,6 +2778,7 @@ fn parse_compound_selector(source: &str, allow_not: bool) -> Option<CompoundSele
         enabled_count,
         disabled_count,
         checked_count,
+        indeterminate_count,
         required_count,
         optional_count,
         placeholder_shown_count,
@@ -2823,6 +2872,9 @@ fn parse_simple_selector(source: &str) -> Option<SimpleSelector> {
     }
     if compound.checked_count == 1 {
         return Some(SimpleSelector::Checked);
+    }
+    if compound.indeterminate_count == 1 {
+        return Some(SimpleSelector::Indeterminate);
     }
     if compound.required_count == 1 {
         return Some(SimpleSelector::Required);
@@ -7891,6 +7943,14 @@ mod tests {
             (".target:checked:CHECKED", super::Specificity(0, 3, 0)),
             ("input:not(:checked)", super::Specificity(0, 1, 1)),
             (":not(:checked)", super::Specificity(0, 1, 0)),
+            (":indeterminate", super::Specificity(0, 1, 0)),
+            ("input:INDETERMINATE", super::Specificity(0, 1, 1)),
+            (
+                ".target:indeterminate:INDETERMINATE",
+                super::Specificity(0, 3, 0),
+            ),
+            ("input:not(:indeterminate)", super::Specificity(0, 1, 1)),
+            (":not(:indeterminate)", super::Specificity(0, 1, 0)),
         ] {
             assert_eq!(
                 parse_selector(source).unwrap().specificity(),
@@ -7898,7 +7958,14 @@ mod tests {
                 "{source}"
             );
         }
-        for source in [":checked()", ":checkeding", ":not(:checked:checked)"] {
+        for source in [
+            ":checked()",
+            ":checkeding",
+            ":not(:checked:checked)",
+            ":indeterminate()",
+            ":indeterminateing",
+            ":not(:indeterminate:indeterminate)",
+        ] {
             assert!(parse_selector(source).is_none(), "accepted {source:?}");
         }
     }
@@ -8499,6 +8566,75 @@ mod tests {
             Some(NodeKind::Element(element))
                 if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "checked")
         ));
+    }
+
+    #[test]
+    fn indeterminate_matches_live_checkbox_radio_and_progress_state() {
+        let mut document = acro_html::parse(
+            "<input id='checkbox' type='checkbox' checked><input id='radio-checked' type='radio' name='choice' checked><input id='radio-peer' type='radio' name='choice'><input id='radio-unnamed' type='radio'><input id='text' type='text'><progress id='progress'></progress><progress id='determinate' value='0'></progress>",
+        )
+        .unwrap();
+        let find = |document: &Document, id: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.eq_ignore_ascii_case("id") && attribute.value.as_ref() == id))
+                })
+                .unwrap_or_else(|| panic!("missing element #{id}"))
+        };
+        let checkbox = find(&document, "checkbox");
+        let radio_checked = find(&document, "radio-checked");
+        let radio_peer = find(&document, "radio-peer");
+        let radio_unnamed = find(&document, "radio-unnamed");
+        let text = find(&document, "text");
+        let progress = find(&document, "progress");
+        let determinate = find(&document, "determinate");
+        let indeterminate = parse_selector(":indeterminate").unwrap();
+        let not_indeterminate = parse_selector(":not(:indeterminate)").unwrap();
+        let checked = parse_selector(":checked").unwrap();
+        let not_checked = parse_selector(":not(:checked)").unwrap();
+        let mut scratch = SelectorMatchScratch::default();
+
+        assert!(!indeterminate.matches(&document, checkbox, &mut scratch));
+        assert!(not_indeterminate.matches(&document, checkbox, &mut scratch));
+        assert!(checked.matches(&document, checkbox, &mut scratch));
+        document.set_input_indeterminate(checkbox, true).unwrap();
+        assert!(indeterminate.matches(&document, checkbox, &mut scratch));
+        assert!(!not_indeterminate.matches(&document, checkbox, &mut scratch));
+        assert!(!checked.matches(&document, checkbox, &mut scratch));
+        assert!(not_checked.matches(&document, checkbox, &mut scratch));
+        document.set_input_indeterminate(checkbox, false).unwrap();
+        assert!(!indeterminate.matches(&document, checkbox, &mut scratch));
+        assert!(checked.matches(&document, checkbox, &mut scratch));
+
+        assert!(!indeterminate.matches(&document, radio_checked, &mut scratch));
+        assert!(!indeterminate.matches(&document, radio_peer, &mut scratch));
+        assert!(indeterminate.matches(&document, radio_unnamed, &mut scratch));
+        document
+            .set_radio_checkedness(radio_checked, false)
+            .unwrap();
+        assert!(indeterminate.matches(&document, radio_peer, &mut scratch));
+        document.set_radio_checkedness(radio_checked, true).unwrap();
+        assert!(!indeterminate.matches(&document, radio_peer, &mut scratch));
+
+        assert!(indeterminate.matches(&document, progress, &mut scratch));
+        assert!(!indeterminate.matches(&document, determinate, &mut scratch));
+        document
+            .remove_element_attribute(determinate, "value")
+            .unwrap();
+        assert!(indeterminate.matches(&document, determinate, &mut scratch));
+
+        document.set_input_indeterminate(text, true).unwrap();
+        assert!(!indeterminate.matches(&document, text, &mut scratch));
+        document
+            .set_element_attribute_value(text, "type", "CHECKBOX")
+            .unwrap();
+        assert!(indeterminate.matches(&document, text, &mut scratch));
+        document
+            .set_element_attribute_value(text, "type", "search")
+            .unwrap();
+        assert!(!indeterminate.matches(&document, text, &mut scratch));
     }
 
     #[test]

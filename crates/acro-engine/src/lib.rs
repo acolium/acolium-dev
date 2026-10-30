@@ -393,7 +393,7 @@ fn elapsed_ns(started: Instant) -> u64 {
 mod tests {
     use acro_dom::NodeKind;
     use acro_geometry::{Point, Rect, Size};
-    use acro_image::ImageResourcesBuilder;
+    use acro_image::{ImageResources, ImageResourcesBuilder};
     use acro_interaction::{
         ContentViewport, ImageSelectionController, LinkInteractionController,
         TextSelectionController,
@@ -1365,6 +1365,57 @@ mod tests {
             command,
             DisplayCommand::DrawText { source, color, .. }
                 if output.display_list.text_sources.source(*source) == Some("Checked option")
+                    && *color == expected
+        )));
+    }
+
+    #[test]
+    fn indeterminate_checkbox_style_change_reaches_rendered_label_text() {
+        let mut document = acro_html::parse(
+            "<style>input:indeterminate + label { color: red; }</style><input id='checkbox' type='checkbox'><label id='target'>Mixed selection</label>",
+        )
+        .unwrap();
+        let find = |document: &acro_dom::Document, id: &str| {
+            document
+                .node_ids()
+                .find(|node_id| {
+                    matches!(document.node(*node_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == id))
+                })
+                .unwrap_or_else(|| panic!("missing element #{id}"))
+        };
+        let checkbox = find(&document, "checkbox");
+        let target = find(&document, "target");
+        let viewport = Size::new(320.0, 200.0);
+        let initial = render_document_with_linked_stylesheets(
+            document.clone(),
+            &[],
+            viewport,
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let expected = acro_style::Color::rgb(255, 0, 0);
+        assert_ne!(initial.styles.get(target).color, expected);
+
+        assert_eq!(document.set_input_indeterminate(checkbox, true), Ok(true));
+        let changed =
+            render_document_with_linked_stylesheets_and_images_with_hover_target_if_styles_changed(
+                &document,
+                &[],
+                viewport,
+                &FixedMeasurer,
+                &ImageResources::default(),
+                None,
+                &initial.styles,
+            )
+            .unwrap()
+            .expect("indeterminate state changes the adjacent label style");
+
+        assert_eq!(changed.styles.get(target).color, expected);
+        assert!(changed.display_list.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText { source, color, .. }
+                if changed.display_list.text_sources.source(*source) == Some("Mixed selection")
                     && *color == expected
         )));
     }
