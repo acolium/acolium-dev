@@ -1925,6 +1925,9 @@ fn supports_absolute_block_tag(tag_name: &str) -> bool {
             | "td"
             | "textarea"
             | "th"
+            | "tbody"
+            | "tfoot"
+            | "thead"
             | "track"
             | "tr"
             | "video"
@@ -6142,6 +6145,9 @@ mod tests {
                 "<{tag_name} id='unsupported-{index}' style='display:block;position:absolute;left:2px;top:3px;width:20px;height:10px'></{tag_name}>"
             ));
         }
+        html.push_str(
+            "<table id='table-parent' style='display:block;position:relative'><thead id='unsupported-thead' style='display:block;position:absolute;left:2px;top:3px;width:20px;height:10px'><tr><th>head</th></tr></thead><tbody id='unsupported-tbody' style='display:block;position:absolute;left:2px;top:3px;width:20px;height:10px'><tr><td>body</td></tr></tbody><tfoot id='unsupported-tfoot' style='display:block;position:absolute;left:2px;top:3px;width:20px;height:10px'><tr><td>foot</td></tr></tfoot></table>",
+        );
         let document = parse(&html).unwrap();
         let styles = compute_styles(&document);
 
@@ -6164,6 +6170,17 @@ mod tests {
             let id = format!("unsupported-{index}");
             assert_eq!(
                 styles.get(node_with_id(&document, &id)).position,
+                Position::Static,
+                "{id}"
+            );
+        }
+        for id in [
+            "unsupported-thead",
+            "unsupported-tbody",
+            "unsupported-tfoot",
+        ] {
+            assert_eq!(
+                styles.get(node_with_id(&document, id)).position,
                 Position::Static,
                 "{id}"
             );
