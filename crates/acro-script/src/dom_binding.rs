@@ -4371,6 +4371,10 @@ const DOM_BOOTSTRAP: &str = r#"
       get() { return bridge.checked(handleFor(this)); },
       set(value) { bridge.setChecked(handleFor(this), !!value); }
     },
+    indeterminate: {
+      get() { return bridge.indeterminate(handleFor(this)); },
+      set(value) { bridge.setIndeterminate(handleFor(this), !!value); }
+    },
     type: {
       get() { return bridge.elementType(handleFor(this)); },
       set(value) { bridge.setElementType(handleFor(this), toDOMString(value)); }
@@ -6197,6 +6201,31 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "indeterminate",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                read_input_indeterminate(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "setIndeterminate",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, token: Object<'js>, indeterminate: bool| {
+                    let handle =
+                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                    set_input_indeterminate(&state, handle, indeterminate)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "runCheckableInputClick",
             Function::new(
                 ctx.clone(),
@@ -7542,6 +7571,42 @@ fn set_checkable_checkedness(
     }
     document
         .set_input_checkedness(handle.node_id, checked)
+        .map(|_| ())
+        .map_err(DocumentBindingError::Dom)
+}
+
+fn read_input_indeterminate(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    document
+        .input_indeterminate(handle.node_id)
+        .ok_or(DocumentBindingError::WrongNodeKind)
+}
+
+fn set_input_indeterminate(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+    indeterminate: bool,
+) -> Result<(), DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
+        return Err(DocumentBindingError::WrongNodeKind);
+    };
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return Err(DocumentBindingError::WrongNodeKind);
+    }
+    document
+        .set_input_indeterminate(handle.node_id, indeterminate)
         .map(|_| ())
         .map_err(DocumentBindingError::Dom)
 }

@@ -9853,6 +9853,61 @@ mod tests {
     }
 
     #[test]
+    fn indeterminate_property_is_boolean_input_state_independent_of_type_and_checkedness() {
+        let (mut document, checkbox, radio) = document_with_checkbox();
+        let text_input = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "text-input"),
+                    Attribute::new("type", "text"),
+                ],
+            )
+            .expect("text input fits default document limits");
+        document
+            .append_child(document.root(), text_input)
+            .expect("text input is detached");
+        let div = document.create_element("div", vec![]).unwrap();
+        document
+            .append_child(document.root(), div)
+            .expect("div is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.checkbox = document.getElementById('checkbox'); const radio = document.getElementById('radio'); const textInput = document.getElementById('text-input'); const initial = `${checkbox.indeterminate}:${radio.indeterminate}:${textInput.indeterminate}:${checkbox.checked}:${checkbox.hasAttribute('indeterminate')}`; checkbox.indeterminate = 'false'; const truthyString = checkbox.indeterminate; checkbox.indeterminate = 0; const falsyNumber = checkbox.indeterminate; textInput.indeterminate = 1; textInput.type = 'checkbox'; `${initial}|${truthyString}:${falsyNumber}:${textInput.indeterminate}:${textInput.type}`"
+            ),
+            Ok(ScriptValue::String(
+                "false:false:false:true:false|true:false:true:checkbox".into()
+            )),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+        let initial_revision = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document is bound");
+        assert_eq!(
+            runtime.evaluate("checkbox.indeterminate = true; checkbox.indeterminate"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(initial_revision + 1)
+        );
+        assert_eq!(
+            runtime.with_document(|document| (
+                document.input_indeterminate(checkbox),
+                document.input_indeterminate(radio),
+                document.input_indeterminate(text_input),
+                document.input_checkedness(checkbox),
+                document.input_indeterminate(div),
+            )),
+            Ok((Some(true), Some(false), Some(true), Some(true), None))
+        );
+    }
+
+    #[test]
     fn checked_property_enforces_radio_exclusivity_without_synthesizing_events() {
         let mut document = Document::new();
         let form = document
@@ -12238,6 +12293,52 @@ mod tests {
     }
 
     #[test]
+    fn canceled_checkbox_element_click_restores_indeterminate_and_skips_default_events() {
+        let (document, _, checkbox) = document_with_nested_checkbox(false);
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.checkbox = document.getElementById('checkbox'); checkbox.indeterminate = true; let trace = []; checkbox.addEventListener('click', event => { trace.push(`click:${event.isTrusted}:${checkbox.checked}:${checkbox.indeterminate}`); checkbox.indeterminate = false; event.preventDefault(); }); checkbox.addEventListener('input', () => trace.push('input')); checkbox.addEventListener('change', () => trace.push('change')); checkbox.click(); `${trace.join('|')}:${checkbox.checked}:${checkbox.indeterminate}`"
+            ),
+            Ok(ScriptValue::String("click:false:true:false:false:true".into())),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.input_indeterminate(checkbox),
+            )),
+            Ok((Some(false), Some(true)))
+        );
+    }
+
+    #[test]
+    fn uncanceled_checkbox_element_click_keeps_indeterminate_cleared() {
+        let (document, _, checkbox) = document_with_nested_checkbox(true);
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.checkbox = document.getElementById('checkbox'); checkbox.indeterminate = true; const trace = []; checkbox.addEventListener('click', () => trace.push(`click:${checkbox.indeterminate}`)); checkbox.addEventListener('input', () => trace.push(`input:${checkbox.indeterminate}`)); checkbox.addEventListener('change', () => trace.push(`change:${checkbox.indeterminate}`)); checkbox.click(); `${trace.join('|')}:${checkbox.checked}:${checkbox.indeterminate}`"
+            ),
+            Ok(ScriptValue::String("click:false|input:false|change:false:false:false".into())),
+            "script exception: {:?}",
+            runtime.last_exception_details()
+        );
+        assert_eq!(
+            runtime.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.input_indeterminate(checkbox),
+            )),
+            Ok((Some(false), Some(false)))
+        );
+    }
+
+    #[test]
     fn checkbox_element_click_uses_current_type_for_cancelled_activation() {
         let mut document = Document::new();
         for (id, checked) in [
@@ -12404,9 +12505,9 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
-                "const first = document.getElementById('first'); const second = document.getElementById('second'); second.addEventListener('click', event => { second.type = 'checkbox'; event.preventDefault(); }); second.click(); `${first.checked}:${second.checked}:${second.type}`"
+                "const first = document.getElementById('first'); const second = document.getElementById('second'); second.indeterminate = true; second.addEventListener('click', event => { second.type = 'checkbox'; second.indeterminate = false; event.preventDefault(); }); second.click(); `${first.checked}:${second.checked}:${second.type}:${second.indeterminate}`"
             ),
-            Ok(ScriptValue::String("false:false:checkbox".into())),
+            Ok(ScriptValue::String("false:false:checkbox:true".into())),
             "script exception: {:?}",
             runtime.last_exception_details()
         );
@@ -12414,8 +12515,9 @@ mod tests {
             runtime.with_document(|document| (
                 document.input_checkedness(first),
                 document.input_checkedness(second),
+                document.input_indeterminate(second),
             )),
-            Ok((Some(false), Some(false)))
+            Ok((Some(false), Some(false), Some(true)))
         );
     }
 

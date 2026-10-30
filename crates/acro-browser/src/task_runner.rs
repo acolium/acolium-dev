@@ -8826,6 +8826,90 @@ mod tests {
     }
 
     #[test]
+    fn user_checkbox_activation_clears_and_restores_indeterminate_state() {
+        let generation = generation();
+        let (mut document, checkbox, status_text) = document_with_checkbox_and_status();
+        document.set_input_indeterminate(checkbox, true).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = click(generation, checkbox.index());
+        enqueue(&mut runner, task);
+
+        let outcome = runner.run_next(generation, |_, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status'); checkbox.addEventListener('click', event => { status.firstChild.data = `click:${checkbox.indeterminate}:${event.isTrusted}`; event.preventDefault(); });"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            PageTaskDispatchOutcome::from(runtime.dispatch_click_with_outcome(checkbox))
+        });
+        assert!(matches!(
+            outcome,
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.input_indeterminate(checkbox),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((Some(false), Some(true), Some("click:false:true".to_owned())))
+        );
+
+        let (mut document, checkbox, status_text) = document_with_checkbox_and_status();
+        document.set_input_indeterminate(checkbox, true).unwrap();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyboardActivate {
+                target: checkbox,
+                key: KeyboardActivationKey::Space,
+            },
+        );
+        enqueue(&mut runner, task);
+
+        let outcome = runner.run_next(generation, |dispatch_task, runtime| {
+            assert_eq!(
+                runtime.evaluate(
+                    "const checkbox = document.getElementById('checkbox'); const status = document.getElementById('status'); checkbox.addEventListener('click', () => { status.firstChild.data = `click:${checkbox.indeterminate}`; }); checkbox.addEventListener('input', () => { status.firstChild.data += '|input'; }); checkbox.addEventListener('change', () => { status.firstChild.data += '|change'; });"
+                ),
+                Ok(ScriptValue::Undefined)
+            );
+            let detail = dispatch_task
+                .event()
+                .click_detail()
+                .expect("keyboard activation carries click detail");
+            PageTaskDispatchOutcome::from(
+                runtime.dispatch_click_with_detail_outcome(checkbox, detail),
+            )
+        });
+        assert!(matches!(
+            outcome,
+            PageTaskRunOutcome::CheckpointComplete { task: completed, .. } if completed == task
+        ));
+        assert_eq!(
+            runner.with_document(|document| (
+                document.input_checkedness(checkbox),
+                document.input_indeterminate(checkbox),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                })
+            )),
+            Ok((
+                Some(true),
+                Some(false),
+                Some("click:false|input|change".to_owned())
+            ))
+        );
+    }
+
+    #[test]
     fn keyboard_listener_errors_are_counted_without_retiring_the_runner() {
         let generation = generation();
         let (document, _) = document_with_status("Ready");

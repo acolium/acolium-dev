@@ -415,6 +415,10 @@ pub enum PageWorkerSpawnError {
 pub struct PageWorkerPanicked;
 
 /// Result of waiting for the next changed document snapshot.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "moving snapshots by value avoids one allocation for each document update"
+)]
 #[must_use]
 #[derive(Debug)]
 pub enum PageWorkerSnapshotWaitOutcome {

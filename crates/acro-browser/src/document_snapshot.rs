@@ -170,6 +170,10 @@ impl Drop for SnapshotCaptureReservation<'_> {
 }
 
 /// Result of taking a snapshot from the mailbox for the current page generation.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "moving snapshots by value avoids one allocation for each document update"
+)]
 #[must_use]
 #[derive(Debug)]
 pub enum DocumentSnapshotTakeOutcome {

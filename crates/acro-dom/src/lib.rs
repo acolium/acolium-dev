@@ -19,6 +19,7 @@ pub const DEFAULT_MAX_DOCUMENT_ATTRIBUTES: usize = 65_536;
 pub const DEFAULT_MAX_DOCUMENT_STRING_BYTES: usize = 8 * 1024 * 1024;
 
 const CHECKEDNESS_STATES_PER_BYTE: usize = 4;
+const INPUT_INDETERMINATE_STATES_PER_BYTE: usize = 8;
 const SELECT_SELECTED_OPTION_CLEAN: u32 = 0;
 const SELECT_SELECTED_OPTION_DIRTY_NONE: u32 = u32::MAX;
 const CHECKEDNESS_CLEAN: u8 = 0;
@@ -340,6 +341,7 @@ pub struct Document {
     nodes: Vec<Node>,
     radio_index: Option<Box<RadioIndex>>,
     checkedness_states: Vec<u8>,
+    input_indeterminate_states: Vec<u8>,
     select_selected_options: Option<Box<SelectSelectedOptions>>,
     text_input_values: Vec<Option<String>>,
     text_input_caret_states: Vec<TextInputCaretState>,
@@ -351,7 +353,7 @@ pub struct Document {
     mutation_revision: u64,
 }
 
-/// Reversible pre-activation state for one checkbox click.
+/// Reversible pre-activation checkedness and indeterminateness for one checkbox click.
 ///
 /// The token is consumed by [`Document::cancel_checkbox_activation`] when activation is
 /// canceled. Do not publish a document snapshot while the token is live.
@@ -359,18 +361,20 @@ pub struct Document {
 pub struct CheckboxActivation {
     node: NodeId,
     previous_checkedness: bool,
+    previous_indeterminate: bool,
     revision_before_activation: u64,
 }
 
 /// Reversible pre-activation state for one radio click.
 ///
-/// The token retains the target's prior checkedness and group selection so canceled activation
-/// can follow the input's current-type branch after click listeners run.
+/// The token retains the target's prior checkedness, indeterminateness, and group selection so
+/// canceled activation can follow the input's current-type branch after click listeners run.
 #[must_use]
 pub struct RadioActivation {
     node: NodeId,
     previous_checked: Option<NodeId>,
     previous_target_checkedness: bool,
+    previous_target_indeterminate: bool,
     revision_before_activation: u64,
 }
 
@@ -385,6 +389,8 @@ pub struct DomMemoryStats {
     pub checked_radio_group_index_key_bytes: usize,
     pub checkedness_state_bytes: usize,
     pub checkedness_state_buffer_capacity_bytes: usize,
+    pub input_indeterminate_state_bytes: usize,
+    pub input_indeterminate_state_buffer_capacity_bytes: usize,
     pub select_selected_option_state_bytes: usize,
     /// Bytes for the boxed select sidecar, including its vector header and element capacity.
     pub select_selected_option_state_buffer_capacity_bytes: usize,
@@ -419,6 +425,7 @@ impl DomMemoryStats {
             .saturating_add(self.checked_radio_group_index_buffer_capacity_bytes)
             .saturating_add(self.checked_radio_group_index_key_bytes)
             .saturating_add(self.checkedness_state_buffer_capacity_bytes)
+            .saturating_add(self.input_indeterminate_state_buffer_capacity_bytes)
             .saturating_add(self.select_selected_option_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_value_state_buffer_capacity_bytes)
             .saturating_add(self.text_input_caret_state_buffer_capacity_bytes)
@@ -471,6 +478,7 @@ impl Document {
             }],
             radio_index: None,
             checkedness_states: Vec::new(),
+            input_indeterminate_states: Vec::new(),
             select_selected_options: None,
             text_input_values: Vec::new(),
             text_input_caret_states: Vec::new(),
@@ -550,6 +558,10 @@ impl Document {
             ),
             checkedness_state_bytes: self.checkedness_states.len(),
             checkedness_state_buffer_capacity_bytes: self.checkedness_states.capacity(),
+            input_indeterminate_state_bytes: self.input_indeterminate_states.len(),
+            input_indeterminate_state_buffer_capacity_bytes: self
+                .input_indeterminate_states
+                .capacity(),
             select_selected_option_state_bytes: self
                 .select_selected_options
                 .as_ref()
@@ -1535,6 +1547,57 @@ impl Document {
             CHECKEDNESS_DIRTY_CHECKED => Some(true),
             _ => None,
         }
+    }
+
+    /// Returns an input's indeterminateness, or `None` for non-input nodes.
+    #[must_use]
+    pub fn input_indeterminate(&self, id: NodeId) -> Option<bool> {
+        let node = self.nodes.get(id.index())?;
+        let NodeKind::Element(element) = &node.kind else {
+            return None;
+        };
+        is_input_element(element)
+            .then(|| input_indeterminate_state(&self.input_indeterminate_states, id.index()))
+    }
+
+    /// Sets an input's indeterminateness independently of its type and checkedness.
+    ///
+    /// Returns `false` for valid non-input nodes or unchanged values. The compact sidecar uses
+    /// at most one bit per document node and is allocated only when a value becomes true.
+    pub fn set_input_indeterminate(
+        &mut self,
+        id: NodeId,
+        indeterminate: bool,
+    ) -> Result<bool, DomError> {
+        let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
+        let NodeKind::Element(element) = &node.kind else {
+            return Ok(false);
+        };
+        if !is_input_element(element) {
+            return Ok(false);
+        }
+
+        let current = input_indeterminate_state(&self.input_indeterminate_states, id.index());
+        if current == indeterminate {
+            return Ok(false);
+        }
+
+        let next_revision = self.next_mutation_revision()?;
+        if indeterminate {
+            self.input_indeterminate_states.resize(
+                self.nodes
+                    .len()
+                    .div_ceil(INPUT_INDETERMINATE_STATES_PER_BYTE),
+                0,
+            );
+        }
+        set_input_indeterminate_state(
+            &mut self.input_indeterminate_states,
+            id.index(),
+            indeterminate,
+        );
+        self.mutation_revision = next_revision;
+        Ok(true)
     }
 
     /// Returns the selected option for a supported single-select element.
@@ -3928,21 +3991,40 @@ impl Document {
 
     /// Applies checkbox pre-activation and returns a token that can restore canceled activation.
     ///
-    /// The checkedness mutation is revisioned before script listeners run so their reads and
-    /// writes observe ordinary live state. A cancellation token keeps the prior value available
-    /// even if listener mutations exhaust the revision counter before rollback.
+    /// Checkedness and indeterminateness are updated under one revision before listeners run so
+    /// their reads and writes observe ordinary live state. A cancellation token keeps both prior
+    /// values available even if listener mutations exhaust the revision counter before rollback.
     pub fn pre_activate_checkbox(
         &mut self,
         id: NodeId,
     ) -> Result<Option<CheckboxActivation>, DomError> {
-        let previous_checkedness = self.input_checkedness(id);
-        let revision_before_activation = self.mutation_revision;
-        if !self.toggle_checkbox_checkedness(id)? {
+        let Some(previous_checkedness) = self.input_checkedness(id) else {
             return Ok(None);
+        };
+        let previous_indeterminate = self
+            .input_indeterminate(id)
+            .expect("checkbox inputs expose indeterminateness");
+        let revision_before_activation = self.mutation_revision;
+        let next_revision = self.next_mutation_revision()?;
+        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+        self.checkedness_states.resize(state_bytes, 0);
+        set_checkedness_state(
+            &mut self.checkedness_states,
+            id.index(),
+            if previous_checkedness {
+                CHECKEDNESS_DIRTY_UNCHECKED
+            } else {
+                CHECKEDNESS_DIRTY_CHECKED
+            },
+        );
+        if previous_indeterminate {
+            set_input_indeterminate_state(&mut self.input_indeterminate_states, id.index(), false);
         }
+        self.mutation_revision = next_revision;
         Ok(Some(CheckboxActivation {
             node: id,
-            previous_checkedness: previous_checkedness.expect("checkbox inputs expose checkedness"),
+            previous_checkedness,
+            previous_indeterminate,
             revision_before_activation,
         }))
     }
@@ -3976,38 +4058,12 @@ impl Document {
         if !is_checkbox_input(element) {
             return Ok(false);
         }
-
-        let checkedness = self
-            .input_checkedness(activation.node)
-            .expect("checkbox inputs expose checkedness");
-        if checkedness == activation.previous_checkedness {
-            return Ok(false);
-        }
-
-        let next_revision = match self.next_mutation_revision() {
-            Ok(revision) => Some(revision),
-            Err(DomError::MutationRevisionExhausted)
-                if self.mutation_revision > activation.revision_before_activation =>
-            {
-                None
-            }
-            Err(error) => return Err(error),
-        };
-        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
-        self.checkedness_states.resize(state_bytes, 0);
-        set_checkedness_state(
-            &mut self.checkedness_states,
-            activation.node.index(),
-            if activation.previous_checkedness {
-                CHECKEDNESS_DIRTY_CHECKED
-            } else {
-                CHECKEDNESS_DIRTY_UNCHECKED
-            },
-        );
-        if let Some(next_revision) = next_revision {
-            self.mutation_revision = next_revision;
-        }
-        Ok(true)
+        self.restore_checkbox_activation_state(
+            activation.node,
+            activation.previous_checkedness,
+            activation.previous_indeterminate,
+            activation.revision_before_activation,
+        )
     }
 
     /// Sets checkbox checkedness and marks it dirty without changing its attributes.
@@ -4128,6 +4184,9 @@ impl Document {
         let previous_target_checkedness = self
             .input_checkedness(id)
             .expect("radio inputs expose checkedness");
+        let previous_target_indeterminate = self
+            .input_indeterminate(id)
+            .expect("radio inputs expose indeterminateness");
         let revision_before_activation = self.mutation_revision;
         let previous_checked = self.checked_radio_group_member(id).filter(|candidate| {
             self.same_radio_group(id, *candidate)
@@ -4138,6 +4197,7 @@ impl Document {
             node: id,
             previous_checked,
             previous_target_checkedness,
+            previous_target_indeterminate,
             revision_before_activation,
         }))
     }
@@ -4155,19 +4215,12 @@ impl Document {
             return Err(DomError::InvalidNode);
         };
         if is_checkbox_input(element) {
-            return match self
-                .set_checkbox_checkedness(activation.node, activation.previous_target_checkedness)
-            {
-                Err(DomError::MutationRevisionExhausted)
-                    if self.mutation_revision > activation.revision_before_activation =>
-                {
-                    self.restore_checkbox_checkedness_without_revision(
-                        activation.node,
-                        activation.previous_target_checkedness,
-                    )
-                }
-                result => result,
-            };
+            return self.restore_checkbox_activation_state(
+                activation.node,
+                activation.previous_target_checkedness,
+                activation.previous_target_indeterminate,
+                activation.revision_before_activation,
+            );
         }
         if !is_radio_input(element) {
             return Ok(false);
@@ -4235,10 +4288,12 @@ impl Document {
         Ok(true)
     }
 
-    fn restore_checkbox_checkedness_without_revision(
+    fn restore_checkbox_activation_state(
         &mut self,
         id: NodeId,
         checked: bool,
+        indeterminate: bool,
+        revision_before_activation: u64,
     ) -> Result<bool, DomError> {
         let node = self.nodes.get(id.index()).ok_or(DomError::InvalidNode)?;
         let NodeKind::Element(element) = &node.kind else {
@@ -4251,22 +4306,47 @@ impl Document {
         let current = self
             .input_checkedness(id)
             .expect("checkbox inputs expose checkedness");
-        let state = checkedness_state(&self.checkedness_states, id.index());
-        if checkedness_is_dirty(state) && current == checked {
+        let current_indeterminate = self
+            .input_indeterminate(id)
+            .expect("checkbox inputs expose indeterminateness");
+        let checkedness_changed = current != checked;
+        let indeterminate_changed = current_indeterminate != indeterminate;
+        if !checkedness_changed && !indeterminate_changed {
             return Ok(false);
         }
 
-        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
-        self.checkedness_states.resize(state_bytes, 0);
-        set_checkedness_state(
-            &mut self.checkedness_states,
-            id.index(),
-            if checked {
-                CHECKEDNESS_DIRTY_CHECKED
-            } else {
-                CHECKEDNESS_DIRTY_UNCHECKED
-            },
-        );
+        let next_revision = match self.next_mutation_revision() {
+            Ok(revision) => Some(revision),
+            Err(DomError::MutationRevisionExhausted)
+                if self.mutation_revision > revision_before_activation =>
+            {
+                None
+            }
+            Err(error) => return Err(error),
+        };
+        if checkedness_changed {
+            let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+            self.checkedness_states.resize(state_bytes, 0);
+            set_checkedness_state(
+                &mut self.checkedness_states,
+                id.index(),
+                if checked {
+                    CHECKEDNESS_DIRTY_CHECKED
+                } else {
+                    CHECKEDNESS_DIRTY_UNCHECKED
+                },
+            );
+        }
+        if indeterminate_changed {
+            set_input_indeterminate_state(
+                &mut self.input_indeterminate_states,
+                id.index(),
+                indeterminate,
+            );
+        }
+        if let Some(next_revision) = next_revision {
+            self.mutation_revision = next_revision;
+        }
         Ok(true)
     }
 
@@ -5776,6 +5856,22 @@ fn checkedness_is_dirty(state: u8) -> bool {
     )
 }
 
+fn input_indeterminate_state(states: &[u8], node_index: usize) -> bool {
+    states
+        .get(node_index / INPUT_INDETERMINATE_STATES_PER_BYTE)
+        .is_some_and(|byte| byte & (1 << (node_index % INPUT_INDETERMINATE_STATES_PER_BYTE)) != 0)
+}
+
+fn set_input_indeterminate_state(states: &mut [u8], node_index: usize, indeterminate: bool) {
+    let byte_index = node_index / INPUT_INDETERMINATE_STATES_PER_BYTE;
+    let mask = 1 << (node_index % INPUT_INDETERMINATE_STATES_PER_BYTE);
+    if indeterminate {
+        states[byte_index] |= mask;
+    } else {
+        states[byte_index] &= !mask;
+    }
+}
+
 fn set_checkedness_state(states: &mut [u8], node_index: usize, state: u8) {
     let byte_index = node_index / CHECKEDNESS_STATES_PER_BYTE;
     let shift = (node_index % CHECKEDNESS_STATES_PER_BYTE) * 2;
@@ -5784,10 +5880,14 @@ fn set_checkedness_state(states: &mut [u8], node_index: usize, state: u8) {
 }
 
 fn is_checkable_input(element: &ElementData) -> bool {
-    element.tag_name.eq_ignore_ascii_case("input")
+    is_input_element(element)
         && input_type(element).is_some_and(|input_type| {
             input_type.eq_ignore_ascii_case("checkbox") || input_type.eq_ignore_ascii_case("radio")
         })
+}
+
+fn is_input_element(element: &ElementData) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
 }
 
 fn is_supported_label_control(element: &ElementData) -> bool {
@@ -6365,8 +6465,8 @@ impl<'a> Iterator for FormSubmissionEntries<'a> {
 mod tests {
     use super::{
         Attribute, CHECKEDNESS_STATES_PER_BYTE, Document, DocumentLimits, DomError, ElementData,
-        ImplicitSubmissionInfo, MAX_TEXT_NODE_DATA_BYTES, NodeId, NodeKind, TextInputCaretMove,
-        TextInputSelectionDirection,
+        INPUT_INDETERMINATE_STATES_PER_BYTE, ImplicitSubmissionInfo, MAX_TEXT_NODE_DATA_BYTES,
+        NodeId, NodeKind, TextInputCaretMove, TextInputSelectionDirection,
     };
     use std::borrow::Cow;
     use std::sync::Arc;
@@ -10308,6 +10408,188 @@ mod tests {
             snapshot.memory_stats().checkedness_state_bytes,
             snapshot.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE)
         );
+    }
+
+    #[test]
+    fn input_indeterminate_state_is_lazy_bounded_revisioned_and_snapshot_owned() {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let text_input = document
+            .create_element("input", vec![Attribute::new("type", "text")])
+            .unwrap();
+        let div = document.create_element("div", vec![]).unwrap();
+
+        assert_eq!(document.input_indeterminate(checkbox), Some(false));
+        assert_eq!(document.input_indeterminate(text_input), Some(false));
+        assert_eq!(document.input_indeterminate(div), None);
+        assert_eq!(document.set_input_indeterminate(div, true), Ok(false));
+        assert_eq!(document.memory_stats().input_indeterminate_state_bytes, 0);
+
+        let before_revision = document.mutation_revision();
+        let before_accounted_bytes = document.memory_stats().accounted_bytes();
+        assert_eq!(document.set_input_indeterminate(checkbox, true), Ok(true));
+        assert_eq!(document.input_indeterminate(checkbox), Some(true));
+        assert_eq!(document.input_checkedness(checkbox), Some(true));
+        assert_eq!(document.mutation_revision(), before_revision + 1);
+        let stats = document.memory_stats();
+        assert_eq!(
+            stats.input_indeterminate_state_bytes,
+            document.len().div_ceil(INPUT_INDETERMINATE_STATES_PER_BYTE)
+        );
+        assert!(stats.input_indeterminate_state_buffer_capacity_bytes > 0);
+        assert_eq!(
+            stats.accounted_bytes(),
+            before_accounted_bytes + stats.input_indeterminate_state_buffer_capacity_bytes
+        );
+
+        let unchanged_revision = document.mutation_revision();
+        assert_eq!(document.set_input_indeterminate(checkbox, true), Ok(false));
+        assert_eq!(document.mutation_revision(), unchanged_revision);
+        document
+            .set_element_attribute(text_input, "type", "checkbox")
+            .unwrap();
+        assert_eq!(document.input_indeterminate(text_input), Some(false));
+        document.set_input_indeterminate(text_input, true).unwrap();
+        document
+            .set_element_attribute(text_input, "type", "text")
+            .unwrap();
+        assert_eq!(document.input_indeterminate(text_input), Some(true));
+
+        let mut snapshot = document.clone();
+        assert_eq!(snapshot.input_indeterminate(checkbox), Some(true));
+        assert_eq!(snapshot.input_indeterminate(text_input), Some(true));
+        snapshot.set_input_indeterminate(checkbox, false).unwrap();
+        assert_eq!(snapshot.input_indeterminate(checkbox), Some(false));
+        assert_eq!(document.input_indeterminate(checkbox), Some(true));
+    }
+
+    #[test]
+    fn checkbox_activation_clears_and_canceled_activation_restores_indeterminateness() {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        document.set_input_indeterminate(checkbox, true).unwrap();
+        let before_activation_revision = document.mutation_revision();
+
+        let activation = document.pre_activate_checkbox(checkbox).unwrap().unwrap();
+        assert_eq!(document.input_checkedness(checkbox), Some(true));
+        assert_eq!(document.input_indeterminate(checkbox), Some(false));
+        assert_eq!(document.mutation_revision(), before_activation_revision + 1);
+        assert_eq!(document.cancel_checkbox_activation(activation), Ok(true));
+        assert_eq!(document.input_checkedness(checkbox), Some(false));
+        assert_eq!(document.input_indeterminate(checkbox), Some(true));
+        assert_eq!(document.mutation_revision(), before_activation_revision + 2);
+    }
+
+    #[test]
+    fn canceled_checkable_activation_restores_indeterminateness_by_current_type() {
+        let mut checkbox_document = Document::new();
+        let checkbox = checkbox_document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        checkbox_document
+            .set_input_indeterminate(checkbox, true)
+            .unwrap();
+        let activation = checkbox_document
+            .pre_activate_checkbox(checkbox)
+            .unwrap()
+            .unwrap();
+        checkbox_document
+            .set_element_attribute(checkbox, "type", "radio")
+            .unwrap();
+        checkbox_document
+            .set_input_indeterminate(checkbox, true)
+            .unwrap();
+        assert_eq!(
+            checkbox_document.cancel_checkbox_activation(activation),
+            Ok(true)
+        );
+        assert_eq!(checkbox_document.input_checkedness(checkbox), Some(false));
+        assert_eq!(
+            checkbox_document.input_indeterminate(checkbox),
+            Some(true),
+            "radio cancellation does not restore checkbox indeterminateness"
+        );
+
+        let mut radio_document = Document::new();
+        let radio = radio_document
+            .create_element("input", vec![Attribute::new("type", "radio")])
+            .unwrap();
+        radio_document.set_input_indeterminate(radio, true).unwrap();
+        let activation = radio_document.pre_activate_radio(radio).unwrap().unwrap();
+        radio_document
+            .set_element_attribute(radio, "type", "checkbox")
+            .unwrap();
+        radio_document
+            .set_input_indeterminate(radio, false)
+            .unwrap();
+        assert_eq!(radio_document.cancel_radio_activation(activation), Ok(true));
+        assert_eq!(radio_document.input_checkedness(radio), Some(false));
+        assert_eq!(radio_document.input_indeterminate(radio), Some(true));
+    }
+
+    #[test]
+    fn checkbox_activation_and_rollback_keep_both_states_atomic_at_revision_limit() {
+        let mut pre_activation = Document::new();
+        let checkbox = pre_activation
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        pre_activation
+            .set_input_indeterminate(checkbox, true)
+            .unwrap();
+        pre_activation.mutation_revision = u64::MAX;
+        assert!(matches!(
+            pre_activation.pre_activate_checkbox(checkbox),
+            Err(DomError::MutationRevisionExhausted)
+        ));
+        assert_eq!(pre_activation.input_checkedness(checkbox), Some(false));
+        assert_eq!(pre_activation.input_indeterminate(checkbox), Some(true));
+        assert_eq!(pre_activation.memory_stats().checkedness_state_bytes, 0);
+
+        let mut rollback = Document::new();
+        let checkbox = rollback
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        rollback.set_input_indeterminate(checkbox, true).unwrap();
+        rollback.mutation_revision = u64::MAX - 1;
+        let activation = rollback.pre_activate_checkbox(checkbox).unwrap().unwrap();
+        assert_eq!(rollback.mutation_revision(), u64::MAX);
+        assert_eq!(rollback.cancel_checkbox_activation(activation), Ok(true));
+        assert_eq!(rollback.mutation_revision(), u64::MAX);
+        assert_eq!(rollback.input_checkedness(checkbox), Some(false));
+        assert_eq!(rollback.input_indeterminate(checkbox), Some(true));
+    }
+
+    #[test]
+    fn form_reset_preserves_input_indeterminateness() {
+        let mut document = Document::new();
+        let form = document.create_element("form", vec![]).unwrap();
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "checkbox"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, checkbox).unwrap();
+        document.set_input_indeterminate(checkbox, true).unwrap();
+        document.set_checkbox_checkedness(checkbox, false).unwrap();
+
+        assert_eq!(document.reset_form_controls(form), Ok(true));
+        assert_eq!(document.input_checkedness(checkbox), Some(true));
+        assert_eq!(document.input_indeterminate(checkbox), Some(true));
     }
 
     #[test]
