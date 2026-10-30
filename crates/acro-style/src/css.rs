@@ -3732,6 +3732,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "position" => match value.to_ascii_lowercase().as_str() {
                 "static" => Some(Property::Position(Position::Static)),
                 "relative" => Some(Property::Position(Position::Relative)),
+                "absolute" => Some(Property::Position(Position::Absolute)),
                 _ => None,
             }
             .into_iter()
@@ -7343,6 +7344,15 @@ mod tests {
                 Property::Right(None),
                 Property::Top(Some(0.0)),
                 Property::Bottom(Some(3.0)),
+            ]
+        );
+        assert_eq!(
+            parse_declarations("position: absolute; left: 6px; top: 10px; right: auto;"),
+            [
+                Property::Position(Position::Absolute),
+                Property::Left(Some(6.0)),
+                Property::Top(Some(10.0)),
+                Property::Right(None),
             ]
         );
     }

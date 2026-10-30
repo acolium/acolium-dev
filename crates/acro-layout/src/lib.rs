@@ -828,6 +828,7 @@ fn layout_document_with_tab_refinement_limit(
     let mut node_order = vec![u32::MAX; document.len()];
     let mut flex_paint_parents = Vec::new();
     let mut has_opacity_group_candidate = false;
+    let mut needs_absolute_visual_order = false;
     let mut next_node_order = 0_u32;
     let mut events = vec![Event::Visit {
         node_id: document.root(),
@@ -885,6 +886,11 @@ fn layout_document_with_tab_refinement_limit(
                     style.overflow_y = Overflow::Visible;
                 }
                 has_opacity_group_candidate |= is_opacity_group_candidate(node, style);
+                if style.position == Position::Absolute {
+                    needs_absolute_visual_order |= node
+                        .next_sibling()
+                        .is_some_and(|next| styles.get(next).position != Position::Absolute);
+                }
                 if style.display == Display::None {
                     continue;
                 }
@@ -1563,6 +1569,8 @@ fn layout_document_with_tab_refinement_limit(
                             tracks_horizontal_extent,
                             clips_overflow_x: false,
                             clips_overflow_y: false,
+                            is_block_scroll_port: false,
+                            positioned_scroll_bottom: None,
                         });
                         flow.tab_stop_font = TabStopFont::from_style(style);
                         flow.block_depth += 1;
@@ -1773,6 +1781,8 @@ fn layout_document_with_tab_refinement_limit(
                             tracks_horizontal_extent,
                             clips_overflow_x: false,
                             clips_overflow_y: false,
+                            is_block_scroll_port: false,
+                            positioned_scroll_bottom: None,
                         });
                         flow.tab_stop_font = TabStopFont::from_style(style);
                         flow.block_depth += 1;
@@ -1875,15 +1885,41 @@ fn layout_document_with_tab_refinement_limit(
                         );
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
-                        let (top_strut, top_collapsed_with_parent, start_y) = flow.begin_block(
-                            style.margin_top,
-                            element.tag_name.as_ref() != "html"
-                                && !contains_child_margins
-                                && style.padding_top == 0.0
-                                && border_widths[0] == 0.0,
-                            &mut output.boxes,
-                        );
-                        let box_x = flow.line_start_x + style.margin_left;
+                        let absolute_origin = if style.position == Position::Absolute {
+                            Some(absolute_block_origin(
+                                document,
+                                node_id,
+                                &flow,
+                                &output.boxes,
+                                styles,
+                                style,
+                            )?)
+                        } else {
+                            None
+                        };
+                        let absolute_restore = absolute_origin.map(|origin| {
+                            let restore = (
+                                flow.y,
+                                flow.pending_block_margin.take().map(|(_, margin)| margin),
+                            );
+                            flow.y = origin.y;
+                            restore
+                        });
+                        let (top_strut, top_collapsed_with_parent, start_y) =
+                            if absolute_origin.is_some() {
+                                (MarginStrut::default(), false, flow.y)
+                            } else {
+                                flow.begin_block(
+                                    style.margin_top,
+                                    element.tag_name.as_ref() != "html"
+                                        && !contains_child_margins
+                                        && style.padding_top == 0.0
+                                        && border_widths[0] == 0.0,
+                                    &mut output.boxes,
+                                )
+                            };
+                        let box_x = absolute_origin
+                            .map_or(flow.line_start_x + style.margin_left, |origin| origin.x);
                         let width_basis = containing_block_width(&flow);
                         let horizontal_edges = style.padding_left
                             + style.padding_right
@@ -1999,7 +2035,8 @@ fn layout_document_with_tab_refinement_limit(
                             margin_bottom: MarginStrut::from_margin(style.margin_bottom),
                             top_strut,
                             top_collapsed_with_parent,
-                            allows_margin_collapse: style.display != Display::Flex
+                            allows_margin_collapse: style.position != Position::Absolute
+                                && style.display != Display::Flex
                                 && !contains_child_margins
                                 && element.tag_name.as_ref() != "html",
                             previous_line_start_x,
@@ -2010,7 +2047,14 @@ fn layout_document_with_tab_refinement_limit(
                             previous_tab_stop_font,
                             previous_output_offset_x: previous_output_offset.0,
                             previous_output_offset_y: previous_output_offset.1,
-                            role: if element.tag_name.as_ref() == "table" {
+                            role: if let Some((previous_y, previous_pending_block_margin)) =
+                                absolute_restore
+                            {
+                                BlockRole::Absolute {
+                                    previous_y,
+                                    previous_pending_block_margin,
+                                }
+                            } else if element.tag_name.as_ref() == "table" {
                                 BlockRole::Table
                             } else {
                                 BlockRole::Normal
@@ -2021,7 +2065,11 @@ fn layout_document_with_tab_refinement_limit(
                             tracks_horizontal_extent,
                             clips_overflow_x,
                             clips_overflow_y,
+                            is_block_scroll_port,
+                            positioned_scroll_bottom: None,
                         });
+                        flow.active_block_scroll_port_count += usize::from(is_block_scroll_port);
+                        flow.active_y_clip_count += usize::from(clips_overflow_y);
                         flow.tab_stop_font = TabStopFont::from_style(style);
                         flow.block_depth += 1;
                         events.push(Event::ExitBlock {
@@ -2289,6 +2337,11 @@ fn layout_document_with_tab_refinement_limit(
                 clip_box_index,
                 is_block_scroll_port,
             } => {
+                let positioned_scroll_content_height = flow.blocks.last().and_then(|context| {
+                    context
+                        .positioned_scroll_bottom
+                        .map(|bottom| (bottom - context.content_start_y).max(0.0))
+                });
                 let (content_height, client_height, content_width, client_width) =
                     flow.finish_block(&mut output.boxes, &mut output.text, &mut output.images);
                 if let Some(box_index) = clip_box_index {
@@ -2324,6 +2377,10 @@ fn layout_document_with_tab_refinement_limit(
                             parent_clip: None,
                         });
                         if is_block_scroll_port {
+                            let content_height = positioned_scroll_content_height
+                                .map_or(content_height, |positioned| {
+                                    content_height.max(positioned)
+                                });
                             let max_scroll_x = (content_width - client_width).max(0.0);
                             if !content_width.is_finite()
                                 || !client_width.is_finite()
@@ -2538,6 +2595,7 @@ fn layout_document_with_tab_refinement_limit(
     let mut clip_subtree_lengths = Vec::new();
     let visual_order_scratch_bytes = if flex_paint_parents.is_empty()
         && !has_opacity_group_candidate
+        && !needs_absolute_visual_order
     {
         0
     } else {
@@ -2875,7 +2933,25 @@ fn build_visual_node_order(
         {
             children.sort_unstable_by_key(|child_id| {
                 (
-                    styles.get(*child_id).order,
+                    styles.get(*child_id).position == Position::Absolute,
+                    if styles.get(*child_id).position == Position::Absolute {
+                        0
+                    } else {
+                        styles.get(*child_id).order
+                    },
+                    node_order
+                        .get(child_id.index())
+                        .copied()
+                        .unwrap_or(u32::MAX),
+                )
+            });
+        } else if children
+            .iter()
+            .any(|child_id| styles.get(*child_id).position == Position::Absolute)
+        {
+            children.sort_unstable_by_key(|child_id| {
+                (
+                    styles.get(*child_id).position == Position::Absolute,
                     node_order
                         .get(child_id.index())
                         .copied()
@@ -2976,6 +3052,48 @@ fn image_dimension(element: &acro_dom::ElementData, name: &str) -> Option<f32> {
                 .ok()
         })
         .map(|dimension| dimension as f32)
+}
+
+fn absolute_block_origin(
+    document: &Document,
+    node_id: NodeId,
+    flow: &Flow,
+    boxes: &[BoxFragment],
+    styles: &StyleTree,
+    style: ComputedStyle,
+) -> Result<Point, LayoutError> {
+    let parent_id = document
+        .node(node_id)
+        .and_then(|node| node.parent())
+        .ok_or(LayoutError::InvalidTextMetrics)?;
+    let parent_style = styles.get(parent_id);
+    let containing_block = if matches!(
+        parent_style.position,
+        Position::Relative | Position::Absolute
+    ) {
+        let context = flow.blocks.last().ok_or(LayoutError::InvalidTextMetrics)?;
+        let fragment = context
+            .box_index
+            .and_then(|box_index| boxes.get(box_index))
+            .filter(|fragment| fragment.node == parent_id)
+            .ok_or(LayoutError::InvalidTextMetrics)?;
+        Some((fragment.rect, parent_style.border.used_widths()))
+    } else {
+        None
+    };
+    let (x, y) = containing_block.map_or(
+        (style.relative_offset_x, style.relative_offset_y),
+        |(rect, border)| {
+            (
+                rect.origin.x - flow.output_offset_x + border[3] + style.relative_offset_x,
+                rect.origin.y - flow.output_offset_y + border[0] + style.relative_offset_y,
+            )
+        },
+    );
+    if !x.is_finite() || !y.is_finite() {
+        return Err(LayoutError::InvalidTextMetrics);
+    }
+    Ok(Point::new(x, y))
 }
 
 fn containing_block_width(flow: &Flow) -> Option<f32> {
@@ -4163,6 +4281,8 @@ fn build_flex_context(
     let mut tallest_item_height = 0.0_f32;
     let mut previous_order = None;
     let mut paint_order_changed = false;
+    let mut has_absolute_item = false;
+    let mut has_in_flow_after_absolute = false;
     let mut child = document.node(node_id)?.first_child();
     while let Some(child_id) = child {
         let child_node = document.node(child_id)?;
@@ -4172,6 +4292,11 @@ fn build_flex_context(
         if child_style.display == Display::None {
             continue;
         }
+        if child_style.position == Position::Absolute {
+            has_absolute_item = true;
+            continue;
+        }
+        has_in_flow_after_absolute |= has_absolute_item;
         let NodeKind::Element(element) = child_node.kind() else {
             match child_node.kind() {
                 NodeKind::Text(text)
@@ -4461,6 +4586,8 @@ fn build_flex_context(
             return None;
         }
     }
+
+    paint_order_changed |= has_absolute_item && has_in_flow_after_absolute;
 
     let mut ordered_items = Vec::new();
     if paint_order_changed {
@@ -7218,6 +7345,8 @@ struct BlockContext {
     tracks_horizontal_extent: bool,
     clips_overflow_x: bool,
     clips_overflow_y: bool,
+    is_block_scroll_port: bool,
+    positioned_scroll_bottom: Option<f32>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -7241,6 +7370,10 @@ impl TabStopFont {
 enum BlockRole {
     Normal,
     Table,
+    Absolute {
+        previous_y: f32,
+        previous_pending_block_margin: Option<MarginStrut>,
+    },
     TableCell(usize),
 }
 
@@ -7371,6 +7504,8 @@ struct Flow {
     block_depth: usize,
     pending_block_margin: Option<(usize, MarginStrut)>,
     blocks: Vec<BlockContext>,
+    active_block_scroll_port_count: usize,
+    active_y_clip_count: usize,
     overflow_bottom: Option<f32>,
     output_offset_x: f32,
     output_offset_y: f32,
@@ -7651,6 +7786,8 @@ impl Flow {
             block_depth: 0,
             pending_block_margin: None,
             blocks: Vec::new(),
+            active_block_scroll_port_count: 0,
+            active_y_clip_count: 0,
             overflow_bottom: None,
             output_offset_x: 0.0,
             output_offset_y: 0.0,
@@ -8600,7 +8737,7 @@ impl Flow {
                 if let Some(box_index) = context.box_index {
                     boxes[box_index].rect.size.height = 0.0;
                 }
-                self.pop_block(context, true);
+                self.pop_block(context, true, None);
                 self.set_block_margin_bottom(collapsed);
                 return (
                     0.0,
@@ -8612,7 +8749,7 @@ impl Flow {
             if let Some(box_index) = context.box_index {
                 boxes[box_index].rect.size.height = 0.0;
             }
-            self.pop_block(context, true);
+            self.pop_block(context, true, None);
             return (
                 0.0,
                 0.0,
@@ -8645,8 +8782,28 @@ impl Flow {
         let tentative_height = context.specified_height.unwrap_or(content_height);
         let used_height =
             constrain_dimension(tentative_height, context.min_height, context.max_height);
+        let out_of_flow_scroll_bottom = matches!(context.role, BlockRole::Absolute { .. })
+            .then(|| {
+                let content_bottom = context.content_start_y
+                    + content_height.max(used_height)
+                    + context.padding_bottom
+                    + context.border_bottom;
+                if context.clips_overflow_y {
+                    context.content_start_y
+                        + used_height
+                        + context.padding_bottom
+                        + context.border_bottom
+                } else {
+                    content_bottom
+                }
+            })
+            .filter(|bottom| bottom.is_finite());
+        if matches!(context.role, BlockRole::Absolute { .. }) && out_of_flow_scroll_bottom.is_none()
+        {
+            self.invalid_text_metrics = true;
+        }
         let content_bottom = context.content_start_y + used_height;
-        if self.y > content_bottom && !self.blocks.iter().any(|block| block.clips_overflow_y) {
+        if self.y > content_bottom && self.active_y_clip_count == 0 {
             self.overflow_bottom = Some(
                 self.overflow_bottom
                     .map_or(self.y, |bottom| bottom.max(self.y)),
@@ -8658,8 +8815,10 @@ impl Flow {
         if let Some(box_index) = context.box_index {
             boxes[box_index].rect.size.height = (self.y - context.start_y).max(0.0);
         }
-        self.pop_block(context, false);
-        self.set_block_margin_bottom(bottom_strut);
+        self.pop_block(context, false, out_of_flow_scroll_bottom);
+        if out_of_flow_scroll_bottom.is_none() {
+            self.set_block_margin_bottom(bottom_strut);
+        }
         (
             content_height,
             used_height,
@@ -8668,7 +8827,19 @@ impl Flow {
         )
     }
 
-    fn pop_block(&mut self, context: BlockContext, collapsed_empty: bool) {
+    fn pop_block(
+        &mut self,
+        context: BlockContext,
+        collapsed_empty: bool,
+        out_of_flow_scroll_bottom: Option<f32>,
+    ) {
+        let out_of_flow_restore = match context.role {
+            BlockRole::Absolute {
+                previous_y,
+                previous_pending_block_margin,
+            } => Some((previous_y, previous_pending_block_margin)),
+            _ => None,
+        };
         match context.role {
             BlockRole::Normal => {}
             BlockRole::Table => {
@@ -8688,9 +8859,16 @@ impl Flow {
                     self.y = row.start_y;
                 }
             }
+            BlockRole::Absolute { .. } => {}
         }
         self.blocks.pop();
         self.block_depth = self.block_depth.saturating_sub(1);
+        self.active_block_scroll_port_count = self
+            .active_block_scroll_port_count
+            .saturating_sub(usize::from(context.is_block_scroll_port));
+        self.active_y_clip_count = self
+            .active_y_clip_count
+            .saturating_sub(usize::from(context.clips_overflow_y));
         self.width = context.previous_width;
         self.line_start_x = context.previous_line_start_x;
         self.text_align = context.previous_text_align;
@@ -8699,10 +8877,17 @@ impl Flow {
         self.tab_stop_font = context.previous_tab_stop_font;
         self.output_offset_x = context.previous_output_offset_x;
         self.output_offset_y = context.previous_output_offset_y;
+        if let Some((previous_y, previous_pending_block_margin)) = out_of_flow_restore {
+            self.y = previous_y;
+            self.pending_block_margin =
+                previous_pending_block_margin.map(|margin| (self.block_depth, margin));
+        }
         self.x = context.previous_line_start_x;
         if let Some(parent) = self.blocks.last_mut() {
-            parent.has_in_flow_content |= !collapsed_empty;
-            parent.last_child_is_block = true;
+            if out_of_flow_restore.is_none() {
+                parent.has_in_flow_content |= !collapsed_empty;
+                parent.last_child_is_block = true;
+            }
             if parent.tracks_horizontal_extent && context.tracks_horizontal_extent {
                 let child_right = if context.clips_overflow_x {
                     context.border_right_x
@@ -8710,6 +8895,22 @@ impl Flow {
                     context.content_right.max(context.border_right_x)
                 };
                 parent.content_right = parent.content_right.max(child_right);
+            }
+        }
+        if let Some(positioned_bottom) = out_of_flow_scroll_bottom {
+            if self.active_block_scroll_port_count > 0 {
+                for ancestor in self.blocks.iter_mut().rev() {
+                    if ancestor.is_block_scroll_port {
+                        ancestor.positioned_scroll_bottom = Some(
+                            ancestor
+                                .positioned_scroll_bottom
+                                .map_or(positioned_bottom, |bottom| bottom.max(positioned_bottom)),
+                        );
+                    }
+                    if ancestor.clips_overflow_y {
+                        break;
+                    }
+                }
             }
         }
     }
@@ -8869,8 +9070,9 @@ mod tests {
     use acro_geometry::{ClipAxes, CornerMask, CornerRadius, Point, Rect, Size};
     use acro_html::parse;
     use acro_style::{
-        Color, Display, LengthPercentage, StyleInteractionState, TextAlign, TextAlignLast,
-        TextDecorationLine, WhiteSpace, compute_styles, compute_styles_with_interaction_state,
+        Color, Display, LengthPercentage, Position, StyleInteractionState, TextAlign,
+        TextAlignLast, TextDecorationLine, WhiteSpace, compute_styles,
+        compute_styles_with_interaction_state,
     };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
     use unicode_bidi::BidiInfo;
@@ -12706,6 +12908,156 @@ mod tests {
             .unwrap();
         assert_eq!(text.rect.origin.x, 15.0);
         assert_eq!(text.rect.origin.y, 8.0);
+    }
+
+    #[test]
+    fn absolute_blocks_use_positioned_padding_edges_without_advancing_parent_flow() {
+        let document = parse(include_str!(
+            "../../../tests/fixtures/absolute-position.html"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let box_for = |target: &str| {
+            output
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, target))
+                .unwrap()
+        };
+
+        assert_eq!(box_for("direct").rect, Rect::new(16.0, 35.0, 20.0, 12.0));
+        assert_eq!(box_for("nested").rect, Rect::new(17.0, 37.0, 10.0, 6.0));
+        assert_eq!(
+            box_for("outer").rect.origin,
+            acro_geometry::Point::new(10.0, 5.0)
+        );
+        assert_eq!(box_for("outer").rect.size.height, 39.0);
+        assert_eq!(box_for("inner").rect.size.height, 12.0);
+        assert_eq!(box_for("after").rect.origin.y, 22.0);
+        assert_eq!(box_for("outside").rect.origin.y, 39.0);
+
+        let direct_node = document
+            .node_ids()
+            .find(|&node| {
+                matches!(document.node(node).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if &**text == "move")
+            })
+            .unwrap();
+        let text = output
+            .text
+            .iter()
+            .find(|fragment| fragment.node == direct_node)
+            .unwrap();
+        assert_eq!(text.rect.origin, acro_geometry::Point::new(16.0, 35.0));
+        assert!(output.content_size.height >= text.rect.origin.y + text.rect.size.height);
+
+        let paint_rank = |target: &str| {
+            let node = node_with_id(&document, target);
+            output
+                .paint_order
+                .iter()
+                .position(|item| {
+                    item.kind == super::PaintItemKind::Box
+                        && output.boxes[item.fragment_index].node == node
+                })
+                .unwrap()
+        };
+        assert!(paint_rank("direct") > paint_rank("inner"));
+    }
+
+    #[test]
+    fn absolute_descendants_extend_scroll_ranges_without_extending_scrollport_boxes() {
+        let document = parse(
+            "<div id='scroll' style='position:relative;width:20px;height:16px;overflow:auto'><div id='floating' style='position:absolute;left:1px;top:30px;width:40px;height:25px'></div><div style='height:8px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let scroll = node_with_id(&document, "scroll");
+        let floating = node_with_id(&document, "floating");
+        let scroll_box = output
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == scroll)
+            .unwrap();
+        let floating_box = output
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == floating)
+            .unwrap();
+        let port = output
+            .block_scroll_ports
+            .iter()
+            .find(|port| port.node == scroll)
+            .unwrap();
+
+        assert_eq!(scroll_box.rect.size.height, 16.0);
+        assert_eq!(floating_box.rect, Rect::new(1.0, 30.0, 40.0, 25.0));
+        assert_eq!(port.content_width, 41.0);
+        assert_eq!(port.max_scroll_x, 21.0);
+        assert_eq!(port.max_scroll_y, 39.0);
+    }
+
+    #[test]
+    fn trailing_absolute_child_keeps_visual_order_scratch_at_the_baseline() {
+        let absolute = parse(
+            "<div style='position:relative'><div id='child' style='position:absolute;left:1px;top:1px;width:8px;height:8px'></div></div>",
+        )
+        .unwrap();
+        let normal = parse("<div style='position:relative'><div id='child'></div></div>").unwrap();
+        let absolute_styles = compute_styles(&absolute);
+        let normal_styles = compute_styles(&normal);
+        let absolute_output = layout_document(
+            &absolute,
+            &absolute_styles,
+            Size::new(100.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let normal_output = layout_document(
+            &normal,
+            &normal_styles,
+            Size::new(100.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(
+            absolute_styles
+                .get(node_with_id(&absolute, "child"))
+                .position,
+            Position::Absolute
+        );
+        assert_eq!(
+            absolute_output.peak_node_order_capacity_bytes,
+            normal_output.peak_node_order_capacity_bytes
+        );
+    }
+
+    #[test]
+    fn absolute_flex_children_do_not_consume_flex_item_space() {
+        let document = parse(
+            "<div id='row' style='display:flex;position:relative;width:100px;height:20px'><div id='floating' style='position:absolute;left:30px;top:0;width:10px;height:10px'></div><div id='first' style='width:20px;height:10px'></div><div id='second' style='width:20px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let box_for = |target: &str| {
+            output
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, target))
+                .unwrap()
+        };
+
+        assert_eq!(box_for("row").rect.size, Size::new(100.0, 20.0));
+        assert_eq!(box_for("floating").rect, Rect::new(30.0, 0.0, 10.0, 10.0));
+        assert_eq!(box_for("first").rect.origin.x, 0.0);
+        assert_eq!(box_for("second").rect.origin.x, 20.0);
     }
 
     #[test]

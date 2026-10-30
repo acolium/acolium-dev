@@ -269,3 +269,11 @@ Style tests cover `normal`, numbers, CSS absolute lengths and absolute-length `c
 ## Trusted-fixture checkbox indeterminateness
 
 DOM tests cover initially false state, lazy one-bit-per-node storage and memory accounting, snapshots, revisioned writes, independence from checkedness, checkbox pre-activation clearing, canceled rollback by current input type, atomic state restoration at revision exhaustion and form-reset preservation. Script tests cover Boolean `input.indeterminate` reflection on each input type, canceled and uncanceled checkbox `.click()`, and radio-to-checkbox current-type rollback. The browser task-runner tests check host checkbox cancellation and Space activation through the shared document-owned token, plus canceled activation of an already-selected radio with `indeterminate` still set. `radio_group_checkedness_query_tracks_group_and_unnamed_inputs` and `indeterminate_selectors_follow_checkbox_radio_and_progress_state_across_dom_methods` cover the six DOM selector methods, `:not()` composition, live checkbox/radio/progress state and static query results. Author stylesheet matching, rendered-style updates and accessibility behavior remain outside this selector-API slice.
+
+## CSS absolute block positioning
+
+The bounded `position:absolute` slice has parser/cascade tests, `absolute-position.html` layout
+coverage, and a scene test that checks overlapping text hit order against paint order. Layout tests
+also verify flow restoration, flex exclusion, visible extents, scroll ranges, and that a trailing
+absolute child does not increase visual-order scratch capacity. The implementation
+scope and feature-specific verification are recorded in [absolute-positioning evidence](../evidence/absolute-positioning.md).

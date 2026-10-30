@@ -895,6 +895,7 @@ pub enum Position {
     #[default]
     Static,
     Relative,
+    Absolute,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -1835,6 +1836,7 @@ fn compute_styles_with_resolver(
         }
     }
 
+    sanitize_absolute_positions(resolver_document, &mut styles);
     placeholder_colors.sort_unstable_by_key(|(node_id, _)| node_id.index());
     placeholder_decorations.sort_unstable_by_key(|(node_id, ..)| node_id.index());
     scrollbar_overrides.sort_unstable_by_key(|style| style.node.index());
@@ -1846,6 +1848,49 @@ fn compute_styles_with_resolver(
         scrollbar_overrides,
         overscroll_overrides,
         focus_target: interaction.focus_target,
+    }
+}
+
+fn sanitize_absolute_positions(document: &Document, styles: &mut [ComputedStyle]) {
+    for node_id in document.node_ids() {
+        let Some(style) = styles.get(node_id.index()).copied() else {
+            continue;
+        };
+        if style.position != Position::Absolute {
+            continue;
+        }
+
+        let supported = matches!(document.node(node_id).map(|node| node.kind()),
+            Some(NodeKind::Element(element))
+                if !matches!(element.tag_name.as_ref(), "html" | "body" | "img" | "input" | "textarea" | "br" | "table" | "tr" | "td" | "th" | "caption"))
+            && style.display == Display::Block
+            && document
+                .node(node_id)
+                .and_then(|node| node.parent())
+                .is_some_and(|parent_id| {
+                    let parent_style = styles[parent_id.index()];
+                    if !matches!(parent_style.display, Display::Block | Display::Flex) {
+                        return false;
+                    }
+                    let mut ancestor = Some(parent_id);
+                    while let Some(ancestor_id) = ancestor {
+                        if styles[ancestor_id.index()].position != Position::Static {
+                            return ancestor_id == parent_id;
+                        }
+                        ancestor = document.node(ancestor_id).and_then(|node| node.parent());
+                    }
+                    matches!(document.node(parent_id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element))
+                            if matches!(element.tag_name.as_ref(), "html" | "body"))
+                });
+
+        if !supported {
+            if let Some(style) = styles.get_mut(node_id.index()) {
+                style.position = Position::Static;
+                style.relative_offset_x = 0.0;
+                style.relative_offset_y = 0.0;
+            }
+        }
     }
 }
 
@@ -2580,6 +2625,33 @@ impl ComputedStyle {
             self.relative_offset_y = offsets
                 .top
                 .unwrap_or_else(|| -offsets.bottom.unwrap_or(0.0));
+        } else if self.position == Position::Absolute {
+            let supported = matches!(
+                (offsets.left, offsets.right, offsets.top, offsets.bottom),
+                (Some(_), None, Some(_), None)
+            ) && matches!(self.width, Some(LengthPercentage::Length(width)) if width.is_finite() && width >= 0.0)
+                && !self.width_auto
+                && self
+                    .height
+                    .is_some_and(|height| height.is_finite() && height >= 0.0)
+                && !self.height_auto
+                && self.display == Display::Block
+                && self.margin_left == 0.0
+                && self.margin_right == 0.0
+                && self.margin_top == 0.0
+                && self.margin_bottom == 0.0
+                && self.min_width == LengthPercentage::Length(0.0)
+                && self.max_width.is_none()
+                && self.min_height == 0.0
+                && self.max_height.is_none();
+            if supported {
+                self.relative_offset_x = offsets.left.unwrap_or(0.0);
+                self.relative_offset_y = offsets.top.unwrap_or(0.0);
+            } else {
+                self.position = Position::Static;
+                self.relative_offset_x = 0.0;
+                self.relative_offset_y = 0.0;
+            }
         } else {
             self.relative_offset_x = 0.0;
             self.relative_offset_y = 0.0;
@@ -6008,11 +6080,37 @@ mod tests {
         let negative = style_for("negative");
         assert_eq!(negative.relative_offset_x, -5.0);
         assert_eq!(negative.relative_offset_y, -7.0);
+
         for target in ["static", "reset", "unsupported"] {
             let style = style_for(target);
             assert_eq!(style.position, Position::Static);
             assert_eq!(style.relative_offset_x, 0.0);
             assert_eq!(style.relative_offset_y, 0.0);
+        }
+    }
+
+    #[test]
+    fn absolute_position_is_limited_to_definite_blocks_in_supported_containers() {
+        let document = parse(
+            "<div id='viewport' style='position:absolute;left:6px;top:10px;width:25px;height:30px'></div><div id='outer' style='position:relative'><div id='inner' style='position:absolute;left:2px;top:3px;width:20px;height:10px'></div><div><div id='nested-static' style='position:absolute;left:2px;top:3px;width:20px;height:10px'></div></div></div><div id='auto' style='position:absolute;left:2px;top:3px;height:10px'></div><div id='margined' style='position:absolute;left:2px;top:3px;width:20px;height:10px;margin-left:1px'></div><span id='inline-parent' style='position:relative'><div id='inline-child' style='display:block;position:absolute;left:2px;top:3px;width:20px;height:10px'></div></span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "viewport")).position,
+            Position::Absolute
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "inner")).position,
+            Position::Absolute
+        );
+        for id in ["nested-static", "auto", "margined", "inline-child"] {
+            assert_eq!(
+                styles.get(node_with_id(&document, id)).position,
+                Position::Static,
+                "{id}"
+            );
         }
     }
 

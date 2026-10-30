@@ -406,10 +406,74 @@ fn run_relative_position_case(relative: bool, depth: usize) {
     );
 }
 
+fn run_absolute_position_case(depth: usize) {
+    let mut source = String::from("<style>div { position: relative; left: 1px; }</style>");
+    for _ in 0..depth {
+        source.push_str("<div>");
+    }
+    source.push_str("<div style='position:absolute;left:1px;top:1px;width:8px;height:8px'>x</div>");
+    for _ in 0..depth {
+        source.push_str("</div>");
+    }
+    let document = parse(&source).unwrap();
+    let styles = compute_styles(&document);
+    let measurer = FixedMeasurer;
+    let iterations = match depth {
+        0..=32 => 20,
+        33..=128 => 8,
+        _ => 2,
+    };
+
+    for _ in 0..2 {
+        black_box(
+            layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap(),
+        );
+    }
+
+    let mut samples = Vec::with_capacity(7);
+    let mut text_fragment_count = 0;
+    let mut box_count = 0;
+    let mut image_count = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout =
+                layout_document(&document, &styles, Size::new(320.0, 20_000.0), &measurer).unwrap();
+            text_fragment_count = layout.text.len();
+            box_count = layout.boxes.len();
+            image_count = layout.images.len();
+            let checksum = layout.boxes.iter().fold(0_u64, |checksum, fragment| {
+                checksum.wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+            });
+            black_box((
+                layout.content_size,
+                text_fragment_count,
+                box_count,
+                image_count,
+                checksum,
+            ));
+        }
+        samples.push(started.elapsed() / iterations);
+    }
+    println!(
+        "absolute-position-{depth},{},{text_fragment_count},{box_count},{image_count},{:.3},layout,0,0",
+        source.len(),
+        median(samples).as_secs_f64() * 1_000_000.0,
+    );
+}
+
 fn main() {
     println!(
         "workload,source_bytes,text_fragments,block_boxes,image_fragments,median_microseconds,operation,textarea_hit_map_rows,textarea_scroll_range_visual_rows"
     );
+    if std::env::args().any(|argument| argument == "--positioning-only") {
+        for depth in [4, 16, 64, 256, 1_024] {
+            run_relative_position_case(false, depth);
+            run_relative_position_case(true, depth);
+            run_absolute_position_case(depth);
+        }
+        return;
+    }
     for (name, pattern) in [
         (
             "latin",
@@ -451,5 +515,6 @@ fn main() {
     for depth in [4, 16, 64, 256, 1_024] {
         run_relative_position_case(false, depth);
         run_relative_position_case(true, depth);
+        run_absolute_position_case(depth);
     }
 }

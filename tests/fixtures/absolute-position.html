@@ -1,0 +1,16 @@
+<style>
+#outer { position: relative; left: 10px; top: 5px; width: 60px; padding: 2px; }
+#before { height: 10px; margin-bottom: 3px; }
+#direct { position: absolute; left: 6px; top: 30px; width: 20px; height: 12px; background-color: #123456; }
+#after { height: 8px; margin-top: 5px; }
+#inner { position: relative; left: 3px; top: 4px; width: 40px; height: 12px; }
+#nested { position: absolute; left: 2px; top: 3px; width: 10px; height: 6px; }
+#outside { height: 5px; }
+</style>
+<div id="outer">
+  <div id="before"></div>
+  <div id="direct">move</div>
+  <div id="after"></div>
+  <div id="inner"><div id="nested">x</div></div>
+</div>
+<div id="outside"></div>
