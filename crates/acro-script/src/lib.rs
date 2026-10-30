@@ -4044,6 +4044,110 @@ mod tests {
     }
 
     #[test]
+    fn indeterminate_selectors_follow_checkbox_radio_and_progress_state_across_dom_methods() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const main = document.querySelector('main');
+                  const form = document.createElement('form');
+                  const makeInput = (type, id, checked = false) => {
+                    const input = document.createElement('input');
+                    input.setAttribute('type', type);
+                    input.setAttribute('id', id);
+                    if (type === 'radio') input.setAttribute('name', 'choice');
+                    if (checked) input.setAttribute('checked', '');
+                    return input;
+                  };
+                  const checkbox = makeInput('checkbox', 'indeterminate-checkbox', true);
+                  checkbox.indeterminate = true;
+                  const firstRadio = makeInput('radio', 'first-radio');
+                  const secondRadio = makeInput('radio', 'second-radio');
+                  const textInput = makeInput('text', 'plain-text');
+                  textInput.indeterminate = true;
+                  const progress = document.createElement('progress');
+                  const determinateProgress = document.createElement('progress');
+                  determinateProgress.setAttribute('value', '');
+                  form.appendChild(checkbox);
+                  form.appendChild(firstRadio);
+                  form.appendChild(secondRadio);
+                  form.appendChild(textInput);
+                  form.appendChild(progress);
+                  form.appendChild(determinateProgress);
+                  main.appendChild(form);
+
+                  const initialSnapshot = document.querySelectorAll(':INDETERMINATE');
+                  const initial =
+                    document.querySelector(':indeterminate') === checkbox &&
+                    document.querySelectorAll('input:indeterminate').length === 3 &&
+                    initialSnapshot.length === 4 && initialSnapshot[0] === checkbox &&
+                    initialSnapshot[1] === firstRadio && initialSnapshot[2] === secondRadio &&
+                    initialSnapshot[3] === progress &&
+                    main.querySelector(':indeterminate') === checkbox &&
+                    main.querySelectorAll(':indeterminate').length === 4 &&
+                    checkbox.matches(':indeterminate') &&
+                    checkbox.matches(':not(:checked):indeterminate') &&
+                    !checkbox.matches(':checked:indeterminate') &&
+                    !checkbox.matches(':checked') &&
+                    firstRadio.matches(':indeterminate') &&
+                    firstRadio.closest('form > input:indeterminate') === firstRadio &&
+                    secondRadio.matches(':indeterminate') &&
+                    !textInput.matches(':indeterminate') &&
+                    progress.matches(':indeterminate') &&
+                    !determinateProgress.matches(':indeterminate') &&
+                    document.querySelectorAll('input:not(:indeterminate)').length === 1;
+
+                  secondRadio.checked = true;
+                  checkbox.indeterminate = false;
+                  progress.setAttribute('value', '0');
+                  const live = checkbox.matches(':checked') &&
+                    !checkbox.matches(':indeterminate') &&
+                    secondRadio.matches(':checked') &&
+                    !firstRadio.matches(':indeterminate') &&
+                    !secondRadio.matches(':indeterminate') &&
+                    !progress.matches(':indeterminate') &&
+                    document.querySelector(':indeterminate') === null &&
+                    document.querySelectorAll(':indeterminate').length === 0 &&
+                    main.querySelectorAll('input:not(:indeterminate)').length === 4 &&
+                    initialSnapshot.length === 4 && initialSnapshot[0] === checkbox &&
+                    initialSnapshot[1] === firstRadio && initialSnapshot[2] === secondRadio &&
+                    initialSnapshot[3] === progress;
+
+                  secondRadio.checked = false;
+                  progress.removeAttribute('value');
+                  return initial && live && secondRadio.matches(':indeterminate') &&
+                    firstRadio.matches(':indeterminate') && progress.matches(':indeterminate') &&
+                    document.querySelectorAll(':indeterminate').length === 3;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            ":indeterminate follows live checkbox, radio-group and progress state across all six DOM selector methods; exception: {:?}",
+            runtime.last_exception_details()
+        );
+
+        for selector in [
+            ":indeterminate()",
+            ":indeterminate-state",
+            "input, :indeterminate()",
+        ] {
+            assert_throws_named(
+                &mut runtime,
+                &format!("document.querySelector({selector:?})"),
+                "SyntaxError",
+            );
+        }
+        assert_throws_named(
+            &mut runtime,
+            "document.querySelector(':indeterminate'.repeat(129))",
+            "RangeError",
+        );
+    }
+
+    #[test]
     fn enabled_disabled_selectors_follow_live_html_control_state_across_dom_methods() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime

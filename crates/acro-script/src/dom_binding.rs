@@ -54,6 +54,7 @@ const QUERY_SELECTOR_HOVER: u32 = 1 << 17;
 const QUERY_SELECTOR_ACTIVE: u32 = 1 << 18;
 const QUERY_SELECTOR_FOCUS_WITHIN: u32 = 1 << 19;
 const QUERY_SELECTOR_FOCUS_VISIBLE: u32 = 1 << 20;
+const QUERY_SELECTOR_INDETERMINATE: u32 = 1 << 21;
 const QUERY_SELECTOR_NODE_STATE_BITS: usize = u64::BITS as usize;
 const QUERY_SELECTOR_CHECKED_OPTION_READY_BITS: usize = QUERY_SELECTOR_NODE_STATE_BITS;
 const QUERY_SELECTOR_ONLY_CHILD: u32 = QUERY_SELECTOR_FIRST_CHILD | QUERY_SELECTOR_LAST_CHILD;
@@ -1202,6 +1203,8 @@ impl<'a> SimpleQuerySelector<'a> {
                         QUERY_SELECTOR_ROOT
                     } else if pseudo_class.eq_ignore_ascii_case("checked") {
                         QUERY_SELECTOR_CHECKED
+                    } else if pseudo_class.eq_ignore_ascii_case("indeterminate") {
+                        QUERY_SELECTOR_INDETERMINATE
                     } else if pseudo_class.eq_ignore_ascii_case("enabled") {
                         QUERY_SELECTOR_ENABLED
                     } else if pseudo_class.eq_ignore_ascii_case("disabled") {
@@ -1438,6 +1441,11 @@ impl<'a> SimpleQuerySelector<'a> {
         }
         if self.pseudo_class_flags & QUERY_SELECTOR_CHECKED != 0
             && !query_selector_checked(document, node_id, element, checked_option_cache)
+        {
+            return Ok(false);
+        }
+        if self.pseudo_class_flags & QUERY_SELECTOR_INDETERMINATE != 0
+            && !query_selector_indeterminate(document, node_id, element)
         {
             return Ok(false);
         }
@@ -2695,12 +2703,44 @@ fn query_selector_checked(
     checked_option_cache: &RefCell<QuerySelectorCheckedOptionCache>,
 ) -> bool {
     if element.tag_name.eq_ignore_ascii_case("input") {
+        if query_selector_input_has_type(element, "checkbox")
+            && document.input_indeterminate(node_id) == Some(true)
+        {
+            return false;
+        }
         return document.input_checkedness(node_id) == Some(true);
     }
     element.tag_name.eq_ignore_ascii_case("option")
         && checked_option_cache
             .borrow_mut()
             .contains(document, node_id)
+}
+
+fn query_selector_indeterminate(
+    document: &Document,
+    node_id: NodeId,
+    element: &ElementData,
+) -> bool {
+    if query_selector_input_has_type(element, "checkbox") {
+        return document.input_indeterminate(node_id) == Some(true);
+    }
+    if query_selector_input_has_type(element, "radio") {
+        return document.radio_group_has_checked_member(node_id) == Some(false);
+    }
+    element.tag_name.eq_ignore_ascii_case("progress")
+        && !element
+            .attributes
+            .iter()
+            .any(|attribute| attribute.name.eq_ignore_ascii_case("value"))
+}
+
+fn query_selector_input_has_type(element: &ElementData, input_type: &str) -> bool {
+    element.tag_name.eq_ignore_ascii_case("input")
+        && element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case("type"))
+            .is_some_and(|attribute| attribute.value.eq_ignore_ascii_case(input_type))
 }
 
 fn query_selector_required_state(element: &ElementData, required: bool) -> bool {

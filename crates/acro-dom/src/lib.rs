@@ -2367,6 +2367,29 @@ impl Document {
         Some((tree_root, self.radio_form_owner(id, tree_root), name))
     }
 
+    /// Returns whether the radio group containing `id` has any checked member.
+    ///
+    /// Returns `None` for invalid nodes and non-radio inputs. A checked radio counts as a checked
+    /// member even when it has no group name; unchecked unnamed radios have no checked peers.
+    #[must_use]
+    pub fn radio_group_has_checked_member(&self, id: NodeId) -> Option<bool> {
+        let node = self.node(id)?;
+        let NodeKind::Element(element) = node.kind() else {
+            return None;
+        };
+        if !is_radio_input(element) {
+            return None;
+        }
+
+        if self.input_checkedness(id)? {
+            return Some(true);
+        }
+
+        Some(self.checked_radio_group_member(id).is_some_and(|member| {
+            self.same_radio_group(id, member) && self.input_checkedness(member) == Some(true)
+        }))
+    }
+
     /// Returns the live value of a supported text-state input or textarea.
     ///
     /// Clean input values come from the first `value` content attribute with CR/LF removed;
@@ -11188,6 +11211,55 @@ mod tests {
         assert_eq!(document.mutation_revision(), dirty_revision);
         assert_eq!(document.set_radio_checkedness(second, false), Ok(true));
         assert_eq!(document.input_checkedness(second), Some(false));
+    }
+
+    #[test]
+    fn radio_group_checkedness_query_tracks_group_and_unnamed_inputs() {
+        let mut document = Document::new();
+        let form = document.create_element("form", vec![]).unwrap();
+        let first = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let second = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                ],
+            )
+            .unwrap();
+        let unnamed = document
+            .create_element("input", vec![Attribute::new("type", "radio")])
+            .unwrap();
+        let checkbox = document
+            .create_element("input", vec![Attribute::new("type", "checkbox")])
+            .unwrap();
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, first).unwrap();
+        document.append_child(form, second).unwrap();
+        document.append_child(form, unnamed).unwrap();
+        document.append_child(form, checkbox).unwrap();
+
+        assert_eq!(document.radio_group_has_checked_member(first), Some(true));
+        assert_eq!(document.radio_group_has_checked_member(second), Some(true));
+        assert_eq!(
+            document.radio_group_has_checked_member(unnamed),
+            Some(false)
+        );
+        assert_eq!(document.radio_group_has_checked_member(checkbox), None);
+
+        document.set_radio_checkedness(first, false).unwrap();
+        assert_eq!(document.radio_group_has_checked_member(second), Some(false));
+        document.set_radio_checkedness(unnamed, true).unwrap();
+        assert_eq!(document.radio_group_has_checked_member(unnamed), Some(true));
     }
 
     #[test]
