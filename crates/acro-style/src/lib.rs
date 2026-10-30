@@ -856,7 +856,10 @@ impl LengthPercentage {
             Self::Length(value) => value.is_finite().then_some(value),
             Self::Percentage(value) if value.is_finite() && basis.is_finite() => {
                 let resolved = f64::from(value) * f64::from(basis.max(0.0)) / 100.0;
-                (resolved.is_finite() && resolved <= f64::from(f32::MAX)).then_some(resolved as f32)
+                (resolved.is_finite()
+                    && resolved >= f64::from(f32::MIN)
+                    && resolved <= f64::from(f32::MAX))
+                .then_some(resolved as f32)
             }
             Self::Percentage(_) => None,
         }
@@ -5970,13 +5973,17 @@ mod tests {
     }
 
     #[test]
-    fn percentage_resolution_rejects_non_finite_used_sizes() {
+    fn percentage_resolution_rejects_out_of_range_f32_results() {
         assert_eq!(
             LengthPercentage::Percentage(25.0).resolve(400.0),
             Some(100.0)
         );
         assert_eq!(
             LengthPercentage::Percentage(f32::MAX).resolve(f32::MAX),
+            None
+        );
+        assert_eq!(
+            LengthPercentage::Percentage(-f32::MAX).resolve(f32::MAX),
             None
         );
     }

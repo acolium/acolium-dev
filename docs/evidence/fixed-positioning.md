@@ -40,7 +40,7 @@ those ancestor cases are intentionally outside this direct-root subset.
   dimensions/targets/subtrees, nested fixed fallback, and fallback under root opacity or scrolling.
 - Style and layout tests cover physical/logical percentage insets, cascade, end-edge selection,
   horizontal/vertical viewport bases, resize-dependent resolution and static fallback when finite
-  percentage arithmetic cannot be represented.
+  percentage arithmetic overflows or underflows its finite `f32` result range.
 - Layout tests cover viewport anchoring despite root relative offsets, flow and page-extent
   exclusion, fixed paint-tail ordering, and fixed descendants of supported roots.
 - Paint tests assert that page outlines precede the fixed marker, fixed outlines follow it, and

@@ -13227,7 +13227,7 @@ mod tests {
     #[test]
     fn fixed_percentage_insets_use_viewport_axis_bases_and_fall_back_when_unresolvable() {
         let document = parse(
-            "<style>body{margin:0}#before{height:20px}#after{height:15px}</style><body><div id='before'></div><div id='left' style='position:fixed;left:10%;top:25%;width:20px;height:10px'></div><div id='end' style='position:fixed;right:10%;bottom:20%;width:20px;height:10px'></div><div id='logical' style='position:fixed;inset-block:10% 20%;inset-inline:30% 40%;width:20px;height:10px'></div><div id='overflow' style='position:fixed;left:3.4028235e38%;top:10px;width:20px;height:10px'></div><div id='after'></div></body>",
+            "<style>body{margin:0}#before{height:20px}#after{height:15px}</style><body><div id='before'></div><div id='left' style='position:fixed;left:10%;top:25%;width:20px;height:10px'></div><div id='end' style='position:fixed;right:10%;bottom:20%;width:20px;height:10px'></div><div id='logical' style='position:fixed;inset-block:10% 20%;inset-inline:30% 40%;width:20px;height:10px'></div><div id='overflow' style='position:fixed;left:3.4028235e38%;top:10px;width:20px;height:10px'></div><div id='overflow-negative' style='position:fixed;left:-3.4028235e38%;top:10px;width:20px;height:10px'></div><div id='after'></div></body>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -13260,24 +13260,28 @@ mod tests {
             rect_for(&small, "after").origin.y,
             rect_for(&large, "after").origin.y
         );
-        assert_eq!(rect_for(&small, "after").origin.y, 30.0);
+        assert_eq!(rect_for(&small, "after").origin.y, 40.0);
 
         let overflow_node = node_with_id(&document, "overflow");
+        let overflow_negative_node = node_with_id(&document, "overflow-negative");
         assert_eq!(styles.get(overflow_node).position, Position::Fixed);
+        assert_eq!(styles.get(overflow_negative_node).position, Position::Fixed);
         assert!(small.viewport_fixed_start_order.is_some());
-        let overflow_order = small
-            .paint_order
-            .iter()
-            .find(|item| {
-                item.kind == super::PaintItemKind::Box
-                    && small.boxes[item.fragment_index].node == overflow_node
-            })
-            .unwrap()
-            .node_order;
-        assert!(overflow_order < small.viewport_fixed_start_order.unwrap());
+        for node in [overflow_node, overflow_negative_node] {
+            let flow_order = small
+                .paint_order
+                .iter()
+                .find(|item| {
+                    item.kind == super::PaintItemKind::Box
+                        && small.boxes[item.fragment_index].node == node
+                })
+                .unwrap()
+                .node_order;
+            assert!(flow_order < small.viewport_fixed_start_order.unwrap());
+        }
 
         let without_fixed = parse(
-            "<style>body{margin:0}#before{height:20px}#overflow{width:20px;height:10px}#after{height:15px}</style><body><div id='before'></div><div id='overflow'></div><div id='after'></div></body>",
+            "<style>body{margin:0}#before{height:20px}#overflow,#overflow-negative{width:20px;height:10px}#after{height:15px}</style><body><div id='before'></div><div id='overflow'></div><div id='overflow-negative'></div><div id='after'></div></body>",
         )
         .unwrap();
         let without_fixed_styles = compute_styles(&without_fixed);
