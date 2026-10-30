@@ -1681,6 +1681,32 @@ mod tests {
     }
 
     #[test]
+    fn right_bottom_absolute_text_keeps_paint_and_hit_order_aligned() {
+        let document = parse(
+            "<div style='position:relative;width:40px;height:12px'><div style='position:absolute;left:0;top:0;width:40px;height:12px'>back</div><div style='position:absolute;right:0;bottom:0;width:40px;height:12px'>move</div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let target = layout
+            .text
+            .iter()
+            .find(|fragment| layout.text_sources.source(fragment.source) == Some("move"))
+            .unwrap();
+        let point = Point::new(target.rect.origin.x + 4.0, target.rect.origin.y + 3.0);
+        let display = build_display_list(&layout);
+        let mut scene = Scene::default();
+        scene.replace(&display);
+
+        assert_eq!(target.rect.origin, Point::new(0.0, 0.0));
+        assert_eq!(
+            scene.hit_test_topmost(point, Point::default()),
+            Some(SceneHit::Text(target.node))
+        );
+    }
+
+    #[test]
     fn scene_rejects_block_scroll_owner_hit_items_for_other_targets() {
         let document = parse(
             "<div style='width:40px;height:20px;overflow-y:auto'><div style='height:60px'><a href='/target'>linked content</a></div></div>",

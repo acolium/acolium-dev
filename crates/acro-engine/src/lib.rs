@@ -489,10 +489,25 @@ mod tests {
         assert_eq!(style_memory.placeholder_decoration_count, 1);
         assert_eq!(
             output.memory_stats().style_bytes,
-            style_memory
-                .record_buffer_capacity_bytes
-                .saturating_add(style_memory.placeholder_color_buffer_capacity_bytes)
-                .saturating_add(style_memory.placeholder_decoration_buffer_capacity_bytes)
+            style_memory.accounted_bytes()
+        );
+    }
+
+    #[test]
+    fn absolute_inset_style_capacity_is_included_in_render_memory_stats() {
+        let output = render_html(
+            "<div id='container' style='position:relative;width:40px;height:20px'><div style='position:absolute;right:1px;bottom:2px;width:8px;height:6px'></div></div>",
+            Size::new(100.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let style_memory = output.styles.memory_stats();
+
+        assert_eq!(style_memory.absolute_inset_override_count, 1);
+        assert!(style_memory.absolute_inset_override_buffer_capacity_bytes > 0);
+        assert_eq!(
+            output.memory_stats().style_bytes,
+            style_memory.accounted_bytes()
         );
     }
 

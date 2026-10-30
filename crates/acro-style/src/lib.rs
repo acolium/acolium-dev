@@ -1130,6 +1130,7 @@ pub struct StyleTree {
     placeholder_decorations: Vec<(NodeId, TextDecorationLine, TextDecorationStyle, Color)>,
     scrollbar_overrides: Vec<ScrollbarStyleOverride>,
     overscroll_overrides: Vec<OverscrollBehaviorOverride>,
+    absolute_inset_overrides: Vec<AbsoluteInsetOverride>,
     focus_target: Option<NodeId>,
 }
 
@@ -1147,6 +1148,19 @@ struct OverscrollBehaviorOverride {
     y: Option<OverscrollBehaviorValue>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct AbsoluteInsetOverride {
+    node: NodeId,
+    right: bool,
+    bottom: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AbsoluteInsetEdges {
+    pub right: bool,
+    pub bottom: bool,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StyleMemoryStats {
     pub record_count: usize,
@@ -1159,6 +1173,8 @@ pub struct StyleMemoryStats {
     pub scrollbar_override_buffer_capacity_bytes: usize,
     pub overscroll_override_count: usize,
     pub overscroll_override_buffer_capacity_bytes: usize,
+    pub absolute_inset_override_count: usize,
+    pub absolute_inset_override_buffer_capacity_bytes: usize,
 }
 
 impl StyleMemoryStats {
@@ -1169,6 +1185,7 @@ impl StyleMemoryStats {
             .saturating_add(self.placeholder_decoration_buffer_capacity_bytes)
             .saturating_add(self.scrollbar_override_buffer_capacity_bytes)
             .saturating_add(self.overscroll_override_buffer_capacity_bytes)
+            .saturating_add(self.absolute_inset_override_buffer_capacity_bytes)
     }
 }
 
@@ -1216,12 +1233,30 @@ impl StyleTree {
                 .overscroll_overrides
                 .capacity()
                 .saturating_mul(std::mem::size_of::<OverscrollBehaviorOverride>()),
+            absolute_inset_override_count: self.absolute_inset_overrides.len(),
+            absolute_inset_override_buffer_capacity_bytes: self
+                .absolute_inset_overrides
+                .capacity()
+                .saturating_mul(std::mem::size_of::<AbsoluteInsetOverride>()),
         }
     }
 
     #[must_use]
     pub fn get(&self, node: NodeId) -> ComputedStyle {
         self.styles[node.index()]
+    }
+
+    /// Returns whether a supported absolute block is anchored to its right or bottom inset.
+    #[must_use]
+    pub fn absolute_inset_edges(&self, node: NodeId) -> AbsoluteInsetEdges {
+        self.absolute_inset_overrides
+            .binary_search_by_key(&node.index(), |inset| inset.node.index())
+            .ok()
+            .and_then(|index| self.absolute_inset_overrides.get(index).copied())
+            .map_or(AbsoluteInsetEdges::default(), |inset| AbsoluteInsetEdges {
+                right: inset.right,
+                bottom: inset.bottom,
+            })
     }
 
     /// Returns the CSS Scrollbars Level 1 values for a scroll container.
@@ -1369,6 +1404,7 @@ impl StyleTree {
             && self.placeholder_decorations == other.placeholder_decorations
             && self.scrollbar_overrides == other.scrollbar_overrides
             && self.overscroll_overrides == other.overscroll_overrides
+            && self.absolute_inset_overrides == other.absolute_inset_overrides
     }
 
     #[must_use]
@@ -1633,6 +1669,7 @@ fn compute_styles_with_resolver(
     let mut placeholder_decorations = Vec::new();
     let mut scrollbar_overrides = Vec::new();
     let mut overscroll_overrides = Vec::new();
+    let mut absolute_inset_overrides = Vec::new();
     let mut candidates = Vec::new();
     let mut selector_scratch = css::SelectorMatchScratch::default();
     selector_scratch.set_interaction_targets(resolver_document, interaction);
@@ -1754,7 +1791,11 @@ fn compute_styles_with_resolver(
                 }
                 computed.border.resolve_current_color(computed.color);
                 computed.outline.resolve_current_color(computed.color);
-                computed.resolve_position_offsets(position_offsets);
+                if let Some(absolute_inset) =
+                    computed.resolve_position_offsets(position_offsets, node_id)
+                {
+                    absolute_inset_overrides.push(absolute_inset);
+                }
                 if is_placeholder_text_control(element) {
                     candidates.clear();
                     resolver.append_candidates(
@@ -1836,7 +1877,12 @@ fn compute_styles_with_resolver(
         }
     }
 
-    sanitize_absolute_positions(resolver_document, &mut styles);
+    absolute_inset_overrides.sort_unstable_by_key(|inset| inset.node.index());
+    sanitize_absolute_positions(
+        resolver_document,
+        &mut styles,
+        &mut absolute_inset_overrides,
+    );
     placeholder_colors.sort_unstable_by_key(|(node_id, _)| node_id.index());
     placeholder_decorations.sort_unstable_by_key(|(node_id, ..)| node_id.index());
     scrollbar_overrides.sort_unstable_by_key(|style| style.node.index());
@@ -1847,11 +1893,16 @@ fn compute_styles_with_resolver(
         placeholder_decorations,
         scrollbar_overrides,
         overscroll_overrides,
+        absolute_inset_overrides,
         focus_target: interaction.focus_target,
     }
 }
 
-fn sanitize_absolute_positions(document: &Document, styles: &mut [ComputedStyle]) {
+fn sanitize_absolute_positions(
+    document: &Document,
+    styles: &mut [ComputedStyle],
+    absolute_inset_overrides: &mut Vec<AbsoluteInsetOverride>,
+) {
     for node_id in document.node_ids() {
         let Some(style) = styles.get(node_id.index()).copied() else {
             continue;
@@ -1860,6 +1911,11 @@ fn sanitize_absolute_positions(document: &Document, styles: &mut [ComputedStyle]
             continue;
         }
 
+        let uses_bottom = absolute_inset_overrides
+            .binary_search_by_key(&node_id.index(), |inset| inset.node.index())
+            .ok()
+            .and_then(|index| absolute_inset_overrides.get(index))
+            .is_some_and(|inset| inset.bottom);
         let supported = matches!(document.node(node_id).map(|node| node.kind()),
             Some(NodeKind::Element(element))
                 if supports_absolute_block_tag(&element.tag_name))
@@ -1873,15 +1929,24 @@ fn sanitize_absolute_positions(document: &Document, styles: &mut [ComputedStyle]
                         return false;
                     }
                     let mut ancestor = Some(parent_id);
+                    let mut positioned_ancestor = None;
                     while let Some(ancestor_id) = ancestor {
                         if styles[ancestor_id.index()].position != Position::Static {
-                            return ancestor_id == parent_id;
+                            positioned_ancestor = Some(ancestor_id);
+                            break;
                         }
                         ancestor = document.node(ancestor_id).and_then(|node| node.parent());
                     }
-                    matches!(document.node(parent_id).map(|node| node.kind()),
-                        Some(NodeKind::Element(element))
-                            if matches!(element.tag_name.as_ref(), "html" | "body"))
+                    match positioned_ancestor {
+                        Some(ancestor_id) => {
+                            ancestor_id == parent_id
+                                && (!uses_bottom
+                                    || (parent_style.height.is_some() && !parent_style.height_auto))
+                        }
+                        None => matches!(document.node(parent_id).map(|node| node.kind()),
+                            Some(NodeKind::Element(element))
+                                if matches!(element.tag_name.as_ref(), "html" | "body")),
+                    }
                 });
 
         if !supported {
@@ -1892,6 +1957,11 @@ fn sanitize_absolute_positions(document: &Document, styles: &mut [ComputedStyle]
             }
         }
     }
+    absolute_inset_overrides.retain(|inset| {
+        styles
+            .get(inset.node.index())
+            .is_some_and(|style| style.position == Position::Absolute)
+    });
 }
 
 fn supports_absolute_block_tag(tag_name: &str) -> bool {
@@ -2657,7 +2727,11 @@ impl ComputedStyle {
         self.overflow_y = computed_overflow_axis(overflow_y, overflow_x);
     }
 
-    fn resolve_position_offsets(&mut self, offsets: PositionOffsetScratch) {
+    fn resolve_position_offsets(
+        &mut self,
+        offsets: PositionOffsetScratch,
+        node: NodeId,
+    ) -> Option<AbsoluteInsetOverride> {
         if self.position == Position::Relative {
             // Direction is not implemented yet, so relative horizontal offsets use LTR precedence.
             self.relative_offset_x = offsets
@@ -2666,11 +2740,21 @@ impl ComputedStyle {
             self.relative_offset_y = offsets
                 .top
                 .unwrap_or_else(|| -offsets.bottom.unwrap_or(0.0));
+            None
         } else if self.position == Position::Absolute {
-            let supported = matches!(
-                (offsets.left, offsets.right, offsets.top, offsets.bottom),
-                (Some(_), None, Some(_), None)
-            ) && matches!(self.width, Some(LengthPercentage::Length(width)) if width.is_finite() && width >= 0.0)
+            let horizontal = match (offsets.left, offsets.right) {
+                (Some(left), None) => Some((left, false)),
+                (None, Some(right)) => Some((right, true)),
+                _ => None,
+            };
+            let vertical = match (offsets.top, offsets.bottom) {
+                (Some(top), None) => Some((top, false)),
+                (None, Some(bottom)) => Some((bottom, true)),
+                _ => None,
+            };
+            let supported = horizontal.is_some_and(|(value, _)| value.is_finite())
+                && vertical.is_some_and(|(value, _)| value.is_finite())
+                && matches!(self.width, Some(LengthPercentage::Length(width)) if width.is_finite() && width >= 0.0)
                 && !self.width_auto
                 && self
                     .height
@@ -2686,16 +2770,25 @@ impl ComputedStyle {
                 && self.min_height == 0.0
                 && self.max_height.is_none();
             if supported {
-                self.relative_offset_x = offsets.left.unwrap_or(0.0);
-                self.relative_offset_y = offsets.top.unwrap_or(0.0);
+                let (horizontal_offset, right) = horizontal.expect("supported horizontal inset");
+                let (vertical_offset, bottom) = vertical.expect("supported vertical inset");
+                self.relative_offset_x = horizontal_offset;
+                self.relative_offset_y = vertical_offset;
+                (right || bottom).then_some(AbsoluteInsetOverride {
+                    node,
+                    right,
+                    bottom,
+                })
             } else {
                 self.position = Position::Static;
                 self.relative_offset_x = 0.0;
                 self.relative_offset_y = 0.0;
+                None
             }
         } else {
             self.relative_offset_x = 0.0;
             self.relative_offset_y = 0.0;
+            None
         }
     }
 }
@@ -2876,17 +2969,17 @@ mod tests {
 
     use super::css;
     use super::{
-        AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing,
-        CanvasBackground, CaretColor, Color, ComputedStyle, Display, FlexBasis, FlexDirection,
-        FlexWrap, JustifyContent, LengthPercentage, LineHeight, LinkedStylesheetError,
-        LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES,
-        MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
-        OverscrollBehavior, OverscrollBehaviorAxes, PointerEvents, Position, RadiusPair,
-        ScrollbarColor, ScrollbarStyle, ScrollbarWidth, StyleInteractionState, TabSize, TextAlign,
-        TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
-        Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
-        compute_styles_with_hover_target, compute_styles_with_interaction_state,
-        compute_styles_with_linked_stylesheets,
+        AbsoluteInsetEdges, AbsoluteInsetOverride, AlignContent, AlignItems, AlignSelf,
+        BackgroundClip, BorderStyle, BoxSizing, CanvasBackground, CaretColor, Color, ComputedStyle,
+        Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
+        LinkedStylesheetError, LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES,
+        MAX_LINKED_STYLESHEET_SOURCES, MediaViewport, ObjectFit, ObjectPosition, OutlineStyle,
+        Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorAxes, PointerEvents,
+        Position, RadiusPair, ScrollbarColor, ScrollbarStyle, ScrollbarWidth,
+        StyleInteractionState, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        author_styles, compute_styles, compute_styles_with_hover_target,
+        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -6185,6 +6278,77 @@ mod tests {
                 "{id}"
             );
         }
+    }
+
+    #[test]
+    fn absolute_position_supports_single_insets_and_requires_definite_bottom_container() {
+        let document = parse(
+            "<div id='right' style='position:absolute;right:4px;top:3px;width:20px;height:10px'></div><div id='bottom' style='position:absolute;left:5px;bottom:6px;width:20px;height:10px'></div><div id='mixed' style='position:absolute;right:7px;bottom:8px;width:20px;height:10px'></div><div id='both-horizontal' style='position:absolute;left:1px;right:2px;top:3px;width:20px;height:10px'></div><div id='both-vertical' style='position:absolute;left:1px;top:3px;bottom:4px;width:20px;height:10px'></div><div id='auto-bottom-container' style='position:relative'><div id='unsupported-auto-bottom' style='position:absolute;left:1px;bottom:2px;width:20px;height:10px'></div></div><div id='fixed-bottom-container' style='position:relative;height:30px'><div id='supported-parent-bottom' style='position:absolute;left:1px;bottom:2px;width:20px;height:10px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(style_for("right").position, Position::Absolute);
+        assert_eq!(style_for("right").relative_offset_x, 4.0);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "right")),
+            AbsoluteInsetEdges {
+                right: true,
+                bottom: false,
+            }
+        );
+        assert_eq!(style_for("bottom").position, Position::Absolute);
+        assert_eq!(style_for("bottom").relative_offset_y, 6.0);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "bottom")),
+            AbsoluteInsetEdges {
+                right: false,
+                bottom: true,
+            }
+        );
+        assert_eq!(style_for("mixed").position, Position::Absolute);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "mixed")),
+            AbsoluteInsetEdges {
+                right: true,
+                bottom: true,
+            }
+        );
+        assert_eq!(
+            style_for("supported-parent-bottom").position,
+            Position::Absolute
+        );
+
+        for id in [
+            "both-horizontal",
+            "both-vertical",
+            "unsupported-auto-bottom",
+        ] {
+            assert_eq!(style_for(id).position, Position::Static, "{id}");
+            assert_eq!(
+                styles.absolute_inset_edges(node_with_id(&document, id)),
+                AbsoluteInsetEdges::default(),
+                "{id}"
+            );
+        }
+
+        let memory = styles.memory_stats();
+        assert_eq!(memory.absolute_inset_override_count, 4);
+        assert_eq!(
+            memory.absolute_inset_override_buffer_capacity_bytes,
+            styles.absolute_inset_overrides.capacity()
+                * std::mem::size_of::<AbsoluteInsetOverride>()
+        );
+
+        let default_document = parse("<div id='plain'></div>").unwrap();
+        let default_styles = compute_styles(&default_document);
+        assert_eq!(
+            default_styles
+                .memory_stats()
+                .absolute_inset_override_buffer_capacity_bytes,
+            0
+        );
     }
 
     #[test]

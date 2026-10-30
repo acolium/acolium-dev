@@ -406,12 +406,21 @@ fn run_relative_position_case(relative: bool, depth: usize) {
     );
 }
 
-fn run_absolute_position_case(depth: usize) {
-    let mut source = String::from("<style>div { position: relative; left: 1px; }</style>");
+fn run_absolute_position_case(depth: usize, use_right_bottom: bool) {
+    let mut source =
+        String::from("<style>div { position: relative; left: 1px; height: 16px; }</style>");
     for _ in 0..depth {
         source.push_str("<div>");
     }
-    source.push_str("<div style='position:absolute;left:1px;top:1px;width:8px;height:8px'>x</div>");
+    if use_right_bottom {
+        source.push_str(
+            "<div style='position:absolute;right:1px;bottom:1px;width:8px;height:8px'>x</div>",
+        );
+    } else {
+        source.push_str(
+            "<div style='position:absolute;left:1px;top:1px;width:8px;height:8px'>x</div>",
+        );
+    }
     for _ in 0..depth {
         source.push_str("</div>");
     }
@@ -456,7 +465,12 @@ fn run_absolute_position_case(depth: usize) {
         samples.push(started.elapsed() / iterations);
     }
     println!(
-        "absolute-position-{depth},{},{text_fragment_count},{box_count},{image_count},{:.3},layout,0,0",
+        "absolute-position-{}-{depth},{},{text_fragment_count},{box_count},{image_count},{:.3},layout,0,0",
+        if use_right_bottom {
+            "right-bottom"
+        } else {
+            "left-top"
+        },
         source.len(),
         median(samples).as_secs_f64() * 1_000_000.0,
     );
@@ -470,7 +484,8 @@ fn main() {
         for depth in [4, 16, 64, 256, 1_024] {
             run_relative_position_case(false, depth);
             run_relative_position_case(true, depth);
-            run_absolute_position_case(depth);
+            run_absolute_position_case(depth, false);
+            run_absolute_position_case(depth, true);
         }
         return;
     }
@@ -515,6 +530,7 @@ fn main() {
     for depth in [4, 16, 64, 256, 1_024] {
         run_relative_position_case(false, depth);
         run_relative_position_case(true, depth);
-        run_absolute_position_case(depth);
+        run_absolute_position_case(depth, false);
+        run_absolute_position_case(depth, true);
     }
 }

@@ -7347,12 +7347,15 @@ mod tests {
             ]
         );
         assert_eq!(
-            parse_declarations("position: absolute; left: 6px; top: 10px; right: auto;"),
+            parse_declarations(
+                "position: absolute; right: -6px; bottom: 10px; left: auto; top: 0;"
+            ),
             [
                 Property::Position(Position::Absolute),
-                Property::Left(Some(6.0)),
-                Property::Top(Some(10.0)),
-                Property::Right(None),
+                Property::Right(Some(-6.0)),
+                Property::Bottom(Some(10.0)),
+                Property::Left(None),
+                Property::Top(Some(0.0)),
             ]
         );
     }

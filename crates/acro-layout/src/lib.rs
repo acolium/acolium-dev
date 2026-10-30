@@ -9,11 +9,12 @@ use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{AxisClip, ClipAxes, CornerMask, CornerRadius, Point, Rect, RoundedRect, Size};
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
-    AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground, Color, ComputedStyle,
-    Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
-    MAX_WORD_SPACING_PX, ObjectFit, ObjectPosition, Outline, Overflow, OverflowWrap, PointerEvents,
-    Position, StyleTree, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
-    TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    AbsoluteInsetEdges, AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground,
+    Color, ComputedStyle, Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent,
+    LengthPercentage, LineHeight, MAX_WORD_SPACING_PX, ObjectFit, ObjectPosition, Outline,
+    Overflow, OverflowWrap, PointerEvents, Position, StyleTree, TabSize, TextAlign, TextAlignLast,
+    TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace,
+    WordBreak,
 };
 use acro_text::{
     LetterSpacingMetric, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText,
@@ -1888,11 +1889,15 @@ fn layout_document_with_tab_refinement_limit(
                         let absolute_origin = if style.position == Position::Absolute {
                             Some(absolute_block_origin(
                                 document,
-                                node_id,
                                 &flow,
                                 &output.boxes,
                                 styles,
-                                style,
+                                AbsoluteBlockPosition {
+                                    node: node_id,
+                                    style,
+                                    inset_edges: styles.absolute_inset_edges(node_id),
+                                    viewport,
+                                },
                             )?)
                         } else {
                             None
@@ -3054,20 +3059,53 @@ fn image_dimension(element: &acro_dom::ElementData, name: &str) -> Option<f32> {
         .map(|dimension| dimension as f32)
 }
 
+#[derive(Clone, Copy)]
+struct AbsoluteBlockPosition {
+    node: NodeId,
+    style: ComputedStyle,
+    inset_edges: AbsoluteInsetEdges,
+    viewport: Size,
+}
+
 fn absolute_block_origin(
     document: &Document,
-    node_id: NodeId,
     flow: &Flow,
     boxes: &[BoxFragment],
     styles: &StyleTree,
-    style: ComputedStyle,
+    positioning: AbsoluteBlockPosition,
 ) -> Result<Point, LayoutError> {
+    let AbsoluteBlockPosition {
+        node: node_id,
+        style,
+        inset_edges,
+        viewport,
+    } = positioning;
+    let horizontal_edges = style.padding_left
+        + style.padding_right
+        + style.border.used_widths()[1]
+        + style.border.used_widths()[3];
+    let vertical_edges = style.padding_top
+        + style.padding_bottom
+        + style.border.used_widths()[0]
+        + style.border.used_widths()[2];
+    let child_border_width = match style.width {
+        Some(LengthPercentage::Length(width)) if width.is_finite() && width >= 0.0 => {
+            content_box_size(width, style.box_sizing, horizontal_edges) + horizontal_edges
+        }
+        _ => return Err(LayoutError::InvalidTextMetrics),
+    };
+    let child_border_height = match style.height {
+        Some(height) if height.is_finite() && height >= 0.0 && !style.height_auto => {
+            content_box_size(height, style.box_sizing, vertical_edges) + vertical_edges
+        }
+        _ => return Err(LayoutError::InvalidTextMetrics),
+    };
     let parent_id = document
         .node(node_id)
         .and_then(|node| node.parent())
         .ok_or(LayoutError::InvalidTextMetrics)?;
     let parent_style = styles.get(parent_id);
-    let containing_block = if matches!(
+    let (padding_origin_x, padding_origin_y, padding_width, padding_height) = if matches!(
         parent_style.position,
         Position::Relative | Position::Absolute
     ) {
@@ -3077,20 +3115,50 @@ fn absolute_block_origin(
             .and_then(|box_index| boxes.get(box_index))
             .filter(|fragment| fragment.node == parent_id)
             .ok_or(LayoutError::InvalidTextMetrics)?;
-        Some((fragment.rect, parent_style.border.used_widths()))
+        let border = parent_style.border.used_widths();
+        let padding_width = fragment.rect.size.width - border[1] - border[3];
+        let padding_height = context.specified_height.map(|height| {
+            constrain_dimension(height, context.min_height, context.max_height)
+                + context.padding_top
+                + context.padding_bottom
+        });
+        (
+            fragment.rect.origin.x - flow.output_offset_x + border[3],
+            fragment.rect.origin.y - flow.output_offset_y + border[0],
+            padding_width,
+            padding_height,
+        )
     } else {
-        None
+        (
+            0.0,
+            0.0,
+            viewport.width.max(0.0),
+            Some(viewport.height.max(0.0)),
+        )
     };
-    let (x, y) = containing_block.map_or(
-        (style.relative_offset_x, style.relative_offset_y),
-        |(rect, border)| {
-            (
-                rect.origin.x - flow.output_offset_x + border[3] + style.relative_offset_x,
-                rect.origin.y - flow.output_offset_y + border[0] + style.relative_offset_y,
-            )
-        },
-    );
-    if !x.is_finite() || !y.is_finite() {
+    let x = if inset_edges.right {
+        padding_origin_x + padding_width - style.relative_offset_x - child_border_width
+    } else {
+        padding_origin_x + style.relative_offset_x
+    };
+    let y = if inset_edges.bottom {
+        padding_origin_y + padding_height.ok_or(LayoutError::InvalidTextMetrics)?
+            - style.relative_offset_y
+            - child_border_height
+    } else {
+        padding_origin_y + style.relative_offset_y
+    };
+    if !horizontal_edges.is_finite()
+        || !vertical_edges.is_finite()
+        || !child_border_width.is_finite()
+        || !child_border_height.is_finite()
+        || !padding_origin_x.is_finite()
+        || !padding_origin_y.is_finite()
+        || !padding_width.is_finite()
+        || padding_height.is_some_and(|height| !height.is_finite())
+        || !x.is_finite()
+        || !y.is_finite()
+    {
         return Err(LayoutError::InvalidTextMetrics);
     }
     Ok(Point::new(x, y))
@@ -12928,7 +12996,7 @@ mod tests {
         };
 
         assert_eq!(box_for("direct").rect, Rect::new(16.0, 35.0, 20.0, 12.0));
-        assert_eq!(box_for("nested").rect, Rect::new(17.0, 37.0, 10.0, 6.0));
+        assert_eq!(box_for("nested").rect, Rect::new(43.0, 37.0, 10.0, 6.0));
         assert_eq!(
             box_for("outer").rect.origin,
             acro_geometry::Point::new(10.0, 5.0)
@@ -12965,6 +13033,58 @@ mod tests {
                 .unwrap()
         };
         assert!(paint_rank("direct") > paint_rank("inner"));
+    }
+
+    #[test]
+    fn absolute_right_and_bottom_use_padding_box_extents_and_restore_parent_flow() {
+        let document = parse(
+            "<div id='parent' style='position:relative;left:4px;top:6px;box-sizing:border-box;width:100px;height:80px;border:2px solid;padding:5px'><div id='right' style='position:absolute;right:10px;top:3px;width:20px;height:10px'></div><div id='bottom' style='position:absolute;left:7px;bottom:8px;width:20px;height:12px'></div><div id='mixed' style='position:absolute;right:5px;bottom:4px;width:10px;height:8px'></div></div><div id='after' style='width:10px;height:5px'></div><div id='viewport' style='position:absolute;right:5px;bottom:7px;width:10px;height:6px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 90.0), &FixedMeasurer).unwrap();
+        let box_for = |target: &str| {
+            output
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, target))
+                .unwrap()
+        };
+
+        assert_eq!(box_for("parent").rect, Rect::new(4.0, 6.0, 100.0, 80.0));
+        assert_eq!(box_for("right").rect, Rect::new(72.0, 11.0, 20.0, 10.0));
+        assert_eq!(box_for("bottom").rect, Rect::new(13.0, 64.0, 20.0, 12.0));
+        assert_eq!(box_for("mixed").rect, Rect::new(87.0, 72.0, 10.0, 8.0));
+        assert_eq!(box_for("after").rect.origin.y, 80.0);
+        assert_eq!(box_for("viewport").rect, Rect::new(85.0, 77.0, 10.0, 6.0));
+    }
+
+    #[test]
+    fn absolute_right_and_bottom_extents_contribute_to_block_scroll_ranges() {
+        let document = parse(
+            "<div id='scroll' style='position:relative;width:20px;height:16px;overflow:auto'><div id='floating' style='position:absolute;right:-5px;bottom:-10px;width:40px;height:25px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let scroll = node_with_id(&document, "scroll");
+        let floating = node_with_id(&document, "floating");
+        let floating_box = output
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == floating)
+            .unwrap();
+        let port = output
+            .block_scroll_ports
+            .iter()
+            .find(|port| port.node == scroll)
+            .unwrap();
+
+        assert_eq!(floating_box.rect, Rect::new(-15.0, 1.0, 40.0, 25.0));
+        assert_eq!(port.max_scroll_x, 5.0);
+        assert_eq!(port.max_scroll_y, 10.0);
     }
 
     #[test]
