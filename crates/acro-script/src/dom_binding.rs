@@ -4602,7 +4602,7 @@ const DOM_BOOTSTRAP: &str = r#"
           bridge.runCheckableInputClick(handle, type => dispatchCheckableInputActivationEvent(handle, type));
         } else {
           const outcome = dispatchSyntheticClickForElement(handle);
-          if ((outcome & 1) !== 0 && (outcome & 2) === 0 && resetControl !== null) {
+          if ((outcome & 2) === 0 && resetControl !== null) {
             const form = bridge.resetFormOwnerForActivation(resetControl);
             if (form !== null) resetFormWithEvent(form);
           }

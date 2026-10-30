@@ -12301,6 +12301,20 @@ mod tests {
     }
 
     #[test]
+    fn element_click_reset_activates_without_click_listeners() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.field = document.getElementById('field'); globalThis.button = document.createElement('button'); button.setAttribute('type', 'reset'); form.appendChild(button); globalThis.input = document.createElement('input'); input.setAttribute('type', 'reset'); form.appendChild(input); field.value = 'button-edited'; button.click(); const buttonReset = field.value === 'default'; field.value = 'input-edited'; input.click(); buttonReset && field.value === 'default'"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
     fn element_click_reset_obeys_click_and_reset_cancellation_and_live_type() {
         let (document, _) = document_with_form();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
