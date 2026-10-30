@@ -26120,6 +26120,49 @@ mod demo {
         }
 
         #[test]
+        fn fixture_keyboard_button_focus_survives_viewport_resize() {
+            let mut model = rendered_model(520.0);
+            model.keyboard_focus_modality = true;
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-button",
+            )
+            .expect("the fixture button is present in the rendered page");
+            tab_to_keyboard_control(&mut model, target);
+            assert_eq!(model.focus_target(), Some(target));
+
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window: WindowId::new(1),
+                        metrics: metrics_with_width(600.0, 640.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(model.focus_visible_target(), Some(target));
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                effects.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate {
+                    target: activated,
+                    key: KeyboardActivationKey::Enter,
+                }) if activated == target
+            ));
+        }
+
+        #[test]
         fn external_checkbox_space_press_is_cancelled_by_viewport_resize() {
             let mut model = rendered_model(520.0);
             model.test_page_coordinates = false;
