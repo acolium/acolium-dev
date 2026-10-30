@@ -4,14 +4,16 @@
 
 The parser recognizes `position:absolute`. Style resolution keeps it only for ordinary
 non-replaced `display:block` elements with finite, nonnegative definite width and height, zero
-margins, initial min/max size constraints, and exactly one finite length inset per axis: `left` or
-`right`, and `top` or `bottom`. A pair that supplies both opposite insets on one axis resets to
-static. The element must be a supported ordinary block tag and a direct child of its nearest
-positioned block/flex ancestor, or a direct child of `html`/`body` when no positioned ancestor
-exists. A bottom inset requires a definite height on that positioned parent; viewport-root children
-use the viewport height. Replaced controls, media/embedded content, table participants and other
-special layout tags reset to static. This narrow contract avoids approximating the static-position
-and ancestor paint-layer rules for unsupported tree shapes.
+margins, initial min/max size constraints, and at least one finite length inset per axis: `left` or
+`right`, and `top` or `bottom`. When both horizontal insets are finite, `left` wins under the
+current LTR-only direction model; when both vertical insets are finite, `top` wins. The element
+must be a supported ordinary
+block tag and a direct child of its nearest positioned block/flex ancestor, or a direct child of
+`html`/`body` when no positioned ancestor exists. A bottom-only inset requires a definite height on
+that positioned parent; viewport-root children use the viewport height. Replaced controls,
+media/embedded content, table participants and other special layout tags reset to static. This
+narrow contract avoids approximating the static-position and ancestor paint-layer rules for
+unsupported tree shapes.
 
 Left/top offsets are measured from the positioned ancestor's padding edge. Right/bottom resolve from
 the corresponding padding edge minus the inset and the child's border-box size. Both forms include
@@ -24,30 +26,34 @@ extents contribute to the page size, and absolute descendants extend supported b
 without changing the scrollport box. The layout stack carries one optional out-of-flow bottom and
 one scrollport flag per active block; two counters live on the transient flow state. Right/bottom
 edge selection uses a sorted sparse `StyleTree` sidecar, included in `StyleMemoryStats`; it adds no
-`ComputedStyle` fields and default/left-top documents retain no sidecar allocation.
+`ComputedStyle` fields, and static, left/top, and over-constrained documents resolved to left/top
+retain no sidecar allocation.
 
 CSS 2.2 defines absolute boxes as out of flow and resolves their offsets against a containing block
 ([§9.3.1–9.3.2](https://www.w3.org/TR/CSS22/visuren.html#position-props),
-[§9.6](https://www.w3.org/TR/CSS22/visuren.html#absolute-positioning)). Its stack-level paint
-model is specified in [§9.9.1](https://www.w3.org/TR/CSS22/visuren.html#z-index). Acrolium's direct
-sibling order is a bounded implementation rule, not full stacking-context conformance. Opposing
-inset pairs, auto/intrinsic sizing, percentages, margins, non-initial min/max sizing, replaced and
-table elements, inline positioning, static intermediaries, general positioned descendants,
-`z-index`, fixed and sticky positioning remain unsupported.
+[§9.6](https://www.w3.org/TR/CSS22/visuren.html#absolute-positioning)). For a fixed-size absolute
+box, its horizontal over-constraint rule favors `left` in LTR, and its vertical rule ignores
+`bottom` when both vertical insets are specified ([§10.6.4](https://www.w3.org/TR/CSS22/visudet.html#abs-non-replaced-height)).
+Its stack-level paint model is specified in [§9.9.1](https://www.w3.org/TR/CSS22/visuren.html#z-index).
+Acrolium currently assumes LTR because `direction` is unsupported. Its direct sibling order is a
+bounded implementation rule, not full stacking-context conformance. Auto/intrinsic sizing,
+percentages, margins, non-initial min/max sizing, replaced and table elements, inline positioning,
+static intermediaries, general positioned descendants, `z-index`, fixed and sticky positioning
+remain unsupported.
 
 ## Correctness evidence
 
 - `tests/fixtures/absolute-position.html` covers left/top and right/bottom placement in positioned
-  parents, a nested relative containing block, margin-collapsing siblings and a following normal-flow
-  sibling.
+  parents, fixed-size opposing insets, a nested relative containing block, margin-collapsing
+  siblings and a following normal-flow sibling.
 - `acro-style` tests cover inset parsing and cascade, sparse edge metadata and memory accounting,
-  acceptance of the bounded shape, and fallback for opposing inset pairs and bottom-only placement
-  in an auto-height positioned parent.
+  acceptance of the bounded shape, left/top precedence for opposing inset pairs, and fallback for
+  bottom-only placement in an auto-height positioned parent.
 - `acro-layout` tests cover both padding-edge axes, viewport-root dimensions, relative-parent
   translation, parent flow restoration, visible extents, scroll ranges and exclusion from flex
   sizing.
-- `acro-scene` verifies that overlapping text from a right/bottom absolute child is the topmost hit
-  target, matching its paint order.
+- `acro-scene` verifies that overlapping text from both a right/bottom and an over-constrained
+  left/top absolute child is the topmost hit target, matching paint order.
 - The `unicode_layout` benchmark's `--positioning-only` mode compares static, relative and absolute
   layout at nesting depths 4, 16, 64, 256 and 1,024. It measures layout only after parsing and
   style computation; its output is a synthetic workload and does not establish real-page or
@@ -56,8 +62,10 @@ table elements, inline positioning, static intermediaries, general positioned de
 ## Verification record
 
 The absolute style, layout, scene and engine memory-accounting tests passed, including direct and
-nested containing-block geometry on both inset axes, normal-flow restoration, flex-item exclusion,
-scroll ranges, topmost overlapping text hit order and the trailing-child visual-order scratch check.
+nested containing-block geometry on both inset axes, left/top precedence for fixed-size opposing
+insets (including in an auto-height parent when `top` wins), normal-flow restoration, flex-item
+exclusion, scroll ranges, topmost overlapping text hit order and the trailing-child visual-order
+scratch check.
 The positioning-only optimized benchmark completed on Rust 1.87.0 on this host. It compares the
 same nested tree with 16px definite-height wrappers and one absolute text block; parsing and style
 computation are outside the timed region:
@@ -73,6 +81,9 @@ computation are outside the timed region:
 These synthetic nested-tree figures are single-run diagnostics, not a general performance claim.
 The paired inset modes are close on this fixture; they do not establish page-level or renderer
 latency. They guide later profiling if deeply nested absolute content becomes common.
+The benchmark does not measure over-constrained declarations. Those cases resolve through the
+existing left/top path and add no right/bottom sidecar entries; no timing claim is made for their
+style-resolution branch.
 
 The updated deterministic render trace passed `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh`. The
 full `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh`

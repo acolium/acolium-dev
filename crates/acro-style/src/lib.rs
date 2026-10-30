@@ -2743,11 +2743,17 @@ impl ComputedStyle {
             None
         } else if self.position == Position::Absolute {
             let horizontal = match (offsets.left, offsets.right) {
+                (Some(left), Some(right)) if left.is_finite() && right.is_finite() => {
+                    Some((left, false))
+                }
                 (Some(left), None) => Some((left, false)),
                 (None, Some(right)) => Some((right, true)),
                 _ => None,
             };
             let vertical = match (offsets.top, offsets.bottom) {
+                (Some(top), Some(bottom)) if top.is_finite() && bottom.is_finite() => {
+                    Some((top, false))
+                }
                 (Some(top), None) => Some((top, false)),
                 (None, Some(bottom)) => Some((bottom, true)),
                 _ => None,
@@ -6283,7 +6289,7 @@ mod tests {
     #[test]
     fn absolute_position_supports_single_insets_and_requires_definite_bottom_container() {
         let document = parse(
-            "<div id='right' style='position:absolute;right:4px;top:3px;width:20px;height:10px'></div><div id='bottom' style='position:absolute;left:5px;bottom:6px;width:20px;height:10px'></div><div id='mixed' style='position:absolute;right:7px;bottom:8px;width:20px;height:10px'></div><div id='both-horizontal' style='position:absolute;left:1px;right:2px;top:3px;width:20px;height:10px'></div><div id='both-vertical' style='position:absolute;left:1px;top:3px;bottom:4px;width:20px;height:10px'></div><div id='auto-bottom-container' style='position:relative'><div id='unsupported-auto-bottom' style='position:absolute;left:1px;bottom:2px;width:20px;height:10px'></div></div><div id='fixed-bottom-container' style='position:relative;height:30px'><div id='supported-parent-bottom' style='position:absolute;left:1px;bottom:2px;width:20px;height:10px'></div></div>",
+            "<div id='right' style='position:absolute;right:4px;top:3px;width:20px;height:10px'></div><div id='bottom' style='position:absolute;left:5px;bottom:6px;width:20px;height:10px'></div><div id='mixed' style='position:absolute;right:7px;bottom:8px;width:20px;height:10px'></div><div id='both-horizontal' style='position:absolute;left:1px;right:2px;top:3px;width:20px;height:10px'></div><div id='both-vertical' style='position:absolute;left:1px;top:3px;bottom:4px;width:20px;height:10px'></div><div id='both-axes' style='position:absolute;left:2px;right:4px;top:3px;bottom:6px;width:20px;height:10px'></div><div id='auto-bottom-container' style='position:relative'><div id='unsupported-auto-bottom' style='position:absolute;left:1px;bottom:2px;width:20px;height:10px'></div><div id='supported-auto-pair' style='position:absolute;left:1px;top:3px;bottom:4px;width:20px;height:10px'></div></div><div id='fixed-bottom-container' style='position:relative;height:30px'><div id='supported-parent-bottom' style='position:absolute;left:1px;bottom:2px;width:20px;height:10px'></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -6320,18 +6326,43 @@ mod tests {
             Position::Absolute
         );
 
-        for id in [
-            "both-horizontal",
-            "both-vertical",
-            "unsupported-auto-bottom",
-        ] {
-            assert_eq!(style_for(id).position, Position::Static, "{id}");
-            assert_eq!(
-                styles.absolute_inset_edges(node_with_id(&document, id)),
-                AbsoluteInsetEdges::default(),
-                "{id}"
-            );
-        }
+        assert_eq!(style_for("both-horizontal").position, Position::Absolute);
+        assert_eq!(style_for("both-horizontal").relative_offset_x, 1.0);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "both-horizontal")),
+            AbsoluteInsetEdges::default()
+        );
+        assert_eq!(style_for("both-vertical").position, Position::Absolute);
+        assert_eq!(style_for("both-vertical").relative_offset_y, 3.0);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "both-vertical")),
+            AbsoluteInsetEdges::default()
+        );
+        assert_eq!(style_for("both-axes").position, Position::Absolute);
+        assert_eq!(style_for("both-axes").relative_offset_x, 2.0);
+        assert_eq!(style_for("both-axes").relative_offset_y, 3.0);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "both-axes")),
+            AbsoluteInsetEdges::default()
+        );
+        assert_eq!(
+            style_for("supported-auto-pair").position,
+            Position::Absolute
+        );
+        assert_eq!(style_for("supported-auto-pair").relative_offset_y, 3.0);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "supported-auto-pair")),
+            AbsoluteInsetEdges::default()
+        );
+
+        assert_eq!(
+            style_for("unsupported-auto-bottom").position,
+            Position::Static
+        );
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "unsupported-auto-bottom")),
+            AbsoluteInsetEdges::default()
+        );
 
         let memory = styles.memory_stats();
         assert_eq!(memory.absolute_inset_override_count, 4);

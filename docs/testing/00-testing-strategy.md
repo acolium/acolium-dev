@@ -272,12 +272,13 @@ DOM tests cover initially false state, lazy one-bit-per-node storage and memory 
 
 ## CSS absolute block positioning
 
-The bounded `position:absolute` slice has parser/cascade tests for one inset per axis, fallback for
-opposing inset pairs, auto-height bottom containers, and sparse right/bottom edge metadata. Layout
-tests cover left/top and right/bottom padding-edge coordinates, viewport dimensions, relative-parent
-translation, flow restoration, flex exclusion, visible extents and scroll ranges. Scene tests check
-overlapping text hit order against paint order, and an engine test checks sidecar capacity in render
-memory statistics. The fixture trace covers nested right/bottom positioning. Layout tests also
-verify that a trailing absolute child does not increase visual-order scratch capacity. The
-implementation scope and feature-specific verification are recorded in
-[absolute-positioning evidence](../evidence/absolute-positioning.md).
+The bounded `position:absolute` slice has parser/cascade tests for one inset per axis, left/top
+precedence for fixed-size opposing inset pairs under the LTR-only model, auto-height bottom-only
+fallback, and sparse right/bottom edge metadata. Layout tests cover left/top and right/bottom
+padding-edge coordinates, LTR/top precedence for opposing insets, viewport dimensions,
+relative-parent translation, flow restoration, flex exclusion, visible extents and scroll ranges.
+Scene tests check overlapping text hit order against paint order, and an engine test checks sidecar
+capacity in render memory statistics. The fixture trace covers nested right/bottom positioning and
+over-constrained insets. Layout tests also verify that a trailing absolute child does not increase
+visual-order scratch capacity. The implementation scope and feature-specific verification are
+recorded in [absolute-positioning evidence](../evidence/absolute-positioning.md).

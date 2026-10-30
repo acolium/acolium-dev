@@ -13038,7 +13038,7 @@ mod tests {
     #[test]
     fn absolute_right_and_bottom_use_padding_box_extents_and_restore_parent_flow() {
         let document = parse(
-            "<div id='parent' style='position:relative;left:4px;top:6px;box-sizing:border-box;width:100px;height:80px;border:2px solid;padding:5px'><div id='right' style='position:absolute;right:10px;top:3px;width:20px;height:10px'></div><div id='bottom' style='position:absolute;left:7px;bottom:8px;width:20px;height:12px'></div><div id='mixed' style='position:absolute;right:5px;bottom:4px;width:10px;height:8px'></div></div><div id='after' style='width:10px;height:5px'></div><div id='viewport' style='position:absolute;right:5px;bottom:7px;width:10px;height:6px'></div>",
+            "<div id='parent' style='position:relative;left:4px;top:6px;box-sizing:border-box;width:100px;height:80px;border:2px solid;padding:5px'><div id='right' style='position:absolute;right:10px;top:3px;width:20px;height:10px'></div><div id='bottom' style='position:absolute;left:7px;bottom:8px;width:20px;height:12px'></div><div id='mixed' style='position:absolute;right:5px;bottom:4px;width:10px;height:8px'></div><div id='overconstrained' style='position:absolute;left:5px;right:30px;top:9px;bottom:50px;width:20px;height:10px'></div></div><div id='after' style='width:10px;height:5px'></div><div id='viewport' style='position:absolute;right:5px;bottom:7px;width:10px;height:6px'></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -13056,6 +13056,10 @@ mod tests {
         assert_eq!(box_for("right").rect, Rect::new(72.0, 11.0, 20.0, 10.0));
         assert_eq!(box_for("bottom").rect, Rect::new(13.0, 64.0, 20.0, 12.0));
         assert_eq!(box_for("mixed").rect, Rect::new(87.0, 72.0, 10.0, 8.0));
+        assert_eq!(
+            box_for("overconstrained").rect,
+            Rect::new(11.0, 17.0, 20.0, 10.0)
+        );
         assert_eq!(box_for("after").rect.origin.y, 80.0);
         assert_eq!(box_for("viewport").rect, Rect::new(85.0, 77.0, 10.0, 6.0));
     }
