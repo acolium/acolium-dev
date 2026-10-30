@@ -25757,6 +25757,81 @@ mod demo {
         }
 
         #[test]
+        fn external_fixed_link_focus_outline_stays_viewport_fixed_after_zoom_and_scroll() {
+            let mut model = rendered_model(520.0);
+            model.test_page_coordinates = false;
+            load_external_html(
+                &mut model,
+                "https://example.test/index.html",
+                "<html><head><style>body{margin:0}#fixed-link{display:block;position:fixed;left:24px;top:40px;width:140px;height:30px}#page-spacer{width:1400px;height:1400px}</style></head><body><a id='fixed-link' href='/focus'>Focused link</a><div id='page-spacer'></div></body></html>",
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PageZoom {
+                        window,
+                        factor: 1.5,
+                        anchor: Point::new(400.0, 300.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window,
+                        delta: Point::new(120.0, 120.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.scroll_offset.x > 0.0 && model.scroll_offset.y > 0.0);
+
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "fixed-link")
+                    .expect("the fixed link is present in the external document");
+            for _ in 0..8 {
+                if model.focus_target() == Some(target) {
+                    break;
+                }
+                model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Tab,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+            }
+            assert_eq!(model.focus_target(), Some(target));
+
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target_node == target)
+                .expect("the fixed link reaches the scene hit list");
+            assert_eq!(link.rect.origin, Point::new(24.0, 40.0));
+            let outline = model
+                .links
+                .focused_link_outline(&model.scene)
+                .expect("the focused link has a visible outline");
+            assert_eq!(outline[0].origin, Point::new(24.0, 40.0));
+            let overlays = model.scene.selection_overlays().collect::<Vec<_>>();
+            assert_eq!(overlays.len(), outline.len());
+            assert!(overlays.iter().all(|overlay| overlay.viewport_fixed));
+            assert_eq!(
+                overlays
+                    .iter()
+                    .map(|overlay| overlay.rect)
+                    .collect::<Vec<_>>(),
+                outline
+            );
+        }
+
+        #[test]
         fn external_fragment_navigation_updates_history_and_scroll_without_loading() {
             let mut model = rendered_model(360.0);
             let page = begin_external_request(&mut model, "https://example.test/page");
