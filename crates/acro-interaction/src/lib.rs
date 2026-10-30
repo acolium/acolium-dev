@@ -4695,6 +4695,7 @@ mod tests {
         let overlays = controller.selection_overlays().collect::<Vec<_>>();
         assert_eq!(overlays.len(), 1);
         assert!(overlays[0].viewport_fixed);
+        assert_eq!(overlays[0].rect.origin.x, 0.0);
         assert_eq!(overlays[0].rect.origin.y, 0.0);
 
         controller.pointer_down(&scene, viewport, PointerButton::Primary, position, false);
@@ -4711,6 +4712,7 @@ mod tests {
         let overlays = controller.selection_overlays().collect::<Vec<_>>();
         assert_eq!(overlays.len(), 1);
         assert!(overlays[0].viewport_fixed);
+        assert_eq!(overlays[0].rect.origin.x, 0.0);
         assert_eq!(overlays[0].rect.origin.y, 0.0);
         assert!(overlays[0].rect.size.width > 0.0);
     }
