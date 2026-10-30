@@ -34,3 +34,10 @@ Repeat on the packaged preview with `--verify-interactions`, raise the native wi
 - `./scripts/package-preview-macos.sh` completed successfully, including bundle validation and ad-hoc signing. `/usr/bin/open -n target/AcroliumPreview.app --args --verify-interactions` returned success, and CUA inventory reported `Acrolium Preview` running with bundle identifier `dev.acrolium.preview`.
 - CUA binding timed out after 45 seconds by bundle identifier and again after 45 seconds by the absolute `.app` path. No screenshot, accessibility tree, or native input action was obtained. This confirms package and launch only; interaction acceptance remains unverified.
 - The app launch was explicitly authorized by the user. No alternate UI-driving path was used after the CUA bridge failed.
+
+## 2026-10-30 packaged-preview interaction attempt
+
+- The user confirmed that the Mac was unlocked and authorized application runs. `./scripts/package-preview-macos.sh` completed successfully, including bundle validation and ad-hoc signing.
+- `/usr/bin/open -n target/AcroliumPreview.app --args --verify-interactions` returned `kLSServerCommunicationErr` (-10822). CUA inventory subsequently listed `Acrolium Preview` as running, but `cua.getApp("dev.acrolium.preview")` timed out after 30 seconds and again after 90 seconds.
+- No window accessibility tree, screenshot, pointer action, keyboard action, or verification trace was obtained. This attempt does not establish native interaction or appearance. The existing deterministic `interactive_demo` tests remain model/event-path evidence only.
+- No alternate UI-driving path was used after the CUA bridge timed out.
