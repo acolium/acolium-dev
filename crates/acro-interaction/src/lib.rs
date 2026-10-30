@@ -4685,7 +4685,7 @@ mod tests {
         let mut scene = Scene::default();
         scene.replace(&display);
         let viewport =
-            ContentViewport::new(Rect::new(0.0, 0.0, 100.0, 100.0), Point::new(0.0, 120.0));
+            ContentViewport::new(Rect::new(0.0, 0.0, 100.0, 100.0), Point::new(120.0, 120.0));
         let position = Point::new(1.0, 5.0);
 
         assert!(hit_text_position(&scene, viewport, position).is_some());
