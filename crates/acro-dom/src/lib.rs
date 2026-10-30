@@ -3730,7 +3730,30 @@ impl Document {
         let Some(form) = self.form_associated_control_owner(submitter) else {
             return Ok(None);
         };
-        self.form_submission_entries_for_form(form, Some(submitter))
+        self.form_submission_entries_for_form(form, Some(submitter), true)
+    }
+
+    /// Creates successful entries for a form captured before trusted submit-event dispatch.
+    ///
+    /// Use this after the event when the submitter or its form owner may have changed. The
+    /// captured form must remain connected; entries reflect its current controls, and the
+    /// submitter is included only if it is still among that form's associated controls.
+    pub fn form_submission_entries_for_captured_submission(
+        &self,
+        form: NodeId,
+        submitter: NodeId,
+    ) -> Result<Option<FormSubmissionEntries<'_>>, DomError> {
+        if self.tree_root(form) != Some(self.root())
+            || !matches!(
+                self.node(submitter).map(Node::kind),
+                Some(NodeKind::Element(element))
+                    if element.tag_name.eq_ignore_ascii_case("button")
+                        || element.tag_name.eq_ignore_ascii_case("input")
+            )
+        {
+            return Ok(None);
+        }
+        self.form_submission_entries_for_form(form, Some(submitter), false)
     }
 
     /// Creates successful entries for the no-button implicit-submission fallback.
@@ -3748,7 +3771,7 @@ impl Document {
         else {
             return Ok(None);
         };
-        self.form_submission_entries_for_form(form, None)
+        self.form_submission_entries_for_form(form, None, true)
     }
 
     /// Resolves the implicit-submission state for a supported single-line text input.
@@ -3866,14 +3889,16 @@ impl Document {
         &self,
         form: NodeId,
         submitter: Option<NodeId>,
+        require_current_submitter_owner: bool,
     ) -> Result<Option<FormSubmissionEntries<'_>>, DomError> {
         let Some(NodeKind::Element(form_element)) = self.node(form).map(Node::kind) else {
             return Ok(None);
         };
         if !form_element.tag_name.eq_ignore_ascii_case("form")
-            || submitter.is_some_and(|submitter| {
-                self.form_associated_control_owner(submitter) != Some(form)
-            })
+            || (require_current_submitter_owner
+                && submitter.is_some_and(|submitter| {
+                    self.form_associated_control_owner(submitter) != Some(form)
+                }))
         {
             return Ok(None);
         }
@@ -3922,6 +3947,17 @@ impl Document {
             current = node.parent();
         }
         None
+    }
+
+    /// Resolves the current form owner and submitter for a supported activation target.
+    #[must_use]
+    pub fn form_owner_for_submit_activation(
+        &self,
+        activation_target: NodeId,
+    ) -> Option<(NodeId, NodeId)> {
+        let submitter = self.form_submitter_for_activation(activation_target)?;
+        let form = self.form_associated_control_owner(submitter)?;
+        Some((form, submitter))
     }
 
     /// Returns whether a supported text input has the boolean `readonly` attribute.
@@ -11829,6 +11865,68 @@ mod tests {
         assert!(
             document
                 .form_submission_entries_for_activation(implicit_submitter)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn captured_form_submission_uses_original_owner_after_submitter_moves() {
+        let mut document = Document::new();
+        let owner = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .unwrap();
+        let other = document
+            .create_element("form", vec![Attribute::new("id", "other")])
+            .unwrap();
+        let field = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("name", "q"),
+                    Attribute::new("value", "ready"),
+                ],
+            )
+            .unwrap();
+        let submitter = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("type", "submit"),
+                    Attribute::new("name", "send"),
+                    Attribute::new("value", "go"),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), owner).unwrap();
+        document.append_child(document.root(), other).unwrap();
+        document.append_child(owner, field).unwrap();
+        document.append_child(owner, submitter).unwrap();
+
+        document
+            .set_element_attribute(submitter, "form", "other")
+            .unwrap();
+        assert_eq!(
+            document.form_associated_control_owner(submitter),
+            Some(other)
+        );
+        let entries = document
+            .form_submission_entries_for_captured_submission(owner, submitter)
+            .unwrap()
+            .unwrap();
+        assert_eq!(entries.form(), owner);
+        assert_eq!(entries.submitter(), Some(submitter));
+        assert_eq!(
+            entries
+                .map(|(name, value)| (name.into_owned(), value.into_owned()))
+                .collect::<Vec<_>>(),
+            [("q".to_owned(), "ready".to_owned())]
+        );
+
+        document.remove_child(document.root(), owner).unwrap();
+        assert!(
+            document
+                .form_submission_entries_for_captured_submission(owner, submitter)
                 .unwrap()
                 .is_none()
         );

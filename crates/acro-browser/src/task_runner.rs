@@ -6,9 +6,10 @@ use std::time::Duration;
 use acro_dom::{Document, NodeKind, TextInputCaretMove};
 use acro_foundation::{MAX_TEXT_INPUT_COMMIT_BYTES, NodeId};
 use acro_script::{
-    DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, ScriptBeforeInputDispatchOutcome,
-    ScriptClickDispatchOutcome, ScriptError, ScriptFocusRequest, ScriptInputType,
-    ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime,
+    DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, MAX_PENDING_FORM_SUBMISSIONS,
+    ScriptBeforeInputDispatchOutcome, ScriptClickDispatchOutcome, ScriptError, ScriptFocusRequest,
+    ScriptFormSubmissionRequest, ScriptInputType, ScriptKeyDownDispatchOutcome, ScriptLimits,
+    ScriptRuntime,
 };
 
 use crate::{
@@ -39,6 +40,8 @@ pub struct PageDispatchDiagnostics {
     pub interrupted_dispatches: u64,
     /// Selection events dropped after a fixed-capacity queue filled.
     pub select_event_queue_overflows: u64,
+    /// Form submission requests dropped after a fixed-capacity queue filled.
+    pub form_submission_queue_overflows: u64,
 }
 
 impl PageDispatchDiagnostics {
@@ -124,6 +127,25 @@ impl PageDispatchDiagnosticsHandle {
         let next = counters.select_event_queue_overflows.saturating_add(count);
         let changed = next != counters.select_event_queue_overflows;
         counters.select_event_queue_overflows = next;
+        if changed {
+            self.state.dirty.store(true, Ordering::Release);
+        }
+    }
+
+    fn record_form_submission_queue_overflows(&self, count: u64) {
+        if count == 0 {
+            return;
+        }
+        let mut counters = self
+            .state
+            .counters
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let next = counters
+            .form_submission_queue_overflows
+            .saturating_add(count);
+        let changed = next != counters.form_submission_queue_overflows;
+        counters.form_submission_queue_overflows = next;
         if changed {
             self.state.dirty.store(true, Ordering::Release);
         }
@@ -267,6 +289,48 @@ struct TextInputCommitOutcome {
     before_input: Option<ScriptBeforeInputDispatchOutcome>,
     script_error: Option<ScriptError>,
     input_script_error: Option<ScriptError>,
+}
+
+struct PendingFormSubmissionRequests {
+    entries: [Option<ScriptFormSubmissionRequest>; MAX_PENDING_FORM_SUBMISSIONS],
+    head: usize,
+    len: usize,
+}
+
+impl PendingFormSubmissionRequests {
+    const fn new() -> Self {
+        Self {
+            entries: [None; MAX_PENDING_FORM_SUBMISSIONS],
+            head: 0,
+            len: 0,
+        }
+    }
+
+    fn push(&mut self, request: ScriptFormSubmissionRequest) -> bool {
+        if self.len == MAX_PENDING_FORM_SUBMISSIONS {
+            return false;
+        }
+        let tail = (self.head + self.len) % MAX_PENDING_FORM_SUBMISSIONS;
+        self.entries[tail] = Some(request);
+        self.len += 1;
+        true
+    }
+
+    fn drain(&mut self, mut enqueue: impl FnMut(ScriptFormSubmissionRequest) -> bool) -> u64 {
+        let mut rejected = 0u64;
+        while self.len > 0 {
+            let request = self.entries[self.head]
+                .take()
+                .expect("every pending form submission slot contains a request");
+            self.head = (self.head + 1) % MAX_PENDING_FORM_SUBMISSIONS;
+            self.len -= 1;
+            if !enqueue(request) {
+                rejected = rejected.saturating_add(1);
+            }
+        }
+        self.head = 0;
+        rejected
+    }
 }
 
 fn is_editable_supported_text_input_target(runtime: &ScriptRuntime, target: NodeId) -> bool {
@@ -679,6 +743,8 @@ pub struct PageTaskRunner {
     retired_document: Option<Document>,
     checkpoint: Option<TaskCheckpoint>,
     pending_text_commits: PendingTextCommits,
+    pending_form_submissions: PendingFormSubmissionRequests,
+    form_submission_defaults_enabled: bool,
     pending_select_typeahead: Option<NodeId>,
     prevented_keyboard_activation: Option<(NodeId, KeyboardActivationKey)>,
     dispatch_diagnostics: PageDispatchDiagnosticsHandle,
@@ -717,6 +783,8 @@ impl PageTaskRunner {
             retired_document: None,
             checkpoint: None,
             pending_text_commits: PendingTextCommits::default(),
+            pending_form_submissions: PendingFormSubmissionRequests::new(),
+            form_submission_defaults_enabled: false,
             pending_select_typeahead: None,
             prevented_keyboard_activation: None,
             dispatch_diagnostics,
@@ -731,6 +799,22 @@ impl PageTaskRunner {
 
     pub(crate) fn take_dispatch_diagnostics_dirty(&self) -> bool {
         self.dispatch_diagnostics.take_dirty()
+    }
+
+    /// Drains form defaults retained while completing bounded script checkpoints.
+    pub fn drain_pending_form_submissions(
+        &mut self,
+        enqueue: impl FnMut(ScriptFormSubmissionRequest) -> bool,
+    ) -> u64 {
+        let overflow_count = self.pending_form_submissions.drain(enqueue);
+        self.dispatch_diagnostics
+            .record_form_submission_queue_overflows(overflow_count);
+        overflow_count
+    }
+
+    /// Enables trusted-fixture pointer and keyboard submit defaults for this page generation.
+    pub fn set_form_submission_defaults_enabled(&mut self, enabled: bool) {
+        self.form_submission_defaults_enabled = enabled;
     }
 
     /// Enqueues one input task for this page generation.
@@ -1623,6 +1707,34 @@ impl PageTaskRunner {
                             }
                         }
                     }
+                } else if self.form_submission_defaults_enabled {
+                    if let Some(submitter) = reset_activation_target.and_then(|target| {
+                        runtime
+                            .with_document(|document| {
+                                document.form_submitter_for_activation(target)
+                            })
+                            .ok()
+                            .flatten()
+                    }) {
+                        match runtime.dispatch_form_submit_for_activation(submitter) {
+                            Ok(outcome) if outcome.listener_error => {
+                                self.dispatch_diagnostics.record_error(task.event(), false);
+                            }
+                            Ok(_) => {}
+                            Err(error) => {
+                                let interrupted = error == ScriptError::Interrupted;
+                                self.dispatch_diagnostics
+                                    .record_error(task.event(), interrupted);
+                                if interrupted {
+                                    return self.retire_for_task_failure(
+                                        task,
+                                        0,
+                                        TaskRuntimeRetirementReason::Interrupted,
+                                    );
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if let Some(target) = double_click_target {
@@ -1793,6 +1905,7 @@ impl PageTaskRunner {
     }
 
     fn pump_checkpoint_slice(&mut self) -> PageTaskRunOutcome {
+        self.collect_pending_form_submissions();
         let checkpoint = self
             .checkpoint
             .expect("a checkpoint exists before its jobs are pumped");
@@ -1803,6 +1916,7 @@ impl PageTaskRunner {
             .as_mut()
             .expect("an active checkpoint owns a script runtime")
             .pump_jobs(slice_limit);
+        self.collect_pending_form_submissions();
 
         let result = match pump_result {
             Ok(result) => result,
@@ -1879,6 +1993,17 @@ impl PageTaskRunner {
                 }
             }
         }
+    }
+
+    fn collect_pending_form_submissions(&mut self) {
+        let Some(runtime) = self.runtime.as_mut() else {
+            return;
+        };
+        let pending = &mut self.pending_form_submissions;
+        let overflow_count =
+            runtime.drain_pending_form_submissions(|request| pending.push(request));
+        self.dispatch_diagnostics
+            .record_form_submission_queue_overflows(overflow_count);
     }
 
     fn flush_pending_select_events(&mut self) {
@@ -1973,7 +2098,8 @@ mod tests {
         INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_BYTES, NodeId,
     };
     use acro_script::{
-        MAX_PENDING_SELECT_EVENTS, ScriptKey, ScriptLimits, ScriptRuntime, ScriptValue,
+        MAX_PENDING_FORM_SUBMISSIONS, MAX_PENDING_SELECT_EVENTS, ScriptKey, ScriptLimits,
+        ScriptRuntime, ScriptValue,
     };
 
     use crate::{
@@ -2204,6 +2330,33 @@ mod tests {
         document.append_child(document.root(), status).unwrap();
         document.append_child(status, status_text).unwrap();
         (document, owner, input, button, child, status_text)
+    }
+
+    fn document_with_submit_button() -> (Document, NodeId, NodeId, NodeId) {
+        let mut document = Document::new();
+        let form = document
+            .create_element("form", vec![Attribute::new("id", "owner")])
+            .expect("owner form fits default document limits");
+        let button = document
+            .create_element(
+                "button",
+                vec![
+                    Attribute::new("id", "submit"),
+                    Attribute::new("type", "submit"),
+                ],
+            )
+            .expect("submit button fits default document limits");
+        let status = document
+            .create_element("div", vec![Attribute::new("id", "status")])
+            .expect("status fits default document limits");
+        let status_text = document
+            .create_text("")
+            .expect("status text fits default document limits");
+        document.append_child(document.root(), form).unwrap();
+        document.append_child(form, button).unwrap();
+        document.append_child(document.root(), status).unwrap();
+        document.append_child(status, status_text).unwrap();
+        (document, form, button, status_text)
     }
 
     fn document_with_reset_input() -> (Document, NodeId, NodeId, NodeId, NodeId) {
@@ -5815,6 +5968,111 @@ mod tests {
                 Some("seed".to_owned()),
                 Some("click:pointer-edit:reset|reset:pointer-edit:true:true|startclick:keyboard-edit:reset|reset:keyboard-edit:true:true".to_owned()),
             ))
+        );
+    }
+
+    #[test]
+    fn submit_button_pointer_and_keyboard_activation_dispatch_trusted_events() {
+        let generation = generation();
+        let (document, form, button, status_text) = document_with_submit_button();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        runner.set_form_submission_defaults_enabled(true);
+        let pointer_task = click(generation, button.index());
+        let keyboard_task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::KeyboardActivate {
+                target: button,
+                key: KeyboardActivationKey::Enter,
+            },
+        );
+        enqueue(&mut runner, pointer_task);
+        enqueue(&mut runner, keyboard_task);
+
+        assert_eq!(
+            runner.run_next(generation, |task, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const form = document.getElementById('owner'); const button = document.getElementById('submit'); const status = document.getElementById('status').firstChild; form.addEventListener('submit', event => { status.data += event.isTrusted + ':' + (event.submitter === button) + '|'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                dispatch_page_click(task, runtime)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: pointer_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.run_next(generation, dispatch_page_click),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: keyboard_task,
+                jobs_attempted: 0,
+            }
+        );
+        let mut requests = Vec::new();
+        assert_eq!(
+            runner.drain_pending_form_submissions(|request| {
+                requests.push(request);
+                true
+            }),
+            0
+        );
+        assert_eq!(requests.len(), 2);
+        assert!(requests.iter().all(|request| request.form == form));
+        assert!(requests.iter().all(|request| request.submitter == button));
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| {
+                match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }
+            })),
+            Ok(Some("true:true|true:true|".to_owned()))
+        );
+    }
+
+    #[test]
+    fn script_submit_defaults_are_bounded_and_report_overflow() {
+        let generation = generation();
+        let (document, _form, button, _status_text) = document_with_submit_button();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: button });
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, |_, runtime| {
+                let script = format!(
+                    "const submitter = document.getElementById('submit'); for (let i = 0; i < {}; i++) submitter.click();",
+                    MAX_PENDING_FORM_SUBMISSIONS + 1
+                );
+                assert_eq!(
+                    runtime.evaluate(&script),
+                    Ok(ScriptValue::Undefined)
+                );
+                PageTaskDispatchOutcome::default()
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+
+        let mut requests = Vec::new();
+        assert_eq!(
+            runner.drain_pending_form_submissions(|request| {
+                requests.push(request);
+                true
+            }),
+            0
+        );
+        assert_eq!(requests.len(), MAX_PENDING_FORM_SUBMISSIONS);
+        assert_eq!(
+            runner
+                .dispatch_diagnostics()
+                .form_submission_queue_overflows,
+            1
         );
     }
 

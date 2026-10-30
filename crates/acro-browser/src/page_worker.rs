@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use acro_dom::Document;
 use acro_foundation::NodeId;
-use acro_script::{ScriptFocusRequest, ScriptLimits, ScriptRuntime};
+use acro_script::{MAX_PENDING_FORM_SUBMISSIONS, ScriptFocusRequest, ScriptLimits, ScriptRuntime};
 
 use crate::task_runner::PageDispatchDiagnosticsHandle;
 use crate::{
@@ -25,6 +25,8 @@ const _: [(); 2 * 1024 * 1024] = [(); PAGE_WORKER_STACK_SIZE_BYTES];
 pub const PAGE_WORKER_QUEUE_CAPACITY: usize = BROWSER_TASK_QUEUE_CAPACITY;
 /// Maximum dispatch results retained until the worker owner consumes them.
 pub const PAGE_WORKER_DISPATCH_RESULT_CAPACITY: usize = BROWSER_TASK_QUEUE_CAPACITY;
+/// Maximum form-submission defaults retained until the worker owner consumes them.
+pub const PAGE_WORKER_FORM_SUBMISSION_CAPACITY: usize = MAX_PENDING_FORM_SUBMISSIONS;
 
 /// A requested host dispatch result returned by a page worker.
 #[must_use]
@@ -36,6 +38,18 @@ pub struct PageWorkerDispatchResult {
     pub outcome: PageTaskDispatchOutcome,
     /// Latest script-requested focus change made during the task checkpoint, if any.
     pub focus_request: Option<ScriptFocusRequest>,
+}
+
+/// A form submission default requested by script during one page task checkpoint.
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageWorkerFormSubmission {
+    /// The task whose script checkpoint produced the submission.
+    pub task: BrowserTask,
+    /// The form that dispatched the trusted submit event.
+    pub form: NodeId,
+    /// The submitter exposed as `SubmitEvent.submitter`.
+    pub submitter: NodeId,
 }
 
 #[derive(Clone, Copy)]
@@ -59,6 +73,7 @@ struct PageWorkerIngress {
     focus_acknowledgement: Mutex<Option<PendingFocusAcknowledgement>>,
     document_hover_target: AtomicU32,
     document_active_target: AtomicU32,
+    form_submission_defaults_enabled: AtomicBool,
     retry_requested: AtomicBool,
     retry_notification_pending: AtomicBool,
 }
@@ -88,6 +103,7 @@ impl PageWorkerIngress {
             focus_acknowledgement: Mutex::new(None),
             document_hover_target: AtomicU32::new(0),
             document_active_target: AtomicU32::new(0),
+            form_submission_defaults_enabled: AtomicBool::new(false),
             retry_requested: AtomicBool::new(false),
             retry_notification_pending: AtomicBool::new(false),
         }
@@ -445,6 +461,7 @@ pub struct PageWorker {
     snapshots: LatestDocumentSnapshot,
     snapshot_notifications: Receiver<()>,
     dispatch_results: Receiver<PageWorkerDispatchResult>,
+    form_submissions: Receiver<PageWorkerFormSubmission>,
     dispatch_diagnostics: PageDispatchDiagnosticsHandle,
     stop_requested: Arc<AtomicBool>,
     exit_state: Arc<Mutex<Option<PageWorkerExit>>>,
@@ -468,6 +485,7 @@ struct PageWorkerWakePolicy {
 struct PageWorkerChannels {
     notifications: SyncSender<()>,
     dispatch_results: SyncSender<PageWorkerDispatchResult>,
+    form_submissions: SyncSender<PageWorkerFormSubmission>,
 }
 
 impl PageWorker {
@@ -643,6 +661,13 @@ impl PageWorker {
         decode_document_target(self.ingress.document_active_target.load(Ordering::Acquire))
     }
 
+    /// Enables trusted-fixture pointer and keyboard form-submit defaults for this page.
+    pub fn set_form_submission_defaults_enabled(&self, enabled: bool) {
+        self.ingress
+            .form_submission_defaults_enabled
+            .store(enabled, Ordering::Release);
+    }
+
     fn spawn_with_wakeup<DispatchOutcome>(
         generation: NavigationGeneration,
         document: Document,
@@ -659,6 +684,8 @@ impl PageWorker {
         let (notification_sender, snapshot_notifications) = mpsc::sync_channel(1);
         let (dispatch_result_sender, dispatch_results) =
             mpsc::sync_channel(PAGE_WORKER_DISPATCH_RESULT_CAPACITY);
+        let (form_submission_sender, form_submissions) =
+            mpsc::sync_channel(PAGE_WORKER_FORM_SUBMISSION_CAPACITY);
         let ingress = Arc::new(PageWorkerIngress::new(generation));
         let worker_ingress = Arc::clone(&ingress);
         let snapshots = LatestDocumentSnapshot::with_initial_revision(
@@ -717,6 +744,7 @@ impl PageWorker {
                     PageWorkerChannels {
                         notifications: notification_sender,
                         dispatch_results: dispatch_result_sender,
+                        form_submissions: form_submission_sender,
                     },
                     worker_stop_requested,
                     PageWorkerCallbacks {
@@ -741,6 +769,7 @@ impl PageWorker {
                 snapshots,
                 snapshot_notifications,
                 dispatch_results,
+                form_submissions,
                 dispatch_diagnostics,
                 stop_requested,
                 exit_state,
@@ -896,6 +925,17 @@ impl PageWorker {
     pub fn take_dispatch_results(&self, mut on_result: impl FnMut(PageWorkerDispatchResult)) {
         self.acknowledge_update_notification();
         self.drain_dispatch_results(&mut on_result);
+    }
+
+    /// Delivers every currently queued form submission default without blocking.
+    ///
+    /// Call this after [`Self::take_updates`] on each worker update wake. The worker applies
+    /// backpressure while this bounded result channel is full.
+    pub fn take_form_submissions(&self, mut on_submission: impl FnMut(PageWorkerFormSubmission)) {
+        while let Ok(submission) = self.form_submissions.try_recv() {
+            self.ingress.wake_worker();
+            on_submission(submission);
+        }
     }
 
     fn acknowledge_update_notification(&self) {
@@ -1148,6 +1188,11 @@ where
         runner.set_document_active_target(decode_document_target(
             ingress.document_active_target.load(Ordering::Acquire),
         ));
+        runner.set_form_submission_defaults_enabled(
+            ingress
+                .form_submission_defaults_enabled
+                .load(Ordering::Acquire),
+        );
 
         let mut dispatch_task = true;
         let mut dispatched_outcome = None;
@@ -1171,6 +1216,19 @@ where
                     unreachable!("checkpoint resumed without dispatch")
                 })
             };
+            if !publish_pending_form_submissions(
+                runner,
+                task,
+                &channels.form_submissions,
+                &channels.notifications,
+                stop_requested,
+                &mut callbacks.update_ready,
+            ) {
+                return PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: true,
+                };
+            }
             let diagnostics_changed =
                 runner.take_dispatch_diagnostics_dirty() && callbacks.notify_diagnostics;
 
@@ -1469,6 +1527,40 @@ fn publish_dispatch_result<Wake: FnMut()>(
     }
 }
 
+fn publish_pending_form_submissions<Wake: FnMut()>(
+    runner: &mut PageTaskRunner,
+    task: BrowserTask,
+    form_submissions: &SyncSender<PageWorkerFormSubmission>,
+    notifications: &SyncSender<()>,
+    stop_requested: &AtomicBool,
+    on_update_ready: &mut Wake,
+) -> bool {
+    let mut publish_failed = false;
+    runner.drain_pending_form_submissions(|request| {
+        let submission = PageWorkerFormSubmission {
+            task,
+            form: request.form,
+            submitter: request.submitter,
+        };
+        loop {
+            match form_submissions.try_send(submission) {
+                Ok(()) => {
+                    notify_update(notifications, on_update_ready, true);
+                    return true;
+                }
+                Err(mpsc::TrySendError::Full(_)) if !stop_requested.load(Ordering::Acquire) => {
+                    thread::park();
+                }
+                Err(mpsc::TrySendError::Full(_) | mpsc::TrySendError::Disconnected(_)) => {
+                    publish_failed = true;
+                    return false;
+                }
+            }
+        }
+    });
+    !publish_failed
+}
+
 fn notify_update<Wake: FnMut()>(
     notifications: &SyncSender<()>,
     on_update_ready: &mut Wake,
@@ -1669,6 +1761,77 @@ mod tests {
                 return;
             }
         }
+    }
+
+    #[test]
+    fn worker_publishes_form_submission_with_task_and_generation_bound_nodes() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><form id='form'><input name='q' value='ready'><button id='submit' type='submit'>Go</button></form></body></html>",
+        )
+        .expect("trusted fixture parses");
+        let find_by_id = |wanted: &str| {
+            document.node_ids().find(|node_id| {
+                matches!(document.node(*node_id).map(acro_dom::Node::kind),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == wanted))
+            })
+        };
+        let form = find_by_id("form").expect("form has a stable node ID");
+        let submitter = find_by_id("submit").expect("submitter has a stable node ID");
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |task, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "document.getElementById('form').addEventListener('submit', event => { if (!event.isTrusted || event.submitter !== document.getElementById('submit')) throw new Error('bad submit event'); });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                runtime.dispatch_click_with_outcome(match task.event() {
+                    BrowserTaskEvent::Click { target } => target,
+                    _ => panic!("the test submits one click task"),
+                })
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+        worker.set_form_submission_defaults_enabled(true);
+        let task = click(generation, submitter.index());
+        assert_eq!(worker.submit(task), PageWorkerSubmitOutcome::Queued);
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut received = Vec::new();
+        while received.is_empty() {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(!remaining.is_zero(), "the form result is published");
+            wake_receiver
+                .recv_timeout(remaining)
+                .expect("form submission wakes the page owner");
+            let _ = worker.take_updates(generation, |_| {});
+            worker.take_form_submissions(|submission| received.push(submission));
+        }
+
+        assert_eq!(received.len(), 1);
+        assert_eq!(received[0].task.generation(), generation);
+        assert_eq!(
+            received[0].task.event(),
+            BrowserTaskEvent::Click { target: submitter }
+        );
+        assert_eq!(received[0].form, form);
+        assert_eq!(received[0].submitter, submitter);
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown {
+                discarded_queued_tasks: 0,
+                discarded_active_task: false,
+            })
+        ));
     }
 
     #[test]

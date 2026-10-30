@@ -14,8 +14,9 @@ mod demo {
         MAX_STYLESHEET_LINK_REFERENCES, MainDocumentResponse, NavigationController,
         NavigationGeneration, NavigationUrl, NavigationUrlError,
         PAGE_WORKER_DISPATCH_RESULT_CAPACITY, PageDispatchDiagnostics, PageTaskDispatchOutcome,
-        PageWorker, PageWorkerDispatchResult, PageWorkerSubmitOutcome, StylesheetResponseSet,
-        TextareaVisualCaretTarget, discover_image_references, discover_stylesheet_references,
+        PageWorker, PageWorkerDispatchResult, PageWorkerFormSubmission, PageWorkerSubmitOutcome,
+        StylesheetResponseSet, TextareaVisualCaretTarget, discover_image_references,
+        discover_stylesheet_references,
     };
     use acro_dom::{Document, ElementData, FormSubmissionEntries, NodeKind};
     use acro_engine::{
@@ -76,7 +77,7 @@ mod demo {
         <h2 id=\"picture\">Image selection</h2>\
         <p><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"specimen\"> <a href=\"details.html#destination\"><img src=\"explicit.png\" width=\"80\" height=\"36\" alt=\"linked specimen\"></a></p>\
         <p><label id=\"fixture-textarea-label\" for=\"fixture-textarea\">Multiline text area:</label><br><textarea id=\"fixture-textarea\" cols=\"24\" rows=\"3\">First row wraps across the small textarea width.&#10;Short row&#10;Last row.</textarea></p>\
-        <p><a href=\"#top\">Return to the top</a></p><p><label id=\"fixture-action-input-label\" for=\"fixture-action-input\">Run the input button:</label> <input id=\"fixture-action-input\" type=\"button\" value=\"Run action\"></p><p><label id=\"fixture-listbox-label\" for=\"fixture-listbox\">Delivery window:</label><br><select id=\"fixture-listbox\" size=\"2\"><option id=\"fixture-listbox-option-morning\" value=\"morning\" selected>Morning</option><optgroup label=\"Unavailable\" disabled><option value=\"closed\">Closed</option></optgroup><optgroup label=\"Available\"><option id=\"fixture-listbox-option-evening\" value=\"evening\">Evening</option></optgroup></select></p><p><label id=\"fixture-single-select-label\" for=\"fixture-single-select\">Primary language:</label> <select id=\"fixture-single-select\"><option id=\"fixture-single-select-option-en\" value=\"en\" selected>English</option><option id=\"fixture-single-select-option-ja\" value=\"ja\">日本語</option><option disabled>Unavailable</option><option id=\"fixture-single-select-option-fr\" value=\"fr\">Français</option></select></p></body></html>";
+        <p><a href=\"#top\">Return to the top</a></p><p><label id=\"fixture-action-input-label\" for=\"fixture-action-input\">Run the input button:</label> <input id=\"fixture-action-input\" type=\"button\" value=\"Run action\"></p><p><label id=\"fixture-listbox-label\" for=\"fixture-listbox\">Delivery window:</label><br><select id=\"fixture-listbox\" size=\"2\"><option id=\"fixture-listbox-option-morning\" value=\"morning\" selected>Morning</option><optgroup label=\"Unavailable\" disabled><option value=\"closed\">Closed</option></optgroup><optgroup label=\"Available\"><option id=\"fixture-listbox-option-evening\" value=\"evening\">Evening</option></optgroup></select></p><p><label id=\"fixture-single-select-label\" for=\"fixture-single-select\">Primary language:</label> <select id=\"fixture-single-select\"><option id=\"fixture-single-select-option-en\" value=\"en\" selected>English</option><option id=\"fixture-single-select-option-ja\" value=\"ja\">日本語</option><option disabled>Unavailable</option><option id=\"fixture-single-select-option-fr\" value=\"fr\">Français</option></select></p><form id=fixture-submit-form action=details.html#destination><p><label for=fixture-submit-query>Find on the local page:</label> <input id=fixture-submit-query name=q type=text value=Acrolium></p><p><button id=fixture-submit-button type=submit>Submit local form</button></p></form></body></html>";
 
     const DETAILS_HTML: &str = "<!doctype html><html><body>\
         <h1 id=\"top\">Local details</h1>\
@@ -89,7 +90,6 @@ mod demo {
         <p><a id=\"return-demo\" href=\"index.html#top\">Return to the demo page</a></p>\
         </body></html>";
 
-    const MAX_HREF_BYTES: usize = 512;
     const MAX_FRAGMENT_BYTES: usize = 128;
     const MAX_ADDRESS_INPUT_BYTES: usize = MAX_NAVIGATION_URL_BYTES;
     const CHROME_HEIGHT: f32 = 48.0;
@@ -424,6 +424,7 @@ mod demo {
     #[derive(Clone, Debug, PartialEq, Eq)]
     struct FixtureLocation {
         page: FixturePage,
+        query: Option<Box<str>>,
         fragment: Option<Box<str>>,
     }
 
@@ -469,6 +470,7 @@ mod demo {
         const fn index() -> Self {
             Self {
                 page: FixturePage::Index,
+                query: None,
                 fragment: None,
             }
         }
@@ -477,6 +479,7 @@ mod demo {
             let mut address = String::with_capacity(
                 "fixture://local/".len()
                     + self.page.route().len()
+                    + self.query.as_ref().map_or(0, |query| query.len() + 1)
                     + self
                         .fragment
                         .as_ref()
@@ -484,6 +487,10 @@ mod demo {
             );
             address.push_str("fixture://local/");
             address.push_str(self.page.route());
+            if let Some(query) = &self.query {
+                address.push('?');
+                address.push_str(query);
+            }
             if let Some(fragment) = &self.fragment {
                 address.push('#');
                 address.push_str(fragment);
@@ -1108,19 +1115,52 @@ mod demo {
         href: &str,
     ) -> Result<FixtureLocation, FixtureNavigationError> {
         if href.is_empty()
-            || href.len() > MAX_HREF_BYTES
+            || href.len() > MAX_NAVIGATION_URL_BYTES
             || href
                 .bytes()
                 .any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
-            || href.contains(['\\', '?'])
+            || href.contains('\\')
         {
             return Err(FixtureNavigationError::InvalidHref);
         }
 
-        let (path, fragment) = match href.split_once('#') {
+        let (without_fragment, fragment) = match href.split_once('#') {
             Some((path, fragment)) if !fragment.contains('#') => (path, Some(fragment)),
             Some(_) => return Err(FixtureNavigationError::InvalidHref),
             None => (href, None),
+        };
+        let (path, query) = match without_fragment.split_once('?') {
+            Some((path, query)) => {
+                if query.bytes().any(|byte| {
+                    !(byte.is_ascii_alphanumeric()
+                        || matches!(
+                            byte,
+                            b'-' | b'_'
+                                | b'.'
+                                | b'~'
+                                | b'!'
+                                | b'$'
+                                | b'&'
+                                | b'\''
+                                | b'('
+                                | b')'
+                                | b'*'
+                                | b'+'
+                                | b','
+                                | b';'
+                                | b'='
+                                | b':'
+                                | b'@'
+                                | b'/'
+                                | b'?'
+                                | b'%'
+                        ))
+                }) {
+                    return Err(FixtureNavigationError::InvalidHref);
+                }
+                (path, Some(Box::<str>::from(query)))
+            }
+            None => (without_fragment, None),
         };
         let page = if path.is_empty() {
             base.page
@@ -1156,7 +1196,67 @@ mod demo {
                 }
             })
             .transpose()?;
-        Ok(FixtureLocation { page, fragment })
+        let query = match query {
+            Some(query) => Some(query),
+            None if path.is_empty() => base.query.clone(),
+            None => None,
+        };
+        let location = FixtureLocation {
+            page,
+            query,
+            fragment,
+        };
+        if location.address().len() > MAX_NAVIGATION_URL_BYTES {
+            return Err(FixtureNavigationError::InvalidHref);
+        }
+        Ok(location)
+    }
+
+    fn fixture_form_submission_location(
+        current: &FixtureLocation,
+        document: &Document,
+        request: PageWorkerFormSubmission,
+    ) -> Result<FixtureLocation, AddressEntryError> {
+        let entries = document
+            .form_submission_entries_for_captured_submission(request.form, request.submitter)
+            .map_err(|_| AddressEntryError::UnsupportedForm)?
+            .ok_or(AddressEntryError::UnsupportedForm)?;
+        let submitter = entries.submitter();
+        let method = submitter
+            .and_then(|submitter| element_attribute_value(document, submitter, "formmethod"))
+            .or_else(|| element_attribute_value(document, request.form, "method"));
+        let encoding = submitter
+            .and_then(|submitter| element_attribute_value(document, submitter, "formenctype"))
+            .or_else(|| element_attribute_value(document, request.form, "enctype"));
+        let target = submitter
+            .and_then(|submitter| element_attribute_value(document, submitter, "formtarget"))
+            .or_else(|| element_attribute_value(document, request.form, "target"));
+        if method.is_some_and(|method| !method.eq_ignore_ascii_case("get"))
+            || encoding.is_some_and(|encoding| {
+                !encoding.eq_ignore_ascii_case("application/x-www-form-urlencoded")
+            })
+            || target
+                .is_some_and(|target| !target.is_empty() && !target.eq_ignore_ascii_case("_self"))
+        {
+            return Err(AddressEntryError::UnsupportedForm);
+        }
+
+        let action = submitter
+            .and_then(|submitter| element_attribute_value(document, submitter, "formaction"))
+            .or_else(|| element_attribute_value(document, request.form, "action"));
+        let mut location = match action.filter(|action| !action.is_empty()) {
+            Some(action) => {
+                resolve_fixture_href(current, action).map_err(|_| AddressEntryError::Unsupported)?
+            }
+            None => current.clone(),
+        };
+        location.query = Some(
+            NavigationUrl::urlencoded_form_query(entries).map_err(AddressEntryError::from_url)?,
+        );
+        if location.address().len() > MAX_NAVIGATION_URL_BYTES {
+            return Err(AddressEntryError::TooLong);
+        }
+        Ok(location)
     }
 
     #[derive(Debug)]
@@ -8938,7 +9038,9 @@ mod demo {
         document: Document,
         event_loop_waker: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<PageWorker, DemoError> {
-        spawn_page_worker(generation, document, event_loop_waker, true, None, None)
+        let worker = spawn_page_worker(generation, document, event_loop_waker, true, None, None)?;
+        worker.set_form_submission_defaults_enabled(true);
+        Ok(worker)
     }
 
     fn spawn_external_document_worker(
@@ -11398,6 +11500,12 @@ mod demo {
                     }
                 }
             });
+            let mut fixture_form_submissions = Vec::new();
+            worker.worker.take_form_submissions(|submission| {
+                if submission.task.generation() == generation {
+                    fixture_form_submissions.push(submission);
+                }
+            });
             let worker_exited = worker.worker.exit_reason().is_some();
             if worker_exited {
                 self.pending_link_defaults.clear();
@@ -11418,6 +11526,7 @@ mod demo {
                 self.pending_implicit_submission_clicks.clear();
                 self.deferred_implicit_submission_events.clear();
                 self.external_form_submissions.clear();
+                fixture_form_submissions.clear();
                 ready_navigation_default = None;
                 completed_tab_default = None;
                 completed_radio_default = None;
@@ -11458,6 +11567,7 @@ mod demo {
                     || completed_single_select_menu_default.is_some()
                     || completed_implicit_submission_keydown.is_some()
                     || completed_implicit_submission_click
+                    || !fixture_form_submissions.is_empty()
                 {
                     self.error = Some("page update arrived before the demo font was ready".into());
                 }
@@ -11484,6 +11594,53 @@ mod demo {
                         self.model.focus_visible_target(),
                         self.model.focus_owner_revision,
                     );
+                }
+            }
+            for submission in fixture_form_submissions {
+                if self.model.external_mode
+                    || self.model.document_generation() != Some(generation)
+                    || !self.model.retained_document_is_current(generation)
+                {
+                    continue;
+                }
+                let current = self.model.navigation.location().clone();
+                let location = self
+                    .model
+                    .retained_document
+                    .as_ref()
+                    .filter(|(document_generation, _)| *document_generation == generation)
+                    .map(|(_, document)| {
+                        fixture_form_submission_location(&current, document, submission)
+                    })
+                    .unwrap_or(Err(AddressEntryError::UnsupportedForm));
+                match location {
+                    Ok(location) => {
+                        let previous_page = self.model.navigation.location().page;
+                        if self.model.navigation.navigate(location) {
+                            self.model.clear_external_history();
+                            self.model
+                                .address
+                                .sync_location(self.model.navigation.location());
+                            self.model.chrome_focus = None;
+                            self.model.chrome_pressed_space = None;
+                            match self.model.apply_location(previous_page, font) {
+                                Ok(changed) => {
+                                    redraw |= changed;
+                                    if let Err(error) = self.sync_page_worker() {
+                                        self.error = Some(error.to_string());
+                                    }
+                                }
+                                Err(error) => self.error = Some(error.to_string()),
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        self.model.address.error = Some(error);
+                        match self.model.refresh_address_chrome(font) {
+                            Ok(changed) => redraw |= changed,
+                            Err(error) => self.error = Some(error.to_string()),
+                        }
+                    }
                 }
             }
             let mut replay_implicit_submission_events = completed_implicit_submission_click;
@@ -12194,7 +12351,7 @@ mod demo {
             BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
             KeyboardActivationKey, NavigationController, PageDispatchDiagnostics,
             PageTaskDispatchOutcome, PageWorker, PageWorkerDispatchResult, PageWorkerExit,
-            PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
+            PageWorkerFormSubmission, PageWorkerSnapshotWaitOutcome, PageWorkerSubmitOutcome,
         };
         use acro_engine::{
             render_document_with_linked_stylesheets_and_images, render_html_with_images,
@@ -12226,26 +12383,27 @@ mod demo {
             ExternalImageAction, ExternalLoadAction, ExternalLoadRequest, ExternalStylesheetAction,
             FixtureAddressEditor, FixtureLocation, FixtureNavigationError, FixtureNavigator,
             FixturePage, INDEX_HTML, ImplicitSubmissionTarget, InteractiveDemo, LivePageWorker,
-            MAX_ADDRESS_INPUT_BYTES, MAX_HISTORY_ENTRIES, MacWindowHandler, MainDocumentFetchError,
-            MainDocumentResponse, NavigationUrl, PRIMARY_DOUBLE_CLICK_THRESHOLDS,
-            PageFocusCandidate, PageFocusKind, PendingExternalFormDefault,
-            PendingImplicitSubmissionClick, PendingImplicitSubmissionKeydown, PendingLabelDefault,
-            PendingLinkDefault, PendingRadioDefault, PendingSingleSelectMenuDefault,
-            PendingTabDefault, PendingTextareaNavigation, PresentationVisualState,
-            PrimaryDoubleClickThresholds, RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS,
-            SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX, SINGLE_SELECT_MENU_VISIBLE_ROWS, ScrollbarAxis,
-            SingleSelectMenuDefaultAction, SnapshotApplyOutcome, VerificationCounters,
-            ZOOM_GROUP_RIGHT_INSET, browser_key, element_with_id, event_kind,
-            external_form_submission_for_activation,
-            external_implicit_submission_target_if_current, fixture_image_resources,
-            hit_text_input_caret, interactive_demo_window_title, is_event_to_present_input,
-            primary_double_click_matches, resolve_fixture_href, spawn_external_document_worker,
-            take_completed_implicit_submission_click, take_completed_implicit_submission_keydown,
-            take_completed_label_default, take_completed_radio_default,
-            take_completed_single_select_menu_default, take_completed_tab_default,
-            take_completed_textarea_navigation, take_ready_external_form_default,
-            take_ready_implicit_submission_fallback, take_ready_link_default,
-            unicode_word_range_at, verification_pointer_details, verification_targets_changed,
+            MAX_ADDRESS_INPUT_BYTES, MAX_HISTORY_ENTRIES, MAX_NAVIGATION_URL_BYTES,
+            MacWindowHandler, MainDocumentFetchError, MainDocumentResponse, NavigationUrl,
+            PRIMARY_DOUBLE_CLICK_THRESHOLDS, PageFocusCandidate, PageFocusKind,
+            PendingExternalFormDefault, PendingImplicitSubmissionClick,
+            PendingImplicitSubmissionKeydown, PendingLabelDefault, PendingLinkDefault,
+            PendingRadioDefault, PendingSingleSelectMenuDefault, PendingTabDefault,
+            PendingTextareaNavigation, PresentationVisualState, PrimaryDoubleClickThresholds,
+            RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS, SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX,
+            SINGLE_SELECT_MENU_VISIBLE_ROWS, ScrollbarAxis, SingleSelectMenuDefaultAction,
+            SnapshotApplyOutcome, VerificationCounters, ZOOM_GROUP_RIGHT_INSET, browser_key,
+            element_with_id, event_kind, external_form_submission_for_activation,
+            external_implicit_submission_target_if_current, fixture_form_submission_location,
+            fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
+            is_event_to_present_input, primary_double_click_matches, resolve_fixture_href,
+            spawn_external_document_worker, take_completed_implicit_submission_click,
+            take_completed_implicit_submission_keydown, take_completed_label_default,
+            take_completed_radio_default, take_completed_single_select_menu_default,
+            take_completed_tab_default, take_completed_textarea_navigation,
+            take_ready_external_form_default, take_ready_implicit_submission_fallback,
+            take_ready_link_default, unicode_word_range_at, verification_pointer_details,
+            verification_targets_changed,
         };
         use acro_browser::{
             MainDocumentResponseMetadata, StylesheetResponseSet, discover_stylesheet_references,
@@ -12463,10 +12621,12 @@ mod demo {
             let mut model = DemoModel::default();
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Index,
+                query: None,
                 fragment: Some("picture".into()),
             }));
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,
+                query: None,
                 fragment: None,
             }));
             assert!(model.navigation.back());
@@ -12514,10 +12674,12 @@ mod demo {
             let mut model = DemoModel::default();
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Index,
+                query: None,
                 fragment: Some("picture".into()),
             }));
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,
+                query: None,
                 fragment: None,
             }));
             assert!(model.navigation.back());
@@ -15463,6 +15625,7 @@ mod demo {
             assert_eq!((color.r, color.g, color.b), (0, 128, 0));
             assert!(application.model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Index,
+                query: None,
                 fragment: Some("picture".into()),
             }));
             application
@@ -17972,6 +18135,7 @@ mod demo {
                 model: rendered_model_at(
                     FixtureLocation {
                         page: FixturePage::Details,
+                        query: None,
                         fragment: None,
                     },
                     800.0,
@@ -18057,6 +18221,7 @@ mod demo {
                 model: rendered_model_at(
                     FixtureLocation {
                         page: FixturePage::Details,
+                        query: None,
                         fragment: None,
                     },
                     800.0,
@@ -18547,6 +18712,16 @@ mod demo {
                 "fixture-listbox",
             )
             .unwrap();
+            let submit_input = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-submit-query",
+            )
+            .unwrap();
+            let submit_button = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixture-submit-button",
+            )
+            .unwrap();
             let single_select = element_with_id(
                 &model.retained_document.as_ref().unwrap().1,
                 "fixture-single-select",
@@ -18567,6 +18742,8 @@ mod demo {
                 .chain(Some(text_input))
                 .chain(Some(reset_input))
                 .chain(Some(action_input))
+                .chain(Some(submit_input))
+                .chain(Some(submit_button))
                 .chain(Some(listbox))
                 .chain(Some(textarea))
                 .chain(Some(single_select))
@@ -23715,6 +23892,7 @@ mod demo {
 
             assert!(application.model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,
+                query: None,
                 fragment: None,
             }));
             let viewport = application.model.metrics.unwrap().logical_viewport();
@@ -25871,6 +26049,7 @@ mod demo {
             let previous_page = model.navigation.location().page;
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,
+                query: None,
                 fragment: None,
             }));
 
@@ -27521,6 +27700,7 @@ mod demo {
             let mut model = rendered_model_at(
                 FixtureLocation {
                     page: FixturePage::Details,
+                    query: None,
                     fragment: None,
                 },
                 800.0,
@@ -28049,6 +28229,7 @@ mod demo {
 
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Index,
+                query: None,
                 fragment: Some("picture".into()),
             }));
             model.apply_fragment_location(&TestMeasurer).unwrap();
@@ -28507,6 +28688,7 @@ mod demo {
 
             assert!(application.model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Index,
+                query: None,
                 fragment: Some("picture".into()),
             }));
             application
@@ -28527,6 +28709,7 @@ mod demo {
 
             assert!(application.model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,
+                query: None,
                 fragment: None,
             }));
             application
@@ -29164,6 +29347,7 @@ mod demo {
             let previous_page = model.navigation.location().page;
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,
+                query: None,
                 fragment: None,
             }));
             model.apply_location(previous_page, &TestMeasurer).unwrap();
@@ -31022,6 +31206,7 @@ mod demo {
 
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,
+                query: None,
                 fragment: None,
             }));
             let next_generation = model.navigation.generation();
@@ -31605,12 +31790,13 @@ mod demo {
         }
 
         #[test]
-        fn fixture_resolver_allows_only_bounded_local_routes_and_fragments() {
+        fn fixture_resolver_allows_bounded_local_routes_queries_and_fragments() {
             let base = FixtureLocation::index();
             assert_eq!(
                 resolve_fixture_href(&base, "./details.html#destination"),
                 Ok(FixtureLocation {
                     page: FixturePage::Details,
+                    query: None,
                     fragment: Some("destination".into()),
                 })
             );
@@ -31618,7 +31804,29 @@ mod demo {
                 resolve_fixture_href(&base, "fixture://local/details.html"),
                 Ok(FixtureLocation {
                     page: FixturePage::Details,
+                    query: None,
                     fragment: None,
+                })
+            );
+            let base_with_query = FixtureLocation {
+                page: FixturePage::Details,
+                query: Some("old=1".into()),
+                fragment: Some("old-target".into()),
+            };
+            assert_eq!(
+                resolve_fixture_href(&base_with_query, "?new=two#target"),
+                Ok(FixtureLocation {
+                    page: FixturePage::Details,
+                    query: Some("new=two".into()),
+                    fragment: Some("target".into()),
+                })
+            );
+            assert_eq!(
+                resolve_fixture_href(&base_with_query, "#target"),
+                Ok(FixtureLocation {
+                    page: FixturePage::Details,
+                    query: Some("old=1".into()),
+                    fragment: Some("target".into()),
                 })
             );
             for href in [
@@ -31630,7 +31838,6 @@ mod demo {
                 "../secret.html",
                 "fixture://elsewhere/index.html",
                 "fixture://local/%2e%2e/secret",
-                "details.html?query=1",
                 "#bad%20fragment",
                 "#two#parts",
             ] {
@@ -31639,6 +31846,206 @@ mod demo {
             assert_eq!(
                 resolve_fixture_href(&base, "unknown.html"),
                 Err(FixtureNavigationError::UnsupportedRoute)
+            );
+            let exact_query_len =
+                MAX_NAVIGATION_URL_BYTES - "fixture://local/details.html?".len() - "q=".len();
+            let exact = format!("details.html?q={}", "x".repeat(exact_query_len));
+            let exact_location = resolve_fixture_href(&base, &exact).unwrap();
+            assert_eq!(exact_location.address().len(), MAX_NAVIGATION_URL_BYTES);
+            let over = format!("details.html?q={}", "x".repeat(exact_query_len + 1));
+            assert_eq!(
+                resolve_fixture_href(&base, &over),
+                Err(FixtureNavigationError::InvalidHref)
+            );
+        }
+
+        #[test]
+        fn fixture_get_form_submission_replaces_query_and_stays_local() {
+            let mut document = acro_html::parse(
+                r#"<form id="owner" method="get" action="details.html?old=discard#destination">
+                    <input name="q" value="hello world">
+                    <button id="send" type="submit" name="go" value="now">Send</button>
+                </form><form id="other"></form>"#,
+            )
+            .unwrap();
+            let form = element_with_id(&document, "owner").unwrap();
+            let submitter = element_with_id(&document, "send").unwrap();
+            let current = FixtureLocation {
+                page: FixturePage::Index,
+                query: Some("current=discard".into()),
+                fragment: None,
+            };
+            let generation = rendered_model(100.0).navigation.generation();
+            let request = PageWorkerFormSubmission {
+                task: BrowserTask::new(generation, BrowserTaskEvent::Click { target: submitter }),
+                form,
+                submitter,
+            };
+            assert_eq!(
+                fixture_form_submission_location(&current, &document, request),
+                Ok(FixtureLocation {
+                    page: FixturePage::Details,
+                    query: Some("q=hello+world&go=now".into()),
+                    fragment: Some("destination".into()),
+                })
+            );
+            document
+                .set_element_attribute(submitter, "form", "other")
+                .unwrap();
+            assert_eq!(
+                document
+                    .form_submission_entries_for_activation(submitter)
+                    .unwrap()
+                    .unwrap()
+                    .form(),
+                element_with_id(&document, "other").unwrap()
+            );
+            assert_eq!(
+                fixture_form_submission_location(&current, &document, request),
+                Ok(FixtureLocation {
+                    page: FixturePage::Details,
+                    query: Some("q=hello+world".into()),
+                    fragment: Some("destination".into()),
+                })
+            );
+
+            document
+                .set_element_attribute(form, "action", "https://example.test/collect")
+                .unwrap();
+            assert_eq!(
+                fixture_form_submission_location(&current, &document, request),
+                Err(AddressEntryError::Unsupported)
+            );
+            document
+                .set_element_attribute(form, "action", "details.html")
+                .unwrap();
+            document
+                .set_element_attribute(form, "method", "post")
+                .unwrap();
+            assert_eq!(
+                fixture_form_submission_location(&current, &document, request),
+                Err(AddressEntryError::UnsupportedForm)
+            );
+            document
+                .set_element_attribute(form, "method", "get")
+                .unwrap();
+            document
+                .set_element_attribute(form, "target", "_blank")
+                .unwrap();
+            assert_eq!(
+                fixture_form_submission_location(&current, &document, request),
+                Err(AddressEntryError::UnsupportedForm)
+            );
+            document.remove_element_attribute(form, "target").unwrap();
+            document
+                .set_element_attribute(form, "enctype", "text/plain")
+                .unwrap();
+            assert_eq!(
+                fixture_form_submission_location(&current, &document, request),
+                Err(AddressEntryError::UnsupportedForm)
+            );
+        }
+
+        #[test]
+        fn fixture_form_submission_navigates_after_worker_result() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            let generation = application.model.document_generation().unwrap();
+            let document = application.model.worker_document().unwrap();
+            let worker_waker = application.event_loop_waker.clone().unwrap();
+            let worker = super::spawn_fixture_worker(generation, document, worker_waker).unwrap();
+            application.page_worker = Some(LivePageWorker {
+                generation,
+                external_document: false,
+                external_form_submissions: None,
+                external_document_url: None,
+                worker,
+            });
+
+            let submitter = element_with_id(
+                &application.model.retained_document.as_ref().unwrap().1,
+                "fixture-submit-button",
+            )
+            .unwrap();
+            assert_eq!(
+                application.submit_page_task_for_generation(
+                    generation,
+                    BrowserTaskEvent::Click { target: submitter },
+                ),
+                Some(PageWorkerSubmitOutcome::Queued)
+            );
+
+            let expected_address = "fixture://local/details.html?q=Acrolium#destination";
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while application.model.address.value.as_ref() != expected_address {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("fixture submit result wakes the UI and navigates locally");
+                application.consume_page_updates(Some(&TestMeasurer));
+            }
+            assert_eq!(
+                application.model.navigation.location().page,
+                FixturePage::Details
+            );
+            assert_eq!(
+                application.model.navigation.location().query.as_deref(),
+                Some("q=Acrolium")
+            );
+            assert_eq!(
+                application.model.navigation.location().fragment.as_deref(),
+                Some("destination")
+            );
+            assert!(application.model.navigation.can_go_back());
+            if let Some(worker) = application.page_worker.take() {
+                assert!(matches!(
+                    worker.worker.shutdown(),
+                    Ok(PageWorkerExit::Shutdown {
+                        discarded_queued_tasks: 0,
+                        discarded_active_task: false,
+                    })
+                ));
+            }
+        }
+
+        #[test]
+        fn fixture_form_submission_bounds_complete_local_address() {
+            let mut document = acro_html::parse(
+                r#"<form id="owner" action="details.html"><input id="q" name="q" value="x">
+                    <button id="send" type="submit">Send</button></form>"#,
+            )
+            .unwrap();
+            let form = element_with_id(&document, "owner").unwrap();
+            let input = element_with_id(&document, "q").unwrap();
+            let submitter = element_with_id(&document, "send").unwrap();
+            let request = PageWorkerFormSubmission {
+                task: BrowserTask::new(
+                    rendered_model(100.0).navigation.generation(),
+                    BrowserTaskEvent::Click { target: submitter },
+                ),
+                form,
+                submitter,
+            };
+            let current = FixtureLocation::index();
+            let prefix = "fixture://local/details.html?q=";
+            let exact_value_len = MAX_NAVIGATION_URL_BYTES - prefix.len();
+            document
+                .set_element_attribute(input, "value", &"x".repeat(exact_value_len))
+                .unwrap();
+            let exact = fixture_form_submission_location(&current, &document, request).unwrap();
+            assert_eq!(exact.address().len(), MAX_NAVIGATION_URL_BYTES);
+            document
+                .set_element_attribute(input, "value", &"x".repeat(exact_value_len + 1))
+                .unwrap();
+            assert_eq!(
+                fixture_form_submission_location(&current, &document, request),
+                Err(AddressEntryError::TooLong)
             );
         }
 
@@ -31653,6 +32060,7 @@ mod demo {
                 };
                 navigator.navigate(FixtureLocation {
                     page,
+                    query: None,
                     fragment: Some(format!("n{index}").into_boxed_str()),
                 });
             }
@@ -32745,6 +33153,7 @@ mod demo {
             assert_eq!(model.pipeline_rebuild_count, 1);
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Index,
+                query: None,
                 fragment: Some("script-action".into()),
             }));
             model.apply_fragment_location(&TestMeasurer).unwrap();
@@ -32758,6 +33167,7 @@ mod demo {
                 model: rendered_model_at(
                     FixtureLocation {
                         page: FixturePage::Index,
+                        query: None,
                         fragment: Some("script-action".into()),
                     },
                     800.0,
@@ -32786,6 +33196,7 @@ mod demo {
             ] {
                 assert!(application.model.navigation.navigate(FixtureLocation {
                     page: FixturePage::Index,
+                    query: None,
                     fragment: fragment.map(Into::into),
                 }));
                 application
@@ -32922,6 +33333,7 @@ mod demo {
             let previous_page = application.model.navigation.location().page;
             assert!(application.model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,
+                query: None,
                 fragment: None,
             }));
             application
@@ -33072,6 +33484,7 @@ mod demo {
             let previous_page = application.model.navigation.location().page;
             assert!(application.model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,
+                query: None,
                 fragment: None,
             }));
             application
@@ -33240,6 +33653,7 @@ mod demo {
             let previous_page = application.model.navigation.location().page;
             assert!(application.model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,
+                query: None,
                 fragment: None,
             }));
             application
@@ -33265,6 +33679,7 @@ mod demo {
             let mut model = rendered_model_at(
                 FixtureLocation {
                     page: FixturePage::Index,
+                    query: None,
                     fragment: Some("script-action".into()),
                 },
                 800.0,
@@ -33285,6 +33700,7 @@ mod demo {
 
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Index,
+                query: None,
                 fragment: Some("picture".into()),
             }));
             model.apply_fragment_location(&TestMeasurer).unwrap();
@@ -33306,6 +33722,7 @@ mod demo {
             for fragment in [Some("SCRIPT-ACTION"), Some("missing-fragment")] {
                 assert!(model.navigation.navigate(FixtureLocation {
                     page: FixturePage::Index,
+                    query: None,
                     fragment: fragment.map(Into::into),
                 }));
                 model.apply_fragment_location(&TestMeasurer).unwrap();
@@ -33326,6 +33743,7 @@ mod demo {
 
             assert!(model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Index,
+                query: None,
                 fragment: None,
             }));
             model.apply_fragment_location(&TestMeasurer).unwrap();

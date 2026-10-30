@@ -24,6 +24,8 @@ pub const MAX_EVENT_LISTENERS_PER_DOCUMENT: usize = 64;
 pub const MAX_CLICK_LISTENERS: usize = MAX_EVENT_LISTENERS_PER_DOCUMENT;
 /// Maximum selection-change events retained before the page task runner drains them.
 pub const MAX_PENDING_SELECT_EVENTS: usize = 64;
+/// Maximum submit defaults retained before the page task runner drains them.
+pub const MAX_PENDING_FORM_SUBMISSIONS: usize = 64;
 const MAX_QUERY_SELECTOR_BYTES: usize = 4_096;
 const MAX_QUERY_SELECTOR_TERMS: usize = 32;
 const MAX_QUERY_SELECTOR_LIST_BRANCHES: usize = 8;
@@ -3410,6 +3412,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const setDelete = Set.prototype.delete;
   const clickInProgress = new SetCtor();
   const formResetInProgress = new SetCtor();
+  const formSubmissionInProgress = new SetCtor();
   const clickActivationTags = new SetCtor([
     "BUTTON", "INPUT", "LABEL", "OPTION", "SELECT", "SUMMARY", "TEXTAREA"
   ]);
@@ -3524,6 +3527,14 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const endFormReset = (runtime, generation, node) =>
     apply(setDelete, formResetInProgress, [formResetKey(runtime, generation, node)]);
+  const beginFormSubmission = (runtime, generation, node) => {
+    const key = formResetKey(runtime, generation, node);
+    if (apply(setHas, formSubmissionInProgress, [key])) return false;
+    apply(setAdd, formSubmissionInProgress, [key]);
+    return true;
+  };
+  const endFormSubmission = (runtime, generation, node) =>
+    apply(setDelete, formSubmissionInProgress, [formResetKey(runtime, generation, node)]);
   const buildClassListApi = () => {
     const classLists = new WeakMap();
     const classListOwners = new WeakMap();
@@ -3786,6 +3797,7 @@ const DOM_BOOTSTRAP: &str = r#"
       }
     }
     apply(setClear, formResetInProgress, []);
+    apply(setClear, formSubmissionInProgress, []);
     if (!resetListeners) return;
     apply(cacheClear, wrappers, []);
     apply(cacheClear, eventListeners, []);
@@ -3793,12 +3805,13 @@ const DOM_BOOTSTRAP: &str = r#"
     wrapperRuntime = null;
     wrapperGeneration = null;
   };
-  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0, identityToken = null, isTrusted = false, syntheticPointer = false, reportListenerErrors = false) => {
+  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0, identityToken = null, isTrusted = false, syntheticPointer = false, reportListenerErrors = false, submitterToken = null) => {
     const isClick = type === "click";
     const isDoubleClick = type === "dblclick";
     const isKeyDown = type === "keydown";
     const isBeforeInput = type === "beforeinput";
     const isReset = type === "reset";
+    const isSubmit = type === "submit";
     const isPointerMove = type === "pointermove";
     const isPointerDown = type === "pointerdown";
     const isPointerUp = type === "pointerup";
@@ -3852,7 +3865,7 @@ const DOM_BOOTSTRAP: &str = r#"
           : bridge.parentNodeIdFor(identityToken, cursor);
       }
       if (frame.aborted) return 0;
-      if (!hasListeners && !isReset) return 0;
+      if (!hasListeners && !isReset && !isSubmit) return 0;
 
       const target = wrap(identityToken === null
         ? eventTarget(runtimeId, generationId, node)
@@ -3876,7 +3889,7 @@ const DOM_BOOTSTRAP: &str = r#"
         get eventPhase() { return dispatchState.eventPhase; },
         get defaultPrevented() { return dispatchState.defaultPrevented; },
         bubbles: true,
-        cancelable: isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isPointerMove || isPointerDown || isPointerUp,
+        cancelable: isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isSubmit || isPointerMove || isPointerDown || isPointerUp,
         preventDefault() {
           if (eventInit.cancelable && !dispatchState.inPassiveListener) dispatchState.defaultPrevented = true;
         },
@@ -3890,6 +3903,7 @@ const DOM_BOOTSTRAP: &str = r#"
         eventInit.clientX = clientX;
         eventInit.clientY = clientY;
       }
+      if (isSubmit) eventInit.submitter = submitterToken === null ? null : wrap(submitterToken);
       if (isClick) {
         eventInit.pointerId = syntheticPointer ? 0 : detail === 0 ? -1 : 1;
         eventInit.pointerType = detail === 0 ? "" : "mouse";
@@ -3915,6 +3929,8 @@ const DOM_BOOTSTRAP: &str = r#"
         eventInit.cancelable = false;
         eventInit.composed = false;
       } else if (isReset) {
+        eventInit.composed = false;
+      } else if (isSubmit) {
         eventInit.composed = false;
       }
       if (syntheticPointer || isPointerEvent || isDoubleClick) eventInit.composed = true;
@@ -3996,7 +4012,7 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       if (frame.aborted) return 0;
       const listenerError = failed || frame.nestedListenerError;
-      const reportsOutcome = isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isPointerMove || isPointerDown || isPointerUp || reportListenerErrors;
+      const reportsOutcome = isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isSubmit || isPointerMove || isPointerDown || isPointerUp || reportListenerErrors;
       if (failed && !reportsOutcome) throw firstError;
       if (frame.nestedListenerError && !reportsOutcome) {
         throw new ErrorCtor("nested event listener failed");
@@ -4029,6 +4045,29 @@ const DOM_BOOTSTRAP: &str = r#"
       "click", handle.runtime, handle.generation, handle.node, "", false,
       null, null, 0, 0, 0, handle, false, true
     );
+  const submitFormWithEvent = submitter => {
+    const form = bridge.formOwnerForSubmitActivation(submitter);
+    if (form === null) return 0;
+    if (!beginFormSubmission(form.runtime, form.generation, form.node)) return 0;
+    try {
+      const outcome = dispatchEvent(
+        "submit", form.runtime, form.generation, form.node, "", false,
+        null, null, 0, 0, 0, form, true, false, false, submitter
+      );
+      if ((outcome & 1) !== 0 && (outcome & 2) === 0) {
+        bridge.queueFormSubmission(form, submitter);
+      }
+      return outcome;
+    } finally {
+      endFormSubmission(form.runtime, form.generation, form.node);
+    }
+  };
+  const dispatchFormSubmitForActivation = (runtimeId, generationId, node) =>
+    submitFormWithEvent({
+      runtime: stringify(runtimeId),
+      generation: stringify(generationId),
+      node
+    });
   const resetFormWithEvent = handle => {
     if (!beginFormReset(handle.runtime, handle.generation, handle.node)) return;
     try {
@@ -4330,8 +4369,8 @@ const DOM_BOOTSTRAP: &str = r#"
       resetFormWithEvent(handle);
     } },
     addEventListener: { value(type, callback, options) {
-      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset") {
-        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown, pointerup and reset listeners are supported");
+      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset" && type !== "submit") {
+        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown, pointerup, reset and submit listeners are supported");
       }
       const nullCallback = callback === null || callback === undefined;
       if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {
@@ -4371,8 +4410,8 @@ const DOM_BOOTSTRAP: &str = r#"
       eventListenerCount++;
     } },
     removeEventListener: { value(type, callback, options) {
-      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset") {
-        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown, pointerup and reset listeners are supported");
+      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset" && type !== "submit") {
+        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown, pointerup, reset and submit listeners are supported");
       }
       const nullCallback = callback === null || callback === undefined;
       if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {
@@ -4595,16 +4634,20 @@ const DOM_BOOTSTRAP: &str = r#"
         || ((nodeName === "A" || nodeName === "AREA") && bridge.hasAttribute(handle, "href"))) {
         throw namedError("NotSupportedError", "Synthetic click activation is not supported for this element");
       }
-      const resetControl = checkableInput ? null : bridge.resetControlForActivation(handle);
+      const activationControl = checkableInput ? null : bridge.resetControlForActivation(handle);
       apply(setAdd, clickInProgress, [key]);
       try {
         if (checkableInput) {
           bridge.runCheckableInputClick(handle, type => dispatchCheckableInputActivationEvent(handle, type));
         } else {
           const outcome = dispatchSyntheticClickForElement(handle);
-          if ((outcome & 2) === 0 && resetControl !== null) {
-            const form = bridge.resetFormOwnerForActivation(resetControl);
-            if (form !== null) resetFormWithEvent(form);
+          if ((outcome & 2) === 0 && activationControl !== null) {
+            const resetForm = bridge.resetFormOwnerForActivation(activationControl);
+            if (resetForm !== null) {
+              resetFormWithEvent(resetForm);
+            } else {
+              submitFormWithEvent(activationControl);
+            }
           }
         }
       } finally {
@@ -4832,7 +4875,7 @@ const DOM_BOOTSTRAP: &str = r#"
     value: document,
     writable: false
   });
-  return freeze({ dispatchClick, dispatchDoubleClick, dispatchFixtureEvent, dispatchTextEdit, dispatchPointerEvent, clearDocument, beginFormReset, endFormReset });
+  return freeze({ dispatchClick, dispatchDoubleClick, dispatchFixtureEvent, dispatchTextEdit, dispatchPointerEvent, dispatchFormSubmitForActivation, clearDocument, beginFormReset, endFormReset });
 })();
 "#;
 
@@ -4864,6 +4907,15 @@ pub struct ScriptFocusRequest {
     pub previous_target: Option<NodeId>,
     /// Owner focus revision supplied when the current task began.
     pub owner_focus_revision: u64,
+}
+
+/// One trusted-fixture form submission queued for the page-task owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScriptFormSubmissionRequest {
+    /// The form whose submit event was dispatched.
+    pub form: NodeId,
+    /// The enabled submitter associated with the event.
+    pub submitter: NodeId,
 }
 
 /// A rejected document or node operation at the script boundary.
@@ -4904,6 +4956,7 @@ pub(crate) struct DomBindingControls {
     dispatch_event: Persistent<Function<'static>>,
     dispatch_text_edit: Persistent<Function<'static>>,
     dispatch_pointer_event: Persistent<Function<'static>>,
+    dispatch_form_submit: Persistent<Function<'static>>,
     clear_document: Persistent<Function<'static>>,
     begin_form_reset: Persistent<Function<'static>>,
     end_form_reset: Persistent<Function<'static>>,
@@ -4933,6 +4986,7 @@ impl DomBindingControls {
             let dispatch_event: Function = controls.get("dispatchFixtureEvent")?;
             let dispatch_text_edit: Function = controls.get("dispatchTextEdit")?;
             let dispatch_pointer_event: Function = controls.get("dispatchPointerEvent")?;
+            let dispatch_form_submit: Function = controls.get("dispatchFormSubmitForActivation")?;
             let clear_document: Function = controls.get("clearDocument")?;
             let begin_form_reset: Function = controls.get("beginFormReset")?;
             let end_form_reset: Function = controls.get("endFormReset")?;
@@ -4942,6 +4996,7 @@ impl DomBindingControls {
                 dispatch_event: Persistent::save(&ctx, dispatch_event),
                 dispatch_text_edit: Persistent::save(&ctx, dispatch_text_edit),
                 dispatch_pointer_event: Persistent::save(&ctx, dispatch_pointer_event),
+                dispatch_form_submit: Persistent::save(&ctx, dispatch_form_submit),
                 clear_document: Persistent::save(&ctx, clear_document),
                 begin_form_reset: Persistent::save(&ctx, begin_form_reset),
                 end_form_reset: Persistent::save(&ctx, end_form_reset),
@@ -5148,6 +5203,22 @@ impl DomBindingControls {
         })
     }
 
+    pub(crate) fn dispatch_form_submit(
+        &self,
+        context: &Context,
+        runtime_id: u64,
+        generation_id: u64,
+        submitter_node_id: usize,
+    ) -> JsResult<u32> {
+        context.with(|ctx| {
+            self.dispatch_form_submit.clone().restore(&ctx)?.call((
+                runtime_id,
+                generation_id,
+                submitter_node_id,
+            ))
+        })
+    }
+
     pub(crate) fn abort_dispatch(&self, context: &Context) -> JsResult<()> {
         context.with(|ctx| self.clear_document.clone().restore(&ctx)?.call((false,)))
     }
@@ -5172,6 +5243,7 @@ struct BindingState {
     hover_target: Option<NodeId>,
     active_target: Option<NodeId>,
     pending_select_events: PendingSelectEvents,
+    pending_form_submissions: PendingFormSubmissions,
 }
 
 struct PendingSelectEvents {
@@ -5225,6 +5297,57 @@ impl PendingSelectEvents {
     }
 }
 
+struct PendingFormSubmissions {
+    entries: [Option<(NodeId, NodeId)>; MAX_PENDING_FORM_SUBMISSIONS],
+    head: usize,
+    len: usize,
+    overflow_count: u64,
+}
+
+impl PendingFormSubmissions {
+    const fn new() -> Self {
+        Self {
+            entries: [None; MAX_PENDING_FORM_SUBMISSIONS],
+            head: 0,
+            len: 0,
+            overflow_count: 0,
+        }
+    }
+
+    fn push(&mut self, form: NodeId, submitter: NodeId) {
+        if self.len == MAX_PENDING_FORM_SUBMISSIONS {
+            self.overflow_count = self.overflow_count.saturating_add(1);
+            return;
+        }
+        let tail = (self.head + self.len) % MAX_PENDING_FORM_SUBMISSIONS;
+        self.entries[tail] = Some((form, submitter));
+        self.len += 1;
+    }
+
+    fn drain(&mut self, mut enqueue: impl FnMut(NodeId, NodeId) -> bool) -> u64 {
+        let mut overflow_count = std::mem::replace(&mut self.overflow_count, 0);
+        while self.len > 0 {
+            let (form, submitter) = self.entries[self.head]
+                .take()
+                .expect("every pending form-submission slot contains a request");
+            self.head = (self.head + 1) % MAX_PENDING_FORM_SUBMISSIONS;
+            self.len -= 1;
+            if !enqueue(form, submitter) {
+                overflow_count = overflow_count.saturating_add(1);
+            }
+        }
+        self.head = 0;
+        overflow_count
+    }
+
+    fn clear(&mut self) {
+        self.entries.fill(None);
+        self.head = 0;
+        self.len = 0;
+        self.overflow_count = 0;
+    }
+}
+
 pub(crate) struct DomBinding {
     state: Rc<RefCell<BindingState>>,
 }
@@ -5252,6 +5375,7 @@ impl DomBinding {
                 hover_target: None,
                 active_target: None,
                 pending_select_events: PendingSelectEvents::new(),
+                pending_form_submissions: PendingFormSubmissions::new(),
             })),
         })
     }
@@ -5275,6 +5399,7 @@ impl DomBinding {
         state.hover_target = None;
         state.active_target = None;
         state.pending_select_events.clear();
+        state.pending_form_submissions.clear();
         Ok(generation)
     }
 
@@ -5491,6 +5616,7 @@ impl DomBinding {
         state.hover_target = None;
         state.active_target = None;
         state.pending_select_events.clear();
+        state.pending_form_submissions.clear();
         state
             .document
             .take()
@@ -5503,6 +5629,16 @@ impl DomBinding {
 
     pub(crate) fn drain_pending_select_events(&self, enqueue: impl FnMut(NodeId) -> bool) -> u64 {
         self.state.borrow_mut().pending_select_events.drain(enqueue)
+    }
+
+    pub(crate) fn drain_pending_form_submissions(
+        &self,
+        enqueue: impl FnMut(NodeId, NodeId) -> bool,
+    ) -> u64 {
+        self.state
+            .borrow_mut()
+            .pending_form_submissions
+            .drain(enqueue)
     }
 
     pub(crate) fn lookup_element_by_id(
@@ -6776,6 +6912,37 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "formOwnerForSubmitActivation",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                let form = form_owner_for_submit_activation(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))?;
+                match form {
+                    Some(form) => make_token(ctx, form).map(Value::from),
+                    None => Ok(Value::new_null(ctx)),
+                }
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "queueFormSubmission",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, form: Object<'js>, submitter: Object<'js>| {
+                    let form =
+                        parse_token(&form).map_err(|error| throw_binding_error(&ctx, error))?;
+                    let submitter = parse_token(&submitter)
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    queue_form_submission(&state, form, submitter)
+                        .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "inputSelectionDirection",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -7875,7 +8042,8 @@ fn element_supports_bounded_click_activation(
     let Some(NodeKind::Element(element)) = document.node(handle.node_id).map(Node::kind) else {
         return Err(DocumentBindingError::WrongNodeKind);
     };
-    let action_attribute_names: &[&str] = if element.tag_name.eq_ignore_ascii_case("button") {
+    let is_button = element.tag_name.eq_ignore_ascii_case("button");
+    let action_attribute_names: &[&str] = if is_button {
         &[
             "command",
             "commandfor",
@@ -7888,14 +8056,11 @@ fn element_supports_bounded_click_activation(
         return Ok(false);
     };
 
-    let mut has_type_attribute = false;
-    let mut has_bounded_type = false;
+    let mut type_attribute = None;
     let mut has_click_default_attribute = false;
     for attribute in &element.attributes {
-        if attribute.name.eq_ignore_ascii_case("type") && !has_type_attribute {
-            has_type_attribute = true;
-            has_bounded_type = attribute.value.eq_ignore_ascii_case("button")
-                || attribute.value.eq_ignore_ascii_case("reset");
+        if attribute.name.eq_ignore_ascii_case("type") && type_attribute.is_none() {
+            type_attribute = Some(attribute.value.as_ref());
         } else if action_attribute_names
             .iter()
             .any(|name| attribute.name.eq_ignore_ascii_case(name))
@@ -7903,7 +8068,34 @@ fn element_supports_bounded_click_activation(
             has_click_default_attribute = true;
         }
     }
-    Ok(has_bounded_type && !has_click_default_attribute)
+    let supported_type = type_attribute.is_some_and(|value| {
+        value.eq_ignore_ascii_case("button")
+            || value.eq_ignore_ascii_case("reset")
+            || value.eq_ignore_ascii_case("submit")
+    });
+    let type_defaults_to_submit = type_attribute.is_none_or(|value| {
+        !value.eq_ignore_ascii_case("button")
+            && !value.eq_ignore_ascii_case("reset")
+            && !value.eq_ignore_ascii_case("submit")
+    });
+    let default_submit = if is_button && type_defaults_to_submit {
+        let has_command_attribute = element.attributes.iter().any(|attribute| {
+            attribute.name.eq_ignore_ascii_case("command")
+                || attribute.name.eq_ignore_ascii_case("commandfor")
+        });
+        let parent_is_select = document
+            .node(handle.node_id)
+            .and_then(Node::parent)
+            .and_then(|parent| document.node(parent))
+            .is_some_and(|parent| {
+                matches!(parent.kind(), NodeKind::Element(parent)
+                    if parent.tag_name.eq_ignore_ascii_case("select"))
+            });
+        !has_command_attribute && !parent_is_select
+    } else {
+        false
+    };
+    Ok((supported_type || default_submit) && !has_click_default_attribute)
 }
 
 fn reset_control_activation_target(
@@ -7934,6 +8126,35 @@ fn reset_form_owner_for_activation(
             node_id,
             _owner_thread_bound: PhantomData,
         }))
+}
+
+fn form_owner_for_submit_activation(
+    state: &Rc<RefCell<BindingState>>,
+    target: NodeHandle,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, target)?;
+    Ok(document
+        .form_owner_for_submit_activation(target.node_id)
+        .map(|(form, _)| NodeHandle {
+            generation: target.generation,
+            node_id: form,
+            _owner_thread_bound: PhantomData,
+        }))
+}
+
+fn queue_form_submission(
+    state: &Rc<RefCell<BindingState>>,
+    form: NodeHandle,
+    submitter: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    checked_document(&state, form)?;
+    checked_document(&state, submitter)?;
+    state
+        .pending_form_submissions
+        .push(form.node_id, submitter.node_id);
+    Ok(true)
 }
 
 fn supports_name_reflection(element: &ElementData) -> bool {

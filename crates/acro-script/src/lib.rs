@@ -7,7 +7,8 @@ use dom_binding::PointerEventDispatch;
 
 pub use dom_binding::{
     DocumentBindingError, DocumentGeneration, MAX_CLICK_LISTENERS,
-    MAX_EVENT_LISTENERS_PER_DOCUMENT, MAX_PENDING_SELECT_EVENTS, NodeHandle, ScriptFocusRequest,
+    MAX_EVENT_LISTENERS_PER_DOCUMENT, MAX_PENDING_FORM_SUBMISSIONS, MAX_PENDING_SELECT_EVENTS,
+    NodeHandle, ScriptFocusRequest, ScriptFormSubmissionRequest,
 };
 
 use std::{
@@ -366,6 +367,17 @@ pub struct ScriptFormResetDispatchOutcome {
     pub listener_error: bool,
     /// Whether the bounded reset algorithm ran for a live form.
     pub reset_applied: bool,
+}
+
+/// Result of dispatching a trusted-fixture `submit` event for one activated submitter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScriptFormSubmitDispatchOutcome {
+    /// Whether the current form owner received the submit event.
+    pub event_dispatched: bool,
+    /// Whether a submit listener canceled the default.
+    pub default_prevented: bool,
+    /// Whether one or more submit listeners threw while dispatching.
+    pub listener_error: bool,
 }
 
 // Click and simple fixture events use the same private outcome layout in DOM_BOOTSTRAP.
@@ -1308,6 +1320,47 @@ impl ScriptRuntime {
         outcome
     }
 
+    /// Dispatches a trusted-fixture submit event and queues its uncanceled form default.
+    ///
+    /// The submitter's current type, disabled state and form owner are resolved immediately
+    /// before dispatch. The bounded page-task owner drains the queued default after the script
+    /// checkpoint.
+    pub fn dispatch_form_submit_for_activation(
+        &mut self,
+        submitter: NodeId,
+    ) -> Result<ScriptFormSubmitDispatchOutcome, ScriptError> {
+        let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(submitter)
+        else {
+            return Ok(ScriptFormSubmitDispatchOutcome::default());
+        };
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let result =
+            self.dom_controls
+                .dispatch_form_submit(&self.context, runtime, generation, node);
+        let interrupted = self.interrupt_state.get().tripped;
+        if result.is_err() {
+            self.clear_active_dispatch_after_error();
+        }
+        let encoded = result.map_err(|_| {
+            if interrupted {
+                ScriptError::Interrupted
+            } else {
+                ScriptError::EvaluationFailed
+            }
+        })?;
+        if interrupted {
+            return Err(ScriptError::Interrupted);
+        }
+        Ok(ScriptFormSubmitDispatchOutcome {
+            event_dispatched: encoded & EVENT_DISPATCH_LISTENERS_INVOKED != 0,
+            default_prevented: encoded & EVENT_DISPATCH_DEFAULT_PREVENTED != 0,
+            listener_error: encoded & EVENT_DISPATCH_LISTENER_ERROR != 0,
+        })
+    }
+
     /// Queues a selection event target for delivery by the owning page task scheduler.
     pub fn queue_select_event(&mut self, target: NodeId) {
         self.dom_binding.queue_select_event(target);
@@ -1320,6 +1373,21 @@ impl ScriptRuntime {
     /// pending queue filled.
     pub fn drain_pending_select_events(&mut self, enqueue: impl FnMut(NodeId) -> bool) -> u64 {
         self.dom_binding.drain_pending_select_events(enqueue)
+    }
+
+    /// Drains pending form submission requests into the owning page task scheduler.
+    ///
+    /// The callback returns `true` when it retained the request. The returned count includes
+    /// requests rejected by the callback and requests discarded after the fixed-capacity queue
+    /// filled.
+    pub fn drain_pending_form_submissions(
+        &mut self,
+        mut enqueue: impl FnMut(ScriptFormSubmissionRequest) -> bool,
+    ) -> u64 {
+        self.dom_binding
+            .drain_pending_form_submissions(|form, submitter| {
+                enqueue(ScriptFormSubmissionRequest { form, submitter })
+            })
     }
 
     fn dispatch_simple_event(
@@ -12301,6 +12369,167 @@ mod tests {
     }
 
     #[test]
+    fn element_click_submit_dispatches_trusted_submit_event_with_submitter() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.button = document.createElement('button'); button.setAttribute('type', 'submit'); form.appendChild(button); globalThis.trace = []; button.addEventListener('click', event => trace.push(['click', event.isTrusted, event.defaultPrevented].join(':'))); form.addEventListener('submit', function(event) { trace.push(['submit', event.type, event.bubbles, event.cancelable, event.isTrusted, event.composed, event.defaultPrevented, event.submitter === button, event.eventPhase, this === form, Object.isFrozen(event)].join(':')); }); button.click(); trace.join('|')"
+            ),
+            Ok(ScriptValue::String(
+                "click:false:false|submit:submit:true:true:true:false:false:true:2:true:true".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn element_click_submit_defaults_require_uncanceled_click_and_submit_events() {
+        let (document, form) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.allowed = document.createElement('button'); allowed.setAttribute('type', 'submit'); allowed.setAttribute('id', 'allowed'); form.appendChild(allowed); globalThis.clickCanceled = document.createElement('button'); clickCanceled.setAttribute('type', 'submit'); form.appendChild(clickCanceled); clickCanceled.addEventListener('click', event => event.preventDefault()); globalThis.submitCanceled = document.createElement('button'); submitCanceled.setAttribute('type', 'submit'); form.appendChild(submitCanceled); form.addEventListener('submit', event => { if (event.submitter === submitCanceled) event.preventDefault(); }); clickCanceled.click(); submitCanceled.click(); allowed.click(); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        let mut requests = Vec::new();
+        assert_eq!(
+            runtime.drain_pending_form_submissions(|request| {
+                requests.push(request);
+                true
+            }),
+            0
+        );
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].form, form);
+        assert!(
+            runtime
+                .with_document(|document| document.node(requests[0].submitter).is_some())
+                .expect("document remains bound")
+        );
+    }
+
+    #[test]
+    fn element_click_submit_listener_errors_do_not_cancel_the_default() {
+        let (document, form) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "const form = document.getElementById('form'); const button = document.createElement('button'); button.setAttribute('type', 'submit'); form.appendChild(button); globalThis.trace = []; form.addEventListener('submit', () => { throw new Error('listener failure'); }); form.addEventListener('submit', event => trace.push(event.submitter === button)); button.click(); trace.join(',')"
+            ),
+            Ok(ScriptValue::String("true".into()))
+        );
+
+        let mut requests = Vec::new();
+        assert_eq!(
+            runtime.drain_pending_form_submissions(|request| {
+                requests.push(request);
+                true
+            }),
+            0
+        );
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].form, form);
+    }
+
+    #[test]
+    fn element_click_submit_guards_same_form_reentry_but_allows_other_forms() {
+        let (document, form) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.first = document.createElement('button'); first.setAttribute('type', 'submit'); first.setAttribute('id', 'first'); form.appendChild(first); globalThis.second = document.createElement('button'); second.setAttribute('type', 'submit'); form.appendChild(second); globalThis.otherForm = document.createElement('form'); document.getElementById('outer').appendChild(otherForm); globalThis.other = document.createElement('button'); other.setAttribute('type', 'submit'); otherForm.appendChild(other); globalThis.trace = []; form.addEventListener('submit', event => { trace.push('form:' + (event.submitter === first ? 'first' : 'second')); if (event.submitter === first) { second.click(); other.click(); } }); otherForm.addEventListener('submit', event => trace.push('other:' + (event.submitter === other))); first.click(); trace.join('|')"
+            ),
+            Ok(ScriptValue::String("form:first|other:true".into()))
+        );
+
+        let mut requests = Vec::new();
+        assert_eq!(
+            runtime.drain_pending_form_submissions(|request| {
+                requests.push(request);
+                true
+            }),
+            0
+        );
+        assert_eq!(requests.len(), 2);
+        assert_ne!(requests[0].form, form);
+        assert_eq!(requests[1].form, form);
+        assert_ne!(requests[0].submitter, requests[1].submitter);
+    }
+
+    #[test]
+    fn element_click_submit_resolves_current_type_and_form_owner_after_click_listeners() {
+        let (document, form) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.otherForm = document.createElement('form'); otherForm.setAttribute('id', 'other'); document.getElementById('outer').appendChild(otherForm); globalThis.button = document.createElement('button'); button.setAttribute('type', 'button'); button.setAttribute('id', 'submit-after-click'); form.appendChild(button); globalThis.submits = []; otherForm.addEventListener('submit', event => submits.push(event.submitter === button)); button.addEventListener('click', () => { button.setAttribute('type', 'submit'); button.setAttribute('form', 'other'); }); button.click(); submits.join(',')"
+            ),
+            Ok(ScriptValue::String("true".into()))
+        );
+
+        let mut requests = Vec::new();
+        assert_eq!(
+            runtime.drain_pending_form_submissions(|request| {
+                requests.push(request);
+                true
+            }),
+            0
+        );
+        assert_eq!(requests.len(), 1);
+        assert_ne!(requests[0].form, form);
+        assert!(runtime
+            .with_document(|document| matches!(
+                document.node(requests[0].form).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("form")
+            ))
+            .expect("document remains bound"));
+    }
+
+    #[test]
+    fn element_click_submit_keeps_captured_form_when_submit_listener_moves_submitter() {
+        let (document, form) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.otherForm = document.createElement('form'); otherForm.setAttribute('id', 'other'); document.getElementById('outer').appendChild(otherForm); globalThis.button = document.createElement('button'); button.setAttribute('type', 'submit'); form.appendChild(button); globalThis.submits = []; form.addEventListener('submit', event => { submits.push(event.submitter === button); button.setAttribute('form', 'other'); }); otherForm.addEventListener('submit', () => submits.push(false)); button.click(); submits.join(',')"
+            ),
+            Ok(ScriptValue::String("true".into()))
+        );
+
+        let mut requests = Vec::new();
+        assert_eq!(
+            runtime.drain_pending_form_submissions(|request| {
+                requests.push(request);
+                true
+            }),
+            0
+        );
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].form, form);
+        assert!(
+            runtime
+                .with_document(|document| document
+                    .form_owner_for_submit_activation(requests[0].submitter)
+                    != Some((requests[0].form, requests[0].submitter)))
+                .expect("submitter remains in the bound document")
+        );
+    }
+
+    #[test]
     fn element_click_reset_activates_without_click_listeners() {
         let (document, _) = document_with_form();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -12530,7 +12759,7 @@ mod tests {
                 "const form = document.getElementById('form'); const button = document.getElementById('button'); globalThis.trace = []; globalThis.defaults = []; form.addEventListener('click', event => trace.push('form:' + (event.target === button) + ':' + event.defaultPrevented)); form.addEventListener('reset', () => defaults.push('reset')); for (const type of ['input', 'change']) button.addEventListener(type, () => defaults.push(type)); button.addEventListener('click', event => { event.preventDefault(); trace.push(['button', event.isTrusted, event.detail, event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons, event.width, event.height, event.pressure, event.bubbles, event.cancelable, event.composed, event.defaultPrevented, Object.isFrozen(event), Reflect.set(event, 'isTrusted', true)].join(':')); button.click(); }); const result = button.click(); const errors = []; for (const id of ['submit', 'reset', 'command', 'popover']) { try { document.getElementById(id).click(); errors.push('missing error'); } catch (error) { errors.push(error.name); } } trace.join('|') + ':' + (result === undefined) + ':' + button.type + ':' + defaults.join(',') + ':' + errors.join(',')"
             ),
             Ok(ScriptValue::String(
-                "button:false:0:0::false:0:0:1:1:0:true:true:true:true:true:false|form:true:true|form:false:false:true:button:reset:NotSupportedError,missing error,NotSupportedError,NotSupportedError".into()
+                "button:false:0:0::false:0:0:1:1:0:true:true:true:true:true:false|form:true:true|form:false:false|form:false:false:true:button:reset:missing error,missing error,NotSupportedError,NotSupportedError".into()
             )),
             "script exception: {:?}",
             runtime.last_exception_details()
@@ -12634,7 +12863,7 @@ mod tests {
                 "const form = document.getElementById('form'); const button = document.getElementById('button'); globalThis.trace = []; globalThis.defaults = []; let cancelAndReenter = true; form.addEventListener('click', event => trace.push('form:' + (event.target === button) + ':' + event.defaultPrevented)); form.addEventListener('reset', () => defaults.push('reset')); for (const type of ['input', 'change']) button.addEventListener(type, () => defaults.push(type)); button.addEventListener('click', event => { trace.push(['input', event.isTrusted, event.detail, event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons, event.width, event.height, event.pressure, event.bubbles, event.cancelable, event.composed, event.defaultPrevented, Object.isFrozen(event), Reflect.set(event, 'isTrusted', true)].join(':')); if (cancelAndReenter) { cancelAndReenter = false; event.preventDefault(); button.click(); } }); const canceledResult = button.click(); const uncanceledResult = button.click(); const errors = []; for (const id of ['popover-target', 'popover-action', 'submit', 'reset', 'image', 'text', 'default-type']) { try { document.getElementById(id).click(); errors.push('missing error'); } catch (error) { errors.push(error.name); } } trace.join('|') + ':' + (canceledResult === undefined) + ':' + (uncanceledResult === undefined) + ':' + button.type + ':' + defaults.join(',') + ':' + errors.join(',')"
             ),
             Ok(ScriptValue::String(
-                "input:false:0:0::false:0:0:1:1:0:true:true:true:false:true:false|form:true:true|input:false:0:0::false:0:0:1:1:0:true:true:true:false:true:false|form:true:false|form:false:false:true:true:button:reset:NotSupportedError,NotSupportedError,NotSupportedError,missing error,NotSupportedError,NotSupportedError,NotSupportedError".into()
+                "input:false:0:0::false:0:0:1:1:0:true:true:true:false:true:false|form:true:true|input:false:0:0::false:0:0:1:1:0:true:true:true:false:true:false|form:true:false|form:false:false|form:false:false:true:true:button:reset:NotSupportedError,NotSupportedError,missing error,missing error,NotSupportedError,NotSupportedError,NotSupportedError".into()
             )),
             "script exception: {:?}",
             runtime.last_exception_details()
@@ -13115,7 +13344,7 @@ mod tests {
                 "globalThis.trace = []; const disabled = document.getElementById('disabled'); const disabledCheckbox = document.getElementById('disabled-checkbox'); const disabledRadio = document.getElementById('disabled-radio'); const inherited = document.getElementById('inherited'); const inheritedInput = document.getElementById('inherited-input'); for (const element of [disabled, disabledCheckbox, disabledRadio, inherited, inheritedInput]) element.addEventListener('click', () => trace.push(element.id)); disabled.click(); disabledCheckbox.click(); disabledRadio.click(); inherited.click(); inheritedInput.click(); const errorNames = []; for (const id of ['enabled', 'input', 'label', 'option', 'select', 'summary', 'textarea', 'anchor', 'area']) { try { document.getElementById(id).click(); errorNames.push('missing error'); } catch (error) { errorNames.push(error.name); } } trace.join(',') + ':' + errorNames.join(',')"
             ),
             Ok(ScriptValue::String(
-                ":NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError".into()
+                ":missing error,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError".into()
             ))
         );
     }
