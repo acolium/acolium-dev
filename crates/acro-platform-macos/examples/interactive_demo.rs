@@ -1315,11 +1315,17 @@ mod demo {
     }
 
     #[derive(Clone, Debug, PartialEq, Eq)]
+    enum ImplicitSubmissionSource {
+        External(NavigationUrl),
+        Fixture,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
     struct PendingImplicitSubmissionKeydown {
         keydown_result_id: u64,
         click_result_id: Option<u64>,
         generation: NavigationGeneration,
-        source_url: NavigationUrl,
+        source: ImplicitSubmissionSource,
         text_input: acro_foundation::NodeId,
         target: ImplicitSubmissionTarget,
     }
@@ -1613,6 +1619,9 @@ mod demo {
         generation: NavigationGeneration,
         result: PageWorkerDispatchResult,
     ) -> Option<ExternalFormSubmission> {
+        let ImplicitSubmissionSource::External(source_url) = &pending.source else {
+            return None;
+        };
         let ImplicitSubmissionTarget::FormFallback(form) = pending.target else {
             return None;
         };
@@ -1635,9 +1644,9 @@ mod demo {
             || pending.generation != generation
             || result.task.generation() != pending.generation
             || submission.generation != pending.generation
-            || submission.document_url != pending.source_url
+            || &submission.document_url != source_url
             || model.document_generation() != Some(pending.generation)
-            || model.external_url.as_ref() != Some(&pending.source_url)
+            || model.external_url.as_ref() != Some(source_url)
             || model.pending_external_load.is_some()
             || !current_target
             || !event_matches
@@ -1674,13 +1683,30 @@ mod demo {
         model: &DemoModel,
         pending: &PendingImplicitSubmissionKeydown,
     ) -> Option<ImplicitSubmissionTarget> {
+        let ImplicitSubmissionSource::External(source_url) = &pending.source else {
+            return None;
+        };
         if model.document_generation() != Some(pending.generation)
-            || model.external_url.as_ref() != Some(&pending.source_url)
+            || model.external_url.as_ref() != Some(source_url)
         {
             return None;
         }
         model
             .external_implicit_submission_target(pending.text_input)
+            .filter(|target| *target == pending.target)
+    }
+
+    fn fixture_implicit_submission_target_if_current(
+        model: &DemoModel,
+        pending: &PendingImplicitSubmissionKeydown,
+    ) -> Option<ImplicitSubmissionTarget> {
+        if pending.source != ImplicitSubmissionSource::Fixture
+            || model.document_generation() != Some(pending.generation)
+        {
+            return None;
+        }
+        model
+            .fixture_implicit_submission_target(pending.text_input)
             .filter(|target| *target == pending.target)
     }
 
@@ -5579,6 +5605,36 @@ mod demo {
                     form,
                     blocking_fields: 0..=1,
                 } => Some(ImplicitSubmissionTarget::FormFallback(form)),
+                acro_dom::ImplicitSubmissionInfo::NoSubmitButton { .. } => None,
+            }
+        }
+
+        fn fixture_implicit_submission_target(
+            &self,
+            text_input: acro_foundation::NodeId,
+        ) -> Option<ImplicitSubmissionTarget> {
+            if self.external_mode || self.focus_target() != Some(text_input) {
+                return None;
+            }
+            let (generation, document) = self.retained_document.as_ref()?;
+            if !self.retained_document_is_current(*generation)
+                || self.page_focus_kind_for_target(text_input) != Some(PageFocusKind::TextInput)
+            {
+                return None;
+            }
+            match document.implicit_submission_info(text_input).ok()?? {
+                acro_dom::ImplicitSubmissionInfo::DefaultButton { button, .. } => {
+                    if document.form_submitter_for_activation(button) != Some(button)
+                        || !page_focus_candidate_is_rendered(
+                            document,
+                            self.styles.as_ref()?,
+                            button,
+                        )
+                    {
+                        return None;
+                    }
+                    Some(ImplicitSubmissionTarget::DefaultButton(button))
+                }
                 acro_dom::ImplicitSubmissionInfo::NoSubmitButton { .. } => None,
             }
         }
@@ -10792,10 +10848,18 @@ mod demo {
                         .model
                         .external_implicit_submission_target(target)
                         .and_then(|route| {
+                            self.model.external_url.clone().map(|source_url| {
+                                (
+                                    target,
+                                    ImplicitSubmissionSource::External(source_url),
+                                    route,
+                                )
+                            })
+                        })
+                        .or_else(|| {
                             self.model
-                                .external_url
-                                .clone()
-                                .map(|source_url| (target, source_url, route))
+                                .fixture_implicit_submission_target(target)
+                                .map(|route| (target, ImplicitSubmissionSource::Fixture, route))
                         }),
                     _ => None,
                 };
@@ -10921,7 +10985,7 @@ mod demo {
                                 },
                             );
                         }
-                        if let (Some(keydown_result_id), Some((text_input, source_url, target))) =
+                        if let (Some(keydown_result_id), Some((text_input, source, target))) =
                             (result_id, matching_implicit_submission)
                         {
                             self.pending_implicit_submission_keydowns.push_back(
@@ -10929,7 +10993,7 @@ mod demo {
                                     keydown_result_id,
                                     click_result_id: implicit_click_result_id,
                                     generation,
-                                    source_url,
+                                    source,
                                     text_input,
                                     target,
                                 },
@@ -11648,44 +11712,74 @@ mod demo {
                 replay_implicit_submission_events = true;
                 let pending = completed.pending;
                 if completed.allowed {
-                    if let (
-                        Some(ImplicitSubmissionTarget::DefaultButton(submitter)),
-                        Some(click_result_id),
-                    ) = (
-                        external_implicit_submission_target_if_current(&self.model, &pending),
-                        pending.click_result_id,
-                    ) {
-                        let event = BrowserTaskEvent::Click { target: submitter };
-                        let current_source = self.model.external_form_submission_source(event);
-                        if current_source
-                            .as_ref()
-                            .is_some_and(|(generation, source_url)| {
-                                *generation == pending.generation
-                                    && *source_url == pending.source_url
-                            })
-                        {
-                            let task = BrowserTask::new(pending.generation, event)
-                                .with_dispatch_result_id(click_result_id);
-                            if self
-                                .submit_browser_task(task)
-                                .is_some_and(|submission| submission.accepted)
-                            {
-                                self.pending_external_form_defaults.push_back(
-                                    PendingExternalFormDefault {
-                                        dispatch_result_id: click_result_id,
-                                        generation: pending.generation,
-                                        source_url: pending.source_url.clone(),
-                                        expected_submitter: Some(submitter),
-                                    },
-                                );
-                                self.pending_implicit_submission_clicks.push_back(
-                                    PendingImplicitSubmissionClick {
-                                        dispatch_result_id: click_result_id,
-                                        generation: pending.generation,
-                                        submitter,
-                                    },
-                                );
-                                replay_implicit_submission_events = false;
+                    if let Some(click_result_id) = pending.click_result_id {
+                        match &pending.source {
+                            ImplicitSubmissionSource::External(source_url) => {
+                                if let Some(ImplicitSubmissionTarget::DefaultButton(submitter)) =
+                                    external_implicit_submission_target_if_current(
+                                        &self.model,
+                                        &pending,
+                                    )
+                                {
+                                    let event = BrowserTaskEvent::Click { target: submitter };
+                                    let current_source =
+                                        self.model.external_form_submission_source(event);
+                                    if current_source.as_ref().is_some_and(
+                                        |(generation, current_url)| {
+                                            *generation == pending.generation
+                                                && current_url == source_url
+                                        },
+                                    ) {
+                                        let task = BrowserTask::new(pending.generation, event)
+                                            .with_dispatch_result_id(click_result_id);
+                                        if self
+                                            .submit_browser_task(task)
+                                            .is_some_and(|submission| submission.accepted)
+                                        {
+                                            self.pending_external_form_defaults.push_back(
+                                                PendingExternalFormDefault {
+                                                    dispatch_result_id: click_result_id,
+                                                    generation: pending.generation,
+                                                    source_url: source_url.clone(),
+                                                    expected_submitter: Some(submitter),
+                                                },
+                                            );
+                                            self.pending_implicit_submission_clicks.push_back(
+                                                PendingImplicitSubmissionClick {
+                                                    dispatch_result_id: click_result_id,
+                                                    generation: pending.generation,
+                                                    submitter,
+                                                },
+                                            );
+                                            replay_implicit_submission_events = false;
+                                        }
+                                    }
+                                }
+                            }
+                            ImplicitSubmissionSource::Fixture => {
+                                if let Some(ImplicitSubmissionTarget::DefaultButton(submitter)) =
+                                    fixture_implicit_submission_target_if_current(
+                                        &self.model,
+                                        &pending,
+                                    )
+                                {
+                                    let event = BrowserTaskEvent::Click { target: submitter };
+                                    let task = BrowserTask::new(pending.generation, event)
+                                        .with_dispatch_result_id(click_result_id);
+                                    if self
+                                        .submit_browser_task(task)
+                                        .is_some_and(|submission| submission.accepted)
+                                    {
+                                        self.pending_implicit_submission_clicks.push_back(
+                                            PendingImplicitSubmissionClick {
+                                                dispatch_result_id: click_result_id,
+                                                generation: pending.generation,
+                                                submitter,
+                                            },
+                                        );
+                                        replay_implicit_submission_events = false;
+                                    }
+                                }
                             }
                         }
                     }
@@ -12382,28 +12476,29 @@ mod demo {
             EventToPresentProbe, ExternalFormSubmission, ExternalHistoryAction,
             ExternalImageAction, ExternalLoadAction, ExternalLoadRequest, ExternalStylesheetAction,
             FixtureAddressEditor, FixtureLocation, FixtureNavigationError, FixtureNavigator,
-            FixturePage, INDEX_HTML, ImplicitSubmissionTarget, InteractiveDemo, LivePageWorker,
-            MAX_ADDRESS_INPUT_BYTES, MAX_HISTORY_ENTRIES, MAX_NAVIGATION_URL_BYTES,
-            MacWindowHandler, MainDocumentFetchError, MainDocumentResponse, NavigationUrl,
-            PRIMARY_DOUBLE_CLICK_THRESHOLDS, PageFocusCandidate, PageFocusKind,
-            PendingExternalFormDefault, PendingImplicitSubmissionClick,
-            PendingImplicitSubmissionKeydown, PendingLabelDefault, PendingLinkDefault,
-            PendingRadioDefault, PendingSingleSelectMenuDefault, PendingTabDefault,
-            PendingTextareaNavigation, PresentationVisualState, PrimaryDoubleClickThresholds,
-            RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS, SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX,
-            SINGLE_SELECT_MENU_VISIBLE_ROWS, ScrollbarAxis, SingleSelectMenuDefaultAction,
-            SnapshotApplyOutcome, VerificationCounters, ZOOM_GROUP_RIGHT_INSET, browser_key,
-            element_with_id, event_kind, external_form_submission_for_activation,
+            FixturePage, INDEX_HTML, ImplicitSubmissionSource, ImplicitSubmissionTarget,
+            InteractiveDemo, LivePageWorker, MAX_ADDRESS_INPUT_BYTES, MAX_HISTORY_ENTRIES,
+            MAX_NAVIGATION_URL_BYTES, MacWindowHandler, MainDocumentFetchError,
+            MainDocumentResponse, NavigationUrl, PRIMARY_DOUBLE_CLICK_THRESHOLDS,
+            PageFocusCandidate, PageFocusKind, PendingExternalFormDefault,
+            PendingImplicitSubmissionClick, PendingImplicitSubmissionKeydown, PendingLabelDefault,
+            PendingLinkDefault, PendingRadioDefault, PendingSingleSelectMenuDefault,
+            PendingTabDefault, PendingTextareaNavigation, PresentationVisualState,
+            PrimaryDoubleClickThresholds, RecentPrimaryClick, SCROLLBAR_THIN_THICKNESS,
+            SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX, SINGLE_SELECT_MENU_VISIBLE_ROWS, ScrollbarAxis,
+            SingleSelectMenuDefaultAction, SnapshotApplyOutcome, VerificationCounters,
+            ZOOM_GROUP_RIGHT_INSET, browser_key, element_with_id, event_kind,
+            external_form_submission_for_activation,
             external_implicit_submission_target_if_current, fixture_form_submission_location,
-            fixture_image_resources, hit_text_input_caret, interactive_demo_window_title,
-            is_event_to_present_input, primary_double_click_matches, resolve_fixture_href,
-            spawn_external_document_worker, take_completed_implicit_submission_click,
-            take_completed_implicit_submission_keydown, take_completed_label_default,
-            take_completed_radio_default, take_completed_single_select_menu_default,
-            take_completed_tab_default, take_completed_textarea_navigation,
-            take_ready_external_form_default, take_ready_implicit_submission_fallback,
-            take_ready_link_default, unicode_word_range_at, verification_pointer_details,
-            verification_targets_changed,
+            fixture_image_resources, fixture_implicit_submission_target_if_current,
+            hit_text_input_caret, interactive_demo_window_title, is_event_to_present_input,
+            primary_double_click_matches, resolve_fixture_href, spawn_external_document_worker,
+            take_completed_implicit_submission_click, take_completed_implicit_submission_keydown,
+            take_completed_label_default, take_completed_radio_default,
+            take_completed_single_select_menu_default, take_completed_tab_default,
+            take_completed_textarea_navigation, take_ready_external_form_default,
+            take_ready_implicit_submission_fallback, take_ready_link_default,
+            unicode_word_range_at, verification_pointer_details, verification_targets_changed,
         };
         use acro_browser::{
             MainDocumentResponseMetadata, StylesheetResponseSet, discover_stylesheet_references,
@@ -17129,7 +17224,9 @@ mod demo {
                 keydown_result_id: 51,
                 click_result_id: Some(52),
                 generation,
-                source_url: NavigationUrl::parse("https://example.test/form").unwrap(),
+                source: ImplicitSubmissionSource::External(
+                    NavigationUrl::parse("https://example.test/form").unwrap(),
+                ),
                 text_input,
                 target: ImplicitSubmissionTarget::DefaultButton(text_input),
             };
@@ -17181,6 +17278,30 @@ mod demo {
             )
             .unwrap();
             assert!(!completed.allowed);
+
+            let mut fixture_pending = pending.clone();
+            fixture_pending.source = ImplicitSubmissionSource::Fixture;
+            let prevented_fixture = result(
+                text_input,
+                PageTaskDispatchOutcome {
+                    keydown: Some(acro_script::ScriptKeyDownDispatchOutcome {
+                        default_prevented: true,
+                        ..acro_script::ScriptKeyDownDispatchOutcome::default()
+                    }),
+                    ..PageTaskDispatchOutcome::default()
+                },
+            );
+            let mut pending_defaults = VecDeque::from([fixture_pending.clone()]);
+            let completed = take_completed_implicit_submission_keydown(
+                &mut pending_defaults,
+                generation,
+                prevented_fixture,
+            )
+            .unwrap();
+            assert!(
+                !completed.allowed,
+                "a prevented fixture keydown skips its click"
+            );
 
             let wrong_target = result(
                 other_target,
@@ -23621,7 +23742,7 @@ mod demo {
                 keydown_result_id: dispatch_result_id,
                 click_result_id: None,
                 generation: request.generation,
-                source_url: request.url.clone(),
+                source: ImplicitSubmissionSource::External(request.url.clone()),
                 text_input: input,
                 target: ImplicitSubmissionTarget::FormFallback(form),
             };
@@ -23648,8 +23769,9 @@ mod demo {
             );
 
             let mut stale_source = pending.clone();
-            stale_source.source_url =
-                NavigationUrl::parse("https://example.test/other-document").unwrap();
+            stale_source.source = ImplicitSubmissionSource::External(
+                NavigationUrl::parse("https://example.test/other-document").unwrap(),
+            );
             let mut submissions = VecDeque::from([submission.clone()]);
             assert!(
                 take_ready_implicit_submission_fallback(
@@ -23735,7 +23857,7 @@ mod demo {
                 keydown_result_id: 0,
                 click_result_id: Some(1),
                 generation: request.generation,
-                source_url: request.url.clone(),
+                source: ImplicitSubmissionSource::External(request.url.clone()),
                 text_input: input,
                 target: ImplicitSubmissionTarget::DefaultButton(submitter),
             };
@@ -23744,8 +23866,9 @@ mod demo {
                 Some(ImplicitSubmissionTarget::DefaultButton(submitter))
             );
             let mut stale_source = pending_keydown.clone();
-            stale_source.source_url =
-                NavigationUrl::parse("https://example.test/other-document").unwrap();
+            stale_source.source = ImplicitSubmissionSource::External(
+                NavigationUrl::parse("https://example.test/other-document").unwrap(),
+            );
             assert_eq!(
                 external_implicit_submission_target_if_current(&model, &stale_source),
                 None
@@ -23870,7 +23993,9 @@ mod demo {
                     keydown_result_id: 10,
                     click_result_id: Some(11),
                     generation,
-                    source_url: NavigationUrl::parse("https://example.test/form").unwrap(),
+                    source: ImplicitSubmissionSource::External(
+                        NavigationUrl::parse("https://example.test/form").unwrap(),
+                    ),
                     text_input: target,
                     target: ImplicitSubmissionTarget::DefaultButton(target),
                 },
@@ -32003,6 +32128,183 @@ mod demo {
                 Some("destination")
             );
             assert!(application.model.navigation.can_go_back());
+            if let Some(worker) = application.page_worker.take() {
+                assert!(matches!(
+                    worker.worker.shutdown(),
+                    Ok(PageWorkerExit::Shutdown {
+                        discarded_queued_tasks: 0,
+                        discarded_active_task: false,
+                    })
+                ));
+            }
+        }
+
+        #[test]
+        fn fixture_implicit_submission_re_resolves_the_current_default_button() {
+            let mut model = rendered_model(800.0);
+            let (input, submitter, submitter_parent) = {
+                let document = &model.retained_document.as_ref().unwrap().1;
+                let submitter = element_with_id(document, "fixture-submit-button").unwrap();
+                (
+                    element_with_id(document, "fixture-submit-query").unwrap(),
+                    submitter,
+                    document.node(submitter).unwrap().parent().unwrap(),
+                )
+            };
+            model.keyboard.set_focused_target(&model.scene, Some(input));
+            let generation = model.document_generation().unwrap();
+            let pending = PendingImplicitSubmissionKeydown {
+                keydown_result_id: 0,
+                click_result_id: Some(1),
+                generation,
+                source: ImplicitSubmissionSource::Fixture,
+                text_input: input,
+                target: ImplicitSubmissionTarget::DefaultButton(submitter),
+            };
+
+            assert_eq!(
+                model.fixture_implicit_submission_target(input),
+                Some(ImplicitSubmissionTarget::DefaultButton(submitter))
+            );
+            assert_eq!(
+                fixture_implicit_submission_target_if_current(&model, &pending),
+                Some(ImplicitSubmissionTarget::DefaultButton(submitter))
+            );
+
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute(submitter, "disabled", "")
+                .unwrap();
+            assert_eq!(
+                fixture_implicit_submission_target_if_current(&model, &pending),
+                None,
+                "a button disabled by the keydown handler is not activated"
+            );
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .remove_element_attribute(submitter, "disabled")
+                .unwrap();
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute(submitter, "type", "button")
+                .unwrap();
+            assert_eq!(
+                fixture_implicit_submission_target_if_current(&model, &pending),
+                None,
+                "a submitter changed to a non-submit button is not activated"
+            );
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .set_element_attribute(submitter, "type", "submit")
+                .unwrap();
+            model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .remove_child(submitter_parent, submitter)
+                .unwrap();
+            assert_eq!(
+                fixture_implicit_submission_target_if_current(&model, &pending),
+                None,
+                "a removed default button is not activated"
+            );
+        }
+
+        #[test]
+        fn fixture_form_submission_uses_implicit_enter_once() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            let (input, submitter) = {
+                let document = &application.model.retained_document.as_ref().unwrap().1;
+                (
+                    element_with_id(document, "fixture-submit-query").unwrap(),
+                    element_with_id(document, "fixture-submit-button").unwrap(),
+                )
+            };
+            application
+                .model
+                .keyboard
+                .set_focused_target(&application.model.scene, Some(input));
+            assert_eq!(
+                application.model.fixture_implicit_submission_target(input),
+                Some(ImplicitSubmissionTarget::DefaultButton(submitter))
+            );
+            let generation = application.model.document_generation().unwrap();
+            let document = application.model.worker_document().unwrap();
+            let worker_waker = application.event_loop_waker.clone().unwrap();
+            let worker = super::spawn_fixture_worker(generation, document, worker_waker).unwrap();
+            application.page_worker = Some(LivePageWorker {
+                generation,
+                external_document: false,
+                external_form_submissions: None,
+                external_document_url: None,
+                worker,
+            });
+            application.next_dispatch_result_id = Some(0);
+
+            let keydown = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap()
+                .page_keydown_task
+                .expect("focused fixture text inputs dispatch Enter keydown");
+            application.submit_page_effects(Some(generation), Some(keydown), None, None, None);
+            assert_eq!(application.model.navigation.history_len(), 1);
+            assert_eq!(application.next_dispatch_result_id, Some(2));
+            assert_eq!(application.pending_implicit_submission_keydowns.len(), 1);
+            assert_eq!(application.pending_default_count(), 2);
+
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.pending_implicit_submission_clicks.len() == 1
+            });
+            assert_eq!(
+                application.pending_implicit_submission_clicks[0].submitter,
+                submitter
+            );
+            assert!(application.pending_external_form_defaults.is_empty());
+
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.model.navigation.location().page == FixturePage::Details
+            });
+            assert_eq!(application.model.navigation.history_len(), 2);
+            assert_eq!(
+                application.model.address.value.as_ref(),
+                "fixture://local/details.html?q=Acrolium#destination"
+            );
+            assert_eq!(
+                application.model.navigation.location().query.as_deref(),
+                Some("q=Acrolium")
+            );
+            assert_eq!(
+                application.model.navigation.location().fragment.as_deref(),
+                Some("destination")
+            );
             if let Some(worker) = application.page_worker.take() {
                 assert!(matches!(
                     worker.worker.shutdown(),
