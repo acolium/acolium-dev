@@ -2,20 +2,60 @@
 
 ## Latest handover — 2026-10-30
 
-- Branch `codex/product-readiness-css-js-2026-10-23`; implementation head `0c99168de89394f32b73983056a7d0e7566dd652` (`browser: expose bounded form query encoding`), parent `edbae368f2c498adc490f35eef0b69e72f795c81`.
-- Commit `0c99168de89394f32b73983056a7d0e7566dd652` extracts the existing bounded `application/x-www-form-urlencoded` encoder into `NavigationUrl::urlencoded_form_query`. Existing HTTPS submission still enforces the complete URL limit and keeps its prior query-replacement and fragment behavior. The new API bounds the encoded query at 8,192 bytes; callers adding it to a separate URL must also bound the complete result. Tests cover output parity, CRLF normalization, Unicode and exact/over-limit queries. The testing index was updated.
-- Fresh exact GPT-6 Luna High review `/root/review_form_query_0c99168d` found no actionable findings against parent `edbae368f2c498adc490f35eef0b69e72f795c81`. The reviewer passed all 18 `navigation_url` integration tests plus exact `git show --check` and `git diff --check`. The author also passed `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-browser --test navigation_url --locked` (18 tests), `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` (exit 0: workspace checks/tests, doctests/examples, 268 interactive-demo tests, strict Clippy, formatting and no-hosted-CI guard), `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, and `./scripts/assert-no-ci.sh`.
-- Before/after: URL-encoded form data was available only by applying it to an HTTPS `NavigationUrl`; the shared bounded query policy is now also available to a non-HTTPS local fixture route without relaxing HTTPS navigation validation.
-- Earlier reset-button work remains complete: `946ed6f83f3af2d74d825af0b74efeb000c981c7` adds script-click reset activation and `d62d00e93cdaacc3c4367c75fc67a2457ad156c9` corrects listener-free activation. Their exact review outcomes and full-gate evidence are recorded in this handover's historical checkpoints.
-- Native interaction remains unverified. App runs are authorized, but the Mac is locked and CUA could not expose an Acrolium window or physical input. Keep deterministic work moving and retry native acceptance only when the desktop is available.
-- **Next bounded target:** implement trusted-fixture submit activation from `HTMLElement.click()` for enabled submit buttons and submit inputs. Dispatch the untrusted `click` first, then a trusted, bubbling, cancelable `submit` event on the current form owner with the activated submitter exposed. A canceled click or submit must suppress the default; listener-free submit events must still reach the default. Carry each uncanceled request through ScriptRuntime and PageWorker with form/submitter identity and the active task generation, then apply it only if that fixture generation is still current. Resolve actions only to the two local `fixture://local/` routes, encode successful controls using the new bounded query helper, replace the action query, preserve its supported fragment, and limit method/encoding/target to GET, `application/x-www-form-urlencoded`, and `_self`. Keep the fixture offline and the script-free external-document path unchanged. Preserve disabled early return, same-element reentry, live type/form-owner resolution, bounded request/result storage and exactly-once application. Keep constraint validation, POST, new browsing contexts, external-page scripts and command/popover defaults out of scope.
-- **Plan correction:** the fresh exact review `/root/review_offline_handover_b4a3b387` of handover commit `b4a3b387902031e3e2f5393ecd114e802c3ed178` found two P2 gaps: `FixtureLocation` did not represent or parse a query, so the 8,192-byte helper limit needed a complete fixture-URL bound and round-trip plan; and same-element click suppression did not prevent a nested submit through a different button in the same form. This correction specifies both before implementation. The current [HTML form submission algorithm](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm) sets a per-form firing-submission-events flag before dispatching `submit` and clears it afterward.
-- **Next bounded target:** implement trusted-fixture submit activation from `HTMLElement.click()` for enabled submit buttons and submit inputs. Dispatch the untrusted `click` first, then a trusted, bubbling, cancelable `submit` event on the current form owner with the activated submitter exposed. A canceled click or submit must suppress the default; listener-free submit events must still reach the default. Carry each uncanceled request through ScriptRuntime and PageWorker with form/submitter identity and the active task generation, then apply it only if that fixture generation is still current. Resolve actions only to the two local `fixture://local/` routes, encode successful controls using the new bounded query helper, replace the action query, preserve its supported fragment, and limit method/encoding/target to GET, `application/x-www-form-urlencoded`, and `_self`. Keep the fixture offline and the script-free external-document path unchanged. Preserve disabled early return, same-element reentry, and a per-form reentry guard set before `submit` dispatch and cleared after dispatch, live type/form-owner resolution, bounded request/result storage and exactly-once application. Keep constraint validation, POST, new browsing contexts, external-page scripts and command/popover defaults out of scope.
-- Add a bounded `query: Option<Box<str>>` to `FixtureLocation` and serialize it before the fragment. Keep both local fixture routes closed to other hosts/schemes; parse the local query when resolving fixture addresses, and cap the complete serialized address at `MAX_NAVIGATION_URL_BYTES` even when the encoded query itself is within its separate 8,192-byte limit. A GET action replaces any query already on the local action URL and retains its supported fragment. Cover fixture-address round trips and exact/over-limit complete URLs.
-- **Verification plan:** add deterministic tests for click and submit cancellation, submit event fields and submitter identity, listener-free dispatch, current form/type after listener mutation, nested same-form activation through a different submitter (no nested submit event/default), independent forms, successful-control ordering, query replacement and fragment retention, unsupported or remote actions, queue saturation, and stale generations. Run focused tests, the full local gate, formatting, diff checks and the no-CI guard. Native UI evidence remains unverified until the desktop is available.
-- **Commit sequence:** commit this handover update and obtain its fresh exact GPT-6 Luna High review before the submit implementation commit. Keep the full submit feature/tests/docs as one coherent implementation commit if its diff remains reviewable; otherwise split only along independently complete behavior. Wait for a fresh exact GPT-6 Luna High review of each commit before creating the next one. Correct actionable findings in separate commits and review them before continuing.
-- **Stop reason and continuation:** the bounded query helper is complete and reviewed; continue with the trusted-fixture submit target. Keep the overall goal active and do not claim full CSS 3.0, ES2026 or browser readiness without matching conformance and native-interaction evidence.
-- **Constraints:** keep the branch local; do not push or create a pull request without explicit authorization; `.github/workflows/` must remain absent. Leave the pre-existing `.gitignore` change and untracked `latest_code_20261030a.zip` and `reference/` untouched and unstaged.
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Head: `b8884bb09147fba7fcbe0a08c53166436147b6c1` (`script: submit trusted fixture GET forms`), parent `5622d87aff3e62561ed23afbb5f1a483e3560ce4`.
+- No pull request is attached to this branch. The branch remains local.
+- Pre-existing `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
+
+### Target pursued and completed
+
+Added bounded GET submission for the compiled Index fixture. Enabled submit buttons and submit inputs now submit after an uncanceled click from host pointer/keyboard activation or trusted-fixture `HTMLElement.click()`. Script `.click()` dispatches its untrusted click first, then a frozen trusted bubbling/cancelable/non-composed submit event with `event.submitter`. Cancellation, per-form reentry, listener exceptions, captured form ownership, current controls and submitter attributes are covered. Requests cross ScriptRuntime and PageWorker in fixed-capacity storage with task, generation, form and submitter identities. The demo accepts only local Index/Details GET actions, serializes supported successful controls, replaces an action query, retains its supported fragment, caps the complete address at 8,192 bytes, and never issues a network request. The script-free HTTPS submission path is unchanged.
+
+The feature commit also updates the architecture, testing and evidence documents and adds `docs/evidence/trusted-fixture-form-submission.md`. Embedded fixture CSS is byte-for-byte unchanged from the parent (2,235 bytes; SHA-256 `96fbc3ae250298f2f0ef2799e901141faec27477c5240d59d88c8c71ad5965c6`). The strict source-preserving scanner reported lexical success and balanced braces; its grammar result is lexical-only/unknown.
+
+### Commits and exact review
+
+- `b8884bb09147fba7fcbe0a08c53166436147b6c1` — `script: submit trusted fixture GET forms`.
+- Fresh GPT-6 Luna High exact review `/root/review_fixture_submit_commit` against parent `5622d87aff3e62561ed23afbb5f1a483e3560ce4` found no actionable issues. The reviewer passed the `acro-dom`, `acro-script`, `acro-browser` and all 271 `interactive_demo` example tests, plus `git diff --check`.
+
+### Verification actually performed
+
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-script element_click_submit_listener_errors_do_not_cancel_the_default --locked` — passed.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-platform-macos --example interactive_demo fixture_form_submission --locked` — passed (2 tests).
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-platform-macos --example interactive_demo --locked` — passed all 271 tests after moving the new fixture form to the end to preserve prior fixture hit geometry.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` — passed (exit 0): workspace checks/tests and doctests, examples (271 interactive-demo and 2 native-render tests), strict Clippy, formatting and the no-hosted-CI guard.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` — passed.
+- `cargo +1.87.0 run -p acro-platform-macos --example interactive_demo --locked` built and launched. CUA reported the Mac is locked and could not expose native apps; the process logged macOS LaunchServices/HIServices connection errors and was stopped. Native rendering and physical input acceptance remain unverified.
+
+### Before/after and limits
+
+Before this slice, the trusted Index fixture had no form submission path. It now supports bounded, offline GET navigation to the compiled Details route with query data. The work does not establish full HTML form conformance, CSS 3.0 coverage, ES2026 coverage, native physical interaction, or general browser readiness. Constraint validation, POST, no-button implicit submission, external actions from trusted fixtures, `requestSubmit()`, general event interfaces and external-page scripts remain unsupported.
+
+### Why this is a checkpoint
+
+The bounded submit-button target is implemented, fully locally gated and exactly reviewed. Continue the overall goal; do not mark Acrolium product-ready or complete the `/goal` from this slice.
+
+### Next bounded target
+
+Implement trusted-fixture implicit Enter submission when a focused supported single-line text input belongs to a form whose first submit button is currently enabled and supported. Dispatch and honor the cancelable Enter `keydown` first. If allowed, re-resolve the current default button and enqueue one trusted host click through the existing bounded task/result path; then reuse the submit-button path. Cover cancellation, changed/disabled/removed default buttons, event order and submitter identity, duplicate suppression, queue limits, and stale generations. Keep no-submit-button fallback, validation, `requestSubmit()`, external-page scripts and network actions out of scope.
+
+### Invariants and recommended first actions
+
+- Keep task/result identities tied to the current navigation generation; apply no stale default after navigation.
+- Preserve keydown-before-click-before-submit ordering and the existing per-form reentry guard.
+- Reuse `Document::implicit_submission_info`, the current pending-default capacity policy, and the trusted-fixture task runner where they satisfy the contract; do not add an unbounded side queue.
+- Inspect `external_implicit_submission_target`, the existing Enter keydown completion path and its tests in `crates/acro-platform-macos/examples/interactive_demo.rs`; inspect the related DOM implicit-submission tests in `crates/acro-dom/src/lib.rs` and worker task contracts before editing.
+- Keep the local fixture offline and keep the static HTTPS worker script-free. Native UI evidence requires an unlocked desktop; do not treat deterministic tests as physical-device acceptance.
+- Review every exact commit with a fresh GPT-6 Luna High sub-agent before creating the next commit; correct findings in their own reviewed commits.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit authorization.
+- Keep `.github/workflows/` absent.
+- Leave the unrelated `.gitignore` addition, untracked archive and `reference/` directory untouched and unstaged.
+
 
 ## Historical checkpoint — before reset-button work (superseded)
 
