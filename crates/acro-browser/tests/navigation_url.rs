@@ -106,6 +106,41 @@ fn form_data_accepts_the_dom_entry_iterator_directly() {
 }
 
 #[test]
+fn form_query_encoding_matches_navigation_submission_policy() {
+    let entries = [
+        ("q", "a b&c=✓"),
+        ("line\nname", "first\r\nsecond"),
+        ("empty", ""),
+    ];
+
+    let query = NavigationUrl::urlencoded_form_query(entries).unwrap();
+    let action = NavigationUrl::parse("https://example.test/search?old=value#results").unwrap();
+    let submitted = action.with_urlencoded_form_data(entries).unwrap();
+
+    assert_eq!(
+        query.as_ref(),
+        "q=a+b%26c%3D%E2%9C%93&line%0D%0Aname=first%0D%0Asecond&empty="
+    );
+    assert_eq!(
+        submitted.as_str(),
+        format!("https://example.test/search?{query}#results")
+    );
+}
+
+#[test]
+fn form_query_encoding_observes_the_shared_byte_limit() {
+    let value = "a".repeat(MAX_NAVIGATION_URL_BYTES - 1);
+    let accepted = NavigationUrl::urlencoded_form_query([("", value.as_str())]).unwrap();
+    assert_eq!(accepted.len(), MAX_NAVIGATION_URL_BYTES);
+
+    let overlong = format!("{value}a");
+    assert_eq!(
+        NavigationUrl::urlencoded_form_query([("", overlong.as_str())]),
+        Err(NavigationUrlError::TooLong)
+    );
+}
+
+#[test]
 fn form_data_values_accept_owned_as_ref_pairs() {
     let action = NavigationUrl::parse("https://example.test/search?old=value").unwrap();
     let submitted = action

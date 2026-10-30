@@ -70,6 +70,23 @@ impl NavigationUrl {
         self.with_urlencoded_form_items(entries)
     }
 
+    /// Encodes bounded `application/x-www-form-urlencoded` entries as a query string.
+    ///
+    /// Names and values are UTF-8 encoded, spaces become `+`, and line endings are normalized
+    /// to CRLF before percent encoding. The encoded query is limited to
+    /// [`MAX_NAVIGATION_URL_BYTES`]; callers adding it to another URL must also bound the full
+    /// resulting URL.
+    pub fn urlencoded_form_query<Entries, Name, Value>(
+        entries: Entries,
+    ) -> Result<Box<str>, NavigationUrlError>
+    where
+        Entries: IntoIterator<Item = (Name, Value)>,
+        Name: AsRef<str>,
+        Value: AsRef<str>,
+    {
+        encode_urlencoded_form_items(entries, MAX_NAVIGATION_URL_BYTES).map(String::into_boxed_str)
+    }
+
     /// Replaces this URL's query with bounded form data from values implementing `AsRef<str>`.
     pub fn with_urlencoded_form_data_values<Entries, Name, Value>(
         &self,
@@ -97,19 +114,7 @@ impl NavigationUrl {
         let query_capacity = MAX_NAVIGATION_URL_BYTES
             .checked_sub(url.as_str().len().saturating_add(1))
             .ok_or(NavigationUrlError::TooLong)?;
-        let mut query = String::with_capacity(query_capacity);
-        let mut first = true;
-
-        for (name, value) in entries {
-            if !first {
-                push_bounded(&mut query, b'&', query_capacity)?;
-            }
-            first = false;
-            push_form_text(&mut query, name.as_ref(), query_capacity)?;
-            push_bounded(&mut query, b'=', query_capacity)?;
-            push_form_text(&mut query, value.as_ref(), query_capacity)?;
-        }
-
+        let query = encode_urlencoded_form_items(entries, query_capacity)?;
         url.set_query(Some(&query));
         Self::from_url(url, false)
     }
@@ -210,6 +215,31 @@ fn push_form_text(
         index += 1;
     }
     Ok(())
+}
+
+fn encode_urlencoded_form_items<Entries, Name, Value>(
+    entries: Entries,
+    capacity: usize,
+) -> Result<String, NavigationUrlError>
+where
+    Entries: IntoIterator<Item = (Name, Value)>,
+    Name: AsRef<str>,
+    Value: AsRef<str>,
+{
+    let mut query = String::with_capacity(capacity);
+    let mut first = true;
+
+    for (name, value) in entries {
+        if !first {
+            push_bounded(&mut query, b'&', capacity)?;
+        }
+        first = false;
+        push_form_text(&mut query, name.as_ref(), capacity)?;
+        push_bounded(&mut query, b'=', capacity)?;
+        push_form_text(&mut query, value.as_ref(), capacity)?;
+    }
+
+    Ok(query)
 }
 
 fn push_form_byte(
