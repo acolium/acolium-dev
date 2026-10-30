@@ -32,8 +32,9 @@ retain no sidecar allocation.
 CSS 2.2 defines absolute boxes as out of flow and resolves their offsets against a containing block
 ([§9.3.1–9.3.2](https://www.w3.org/TR/CSS22/visuren.html#position-props),
 [§9.6](https://www.w3.org/TR/CSS22/visuren.html#absolute-positioning)). For a fixed-size absolute
-box, its horizontal over-constraint rule favors `left` in LTR, and its vertical rule ignores
-`bottom` when both vertical insets are specified ([§10.6.4](https://www.w3.org/TR/CSS22/visudet.html#abs-non-replaced-height)).
+box, its horizontal over-constraint rule favors `left` in LTR ([§10.3.7](https://www.w3.org/TR/CSS22/visudet.html#abs-non-replaced-width)),
+and its vertical rule ignores `bottom` when both vertical insets are specified
+([§10.6.4](https://www.w3.org/TR/CSS22/visudet.html#abs-non-replaced-height)).
 Its stack-level paint model is specified in [§9.9.1](https://www.w3.org/TR/CSS22/visuren.html#z-index).
 Acrolium currently assumes LTR because `direction` is unsupported. Its direct sibling order is a
 bounded implementation rule, not full stacking-context conformance. Auto/intrinsic sizing,
