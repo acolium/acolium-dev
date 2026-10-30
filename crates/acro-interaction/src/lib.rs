@@ -471,6 +471,10 @@ impl ElementKeyboardController {
         (self.active && self.focused_target == Some(target)).then_some(target)
     }
 
+    pub fn cancel_space_key_press(&mut self) {
+        self.space_pressed_target = None;
+    }
+
     pub fn set_active(&mut self, active: bool) {
         self.active = active;
         if !active {
@@ -4291,6 +4295,21 @@ mod tests {
         )]));
         controller.scene_changed(&scene);
         assert_eq!(controller.focused_target(), None);
+        assert_eq!(controller.space_key_up(&scene), None);
+    }
+
+    #[test]
+    fn element_keyboard_space_press_can_be_canceled_without_blurring() {
+        let scene = scene_with_text(&[(1, "button", Rect::new(0.0, 0.0, 40.0, 10.0), 0)]);
+        let target = NodeId::from_index(1).unwrap();
+        let mut controller = ElementKeyboardController::default();
+
+        controller.set_focused_target(&scene, Some(target));
+        controller.space_key_down(&scene);
+        controller.cancel_space_key_press();
+
+        assert_eq!(controller.focused_target(), Some(target));
+        assert_eq!(controller.space_pressed_target(), None);
         assert_eq!(controller.space_key_up(&scene), None);
     }
 

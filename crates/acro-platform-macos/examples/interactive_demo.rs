@@ -2186,6 +2186,9 @@ mod demo {
                         return Ok(effects);
                     }
                     self.cancel_scrollbar_pointer_capture();
+                    self.keyboard.cancel_space_key_press();
+                    self.chrome_pressed_space = None;
+                    self.chrome_pressed_pointer = None;
                     self.metrics = Some(metrics);
                     let seek_fragment = self.rendered_page != Some(self.navigation.location().page);
                     let preserve_focus = self.document_generation.is_some()
@@ -26114,6 +26117,87 @@ mod demo {
                 action => panic!("keyboard activation should submit a load: {action:?}"),
             };
             assert_eq!(request.url.as_str(), "https://example.test/resize-keyboard");
+        }
+
+        #[test]
+        fn external_checkbox_space_press_is_cancelled_by_viewport_resize() {
+            let mut model = rendered_model(520.0);
+            model.test_page_coordinates = false;
+            load_external_html(
+                &mut model,
+                "https://example.test/index.html",
+                "<html><head><style>#fixed-checkbox{display:block;width:24px;height:24px}</style></head><body><input id='fixed-checkbox' type='checkbox'></body></html>",
+            );
+            let target = element_with_id(
+                &model.retained_document.as_ref().unwrap().1,
+                "fixed-checkbox",
+            )
+            .expect("the checkbox is present in the external document");
+            model.refresh_page_focus_candidates();
+            let focus_attempt_limit = CHROME_CONTROLS
+                .iter()
+                .filter(|control| model.chrome_control_enabled(**control))
+                .count()
+                .saturating_add(model.page_focus_candidates.len())
+                .saturating_add(1);
+            let window = WindowId::new(1);
+            for _ in 0..focus_attempt_limit {
+                if model.focus_target() == Some(target) {
+                    break;
+                }
+                model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Tab,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+            }
+            assert_eq!(model.focus_target(), Some(target));
+
+            model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.keyboard.space_pressed_target(), Some(target));
+
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: metrics_with_width(600.0, 640.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.focus_target(), Some(target));
+            assert_eq!(model.keyboard.space_pressed_target(), None);
+            assert_eq!(model.active_style_target(), None);
+
+            let effects = model
+                .event(
+                    PlatformEvent::KeyUp {
+                        window,
+                        key: KeyboardKey::Space,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(!matches!(
+                effects.page_task,
+                Some(BrowserTaskEvent::KeyboardActivate { target: activated, .. })
+                    if activated == target
+            ));
         }
 
         #[test]
