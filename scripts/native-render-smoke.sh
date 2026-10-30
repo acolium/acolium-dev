@@ -252,7 +252,7 @@ for name in names:
         + metadata["renderer_frame_target_bytes"]
         + metadata["renderer_opacity_target_retained_bytes"]
         + metadata["renderer_opacity_composite_vertex_buffer_bytes"]
-        + 32
+        + 48
         + status["reload_blit_buffer_bytes"]
         + metadata["renderer_vertex_buffer_capacity_bytes"]
         + metadata["renderer_viewport_overlay_vertex_buffer_capacity_bytes"]
