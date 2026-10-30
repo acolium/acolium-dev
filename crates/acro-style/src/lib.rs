@@ -1862,7 +1862,7 @@ fn sanitize_absolute_positions(document: &Document, styles: &mut [ComputedStyle]
 
         let supported = matches!(document.node(node_id).map(|node| node.kind()),
             Some(NodeKind::Element(element))
-                if !matches!(element.tag_name.as_ref(), "html" | "body" | "img" | "input" | "textarea" | "br" | "table" | "tr" | "td" | "th" | "caption"))
+                if supports_absolute_block_tag(&element.tag_name))
             && style.display == Display::Block
             && document
                 .node(node_id)
@@ -1892,6 +1892,44 @@ fn sanitize_absolute_positions(document: &Document, styles: &mut [ComputedStyle]
             }
         }
     }
+}
+
+fn supports_absolute_block_tag(tag_name: &str) -> bool {
+    !matches!(
+        tag_name,
+        "area"
+            | "audio"
+            | "body"
+            | "br"
+            | "button"
+            | "canvas"
+            | "caption"
+            | "col"
+            | "colgroup"
+            | "datalist"
+            | "embed"
+            | "html"
+            | "iframe"
+            | "img"
+            | "input"
+            | "math"
+            | "meter"
+            | "object"
+            | "optgroup"
+            | "option"
+            | "progress"
+            | "select"
+            | "source"
+            | "svg"
+            | "table"
+            | "td"
+            | "textarea"
+            | "th"
+            | "track"
+            | "tr"
+            | "video"
+            | "wbr"
+    )
 }
 
 #[cfg(test)]
@@ -6091,10 +6129,20 @@ mod tests {
 
     #[test]
     fn absolute_position_is_limited_to_definite_blocks_in_supported_containers() {
-        let document = parse(
+        let mut html = String::from(
             "<div id='viewport' style='position:absolute;left:6px;top:10px;width:25px;height:30px'></div><div id='outer' style='position:relative'><div id='inner' style='position:absolute;left:2px;top:3px;width:20px;height:10px'></div><div><div id='nested-static' style='position:absolute;left:2px;top:3px;width:20px;height:10px'></div></div></div><div id='auto' style='position:absolute;left:2px;top:3px;height:10px'></div><div id='margined' style='position:absolute;left:2px;top:3px;width:20px;height:10px;margin-left:1px'></div><span id='inline-parent' style='position:relative'><div id='inline-child' style='display:block;position:absolute;left:2px;top:3px;width:20px;height:10px'></div></span>",
-        )
-        .unwrap();
+        );
+        let unsupported_tags = [
+            "area", "audio", "button", "canvas", "datalist", "embed", "iframe", "img", "input",
+            "math", "meter", "object", "optgroup", "option", "progress", "select", "source", "svg",
+            "textarea", "track", "video",
+        ];
+        for (index, tag_name) in unsupported_tags.iter().enumerate() {
+            html.push_str(&format!(
+                "<{tag_name} id='unsupported-{index}' style='display:block;position:absolute;left:2px;top:3px;width:20px;height:10px'></{tag_name}>"
+            ));
+        }
+        let document = parse(&html).unwrap();
         let styles = compute_styles(&document);
 
         assert_eq!(
@@ -6108,6 +6156,14 @@ mod tests {
         for id in ["nested-static", "auto", "margined", "inline-child"] {
             assert_eq!(
                 styles.get(node_with_id(&document, id)).position,
+                Position::Static,
+                "{id}"
+            );
+        }
+        for index in 0..unsupported_tags.len() {
+            let id = format!("unsupported-{index}");
+            assert_eq!(
+                styles.get(node_with_id(&document, &id)).position,
                 Position::Static,
                 "{id}"
             );

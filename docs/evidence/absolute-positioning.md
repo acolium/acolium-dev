@@ -5,10 +5,11 @@
 The parser recognizes `position:absolute`. Style resolution keeps it only for ordinary
 non-replaced `display:block` elements with finite, nonnegative definite width and height, required
 `left` and `top` lengths, `right` and `bottom` set to `auto`, zero margins, and initial min/max size
-constraints. The element must be a direct child of its nearest positioned block/flex ancestor, or a
-direct child of `html`/`body` when no positioned ancestor exists. Other targets reset to static.
-This narrow contract avoids approximating the static-position and ancestor paint-layer rules for
-unsupported tree shapes.
+constraints. The element must be a supported ordinary block tag and a direct child of its nearest
+positioned block/flex ancestor, or a direct child of `html`/`body` when no positioned ancestor
+exists. Replaced controls, media/embedded content, table participants and other special layout tags
+reset to static. This narrow contract avoids approximating the static-position and ancestor
+paint-layer rules for unsupported tree shapes.
 
 Offsets are measured from the positioned ancestor's padding edge and include its existing relative
 visual translation. With no positioned ancestor, the viewport origin is used. The absolute box and
