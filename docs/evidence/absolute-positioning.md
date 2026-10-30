@@ -2,13 +2,13 @@
 
 ## Supported slice
 
-The parser recognizes `position:absolute`, the physical `inset` shorthand, and the logical
-`inset-block`/`inset-inline` shorthands under the default horizontal-tb, LTR mapping. The physical
-shorthand expands one to four `auto` or supported absolute-length values to `top`, `right`,
-`bottom`, and `left` using the standard side-copy mapping; logical shorthands map block start/end
-to top/bottom and inline start/end to left/right. Spaced absolute-length `calc()` expressions
-remain one component. Percentages, logical inset longhands, `direction` and `writing-mode` remain
-unsupported. Style resolution keeps absolute positioning only for ordinary
+The parser recognizes `position:absolute`, the physical `inset` shorthand, and logical inset
+shorthands and longhands under the default horizontal-tb, LTR mapping. The physical shorthand
+expands one to four `auto` or supported absolute-length values to `top`, `right`, `bottom`, and
+`left` using the standard side-copy mapping; logical shorthands map block start/end to top/bottom
+and inline start/end to left/right, and logical longhands map to the corresponding physical side.
+Spaced absolute-length `calc()` expressions remain one component. Percentages, `direction` and
+`writing-mode` remain unsupported. Style resolution keeps absolute positioning only for ordinary
 non-replaced `display:block` elements with finite, nonnegative definite width and height, zero
 margins, initial min/max size constraints, and at least one finite length inset per axis: `left` or
 `right`, and `top` or `bottom`. When both horizontal insets are finite, `left` wins under the
@@ -53,10 +53,11 @@ remain unsupported.
 - `tests/fixtures/absolute-position.html` covers longhand-equivalent left/top and right/bottom
   placement through `inset`, opposing insets through `inset-block`/`inset-inline`, a nested relative
   containing block, margin-collapsing siblings and a following normal-flow sibling.
-- `acro-style` tests cover physical one-to-four mapping and logical one/two-value mapping, repeated
-  second values, `auto`, spaced absolute-length `calc()`, atomic invalid-value rejection, source
-  order/`!important`, sparse edge metadata and memory accounting, acceptance of the bounded shape,
-  opposing-inset precedence, and fallback for bottom-only placement in an auto-height parent.
+- `acro-style` tests cover physical one-to-four mapping, logical shorthand one/two-value mapping,
+  and all four logical longhand aliases; they also cover repeated second values, `auto`, spaced
+  absolute-length `calc()`, atomic invalid-value rejection, source order/`!important`, sparse edge
+  metadata and memory accounting, acceptance of the bounded shape, opposing-inset precedence, and
+  fallback for bottom-only placement in an auto-height parent.
 - `acro-layout` tests cover both padding-edge axes, viewport-root dimensions, relative-parent
   translation, parent flow restoration, visible extents, scroll ranges and exclusion from flex
   sizing.

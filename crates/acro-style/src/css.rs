@@ -3750,6 +3750,19 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::Bottom)
                 .into_iter()
                 .collect(),
+            "inset-block-start" => parse_offset(value).map(Property::Top).into_iter().collect(),
+            "inset-block-end" => parse_offset(value)
+                .map(Property::Bottom)
+                .into_iter()
+                .collect(),
+            "inset-inline-start" => parse_offset(value)
+                .map(Property::Left)
+                .into_iter()
+                .collect(),
+            "inset-inline-end" => parse_offset(value)
+                .map(Property::Right)
+                .into_iter()
+                .collect(),
             "inset" => parse_inset_shorthand(value),
             "inset-block" => parse_logical_inset_shorthand(value, InsetAxis::Block),
             "inset-inline" => parse_logical_inset_shorthand(value, InsetAxis::Inline),
@@ -7482,6 +7495,25 @@ mod tests {
         );
         assert!(parse_declarations(
             "inset-block:; inset-block: 1px 2px 3px; inset-inline: 1% 2px; inset-inline: 1em; inset-inline: calc(1px +);"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_logical_inset_longhands_and_rejects_unsupported_values() {
+        assert_eq!(
+            parse_declarations(
+                "inset-block-start: auto; inset-block-end: 1px; inset-inline-start: calc(1pc + 12px); inset-inline-end: -2px;"
+            ),
+            [
+                Property::Top(None),
+                Property::Bottom(Some(1.0)),
+                Property::Left(Some(28.0)),
+                Property::Right(Some(-2.0)),
+            ]
+        );
+        assert!(parse_declarations(
+            "inset-block-start: 1%; inset-block-end: 1em; inset-inline-start: calc(1px +); inset-inline-end: calc(1px + 2em);"
         )
         .is_empty());
     }

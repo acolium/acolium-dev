@@ -6466,6 +6466,49 @@ mod tests {
     }
 
     #[test]
+    fn logical_inset_longhands_follow_the_horizontal_ltr_cascade_mapping() {
+        let document = parse(
+            "<style>#physical-last { position:relative; inset-inline-start:1px; left:3px; inset-block-end:4px; bottom:6px; } #logical-last { position:relative; left:3px; inset-inline-start:1px; bottom:6px; inset-block-end:4px; } #important { position:relative; inset-block-start:2px !important; top:9px; } #important-order { position:relative; inset-inline-end:2px !important; right:9px !important; }</style><div id='physical-last'></div><div id='logical-last'></div><div id='important'></div><div id='important-order'></div><div id='absolute-start' style='position:absolute;inset-inline-start:3px;inset-block-start:2px;width:20px;height:10px'></div><div id='absolute-end' style='position:absolute;inset-inline-end:6px;inset-block-end:4px;width:20px;height:10px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        for (id, x, y) in [
+            ("physical-last", 3.0, -6.0),
+            ("logical-last", 1.0, -4.0),
+            ("important", 0.0, 2.0),
+            ("important-order", -9.0, 0.0),
+        ] {
+            let style = style_for(id);
+            assert_eq!(style.position, Position::Relative, "{id}");
+            assert_eq!(style.relative_offset_x, x, "{id}");
+            assert_eq!(style.relative_offset_y, y, "{id}");
+        }
+
+        let absolute_start = style_for("absolute-start");
+        assert_eq!(absolute_start.position, Position::Absolute);
+        assert_eq!(absolute_start.relative_offset_x, 3.0);
+        assert_eq!(absolute_start.relative_offset_y, 2.0);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "absolute-start")),
+            AbsoluteInsetEdges::default()
+        );
+
+        let absolute_end = style_for("absolute-end");
+        assert_eq!(absolute_end.position, Position::Absolute);
+        assert_eq!(absolute_end.relative_offset_x, 6.0);
+        assert_eq!(absolute_end.relative_offset_y, 4.0);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "absolute-end")),
+            AbsoluteInsetEdges {
+                right: true,
+                bottom: true,
+            }
+        );
+    }
+
+    #[test]
     fn descendant_and_child_selectors_match_dom_ancestry_with_specificity() {
         let document = parse(include_str!(
             "../../../tests/fixtures/selector-combinators.html"

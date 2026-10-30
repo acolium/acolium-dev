@@ -274,8 +274,9 @@ DOM tests cover initially false state, lazy one-bit-per-node storage and memory 
 
 The bounded `position:absolute` slice has parser/cascade tests for one inset per axis, the physical
 `inset` shorthand's one-to-four side mapping, and logical `inset-block`/`inset-inline` mapping under
-the horizontal-tb LTR model, including repeated second values, `auto`, spaced absolute-length
-`calc()`, atomic invalid-value rejection, source order and `!important`. It also covers left/top
+the horizontal-tb LTR model, plus all four logical inset longhands as aliases of their physical
+edges. Coverage includes repeated second values, `auto`, spaced absolute-length `calc()`, atomic
+invalid-value rejection, physical/logical source order and `!important`. It also covers left/top
 precedence for fixed-size opposing inset pairs, auto-height bottom-only fallback, and sparse
 right/bottom edge metadata. Layout tests cover left/top and right/bottom
 padding-edge coordinates, LTR/top precedence for opposing insets, viewport dimensions,

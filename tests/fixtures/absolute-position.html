@@ -1,11 +1,11 @@
 <style>
-#outer { position: relative; left: 10px; top: 5px; width: 60px; padding: 2px; }
+#outer { position: relative; inset-inline-start: 10px; inset-block-start: 5px; width: 60px; padding: 2px; }
 #before { height: 10px; margin-bottom: 3px; }
 #direct { position: absolute; inset: 30px auto auto 6px; width: 20px; height: 12px; background-color: #123456; }
 #overconstrained { position: absolute; inset-inline: 4px 1px; inset-block: 40px 2px; width: 12px; height: 6px; background-color: #abcdef; }
 #after { height: 8px; margin-top: 5px; }
-#inner { position: relative; left: 3px; top: 4px; width: 40px; height: 12px; }
-#nested { position: absolute; inset: auto 2px 3px auto; width: 10px; height: 6px; }
+#inner { position: relative; inset-inline-start: 3px; inset-block-start: 4px; width: 40px; height: 12px; }
+#nested { position: absolute; inset-inline-end: 2px; inset-block-end: 3px; width: 10px; height: 6px; }
 #outside { height: 5px; }
 </style>
 <div id="outer">
