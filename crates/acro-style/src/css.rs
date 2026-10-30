@@ -3751,6 +3751,8 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .into_iter()
                 .collect(),
             "inset" => parse_inset_shorthand(value),
+            "inset-block" => parse_logical_inset_shorthand(value, InsetAxis::Block),
+            "inset-inline" => parse_logical_inset_shorthand(value, InsetAxis::Inline),
             "font-size" => parse_font_size(value)
                 .map(Property::FontSize)
                 .into_iter()
@@ -4267,6 +4269,37 @@ fn parse_inset_shorthand(source: &str) -> Vec<Property> {
         Property::Bottom(bottom),
         Property::Left(left),
     ]
+}
+
+#[derive(Clone, Copy)]
+enum InsetAxis {
+    Block,
+    Inline,
+}
+
+fn parse_logical_inset_shorthand(source: &str, axis: InsetAxis) -> Vec<Property> {
+    let mut components = [""; 3];
+    let Some(count) = split_top_level_components(source, &mut components) else {
+        return Vec::new();
+    };
+    if !(1..=2).contains(&count) {
+        return Vec::new();
+    }
+    let Some(start) = parse_offset(components[0]) else {
+        return Vec::new();
+    };
+    let end = if count == 2 {
+        let Some(end) = parse_offset(components[1]) else {
+            return Vec::new();
+        };
+        end
+    } else {
+        start
+    };
+    match axis {
+        InsetAxis::Block => vec![Property::Top(start), Property::Bottom(end)],
+        InsetAxis::Inline => vec![Property::Left(start), Property::Right(end)],
+    }
 }
 
 fn parse_border_radius(source: &str) -> Option<[RadiusPair; 4]> {
@@ -7426,6 +7459,29 @@ mod tests {
         );
         assert!(parse_declarations(
             "inset:; inset: 1px 2px 3px 4px 5px; inset: 1%; inset: 1em; inset: calc(1px + 2%); inset: calc(1px +);"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_logical_inset_shorthands_and_rejects_invalid_values_atomically() {
+        assert_eq!(
+            parse_declarations(
+                "inset-block: 1px; inset-block: 2px 3px; inset-inline: auto; inset-inline: calc(1pc + 12px) auto;"
+            ),
+            [
+                Property::Top(Some(1.0)),
+                Property::Bottom(Some(1.0)),
+                Property::Top(Some(2.0)),
+                Property::Bottom(Some(3.0)),
+                Property::Left(None),
+                Property::Right(None),
+                Property::Left(Some(28.0)),
+                Property::Right(None),
+            ]
+        );
+        assert!(parse_declarations(
+            "inset-block:; inset-block: 1px 2px 3px; inset-inline: 1% 2px; inset-inline: 1em; inset-inline: calc(1px +);"
         )
         .is_empty());
     }

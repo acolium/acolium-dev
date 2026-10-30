@@ -6420,6 +6420,52 @@ mod tests {
     }
 
     #[test]
+    fn logical_inset_shorthands_follow_the_horizontal_ltr_cascade_mapping() {
+        let document = parse(
+            "<style>#rule-before { position:relative; inset-inline:1px 2px; left:3px; } #rule-after { position:relative; left:3px; inset-inline:1px 2px; } #important { position:relative; inset-block:2px !important; top:9px; } #important-order { position:relative; inset-block:2px !important; top:9px !important; }</style><div id='block-one' style='position:relative;inset-block:4px'></div><div id='block-pair' style='position:relative;inset-block:3px 6px'></div><div id='block-end' style='position:relative;inset-block:auto 5px'></div><div id='inline-one' style='position:relative;inset-inline:2px'></div><div id='inline-pair' style='position:relative;inset-inline:3px 4px'></div><div id='inline-end' style='position:relative;inset-inline:auto 7px'></div><div id='calc' style='position:relative;inset-inline:calc(1pc + 12px) auto'></div><div id='rule-before'></div><div id='rule-after'></div><div id='important'></div><div id='important-order'></div><div id='absolute-end' style='position:absolute;inset-inline:auto 6px;inset-block:auto 4px;width:20px;height:10px'></div><div id='absolute-pair' style='position:absolute;inset-inline:4px 5px;inset-block:2px 3px;width:20px;height:10px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        for (id, x, y) in [
+            ("block-one", 0.0, 4.0),
+            ("block-pair", 0.0, 3.0),
+            ("block-end", 0.0, -5.0),
+            ("inline-one", 2.0, 0.0),
+            ("inline-pair", 3.0, 0.0),
+            ("inline-end", -7.0, 0.0),
+            ("calc", 28.0, 0.0),
+            ("rule-before", 3.0, 0.0),
+            ("rule-after", 1.0, 0.0),
+            ("important", 0.0, 2.0),
+            ("important-order", 0.0, 9.0),
+        ] {
+            let style = style_for(id);
+            assert_eq!(style.position, Position::Relative, "{id}");
+            assert_eq!(style.relative_offset_x, x, "{id}");
+            assert_eq!(style.relative_offset_y, y, "{id}");
+        }
+        assert_eq!(style_for("absolute-end").position, Position::Absolute);
+        assert_eq!(style_for("absolute-pair").position, Position::Absolute);
+        assert_eq!(style_for("absolute-end").relative_offset_x, 6.0);
+        assert_eq!(style_for("absolute-end").relative_offset_y, 4.0);
+        assert_eq!(style_for("absolute-pair").relative_offset_x, 4.0);
+        assert_eq!(style_for("absolute-pair").relative_offset_y, 2.0);
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "absolute-end")),
+            AbsoluteInsetEdges {
+                right: true,
+                bottom: true,
+            }
+        );
+        assert_eq!(
+            styles.absolute_inset_edges(node_with_id(&document, "absolute-pair")),
+            AbsoluteInsetEdges::default()
+        );
+    }
+
+    #[test]
     fn descendant_and_child_selectors_match_dom_ancestry_with_specificity() {
         let document = parse(include_str!(
             "../../../tests/fixtures/selector-combinators.html"
