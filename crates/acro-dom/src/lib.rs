@@ -3655,7 +3655,7 @@ impl Document {
         Some(false)
     }
 
-    /// Resolves the reset-form owner for a trusted click targeting a reset button or input.
+    /// Resolves the reset-form owner for a click targeting a reset button or input.
     ///
     /// The nearest button or reset input decides activation. Its current `type` and `form`
     /// attributes are read when called, after click listeners may have changed them. Connected
@@ -3674,10 +3674,35 @@ impl Document {
                     {
                         return None;
                     }
+                    if self.is_within_disabled_supported_form_control(node_id) {
+                        return None;
+                    }
                     return self.form_associated_control_owner(node_id);
                 }
                 if is_reset_input(element) {
+                    if self.is_within_disabled_supported_form_control(node_id) {
+                        return None;
+                    }
                     return self.form_associated_control_owner(node_id);
+                }
+            }
+            current = node.parent();
+        }
+        None
+    }
+
+    /// Captures the activation control for a click before its listeners can mutate the tree.
+    #[must_use]
+    pub fn reset_control_activation_target(&self, target: NodeId) -> Option<NodeId> {
+        let mut current = Some(target);
+        while let Some(node_id) = current {
+            let node = self.node(node_id)?;
+            if let NodeKind::Element(element) = node.kind() {
+                if element.tag_name.eq_ignore_ascii_case("button") {
+                    return Some(node_id);
+                }
+                if node_id == target && element.tag_name.eq_ignore_ascii_case("input") {
+                    return Some(node_id);
                 }
             }
             current = node.parent();

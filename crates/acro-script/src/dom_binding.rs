@@ -3406,8 +3406,10 @@ const DOM_BOOTSTRAP: &str = r#"
   const cacheDelete = Map.prototype.delete;
   const setHas = Set.prototype.has;
   const setAdd = Set.prototype.add;
+  const setClear = Set.prototype.clear;
   const setDelete = Set.prototype.delete;
   const clickInProgress = new SetCtor();
+  const formResetInProgress = new SetCtor();
   const clickActivationTags = new SetCtor([
     "BUTTON", "INPUT", "LABEL", "OPTION", "SELECT", "SUMMARY", "TEXTAREA"
   ]);
@@ -3513,6 +3515,15 @@ const DOM_BOOTSTRAP: &str = r#"
   let wrapperGeneration = null;
   let dispatchDepth = 0;
   const generationKey = (runtime, generation, type) => `${runtime}:${generation}:${type}`;
+  const formResetKey = (runtime, generation, node) => `${runtime}:${generation}:${node}`;
+  const beginFormReset = (runtime, generation, node) => {
+    const key = formResetKey(runtime, generation, node);
+    if (apply(setHas, formResetInProgress, [key])) return false;
+    apply(setAdd, formResetInProgress, [key]);
+    return true;
+  };
+  const endFormReset = (runtime, generation, node) =>
+    apply(setDelete, formResetInProgress, [formResetKey(runtime, generation, node)]);
   const buildClassListApi = () => {
     const classLists = new WeakMap();
     const classListOwners = new WeakMap();
@@ -3774,6 +3785,7 @@ const DOM_BOOTSTRAP: &str = r#"
         frame.dispatchState.inPassiveListener = false;
       }
     }
+    apply(setClear, formResetInProgress, []);
     if (!resetListeners) return;
     apply(cacheClear, wrappers, []);
     apply(cacheClear, eventListeners, []);
@@ -4017,6 +4029,18 @@ const DOM_BOOTSTRAP: &str = r#"
       "click", handle.runtime, handle.generation, handle.node, "", false,
       null, null, 0, 0, 0, handle, false, true
     );
+  const resetFormWithEvent = handle => {
+    if (!beginFormReset(handle.runtime, handle.generation, handle.node)) return;
+    try {
+      const outcome = dispatchEvent(
+        "reset", handle.runtime, handle.generation, handle.node, "", false,
+        null, null, 0, 0, 0, handle, true
+      );
+      if ((outcome & 1) !== 0 && (outcome & 2) === 0) bridge.resetForm(handle);
+    } finally {
+      endFormReset(handle.runtime, handle.generation, handle.node);
+    }
+  };
   const dispatchCheckableInputActivationEvent = (handle, type) => {
     if (type === "click") return dispatchSyntheticClickForElement(handle);
     return dispatchEvent(
@@ -4303,8 +4327,7 @@ const DOM_BOOTSTRAP: &str = r#"
     reset: { value() {
       const handle = handleFor(this);
       if (!bridge.isForm(handle)) throw new TypeErrorCtor("reset requires a form element");
-      const outcome = dispatchEvent("reset", handle.runtime, handle.generation, handle.node, "", false, null, null, 0, 0, 0, handle, true);
-      if ((outcome & 1) !== 0 && (outcome & 2) === 0) bridge.resetForm(handle);
+      resetFormWithEvent(handle);
     } },
     addEventListener: { value(type, callback, options) {
       if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset") {
@@ -4566,18 +4589,23 @@ const DOM_BOOTSTRAP: &str = r#"
       const nodeName = bridge.nodeName(handle);
       const inputType = nodeName === "INPUT" ? bridge.elementType(handle) : null;
       const checkableInput = inputType === "checkbox" || inputType === "radio";
-      const nonActivatingButton = (nodeName === "BUTTON" || (nodeName === "INPUT" && inputType === "button"))
-        && bridge.hasNoModeledClickDefault(handle);
-      if ((apply(setHas, clickActivationTags, [nodeName]) && !checkableInput && !nonActivatingButton)
+      const boundedButtonClick = (nodeName === "BUTTON" || nodeName === "INPUT")
+        && bridge.supportsBoundedClickActivation(handle);
+      if ((apply(setHas, clickActivationTags, [nodeName]) && !checkableInput && !boundedButtonClick)
         || ((nodeName === "A" || nodeName === "AREA") && bridge.hasAttribute(handle, "href"))) {
         throw namedError("NotSupportedError", "Synthetic click activation is not supported for this element");
       }
+      const resetControl = checkableInput ? null : bridge.resetControlForActivation(handle);
       apply(setAdd, clickInProgress, [key]);
       try {
         if (checkableInput) {
           bridge.runCheckableInputClick(handle, type => dispatchCheckableInputActivationEvent(handle, type));
         } else {
-          dispatchSyntheticClickForElement(handle);
+          const outcome = dispatchSyntheticClickForElement(handle);
+          if ((outcome & 1) !== 0 && (outcome & 2) === 0 && resetControl !== null) {
+            const form = bridge.resetFormOwnerForActivation(resetControl);
+            if (form !== null) resetFormWithEvent(form);
+          }
         }
       } finally {
         apply(setDelete, clickInProgress, [key]);
@@ -4804,7 +4832,7 @@ const DOM_BOOTSTRAP: &str = r#"
     value: document,
     writable: false
   });
-  return freeze({ dispatchClick, dispatchDoubleClick, dispatchFixtureEvent, dispatchTextEdit, dispatchPointerEvent, clearDocument });
+  return freeze({ dispatchClick, dispatchDoubleClick, dispatchFixtureEvent, dispatchTextEdit, dispatchPointerEvent, clearDocument, beginFormReset, endFormReset });
 })();
 "#;
 
@@ -4877,6 +4905,8 @@ pub(crate) struct DomBindingControls {
     dispatch_text_edit: Persistent<Function<'static>>,
     dispatch_pointer_event: Persistent<Function<'static>>,
     clear_document: Persistent<Function<'static>>,
+    begin_form_reset: Persistent<Function<'static>>,
+    end_form_reset: Persistent<Function<'static>>,
 }
 
 pub(crate) struct PointerEventDispatch {
@@ -4904,6 +4934,8 @@ impl DomBindingControls {
             let dispatch_text_edit: Function = controls.get("dispatchTextEdit")?;
             let dispatch_pointer_event: Function = controls.get("dispatchPointerEvent")?;
             let clear_document: Function = controls.get("clearDocument")?;
+            let begin_form_reset: Function = controls.get("beginFormReset")?;
+            let end_form_reset: Function = controls.get("endFormReset")?;
             Ok(Self {
                 dispatch_click: Persistent::save(&ctx, dispatch_click),
                 dispatch_double_click: Persistent::save(&ctx, dispatch_double_click),
@@ -4911,7 +4943,41 @@ impl DomBindingControls {
                 dispatch_text_edit: Persistent::save(&ctx, dispatch_text_edit),
                 dispatch_pointer_event: Persistent::save(&ctx, dispatch_pointer_event),
                 clear_document: Persistent::save(&ctx, clear_document),
+                begin_form_reset: Persistent::save(&ctx, begin_form_reset),
+                end_form_reset: Persistent::save(&ctx, end_form_reset),
             })
+        })
+    }
+
+    pub(crate) fn begin_form_reset(
+        &self,
+        context: &Context,
+        runtime_id: u64,
+        generation_id: u64,
+        node_id: usize,
+    ) -> JsResult<bool> {
+        context.with(|ctx| {
+            self.begin_form_reset.clone().restore(&ctx)?.call((
+                runtime_id.to_string(),
+                generation_id.to_string(),
+                node_id,
+            ))
+        })
+    }
+
+    pub(crate) fn end_form_reset(
+        &self,
+        context: &Context,
+        runtime_id: u64,
+        generation_id: u64,
+        node_id: usize,
+    ) -> JsResult<()> {
+        context.with(|ctx| {
+            self.end_form_reset.clone().restore(&ctx)?.call((
+                runtime_id.to_string(),
+                generation_id.to_string(),
+                node_id,
+            ))
         })
     }
 
@@ -6623,12 +6689,42 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
-            "hasNoModeledClickDefault",
+            "supportsBoundedClickActivation",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
                     parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
-                element_has_no_modeled_click_default(&state, handle)
+                element_supports_bounded_click_activation(&state, handle)
                     .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "resetControlForActivation",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                let control = reset_control_activation_target(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))?;
+                match control {
+                    Some(control) => make_token(ctx, control).map(Value::from),
+                    None => Ok(Value::new_null(ctx)),
+                }
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "resetFormOwnerForActivation",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                let form = reset_form_owner_for_activation(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))?;
+                match form {
+                    Some(form) => make_token(ctx, form).map(Value::from),
+                    None => Ok(Value::new_null(ctx)),
+                }
             })?,
         )?;
 
@@ -7770,7 +7866,7 @@ fn read_element_type(
     .to_owned())
 }
 
-fn element_has_no_modeled_click_default(
+fn element_supports_bounded_click_activation(
     state: &Rc<RefCell<BindingState>>,
     handle: NodeHandle,
 ) -> Result<bool, DocumentBindingError> {
@@ -7793,12 +7889,13 @@ fn element_has_no_modeled_click_default(
     };
 
     let mut has_type_attribute = false;
-    let mut has_button_type = false;
+    let mut has_bounded_type = false;
     let mut has_click_default_attribute = false;
     for attribute in &element.attributes {
         if attribute.name.eq_ignore_ascii_case("type") && !has_type_attribute {
             has_type_attribute = true;
-            has_button_type = attribute.value.eq_ignore_ascii_case("button");
+            has_bounded_type = attribute.value.eq_ignore_ascii_case("button")
+                || attribute.value.eq_ignore_ascii_case("reset");
         } else if action_attribute_names
             .iter()
             .any(|name| attribute.name.eq_ignore_ascii_case(name))
@@ -7806,7 +7903,37 @@ fn element_has_no_modeled_click_default(
             has_click_default_attribute = true;
         }
     }
-    Ok(has_button_type && !has_click_default_attribute)
+    Ok(has_bounded_type && !has_click_default_attribute)
+}
+
+fn reset_control_activation_target(
+    state: &Rc<RefCell<BindingState>>,
+    target: NodeHandle,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, target)?;
+    Ok(document
+        .reset_control_activation_target(target.node_id)
+        .map(|node_id| NodeHandle {
+            generation: target.generation,
+            node_id,
+            _owner_thread_bound: PhantomData,
+        }))
+}
+
+fn reset_form_owner_for_activation(
+    state: &Rc<RefCell<BindingState>>,
+    target: NodeHandle,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, target)?;
+    Ok(document
+        .reset_control_form_owner_for_activation(target.node_id)
+        .map(|node_id| NodeHandle {
+            generation: target.generation,
+            node_id,
+            _owner_thread_bound: PhantomData,
+        }))
 }
 
 fn supports_name_reflection(element: &ElementData) -> bool {

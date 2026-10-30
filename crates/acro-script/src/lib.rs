@@ -1246,49 +1246,66 @@ impl ScriptRuntime {
         if !is_form {
             return Ok(ScriptFormResetDispatchOutcome::default());
         }
-        self.interrupt_state.set(InterruptState {
-            remaining_checks: self.limits.max_interrupt_checks,
-            tripped: false,
-        });
-        let result = self.dom_controls.dispatch_simple_event(
-            &self.context,
-            "reset",
-            runtime,
-            generation,
-            node,
-            0,
-        );
-        let interrupted = self.interrupt_state.get().tripped;
-        if result.is_err() {
-            self.clear_active_dispatch_after_error();
-        }
-        let encoded = result.map_err(|_| {
-            if interrupted {
-                ScriptError::Interrupted
-            } else {
-                ScriptError::EvaluationFailed
-            }
-        })?;
-        if interrupted {
-            return Err(ScriptError::Interrupted);
+        let reset_started = self
+            .dom_controls
+            .begin_form_reset(&self.context, runtime, generation, node)
+            .map_err(|_| ScriptError::EvaluationFailed)?;
+        if !reset_started {
+            return Ok(ScriptFormResetDispatchOutcome::default());
         }
 
-        let event_dispatched = encoded & EVENT_DISPATCH_LISTENERS_INVOKED != 0;
-        let default_prevented = encoded & EVENT_DISPATCH_DEFAULT_PREVENTED != 0;
-        let listener_error = encoded & EVENT_DISPATCH_LISTENER_ERROR != 0;
-        let reset_applied = if event_dispatched && !default_prevented {
-            self.with_document_mut(|document| document.reset_form_controls(form))
-                .map_err(|_| ScriptError::EvaluationFailed)?
-                .map_err(|_| ScriptError::EvaluationFailed)?
-        } else {
-            false
-        };
-        Ok(ScriptFormResetDispatchOutcome {
-            event_dispatched,
-            default_prevented,
-            listener_error,
-            reset_applied,
-        })
+        let outcome = (|| {
+            self.interrupt_state.set(InterruptState {
+                remaining_checks: self.limits.max_interrupt_checks,
+                tripped: false,
+            });
+            let result = self.dom_controls.dispatch_simple_event(
+                &self.context,
+                "reset",
+                runtime,
+                generation,
+                node,
+                0,
+            );
+            let interrupted = self.interrupt_state.get().tripped;
+            if result.is_err() {
+                self.clear_active_dispatch_after_error();
+            }
+            let encoded = result.map_err(|_| {
+                if interrupted {
+                    ScriptError::Interrupted
+                } else {
+                    ScriptError::EvaluationFailed
+                }
+            })?;
+            if interrupted {
+                return Err(ScriptError::Interrupted);
+            }
+
+            let event_dispatched = encoded & EVENT_DISPATCH_LISTENERS_INVOKED != 0;
+            let default_prevented = encoded & EVENT_DISPATCH_DEFAULT_PREVENTED != 0;
+            let listener_error = encoded & EVENT_DISPATCH_LISTENER_ERROR != 0;
+            let reset_applied = if event_dispatched && !default_prevented {
+                self.with_document_mut(|document| document.reset_form_controls(form))
+                    .map_err(|_| ScriptError::EvaluationFailed)?
+                    .map_err(|_| ScriptError::EvaluationFailed)?
+            } else {
+                false
+            };
+            Ok(ScriptFormResetDispatchOutcome {
+                event_dispatched,
+                default_prevented,
+                listener_error,
+                reset_applied,
+            })
+        })();
+        let reset_ended =
+            self.dom_controls
+                .end_form_reset(&self.context, runtime, generation, node);
+        if reset_ended.is_err() {
+            return Err(ScriptError::EvaluationFailed);
+        }
+        outcome
     }
 
     /// Queues a selection event target for delivery by the owning page task scheduler.
@@ -12152,12 +12169,12 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
 
         let result = runtime.evaluate(
-            "globalThis.trace = []; globalThis.form = document.getElementById('form'); globalThis.outer = document.getElementById('outer'); globalThis.field = document.getElementById('field'); globalThis.lastReset = null; field.value = 'edited'; outer.addEventListener('reset', event => trace.push(['capture', event.target === form, event.currentTarget === outer, event.eventPhase].join(':')), true); form.addEventListener('reset', function(event) { lastReset = event; trace.push(['target', event.type, event.bubbles, event.cancelable, event.composed, event.defaultPrevented, event.eventPhase, event.target === form, event.currentTarget === form, this === form, Object.isFrozen(event), field.value].join(':')); }); outer.addEventListener('reset', event => trace.push(['bubble', event.target === form, event.currentTarget === outer, event.eventPhase, event.defaultPrevented].join(':'))); field.addEventListener('input', () => trace.push('input')); field.addEventListener('change', () => trace.push('change')); form.reset(); trace.join('|') + '|default:' + field.value + '|after:' + (lastReset.currentTarget === null)",
+            "globalThis.trace = []; globalThis.form = document.getElementById('form'); globalThis.outer = document.getElementById('outer'); globalThis.field = document.getElementById('field'); globalThis.lastReset = null; field.value = 'edited'; outer.addEventListener('reset', event => trace.push(['capture', event.target === form, event.currentTarget === outer, event.eventPhase].join(':')), true); form.addEventListener('reset', function(event) { lastReset = event; trace.push(['target', event.type, event.bubbles, event.cancelable, event.isTrusted, event.composed, event.defaultPrevented, event.eventPhase, event.target === form, event.currentTarget === form, this === form, Object.isFrozen(event), field.value].join(':')); }); outer.addEventListener('reset', event => trace.push(['bubble', event.target === form, event.currentTarget === outer, event.eventPhase, event.defaultPrevented].join(':'))); field.addEventListener('input', () => trace.push('input')); field.addEventListener('change', () => trace.push('change')); form.reset(); trace.join('|') + '|default:' + field.value + '|after:' + (lastReset.currentTarget === null)",
         );
         assert_eq!(
             result,
             Ok(ScriptValue::String(
-                "capture:true:true:1|target:reset:true:true:false:false:2:true:true:true:true:edited|bubble:true:true:3:false|default:default|after:true".into()
+                "capture:true:true:1|target:reset:true:true:true:false:false:2:true:true:true:true:edited|bubble:true:true:3:false|default:default|after:true".into()
             ))
         );
     }
@@ -12209,7 +12226,7 @@ mod tests {
     }
 
     #[test]
-    fn nested_form_reset_preserves_each_dispatch_path_listener_set_and_event_state() {
+    fn form_reset_reentry_is_ignored_while_the_same_form_is_resetting() {
         let (document, _) = document_with_form();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
@@ -12219,26 +12236,97 @@ mod tests {
                 "globalThis.trace = []; globalThis.form = document.getElementById('form'); globalThis.outer = document.getElementById('outer'); globalThis.field = document.getElementById('field'); globalThis.nested = false; field.value = 'edited'; form.addEventListener('reset', function(event) { if (!nested) { nested = true; form.reset(); nested = false; trace.push(['outer-resume', event.currentTarget === form, event.eventPhase, event.defaultPrevented].join(':')); } else { trace.push('inner-first'); event.preventDefault(); } }); form.addEventListener('reset', event => trace.push(['target-second', event.currentTarget === form, event.eventPhase, event.defaultPrevented].join(':'))); outer.addEventListener('reset', event => trace.push(['ancestor', event.currentTarget === outer, event.eventPhase, event.defaultPrevented].join(':'))); form.reset(); trace.join('|') + '|value:' + field.value"
             ),
             Ok(ScriptValue::String(
-                "inner-first|target-second:true:2:true|ancestor:true:3:true|outer-resume:true:2:false|target-second:true:2:false|ancestor:true:3:false|value:default".into()
+                "outer-resume:true:2:false|target-second:true:2:false|ancestor:true:3:false|value:default".into()
             ))
         );
     }
 
     #[test]
-    fn nested_form_reset_depth_is_bounded_and_non_form_reset_is_rejected() {
+    fn form_reset_reentry_does_not_dispatch_recursively_and_non_form_reset_is_rejected() {
         let (document, _) = document_with_form();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
 
         assert_eq!(
             runtime.evaluate(
-                "globalThis.form = document.getElementById('form'); globalThis.field = document.getElementById('field'); globalThis.depth = 0; globalThis.limits = 0; field.value = 'edited'; form.addEventListener('reset', () => { depth++; try { form.reset(); } catch (error) { if (error instanceof RangeError) limits++; else throw error; } }); form.reset(); depth > 0 && depth <= 32 && limits === 1 && field.value === 'default'"
+                "globalThis.form = document.getElementById('form'); globalThis.field = document.getElementById('field'); globalThis.calls = 0; field.value = 'edited'; form.addEventListener('reset', () => { calls++; form.reset(); }); form.reset(); calls === 1 && field.value === 'default'"
             ),
             Ok(ScriptValue::Boolean(true))
         );
         assert_eq!(
             runtime.evaluate("field.reset()"),
             Err(ScriptError::EvaluationFailed)
+        );
+    }
+
+    #[test]
+    fn form_reset_host_dispatch_shares_the_same_form_reset_lock() {
+        let (document, form) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.field = document.getElementById('field'); globalThis.calls = 0; field.value = 'edited'; form.addEventListener('reset', () => { calls++; form.reset(); }); true"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        let outcome = runtime
+            .dispatch_form_reset_with_outcome(form)
+            .expect("host reset dispatch completes");
+        assert!(outcome.event_dispatched);
+        assert!(!outcome.default_prevented);
+        assert!(!outcome.listener_error);
+        assert!(outcome.reset_applied);
+        assert_eq!(
+            runtime.evaluate("calls + ':' + field.value"),
+            Ok(ScriptValue::String("1:default".into()))
+        );
+    }
+
+    #[test]
+    fn element_click_runs_bounded_button_and_input_reset_defaults() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.trace = []; globalThis.form = document.getElementById('form'); globalThis.outer = document.getElementById('outer'); globalThis.field = document.getElementById('field'); globalThis.button = document.createElement('button'); button.setAttribute('type', 'reset'); form.appendChild(button); globalThis.inputButton = document.createElement('input'); inputButton.setAttribute('type', 'reset'); inputButton.setAttribute('form', 'form'); outer.appendChild(inputButton); globalThis.disabledButton = document.createElement('button'); disabledButton.setAttribute('type', 'reset'); disabledButton.setAttribute('disabled', ''); form.appendChild(disabledButton); globalThis.badButton = document.createElement('button'); badButton.setAttribute('type', 'reset'); badButton.setAttribute('popovertarget', 'panel'); form.appendChild(badButton); globalThis.disabledClicks = 0; button.addEventListener('click', event => trace.push('button-click:' + event.isTrusted)); inputButton.addEventListener('click', event => trace.push('input-click:' + event.isTrusted)); disabledButton.addEventListener('click', () => disabledClicks++); form.addEventListener('reset', event => trace.push('reset:' + event.isTrusted + ':' + field.value)); field.addEventListener('input', () => trace.push('input-event')); field.addEventListener('change', () => trace.push('change-event')); field.value = 'edited'; button.click(); field.value = 'edited-again'; inputButton.click(); field.value = 'disabled'; disabledButton.click(); let actionError = ''; try { badButton.click(); } catch (error) { actionError = error.name; } trace.join('|') + '|default:' + field.value + '|disabled:' + disabledClicks + '|action:' + actionError"
+            ),
+            Ok(ScriptValue::String(
+                "button-click:false|reset:true:edited|input-click:false|reset:true:edited-again|default:disabled|disabled:0|action:NotSupportedError".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn element_click_reset_obeys_click_and_reset_cancellation_and_live_type() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.field = document.getElementById('field'); globalThis.button = document.createElement('button'); button.setAttribute('type', 'reset'); form.appendChild(button); globalThis.resets = 0; globalThis.cancelClick = event => event.preventDefault(); globalThis.cancelReset = event => event.preventDefault(); field.value = 'click-canceled'; button.addEventListener('click', cancelClick); button.click(); const clickStayed = field.value === 'click-canceled'; button.removeEventListener('click', cancelClick); form.addEventListener('reset', cancelReset); field.value = 'reset-canceled'; button.click(); const resetStayed = field.value === 'reset-canceled'; form.removeEventListener('reset', cancelReset); form.addEventListener('reset', () => resets++); button.setAttribute('type', 'button'); button.addEventListener('click', () => button.setAttribute('type', 'reset')); field.value = 'type-mutated'; button.click(); const typeMutationReset = field.value === 'default'; const nestedButton = document.createElement('button'); nestedButton.setAttribute('type', 'reset'); const child = document.createElement('span'); nestedButton.appendChild(child); form.appendChild(nestedButton); nestedButton.addEventListener('click', () => nestedButton.removeChild(child)); field.value = 'child-removed'; child.click(); clickStayed && resetStayed && typeMutationReset && resets === 2 && field.value === 'default'"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn element_click_reset_resolves_form_owner_after_click_listeners() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.form = document.getElementById('form'); globalThis.outer = document.getElementById('outer'); globalThis.field = document.getElementById('field'); globalThis.otherForm = document.createElement('form'); otherForm.setAttribute('id', 'other-form'); outer.appendChild(otherForm); globalThis.otherField = document.createElement('input'); otherField.setAttribute('value', 'other-default'); otherForm.appendChild(otherField); globalThis.reset = document.createElement('input'); reset.setAttribute('type', 'reset'); reset.setAttribute('form', 'form'); outer.appendChild(reset); globalThis.trace = []; form.addEventListener('reset', () => trace.push('original')); otherForm.addEventListener('reset', () => trace.push('current')); reset.addEventListener('click', () => reset.setAttribute('form', 'other-form')); field.value = 'original-edited'; otherField.value = 'other-edited'; reset.click(); trace.join('|') + ':' + field.value + ':' + otherField.value"
+            ),
+            Ok(ScriptValue::String(
+                "current:original-edited:other-default".into()
+            ))
         );
     }
 
@@ -12355,7 +12443,7 @@ mod tests {
     }
 
     #[test]
-    fn button_type_button_click_dispatches_without_form_default_actions() {
+    fn button_type_button_click_keeps_its_no_default_and_reset_buttons_activate() {
         let mut document = Document::new();
         let form = document
             .create_element("form", vec![Attribute::new("id", "form")])
@@ -12428,7 +12516,7 @@ mod tests {
                 "const form = document.getElementById('form'); const button = document.getElementById('button'); globalThis.trace = []; globalThis.defaults = []; form.addEventListener('click', event => trace.push('form:' + (event.target === button) + ':' + event.defaultPrevented)); form.addEventListener('reset', () => defaults.push('reset')); for (const type of ['input', 'change']) button.addEventListener(type, () => defaults.push(type)); button.addEventListener('click', event => { event.preventDefault(); trace.push(['button', event.isTrusted, event.detail, event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons, event.width, event.height, event.pressure, event.bubbles, event.cancelable, event.composed, event.defaultPrevented, Object.isFrozen(event), Reflect.set(event, 'isTrusted', true)].join(':')); button.click(); }); const result = button.click(); const errors = []; for (const id of ['submit', 'reset', 'command', 'popover']) { try { document.getElementById(id).click(); errors.push('missing error'); } catch (error) { errors.push(error.name); } } trace.join('|') + ':' + (result === undefined) + ':' + button.type + ':' + defaults.join(',') + ':' + errors.join(',')"
             ),
             Ok(ScriptValue::String(
-                "button:false:0:0::false:0:0:1:1:0:true:true:true:true:true:false|form:true:true:true:button::NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError".into()
+                "button:false:0:0::false:0:0:1:1:0:true:true:true:true:true:false|form:true:true|form:false:false:true:button:reset:NotSupportedError,missing error,NotSupportedError,NotSupportedError".into()
             )),
             "script exception: {:?}",
             runtime.last_exception_details()
@@ -12436,7 +12524,7 @@ mod tests {
     }
 
     #[test]
-    fn input_type_button_click_dispatches_without_form_or_popover_defaults() {
+    fn input_type_button_click_is_generic_and_reset_inputs_activate() {
         let mut document = Document::new();
         let form = document
             .create_element("form", vec![Attribute::new("id", "form")])
@@ -12532,7 +12620,7 @@ mod tests {
                 "const form = document.getElementById('form'); const button = document.getElementById('button'); globalThis.trace = []; globalThis.defaults = []; let cancelAndReenter = true; form.addEventListener('click', event => trace.push('form:' + (event.target === button) + ':' + event.defaultPrevented)); form.addEventListener('reset', () => defaults.push('reset')); for (const type of ['input', 'change']) button.addEventListener(type, () => defaults.push(type)); button.addEventListener('click', event => { trace.push(['input', event.isTrusted, event.detail, event.pointerId, event.pointerType, event.isPrimary, event.button, event.buttons, event.width, event.height, event.pressure, event.bubbles, event.cancelable, event.composed, event.defaultPrevented, Object.isFrozen(event), Reflect.set(event, 'isTrusted', true)].join(':')); if (cancelAndReenter) { cancelAndReenter = false; event.preventDefault(); button.click(); } }); const canceledResult = button.click(); const uncanceledResult = button.click(); const errors = []; for (const id of ['popover-target', 'popover-action', 'submit', 'reset', 'image', 'text', 'default-type']) { try { document.getElementById(id).click(); errors.push('missing error'); } catch (error) { errors.push(error.name); } } trace.join('|') + ':' + (canceledResult === undefined) + ':' + (uncanceledResult === undefined) + ':' + button.type + ':' + defaults.join(',') + ':' + errors.join(',')"
             ),
             Ok(ScriptValue::String(
-                "input:false:0:0::false:0:0:1:1:0:true:true:true:false:true:false|form:true:true|input:false:0:0::false:0:0:1:1:0:true:true:true:false:true:false|form:true:false:true:true:button::NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError,NotSupportedError".into()
+                "input:false:0:0::false:0:0:1:1:0:true:true:true:false:true:false|form:true:true|input:false:0:0::false:0:0:1:1:0:true:true:true:false:true:false|form:true:false|form:false:false:true:true:button:reset:NotSupportedError,NotSupportedError,NotSupportedError,missing error,NotSupportedError,NotSupportedError,NotSupportedError".into()
             )),
             "script exception: {:?}",
             runtime.last_exception_details()
