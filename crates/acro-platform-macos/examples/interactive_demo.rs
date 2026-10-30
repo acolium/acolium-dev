@@ -25281,6 +25281,80 @@ mod demo {
         }
 
         #[test]
+        fn external_fixed_link_stays_keyboard_activatable_after_page_scroll() {
+            let mut model = rendered_model(520.0);
+            let page = begin_external_request(&mut model, "https://example.test/index.html");
+            model
+                .complete_external_load_parts(
+                    page.generation,
+                    page.url.clone(),
+                    Ok(external_response(
+                        &page,
+                        "<html><head><style>body{margin:0}#fixed-link{display:block;position:fixed;left:24px;top:40px;width:140px;height:30px}#page-spacer{height:1400px}</style></head><body><a id='fixed-link' href='/keyboard'>Keyboard link</a><div id='page-spacer'></div></body></html>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 80.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.scroll_offset.y, 80.0);
+
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "fixed-link")
+                    .expect("the fixed link is present in the external document");
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target_node == target)
+                .expect("the fixed link reaches the scene hit list");
+            assert_eq!(link.rect.origin, Point::new(24.0, 40.0));
+
+            let window = WindowId::new(1);
+            for _ in 0..8 {
+                if model.focus_target() == Some(target) {
+                    break;
+                }
+                model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::Tab,
+                            shift: false,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+            }
+            assert_eq!(model.focus_target(), Some(target));
+
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Enter,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(effects.redraw);
+            let request = match effects.external_load_action {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("keyboard activation should submit a load: {action:?}"),
+            };
+            assert_eq!(request.url.as_str(), "https://example.test/keyboard");
+        }
+
+        #[test]
         fn external_fragment_navigation_updates_history_and_scroll_without_loading() {
             let mut model = rendered_model(360.0);
             let page = begin_external_request(&mut model, "https://example.test/page");
