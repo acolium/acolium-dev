@@ -25919,6 +25919,101 @@ mod demo {
         }
 
         #[test]
+        fn external_fixed_percentage_link_reflows_and_activates_after_viewport_resize() {
+            let mut model = rendered_model(520.0);
+            model.test_page_coordinates = false;
+            load_external_html(
+                &mut model,
+                "https://example.test/index.html",
+                "<html><head><style>body{margin:0}#fixed-link{display:block;position:fixed;right:10%;bottom:10%;width:80px;height:30px}#page-spacer{width:1400px;height:1400px}</style></head><body><a id='fixed-link' href='/resize'>Resized link</a><div id='page-spacer'></div></body></html>",
+            );
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "fixed-link")
+                    .expect("the fixed link is present in the external document");
+            let initial_rect = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target_node == target)
+                .expect("the fixed link reaches the scene hit list")
+                .rect;
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: metrics_with_width(600.0, 640.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let resized_rect = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target_node == target)
+                .expect("the resized fixed link reaches the scene hit list")
+                .rect;
+            assert_eq!(resized_rect.origin.x, initial_rect.origin.x + 162.0);
+            assert_eq!(resized_rect.origin.y, initial_rect.origin.y + 108.0);
+
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window,
+                        delta: Point::new(120.0, 120.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.scroll_offset, Point::new(120.0, 120.0));
+            let scrolled_rect = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target_node == target)
+                .expect("the fixed link remains in the scene hit list after scroll")
+                .rect;
+            assert_eq!(scrolled_rect.origin, resized_rect.origin);
+            let position = Point::new(
+                scrolled_rect.origin.x + scrolled_rect.size.width * 0.5,
+                CHROME_HEIGHT + scrolled_rect.origin.y + scrolled_rect.size.height * 0.5,
+            );
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let effects = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(
+                effects
+                    .input_outcome
+                    .is_some_and(|outcome| outcome.link_activated)
+            );
+            let request = match effects.external_load_action {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("pointer activation should submit a load: {action:?}"),
+            };
+            assert_eq!(request.url.as_str(), "https://example.test/resize");
+        }
+
+        #[test]
         fn external_fragment_navigation_updates_history_and_scroll_without_loading() {
             let mut model = rendered_model(360.0);
             let page = begin_external_request(&mut model, "https://example.test/page");
