@@ -25355,6 +25355,86 @@ mod demo {
         }
 
         #[test]
+        fn external_fixed_link_pointer_activation_uses_viewport_coordinates_after_scroll() {
+            let mut model = rendered_model(520.0);
+            model.test_page_coordinates = false;
+            let page = begin_external_request(&mut model, "https://example.test/index.html");
+            model
+                .complete_external_load_parts(
+                    page.generation,
+                    page.url.clone(),
+                    Ok(external_response(
+                        &page,
+                        "<html><head><style>body{margin:0}#fixed-link{display:block;position:fixed;left:24px;top:40px;width:140px;height:30px}#page-spacer{height:1400px}</style></head><body><a id='fixed-link' href='/pointer'>Pointer link</a><div id='page-spacer'></div></body></html>",
+                    )),
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            model
+                .event(
+                    PlatformEvent::Scroll {
+                        window: WindowId::new(1),
+                        delta: Point::new(0.0, 80.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(model.scroll_offset.y, 80.0);
+
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "fixed-link")
+                    .expect("the fixed link is present in the external document");
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target_node == target)
+                .expect("the fixed link reaches the scene hit list");
+            assert_eq!(link.rect.origin, Point::new(24.0, 40.0));
+            let position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                CHROME_HEIGHT + link.rect.origin.y + link.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let effects = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            assert!(
+                effects
+                    .input_outcome
+                    .is_some_and(|outcome| outcome.link_activated),
+                "pointer release did not activate the fixed link: {effects:#?}"
+            );
+            let request = match effects.external_load_action {
+                Some(ExternalLoadAction::Submit(request)) => request,
+                action => panic!("pointer activation should submit a load: {action:?}"),
+            };
+            assert_eq!(request.url.as_str(), "https://example.test/pointer");
+        }
+
+        #[test]
         fn external_fragment_navigation_updates_history_and_scroll_without_loading() {
             let mut model = rendered_model(360.0);
             let page = begin_external_request(&mut model, "https://example.test/page");
