@@ -5772,6 +5772,74 @@ mod tests {
     }
 
     #[test]
+    fn border_color_css_wide_resets_reach_rectangular_and_rounded_paint() {
+        let current = Color::rgb(18, 52, 86);
+        let red = Color::rgb(255, 0, 0);
+        let document = parse(
+            "<div id='rect' style='width:40px;height:20px;color:#123456;border:4px solid red;border-color:initial'></div><div id='rounded' style='width:40px;height:20px;color:#123456;border:4px solid red;border-top-color:unset;border-radius:8px'></div><div id='baseline' style='width:40px;height:20px;color:#123456;border:4px solid red;border-radius:8px'></div>",
+        )
+        .unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let rect_node = node_for("rect");
+        let rounded_node = node_for("rounded");
+        let baseline_node = node_for("baseline");
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 120.0), &FixedMeasurer).unwrap();
+        let rect = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == rect_node)
+            .unwrap();
+        let rounded = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == rounded_node)
+            .unwrap();
+        let baseline = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == baseline_node)
+            .unwrap();
+        let display = build_display_list(&layout);
+        let rounded_outer = acro_geometry::RoundedRect::masked(
+            rounded.rect,
+            rounded.border_radii,
+            rounded.border_radius_corners,
+        );
+
+        assert_eq!(rect.border.colors, [current; 4]);
+        assert_eq!(rounded.border.colors, [current, red, red, red]);
+        assert_eq!(rect.border.used_widths(), [4.0; 4]);
+        assert_eq!(rounded.border.used_widths(), [4.0; 4]);
+        assert_eq!(rect.rect.size, baseline.rect.size);
+        assert_eq!(rounded.rect.size, baseline.rect.size);
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command,
+                    DisplayCommand::FillRect { color, .. } if *color == current))
+                .count(),
+            4
+        );
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRoundedBorder { outer, inner, solid_sides, colors }
+                if *outer == rounded_outer
+                    && *inner == rounded_outer.inset([4.0; 4])
+                    && *solid_sides == [true; 4]
+                    && *colors == [current, red, red, red])));
+    }
+
+    #[test]
     fn visible_rounded_boxes_share_normalized_paint_and_hit_geometry() {
         let background = Color::rgb(12, 34, 56);
         let border = Color::rgb(78, 90, 123);

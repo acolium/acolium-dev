@@ -3403,22 +3403,47 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "outline" => parse_outline_shorthand(value)
                 .map(|properties| properties.into_iter().collect())
                 .unwrap_or_default(),
+            "border-color"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderColor([None; 4])]
+            }
             "border-color" => parse_border_colors(value)
                 .map(Property::BorderColor)
                 .into_iter()
                 .collect(),
+            "border-top-color"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderTopColor(None)]
+            }
             "border-top-color" => parse_border_color(value)
                 .map(Property::BorderTopColor)
                 .into_iter()
                 .collect(),
+            "border-right-color"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderRightColor(None)]
+            }
             "border-right-color" => parse_border_color(value)
                 .map(Property::BorderRightColor)
                 .into_iter()
                 .collect(),
+            "border-bottom-color"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderBottomColor(None)]
+            }
             "border-bottom-color" => parse_border_color(value)
                 .map(Property::BorderBottomColor)
                 .into_iter()
                 .collect(),
+            "border-left-color"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderLeftColor(None)]
+            }
             "border-left-color" => parse_border_color(value)
                 .map(Property::BorderLeftColor)
                 .into_iter()
@@ -6388,6 +6413,27 @@ mod tests {
                 Property::BorderLeftColor(Some(Color::TRANSPARENT)),
             ]
         );
+    }
+
+    #[test]
+    fn parses_initial_and_unset_for_border_color_properties_only() {
+        assert_eq!(
+            parse_declarations(
+                "border-color:INITIAL; border-color:UnSeT; border-top-color:INITIAL; border-right-color:UnSeT; border-bottom-color:initial; border-left-color:unset;"
+            ),
+            [
+                Property::BorderColor([None; 4]),
+                Property::BorderColor([None; 4]),
+                Property::BorderTopColor(None),
+                Property::BorderRightColor(None),
+                Property::BorderBottomColor(None),
+                Property::BorderLeftColor(None),
+            ]
+        );
+        assert!(parse_declarations(
+            "border-color:initial red; border-color:revert; border-color:inherit; border-top-color:unset red; border-right-color:initially; border-bottom-color:revert-layer; border-left-color:inherit; border-top:initial; border-style:initial; border-width:unset;"
+        )
+        .is_empty());
     }
 
     #[test]

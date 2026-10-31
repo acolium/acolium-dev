@@ -6006,6 +6006,54 @@ mod tests {
     }
 
     #[test]
+    fn border_color_css_wide_resets_preserve_other_fields_and_follow_cascade() {
+        let red = Color::rgb(255, 0, 0);
+        let green = Color::rgb(0, 128, 0);
+        let purple = Color::rgb(128, 0, 128);
+        let white = Color::rgb(255, 255, 255);
+        let blue = Color::rgb(0, 0, 255);
+        let document = parse(
+            "<style>#reset { border-width:1px 2px 3px 4px; border-style:solid hidden solid none; border-color:red; border-color:initial; color:#123456; } #side { border-width:5px 6px 7px 8px; border-style:none solid hidden solid; border-color:red blue green yellow; border-right-color:unset; color:#654321; } #order-reset-first { border-color:initial; border-color:purple; color:white; } #order-reset-last { border-color:purple; border-color:unset; color:white; } #important-color { border-color:red !important; border-color:initial; color:blue; } #important-reset { border-color:red; border-color:unset !important; color:blue; }</style><div id='reset'></div><div id='side'></div><div id='order-reset-first'></div><div id='order-reset-last'></div><div id='important-color'></div><div id='important-reset'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target)).border;
+
+        let reset = style_for("reset");
+        assert_eq!(reset.colors, [Color::rgb(18, 52, 86); 4]);
+        assert_eq!(reset.widths, [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(
+            reset.styles,
+            [
+                BorderStyle::Solid,
+                BorderStyle::Hidden,
+                BorderStyle::Solid,
+                BorderStyle::None
+            ]
+        );
+
+        let side = style_for("side");
+        assert_eq!(
+            side.colors,
+            [red, Color::rgb(101, 67, 33), green, Color::rgb(255, 255, 0)]
+        );
+        assert_eq!(side.widths, [5.0, 6.0, 7.0, 8.0]);
+        assert_eq!(
+            side.styles,
+            [
+                BorderStyle::None,
+                BorderStyle::Solid,
+                BorderStyle::Hidden,
+                BorderStyle::Solid
+            ]
+        );
+        assert_eq!(style_for("order-reset-first").colors, [purple; 4]);
+        assert_eq!(style_for("order-reset-last").colors, [white; 4]);
+        assert_eq!(style_for("important-color").colors, [red; 4]);
+        assert_eq!(style_for("important-reset").colors, [blue; 4]);
+    }
+
+    #[test]
     fn hidden_border_style_uses_zero_width_and_respects_cascade() {
         let document = parse(
             "<style>#longhand { border: thick solid red; border-style: HIDDEN; } #shorthand { border-style:hidden; border:thin hidden blue; } #important { border-style:hidden !important; border:thick solid green; } #later { border-style:hidden; border-style:solid; }</style><div id='longhand'></div><div id='shorthand'></div><div id='important'></div><div id='later'></div>",
