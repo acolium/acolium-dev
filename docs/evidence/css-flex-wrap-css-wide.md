@@ -4,13 +4,13 @@
 
 The existing `flex-wrap` subset accepts `nowrap`, `wrap` and `wrap-reverse`. CSS Flexible Box Layout Level 1 defines initial `nowrap`, marks the property non-inherited and lists those three values ([`flex-wrap`](https://www.w3.org/TR/css-flexbox-1/#flex-wrap-property)). CSS Cascading and Inheritance Level 3 makes `unset` equivalent to `initial` for this non-inherited property and defines explicit `inherit` as the parent's computed value, with initial fallback when no parent element exists ([CSS-wide defaulting](https://www.w3.org/TR/css3-cascade/#defaulting)).
 
-Exact case-insensitive `initial|unset` therefore set `nowrap`; exact `inherit` copies the parent element's computed wrap mode and uses `nowrap` on the root element. The property remains non-inherited by default. Mixed/unsupported values, `revert` and `revert-layer` remain ignored. The `flex-flow` shorthand continues to reject CSS-wide keywords atomically.
+Exact case-insensitive `initial|unset` therefore set `nowrap`; exact `inherit` copies the parent element's computed wrap mode and uses `nowrap` on the root element. The property remains non-inherited by default. Mixed/unsupported values, `revert` and `revert-layer` remain ignored.
 
 The existing bounded horizontal row layout behavior is unchanged. In its eligible fixed-size rows, inherited `wrap` forms additional lines and reset `nowrap` keeps items on one line, with existing shrink and overflow behavior. No other flex layout modes are added.
 
 ## Deterministic coverage
 
-The parser test `parses_flex_wrap_css_wide_values_as_exact_case_insensitive_keywords` covers keyword case, existing values and rejection of malformed/unsupported combinations. The cascade test `flex_wrap_css_wide_values_follow_initial_unset_inherit_and_cascade` covers root fallback, parent-computed inheritance, initial/unset, non-inherited defaults, source order, stylesheet and inline `!important`, invalid-declaration omission and the unchanged shorthand limit. The layout test `flex_wrap_css_wide_values_reach_wrapped_and_nowrap_layout` confirms inherited wrapping and reset nowrap reach item positions.
+The parser test `parses_flex_wrap_css_wide_values_as_exact_case_insensitive_keywords` covers keyword case, existing values and rejection of malformed/unsupported combinations. The cascade test `flex_wrap_css_wide_values_follow_initial_unset_inherit_and_cascade` covers root fallback, parent-computed inheritance, initial/unset, non-inherited defaults, source order, stylesheet and inline `!important`, and invalid-declaration omission. The layout test `flex_wrap_css_wide_values_reach_wrapped_and_nowrap_layout` confirms inherited wrapping and reset nowrap reach item positions.
 
 ## Performance and limits
 

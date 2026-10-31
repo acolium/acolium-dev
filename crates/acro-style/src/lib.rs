@@ -2888,6 +2888,10 @@ fn apply_property(
             style.flex_direction = direction;
             style.flex_wrap = wrap;
         }
+        Property::FlexFlowInherit => {
+            style.flex_direction = inherited_values.flex_direction;
+            style.flex_wrap = inherited_values.flex_wrap;
+        }
         Property::FlexShorthand {
             grow,
             shrink,
@@ -3937,7 +3941,7 @@ mod tests {
         assert_eq!(direction_for("sheet-important"), FlexDirection::RowReverse);
         assert_eq!(direction_for("inline-important"), FlexDirection::RowReverse);
         assert_eq!(direction_for("invalid"), FlexDirection::ColumnReverse);
-        assert_eq!(direction_for("shorthand"), FlexDirection::ColumnReverse);
+        assert_eq!(direction_for("shorthand"), FlexDirection::RowReverse);
         assert_eq!(direction_for("child"), FlexDirection::Row);
     }
 
@@ -3996,7 +4000,7 @@ mod tests {
         assert_eq!(wrap_for("sheet-important"), FlexWrap::WrapReverse);
         assert_eq!(wrap_for("inline-important"), FlexWrap::WrapReverse);
         assert_eq!(wrap_for("invalid"), FlexWrap::Wrap);
-        assert_eq!(wrap_for("shorthand"), FlexWrap::Wrap);
+        assert_eq!(wrap_for("shorthand"), FlexWrap::WrapReverse);
         assert_eq!(wrap_for("child"), FlexWrap::NoWrap);
     }
 
@@ -4067,6 +4071,50 @@ mod tests {
         assert_eq!(style_for("parent").flex_wrap, FlexWrap::Wrap);
         assert_eq!(style_for("child").flex_direction, FlexDirection::Row);
         assert_eq!(style_for("child").flex_wrap, FlexWrap::NoWrap);
+    }
+
+    #[test]
+    fn flex_flow_css_wide_values_follow_initial_unset_inherit_and_cascade() {
+        let document = parse(
+            "<html id='root' style='flex-flow:inherit'><head><style>.item{flex-flow:row-reverse wrap}.important{flex-flow:row-reverse wrap!important}</style></head><body><div id='parent' style='flex-flow:column-reverse wrap-reverse'><div id='inherited' style='flex-flow:InHeRiT'></div><div id='initial' style='flex-direction:row-reverse;flex-wrap:wrap-reverse;flex-flow:INITIAL'></div><div id='unset' style='flex-direction:column;flex-wrap:wrap;flex-flow:unset'></div><div id='source' style='flex-flow:row;flex-flow:row-reverse wrap'></div><div id='inherit-after' style='flex-flow:row;flex-flow:inherit'></div><div id='direction-after' style='flex-flow:row-reverse wrap;flex-direction:row'></div><div id='wrap-after' style='flex-flow:row-reverse wrap;flex-wrap:nowrap'></div><div id='inline-important' style='flex-flow:row-reverse wrap!important;flex-direction:row;flex-wrap:nowrap'></div><div id='stylesheet' class='item'></div><div id='sheet-important' class='important' style='flex-flow:row;flex-direction:row;flex-wrap:nowrap'></div><div id='omitted'></div></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |id| styles.get(node_with_id(&document, id));
+        let expect = |id, direction, wrap| {
+            assert_eq!(style_for(id).flex_direction, direction, "{id}");
+            assert_eq!(style_for(id).flex_wrap, wrap, "{id}");
+        };
+
+        expect("root", FlexDirection::Row, FlexWrap::NoWrap);
+        expect(
+            "parent",
+            FlexDirection::ColumnReverse,
+            FlexWrap::WrapReverse,
+        );
+        expect(
+            "inherited",
+            FlexDirection::ColumnReverse,
+            FlexWrap::WrapReverse,
+        );
+        expect("initial", FlexDirection::Row, FlexWrap::NoWrap);
+        expect("unset", FlexDirection::Row, FlexWrap::NoWrap);
+        expect("source", FlexDirection::RowReverse, FlexWrap::Wrap);
+        expect(
+            "inherit-after",
+            FlexDirection::ColumnReverse,
+            FlexWrap::WrapReverse,
+        );
+        expect("direction-after", FlexDirection::Row, FlexWrap::Wrap);
+        expect("wrap-after", FlexDirection::RowReverse, FlexWrap::NoWrap);
+        expect(
+            "inline-important",
+            FlexDirection::RowReverse,
+            FlexWrap::Wrap,
+        );
+        expect("stylesheet", FlexDirection::RowReverse, FlexWrap::Wrap);
+        expect("sheet-important", FlexDirection::RowReverse, FlexWrap::Wrap);
+        expect("omitted", FlexDirection::Row, FlexWrap::NoWrap);
     }
 
     #[test]

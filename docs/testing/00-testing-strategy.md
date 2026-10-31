@@ -269,11 +269,15 @@ Parser tests cover exact case-insensitive `initial|unset|inherit`, reject mixed 
 
 ## CSS `flex-direction` CSS-wide coverage
 
-Parser tests cover exact case-insensitive `initial|unset|inherit`, the four existing direction values and rejection of malformed/unsupported values. Cascade tests cover `row` initial/unset, explicit parent inheritance, root fallback, source order, stylesheet and inline `!important`, non-inherited defaults and continued rejection by `flex-flow`. Layout confirms inherited `row-reverse` and reset `row` values reach item positions. See [flex-direction CSS-wide evidence](../evidence/css-flex-direction-css-wide.md).
+Parser tests cover exact case-insensitive `initial|unset|inherit`, the four existing direction values and rejection of malformed/unsupported values. Cascade tests cover `row` initial/unset, explicit parent inheritance, root fallback, source order, stylesheet and inline `!important`, and non-inherited defaults. Layout confirms inherited `row-reverse` and reset `row` values reach item positions. See [flex-direction CSS-wide evidence](../evidence/css-flex-direction-css-wide.md).
 
 ## CSS `flex-wrap` CSS-wide coverage
 
-Parser tests cover exact case-insensitive `initial|unset|inherit`, the three existing wrap values and rejection of malformed/unsupported values. Cascade tests cover `nowrap` initial/unset, explicit parent inheritance, root fallback, source order, stylesheet and inline `!important`, non-inherited defaults and continued rejection by `flex-flow`. Layout confirms inherited wrapping forms another row and reset `nowrap` retains one row. See [flex-wrap CSS-wide evidence](../evidence/css-flex-wrap-css-wide.md).
+Parser tests cover exact case-insensitive `initial|unset|inherit`, the three existing wrap values and rejection of malformed/unsupported values. Cascade tests cover `nowrap` initial/unset, explicit parent inheritance, root fallback, source order, stylesheet and inline `!important`, and non-inherited defaults. Layout confirms inherited wrapping forms another row and reset `nowrap` retains one row. See [flex-wrap CSS-wide evidence](../evidence/css-flex-wrap-css-wide.md).
+
+## CSS `flex-flow` CSS-wide coverage
+
+Parser tests cover exact case-insensitive `initial|unset|inherit` and malformed combinations. Cascade tests cover the `row nowrap` default, explicit inheritance of both parent-computed longhands, root fallback, omitted defaults, source order, stylesheet and inline `!important`, and longhand ordering. Layout verifies inherited `row-reverse wrap` changes item positions and line formation. See [flex-flow CSS-wide evidence](../evidence/css-flex-flow-css-wide.md).
 
 ## CSS `order` CSS-wide coverage
 

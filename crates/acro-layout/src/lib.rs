@@ -9874,6 +9874,36 @@ mod tests {
     }
 
     #[test]
+    fn flex_flow_inherit_reaches_row_reverse_wrapping_layout() {
+        let document = parse(
+            "<div id='parent' style='flex-flow:row-reverse wrap'><div id='row' style='display:flex;flex-flow:inherit;width:50px'><div id='first' style='width:30px;height:10px;flex-shrink:0'></div><div id='second' style='width:30px;height:10px;flex-shrink:0'></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "row")).flex_direction,
+            FlexDirection::RowReverse
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "row")).flex_wrap,
+            FlexWrap::Wrap
+        );
+        assert_eq!(rect("first"), Rect::new(20.0, 0.0, 30.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(20.0, 10.0, 30.0, 10.0));
+    }
+
+    #[test]
     fn flex_wrap_forms_rows_at_width_boundary_and_applies_gaps_and_item_alignment() {
         let document = parse(
             "<div id='row' style='display:flex;flex-wrap:wrap;width:110px;column-gap:10px;row-gap:5px;justify-content:space-evenly;align-content:center;align-items:center'><div id='first' style='width:40px;height:10px'></div><div id='hidden' style='display:none;width:1000px;height:1000px'></div><div id='second' style='width:60px;height:20px'></div><div id='third' style='width:50px;height:30px'></div><div id='fourth' style='width:40px;height:10px;align-self:flex-end'></div></div><div id='after' style='height:7px'></div>",

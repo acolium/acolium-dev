@@ -104,6 +104,7 @@ pub(super) enum Property {
         direction: FlexDirection,
         wrap: FlexWrap,
     },
+    FlexFlowInherit,
     FlexShorthand {
         grow: f32,
         shrink: f32,
@@ -3782,6 +3783,18 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::Order)
                 .into_iter()
                 .collect(),
+            "flex-flow" if trim_css_whitespace(value).eq_ignore_ascii_case("inherit") => {
+                vec![Property::FlexFlowInherit]
+            }
+            "flex-flow"
+                if trim_css_whitespace(value).eq_ignore_ascii_case("initial")
+                    || trim_css_whitespace(value).eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::FlexFlow {
+                    direction: FlexDirection::Row,
+                    wrap: FlexWrap::NoWrap,
+                }]
+            }
             "flex-flow" => parse_flex_flow_shorthand(value).into_iter().collect(),
             "flex" => parse_flex_shorthand(value).into_iter().collect(),
             "flex-basis"
@@ -7904,10 +7917,38 @@ mod tests {
     }
 
     #[test]
+    fn parses_flex_flow_css_wide_values_as_exact_case_insensitive_keywords() {
+        assert_eq!(
+            parse_declarations(
+                "flex-flow: INITIAL; flex-flow: unset; flex-flow: InHeRiT; flex-flow: row;"
+            ),
+            [
+                Property::FlexFlow {
+                    direction: FlexDirection::Row,
+                    wrap: FlexWrap::NoWrap,
+                },
+                Property::FlexFlow {
+                    direction: FlexDirection::Row,
+                    wrap: FlexWrap::NoWrap,
+                },
+                Property::FlexFlowInherit,
+                Property::FlexFlow {
+                    direction: FlexDirection::Row,
+                    wrap: FlexWrap::NoWrap,
+                },
+            ]
+        );
+        assert!(parse_declarations(
+            "flex-flow: initial wrap; flex-flow: inherit row; flex-flow: unset reverse; flex-flow: initially; flex-flow: revert; flex-flow: revert-layer"
+        )
+        .is_empty());
+    }
+
+    #[test]
     fn rejects_invalid_flex_flow_values_and_duplicate_components_atomically() {
         assert_eq!(
             parse_declarations(
-                "flex-flow:; flex-flow: row row-reverse; flex-flow: nowrap wrap; flex-flow: row wrap wrap-reverse; flex-flow: row inherit; flex-flow: initial; flex-flow: row-reverses; flex-flow: wrap-reverses; flex-flow: row\u{000b}wrap; flex-flow: row-reverse wrap-reverse;"
+                "flex-flow:; flex-flow: row row-reverse; flex-flow: nowrap wrap; flex-flow: row wrap wrap-reverse; flex-flow: row inherit; flex-flow: row-reverses; flex-flow: wrap-reverses; flex-flow: row\u{000b}wrap; flex-flow: row-reverse wrap-reverse;"
             ),
             [Property::FlexFlow {
                 direction: FlexDirection::RowReverse,

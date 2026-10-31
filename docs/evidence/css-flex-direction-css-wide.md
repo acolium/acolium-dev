@@ -4,13 +4,13 @@
 
 The `flex-direction` subset accepts the existing `row`, `row-reverse`, `column` and `column-reverse` values. CSS Flexible Box Layout Level 1 defines initial `row`, marks the property non-inherited, and lists those four values ([`flex-direction`](https://www.w3.org/TR/css-flexbox-1/#flex-direction-property)). CSS Cascading and Inheritance Level 3 makes `unset` equivalent to `initial` for this non-inherited property and defines explicit `inherit` as the parent's computed value, with initial fallback when no parent element exists ([CSS-wide defaulting](https://www.w3.org/TR/css3-cascade/#defaulting)).
 
-Exact case-insensitive `initial|unset` therefore set `row`; exact `inherit` copies the parent element's computed direction and uses `row` on the root element. The property remains non-inherited by default. Mixed/unsupported values, `revert` and `revert-layer` remain ignored. The `flex-flow` shorthand continues to reject CSS-wide keywords atomically.
+Exact case-insensitive `initial|unset` therefore set `row`; exact `inherit` copies the parent element's computed direction and uses `row` on the root element. The property remains non-inherited by default. Mixed/unsupported values, `revert` and `revert-layer` remain ignored.
 
 Only the current horizontal `row|row-reverse` layout behavior changes positions. `column|column-reverse` retain the existing block-flow fallback; the CSS-wide values do not add any flex layout modes.
 
 ## Deterministic coverage
 
-The parser test `parses_flex_direction_css_wide_values_as_exact_case_insensitive_keywords` covers keyword case, existing values and rejection of malformed/unsupported combinations. The cascade test `flex_direction_css_wide_values_follow_initial_unset_inherit_and_cascade` covers root fallback, parent-computed inheritance, initial/unset, non-inherited defaults, source order, stylesheet and inline `!important`, invalid-declaration omission and the unchanged shorthand limit. The layout test `flex_direction_css_wide_values_reach_row_reverse_layout` confirms inherited `row-reverse` and reset `row` reach item positions.
+The parser test `parses_flex_direction_css_wide_values_as_exact_case_insensitive_keywords` covers keyword case, existing values and rejection of malformed/unsupported combinations. The cascade test `flex_direction_css_wide_values_follow_initial_unset_inherit_and_cascade` covers root fallback, parent-computed inheritance, initial/unset, non-inherited defaults, source order, stylesheet and inline `!important`, and invalid-declaration omission. The layout test `flex_direction_css_wide_values_reach_row_reverse_layout` confirms inherited `row-reverse` and reset `row` reach item positions.
 
 ## Performance and limits
 
