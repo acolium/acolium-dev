@@ -5670,6 +5670,91 @@ mod tests {
     }
 
     #[test]
+    fn border_shorthand_css_wide_resets_match_explicit_initial_components() {
+        let color = Color::rgb(18, 52, 86);
+        let red = Color::rgb(255, 0, 0);
+        let side_colors = [color, red, red, red];
+        let side_widths = [0.0, 4.0, 4.0, 4.0];
+        let document = parse(
+            "<div id='all-initial' style='width:40px;height:20px;color:#123456;border:4px solid red;border:initial'></div><div id='all-none' style='width:40px;height:20px;color:#123456;border:none'></div><div id='all-unset' style='width:40px;height:20px;color:#123456;border:4px solid red;border:unset;border-radius:8px'></div><div id='all-rounded-none' style='width:40px;height:20px;color:#123456;border:none;border-radius:8px'></div><div id='top-initial' style='width:40px;height:20px;color:#123456;border:4px solid red;border-top:initial'></div><div id='top-none' style='width:40px;height:20px;color:#123456;border:4px solid red;border-top:none'></div><div id='rounded-top-unset' style='width:40px;height:20px;color:#123456;border:4px solid red;border-top:unset;border-radius:8px'></div><div id='rounded-top-none' style='width:40px;height:20px;color:#123456;border:4px solid red;border-top:none;border-radius:8px'></div>",
+        )
+        .unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 240.0), &FixedMeasurer).unwrap();
+        let fragment_for = |target: &str| {
+            let node = node_for(target);
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let all_initial = fragment_for("all-initial");
+        let all_none = fragment_for("all-none");
+        let all_unset = fragment_for("all-unset");
+        let all_rounded_none = fragment_for("all-rounded-none");
+        let top_initial = fragment_for("top-initial");
+        let top_none = fragment_for("top-none");
+        let rounded_top_unset = fragment_for("rounded-top-unset");
+        let rounded_top_none = fragment_for("rounded-top-none");
+
+        assert_eq!(all_initial.rect.size, all_none.rect.size);
+        assert_eq!(all_unset.rect.size, all_rounded_none.rect.size);
+        for fragment in [all_initial, all_none, all_unset, all_rounded_none] {
+            assert_eq!(fragment.border.widths, [3.0; 4]);
+            assert_eq!(fragment.border.styles, [acro_style::BorderStyle::None; 4]);
+            assert_eq!(fragment.border.colors, [color; 4]);
+            assert_eq!(fragment.border.used_widths(), [0.0; 4]);
+        }
+
+        for (reset, explicit) in [
+            (top_initial, top_none),
+            (rounded_top_unset, rounded_top_none),
+        ] {
+            assert_eq!(reset.rect.size, explicit.rect.size);
+            assert_eq!(reset.border.widths, [3.0, 4.0, 4.0, 4.0]);
+            assert_eq!(reset.border.widths, explicit.border.widths);
+            assert_eq!(reset.border.styles, explicit.border.styles);
+            assert_eq!(reset.border.colors, explicit.border.colors);
+            assert_eq!(reset.border.colors, side_colors);
+            assert_eq!(reset.border.used_widths(), side_widths);
+        }
+
+        let display = build_display_list(&layout);
+        let side_borders = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::FillRoundedBorder {
+                    outer,
+                    inner,
+                    solid_sides,
+                    colors,
+                } if *solid_sides == [false, true, true, true] && *colors == side_colors => {
+                    Some((*outer, *inner))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(side_borders.len(), 4);
+        assert!(
+            side_borders
+                .iter()
+                .all(|(outer, inner)| *inner == outer.inset(side_widths))
+        );
+    }
+
+    #[test]
     fn physical_border_side_shorthands_reach_asymmetric_painted_ring() {
         let colors = [
             Color::rgb(255, 0, 0),

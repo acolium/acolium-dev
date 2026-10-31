@@ -6178,6 +6178,72 @@ mod tests {
     }
 
     #[test]
+    fn border_shorthand_css_wide_resets_expand_initial_values_and_follow_cascade() {
+        let red = Color::rgb(255, 0, 0);
+        let blue = Color::rgb(0, 0, 255);
+        let green = Color::rgb(0, 128, 0);
+        let document = parse(
+            "<style>#reset { color:#123456; border:4px solid red; border:initial; } #side-reset { color:#654321; border:4px solid red; border-top:unset; } #side-control { color:#654321; border:4px solid red; border-top:none; } #order-first { border:unset; border:2px solid green; } #order-last { color:#123456; border:2px solid green; border:unset; } #important-first { border:4px solid red !important; border:unset; } #important-last { color:#123456; border:4px solid red; border:unset !important; } #side-important-first { border:4px solid red; border-top:1px solid blue !important; border-top:unset; } #side-important-last { color:#123456; border:4px solid red; border-top:1px solid blue; border-top:unset !important; }</style><div id='reset'></div><div id='side-reset'></div><div id='side-control'></div><div id='order-first'></div><div id='order-last'></div><div id='important-first'></div><div id='important-last'></div><div id='side-important-first'></div><div id='side-important-last'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target)).border;
+
+        let reset = style_for("reset");
+        assert_eq!(reset.widths, [3.0; 4]);
+        assert_eq!(reset.styles, [BorderStyle::None; 4]);
+        assert_eq!(reset.colors, [Color::rgb(18, 52, 86); 4]);
+        assert_eq!(reset.used_widths(), [0.0; 4]);
+
+        let side_reset = style_for("side-reset");
+        let side_control = style_for("side-control");
+        assert_eq!(side_reset.widths, side_control.widths);
+        assert_eq!(side_reset.styles, side_control.styles);
+        assert_eq!(side_reset.colors, side_control.colors);
+        assert_eq!(side_reset.widths, [3.0, 4.0, 4.0, 4.0]);
+        assert_eq!(
+            side_reset.styles,
+            [
+                BorderStyle::None,
+                BorderStyle::Solid,
+                BorderStyle::Solid,
+                BorderStyle::Solid
+            ]
+        );
+        assert_eq!(side_reset.colors, [Color::rgb(101, 67, 33), red, red, red]);
+        assert_eq!(side_reset.used_widths(), [0.0, 4.0, 4.0, 4.0]);
+
+        let order_first = style_for("order-first");
+        assert_eq!(order_first.widths, [2.0; 4]);
+        assert_eq!(order_first.styles, [BorderStyle::Solid; 4]);
+        assert_eq!(order_first.colors, [green; 4]);
+        let order_last = style_for("order-last");
+        assert_eq!(order_last.widths, [3.0; 4]);
+        assert_eq!(order_last.styles, [BorderStyle::None; 4]);
+        assert_eq!(order_last.colors, [Color::rgb(18, 52, 86); 4]);
+
+        let important_first = style_for("important-first");
+        assert_eq!(important_first.widths, [4.0; 4]);
+        assert_eq!(important_first.styles, [BorderStyle::Solid; 4]);
+        assert_eq!(important_first.colors, [red; 4]);
+        let important_last = style_for("important-last");
+        assert_eq!(important_last.widths, [3.0; 4]);
+        assert_eq!(important_last.styles, [BorderStyle::None; 4]);
+        assert_eq!(important_last.colors, [Color::rgb(18, 52, 86); 4]);
+
+        let side_important_first = style_for("side-important-first");
+        assert_eq!(side_important_first.widths[0], 1.0);
+        assert_eq!(side_important_first.styles[0], BorderStyle::Solid);
+        assert_eq!(side_important_first.colors[0], blue);
+        let side_important_last = style_for("side-important-last");
+        assert_eq!(side_important_last.widths, [3.0, 4.0, 4.0, 4.0]);
+        assert_eq!(side_important_last.styles[0], BorderStyle::None);
+        assert_eq!(side_important_last.colors[0], Color::rgb(18, 52, 86));
+        assert_eq!(side_important_last.styles[1..], [BorderStyle::Solid; 3]);
+        assert_eq!(side_important_last.colors[1..], [red; 3]);
+    }
+
+    #[test]
     fn border_color_inherit_copies_parent_computed_colors_only() {
         let red = Color::rgb(255, 0, 0);
         let green = Color::rgb(0, 128, 0);

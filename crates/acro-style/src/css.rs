@@ -4859,7 +4859,11 @@ fn parse_outline_components(source: &str) -> Option<(f32, OutlineStyle, Option<C
 }
 
 fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
-    let (width, style, color) = parse_border_components(source)?;
+    let (width, style, color) = if is_initial_or_unset(source) {
+        (3.0, BorderStyle::None, None)
+    } else {
+        parse_border_components(source)?
+    };
     Some([
         Property::BorderWidths([width; 4]),
         Property::BorderStyles([style; 4]),
@@ -4868,7 +4872,11 @@ fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
 }
 
 fn parse_border_side_shorthand(source: &str, side: usize) -> Option<[Property; 3]> {
-    let (width, style, color) = parse_border_components(source)?;
+    let (width, style, color) = if is_initial_or_unset(source) {
+        (3.0, BorderStyle::None, None)
+    } else {
+        parse_border_components(source)?
+    };
     match side {
         0 => Some([
             Property::BorderTopWidth(width),
@@ -4892,6 +4900,10 @@ fn parse_border_side_shorthand(source: &str, side: usize) -> Option<[Property; 3
         ]),
         _ => None,
     }
+}
+
+fn is_initial_or_unset(source: &str) -> bool {
+    source.eq_ignore_ascii_case("initial") || source.eq_ignore_ascii_case("unset")
 }
 
 fn parse_border_components(source: &str) -> Option<(f32, BorderStyle, Option<Color>)> {
@@ -6501,7 +6513,7 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "border-color:initial red; border-color:revert; border-top-color:unset red; border-right-color:initially; border-bottom-color:revert-layer; border-top:initial; border-width:inherit;"
+            "border-color:initial red; border-color:revert; border-top-color:unset red; border-right-color:initially; border-bottom-color:revert-layer; border-width:inherit;"
         )
         .is_empty());
     }
@@ -6592,6 +6604,39 @@ mod tests {
                 Property::BorderColor([Some(Color::rgb(0, 0, 255)); 4]),
             ]
         );
+    }
+
+    #[test]
+    fn parses_initial_and_unset_for_border_shorthands_only() {
+        assert_eq!(
+            parse_declarations(
+                "border:INITIAL; border:UnSeT; border-top:initial; border-right:UNSET; border-bottom:initial; border-left:unset;"
+            ),
+            [
+                Property::BorderWidths([3.0; 4]),
+                Property::BorderStyles([BorderStyle::None; 4]),
+                Property::BorderColor([None; 4]),
+                Property::BorderWidths([3.0; 4]),
+                Property::BorderStyles([BorderStyle::None; 4]),
+                Property::BorderColor([None; 4]),
+                Property::BorderTopWidth(3.0),
+                Property::BorderTopStyle(BorderStyle::None),
+                Property::BorderTopColor(None),
+                Property::BorderRightWidth(3.0),
+                Property::BorderRightStyle(BorderStyle::None),
+                Property::BorderRightColor(None),
+                Property::BorderBottomWidth(3.0),
+                Property::BorderBottomStyle(BorderStyle::None),
+                Property::BorderBottomColor(None),
+                Property::BorderLeftWidth(3.0),
+                Property::BorderLeftStyle(BorderStyle::None),
+                Property::BorderLeftColor(None),
+            ]
+        );
+        assert!(parse_declarations(
+            "border:initial solid; border:inherit; border-top:unset red; border-right:revert; border-bottom:initially; border-left:revert-layer;"
+        )
+        .is_empty());
     }
 
     #[test]
