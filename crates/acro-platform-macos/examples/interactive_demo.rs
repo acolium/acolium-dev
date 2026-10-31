@@ -26364,6 +26364,16 @@ mod demo {
                 .filter(|region| region.source == source)
                 .map(|region| region.rect)
                 .collect::<Vec<_>>();
+            let mut line_origins_before = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .filter(|region| region.source == source)
+                .map(|region| region.rect.origin.y)
+                .collect::<Vec<_>>();
+            line_origins_before.sort_by(f32::total_cmp);
+            line_origins_before.dedup_by(|left, right| *left == *right);
+            assert_eq!(line_origins_before.len(), 1);
             let selection_rects_before = model.text.selection_rects().to_vec();
             let selection_before = model
                 .text
@@ -26384,6 +26394,15 @@ mod demo {
                 .filter(|region| region.source == source)
                 .map(|region| region.rect)
                 .collect::<Vec<_>>();
+            let mut line_origins_after = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .filter(|region| region.source == source)
+                .map(|region| region.rect.origin.y)
+                .collect::<Vec<_>>();
+            line_origins_after.sort_by(f32::total_cmp);
+            line_origins_after.dedup_by(|left, right| *left == *right);
 
             let selection_after = model
                 .text
@@ -26411,6 +26430,7 @@ mod demo {
                 Some(selected_text)
             );
             assert_ne!(text_rects_after, text_rects_before);
+            assert!(line_origins_after.len() > line_origins_before.len());
             assert_ne!(model.text.selection_rects(), selection_rects_before);
             assert!(!model.text.has_pending_gesture());
         }
