@@ -26342,71 +26342,29 @@ mod demo {
 
         #[test]
         fn fixture_text_selection_survives_page_zoom() {
-            let selected_text = "Zoom preserves this text selection.";
+            let selected_text = "Page zoom keeps the full selected text geometry.";
             let html = format!("<html><body><p>{selected_text}</p></body></html>");
             let mut model = rendered_model_with_html(&html, 520.0);
-            let text_regions = model
-                .scene
-                .text_hit_regions()
-                .iter()
-                .find(|region| model.scene.text_source(region.source) == Some(selected_text))
-                .map(|first| {
-                    model
-                        .scene
-                        .text_hit_regions()
-                        .iter()
-                        .filter(|region| region.source == first.source)
-                        .copied()
-                        .collect::<Vec<_>>()
-                })
-                .expect("the fixture sentence has selectable text");
-            let first = *text_regions
-                .iter()
-                .min_by_key(|region| region.range.start)
-                .expect("the fixture sentence has a first text region");
-            let last = *text_regions
-                .iter()
-                .max_by_key(|region| region.range.start + region.range.len)
-                .expect("the fixture sentence has a final text region");
-            let y = first.rect.origin.y + first.rect.size.height * 0.5;
-            let start = Point::new(first.rect.origin.x + 0.25, y);
-            let end = Point::new(last.rect.origin.x + last.rect.size.width - 0.25, y);
-            let window = WindowId::new(1);
-            model
-                .event(
-                    PlatformEvent::PointerDown {
-                        window,
-                        button: PointerButton::Primary,
-                        position: start,
-                        shift: false,
-                        alt: false,
-                    },
-                    &TestMeasurer,
-                )
-                .unwrap();
-            model
-                .event(
-                    PlatformEvent::PointerMoved {
-                        window,
-                        position: end,
-                    },
-                    &TestMeasurer,
-                )
-                .unwrap();
-            model
-                .event(
-                    PlatformEvent::PointerUp {
-                        window,
-                        button: PointerButton::Primary,
-                        position: end,
-                    },
-                    &TestMeasurer,
-                )
-                .unwrap();
+            assert!(model.text.select_all(&model.scene));
             assert_eq!(
                 model.text.copy_selection(&model.scene).as_deref(),
                 Some(selected_text)
             );
+            let source = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.scene.text_source(region.source) == Some(selected_text))
+                .expect("the fixture sentence has selectable text")
+                .source;
+            let text_rects_before = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .filter(|region| region.source == source)
+                .map(|region| region.rect)
+                .collect::<Vec<_>>();
+            let selection_rects_before = model.text.selection_rects().to_vec();
             let selection_before = model
                 .text
                 .selection()
@@ -26418,6 +26376,14 @@ mod demo {
                     .apply_page_zoom(Some(1.25), None, &TestMeasurer)
                     .unwrap()
             );
+
+            let text_rects_after = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .filter(|region| region.source == source)
+                .map(|region| region.rect)
+                .collect::<Vec<_>>();
 
             let selection_after = model
                 .text
@@ -26444,13 +26410,14 @@ mod demo {
                 model.text.copy_selection(&model.scene).as_deref(),
                 Some(selected_text)
             );
-            assert!(!model.text.selection_rects().is_empty());
+            assert_ne!(text_rects_after, text_rects_before);
+            assert_ne!(model.text.selection_rects(), selection_rects_before);
             assert!(!model.text.has_pending_gesture());
         }
 
         #[test]
         fn fixture_image_selection_survives_page_zoom() {
-            let html = "<html><body><img id='zoom-image' src='explicit.png' width='32' height='16' alt='Zoom image alternative text'></body></html>";
+            let html = "<html><body><img id='zoom-image' src='explicit.png' style='display:block;width:100%;height:16px' alt='Zoom image alternative text'></body></html>";
             let mut model = rendered_model_with_html(html, 520.0);
             let target =
                 element_with_id(&model.retained_document.as_ref().unwrap().1, "zoom-image")
@@ -26493,7 +26460,21 @@ mod demo {
                 model.images.copy_alt_text(&model.scene).as_deref(),
                 Some("Zoom image alternative text")
             );
+            let selection_rects_before = model.images.selection_rects().to_vec();
             let generation_before = model.scene.generation();
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(model.images.has_pending_gesture());
 
             assert!(
                 model
@@ -26505,15 +26486,23 @@ mod demo {
                 .images
                 .selected_image(&model.scene)
                 .expect("the same-document image selection survives page zoom");
+            let image_after = model
+                .scene
+                .image_hit_regions()
+                .iter()
+                .find(|region| region.node == target)
+                .expect("the responsive image remains in the zoomed scene");
             assert_eq!(model.page_zoom, 1.25);
             assert_ne!(model.scene.generation(), generation_before);
             assert_eq!(selection.node, image.node);
             assert_eq!(selection.scene_generation, model.scene.generation());
+            assert_ne!(image_after.rect, image.rect);
+            assert_eq!(selection.rect, image_after.rect);
             assert_eq!(
                 model.images.copy_alt_text(&model.scene).as_deref(),
                 Some("Zoom image alternative text")
             );
-            assert!(!model.images.selection_rects().is_empty());
+            assert_ne!(model.images.selection_rects(), selection_rects_before);
             assert!(!model.images.has_pending_gesture());
         }
 
