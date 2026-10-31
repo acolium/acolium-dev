@@ -1546,11 +1546,13 @@ mod macos {
             started_receiver
                 .recv_timeout(Duration::from_secs(1))
                 .expect("reader runs on the clipboard worker");
-            let submitted_before_release = submitted_receiver.try_recv().ok();
+            let submitted_before_release = submitted_receiver
+                .recv_timeout(Duration::from_secs(1))
+                .expect("submission returns while the reader is blocked");
             release_sender
                 .send("clipboard text".to_owned())
                 .expect("reader release is accepted");
-            assert_eq!(submitted_before_release, Some(true));
+            assert!(submitted_before_release);
             let completion = completion_receiver
                 .recv_timeout(Duration::from_secs(1))
                 .expect("reader completion is returned");
