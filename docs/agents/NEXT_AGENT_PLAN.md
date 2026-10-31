@@ -26,7 +26,7 @@ The bounded `font-size` subset accepts exact case-insensitive `initial`, `inheri
 
 ### Verification not performed
 
-- No current-source native CSS pixel capture, physical keyboard/IME acceptance, font-size benchmark or allocation/RSS measurement was run. The prior native-demo attempt described below did not bind a known source revision, so it is not current-source interaction evidence.
+- No current-source native CSS pixel capture, physical keyboard/IME acceptance, font-size benchmark or allocation/RSS measurement was run. The previously running native demo had an unknown source revision, so it does not establish current-source interaction behavior.
 - No separate Rust 1.87 run or external-browser CSS comparison was performed.
 
 ### Before/after observations and limits
