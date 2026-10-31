@@ -3,25 +3,25 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest source commit: `52ee01126b0231be12aacebe5d412fcb89eb40de` (`style: support align-content css-wide values`), parent `8004b9a8b7e4fef2782b2fa08644ccf956512d87` (`docs: hand over flex-flow css-wide values`).
-- The source commit received an exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. This is its separate committed docs handover; do not create another commit until the exact-SHA review of this handover passes. The branch remains local-only with no pull request. Hosted CI is prohibited and `.github/workflows/` must remain absent.
+- Latest source commit: `51838fa9ed8c1e9546a66aa5fc943288b1a0cc09` (`style: support align-self css-wide values`), parent `dcd455b86c8348dbf9c01b0ba99c8b2d79957365` (`docs: clarify align-content handover state`).
+- The source commit received an exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. This is its separate committed docs handover; obtain its exact-SHA review before creating another commit. The branch remains local-only with no pull request. Hosted CI is prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
-### Target completed — CSS-wide `align-content` values
+### Target completed — CSS-wide `align-self` values
 
-The non-inherited `align-content` property now accepts exact case-insensitive CSS-wide `initial|unset|inherit`. Initial/unset reuse the existing `stretch` value, which behaves as `normal` in flex containers; explicit inherit copies the parent's computed alignment with `stretch` root fallback. Omission stays non-inherited. Existing alignment grammar and definite-height wrapped-row layout eligibility remain unchanged. The parent value uses the existing pass-local inherited-value basis; no retained style field or per-node allocation was added. See [align-content CSS-wide evidence](../evidence/css-align-content-css-wide.md).
+The non-inherited `align-self` property now accepts exact case-insensitive CSS-wide `initial|unset|inherit`. Initial/unset use `auto`; explicit inherit copies the parent's computed alignment with `auto` root fallback. Omission stays non-inherited, and `auto` still uses the flex parent's `align-items`. Existing alignment grammar and flex-item eligibility remain unchanged. The parent value uses pass-local cascade state; no retained style field or per-node allocation was added. See [align-self CSS-wide evidence](../evidence/css-align-self-css-wide.md).
 
 ### Source commit and exact review
 
-- `52ee01126b0231be12aacebe5d412fcb89eb40de` (`style: support align-content css-wide values`) received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. The reviewer passed `git show --check` and reran the focused offline tests (3 style and 3 layout); it did not rerun the full local gate or render smoke.
-- `8004b9a8b7e4fef2782b2fa08644ccf956512d87` is the exact-reviewed handover for the preceding CSS-wide `flex-flow` source commit.
+- `51838fa9ed8c1e9546a66aa5fc943288b1a0cc09` (`style: support align-self css-wide values`) received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. The reviewer passed `git show --check` and reran the focused offline tests (3 style and 2 layout); it did not rerun the full local gate or render smoke.
+- `dcd455b86c8348dbf9c01b0ba99c8b2d79957365` is the exact-reviewed handover correction for the preceding CSS-wide `align-content` source commit.
 
 ### Verification actually performed
 
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-style -p acro-layout align_content -- --nocapture` passed: 3 style and 3 layout tests. Coverage includes case-insensitive exact keywords, malformed values, root fallback, inheritance, reset/omitted defaults, source order, stylesheet `!important`, and wrapped-row line geometry.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` completed successfully on configured Rust 1.95.0, through all-target workspace checks, workspace unit/doc tests, example tests and warnings-as-errors Clippy.
-- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/render-smoke.sh` exited 0 with render traces matching fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and the reviewer's `git show --check 52ee0112` passed.
-- `CARGO_INCREMENTAL=0 ./scripts/package-preview-macos.sh` built and validated the ad-hoc signed native preview bundle from this branch. It launched to the default local fixture. The fixture has no wrapped-row `align-content` case. CUA pointer and text-input probes showed no visible control/value change and reported pointer-up on another element; reload restored the initial fixture. This is not evidence of physical native input behavior.
+- The focused command `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-style -p acro-layout align_self -- --nocapture` passed: 3 style and 2 layout tests. Coverage includes case-insensitive exact keywords, malformed values, root fallback, parent-computed inheritance, reset/omitted defaults, source order and stylesheet/inline `!important`, plus flex-item geometry for inherited end alignment and reset/omitted `auto`.
+- The first full local gate had one unrelated demo worker timeout in `demo::tests::listbox_tab_keyboard_and_pointer_updates_reach_checked_paint`; the isolated exact test passed. A second `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` completed successfully on configured Rust 1.95.0 through all-target workspace checks, workspace unit/doc/example tests and warnings-as-errors Clippy.
+- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/render-smoke.sh` exited 0 with render traces matching fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and the reviewer's `git show --check 51838fa9` passed.
+- `CARGO_INCREMENTAL=0 ./scripts/package-preview-macos.sh` built and validated the ad-hoc signed native preview bundle from this branch. On the unlocked default demo fixture, CUA observed link hover styling and the toolbar Reload action. Clicking the JavaScript fixture link left its status unchanged and reported pointer-up on another element; clicking the checkbox did not visibly toggle it; clicking the text field then `super+a` selected the page and left the field value unchanged. Reload restored the fixture. These automation observations do not isolate physical-input behavior or establish feature-specific native CSS rendering.
 
 ### Verification not performed and limits
 
@@ -29,28 +29,28 @@ The non-inherited `align-content` property now accepts exact case-insensitive CS
 
 ### Before/after observations and limits
 
-- Before this target, CSS-wide `align-content` declarations were ignored. Initial/unset now resolve to Acrolium's existing stretch representation and inherit reads the parent's finalized computed value through pass-local state. The behavior follows [CSS Box Alignment Level 3 `align-content`](https://www.w3.org/TR/css-align-3/#align-content-property) and [CSS Cascading and Inheritance Level 3 defaulting](https://www.w3.org/TR/css-cascade-3/#defaulting).
+- Before this target, CSS-wide `align-self` declarations were ignored. Initial/unset now resolve to the existing `auto` representation, and explicit inherit reads the parent's finalized computed value through pass-local state. The behavior follows [CSS Box Alignment Level 3 `align-self`](https://www.w3.org/TR/css-align-3/#align-self-property) and [CSS Cascading and Inheritance Level 3 defaulting](https://www.w3.org/TR/css-cascade-3/#defaulting).
 - The focused tests, complete local gate and render traces passed for this source tree. No retained style state or heap buffer was added; parser/style performance was not measured. Broad CSS Level 3 conformance, ECMAScript 2026, reliable native text/control input, cross-platform behavior and production browser readiness remain incomplete.
 
 ### Why this is a checkpoint
 
 This bounded style/cascade/layout behavior is implemented, locally verified and accepted by exact-SHA review. Continue the active `/goal`; Acrolium is not product-ready.
 
-### Next bounded target — CSS-wide `align-self` values
+### Next bounded target — CSS-wide `align-items` values
 
-Complete exact case-insensitive CSS-wide `initial|unset|inherit` values for `align-self`. CSS Box Alignment Level 3 defines initial `auto` and non-inheritance. In flex items, `auto` continues to resolve through the parent's `align-items`; explicit `inherit` instead copies the parent's computed `align-self`, with `auto` root fallback. See [CSS Box Alignment Level 3 `align-self`](https://www.w3.org/TR/css-align-3/#align-self-property) and [CSS Cascading and Inheritance Level 3 defaulting](https://www.w3.org/TR/css-cascade-3/#defaulting).
+Add exact case-insensitive CSS-wide `initial|unset|inherit` values for `align-items`. The current Flexbox 1 integration defines initial `stretch` and non-inheritance; Box Alignment Level 3 defines `normal` as the initial value, which Flexbox resolves to stretch behavior. Acrolium already represents that flex behavior as `AlignItems::Stretch`. Explicit `inherit` copies the parent computed `align-items`, with `stretch` root fallback. See [CSS Flexible Box Layout Level 1 §8.3](https://www.w3.org/TR/css-flexbox-1/#align-items-property), [CSS Box Alignment Level 3 §7.2](https://www.w3.org/TR/css-align-3/#align-items-property) and [CSS Cascading and Inheritance Level 3 defaulting](https://www.w3.org/TR/css-cascade-3/#defaulting).
 
-**Scope:** only CSS-wide values on `align-self`; preserve its supported alignment grammar and existing flex-item eligibility.
+**Scope:** only CSS-wide values on `align-items`; preserve its supported alignment grammar and current flex layout eligibility. Do not add the broader Box Alignment `normal`, baseline or overflow-alignment grammar in this slice.
 
-**Invariants:** exact whole-value keywords are case-insensitive; initial/unset resolve to `AlignSelf::Auto`; explicit inherit copies the finalized parent-computed `align-self` and uses `auto` at the root; omission remains non-inherited; the existing rule that `auto` uses the parent's `align-items`, the supported alignment values, source order and `!important` remain authoritative; carry the parent value in pass-local state without adding retained per-node storage.
+**Invariants:** exact whole-value keywords are case-insensitive; initial/unset resolve to the existing `AlignItems::Stretch` flex representation; explicit inherit copies the finalized parent-computed `align-items` and uses `stretch` at the root; omission remains non-inherited; current alignment values, `align-self:auto`, source order and `!important` remain authoritative; carry the parent value in pass-local state without adding retained per-node storage.
 
-**Acceptance:** parser tests cover case and malformed values; cascade tests cover root fallback, parent-computed inheritance, initial/unset, omitted non-inherited defaults, source order and stylesheet/inline `!important`; layout coverage verifies inherited and reset alignment on eligible direct flex items without widening fallback eligibility. Update architecture, testing, roadmap, performance and focused evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks. Inspect the complete diff, commit one source concern and obtain exact GPT-6 Luna High review before any following commit.
+**Acceptance:** parser tests cover case and malformed values; cascade tests cover root fallback, parent-computed inheritance, initial/unset, omitted non-inherited defaults, source order and stylesheet/inline `!important`; nested flex geometry verifies inherited and reset `align-items` through `align-self:auto` without widening fallback eligibility. Update architecture, testing, roadmap, performance and focused evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks. Inspect the complete diff, commit one source concern and obtain exact GPT-6 Luna High review before any following commit.
 
 ### Recommended first actions
 
-1. Reconfirm `align-self` defaulting, non-inheritance and flex-item `auto` behavior against the linked W3C definitions and current style/layout paths.
-2. Add exact CSS-wide parser/cascade coverage and a direct flex-item geometry regression.
-3. Reuse pass-local parent style state, run the focused tests and full local gates, commit the source slice, and wait for exact-SHA review before creating another commit.
+1. Reconfirm CSS-wide defaulting and the Flexbox/Box Alignment `align-items` initial-value mapping against the linked W3C definitions and current style/layout paths.
+2. Add exact CSS-wide parser/cascade coverage and nested flex geometry proving explicit inheritance reaches a child item through `align-self:auto`.
+3. Reuse pass-local parent style state, run focused tests and full local gates, commit the source slice, and wait for exact-SHA review before creating another commit.
 
 ### PR / CI constraints
 
