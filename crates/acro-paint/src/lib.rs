@@ -5798,6 +5798,36 @@ mod tests {
     }
 
     #[test]
+    fn inherited_background_color_reaches_the_child_box_fill() {
+        let color = Color::rgb(0x12, 0x34, 0x56);
+        let document = parse(
+            "<div id='parent' style='width:60px;height:30px;background-color:#123456'><div id='child' style='width:20px;height:10px;background-color:inherit'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let child = document
+            .node_ids()
+            .find(|&node| {
+                matches!(document.node(node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "child"))
+            })
+            .unwrap();
+        let fragment = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == child)
+            .unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(fragment.background, color);
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRect { rect, color: command_color }
+                if *rect == fragment.rect && *command_color == color)));
+    }
+
+    #[test]
     fn current_color_on_link_color_reaches_text_paint_as_inherited_color() {
         let color = Color::rgb(0x12, 0x34, 0x56);
         let document =

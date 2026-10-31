@@ -30,6 +30,7 @@ pub(super) enum Property {
     Opacity(f32),
     CaretColor(CaretColor),
     BackgroundColor(Option<Color>),
+    BackgroundColorInherit,
     BackgroundShorthand(Option<Color>),
     BackgroundClip(BackgroundClip),
     TextDecorationLine(TextDecorationLine),
@@ -3310,6 +3311,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::CaretColor)
                 .into_iter()
                 .collect(),
+            "background-color" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BackgroundColorInherit]
+            }
             "background-color" => parse_color_or_current_color(value)
                 .map(Property::BackgroundColor)
                 .into_iter()
@@ -5756,6 +5760,16 @@ mod tests {
                 Property::BackgroundColor(None),
                 Property::BackgroundShorthand(None),
             ]
+        );
+    }
+
+    #[test]
+    fn parses_background_color_inherit_without_expanding_background_shorthand() {
+        assert_eq!(
+            parse_declarations(
+                "background-color: INHERIT; background-color: inherited; background: inherit;"
+            ),
+            [Property::BackgroundColorInherit]
         );
     }
 

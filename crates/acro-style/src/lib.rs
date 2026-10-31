@@ -1728,6 +1728,7 @@ fn compute_styles_with_resolver(
                 }
                 let mut cascade_scratch = CandidateScratch {
                     inherited_color: inherited.color,
+                    inherited_background: inherited.background,
                     ..CandidateScratch::default()
                 };
                 candidates.clear();
@@ -1828,6 +1829,7 @@ fn compute_styles_with_resolver(
                         placeholder.text_decoration_color = placeholder.color;
                         let mut placeholder_scratch = CandidateScratch {
                             inherited_color: placeholder.color,
+                            inherited_background: placeholder.background,
                             ..CandidateScratch::default()
                         };
                         apply_sorted_candidates(
@@ -2618,6 +2620,9 @@ fn apply_property(
         Property::Opacity(value) => style.opacity = value,
         Property::CaretColor(value) => style.caret_color = value,
         Property::BackgroundColor(value) => scratch.background_color = Some(value),
+        Property::BackgroundColorInherit => {
+            scratch.background_color = Some(Some(scratch.inherited_background));
+        }
         Property::BackgroundShorthand(value) => {
             scratch.background_color = Some(value);
             style.background_clip = BackgroundClip::BorderBox;
@@ -2854,6 +2859,7 @@ impl ScrollbarStyleScratch {
 #[derive(Default)]
 struct CandidateScratch {
     inherited_color: Color,
+    inherited_background: Color,
     position_offsets: PositionOffsetScratch,
     // The outer option marks a winning declaration; inner None means currentColor.
     text_decoration_color: Option<Option<Color>>,
@@ -5589,6 +5595,36 @@ mod tests {
         assert_eq!(
             style_for("child-longhand").background,
             Color::rgb(0, 128, 0)
+        );
+    }
+
+    #[test]
+    fn background_color_inherit_uses_parent_value_only_when_explicit() {
+        let document = parse(
+            "<style>#parent { background-color:red; background-clip:content-box; } #nested { background-color:green; } #before { background-color:blue; background-color:inherit; } #after { background-color:inherit; background-color:blue; } #important { background-color:blue !important; background-color:inherit; } #important-inherit { background-color:blue; background-color:inherit !important; }</style><div id='parent'><span id='inherited' style='background-color:inherit'></span><span id='sibling'></span><div id='nested'><span id='nested-inherited' style='background-color:inherit'></span></div><span id='before'></span><span id='after'></span><span id='important'></span><span id='important-inherit'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(style_for("parent").background, Color::rgb(255, 0, 0));
+        assert_eq!(style_for("inherited").background, Color::rgb(255, 0, 0));
+        assert_eq!(
+            style_for("inherited").background_clip,
+            BackgroundClip::BorderBox
+        );
+        assert_eq!(style_for("sibling").background, Color::TRANSPARENT);
+        assert_eq!(style_for("nested").background, Color::rgb(0, 128, 0));
+        assert_eq!(
+            style_for("nested-inherited").background,
+            Color::rgb(0, 128, 0)
+        );
+        assert_eq!(style_for("before").background, Color::rgb(255, 0, 0));
+        assert_eq!(style_for("after").background, Color::rgb(0, 0, 255));
+        assert_eq!(style_for("important").background, Color::rgb(0, 0, 255));
+        assert_eq!(
+            style_for("important-inherit").background,
+            Color::rgb(255, 0, 0)
         );
     }
 
