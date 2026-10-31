@@ -5,49 +5,46 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Current head before this handover: `c90baaa562ff362a282bb4fc6df6756e1d6fa9d7` (`style: support css-wide outline resets`), parent `19654cfc78caff00026d7e57b7eab794d6c12341` (`docs: hand over outline style reset work`).
+- Current head before this handover: `fed68e857819d7625bf4c95b848100e291e12c60` (`style: reset border colors with css-wide keywords`), parent `1df86ce88676a033fe4ae93e27b629977a6dee2d` (`docs: hand over outline css-wide resets`).
 - The branch is local-only; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
 
-### Target completed — CSS-wide `outline` resets
+### Target completed — `border-color: initial|unset`
 
-Exact case-insensitive `initial|unset` values now work on all represented outline longhands and the `outline` shorthand. `outline-color` resolves to `currentColor` because `invert` is unsupported, `outline-style` to `none`, `outline-width` to `medium` (3 CSS pixels), and `outline-offset` to zero. The shorthand resets color/style/width and preserves the separate offset. Tests cover field isolation, order, importance and the existing outline paint path. No computed-style field, retained sidecar, cache or layout scratch was added. See [CSS outline evidence](../evidence/css-outline.md).
+Exact case-insensitive `initial|unset` values now work on `border-color` and its four physical side-color longhands. The shorthand resets all four colors to `currentColor`; a side longhand resets only its selected color. The resets preserve border widths, styles and geometry. The existing current-color representation is reused without adding retained style fields, caches or layout allocations. See [CSS border shorthand evidence](../evidence/css-border-shorthand.md) and [CSS border box-model evidence](../evidence/css-border-box-model.md).
 
 ### Commits and exact reviews
 
-- `5329cd64dff6f31ab814671a273e4d83940e3927` (`docs: hand over background clip inheritance work`) received an exact GPT-6 Luna High review with no findings; the reviewer verified scope, evidence links, history and next target.
-- `82a0b62c0c737e86eb03d4ab944105b00443779c` (`style: reset outline style with css-wide keywords`) received an exact GPT-6 Luna High review with no findings. The reviewer checked longhand-only parsing, cascade, field isolation, paint/layout coverage, docs and `git show --check`.
-- `19654cfc78caff00026d7e57b7eab794d6c12341` (`docs: hand over outline style reset work`) received an exact GPT-6 Luna High review with no findings; the reviewer checked the history, verification, native observations, standard claims and next target.
-- `c90baaa562ff362a282bb4fc6df6756e1d6fa9d7` (`style: support css-wide outline resets`) received an exact GPT-6 Luna High review with no findings. The reviewer independently passed `git show --check` and the focused offline tests (10 paint, 8 style); it did not rerun the full gate.
-- Earlier background reset work and review details are recorded in the historical handovers below.
+- `fed68e857819d7625bf4c95b848100e291e12c60` (`style: reset border colors with css-wide keywords`) received an exact GPT-6 Luna High review with no actionable findings. The reviewer passed `git show --check` and independently ran the focused offline tests (6 style/parser and 2 paint).
+- Prior exact commit reviews and the historical targets remain recorded below.
 
 ### Verification actually performed
 
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style -p acro-paint outline -- --nocapture` passed: eight style/parser tests and ten paint tests.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0: strict Clippy, workspace unit/doc tests, 300 `acro-style`, 77 `acro-paint`, 290 interactive-demo and two native-render example tests passed. One live HTTPS test was ignored by design.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` exited 0 and all seven render traces matched. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check c90baaa5` passed.
-- In unlocked Acrolium Preview on `fixture://local/index.html#picture`, clicking the local Run action and Return to top link showed focus/hover styling, but Space/Return produced no visible action or URL change. Earlier local-fixture checks confirmed pointer-drag text selection and Shift+Right textarea selection. These observations do not establish broad native input compatibility.
-- No native CSS pixel capture or outline performance benchmark was run.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style -p acro-paint border_color -- --nocapture` passed: 6 style/parser tests and 2 paint tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` completed successfully. Strict Clippy and workspace unit/doc tests passed, including 302 `acro-style`, 78 `acro-paint`, 232 `acro-layout`, 290 interactive-demo and 2 native-render example tests. One live HTTPS test was ignored by design.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` exited 0 and all seven render traces matched. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check fed68e85` passed.
+- In unlocked Acrolium Preview on `fixture://local/index.html#picture`, CUA clicks and key actions produced focus/caret feedback, but CUA `typeText` and paste attempts did not visibly insert characters in the text input or textarea; a listbox click/arrow probe also left its visible selection unchanged. The fixture was reloaded afterward. These automation observations do not establish physical macOS IME delivery, which remains unverified.
+- No native CSS pixel capture or border-color performance benchmark was run.
 
 ### Before/after observations and limits
 
-- Before this target, CSS-wide outline resets were unsupported. They now map to the modeled initial values, and shorthand resets preserve `outline-offset`.
-- Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete. Background images/layers, gradients and other unmodeled shorthand properties remain unsupported.
+- Before this target, exact `border-color: initial|unset` values were ignored. They now resolve to `currentColor` on all sides or the selected side while preserving unrelated border fields; deterministic paint coverage confirms rectangular and rounded output without box-size changes.
+- Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete. Broader CSS-wide border values and physical native text input remain outside this evidence.
 - No retained state or known material runtime risk was added. Native CSS pixel output and parser/style throughput remain unmeasured.
 
 ### Why this is a checkpoint
 
-This bounded CSS-wide value slice is implemented, covered through parser, cascade and paint tests, locally green and reviewed. Continue the active `/goal`; product readiness remains incomplete.
+This bounded CSS-wide border-color reset slice is implemented, covered through parser, cascade and paint tests, locally green and reviewed. Continue the active `/goal`; product readiness remains incomplete.
 
-### Next bounded target — `border-color: initial|unset`
+### Next bounded target — explicit `border-color: inherit`
 
-Support exact case-insensitive `initial|unset` on the `border-color` shorthand and four physical side color longhands. CSS Backgrounds and Borders Level 3 defines the initial border color as `currentColor` and marks the color properties non-inherited ([border-color definition](https://www.w3.org/TR/css-backgrounds-3/#border-color)); CSS Cascade Level 3 defines `unset` as the initial value for non-inherited properties ([CSS Cascade `unset`](https://www.w3.org/TR/css3-cascade/#valdef-all-unset)).
+Support exact case-insensitive `inherit` on the `border-color` shorthand and four physical side-color longhands. CSS Cascading and Inheritance Level 3 defines explicit inheritance as the parent's computed property value, while CSS Backgrounds and Borders Level 3 defines border colors as non-inherited by default with initial `currentColor` ([CSS Cascade `inherit`](https://www.w3.org/TR/css3-cascade/#inherit), [border-color definition](https://www.w3.org/TR/css-backgrounds-3/#border-color)).
 
-**Scope:** map the shorthand reset to `BorderColor([None; 4])` and each side reset to the matching `None` color value; existing cascade resolution supplies each side's computed text color. Do not add CSS-wide values to border width/style or border side shorthands in this slice.
+**Scope:** `border-color: inherit` copies the parent's four computed border colors; a side-color `inherit` copies only that side's computed color. If the element has no parent element, use the initial `currentColor` value. Do not add `inherit` to border width/style or border shorthands in this slice.
 
-**Invariants:** supported explicit colors, `currentColor`, one-to-four-value expansion, existing shorthand resets, border styles and widths remain unchanged; each CSS-wide reset changes only color fields; source order and importance remain ordinary; no retained state, cache or layout allocation is added.
+**Invariants:** existing `initial|unset`, explicit colors, `currentColor`, one-to-four-value expansion and current cascade behavior remain unchanged; inherited colors do not copy the parent's widths/styles or the child's text color; source order and `!important` remain authoritative; no retained per-node field or unbounded scratch is added.
 
-**Acceptance:** parser tests accept exact case-insensitive keywords and reject malformed extensions/unsupported CSS-wide values; style tests verify all-side and per-side currentColor resolution, other-field preservation, source order and both `!important` outcomes; paint coverage confirms reset colors reach rectangular and rounded border paint without changing box geometry. Run focused tests, the full local gate, render trace smoke, formatting, diff and no-CI checks. Record native/performance limits and obtain a fresh exact GPT-6 Luna High review before any next commit.
+**Acceptance:** parser tests accept exact case-insensitive `inherit` and reject malformed extensions/unsupported properties; style tests verify parent computed colors, parent `currentColor` resolution, selected-side isolation, the root initial-value fallback, field isolation, source order and importance; paint coverage confirms inherited colors reach rectangular and rounded borders without changing geometry. Read the relevant style architecture, testing and performance contracts before editing, run focused tests, the full local gate, render trace smoke, formatting, diff and no-CI checks, and obtain a fresh exact GPT-6 Luna High review before any next commit.
 
 ### PR / CI constraints
 
