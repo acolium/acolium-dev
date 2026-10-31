@@ -2238,6 +2238,26 @@ mod demo {
                         };
                     }
                 }
+                PlatformEvent::PasteText {
+                    text,
+                    commit_id,
+                    chunk_index,
+                    chunk_count,
+                    ..
+                } => {
+                    effects.page_task = if self.chrome_focus.is_none() {
+                        self.focused_text_input_target()
+                            .map(|target| BrowserTaskEvent::PasteText {
+                                target,
+                                text,
+                                commit_id,
+                                chunk_index,
+                                chunk_count,
+                            })
+                    } else {
+                        None
+                    };
+                }
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {}
                 PlatformEvent::PointerMoved { position, .. } => {
                     if self.scrollbar_pointer_captured {
@@ -3025,6 +3045,7 @@ mod demo {
                                     .or_else(|| self.images.copy_alt_text(&self.scene))
                             };
                     }
+                    KeyboardKey::Paste => {}
                     KeyboardKey::SelectAll if focused_address => {
                         self.address.select_all();
                         effects.redraw = self.refresh_address_chrome(font)?;
@@ -5656,6 +5677,22 @@ mod demo {
             self.keyboard.focused_target().filter(|target| {
                 self.page_focus_kind_for_target(*target) == Some(PageFocusKind::TextInput)
             })
+        }
+
+        fn focused_writable_text_input_target(&self) -> Option<acro_foundation::NodeId> {
+            if self.chrome_focus.is_some() {
+                return None;
+            }
+            let target = self.focused_text_input_target()?;
+            let (generation, document) = self.retained_document.as_ref()?;
+            if !self.retained_document_is_current(*generation)
+                || document.text_control_is_read_only(target) != Some(false)
+                || document.is_within_disabled_supported_form_control(target)
+                || !page_focus_candidate_is_rendered(document, self.styles.as_ref()?, target)
+            {
+                return None;
+            }
+            Some(target)
         }
 
         fn focused_select_typeahead_target(&self) -> Option<acro_foundation::NodeId> {
@@ -9219,6 +9256,7 @@ mod demo {
                         client_position.y,
                     )),
                     BrowserTaskEvent::TextInput { .. }
+                    | BrowserTaskEvent::PasteText { .. }
                     | BrowserTaskEvent::SelectTypeahead { .. }
                     | BrowserTaskEvent::TextareaScroll { .. } => {
                         PageTaskDispatchOutcome::default()
@@ -9639,6 +9677,7 @@ mod demo {
             | KeyboardKey::FocusAddress
             | KeyboardKey::Reload
             | KeyboardKey::Copy
+            | KeyboardKey::Paste
             | KeyboardKey::ZoomIn
             | KeyboardKey::ZoomOut
             | KeyboardKey::ZoomReset => None,
@@ -9841,6 +9880,7 @@ mod demo {
                 | PlatformEvent::KeyDown { .. }
                 | PlatformEvent::KeyUp { .. }
                 | PlatformEvent::TextInput { .. }
+                | PlatformEvent::PasteText { .. }
                 | PlatformEvent::Scroll { .. }
                 | PlatformEvent::PageZoom { .. }
                 | PlatformEvent::PageZoomDelta { .. }
@@ -9877,7 +9917,9 @@ mod demo {
                 }
                 PlatformEvent::KeyDown { .. } => &mut self.key_down,
                 PlatformEvent::KeyUp { .. } => &mut self.key_up,
-                PlatformEvent::TextInput { .. } => &mut self.text_input,
+                PlatformEvent::TextInput { .. } | PlatformEvent::PasteText { .. } => {
+                    &mut self.text_input
+                }
                 PlatformEvent::FocusChanged { .. } => &mut self.focus_changed,
                 PlatformEvent::Resized { .. } => &mut self.resized,
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {
@@ -9913,6 +9955,7 @@ mod demo {
             PlatformEvent::KeyDown { .. } => "key-down",
             PlatformEvent::KeyUp { .. } => "key-up",
             PlatformEvent::TextInput { .. } => "text-input",
+            PlatformEvent::PasteText { .. } => "paste-text",
         }
     }
 
@@ -10420,6 +10463,10 @@ mod demo {
                 || (self.model.chrome_focus.is_none()
                     && (self.model.focused_text_input_target().is_some()
                         || self.model.focused_select_typeahead_target().is_some()))
+        }
+
+        fn paste_allowed(&self) -> bool {
+            self.model.focused_writable_text_input_target().is_some()
         }
 
         fn window_created(&mut self, window: Arc<MacWindow>) {
@@ -15095,6 +15142,82 @@ mod demo {
                 None,
                 "browser chrome focus blocks page type-ahead",
             );
+        }
+
+        #[test]
+        fn clipboard_paste_routes_only_to_a_focused_page_text_input() {
+            let window = WindowId::new(1);
+            let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("pasted")
+                .expect("paste text fits the platform payload");
+            let event = PlatformEvent::PasteText {
+                window,
+                text,
+                commit_id: 9,
+                chunk_index: 0,
+                chunk_count: 1,
+            };
+            let mut model = rendered_model(800.0);
+            assert_eq!(
+                model.event(event, &TestMeasurer).unwrap().page_task,
+                None,
+                "unfocused paste is ignored",
+            );
+            focus_fixture_keyboard_button(&mut model);
+            assert_eq!(
+                model.event(event, &TestMeasurer).unwrap().page_task,
+                None,
+                "paste is not sent to a non-text control",
+            );
+            let target = focus_fixture_keyboard_text_input(&mut model);
+            let mut application = InteractiveDemo {
+                model,
+                ..InteractiveDemo::default()
+            };
+            assert_eq!(
+                application
+                    .model
+                    .event(event, &TestMeasurer)
+                    .unwrap()
+                    .page_task,
+                Some(BrowserTaskEvent::PasteText {
+                    target,
+                    text,
+                    commit_id: 9,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                }),
+            );
+            assert!(MacWindowHandler::paste_allowed(&application));
+            {
+                let document = &mut application.model.retained_document.as_mut().unwrap().1;
+                document
+                    .set_element_attribute_value(target, "readonly", "")
+                    .unwrap();
+            }
+            assert!(!MacWindowHandler::paste_allowed(&application));
+            application
+                .model
+                .retained_document
+                .as_mut()
+                .unwrap()
+                .1
+                .remove_element_attribute(target, "readonly")
+                .unwrap();
+            application.model.chrome_focus = Some(ChromeControl::Address);
+            assert_eq!(
+                application
+                    .model
+                    .event(event, &TestMeasurer)
+                    .unwrap()
+                    .page_task,
+                None,
+                "paste does not enter the page while browser chrome owns focus",
+            );
+
+            application.model.chrome_focus = None;
+            let listbox = focus_fixture_keyboard_listbox(&mut application.model);
+            assert!(!MacWindowHandler::paste_allowed(&application));
+            assert_eq!(application.model.focus_target(), Some(listbox));
         }
 
         #[test]

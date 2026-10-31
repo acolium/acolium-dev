@@ -9,7 +9,7 @@ use acro_script::{
     DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, MAX_PENDING_FORM_SUBMISSIONS,
     ScriptBeforeInputDispatchOutcome, ScriptClickDispatchOutcome, ScriptError, ScriptFocusRequest,
     ScriptFormSubmissionRequest, ScriptInputType, ScriptKeyDownDispatchOutcome, ScriptLimits,
-    ScriptRuntime,
+    ScriptPasteDispatchOutcome, ScriptRuntime,
 };
 
 use crate::{
@@ -96,6 +96,7 @@ impl PageDispatchDiagnosticsHandle {
             BrowserTaskEvent::KeyDown { .. }
             | BrowserTaskEvent::KeyUp { .. }
             | BrowserTaskEvent::TextInput { .. }
+            | BrowserTaskEvent::PasteText { .. }
             | BrowserTaskEvent::SelectTypeahead { .. } => &mut counters.keyboard_dispatch_errors,
             BrowserTaskEvent::PointerMove { .. }
             | BrowserTaskEvent::PointerDown { .. }
@@ -260,6 +261,7 @@ struct PendingTextCommit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PendingTextCommitKind {
     TextInput,
+    PasteText,
     SelectTypeahead,
 }
 
@@ -286,6 +288,7 @@ impl PendingTextCommit {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct TextInputCommitOutcome {
+    paste_event: Option<ScriptPasteDispatchOutcome>,
     before_input: Option<ScriptBeforeInputDispatchOutcome>,
     script_error: Option<ScriptError>,
     input_script_error: Option<ScriptError>,
@@ -551,6 +554,26 @@ fn insert_complete_text_with_input_type(
     if !is_editable_supported_text_input_target(runtime, target) {
         return TextInputCommitOutcome::default();
     }
+    let paste_event = if input_type == ScriptInputType::InsertFromPaste {
+        match runtime.dispatch_paste_event(target) {
+            Ok(outcome) if outcome.default_prevented => {
+                return TextInputCommitOutcome {
+                    paste_event: Some(outcome),
+                    ..TextInputCommitOutcome::default()
+                };
+            }
+            Ok(outcome) => Some(outcome),
+            Err(script_error) => {
+                return TextInputCommitOutcome {
+                    paste_event: Some(ScriptPasteDispatchOutcome::default()),
+                    script_error: Some(script_error),
+                    ..TextInputCommitOutcome::default()
+                };
+            }
+        }
+    } else {
+        None
+    };
     let event_data = match input_type {
         ScriptInputType::InsertLineBreak => None,
         _ => Some(text),
@@ -559,6 +582,7 @@ fn insert_complete_text_with_input_type(
         Ok(before_input) => before_input,
         Err(script_error) => {
             return TextInputCommitOutcome {
+                paste_event,
                 script_error: Some(script_error),
                 ..TextInputCommitOutcome::default()
             };
@@ -566,6 +590,7 @@ fn insert_complete_text_with_input_type(
     };
     if before_input.default_prevented || !is_editable_supported_text_input_target(runtime, target) {
         return TextInputCommitOutcome {
+            paste_event,
             before_input: Some(before_input),
             ..TextInputCommitOutcome::default()
         };
@@ -584,6 +609,7 @@ fn insert_complete_text_with_input_type(
         None
     };
     TextInputCommitOutcome {
+        paste_event,
         before_input: Some(before_input),
         script_error: None,
         input_script_error,
@@ -892,7 +918,9 @@ impl PageTaskRunner {
             };
             if !matches!(
                 task.event(),
-                BrowserTaskEvent::TextInput { .. } | BrowserTaskEvent::SelectTypeahead { .. }
+                BrowserTaskEvent::TextInput { .. }
+                    | BrowserTaskEvent::PasteText { .. }
+                    | BrowserTaskEvent::SelectTypeahead { .. }
             ) {
                 self.pending_text_commits.clear();
             }
@@ -941,6 +969,7 @@ impl PageTaskRunner {
                 | BrowserTaskEvent::SetTextInputSelection { target, .. }
                 | BrowserTaskEvent::TextareaScroll { target, .. }
                 | BrowserTaskEvent::TextInput { target, .. }
+                | BrowserTaskEvent::PasteText { target, .. }
                 | BrowserTaskEvent::SelectTypeahead { target, .. } => Some(target),
                 BrowserTaskEvent::Select { .. } | BrowserTaskEvent::Timer { .. } => None,
             };
@@ -956,7 +985,8 @@ impl PageTaskRunner {
                 )
             });
             let non_editable_text_input_task = match task.event() {
-                BrowserTaskEvent::TextInput { target, .. } => {
+                BrowserTaskEvent::TextInput { target, .. }
+                | BrowserTaskEvent::PasteText { target, .. } => {
                     !is_editable_supported_text_input_target(
                         self.runtime
                             .as_ref()
@@ -968,6 +998,7 @@ impl PageTaskRunner {
             };
             if disabled_form_control_task || non_editable_text_input_task {
                 if let BrowserTaskEvent::TextInput { commit_id, .. }
+                | BrowserTaskEvent::PasteText { commit_id, .. }
                 | BrowserTaskEvent::SelectTypeahead { commit_id, .. } = task.event()
                 {
                     self.pending_text_commits.remove(commit_id);
@@ -1016,15 +1047,15 @@ impl PageTaskRunner {
             };
             let mut activated_checkable =
                 checkbox_activation.is_some() || radio_activation.is_some();
-            let text_input_commit = if let BrowserTaskEvent::TextInput {
-                target,
-                text,
-                commit_id,
-                chunk_index,
-                chunk_count,
-            } = task.event()
-            {
-                self.pending_text_commits
+            let text_input_commit = match task.event() {
+                BrowserTaskEvent::TextInput {
+                    target,
+                    text,
+                    commit_id,
+                    chunk_index,
+                    chunk_count,
+                } => self
+                    .pending_text_commits
                     .insert_chunk(
                         TextCommitChunk {
                             target,
@@ -1037,11 +1068,41 @@ impl PageTaskRunner {
                         },
                         |target, text| insert_complete_text(runtime, target, text),
                     )
-                    .unwrap_or_default()
-            } else {
-                TextInputCommitOutcome::default()
+                    .unwrap_or_default(),
+                BrowserTaskEvent::PasteText {
+                    target,
+                    text,
+                    commit_id,
+                    chunk_index,
+                    chunk_count,
+                } => self
+                    .pending_text_commits
+                    .insert_chunk(
+                        TextCommitChunk {
+                            target,
+                            text: text.as_str(),
+                            commit_id,
+                            chunk_index,
+                            chunk_count,
+                            kind: PendingTextCommitKind::PasteText,
+                            allow_new_commit: true,
+                        },
+                        |target, text| {
+                            insert_complete_text_with_input_type(
+                                runtime,
+                                target,
+                                text,
+                                ScriptInputType::InsertFromPaste,
+                            )
+                        },
+                    )
+                    .unwrap_or_default(),
+                _ => TextInputCommitOutcome::default(),
             };
-            let is_text_input_task = matches!(task.event(), BrowserTaskEvent::TextInput { .. });
+            let is_text_input_task = matches!(
+                task.event(),
+                BrowserTaskEvent::TextInput { .. } | BrowserTaskEvent::PasteText { .. }
+            );
             let is_select_typeahead_task =
                 matches!(task.event(), BrowserTaskEvent::SelectTypeahead { .. });
             let select_typeahead_change = if let BrowserTaskEvent::SelectTypeahead {
@@ -1078,8 +1139,11 @@ impl PageTaskRunner {
                 None
             };
             let text_input_listener_error = text_input_commit
-                .before_input
-                .is_some_and(|outcome| outcome.listener_error);
+                .paste_event
+                .is_some_and(|outcome| outcome.listener_error)
+                || text_input_commit
+                    .before_input
+                    .is_some_and(|outcome| outcome.listener_error);
             if text_input_commit.script_error.is_some() || text_input_listener_error {
                 let interrupted = text_input_commit.script_error == Some(ScriptError::Interrupted);
                 self.dispatch_diagnostics
@@ -3241,6 +3305,162 @@ mod tests {
                 Some("before: 東京:insertText:false:true:true:true:true:true:seed|input: 東京:insertText:false:false:true:true:true:true:seed 東京".to_owned()),
             ))
         );
+    }
+
+    #[test]
+    fn paste_task_dispatches_paste_then_input_events_around_selection_replacement() {
+        let generation = generation();
+        let (document, input, status_text) = document_with_text_input_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let setup_task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: input });
+        enqueue(&mut runner, setup_task);
+        assert_eq!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.setSelectionRange(1, 4, 'backward'); input.addEventListener('paste', event => { status.data = ['paste', event.isTrusted, event.cancelable, event.bubbles, event.composed, event.clipboardData === null, input.value].join(':'); }); input.addEventListener('beforeinput', event => { status.data += '|before:' + event.inputType + ':' + event.data + ':' + input.value; }); input.addEventListener('input', event => { status.data += '|input:' + event.inputType + ':' + event.data + ':' + input.value; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                runtime.dispatch_click(input)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: setup_task,
+                jobs_attempted: 0,
+            }
+        );
+
+        let first_text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("X")
+            .expect("paste chunk fits the fixed task payload");
+        let first_chunk = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::PasteText {
+                target: input,
+                text: first_text,
+                commit_id: 1,
+                chunk_index: 0,
+                chunk_count: 2,
+            },
+        );
+        enqueue(&mut runner, first_chunk);
+        assert_eq!(
+            run_next_skipping_select_events(&mut runner, generation, |_, _| -> () {
+                panic!("paste and text-edit events are dispatched by the page task runner")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: first_chunk,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((Some("seed".to_owned()), Some("Ready".to_owned())))
+        );
+        let last_text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("Y")
+            .expect("paste chunk fits the fixed task payload");
+        let last_chunk = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::PasteText {
+                target: input,
+                text: last_text,
+                commit_id: 1,
+                chunk_index: 1,
+                chunk_count: 2,
+            },
+        );
+        enqueue(&mut runner, last_chunk);
+        assert_eq!(
+            run_next_skipping_select_events(&mut runner, generation, |_, _| -> () {
+                panic!("paste and text-edit events are dispatched by the page task runner")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: last_chunk,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => "not text".to_owned(),
+                }),
+            )),
+            Ok((
+                Some("sXY".to_owned()),
+                Some("paste:true:true:true:true:true:seed|before:insertFromPaste:XY:seed|input:insertFromPaste:XY:sXY".to_owned()),
+            ))
+        );
+    }
+
+    #[test]
+    fn paste_and_beforeinput_cancellation_suppress_their_insertion_defaults() {
+        for (cancel_paste, expected) in [(true, "Ready|paste"), (false, "Ready|paste|before")] {
+            let generation = generation();
+            let (document, input, status_text) = document_with_text_input_and_status();
+            let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+                .expect("page task runner starts");
+            let setup_task =
+                BrowserTask::new(generation, BrowserTaskEvent::Click { target: input });
+            enqueue(&mut runner, setup_task);
+            let source = format!(
+                "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('paste', event => {{ status.data += '|paste'; {} }}); input.addEventListener('beforeinput', event => {{ status.data += '|before'; event.preventDefault(); }}); input.addEventListener('input', () => {{ status.data += '|input'; }});",
+                if cancel_paste {
+                    "event.preventDefault();"
+                } else {
+                    ""
+                }
+            );
+            assert_eq!(
+                runner.run_next(generation, |_, runtime| {
+                    assert_eq!(runtime.evaluate(&source), Ok(ScriptValue::Undefined));
+                    runtime.dispatch_click(input)
+                }),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task: setup_task,
+                    jobs_attempted: 0,
+                }
+            );
+            let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("z")
+                .expect("paste text fits the fixed task payload");
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::PasteText {
+                    target: input,
+                    text,
+                    commit_id: 1,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                },
+            );
+            enqueue(&mut runner, task);
+            assert_eq!(
+                run_next_skipping_select_events(&mut runner, generation, |_, _| -> () {
+                    panic!("paste and text-edit events are dispatched by the page task runner")
+                }),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.text_input_value(input),
+                    document.node(status_text).map(|node| match node.kind() {
+                        NodeKind::Text(text) => text.to_string(),
+                        _ => String::new(),
+                    }),
+                )),
+                Ok((Some("seed".to_owned()), Some(expected.to_owned())))
+            );
+        }
     }
 
     #[test]

@@ -2856,6 +2856,7 @@ mod tests {
                     },
                     BrowserTaskEvent::KeyUp { .. } => PageTaskDispatchOutcome::default(),
                     BrowserTaskEvent::TextInput { .. }
+                    | BrowserTaskEvent::PasteText { .. }
                     | BrowserTaskEvent::SelectTypeahead { .. }
                     | BrowserTaskEvent::TextareaScroll { .. } => {
                         PageTaskDispatchOutcome::default()

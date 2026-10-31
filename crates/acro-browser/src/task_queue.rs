@@ -160,6 +160,15 @@ pub enum BrowserTaskEvent {
         chunk_index: u8,
         chunk_count: u8,
     },
+    /// One bounded plain-text clipboard chunk routed to a focused text input.
+    PasteText {
+        target: NodeId,
+        text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+        /// Identifies one logical paste across its chunks.
+        commit_id: u64,
+        chunk_index: u8,
+        chunk_count: u8,
+    },
 }
 
 /// A layout-resolved textarea caret destination attached to its key-down default.
@@ -481,11 +490,11 @@ impl BrowserTaskQueue {
         {
             return BrowserTaskPushOutcome::InvalidPointerPosition;
         }
-        if matches!(task.event, BrowserTaskEvent::TextInput { text, .. } | BrowserTaskEvent::SelectTypeahead { text, .. } if text.is_empty())
+        if matches!(task.event, BrowserTaskEvent::TextInput { text, .. } | BrowserTaskEvent::PasteText { text, .. } | BrowserTaskEvent::SelectTypeahead { text, .. } if text.is_empty())
         {
             return BrowserTaskPushOutcome::EmptyTextInput;
         }
-        if matches!(task.event, BrowserTaskEvent::TextInput { chunk_index, chunk_count, .. } | BrowserTaskEvent::SelectTypeahead { chunk_index, chunk_count, .. }
+        if matches!(task.event, BrowserTaskEvent::TextInput { chunk_index, chunk_count, .. } | BrowserTaskEvent::PasteText { chunk_index, chunk_count, .. } | BrowserTaskEvent::SelectTypeahead { chunk_index, chunk_count, .. }
             if chunk_count == 0
                 || usize::from(chunk_count) > MAX_TEXT_INPUT_COMMIT_CHUNKS
                 || chunk_index >= chunk_count)
@@ -1162,6 +1171,69 @@ mod tests {
                         target,
                         text,
                         commit_id: 1,
+                        chunk_index,
+                        chunk_count,
+                    },
+                )),
+                BrowserTaskPushOutcome::InvalidTextInputChunk
+            );
+        }
+        let empty = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("")
+            .expect("empty paste payload fits its fixed task payload");
+        assert_eq!(
+            queue.push(BrowserTask::new(
+                generation,
+                BrowserTaskEvent::PasteText {
+                    target,
+                    text: empty,
+                    commit_id: 11,
+                    chunk_index: 0,
+                    chunk_count: 1,
+                },
+            )),
+            BrowserTaskPushOutcome::EmptyTextInput
+        );
+        assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn paste_text_queue_preserves_payload_and_rejects_invalid_chunks() {
+        let generation = generation();
+        let target = NodeId::from_index(4).expect("small index fits");
+        let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("paste")
+            .expect("text fits its fixed task payload");
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::PasteText {
+                target,
+                text,
+                commit_id: 9,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        let mut queue = BrowserTaskQueue::new(generation);
+        assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+        assert!(matches!(
+            task.event(),
+            BrowserTaskEvent::PasteText {
+                target: actual_target,
+                text: actual_text,
+                commit_id: 9,
+                chunk_index: 0,
+                chunk_count: 1,
+            } if actual_target == target && actual_text.as_str() == "paste"
+        ));
+
+        for (chunk_index, chunk_count) in [(0, 0), (1, 1), (0, 65)] {
+            assert_eq!(
+                queue.push(BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::PasteText {
+                        target,
+                        text,
+                        commit_id: 10,
                         chunk_index,
                         chunk_count,
                     },

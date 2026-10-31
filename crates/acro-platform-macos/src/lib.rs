@@ -38,9 +38,11 @@ pub struct MacApplication;
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    use std::sync::Arc;
+    use std::io::{Read, Write};
+    use std::process::{Child, Command, Stdio};
+    use std::sync::{Arc, mpsc};
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use acro_foundation::{
         INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_CHUNKS,
@@ -75,6 +77,11 @@ mod macos {
         fn pointer_sample(&mut self, _sample: MacPointerSample) {}
 
         fn text_input_allowed(&self) -> bool {
+            false
+        }
+
+        /// Allows a user-triggered clipboard read for a focused writable page text control.
+        fn paste_allowed(&self) -> bool {
             false
         }
 
@@ -199,6 +206,28 @@ mod macos {
             if !self.handler.text_input_allowed() {
                 return;
             }
+            self.submit_text_commit(window, text, false);
+        }
+
+        fn submit_clipboard_paste(&mut self, window: WindowId) {
+            self.submit_clipboard_paste_with(window, read_text_from_clipboard);
+        }
+
+        fn submit_clipboard_paste_with(
+            &mut self,
+            window: WindowId,
+            read_clipboard: impl FnOnce() -> std::io::Result<Option<String>>,
+        ) {
+            if !self.handler.paste_allowed() {
+                return;
+            }
+            let Ok(Some(text)) = read_clipboard() else {
+                return;
+            };
+            self.submit_text_commit(window, &text, true);
+        }
+
+        fn submit_text_commit(&mut self, window: WindowId, text: &str, paste: bool) {
             let Some(chunks) = committed_text_chunks(text) else {
                 return;
             };
@@ -206,13 +235,24 @@ mod macos {
                 return;
             };
             for chunk in chunks {
-                self.handler.event(PlatformEvent::TextInput {
-                    window,
-                    text: chunk.text,
-                    commit_id,
-                    chunk_index: chunk.index,
-                    chunk_count: chunk.count,
-                });
+                let event = if paste {
+                    PlatformEvent::PasteText {
+                        window,
+                        text: chunk.text,
+                        commit_id,
+                        chunk_index: chunk.index,
+                        chunk_count: chunk.count,
+                    }
+                } else {
+                    PlatformEvent::TextInput {
+                        window,
+                        text: chunk.text,
+                        commit_id,
+                        chunk_index: chunk.index,
+                        chunk_count: chunk.count,
+                    }
+                };
+                self.handler.event(event);
             }
         }
 
@@ -405,6 +445,9 @@ mod macos {
                             key,
                             shift: self.pressed_modifiers.shift,
                         });
+                        if key == KeyboardKey::Paste {
+                            self.submit_clipboard_paste(acro_window);
+                        }
                     }
                 }
                 WindowEvent::KeyboardInput { event, .. }
@@ -505,6 +548,124 @@ mod macos {
             window.set_ime_allowed(next);
             self.ime_allowed = next;
         }
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    enum ClipboardRead {
+        Text(String),
+        Empty,
+        InvalidUtf8,
+        TooLarge,
+    }
+
+    fn read_bounded_clipboard_text(mut reader: impl Read) -> std::io::Result<ClipboardRead> {
+        let read_limit = MAX_PLATFORM_TEXT_COMMIT_BYTES.saturating_add(1);
+        let mut bytes = Vec::with_capacity(read_limit);
+        reader
+            .by_ref()
+            .take(read_limit as u64)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() > MAX_PLATFORM_TEXT_COMMIT_BYTES {
+            return Ok(ClipboardRead::TooLarge);
+        }
+        if bytes.is_empty() {
+            return Ok(ClipboardRead::Empty);
+        }
+        match String::from_utf8(bytes) {
+            Ok(text) => Ok(ClipboardRead::Text(text)),
+            Err(_) => Ok(ClipboardRead::InvalidUtf8),
+        }
+    }
+
+    fn stop_clipboard_process(child: &mut Child) {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    const CLIPBOARD_READ_TIMEOUT: Duration = Duration::from_millis(250);
+
+    fn read_bounded_clipboard_child(
+        mut child: Child,
+        timeout: Duration,
+    ) -> std::io::Result<ClipboardRead> {
+        let Some(stdout) = child.stdout.take() else {
+            stop_clipboard_process(&mut child);
+            return Err(std::io::Error::other("clipboard stdout is unavailable"));
+        };
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let reader = match thread::Builder::new()
+            .name("acro-clipboard-read".to_owned())
+            .spawn(move || {
+                let _ = sender.send(read_bounded_clipboard_text(stdout));
+            }) {
+            Ok(reader) => reader,
+            Err(error) => {
+                stop_clipboard_process(&mut child);
+                return Err(error);
+            }
+        };
+        let deadline = Instant::now() + timeout;
+        let mut status = None;
+        let mut payload = None;
+        loop {
+            if status.is_none() {
+                match child.try_wait() {
+                    Ok(exit_status) => status = exit_status,
+                    Err(error) => {
+                        stop_clipboard_process(&mut child);
+                        let _ = reader.join();
+                        return Err(error);
+                    }
+                }
+            }
+            if payload.is_none() {
+                match receiver.try_recv() {
+                    Ok(result) => payload = Some(result),
+                    Err(mpsc::TryRecvError::Empty) => {}
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        stop_clipboard_process(&mut child);
+                        let _ = reader.join();
+                        return Err(std::io::Error::other("clipboard reader stopped early"));
+                    }
+                }
+            }
+            if matches!(payload.as_ref(), Some(Ok(ClipboardRead::TooLarge))) {
+                stop_clipboard_process(&mut child);
+                let _ = reader.join();
+                return Ok(ClipboardRead::TooLarge);
+            }
+            if let Some(status) = status {
+                if !status.success() {
+                    stop_clipboard_process(&mut child);
+                    let _ = reader.join();
+                    return Err(std::io::Error::other("pbpaste exited unsuccessfully"));
+                }
+                if let Some(payload) = payload {
+                    let _ = reader.join();
+                    return payload;
+                }
+            }
+            if Instant::now() >= deadline {
+                stop_clipboard_process(&mut child);
+                let _ = reader.join();
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "clipboard read timed out",
+                ));
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn read_text_from_clipboard() -> std::io::Result<Option<String>> {
+        let child = Command::new("/usr/bin/pbpaste")
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let payload = read_bounded_clipboard_child(child, CLIPBOARD_READ_TIMEOUT)?;
+        Ok(match payload {
+            ClipboardRead::Text(text) => Some(text),
+            ClipboardRead::Empty | ClipboardRead::InvalidUtf8 | ClipboardRead::TooLarge => None,
+        })
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -618,6 +779,7 @@ mod macos {
             PhysicalKey::Code(KeyCode::Space) => Some(KeyboardKey::Space),
             PhysicalKey::Code(KeyCode::Escape) => Some(KeyboardKey::Escape),
             PhysicalKey::Code(KeyCode::KeyC) if command_or_control => Some(KeyboardKey::Copy),
+            PhysicalKey::Code(KeyCode::KeyV) if command_or_control => Some(KeyboardKey::Paste),
             PhysicalKey::Code(KeyCode::KeyA) if command_or_control => Some(KeyboardKey::SelectAll),
             PhysicalKey::Code(KeyCode::KeyL) if command_or_control => {
                 Some(KeyboardKey::FocusAddress)
@@ -807,17 +969,21 @@ mod macos {
             ApplicationHandler as AcroApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent,
             PointerButton, SurfaceMetrics, WindowId,
         };
+        use std::io::Cursor;
+        use std::process::{Command, Stdio};
         use std::sync::Arc;
+        use std::time::{Duration, Instant};
         use winit::event::MouseScrollDelta;
         use winit::event::{MouseButton, WindowEvent};
         use winit::keyboard::{KeyCode, PhysicalKey};
         use winit::window::CursorIcon;
 
         use super::{
-            MAX_PLATFORM_TEXT_COMMIT_BYTES, MacWindowHandler, NativeApplication,
+            ClipboardRead, MAX_PLATFORM_TEXT_COMMIT_BYTES, MacWindowHandler, NativeApplication,
             NativePointerPosition, PressedModifiers, committed_text_chunks, cursor_icon,
             cursor_is_visible, key_up_event, logical_pointer_position, map_button, map_key,
-            map_pinch_delta, map_scroll_delta, repeats_when_held,
+            map_pinch_delta, map_scroll_delta, read_bounded_clipboard_child,
+            read_bounded_clipboard_text, repeats_when_held,
         };
 
         #[derive(Default)]
@@ -828,6 +994,7 @@ mod macos {
         #[derive(Default)]
         struct InputRecorder {
             ime_allowed: bool,
+            paste_allowed: bool,
             events: Vec<PlatformEvent>,
         }
 
@@ -842,6 +1009,10 @@ mod macos {
 
             fn text_input_allowed(&self) -> bool {
                 self.ime_allowed
+            }
+
+            fn paste_allowed(&self) -> bool {
+                self.paste_allowed
             }
         }
 
@@ -1060,6 +1231,116 @@ mod macos {
             let chunk_pressure_witness = format!("{}xx", ("x".repeat(126) + "😀").repeat(63));
             assert_eq!(chunk_pressure_witness.len(), 8_192);
             assert!(committed_text_chunks(&chunk_pressure_witness).is_none());
+        }
+
+        #[test]
+        fn clipboard_read_is_bounded_and_rejects_invalid_utf8_atomically() {
+            let oversized = vec![b'x'; MAX_PLATFORM_TEXT_COMMIT_BYTES + 100];
+            let mut reader = Cursor::new(oversized);
+            assert!(matches!(
+                read_bounded_clipboard_text(&mut reader),
+                Ok(ClipboardRead::TooLarge)
+            ));
+            assert_eq!(
+                reader.position(),
+                (MAX_PLATFORM_TEXT_COMMIT_BYTES + 1) as u64
+            );
+            assert!(matches!(
+                read_bounded_clipboard_text(Cursor::new(vec![b'x'; MAX_PLATFORM_TEXT_COMMIT_BYTES])),
+                Ok(ClipboardRead::Text(text)) if text.len() == MAX_PLATFORM_TEXT_COMMIT_BYTES
+            ));
+            assert!(matches!(
+                read_bounded_clipboard_text(Cursor::new(vec![0xff])),
+                Ok(ClipboardRead::InvalidUtf8)
+            ));
+            assert!(matches!(
+                read_bounded_clipboard_text(Cursor::new(b"Ready")),
+                Ok(ClipboardRead::Text(text)) if text == "Ready"
+            ));
+        }
+
+        #[test]
+        fn clipboard_child_timeout_kills_and_reaps_a_stalled_reader() {
+            let child = Command::new("/bin/sleep")
+                .arg("5")
+                .stdout(Stdio::piped())
+                .spawn()
+                .expect("sleep test child starts");
+            let started = Instant::now();
+            assert_eq!(
+                read_bounded_clipboard_child(child, Duration::from_millis(50))
+                    .expect_err("stalled clipboard child times out")
+                    .kind(),
+                std::io::ErrorKind::TimedOut
+            );
+            assert!(started.elapsed() < Duration::from_secs(1));
+        }
+
+        #[test]
+        fn paste_submission_requires_page_permission_and_preserves_chunks() {
+            let window = WindowId::new(7);
+            let mut denied_handler = InputRecorder::default();
+            let mut denied_application = NativeApplication {
+                handler: &mut denied_handler,
+                window: None,
+                pending_resize: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: false,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 41,
+            };
+            let mut read_attempted = false;
+            denied_application.submit_clipboard_paste_with(window, || {
+                read_attempted = true;
+                Ok(Some("denied".to_owned()))
+            });
+            assert!(!read_attempted);
+            assert_eq!(denied_application.next_text_input_commit_id, 41);
+            drop(denied_application);
+            assert!(denied_handler.events.is_empty());
+
+            let mut allowed_handler = InputRecorder {
+                paste_allowed: true,
+                ..InputRecorder::default()
+            };
+            let text = "東京".repeat(80);
+            let mut allowed_application = NativeApplication {
+                handler: &mut allowed_handler,
+                window: None,
+                pending_resize: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: false,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 41,
+            };
+            allowed_application.submit_clipboard_paste_with(window, || Ok(Some(text.clone())));
+            assert_eq!(allowed_application.next_text_input_commit_id, 42);
+            drop(allowed_application);
+            let mut joined = String::new();
+            for (index, event) in allowed_handler.events.iter().enumerate() {
+                let PlatformEvent::PasteText {
+                    window: event_window,
+                    text,
+                    commit_id,
+                    chunk_index,
+                    chunk_count,
+                } = event
+                else {
+                    panic!("paste emits only bounded paste-text events");
+                };
+                assert_eq!(*event_window, window);
+                assert_eq!(*commit_id, 41);
+                assert_eq!(usize::from(*chunk_index), index);
+                assert_eq!(usize::from(*chunk_count), allowed_handler.events.len());
+                joined.push_str(text.as_str());
+            }
+            assert_eq!(joined, text);
         }
 
         #[test]
@@ -1405,6 +1686,10 @@ mod macos {
             assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::KeyC), true, false),
                 Some(KeyboardKey::Copy)
+            );
+            assert_eq!(
+                map_key(PhysicalKey::Code(KeyCode::KeyV), true, false),
+                Some(KeyboardKey::Paste)
             );
             assert_eq!(
                 map_key(PhysicalKey::Code(KeyCode::KeyA), true, false),

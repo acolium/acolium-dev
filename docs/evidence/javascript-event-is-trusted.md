@@ -6,7 +6,7 @@ The DOM Standard defines `Event.isTrusted` as a read-only Boolean initialized by
 
 ## Shipped fixture behavior
 
-The trusted-fixture event bootstrap creates frozen event records rather than general `Event` instances. Its internal dispatcher defaults `isTrusted` to `false`; host/user-agent click, double-click, keyboard, pointer, text-edit, reset and submit paths explicitly set it to `true`. Programmatic `HTMLElement.click()` dispatches an untrusted synthetic click, while a successful submit default dispatches a separate trusted `submit` event. The frozen record makes the value immutable during and after dispatch.
+The trusted-fixture event bootstrap creates frozen event records rather than general `Event` instances. Its internal dispatcher defaults `isTrusted` to `false`; host/user-agent click, double-click, keyboard, pointer, text-edit, paste, reset and submit paths explicitly set it to `true`. Programmatic `HTMLElement.click()` dispatches an untrusted synthetic click, while a successful submit default dispatches a separate trusted `submit` event. The frozen record makes the value immutable during and after dispatch.
 
 This does not add the `Event` interface, constructors, `EventTarget.dispatchEvent()` or a user-activation model. The `true` value identifies the current host/user-agent fixture path; it does not prove that a physical operating-system input event reached the application.
 

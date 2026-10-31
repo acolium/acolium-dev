@@ -1299,6 +1299,7 @@ impl ApplicationHandler for RenderApplication {
                         );
                     }
                 }
+                KeyboardKey::Paste => {}
                 KeyboardKey::ArrowLeft => {
                     if self.text_selection.move_caret(
                         &self.scene,
@@ -1376,7 +1377,7 @@ impl ApplicationHandler for RenderApplication {
                 KeyboardKey::Other => {}
             },
             PlatformEvent::KeyUp { .. } => {}
-            PlatformEvent::TextInput { .. } => {}
+            PlatformEvent::TextInput { .. } | PlatformEvent::PasteText { .. } => {}
         }
     }
 

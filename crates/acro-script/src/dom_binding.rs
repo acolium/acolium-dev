@@ -3810,6 +3810,7 @@ const DOM_BOOTSTRAP: &str = r#"
     const isDoubleClick = type === "dblclick";
     const isKeyDown = type === "keydown";
     const isBeforeInput = type === "beforeinput";
+    const isPaste = type === "paste";
     const isReset = type === "reset";
     const isSubmit = type === "submit";
     const isPointerMove = type === "pointermove";
@@ -3889,7 +3890,7 @@ const DOM_BOOTSTRAP: &str = r#"
         get eventPhase() { return dispatchState.eventPhase; },
         get defaultPrevented() { return dispatchState.defaultPrevented; },
         bubbles: true,
-        cancelable: isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isSubmit || isPointerMove || isPointerDown || isPointerUp,
+        cancelable: isClick || isDoubleClick || isKeyDown || isBeforeInput || isPaste || isReset || isSubmit || isPointerMove || isPointerDown || isPointerUp,
         preventDefault() {
           if (eventInit.cancelable && !dispatchState.inPassiveListener) dispatchState.defaultPrevented = true;
         },
@@ -3922,6 +3923,9 @@ const DOM_BOOTSTRAP: &str = r#"
         eventInit.data = textEdit.hasData ? textEdit.data : null;
         eventInit.inputType = textEdit.inputType;
         eventInit.isComposing = false;
+      } else if (isPaste) {
+        eventInit.composed = true;
+        eventInit.clipboardData = null;
       } else if (type === "input" || type === "change") {
         eventInit.cancelable = false;
         eventInit.composed = type === "input";
@@ -4012,7 +4016,7 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       if (frame.aborted) return 0;
       const listenerError = failed || frame.nestedListenerError;
-      const reportsOutcome = isClick || isDoubleClick || isKeyDown || isBeforeInput || isReset || isSubmit || isPointerMove || isPointerDown || isPointerUp || reportListenerErrors;
+      const reportsOutcome = isClick || isDoubleClick || isKeyDown || isBeforeInput || isPaste || isReset || isSubmit || isPointerMove || isPointerDown || isPointerUp || reportListenerErrors;
       if (failed && !reportsOutcome) throw firstError;
       if (frame.nestedListenerError && !reportsOutcome) {
         throw new ErrorCtor("nested event listener failed");
@@ -4369,8 +4373,8 @@ const DOM_BOOTSTRAP: &str = r#"
       resetFormWithEvent(handle);
     } },
     addEventListener: { value(type, callback, options) {
-      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset" && type !== "submit") {
-        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown, pointerup, reset and submit listeners are supported");
+      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "paste" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset" && type !== "submit") {
+        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, paste, change, select, keydown, keyup, pointermove, pointerdown, pointerup, reset and submit listeners are supported");
       }
       const nullCallback = callback === null || callback === undefined;
       if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {
@@ -4410,8 +4414,8 @@ const DOM_BOOTSTRAP: &str = r#"
       eventListenerCount++;
     } },
     removeEventListener: { value(type, callback, options) {
-      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset" && type !== "submit") {
-        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, change, select, keydown, keyup, pointermove, pointerdown, pointerup, reset and submit listeners are supported");
+      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "paste" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset" && type !== "submit") {
+        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, paste, change, select, keydown, keyup, pointermove, pointerdown, pointerup, reset and submit listeners are supported");
       }
       const nullCallback = callback === null || callback === undefined;
       if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {

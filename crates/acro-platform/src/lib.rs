@@ -141,6 +141,7 @@ pub enum KeyboardKey {
     Space,
     Escape,
     Copy,
+    Paste,
     SelectAll,
     FocusAddress,
     Back,
@@ -257,6 +258,15 @@ pub enum PlatformEvent {
         chunk_index: u8,
         chunk_count: u8,
     },
+    /// One UTF-8 chunk from a bounded, user-requested plain-text clipboard paste.
+    PasteText {
+        window: WindowId,
+        text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+        /// Identifies one logical paste across its chunks.
+        commit_id: u64,
+        chunk_index: u8,
+        chunk_count: u8,
+    },
     /// Scroll distance in logical pixels. Positive values reveal content farther right/down.
     Scroll {
         window: WindowId,
@@ -323,6 +333,18 @@ mod tests {
         assert!(matches!(
             copy,
             PlatformEvent::TextInput { text, .. } if text.as_str() == "東京"
+        ));
+        let paste = PlatformEvent::PasteText {
+            window: WindowId::new(4),
+            text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("paste")
+                .expect("text fits the platform payload"),
+            commit_id: 8,
+            chunk_index: 0,
+            chunk_count: 1,
+        };
+        assert!(matches!(
+            paste,
+            PlatformEvent::PasteText { text, commit_id: 8, .. } if text.as_str() == "paste"
         ));
     }
 

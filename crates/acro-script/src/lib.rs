@@ -165,6 +165,7 @@ pub enum ScriptKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScriptInputType {
     InsertText,
+    InsertFromPaste,
     InsertLineBreak,
     DeleteContentBackward,
     DeleteContentForward,
@@ -174,6 +175,7 @@ impl ScriptInputType {
     const fn as_str(self) -> &'static str {
         match self {
             Self::InsertText => "insertText",
+            Self::InsertFromPaste => "insertFromPaste",
             Self::InsertLineBreak => "insertLineBreak",
             Self::DeleteContentBackward => "deleteContentBackward",
             Self::DeleteContentForward => "deleteContentForward",
@@ -353,6 +355,17 @@ pub struct ScriptBeforeInputDispatchOutcome {
     /// Whether a listener called `preventDefault()`.
     pub default_prevented: bool,
     /// Whether one or more listeners threw while dispatching.
+    pub listener_error: bool,
+}
+
+/// Detailed cancellation and listener-error results for one bounded paste event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScriptPasteDispatchOutcome {
+    /// Whether one or more listeners ran.
+    pub listeners_invoked: bool,
+    /// Whether a non-passive listener canceled the paste default.
+    pub default_prevented: bool,
+    /// Whether a listener threw while the event continued dispatching.
     pub listener_error: bool,
 }
 
@@ -1133,6 +1146,52 @@ impl ScriptRuntime {
     /// `PageTaskRunner`; this method is a low-level host dispatch hook for deterministic tests.
     pub fn dispatch_input(&mut self, target: NodeId) -> Result<bool, ScriptError> {
         self.dispatch_simple_event(target, "input", 0)
+    }
+
+    /// Dispatches one cancelable plain-text `paste` event on an existing element.
+    ///
+    /// The bounded fixture event exposes no `ClipboardEvent` or `clipboardData` object. The
+    /// caller owns the clipboard read and only applies the insertion default when this event is
+    /// not canceled.
+    pub fn dispatch_paste_event(
+        &mut self,
+        target: NodeId,
+    ) -> Result<ScriptPasteDispatchOutcome, ScriptError> {
+        let Some((runtime, generation, node)) = self.dom_binding.event_dispatch_target(target)
+        else {
+            return Ok(ScriptPasteDispatchOutcome::default());
+        };
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let result = self.dom_controls.dispatch_simple_event(
+            &self.context,
+            "paste",
+            runtime,
+            generation,
+            node,
+            0,
+        );
+        let interrupted = self.interrupt_state.get().tripped;
+        if result.is_err() {
+            self.clear_active_dispatch_after_error();
+        }
+        let encoded = result.map_err(|_| {
+            if interrupted {
+                ScriptError::Interrupted
+            } else {
+                ScriptError::EvaluationFailed
+            }
+        })?;
+        if interrupted {
+            return Err(ScriptError::Interrupted);
+        }
+        Ok(ScriptPasteDispatchOutcome {
+            listeners_invoked: encoded & EVENT_DISPATCH_LISTENERS_INVOKED != 0,
+            default_prevented: encoded & EVENT_DISPATCH_DEFAULT_PREVENTED != 0,
+            listener_error: encoded & EVENT_DISPATCH_LISTENER_ERROR != 0,
+        })
     }
 
     /// Dispatches one cancelable trusted-fixture `beforeinput` event for a text edit.
