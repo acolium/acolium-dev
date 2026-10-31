@@ -26431,6 +26431,7 @@ mod demo {
             );
             assert_ne!(text_rects_after, text_rects_before);
             assert!(line_origins_after.len() > line_origins_before.len());
+            assert!(!model.text.selection_rects().is_empty());
             assert_ne!(model.text.selection_rects(), selection_rects_before);
             assert_eq!(model.scene.selection_rects(), model.text.selection_rects());
             assert!(!model.text.has_pending_gesture());
@@ -26523,6 +26524,7 @@ mod demo {
                 model.images.copy_alt_text(&model.scene).as_deref(),
                 Some("Zoom image alternative text")
             );
+            assert!(!model.images.selection_rects().is_empty());
             assert_ne!(model.images.selection_rects(), selection_rects_before);
             assert_eq!(
                 model.scene.selection_rects(),
