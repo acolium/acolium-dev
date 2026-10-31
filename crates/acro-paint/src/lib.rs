@@ -5132,6 +5132,68 @@ mod tests {
     }
 
     #[test]
+    fn outline_css_wide_resets_reach_paint_without_resetting_offset_or_border() {
+        let outline_color = Color::rgb(18, 52, 86);
+        let border_color = Color::rgb(101, 67, 33);
+        let document = parse(
+            "<div id='longhand' style='width:40px;height:20px;color:#123456;border:1px solid #654321;outline:8px solid red;outline-offset:4px;outline-color:initial;outline-width:initial;outline-offset:initial'></div><div id='shorthand' style='width:40px;height:20px;border:1px solid #654321;outline:7px solid red;outline-offset:5px;outline:initial'></div>",
+        )
+        .unwrap();
+        let node_for = |id_value: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()), Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id_value))
+                })
+                .unwrap()
+        };
+        let longhand_node = node_for("longhand");
+        let shorthand_node = node_for("shorthand");
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let longhand = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == longhand_node)
+            .unwrap();
+        let shorthand = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == shorthand_node)
+            .unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(longhand.outline.style, OutlineStyle::Solid);
+        assert_eq!(longhand.outline.width, 3.0);
+        assert_eq!(longhand.outline.offset, 0.0);
+        assert_eq!(longhand.outline.color, outline_color);
+        assert!(longhand.outline.is_painted());
+        assert_eq!(shorthand.outline.style, OutlineStyle::None);
+        assert_eq!(shorthand.outline.width, 3.0);
+        assert_eq!(shorthand.outline.offset, 5.0);
+        assert!(!shorthand.outline.is_painted());
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command,
+                    DisplayCommand::FillRect { color, .. } if *color == outline_color))
+                .count(),
+            4
+        );
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command,
+                    DisplayCommand::FillRect { color, .. } if *color == border_color))
+                .count(),
+            8
+        );
+    }
+
+    #[test]
     fn page_outlines_precede_fixed_content_and_fixed_outlines_follow_it() {
         let page_outline_color = Color::rgb(220, 0, 0);
         let fixed_outline_color = Color::rgb(0, 0, 220);

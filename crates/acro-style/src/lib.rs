@@ -5484,6 +5484,50 @@ mod tests {
     }
 
     #[test]
+    fn css_ui_outline_remaining_initial_and_unset_values_reset_only_their_fields() {
+        let document = parse(
+            "<style>#important-reset { outline-width: 6px !important } #important-initial { outline-width: initial !important }</style><div id='initial' style='color:#123456;outline:8px solid blue;outline-offset:4px;outline-color:initial;outline-width:initial'></div><div id='unset' style='color:#654321;outline:8px solid red;outline-offset:4px;outline-color:unset;outline-width:unset;outline-offset:unset'></div><div id='offset-initial' style='outline:6px solid blue;outline-offset:4px;outline-offset:initial'></div><div id='shorthand-initial' style='color:#123456;outline:8px solid red;outline-offset:5px;outline:initial'></div><div id='shorthand-unset' style='color:#654321;outline:8px solid blue;outline-offset:-3px;outline:unset'></div><div id='order-reset' style='outline-width:5px;outline-width:initial'></div><div id='order-explicit' style='outline-width:initial;outline-width:5px'></div><div id='important-reset' style='outline-width:initial'></div><div id='important-initial' style='outline-width:6px'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |id| styles.get(node_with_id(&document, id)).outline;
+
+        let initial = style_for("initial");
+        assert_eq!(initial.color, Color::rgb(18, 52, 86));
+        assert_eq!(initial.width, 3.0);
+        assert_eq!(initial.offset, 4.0);
+        assert_eq!(initial.style, OutlineStyle::Solid);
+
+        let unset = style_for("unset");
+        assert_eq!(unset.color, Color::rgb(101, 67, 33));
+        assert_eq!(unset.width, 3.0);
+        assert_eq!(unset.offset, 0.0);
+        assert_eq!(unset.style, OutlineStyle::Solid);
+
+        let offset_initial = style_for("offset-initial");
+        assert_eq!(offset_initial.color, Color::rgb(0, 0, 255));
+        assert_eq!(offset_initial.width, 6.0);
+        assert_eq!(offset_initial.offset, 0.0);
+        assert_eq!(offset_initial.style, OutlineStyle::Solid);
+
+        for (id, color, offset) in [
+            ("shorthand-initial", Color::rgb(18, 52, 86), 5.0),
+            ("shorthand-unset", Color::rgb(101, 67, 33), -3.0),
+        ] {
+            let shorthand = style_for(id);
+            assert_eq!(shorthand.color, color);
+            assert_eq!(shorthand.width, 3.0);
+            assert_eq!(shorthand.style, OutlineStyle::None);
+            assert_eq!(shorthand.offset, offset);
+        }
+
+        assert_eq!(style_for("order-reset").width, 3.0);
+        assert_eq!(style_for("order-explicit").width, 5.0);
+        assert_eq!(style_for("important-reset").width, 6.0);
+        assert_eq!(style_for("important-initial").width, 3.0);
+    }
+
+    #[test]
     fn css_ui_caret_color_inherits_current_color_and_resolves_it_at_use() {
         let document = parse(
             "<style>#auto { color:red } #specified { color:red; caret-color:blue } #current { caret-color:currentColor; color:#123456 } #focused:focus { caret-color:green }</style><div id='auto'><span id='auto-child' style='color:blue'></span></div><div id='specified'><span id='specified-child' style='color:red'></span></div><div id='current'><span id='current-child' style='color:green'></span></div><input id='focused' style='color:red'>",

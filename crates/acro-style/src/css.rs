@@ -3355,6 +3355,11 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 }
                 _ => Vec::new(),
             },
+            "outline-color"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::OutlineColor(None)]
+            }
             "outline-color" => parse_border_color(value)
                 .map(Property::OutlineColor)
                 .into_iter()
@@ -3368,14 +3373,33 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::OutlineStyle)
                 .into_iter()
                 .collect(),
+            "outline-width"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::OutlineWidth(3.0)]
+            }
             "outline-width" => parse_outline_width_value(value)
                 .map(Property::OutlineWidth)
                 .into_iter()
                 .collect(),
+            "outline-offset"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::OutlineOffset(0.0)]
+            }
             "outline-offset" => parse_outline_offset_value(value)
                 .map(Property::OutlineOffset)
                 .into_iter()
                 .collect(),
+            "outline"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![
+                    Property::OutlineWidth(3.0),
+                    Property::OutlineStyle(OutlineStyle::None),
+                    Property::OutlineColor(None),
+                ]
+            }
             "outline" => parse_outline_shorthand(value)
                 .map(|properties| properties.into_iter().collect())
                 .unwrap_or_default(),
@@ -6521,10 +6545,10 @@ mod tests {
     }
 
     #[test]
-    fn parses_outline_style_initial_and_unset_without_widening_the_shorthand() {
+    fn parses_outline_style_initial_and_unset_as_longhand_resets() {
         assert_eq!(
             parse_declarations(
-                "outline-style:none; outline-style:solid; outline-style:INITIAL; outline-style:UnSeT; outline-style:initially; outline-style:unset solid; outline-style:inherit; outline:initial;"
+                "outline-style:none; outline-style:solid; outline-style:INITIAL; outline-style:UnSeT; outline-style:initially; outline-style:unset solid; outline-style:inherit;"
             ),
             [
                 Property::OutlineStyle(OutlineStyle::None),
@@ -6533,6 +6557,33 @@ mod tests {
                 Property::OutlineStyle(OutlineStyle::None),
             ]
         );
+    }
+
+    #[test]
+    fn parses_initial_and_unset_for_remaining_outline_properties() {
+        assert_eq!(
+            parse_declarations(
+                "outline-color:INITIAL; outline-color:UnSeT; outline-width:INITIAL; outline-width:UnSeT; outline-offset:INITIAL; outline-offset:UnSeT; outline:INITIAL; outline:UnSeT;"
+            ),
+            [
+                Property::OutlineColor(None),
+                Property::OutlineColor(None),
+                Property::OutlineWidth(3.0),
+                Property::OutlineWidth(3.0),
+                Property::OutlineOffset(0.0),
+                Property::OutlineOffset(0.0),
+                Property::OutlineWidth(3.0),
+                Property::OutlineStyle(OutlineStyle::None),
+                Property::OutlineColor(None),
+                Property::OutlineWidth(3.0),
+                Property::OutlineStyle(OutlineStyle::None),
+                Property::OutlineColor(None),
+            ]
+        );
+        assert!(parse_declarations(
+            "outline-color:initially; outline-color:unset red; outline-color:inherit; outline-color:revert; outline-width:unset 3px; outline-width:inherit; outline-offset:unset 2px; outline-offset:revert; outline:initial solid; outline:inherit; outline:revert-layer;"
+        )
+        .is_empty());
     }
 
     #[test]
