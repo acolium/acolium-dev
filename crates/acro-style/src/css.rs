@@ -156,6 +156,7 @@ pub(super) enum Property {
     TopPercentage(f32),
     BottomPercentage(f32),
     FontSize(FontSizeValue),
+    FontSizeInherit,
     LineHeight(LineHeightValue),
     FontWeight(FontWeightValue),
     FontWeightInherit,
@@ -4064,10 +4065,23 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "inset" => parse_inset_shorthand(value),
             "inset-block" => parse_logical_inset_shorthand(value, InsetAxis::Block),
             "inset-inline" => parse_logical_inset_shorthand(value, InsetAxis::Inline),
-            "font-size" => parse_font_size(value)
-                .map(Property::FontSize)
-                .into_iter()
-                .collect(),
+            "font-size" => {
+                let value = trim_css_whitespace(value);
+                if value.eq_ignore_ascii_case("initial") {
+                    vec![Property::FontSize(FontSizeValue::AbsoluteKeyword(
+                        AbsoluteFontSizeKeyword::Medium,
+                    ))]
+                } else if value.eq_ignore_ascii_case("inherit")
+                    || value.eq_ignore_ascii_case("unset")
+                {
+                    vec![Property::FontSizeInherit]
+                } else {
+                    parse_font_size(value)
+                        .map(Property::FontSize)
+                        .into_iter()
+                        .collect()
+                }
+            }
             "line-height" => parse_line_height(value)
                 .map(Property::LineHeight)
                 .into_iter()
@@ -6638,6 +6652,24 @@ mod tests {
                 )),
             ]
         );
+    }
+
+    #[test]
+    fn parses_font_size_css_wide_values_as_exact_case_insensitive_keywords() {
+        assert_eq!(
+            parse_declarations("font-size: INITIAL; font-size: InHeRiT; font-size: UNSET"),
+            [
+                Property::FontSize(FontSizeValue::AbsoluteKeyword(
+                    AbsoluteFontSizeKeyword::Medium
+                )),
+                Property::FontSizeInherit,
+                Property::FontSizeInherit,
+            ]
+        );
+        assert!(parse_declarations(
+            "font-size: initial 18px; font-size: inherit larger; font-size: unset 20px; font-size: revert; font-size: revert-layer"
+        )
+        .is_empty());
     }
 
     #[test]

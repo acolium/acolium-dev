@@ -9393,6 +9393,38 @@ mod tests {
     }
 
     #[test]
+    fn font_size_css_wide_values_reach_text_layout_metrics() {
+        let document = parse(
+            "<div style='font-size:24px'><span style='font-size:initial'>reset</span><span style='font-size:inherit'>inherited</span><span style='font-size:unset'>unset</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 100.0), &FixedMeasurer).unwrap();
+
+        for (text, expected_size, expected_width) in [
+            ("reset", 16.0, 40.0),
+            ("inherited", 24.0, 108.0),
+            ("unset", 24.0, 60.0),
+        ] {
+            let text_node = document
+                .node_ids()
+                .find(|id| {
+                    matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Text(value)) if &**value == text)
+                })
+                .unwrap();
+            let fragment = layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == text_node)
+                .unwrap();
+
+            assert_eq!(fragment.font_size, expected_size, "{text}");
+            assert_eq!(fragment.rect.size.width, expected_width, "{text}");
+        }
+    }
+
+    #[test]
     fn absolute_font_size_length_unit_reaches_text_layout_metrics() {
         let document = parse("<span style='font-size:12pt'>absolute</span>").unwrap();
         let styles = compute_styles(&document);

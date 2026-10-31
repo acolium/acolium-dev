@@ -2907,6 +2907,7 @@ fn apply_property(
                 style.font_size = value;
             }
         }
+        Property::FontSizeInherit => style.font_size = font_basis.font_size,
         Property::LineHeight(_) => unreachable!("line-height resolves after font-size candidates"),
         Property::FontWeight(value) => {
             style.font_weight = resolve_font_weight(value, font_basis.font_weight)
@@ -5315,6 +5316,47 @@ mod tests {
                 .font_size,
             16.0
         );
+    }
+
+    #[test]
+    fn font_size_css_wide_values_follow_inheritance_initial_and_cascade() {
+        let document = parse(
+            "<style>#sheet-important { font-size: inherit !important; }</style><div id='parent' style='font-size:24px'><span id='inherit' style='font-size:inherit'></span><span id='unset' style='font-size:unset'></span><span id='initial' style='font-size:initial;line-height:150%'></span><span id='initial-after' style='font-size:inherit;font-size:INITIAL'></span><span id='inherit-after' style='font-size:initial;font-size:inherit'></span><span id='inline-important' style='font-size:inherit !important;font-size:initial'></span><span id='sheet-important' style='font-size:initial'></span><span id='unsupported' style='font-size:initial 18px;font-size:revert'></span></div><div id='root-inherit' style='font-size:inherit'></div><div id='root-unset' style='font-size:unset'></div><div id='root-initial' style='font-size:initial'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        for id in [
+            "inherit",
+            "unset",
+            "inherit-after",
+            "inline-important",
+            "sheet-important",
+            "unsupported",
+        ] {
+            assert_eq!(
+                styles.get(node_with_id(&document, id)).font_size,
+                24.0,
+                "{id}"
+            );
+        }
+        for id in [
+            "initial",
+            "initial-after",
+            "root-inherit",
+            "root-unset",
+            "root-initial",
+        ] {
+            assert_eq!(
+                styles.get(node_with_id(&document, id)).font_size,
+                16.0,
+                "{id}"
+            );
+        }
+        assert!(matches!(
+            styles.get(node_with_id(&document, "initial")).line_height,
+            LineHeight::Length(value) if value == 24.0
+        ));
     }
 
     #[test]
