@@ -5,33 +5,33 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Current head before this handover: `a49aae7075d172b8fd1cd49a3ae39fa09422dba3` (`style: reset background clip to border box`), parent `1dc953da8125139bc926fc93da811d49d25139c2` (`docs: hand over background reset work`).
+- Current head before this handover: `dc2db9b635fdf7ccdc91a45e4bda27a1b3fb277c` (`style: inherit background clip explicitly`), parent `5cedd1b3370f112fcd4468b09450c5d16621963a` (`docs: hand over background clip reset work`).
 - The branch is local-only; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
 
-### Target completed — `background-clip: initial|unset`
+### Target completed — `background-clip: inherit`
 
-The exact case-insensitive `background-clip: initial` and `unset` values now resolve to `border-box`, matching the property's initial value and non-inherited status. The declaration changes no background-color state; explicit box keywords, source order and `!important` retain normal cascade behavior. Paint tests confirm both resets reach the existing border-box fill geometry. No computed-style field, retained sidecar, cache or layout geometry was added. See [CSS background-clip evidence](../evidence/css-background-clip.md) and [CSS background shorthand evidence](../evidence/css-background-shorthand.md).
+The exact case-insensitive `background-clip: inherit` value now copies the parent's computed clip into the child's existing `background_clip` field. Default clip remains `border-box`; explicit inheritance changes neither background color nor default sibling behavior. Nested values, declaration order and `!important` use the existing cascade path and pass-local inherited clip scratch. No computed-style field, retained sidecar, cache or layout geometry was added. See [CSS background-clip evidence](../evidence/css-background-clip.md) and [CSS background shorthand evidence](../evidence/css-background-shorthand.md).
 
 ### Commits and exact reviews
 
-- `9b5aa3820a4050889e4d48e090c367a46207ed90` (`style: reset background color to transparent`) added `background-color: initial|unset`; its exact GPT-6 Luna High review found a paint-test gap, closed by `12ecb76cb818ba34cfe82e67d414930fc9a95a08` (`test: reject child border-box background fill`). That correction's exact review found no actionable findings.
-- `1dc953da8125139bc926fc93da811d49d25139c2` (`docs: hand over background reset work`) received an exact GPT-6 Luna High review with no findings; the reviewer checked the review history, verification, evidence link and next target.
-- `a49aae7075d172b8fd1cd49a3ae39fa09422dba3` (`style: reset background clip to border box`) received an exact GPT-6 Luna High review with no findings. The reviewer inspected parser, cascade, paint, docs and `git show --check`.
+- `a49aae7075d172b8fd1cd49a3ae39fa09422dba3` (`style: reset background clip to border box`) implemented `initial|unset` and received an exact GPT-6 Luna High review with no findings.
+- `5cedd1b3370f112fcd4468b09450c5d16621963a` (`docs: hand over background clip reset work`) received an exact GPT-6 Luna High review with no findings; the reviewer verified the history, links and next target.
+- `dc2db9b635fdf7ccdc91a45e4bda27a1b3fb277c` (`style: inherit background clip explicitly`) received an exact GPT-6 Luna High review with no findings. The reviewer checked parsing, parent computed-value flow, default non-inheritance, cascade, paint and `git show --check`.
+- Earlier background-color reset and paint-test review details are in handover commit `1dc953da8125139bc926fc93da811d49d25139c2`.
 
 ### Verification actually performed
 
-- Before this target, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 cargo +1.87.0 test -p acro-style -p acro-paint background_clip` passed (2 style, 2 paint).
-- After implementation, the same focused command passed (3 style, 3 paint); this covers exact/case-insensitive parsing, malformed-value rejection, color preservation, source order, both importance outcomes and border-box paint geometry.
+- Before this target, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 cargo +1.87.0 test -p acro-style -p acro-paint background_clip` passed (3 style, 3 paint).
+- After implementation, the same focused command passed (4 style, 4 paint). Tests cover exact/case-insensitive parsing, malformed-value rejection, parent and nested computed clip, default non-inheritance, color preservation, declaration order, both importance outcomes and content-box paint geometry.
 - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0: strict Clippy, workspace tests/doc tests, 290 interactive-demo tests, two native-render example tests, formatting and the no-CI guard passed. One live HTTPS test was ignored by design.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` exited 0 and matched all render trace fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check a49aae70` passed.
-- The preceding background-color slice had one initial full-gate failure in the unrelated external GET implicit-Enter demo test; the isolated test and two later full-gate runs passed. See the preceding handover commit in history for the details.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` exited 0 and matched all render trace fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check dc2db9b6` passed.
 - Manual Acrolium Preview on `fixture://local/index.html#picture` confirmed pointer drag selection and Shift+Right selection inside a focused textarea. This verifies those interactions only on the local demo fixture.
 - No native CSS pixel capture or style/parser performance benchmark was run for this slice.
 
 ### Before/after observations and limits
 
-- Before this target, `background-clip: initial|unset` were ignored. They now reset the modeled clip to `border-box` without modifying background color or other style fields.
+- Before this target, `background-clip: inherit` was ignored. It now copies only the parent's computed clip; explicit box values and clip resets keep their prior behavior.
 - Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete. Background images/layers, gradients and other unmodeled shorthand properties remain unsupported.
 - No retained state or known material runtime risk was added. Native CSS pixel output and parser/style throughput remain unmeasured.
 
@@ -39,15 +39,15 @@ The exact case-insensitive `background-clip: initial` and `unset` values now res
 
 This bounded CSS-wide value slice is implemented, covered through parser, cascade and paint tests, locally green and reviewed. Continue the active `/goal`; product readiness remains incomplete.
 
-### Next bounded target — `background-clip: inherit`
+### Next bounded target — `outline-style: initial|unset`
 
-Accept exact case-insensitive `inherit` on the `background-clip` longhand and use the parent's computed clip value. CSS Cascade Level 3 defines explicit `inherit` as the parent's computed value ([CSS Cascade `inherit` rule](https://www.w3.org/TR/css3-cascade/#valdef-all-inherit)); CSS Backgrounds and Borders Level 3 marks `background-clip` non-inherited by default ([background-clip definition](https://www.w3.org/TR/css-backgrounds-3/#the-background-clip)).
+Accept exact case-insensitive `initial` and `unset` on the existing `outline-style` longhand. CSS Basic User Interface Level 3 defines the initial value as `none` and marks the property non-inherited ([outline-style definition](https://www.w3.org/TR/css-ui-3/#outline-style)); CSS Cascade Level 3 defines `unset` as `initial` for non-inherited properties ([CSS Cascade `unset` rule](https://www.w3.org/TR/css3-cascade/#valdef-all-unset)).
 
-**Scope:** parse and apply only `background-clip: inherit`. Do not add `revert`, other background longhands or shorthand grammar.
+**Scope:** parse only `outline-style: initial|unset` and apply `OutlineStyle::None`. Do not add `inherit`, `revert`, other outline keywords or shorthand grammar.
 
-**Invariants:** default siblings remain `border-box`; the explicit value copies only the parent's computed clip and leaves color unchanged; existing `border-box|padding-box|content-box`, `initial|unset`, source order and importance remain intact; no retained per-node state, cache or layout geometry is added.
+**Invariants:** existing `none|solid` behavior and the `outline` shorthand remain unchanged; resetting style leaves outline color, width and offset unchanged; source order and importance remain ordinary; outlines remain non-layout-affecting; no retained per-node state or allocation is added.
 
-**Acceptance:** parser tests accept only exact case-insensitive `inherit`; cascade tests cover parent-computed and nested clip values, default non-inheritance, source order and both importance outcomes; paint confirms the inherited clip reaches the same child fill geometry as the explicit value. Run focused tests, the full local gate, render trace smoke, formatting, diff and no-CI checks. Record native/performance limits and obtain a fresh exact GPT-6 Luna High review before any next commit.
+**Acceptance:** parser tests accept exact case-insensitive keywords and reject malformed extensions; style tests verify `None`, field isolation, source order and both `!important` outcomes; paint coverage confirms the reset suppresses outline paint without changing layout or border paint. Run focused tests, the full local gate, render trace smoke, formatting, diff and no-CI checks. Record native/performance limits and obtain a fresh exact GPT-6 Luna High review before any next commit.
 
 ### PR / CI constraints
 
