@@ -1,6 +1,67 @@
 # Next Agent Plan — CSS 3.0, ES2026 JavaScript, and User Interactivity
 
-## Latest handover — 2026-10-30
+## Latest handover — 2026-10-31
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Source head before this handover: `d8d72bd94ad5fa2590d8c469ec23ab46af18e334` (`test: keep zoomed selection outlines visible`), parent `7e31afe2eb46146ba021665257a4a173235fe926`.
+- Local-only branch; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- Unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
+
+### Target pursued — preserve text and image selections through reflow
+
+Same-document viewport resize now retags text and image selections into the new scene generation, keeps their semantic node and text offsets, rebuilds selection outlines, and preserves copying. Resizes still cancel pending pointer presses. Page zoom already used the same-document restyle path; deterministic tests now prove that behavior through a real reflow: the selected text changes from one line to multiple lines, and a responsive image narrows at 1.25× zoom. Both tests check that controller selections remain copyable, outlines remain nonempty, and the visible scene outline equals the controller geometry.
+
+### Commits and exact reviews
+
+- `fc2c6271fbbcead397e6bc48c1f644bc972b2d7f` (`docs: hand over two-axis fixed link flow`) recorded the previous checkpoint and received a fresh exact GPT-6 Luna High review before the next commit.
+- `b67f8d5109b3609a49f1de6de6c51eb7b90288ef`, `65a9bc7a7cd640943bc1ea5dda98b3025c256295`, `8c9d6de7f942194cd43b820e7d1e0b7e3dfac49f`, `91df36e7c0089bc9f4573bbf414d6d53b51abf9f` and `c89476a262f4cbd44ab75109e56501eacb529a96` added fixed-link page-zoom pointer routing, visible keyboard focus, zoomed focus geometry, keyboard activation, and a derived focus traversal bound. Each exact commit received fresh GPT-6 Luna High review before the next commit.
+- `bd94be621828a63cbd0eef618aa9316944e97d5d`, `884afa68c077d76744ab55150ea45138deba281d`, `1136be63b5e230ae784fc2e8e11f2a44839e1678` and `821e8fa0697705c23ffbfa5c165194acf7694369` covered fixed-link behavior, focus retention and press cancellation during resize. The review of `884afa68` found held-Space cancellation coverage missing; `1136be63` added it. Each exact commit was reviewed before the next commit.
+- `a2cd7ceb547b1db3e90d5482529447786382df72` (`test: account for scene transform GPU buffers`) corrected the native render smoke capacity formula to count three 16-byte scene transforms. Fresh exact review `/root/review_transform_gpu_smoke_20261031` found no findings.
+- `188fc4492859ede7d31ab1c70c8963b6276569e3` (`interaction: preserve selections on viewport resize`), parent `a2cd7ceb547b1db3e90d5482529447786382df72`, preserves same-document text/image selection and retags it through resize. Fresh exact review `/root/review_resize_selection_188fc449` found no actionable findings and confirmed the focused resize tests.
+- `5da97ddb9d192a4f366ed33a9740fcf256a04da4` (`test: preserve selections through page zoom`) began zoom selection coverage. Its review `/root/review_zoom_selection_tests_5da97ddb` found that the fixtures did not force reflow and that nonempty-only outline checks could miss stale geometry.
+- `c81bac2255ef06165621c5843bf42b61e4c3f58d` (`test: assert page zoom selection reflow`), parent `5da97ddb9d192a4f366ed33a9740fcf256a04da4`, made text and image geometry responsive. Review `/root/review_zoom_reflow_assertions_c81bac22` found the text fixture still needed an explicit line-count assertion.
+- `24a676cd61162186df32260887fdf502ed9a8437` (`test: assert wrapped text after page zoom`), parent `c81bac2255ef06165621c5843bf42b61e4c3f58d`, asserted the text starts on one line and wraps after zoom. Review `/root/review_text_wrap_zoom_24a676cd` confirmed wrapping and found that controller geometry also needed to be compared with the visible scene overlay.
+- `7e31afe2eb46146ba021665257a4a173235fe926` (`test: match scene with zoomed selections`), parent `24a676cd61162186df32260887fdf502ed9a8437`, added scene/controller outline equality. Review `/root/review_visible_zoom_selection_7e31afe2` asked for explicit nonempty-after-zoom assertions.
+- `d8d72bd94ad5fa2590d8c469ec23ab46af18e334` (`test: keep zoomed selection outlines visible`), parent `7e31afe2eb46146ba021665257a4a173235fe926`, added those assertions. Fresh exact review `/root/review_zoom_outline_survival_d8d72bd9` found no findings; the reviewer independently passed both focused tests and `git show --check`.
+
+### Verification actually performed
+
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on the final source tree: 289 interactive-demo tests, workspace tests and doctests, both native-render tests, strict Clippy and formatting.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-platform-macos --example interactive_demo viewport_resize` passed all six matching resize tests.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-platform-macos --example interactive_demo selection_survives_page_zoom` passed both text and image cases.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- The native render smoke passed after the smoke-capacity correction in `a2cd7ceb`; it was not rerun after the later interaction-state changes. The packaged preview had passed ad-hoc signature verification earlier in the session.
+
+### Before/after observations and limits
+
+- Before the resize change, text and image selection controllers were cleared on viewport resize. Afterward, node/offset identity, current scene-generation tags, copy output and visible outlines survive; pending gestures remain canceled.
+- Page zoom reflow tests now show one-to-many text lines and a narrower responsive image while keeping their selection state and visible overlays current.
+- Native preview interaction previously confirmed actual Tab focus and Enter activation of a fixed link. Native physical image-selection persistence across resize was inconclusive and is not claimed. No current-head native pointer selection check was performed.
+- This work does not establish CSS Level 3 or ECMAScript 2026 conformance, cross-browser acceptance, or overall product readiness. External documents remain script-free.
+
+### Why this is a checkpoint
+
+The bounded selection-retention slice is implemented, tested and reviewed. Continue the active `/goal`; Acrolium is not ready yet. Stop this slice here so the required handover is current and committed.
+
+### Next bounded target — keyboard selection of rendered page text
+
+Add a host-level regression through `DemoModel::event` that places a caret in rendered page text, extends it with Shift+Arrow input, and copies the selected text through the existing keyboard/clipboard path. Prefer a wrapped or Unicode fixture so the test proves text-position and grapheme-boundary behavior through the application event route, not only the controller API. If the regression exposes a defect, fix only the event routing or selection update needed for this supported page-text path.
+
+**Scope:** the `interactive_demo` page-text selection path with no focused text input or address field. Reuse the existing key event and text selection controller. Keep editing controls, IME, DOM event semantics, accessibility APIs and unrelated CSS parsing out of scope.
+
+**Invariants:** focused text controls and the address field retain their current key handling; Shift extends from the existing anchor without splitting UTF-8 or grapheme clusters; copy returns the selected page text; the scene overlay matches current selection geometry; key selection does not rebuild the document or alter navigation/focus ownership.
+
+**Acceptance:** a deterministic demo test sends pointer caret placement, Shift+Arrow and Copy through the host event path, then checks the selected range, copied text and visible outline. Focused tests, the full local gate, format/diff and no-CI checks pass. Commit the one concern and obtain a fresh exact GPT-6 Luna High review before any next commit.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit authorization.
+- Keep `.github/workflows/` absent.
+- Keep the unrelated `.gitignore`, archive and `reference/` changes unstaged and out of commits.
+
+## Historical handover — 2026-10-30 (superseded)
 
 ### Repository state
 
