@@ -6132,6 +6132,52 @@ mod tests {
     }
 
     #[test]
+    fn border_width_css_wide_resets_preserve_other_fields_and_follow_cascade() {
+        let red = Color::rgb(255, 0, 0);
+        let green = Color::rgb(0, 128, 0);
+        let blue = Color::rgb(0, 0, 255);
+        let yellow = Color::rgb(255, 255, 0);
+        let purple = Color::rgb(128, 0, 128);
+        let document = parse(
+            "<style>#reset { border-width:1px 2px 3px 4px; border-style:solid; border-color:red; border-width:initial; } #side { border-width:5px 6px 7px 8px; border-style:solid hidden solid solid; border-color:red green blue yellow; border-top-width:unset; } #order-reset-first { border-width:initial; border-width:4px; } #order-reset-last { border-width:4px; border-width:unset; } #important-width { border-width:4px !important; border-width:unset; } #important-reset { border-width:4px; border-width:unset !important; } #shorthand-reset { border:6px solid purple; border-width:unset; }</style><div id='reset'></div><div id='side'></div><div id='order-reset-first'></div><div id='order-reset-last'></div><div id='important-width'></div><div id='important-reset'></div><div id='shorthand-reset'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target)).border;
+
+        let reset = style_for("reset");
+        assert_eq!(reset.widths, [3.0; 4]);
+        assert_eq!(reset.styles, [BorderStyle::Solid; 4]);
+        assert_eq!(reset.colors, [red; 4]);
+        assert_eq!(reset.used_widths(), [3.0; 4]);
+
+        let side = style_for("side");
+        assert_eq!(side.widths, [3.0, 6.0, 7.0, 8.0]);
+        assert_eq!(
+            side.styles,
+            [
+                BorderStyle::Solid,
+                BorderStyle::Hidden,
+                BorderStyle::Solid,
+                BorderStyle::Solid,
+            ]
+        );
+        assert_eq!(side.colors, [red, green, blue, yellow]);
+        assert_eq!(side.used_widths(), [3.0, 0.0, 7.0, 8.0]);
+
+        assert_eq!(style_for("order-reset-first").widths, [4.0; 4]);
+        assert_eq!(style_for("order-reset-last").widths, [3.0; 4]);
+        assert_eq!(style_for("important-width").widths, [4.0; 4]);
+        assert_eq!(style_for("important-reset").widths, [3.0; 4]);
+
+        let shorthand_reset = style_for("shorthand-reset");
+        assert_eq!(shorthand_reset.widths, [3.0; 4]);
+        assert_eq!(shorthand_reset.styles, [BorderStyle::Solid; 4]);
+        assert_eq!(shorthand_reset.colors, [purple; 4]);
+        assert_eq!(shorthand_reset.used_widths(), [3.0; 4]);
+    }
+
+    #[test]
     fn border_color_inherit_copies_parent_computed_colors_only() {
         let red = Color::rgb(255, 0, 0);
         let green = Color::rgb(0, 128, 0);

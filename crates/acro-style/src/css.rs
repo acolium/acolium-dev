@@ -3513,22 +3513,47 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderLeftStyle)
                 .into_iter()
                 .collect(),
+            "border-width"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderWidths([3.0; 4])]
+            }
             "border-width" => parse_border_widths(value)
                 .map(Property::BorderWidths)
                 .into_iter()
                 .collect(),
+            "border-top-width"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderTopWidth(3.0)]
+            }
             "border-top-width" => parse_border_width_value(value)
                 .map(Property::BorderTopWidth)
                 .into_iter()
                 .collect(),
+            "border-right-width"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderRightWidth(3.0)]
+            }
             "border-right-width" => parse_border_width_value(value)
                 .map(Property::BorderRightWidth)
                 .into_iter()
                 .collect(),
+            "border-bottom-width"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderBottomWidth(3.0)]
+            }
             "border-bottom-width" => parse_border_width_value(value)
                 .map(Property::BorderBottomWidth)
                 .into_iter()
                 .collect(),
+            "border-left-width"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderLeftWidth(3.0)]
+            }
             "border-left-width" => parse_border_width_value(value)
                 .map(Property::BorderLeftWidth)
                 .into_iter()
@@ -6476,7 +6501,7 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "border-color:initial red; border-color:revert; border-top-color:unset red; border-right-color:initially; border-bottom-color:revert-layer; border-top:initial; border-width:unset;"
+            "border-color:initial red; border-color:revert; border-top-color:unset red; border-right-color:initially; border-bottom-color:revert-layer; border-top:initial; border-width:inherit;"
         )
         .is_empty());
     }
@@ -6498,6 +6523,27 @@ mod tests {
         );
         assert!(parse_declarations(
             "border-style:initial solid; border-style:inherit; border-top-style:unset solid; border-right-style:revert; border-bottom-style:initially; border-left-style:revert-layer;"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_initial_and_unset_for_border_width_properties_only() {
+        assert_eq!(
+            parse_declarations(
+                "border-width:INITIAL; border-width:UnSeT; border-top-width:INITIAL; border-right-width:unset; border-bottom-width:initial; border-left-width:UNSET;"
+            ),
+            [
+                Property::BorderWidths([3.0; 4]),
+                Property::BorderWidths([3.0; 4]),
+                Property::BorderTopWidth(3.0),
+                Property::BorderRightWidth(3.0),
+                Property::BorderBottomWidth(3.0),
+                Property::BorderLeftWidth(3.0),
+            ]
+        );
+        assert!(parse_declarations(
+            "border-width:initial 2px; border-width:inherit; border-top-width:unset 1px; border-right-width:revert; border-bottom-width:initially; border-left-width:revert-layer;"
         )
         .is_empty());
     }
