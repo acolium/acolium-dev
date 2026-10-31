@@ -5,6 +5,61 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Current head before this handover: `0bfcb876d1c6559087abcb6b3a5ae8874e93d762` (`docs: clarify background shorthand support`), parent `16e63329bb6d3f9712becfd6055a6f6dae2e256c` (`docs: record background inheritance contract`).
+- The feature source commit is `2df6d1052299d9a50eb396264be00a2a10c5f4e8` (`style: inherit background color explicitly`), parent `c670ee093772f0a102a078263a5538d7f632e60e`.
+- This remains a local-only branch; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
+
+### Target completed — `background-color: inherit`
+
+Case-insensitive `background-color: inherit` now uses the parent's finalized computed background color. Default backgrounds still do not inherit, and the longhand leaves the child’s `background-clip` unchanged. Source order, `!important`, and `currentColor` resolution remain on the existing cascade paths. A stack-local style-pass field carries the parent background; no retained per-node state or layout geometry was added. Parser, cascade, sibling-default, nested-parent and paint tests cover the behavior. See [CSS background shorthand evidence](../evidence/css-background-shorthand.md).
+
+### Commits and exact reviews
+
+- `2df6d1052299d9a50eb396264be00a2a10c5f4e8` (`style: inherit background color explicitly`) had no implementation findings in its exact GPT-6 Luna High review. The reviewer found the render-pipeline architecture document missing the new inheritance contract; `16e63329bb6d3f9712becfd6055a6f6dae2e256c` and `0bfcb876d1c6559087abcb6b3a5ae8874e93d762` record and correct that documentation.
+- The exact review of `16e63329bb6d3f9712becfd6055a6f6dae2e256c` found wording that could incorrectly imply CSS grammar rejects `background: inherit`; the next docs commit corrected it to say the value is unsupported in Acrolium's current subset.
+- `0bfcb876d1c6559087abcb6b3a5ae8874e93d762` received a fresh exact GPT-6 Luna High review with no findings; `git show --check` passed.
+
+### Verification actually performed
+
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed, including workspace tests/doc tests, strict Clippy, 290 interactive-demo tests, two native-render example tests, formatting and the no-CI guard. One live-network test was ignored by design.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style -p acro-paint background_color` passed (3 style/parser tests and 1 paint test); the exact source-commit reviewer independently repeated it.
+- The first focused build exposed a test-only comparison between owned string wrappers and `&str`; the assertion was changed to borrow the stored strings, then the focused tests and full local gate passed.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched all render trace fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- Manual native interaction check in Acrolium Preview on `fixture://local/index.html#picture`: dragging across “Image selection” selected the visible text range, and focusing the multiline textarea then pressing Shift+Right extended its visible selection. This confirms pointer and keyboard text selection on the local demo fixture only; it does not establish broad browser input compatibility.
+- No native CSS pixel capture or performance benchmark was run for this slice.
+
+### Before/after observations and limits
+
+- Before this work, `background-color: inherit` was ignored. It now copies the parent's computed background on a winning declaration while unstylized siblings remain transparent. The supported background shorthand is unchanged.
+- Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete. `background: inherit` and background layers remain unsupported in the current subset.
+- No retained style state or known material runtime risk was added. Native CSS pixel output and parser/style throughput remain unmeasured.
+
+### Why this is a checkpoint
+
+Explicit longhand background inheritance is implemented, covered through paint, locally green and reviewed. Continue the active `/goal`; product readiness remains incomplete.
+
+### Next bounded target — `background: inherit`
+
+Support the CSS-wide `inherit` keyword on the `background` shorthand. Per CSS Cascade Level 3, a CSS-wide value on a shorthand applies to its subproperties; the CSS Backgrounds and Borders Level 3 shorthand includes `background-clip` as well as `background-color` ([cascade shorthand rule](https://www.w3.org/TR/css3-cascade/#inherit), [background shorthand](https://www.w3.org/TR/css-backgrounds-3/#background)). Acrolium should inherit the represented background color and clip from the parent’s finalized computed style. Keep unsupported image/layer subproperties outside this implementation.
+
+**Scope:** `background` parsing and cascade application for one exact case-insensitive `inherit` value, with deterministic style and paint tests. Do not add other background values or CSS-wide keywords in this slice.
+
+**Invariants:** normal `background` colors, `currentColor`, `none`, `initial`, `unset`, and `background-color: inherit` keep their behavior; shorthand `inherit` copies both represented parent fields through normal source order and importance; backgrounds remain non-inherited by default; no new retained per-node storage or cache is added.
+
+**Acceptance:** parser tests accept only exact `background: inherit`; style tests verify parent computed color/clip, default sibling behavior, source order and both `!important` outcomes; paint tests verify the inherited child fill and clip use existing geometry. Run focused tests and the full local gate, render trace smoke, formatting, diff and no-CI checks. Record native/performance limits and obtain a fresh exact GPT-6 Luna High review before any next commit.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit authorization.
+- Keep `.github/workflows/` absent.
+- Keep the unrelated `.gitignore`, archive and `reference/` changes unstaged and out of commits.
+
+## Historical handover — 2026-10-31 (superseded: background-color inherit checkpoint)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head before this handover: `a7547ee241b395185e5400be9149691b0088ff7e` (`style: support color inherit`), parent `dfdedcdde4718df38dc691d9660c40ac6cf1b395` (`docs: fix CSS color evidence link`).
 - The branch remains local-only; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
