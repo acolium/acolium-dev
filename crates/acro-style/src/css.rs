@@ -38,10 +38,15 @@ pub(super) enum Property {
     TextDecorationLine(TextDecorationLine),
     TextDecorationStyle(TextDecorationStyle),
     TextDecorationColor(Option<Color>), // None represents currentColor.
+    OutlineInherit,
     OutlineColor(Option<Color>),
+    OutlineColorInherit,
     OutlineStyle(OutlineStyle),
+    OutlineStyleInherit,
     OutlineWidth(f32),
+    OutlineWidthInherit,
     OutlineOffset(f32),
+    OutlineOffsetInherit,
     BorderInherit,
     BorderTopInherit,
     BorderRightInherit,
@@ -3380,6 +3385,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 }
                 _ => Vec::new(),
             },
+            "outline-color" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::OutlineColorInherit]
+            }
             "outline-color"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3389,6 +3397,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::OutlineColor)
                 .into_iter()
                 .collect(),
+            "outline-style" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::OutlineStyleInherit]
+            }
             "outline-style"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3398,6 +3409,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::OutlineStyle)
                 .into_iter()
                 .collect(),
+            "outline-width" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::OutlineWidthInherit]
+            }
             "outline-width"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3407,6 +3421,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::OutlineWidth)
                 .into_iter()
                 .collect(),
+            "outline-offset" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::OutlineOffsetInherit]
+            }
             "outline-offset"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3416,6 +3433,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::OutlineOffset)
                 .into_iter()
                 .collect(),
+            "outline" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::OutlineInherit]
+            }
             "outline"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -6936,7 +6956,7 @@ mod tests {
     fn parses_outline_style_initial_and_unset_as_longhand_resets() {
         assert_eq!(
             parse_declarations(
-                "outline-style:none; outline-style:solid; outline-style:INITIAL; outline-style:UnSeT; outline-style:initially; outline-style:unset solid; outline-style:inherit;"
+                "outline-style:none; outline-style:solid; outline-style:INITIAL; outline-style:UnSeT; outline-style:initially; outline-style:unset solid; outline-style:inherit solid;"
             ),
             [
                 Property::OutlineStyle(OutlineStyle::None),
@@ -6969,7 +6989,27 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "outline-color:initially; outline-color:unset red; outline-color:inherit; outline-color:revert; outline-width:unset 3px; outline-width:inherit; outline-offset:unset 2px; outline-offset:revert; outline:initial solid; outline:inherit; outline:revert-layer;"
+            "outline-color:initially; outline-color:unset red; outline-color:revert; outline-width:unset 3px; outline-offset:unset 2px; outline-offset:revert; outline:initial solid; outline:revert-layer;"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_exact_css_wide_inherit_for_outline_properties() {
+        assert_eq!(
+            parse_declarations(
+                "outline:InHeRiT; outline-color:INHERIT; outline-style:inherit; outline-width:Inherit; outline-offset:inherit;"
+            ),
+            [
+                Property::OutlineInherit,
+                Property::OutlineColorInherit,
+                Property::OutlineStyleInherit,
+                Property::OutlineWidthInherit,
+                Property::OutlineOffsetInherit,
+            ]
+        );
+        assert!(parse_declarations(
+            "outline:inherit solid; outline-color:inherit red; outline-style:inherit solid; outline-width:inherit 2px; outline-offset:inherit 2px;"
         )
         .is_empty());
     }

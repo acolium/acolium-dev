@@ -5194,6 +5194,56 @@ mod tests {
     }
 
     #[test]
+    fn inherited_outline_shorthand_reaches_paint_as_parent_computed_values() {
+        let outline_color = Color::rgb(18, 52, 86);
+        let document = parse(
+            "<div style='outline:4px solid #123456'><div id='inherited' style='width:40px;height:20px;outline:inherit'></div></div><div id='explicit' style='width:40px;height:20px;outline:4px solid #123456'></div>",
+        )
+        .unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let inherited_node = node_for("inherited");
+        let explicit_node = node_for("explicit");
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment_for = |node| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let inherited = fragment_for(inherited_node);
+        let explicit = fragment_for(explicit_node);
+        let display = build_display_list(&layout);
+
+        assert_eq!(inherited.rect.size, explicit.rect.size);
+        assert_eq!(inherited.outline, explicit.outline);
+        assert_eq!(inherited.outline.width, 4.0);
+        assert_eq!(inherited.outline.style, acro_style::OutlineStyle::Solid);
+        assert_eq!(inherited.outline.color, outline_color);
+        for fragment in [inherited, explicit] {
+            let expected_top = acro_geometry::Rect::new(
+                fragment.rect.origin.x - 4.0,
+                fragment.rect.origin.y - 4.0,
+                fragment.rect.size.width + 8.0,
+                4.0,
+            );
+            assert!(display.commands.iter().any(|command| matches!(command,
+                DisplayCommand::FillRect { rect, color }
+                    if *rect == expected_top && *color == outline_color)));
+        }
+    }
+
+    #[test]
     fn page_outlines_precede_fixed_content_and_fixed_outlines_follow_it() {
         let page_outline_color = Color::rgb(220, 0, 0);
         let fixed_outline_color = Color::rgb(0, 0, 220);

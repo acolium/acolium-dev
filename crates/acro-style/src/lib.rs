@@ -1757,6 +1757,7 @@ fn compute_styles_with_resolver(
                     inherited_color: inherited.color,
                     inherited_background: inherited.background,
                     inherited_background_clip: inherited.background_clip,
+                    inherited_outline: inherited.outline,
                     inherited_border,
                     inherited_border_radii: has_element_parent.then_some(inherited.border_radii),
                     ..CandidateScratch::default()
@@ -2669,10 +2670,22 @@ fn apply_property(
         Property::TextDecorationLine(value) => style.text_decoration_line = value,
         Property::TextDecorationStyle(value) => style.text_decoration_style = value,
         Property::TextDecorationColor(value) => scratch.text_decoration_color = Some(value),
+        Property::OutlineInherit => {
+            let offset = style.outline.offset;
+            style.outline = scratch.inherited_outline;
+            style.outline.offset = offset;
+        }
         Property::OutlineColor(value) => style.outline.set_color(value),
+        Property::OutlineColorInherit => {
+            style.outline.color = scratch.inherited_outline.color;
+            style.outline.color_is_current = scratch.inherited_outline.color_is_current;
+        }
         Property::OutlineStyle(value) => style.outline.style = value,
+        Property::OutlineStyleInherit => style.outline.style = scratch.inherited_outline.style,
         Property::OutlineWidth(value) => style.outline.width = value,
+        Property::OutlineWidthInherit => style.outline.width = scratch.inherited_outline.width,
         Property::OutlineOffset(value) => style.outline.offset = value,
+        Property::OutlineOffsetInherit => style.outline.offset = scratch.inherited_outline.offset,
         Property::BorderInherit => style.border.inherit_all(scratch.inherited_border),
         Property::BorderTopInherit => style.border.inherit_side(0, scratch.inherited_border),
         Property::BorderRightInherit => style.border.inherit_side(1, scratch.inherited_border),
@@ -3004,6 +3017,7 @@ struct CandidateScratch {
     inherited_color: Color,
     inherited_background: Color,
     inherited_background_clip: BackgroundClip,
+    inherited_outline: Outline,
     inherited_border: Option<Border>,
     inherited_border_radii: Option<[RadiusPair; 4]>,
     position_offsets: PositionOffsetScratch,
@@ -5661,6 +5675,82 @@ mod tests {
         assert_eq!(style_for("order-explicit").width, 5.0);
         assert_eq!(style_for("important-reset").width, 6.0);
         assert_eq!(style_for("important-initial").width, 3.0);
+    }
+
+    #[test]
+    fn css_ui_outline_inherit_copies_parent_fields_and_follows_cascade() {
+        let red = Color::rgb(255, 0, 0);
+        let green = Color::rgb(0, 128, 0);
+        let blue = Color::rgb(0, 0, 255);
+        let root_color = Color::rgb(16, 32, 48);
+        let document = parse(
+            "<html id='root' style='color:#102030;outline:inherit;outline-offset:inherit'><body><div id='parent' style='outline:8px solid red;outline-offset:-3px'><span id='all' style='outline-offset:5px;outline:inherit'></span><span id='color' style='outline:2px solid green;outline-color:inherit'></span><span id='style' style='outline:2px none green;outline-style:inherit'></span><span id='width' style='outline:2px solid green;outline-width:inherit'></span><span id='offset' style='outline:2px solid green;outline-offset:inherit'></span><span id='before' style='outline:inherit;outline:1px solid blue'></span><span id='after' style='outline:1px solid blue;outline:inherit'></span><span id='important-before' style='outline:1px solid blue !important;outline:inherit'></span><span id='important-after' style='outline:1px solid blue;outline:inherit !important'></span><span id='longhand-important-before' style='outline-width:1px !important;outline-width:inherit'></span><span id='longhand-important-after' style='outline-width:1px;outline-width:inherit !important'></span><span id='default'></span></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let outline_for = |target: &str| styles.get(node_with_id(&document, target)).outline;
+
+        let root = outline_for("root");
+        assert_eq!(root.width, 3.0);
+        assert_eq!(root.style, OutlineStyle::None);
+        assert_eq!(root.color, root_color);
+        assert_eq!(root.offset, 0.0);
+
+        let parent = outline_for("parent");
+        assert_eq!(parent.width, 8.0);
+        assert_eq!(parent.style, OutlineStyle::Solid);
+        assert_eq!(parent.color, red);
+        assert_eq!(parent.offset, -3.0);
+
+        let all = outline_for("all");
+        assert_eq!(all.width, parent.width);
+        assert_eq!(all.style, parent.style);
+        assert_eq!(all.color, parent.color);
+        assert_eq!(all.offset, 5.0);
+
+        let color = outline_for("color");
+        assert_eq!(color.width, 2.0);
+        assert_eq!(color.style, OutlineStyle::Solid);
+        assert_eq!(color.color, red);
+        assert_eq!(color.offset, 0.0);
+
+        let style = outline_for("style");
+        assert_eq!(style.width, 2.0);
+        assert_eq!(style.style, OutlineStyle::Solid);
+        assert_eq!(style.color, green);
+        assert_eq!(style.offset, 0.0);
+
+        let width = outline_for("width");
+        assert_eq!(width.width, 8.0);
+        assert_eq!(width.style, OutlineStyle::Solid);
+        assert_eq!(width.color, green);
+        assert_eq!(width.offset, 0.0);
+
+        let offset = outline_for("offset");
+        assert_eq!(offset.width, 2.0);
+        assert_eq!(offset.style, OutlineStyle::Solid);
+        assert_eq!(offset.color, green);
+        assert_eq!(offset.offset, -3.0);
+
+        for (target, expected_width, expected_color) in [
+            ("before", 1.0, blue),
+            ("after", 8.0, red),
+            ("important-before", 1.0, blue),
+            ("important-after", 8.0, red),
+        ] {
+            let outline = outline_for(target);
+            assert_eq!(outline.width, expected_width, "{target}");
+            assert_eq!(outline.color, expected_color, "{target}");
+            assert_eq!(outline.style, OutlineStyle::Solid, "{target}");
+            assert_eq!(outline.offset, 0.0, "{target}");
+        }
+        assert_eq!(outline_for("longhand-important-before").width, 1.0);
+        assert_eq!(outline_for("longhand-important-after").width, 8.0);
+
+        let default = outline_for("default");
+        assert_eq!(default.width, 3.0);
+        assert_eq!(default.style, OutlineStyle::None);
+        assert_eq!(default.offset, 0.0);
     }
 
     #[test]
