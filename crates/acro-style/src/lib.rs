@@ -6892,6 +6892,93 @@ mod tests {
     }
 
     #[test]
+    fn border_radius_initial_and_unset_reset_only_selected_corners_and_follow_cascade() {
+        let document = parse(
+            "<div id='shorthand-initial' style='border-radius:10px 20px 30px 40px / 5px 6px 7px 8px;border-radius:INITIAL'></div><div id='shorthand-unset' style='border-radius:10px 20px 30px 40px / 5px 6px 7px 8px;border-radius:unset'></div><div id='top-left' style='border-radius:10px 20px 30px 40px / 5px 6px 7px 8px;border-top-left-radius:initial'></div><div id='top-right' style='border-radius:10px 20px 30px 40px / 5px 6px 7px 8px;border-top-right-radius:unset'></div><div id='bottom-right' style='border-radius:10px 20px 30px 40px / 5px 6px 7px 8px;border-bottom-right-radius:initial'></div><div id='bottom-left' style='border-radius:10px 20px 30px 40px / 5px 6px 7px 8px;border-bottom-left-radius:unset'></div><div id='order-before' style='border-radius:initial;border-radius:1px'></div><div id='order-after' style='border-radius:1px;border-radius:unset'></div><div id='important-before' style='border-radius:2px !important;border-radius:initial'></div><div id='important-after' style='border-radius:2px;border-radius:initial !important'></div><div id='parent' style='border-radius:12px'><div id='unset-child' style='border-radius:unset'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let radii_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node).border_radii
+        };
+        let explicit_radii = [
+            RadiusPair::new(
+                LengthPercentage::Length(10.0),
+                LengthPercentage::Length(5.0),
+            ),
+            RadiusPair::new(
+                LengthPercentage::Length(20.0),
+                LengthPercentage::Length(6.0),
+            ),
+            RadiusPair::new(
+                LengthPercentage::Length(30.0),
+                LengthPercentage::Length(7.0),
+            ),
+            RadiusPair::new(
+                LengthPercentage::Length(40.0),
+                LengthPercentage::Length(8.0),
+            ),
+        ];
+
+        assert_eq!(radii_for("shorthand-initial"), [RadiusPair::ZERO; 4]);
+        assert_eq!(radii_for("shorthand-unset"), [RadiusPair::ZERO; 4]);
+        assert_eq!(
+            radii_for("top-left"),
+            [
+                RadiusPair::ZERO,
+                explicit_radii[1],
+                explicit_radii[2],
+                explicit_radii[3]
+            ]
+        );
+        assert_eq!(
+            radii_for("top-right"),
+            [
+                explicit_radii[0],
+                RadiusPair::ZERO,
+                explicit_radii[2],
+                explicit_radii[3]
+            ]
+        );
+        assert_eq!(
+            radii_for("bottom-right"),
+            [
+                explicit_radii[0],
+                explicit_radii[1],
+                RadiusPair::ZERO,
+                explicit_radii[3]
+            ]
+        );
+        assert_eq!(
+            radii_for("bottom-left"),
+            [
+                explicit_radii[0],
+                explicit_radii[1],
+                explicit_radii[2],
+                RadiusPair::ZERO
+            ]
+        );
+        assert_eq!(
+            radii_for("order-before"),
+            [RadiusPair::new(LengthPercentage::Length(1.0), LengthPercentage::Length(1.0)); 4]
+        );
+        assert_eq!(radii_for("order-after"), [RadiusPair::ZERO; 4]);
+        assert_eq!(
+            radii_for("important-before"),
+            [RadiusPair::new(LengthPercentage::Length(2.0), LengthPercentage::Length(2.0)); 4]
+        );
+        assert_eq!(radii_for("important-after"), [RadiusPair::ZERO; 4]);
+        assert_eq!(radii_for("unset-child"), [RadiusPair::ZERO; 4]);
+    }
+
+    #[test]
     fn width_percentages_and_auto_cascade_without_inheriting() {
         let document = parse(
             "<style>#target { width:40px; min-width:10%; max-width:90%; height:20px; }</style><div id='target' style='width:50%; min-width:25%; max-width:75%; height:auto'><span id='child'></span></div>",

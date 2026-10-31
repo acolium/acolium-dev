@@ -6658,6 +6658,122 @@ mod tests {
     }
 
     #[test]
+    fn border_radius_css_wide_resets_match_explicit_zero_paint_and_hit_geometry() {
+        let background = Color::rgb(18, 52, 86);
+        let border = Color::rgb(254, 220, 186);
+        let document = parse(
+            "<div id='initial' style='width:40px;height:20px;background-color:#123456;border:4px solid #fedcba;border-radius:12px 8px 6px 4px / 3px 5px 7px 9px;border-radius:initial'></div><div id='zero' style='width:40px;height:20px;background-color:#123456;border:4px solid #fedcba;border-radius:0'></div><div id='corner-unset' style='width:40px;height:20px;background-color:#123456;border:4px solid #fedcba;border-radius:12px 8px 6px 4px / 3px 5px 7px 9px;border-top-left-radius:unset'></div><div id='corner-zero' style='width:40px;height:20px;background-color:#123456;border:4px solid #fedcba;border-radius:12px 8px 6px 4px / 3px 5px 7px 9px;border-top-left-radius:0'></div>",
+        )
+        .unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let initial_node = node_for("initial");
+        let zero_node = node_for("zero");
+        let corner_unset_node = node_for("corner-unset");
+        let corner_zero_node = node_for("corner-zero");
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 160.0), &FixedMeasurer).unwrap();
+        let fragment_for = |node| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let initial = fragment_for(initial_node);
+        let zero = fragment_for(zero_node);
+        let corner_unset = fragment_for(corner_unset_node);
+        let corner_zero = fragment_for(corner_zero_node);
+        let display = build_display_list(&layout);
+        let expected_explicit_radii = [
+            acro_geometry::CornerRadius::new(12.0, 3.0),
+            acro_geometry::CornerRadius::new(8.0, 5.0),
+            acro_geometry::CornerRadius::new(6.0, 7.0),
+            acro_geometry::CornerRadius::new(4.0, 9.0),
+        ];
+
+        assert_eq!(
+            initial.border_radii,
+            [acro_geometry::CornerRadius::default(); 4]
+        );
+        assert_eq!(initial.rect.size, zero.rect.size);
+        assert_eq!(initial.border.widths, zero.border.widths);
+        assert_eq!(initial.border.colors, zero.border.colors);
+        assert_eq!(initial.border_radii, zero.border_radii);
+        assert_eq!(
+            corner_unset.border_radii,
+            [
+                acro_geometry::CornerRadius::default(),
+                expected_explicit_radii[1],
+                expected_explicit_radii[2],
+                expected_explicit_radii[3]
+            ]
+        );
+        assert_eq!(corner_unset.rect.size, corner_zero.rect.size);
+        assert_eq!(corner_unset.border.widths, corner_zero.border.widths);
+        assert_eq!(corner_unset.border_radii, corner_zero.border_radii);
+
+        for fragment in [initial, zero, corner_unset, corner_zero] {
+            let outer = acro_geometry::RoundedRect::masked(
+                fragment.rect,
+                fragment.border_radii,
+                fragment.border_radius_corners,
+            );
+            assert!(display.hit_test_items.iter().any(|item| matches!(item,
+                HitTestItem::Box { node, border_radii, border_radius_corners, .. }
+                    if *node == fragment.node
+                        && *border_radii == fragment.border_radii
+                        && *border_radius_corners == fragment.border_radius_corners)));
+            if fragment
+                .border_radii
+                .iter()
+                .any(|radius| radius.x > 0.0 || radius.y > 0.0)
+            {
+                assert!(display.commands.iter().any(|command| matches!(command,
+                    DisplayCommand::FillRoundedRect { rounded_rect, color: command_color }
+                        if *rounded_rect == outer && *command_color == background)));
+                assert!(display.commands.iter().any(|command| matches!(command,
+                    DisplayCommand::FillRoundedBorder { outer: command_outer, inner, solid_sides, colors }
+                        if *command_outer == outer
+                            && *inner == outer.inset([4.0; 4])
+                            && *solid_sides == [true; 4]
+                            && *colors == [border; 4])));
+            } else {
+                assert!(display.commands.iter().any(|command| matches!(command,
+                    DisplayCommand::FillRect { rect, color: command_color }
+                        if *rect == fragment.rect && *command_color == background)));
+                let width = fragment.rect.size.width;
+                let height = fragment.rect.size.height;
+                let origin = fragment.rect.origin;
+                let border_rects = [
+                    acro_geometry::Rect::new(origin.x, origin.y, width, 4.0),
+                    acro_geometry::Rect::new(origin.x, origin.y + height - 4.0, width, 4.0),
+                    acro_geometry::Rect::new(origin.x, origin.y + 4.0, 4.0, height - 8.0),
+                    acro_geometry::Rect::new(
+                        origin.x + width - 4.0,
+                        origin.y + 4.0,
+                        4.0,
+                        height - 8.0,
+                    ),
+                ];
+                for expected in border_rects {
+                    assert!(display.commands.iter().any(|command| matches!(command,
+                        DisplayCommand::FillRect { rect, color: command_color }
+                            if *rect == expected && *command_color == border)));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn wrapped_inline_radius_masks_match_paint_and_hit_shapes() {
         let document = parse(
             "<div style='width:40px'><span style='background-color:red;border-radius:6px'>alpha beta gamma</span></div>",

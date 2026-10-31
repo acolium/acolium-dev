@@ -3593,22 +3593,47 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "border-left" => parse_border_side_shorthand(value, 3)
                 .map(|properties| properties.into_iter().collect())
                 .unwrap_or_default(),
+            "border-radius"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderRadius([RadiusPair::ZERO; 4])]
+            }
             "border-radius" => parse_border_radius(value)
                 .map(Property::BorderRadius)
                 .into_iter()
                 .collect(),
+            "border-top-left-radius"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderTopLeftRadius(RadiusPair::ZERO)]
+            }
             "border-top-left-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderTopLeftRadius)
                 .into_iter()
                 .collect(),
+            "border-top-right-radius"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderTopRightRadius(RadiusPair::ZERO)]
+            }
             "border-top-right-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderTopRightRadius)
                 .into_iter()
                 .collect(),
+            "border-bottom-right-radius"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderBottomRightRadius(RadiusPair::ZERO)]
+            }
             "border-bottom-right-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderBottomRightRadius)
                 .into_iter()
                 .collect(),
+            "border-bottom-left-radius"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderBottomLeftRadius(RadiusPair::ZERO)]
+            }
             "border-bottom-left-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderBottomLeftRadius)
                 .into_iter()
@@ -6973,6 +6998,27 @@ mod tests {
                 )),
             ]
         );
+    }
+
+    #[test]
+    fn parses_initial_and_unset_for_border_radii_only() {
+        assert_eq!(
+            parse_declarations(
+                "border-radius:INITIAL; border-radius:UnSeT; border-top-left-radius:INITIAL; border-top-right-radius:UnSeT; border-bottom-right-radius:initial; border-bottom-left-radius:unset;"
+            ),
+            [
+                Property::BorderRadius([RadiusPair::ZERO; 4]),
+                Property::BorderRadius([RadiusPair::ZERO; 4]),
+                Property::BorderTopLeftRadius(RadiusPair::ZERO),
+                Property::BorderTopRightRadius(RadiusPair::ZERO),
+                Property::BorderBottomRightRadius(RadiusPair::ZERO),
+                Property::BorderBottomLeftRadius(RadiusPair::ZERO),
+            ]
+        );
+        assert!(parse_declarations(
+            "border-radius:initial 1px; border-top-left-radius:unset 1px; border-top-right-radius:revert; border-bottom-right-radius:initially; border-bottom-left-radius:inherit;"
+        )
+        .is_empty());
     }
 
     fn pair(horizontal: LengthPercentage, vertical: LengthPercentage) -> RadiusPair {
