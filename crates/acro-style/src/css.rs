@@ -27,8 +27,8 @@ pub(super) enum Property {
     Color(Color),
     Opacity(f32),
     CaretColor(CaretColor),
-    BackgroundColor(Color),
-    BackgroundShorthand(Color),
+    BackgroundColor(Option<Color>),
+    BackgroundShorthand(Option<Color>),
     BackgroundClip(BackgroundClip),
     TextDecorationLine(TextDecorationLine),
     TextDecorationStyle(TextDecorationStyle),
@@ -3304,7 +3304,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::CaretColor)
                 .into_iter()
                 .collect(),
-            "background-color" => parse_color(value)
+            "background-color" => parse_color_or_current_color(value)
                 .map(Property::BackgroundColor)
                 .into_iter()
                 .collect(),
@@ -5097,15 +5097,15 @@ fn parse_color(source: &str) -> Option<Color> {
     parse_named_color(source)
 }
 
-fn parse_background_shorthand(source: &str) -> Option<Color> {
+fn parse_background_shorthand(source: &str) -> Option<Option<Color>> {
     let source = trim_css_whitespace(source);
     if ["none", "initial", "unset"]
         .iter()
         .any(|keyword| source.eq_ignore_ascii_case(keyword))
     {
-        Some(Color::TRANSPARENT)
+        Some(Some(Color::TRANSPARENT))
     } else {
-        parse_color(source)
+        parse_color_or_current_color(source)
     }
 }
 
@@ -5656,7 +5656,7 @@ mod tests {
                     important: true,
                 },
                 Declaration {
-                    property: Property::BackgroundColor(Color::rgb(0, 0, 255)),
+                    property: Property::BackgroundColor(Some(Color::rgb(0, 0, 255))),
                     important: true,
                 },
                 Declaration {
@@ -5720,7 +5720,7 @@ mod tests {
             parse_declarations("color: #1234; background-color: #12345678; border-color: #aBcD;"),
             [
                 Property::Color(Color::rgba(0x11, 0x22, 0x33, 0x44)),
-                Property::BackgroundColor(Color::rgba(0x12, 0x34, 0x56, 0x78)),
+                Property::BackgroundColor(Some(Color::rgba(0x12, 0x34, 0x56, 0x78))),
                 Property::BorderColor([Some(Color::rgba(0xaa, 0xbb, 0xcc, 0xdd)); 4]),
             ]
         );
@@ -5731,19 +5731,25 @@ mod tests {
         assert_eq!(
             parse_declarations("background: #123456; background: rgb(1, 2, 3);"),
             [
-                Property::BackgroundShorthand(Color::rgb(0x12, 0x34, 0x56)),
-                Property::BackgroundShorthand(Color::rgb(1, 2, 3)),
+                Property::BackgroundShorthand(Some(Color::rgb(0x12, 0x34, 0x56))),
+                Property::BackgroundShorthand(Some(Color::rgb(1, 2, 3))),
             ]
         );
         assert_eq!(
             parse_declarations("background: none; background: initial; background: unset;"),
-            [Property::BackgroundShorthand(Color::TRANSPARENT); 3]
+            [Property::BackgroundShorthand(Some(Color::TRANSPARENT)); 3]
         );
-        assert!(
-            parse_declarations(
-                "background: red no-repeat; background: red, blue; background: currentColor;"
-            )
-            .is_empty()
+        assert!(parse_declarations("background: red no-repeat; background: red, blue;").is_empty());
+    }
+
+    #[test]
+    fn parses_current_color_for_background_color_and_shorthand() {
+        assert_eq!(
+            parse_declarations("background-color: CURRENTCOLOR; background: currentColor;"),
+            [
+                Property::BackgroundColor(None),
+                Property::BackgroundShorthand(None),
+            ]
         );
     }
 
@@ -5797,7 +5803,7 @@ mod tests {
             parse_declarations("color: fuchsia; background-color: lime; border-color: teal;"),
             [
                 Property::Color(Color::rgb(255, 0, 255)),
-                Property::BackgroundColor(Color::rgb(0, 255, 0)),
+                Property::BackgroundColor(Some(Color::rgb(0, 255, 0))),
                 Property::BorderColor([Some(Color::rgb(0, 128, 128)); 4]),
             ]
         );
@@ -5938,7 +5944,9 @@ mod tests {
         );
         assert_eq!(
             parse_declarations("background-color: hsla(216, 72%, 56.5%, 0.35);"),
-            [Property::BackgroundColor(Color::rgba(64, 128, 224, 89))]
+            [Property::BackgroundColor(Some(Color::rgba(
+                64, 128, 224, 89
+            )))]
         );
     }
 
@@ -6043,7 +6051,7 @@ mod tests {
 
         assert_eq!(
             parse_declarations("color: rgb(1, 2%, 3); background-color: rgb(1, 2, 3);"),
-            [Property::BackgroundColor(Color::rgb(1, 2, 3))]
+            [Property::BackgroundColor(Some(Color::rgb(1, 2, 3)))]
         );
         assert_eq!(
             parse_declarations("color: blue; color: rgba(1, 2, 3, 50%);"),

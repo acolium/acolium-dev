@@ -1726,11 +1726,8 @@ fn compute_styles_with_resolver(
                 {
                     apply_text_input_user_agent_style(&mut computed);
                 }
-                let mut position_offsets = PositionOffsetScratch::default();
+                let mut cascade_scratch = CandidateScratch::default();
                 // The outer option marks a winning declaration; inner None means currentColor.
-                let mut text_decoration_color = None;
-                let mut scrollbar_style = ScrollbarStyleScratch::default();
-                let mut overscroll_behavior = OverscrollBehaviorScratch::default();
                 candidates.clear();
                 resolver.append_candidates(
                     resolver_document,
@@ -1772,16 +1769,20 @@ fn compute_styles_with_resolver(
                         font_weight: inherited.font_weight,
                     },
                     &mut candidates,
-                    &mut position_offsets,
-                    &mut text_decoration_color,
-                    &mut scrollbar_style,
-                    &mut overscroll_behavior,
+                    &mut cascade_scratch,
                 );
+                if let Some(color) = cascade_scratch.background_color {
+                    computed.background = color.unwrap_or(computed.color);
+                }
                 computed.resolve_overflow_axes();
-                if let Some(scrollbar_override) = scrollbar_style.into_override(node_id) {
+                if let Some(scrollbar_override) =
+                    cascade_scratch.scrollbar_style.into_override(node_id)
+                {
                     scrollbar_overrides.push(scrollbar_override);
                 }
-                if let Some(overscroll_override) = overscroll_behavior.into_override(node_id) {
+                if let Some(overscroll_override) =
+                    cascade_scratch.overscroll_behavior.into_override(node_id)
+                {
                     overscroll_overrides.push(overscroll_override);
                 }
                 computed.user_select = match computed.user_select {
@@ -1796,13 +1797,15 @@ fn compute_styles_with_resolver(
                     computed.text_decoration_style = inherited.text_decoration_style;
                     computed.text_decoration_color = inherited.text_decoration_color;
                 } else {
-                    computed.text_decoration_color =
-                        text_decoration_color.flatten().unwrap_or(computed.color);
+                    computed.text_decoration_color = cascade_scratch
+                        .text_decoration_color
+                        .flatten()
+                        .unwrap_or(computed.color);
                 }
                 computed.border.resolve_current_color(computed.color);
                 computed.outline.resolve_current_color(computed.color);
                 if let Some(absolute_inset) =
-                    computed.resolve_position_offsets(position_offsets, node_id)
+                    computed.resolve_position_offsets(cascade_scratch.position_offsets, node_id)
                 {
                     absolute_inset_overrides.push(absolute_inset);
                 }
@@ -1821,8 +1824,7 @@ fn compute_styles_with_resolver(
                         placeholder.text_decoration_line = TextDecorationLine::None;
                         placeholder.text_decoration_style = TextDecorationStyle::Solid;
                         placeholder.text_decoration_color = placeholder.color;
-                        let mut placeholder_position_offsets = PositionOffsetScratch::default();
-                        let mut placeholder_text_decoration_color = None;
+                        let mut placeholder_scratch = CandidateScratch::default();
                         apply_sorted_candidates(
                             &mut placeholder,
                             FontValueBasis {
@@ -1830,12 +1832,9 @@ fn compute_styles_with_resolver(
                                 font_weight: computed.font_weight,
                             },
                             &mut candidates,
-                            &mut placeholder_position_offsets,
-                            &mut placeholder_text_decoration_color,
-                            &mut ScrollbarStyleScratch::default(),
-                            &mut OverscrollBehaviorScratch::default(),
+                            &mut placeholder_scratch,
                         );
-                        if let Some(color) = placeholder_text_decoration_color {
+                        if let Some(color) = placeholder_scratch.text_decoration_color {
                             placeholder.text_decoration_color = color.unwrap_or(placeholder.color);
                         }
                         if placeholder.color != computed.color {
@@ -2403,10 +2402,7 @@ fn apply_sorted_candidates(
     style: &mut ComputedStyle,
     font_basis: FontValueBasis,
     candidates: &mut [CascadeCandidate],
-    position_offsets: &mut PositionOffsetScratch,
-    text_decoration_color: &mut Option<Option<Color>>,
-    scrollbar_style: &mut ScrollbarStyleScratch,
-    overscroll_behavior: &mut OverscrollBehaviorScratch,
+    scratch: &mut CandidateScratch,
 ) {
     candidates.sort_by_key(|candidate| {
         (
@@ -2423,15 +2419,7 @@ fn apply_sorted_candidates(
             last_line_height_candidate = Some(index);
             continue;
         }
-        apply_property(
-            style,
-            font_basis,
-            candidate.property,
-            position_offsets,
-            text_decoration_color,
-            scrollbar_style,
-            overscroll_behavior,
-        );
+        apply_property(style, font_basis, candidate.property, scratch);
     }
     if let Some(index) = last_line_height_candidate {
         if let Some(value) = candidates[..=index].iter().rev().find_map(|candidate| {
@@ -2613,25 +2601,22 @@ fn apply_property(
     style: &mut ComputedStyle,
     font_basis: FontValueBasis,
     property: css::Property,
-    position_offsets: &mut PositionOffsetScratch,
-    text_decoration_color: &mut Option<Option<Color>>,
-    scrollbar_style: &mut ScrollbarStyleScratch,
-    overscroll_behavior: &mut OverscrollBehaviorScratch,
+    scratch: &mut CandidateScratch,
 ) {
     use css::Property;
     match property {
         Property::Color(value) => style.color = value,
         Property::Opacity(value) => style.opacity = value,
         Property::CaretColor(value) => style.caret_color = value,
-        Property::BackgroundColor(value) => style.background = value,
+        Property::BackgroundColor(value) => scratch.background_color = Some(value),
         Property::BackgroundShorthand(value) => {
-            style.background = value;
+            scratch.background_color = Some(value);
             style.background_clip = BackgroundClip::BorderBox;
         }
         Property::BackgroundClip(value) => style.background_clip = value,
         Property::TextDecorationLine(value) => style.text_decoration_line = value,
         Property::TextDecorationStyle(value) => style.text_decoration_style = value,
-        Property::TextDecorationColor(value) => *text_decoration_color = Some(value),
+        Property::TextDecorationColor(value) => scratch.text_decoration_color = Some(value),
         Property::OutlineColor(value) => style.outline.set_color(value),
         Property::OutlineStyle(value) => style.outline.style = value,
         Property::OutlineWidth(value) => style.outline.width = value,
@@ -2686,13 +2671,13 @@ fn apply_property(
         Property::OverflowX(value) => style.overflow_x = value,
         Property::OverflowY(value) => style.overflow_y = value,
         Property::OverscrollBehavior { x, y } => {
-            overscroll_behavior.x = Some(x);
-            overscroll_behavior.y = Some(y);
+            scratch.overscroll_behavior.x = Some(x);
+            scratch.overscroll_behavior.y = Some(y);
         }
-        Property::OverscrollBehaviorX(value) => overscroll_behavior.x = Some(value),
-        Property::OverscrollBehaviorY(value) => overscroll_behavior.y = Some(value),
-        Property::ScrollbarWidth(value) => scrollbar_style.width = Some(value),
-        Property::ScrollbarColor(value) => scrollbar_style.color = Some(value),
+        Property::OverscrollBehaviorX(value) => scratch.overscroll_behavior.x = Some(value),
+        Property::OverscrollBehaviorY(value) => scratch.overscroll_behavior.y = Some(value),
+        Property::ScrollbarWidth(value) => scratch.scrollbar_style.width = Some(value),
+        Property::ScrollbarColor(value) => scratch.scrollbar_style.color = Some(value),
         Property::JustifyContent(value) => style.justify_content = value,
         Property::AlignContent(value) => style.align_content = value,
         Property::AlignItems(value) => style.align_items = value,
@@ -2721,21 +2706,29 @@ fn apply_property(
         Property::WordBreak(value) => style.word_break = value,
         Property::VerticalAlign(value) => style.vertical_align = value,
         Property::Position(value) => style.position = value,
-        Property::Left(value) => position_offsets.left = value.map(PositionOffsetValue::Length),
-        Property::Right(value) => position_offsets.right = value.map(PositionOffsetValue::Length),
-        Property::Top(value) => position_offsets.top = value.map(PositionOffsetValue::Length),
-        Property::Bottom(value) => position_offsets.bottom = value.map(PositionOffsetValue::Length),
+        Property::Left(value) => {
+            scratch.position_offsets.left = value.map(PositionOffsetValue::Length)
+        }
+        Property::Right(value) => {
+            scratch.position_offsets.right = value.map(PositionOffsetValue::Length)
+        }
+        Property::Top(value) => {
+            scratch.position_offsets.top = value.map(PositionOffsetValue::Length)
+        }
+        Property::Bottom(value) => {
+            scratch.position_offsets.bottom = value.map(PositionOffsetValue::Length)
+        }
         Property::LeftPercentage(value) => {
-            position_offsets.left = Some(PositionOffsetValue::Percentage(value))
+            scratch.position_offsets.left = Some(PositionOffsetValue::Percentage(value))
         }
         Property::RightPercentage(value) => {
-            position_offsets.right = Some(PositionOffsetValue::Percentage(value))
+            scratch.position_offsets.right = Some(PositionOffsetValue::Percentage(value))
         }
         Property::TopPercentage(value) => {
-            position_offsets.top = Some(PositionOffsetValue::Percentage(value))
+            scratch.position_offsets.top = Some(PositionOffsetValue::Percentage(value))
         }
         Property::BottomPercentage(value) => {
-            position_offsets.bottom = Some(PositionOffsetValue::Percentage(value))
+            scratch.position_offsets.bottom = Some(PositionOffsetValue::Percentage(value))
         }
         Property::FontSize(value) => {
             if let Some(value) = resolve_font_size(value, font_basis.font_size) {
@@ -2847,6 +2840,15 @@ impl ScrollbarStyleScratch {
             color,
         })
     }
+}
+
+#[derive(Default)]
+struct CandidateScratch {
+    position_offsets: PositionOffsetScratch,
+    text_decoration_color: Option<Option<Color>>,
+    background_color: Option<Option<Color>>,
+    scrollbar_style: ScrollbarStyleScratch,
+    overscroll_behavior: OverscrollBehaviorScratch,
 }
 
 impl ComputedStyle {
@@ -5551,6 +5553,55 @@ mod tests {
             BackgroundClip::BorderBox
         );
         assert_eq!(style_for("important").background, Color::rgb(255, 0, 0));
+    }
+
+    #[test]
+    fn current_color_backgrounds_resolve_after_cascade_without_inheriting_background() {
+        let document = parse(
+            "<style>#color-after { color:red; background-color:currentColor; } #color-before { background-clip:content-box; background:currentColor; color:blue; } #important { color:blue !important; color:red; background:currentColor !important; background-color:yellow; }</style><div id='color-after'></div><div id='color-before'></div><div id='important'></div><div id='parent' style='color:green;background-color:red'><span id='child' style='background:currentColor'></span><span id='child-longhand' style='background-color:currentColor'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(style_for("color-after").background, Color::rgb(255, 0, 0));
+        assert_eq!(style_for("color-before").background, Color::rgb(0, 0, 255));
+        assert_eq!(
+            style_for("color-before").background_clip,
+            BackgroundClip::BorderBox
+        );
+        assert_eq!(style_for("important").color, Color::rgb(0, 0, 255));
+        assert_eq!(style_for("important").background, Color::rgb(0, 0, 255));
+        assert_eq!(style_for("parent").background, Color::rgb(255, 0, 0));
+        assert_eq!(style_for("child").color, Color::rgb(0, 128, 0));
+        assert_eq!(style_for("child").background, Color::rgb(0, 128, 0));
+        assert_eq!(
+            style_for("child-longhand").background,
+            Color::rgb(0, 128, 0)
+        );
+    }
+
+    #[test]
+    fn current_color_body_background_uses_existing_canvas_propagation() {
+        let document =
+            parse("<style>body { color:#123456; background:currentColor; }</style><p>content</p>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let body = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()),
+                Some(NodeKind::Element(element)) if &*element.tag_name == "body")
+            })
+            .unwrap();
+
+        assert_eq!(
+            styles.canvas_background(&document),
+            CanvasBackground {
+                color: Color::rgb(0x12, 0x34, 0x56),
+                source: Some(body),
+            }
+        );
     }
 
     #[test]
