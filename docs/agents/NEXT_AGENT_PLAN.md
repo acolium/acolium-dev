@@ -1,58 +1,57 @@
-## Latest handover — 2026-10-31
+## Latest handover — 2026-11-01
 
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head: `f5b9e10c3b0b25c97532e3b09b26f7df8bb8df36` (`style: support font-size css-wide values`), parent `20caeb1179e9762953d865a51931bf29cf6b8ce2` (`docs: hand over font-weight css-wide values`).
-- This handover commit follows the source head. The branch is local-only; there is no pull request. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- Source head: `a025b7ad946676106efded18553a0b02a2578749` (`style: support display css-wide values`), parent `00de3cb79603d317342ed028077d46d5bbbff3c8` (`style: support line-height css-wide values`).
+- The handover commit follows the source head. This is a local-only branch with no pull request. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
-### Target completed — CSS-wide `font-size` values
+### Target completed — CSS-wide `display` values
 
-The bounded `font-size` subset accepts exact case-insensitive `initial`, `inherit` and `unset`. `initial` uses the existing `medium` absolute-size mapping (16px); `inherit` and `unset` copy the parent computed font size and use 16px at the root. Existing length, percentage, `em`, absolute-size and relative-size behavior remains. Line-height still resolves after same-element font-size candidates. The change reuses existing values and adds no retained state, cache or scratch buffer. Parser, cascade and layout tests cover the values. See [font-size evidence](../evidence/css-relative-font-size.md).
+The bounded `display` subset now accepts exact case-insensitive `initial`, `inherit` and `unset`. Initial/unset resolve to CSS Display Level 3's initial `inline`; explicit inherit copies the parent element's computed display, using `inline` when the styled element has no parent element. `display` remains non-inherited by default. Existing `none|inline|block|flex` values, cascade order and `!important` behavior remain. Unsupported and mixed values, `revert` and `revert-layer` remain ignored. The change reuses `ComputedStyle.display`; one transient style-pass basis now carries display for explicit inheritance, with no retained per-node field, cache or heap buffer added. See [display CSS-wide evidence](../evidence/css-display-css-wide.md).
 
 ### Commits and exact reviews
 
-- `f5b9e10c3b0b25c97532e3b09b26f7df8bb8df36` (`style: support font-size css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings; `git show --check` passed. The reviewer checked the CSS Fonts 3 and CSS Cascade 3 contracts; its independent focused-test attempt stopped during compilation, so the verification below is from the primary run.
-- `20caeb1179e9762953d865a51931bf29cf6b8ce2` (`docs: hand over font-weight css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings.
+- `a025b7ad946676106efded18553a0b02a2578749` (`style: support display css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings; `git show --check` passed. The reviewer independently ran the focused parser, cascade and layout tests; all three passed.
+- `00de3cb79603d317342ed028077d46d5bbbff3c8` (`style: support line-height css-wide values`), the source parent, received exact-SHA GPT-6 Luna High review with no actionable findings.
 
 ### Verification actually performed
 
 - `cargo fmt --all` was applied; `cargo fmt --all -- --check` passed.
-- `CARGO_NET_OFFLINE=true cargo test -p acro-style -p acro-layout font_size -- --nocapture` passed: 9 style/parser and 6 layout tests, including CSS-wide parsing, root fallback, inheritance, cascade precedence, line-height ordering and text-fragment metrics.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` completed through workspace checks, unit/doc/example tests and strict Clippy without reported errors. One live HTTPS test was ignored by design.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched all seven CPU layout traces.
-- `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-style -p acro-layout display_css_wide -- --nocapture` passed: 2 parser/cascade tests. `CARGO_NET_OFFLINE=true cargo test -p acro-layout display_initial_and_unset_reach_inline_layout -- --nocapture` passed: 1 layout test.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed workspace checks, unit/doc/example tests and strict Clippy. One live HTTPS test was ignored by design.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; all seven tracked traces matched their fixtures. `git diff --check` and `./scripts/assert-no-ci.sh` passed.
 
 ### Verification not performed
 
-- No current-source native CSS pixel capture, physical keyboard/IME acceptance, font-size benchmark or allocation/RSS measurement was run. The previously running native demo had an unknown source revision, so it does not establish current-source interaction behavior.
-- No separate Rust 1.87 run or external-browser CSS comparison was performed.
+- No native pixel capture, external-browser comparison, CSS parsing/style benchmark or allocation/RSS measurement was run for this target. No separate Rust 1.87 run was performed.
+- A preceding native preview check established keyboard Tab/Return and pointer activation with a correctly targeted press/release, but CUA `typeText`/paste did not verify committed text entry. Physical keyboard/IME acceptance remains unverified.
 
 ### Before/after observations and limits
 
-- Before this target, exact `font-size: initial|inherit|unset` values were rejected. They now follow CSS Fonts Level 3 and CSS Cascade Level 3 defaulting, with the root inherited fallback matching Acrolium’s existing 16px `medium` baseline.
-- No per-node field or runtime performance claim was added. Font-family selection, `font` shorthand, placeholder font-metric overrides, full CSS Level 3, ECMAScript 2026, cross-platform runtime support, external-page scripts and overall production-browser readiness remain incomplete.
+- Before this target, exact `display: initial|inherit|unset` declarations were ignored. They now follow CSS Display Level 3 initial/non-inherited semantics and CSS Cascading and Inheritance Level 3 defaulting.
+- No retained style record or rendering memory counter changed, and no runtime speed claim is made. Broader CSS Display conformance, ECMAScript 2026, external-page scripts, cross-platform runtime support and full production-browser readiness remain incomplete.
 
 ### Why this is a checkpoint
 
 This bounded behavior and its docs are implemented, covered by passing local checks and reviewed against the exact source commit. Continue the active `/goal`; Acrolium is not product-ready.
 
-### Next bounded target — CSS-wide `line-height` values
+### Next bounded target — CSS-wide `flex-direction` values
 
-Extend the existing `line-height` subset to accept exact case-insensitive `initial`, `inherit` and `unset`. CSS Inline Layout Level 3 defines `line-height` as inherited with initial value `normal` ([line-height](https://www.w3.org/TR/css-inline-3/#line-height-property)); CSS Cascade Level 3 treats `unset` as `inherit` for inherited properties ([CSS-wide defaulting](https://www.w3.org/TR/css3-cascade/#defaulting)).
+Extend only the existing `flex-direction` longhand to accept exact case-insensitive `initial`, `inherit` and `unset`. CSS Flexible Box Layout Level 1 defines initial `row` and non-inheritance ([`flex-direction`](https://www.w3.org/TR/css-flexbox-1/#flex-direction-property)); CSS Cascade Level 3 defines `unset` as initial for a non-inherited property and explicit inherit as the parent computed value ([CSS-wide defaulting](https://www.w3.org/TR/css3-cascade/#defaulting)).
 
-**Scope:** map `initial` to the existing `LineHeight::Normal`; map `inherit` and `unset` to the parent’s computed line-height, using `normal` at the root. Preserve unitless-number inheritance, absolute-length inheritance, percentages and `em` resolving against the final same-element font size, candidate fallback on invalid/overflowing values, source order and importance.
+**Scope:** map `initial|unset` to `row`; map `inherit` to the parent element's computed flex direction, with `row` root fallback. Keep the existing `row|row-reverse|column|column-reverse` values and layout behavior unchanged. Do not extend the `flex-flow` shorthand or add other direction values.
 
-**Invariants:** retain deferred line-height resolution after font-size candidates; CSS-wide values are accepted only as exact whole values, case-insensitively; add no computed-style field, per-node state, cache or unbounded scratch. Keep existing `::placeholder` metric restrictions and unsupported `revert|revert-layer` behavior.
+**Invariants:** accept CSS-wide values only as exact complete values, case-insensitively; preserve invalid-declaration omission, source order and importance; add no retained computed-style field, cache, per-node state or heap buffer. Keep the existing column-direction block-flow fallback.
 
-**Acceptance:** parser tests cover exact values, case handling and malformed combinations; cascade tests cover root fallback, inherited `normal`, unitless multipliers and absolute lengths, same-element font-size ordering, source order and `!important`; layout verifies inherited/reset values affect line metrics. Update architecture, testing, performance and line-height evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks; inspect the complete diff and obtain a fresh exact GPT-6 Luna High review before the following commit.
+**Acceptance:** parser tests cover exact keywords, case and malformed/unsupported combinations; cascade tests cover root fallback, parent-computed inheritance, reset values, source order and `!important`; layout verifies inherited/reset direction values reach the existing row/reverse behavior. Update architecture, testing, performance, roadmap and focused evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks; inspect the complete diff and obtain an exact GPT-6 Luna High review before the following commit.
 
 ### Recommended first actions
 
-1. Inspect `parse_line_height`, deferred candidate selection and `FontValueBasis` in `crates/acro-style/src/css.rs` and `crates/acro-style/src/lib.rs`, plus current line-height style and layout tests.
-2. Confirm the linked W3C initial/inherited definitions and preserve the current computed-value rules: percentage/`em` line heights become lengths while unitless numbers remain multipliers.
-3. Implement the smallest parser/cascade/layout slice, run the named checks, inspect and commit atomically, then wait for exact-SHA review.
+1. Inspect `parse_flex_direction`, `Property::FlexDirection`, its default/cascade path and existing flex direction style/layout tests.
+2. Keep the change restricted to the longhand; verify root explicit inheritance against the `row` initial value and preserve the shorthand's current unsupported CSS-wide behavior.
+3. Implement the smallest parser/cascade/layout slice, run the named checks, update this handover before stopping, then commit the slice and wait for its exact-SHA review.
 
 ### PR / CI constraints
 
