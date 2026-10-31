@@ -3315,6 +3315,13 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "background-color" if value.eq_ignore_ascii_case("inherit") => {
                 vec![Property::BackgroundColorInherit]
             }
+            "background-color"
+                if ["initial", "unset"]
+                    .iter()
+                    .any(|keyword| value.eq_ignore_ascii_case(keyword)) =>
+            {
+                vec![Property::BackgroundColor(Some(Color::TRANSPARENT))]
+            }
             "background-color" => parse_color_or_current_color(value)
                 .map(Property::BackgroundColor)
                 .into_iter()
@@ -5777,6 +5784,16 @@ mod tests {
                 Property::BackgroundColorInherit,
                 Property::BackgroundShorthandInherit
             ]
+        );
+    }
+
+    #[test]
+    fn parses_background_color_initial_and_unset_as_transparent() {
+        assert_eq!(
+            parse_declarations(
+                "background-color: INITIAL; background-color: UnSeT; background-color: initially; background-color: unset red; background-color: revert;"
+            ),
+            [Property::BackgroundColor(Some(Color::TRANSPARENT)); 2]
         );
     }
 

@@ -5875,6 +5875,58 @@ mod tests {
     }
 
     #[test]
+    fn background_color_unset_skips_child_fill_but_keeps_border_and_hit_geometry() {
+        let parent_color = Color::rgb(0x12, 0x34, 0x56);
+        let border_color = Color::rgb(0xff, 0, 0);
+        let document = parse(
+            "<div id='parent' style='width:60px;height:30px;background:#123456'><div id='child' style='width:20px;height:10px;padding:4px;border:1px solid red;border-radius:4px;background-clip:content-box;background-color:unset'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let child = document
+            .node_ids()
+            .find(|&node| {
+                matches!(document.node(node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "child"))
+            })
+            .unwrap();
+        let fragment = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == child)
+            .unwrap();
+        let display = build_display_list(&layout);
+        let content_rect = acro_geometry::RoundedRect::uniform(fragment.rect, 0.0)
+            .inset([5.0; 4])
+            .rect;
+
+        assert_eq!(fragment.background, Color::TRANSPARENT);
+        assert_eq!(
+            fragment.background_clip,
+            acro_style::BackgroundClip::ContentBox
+        );
+        assert_eq!(fragment.background_clip_padding, None);
+        assert!(!display.commands.iter().any(|command| match command {
+            DisplayCommand::FillRect { rect, .. } => *rect == content_rect,
+            DisplayCommand::FillRoundedRect { rounded_rect, .. } => {
+                rounded_rect.rect == content_rect
+            }
+            _ => false,
+        }));
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRoundedBorder { outer, colors, .. }
+                if outer.rect == fragment.rect && *colors == [border_color; 4])));
+        assert!(display.hit_test_items.iter().any(|item| matches!(item,
+            HitTestItem::Box { node, rect, .. }
+                if *node == child && *rect == fragment.rect)));
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRect { rect, color }
+                if *rect != fragment.rect && *color == parent_color)));
+    }
+
+    #[test]
     fn current_color_on_link_color_reaches_text_paint_as_inherited_color() {
         let color = Color::rgb(0x12, 0x34, 0x56);
         let document =

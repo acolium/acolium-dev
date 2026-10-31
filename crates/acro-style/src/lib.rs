@@ -5636,6 +5636,49 @@ mod tests {
     }
 
     #[test]
+    fn background_color_initial_and_unset_reset_to_transparent_without_changing_clip() {
+        let document = parse(
+            "<div id='parent' style='background:#123456;background-clip:content-box'><span id='sibling'></span><span id='initial' style='background-clip:padding-box;background-color:initial'></span><span id='unset' style='background-color:blue;background-color:unset;background-clip:content-box'></span><span id='before' style='background-color:initial;background-color:blue;background-clip:padding-box'></span><span id='after' style='background-color:blue;background-color:unset;background-clip:content-box'></span><span id='important' style='background-color:blue!important;background-color:initial;background-clip:padding-box'></span><span id='important-reset' style='background-color:blue;background-color:unset!important;background-clip:content-box'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(style_for("parent").background, Color::rgb(0x12, 0x34, 0x56));
+        assert_eq!(style_for("sibling").background, Color::TRANSPARENT);
+        assert_eq!(style_for("initial").background, Color::TRANSPARENT);
+        assert_eq!(
+            style_for("initial").background_clip,
+            BackgroundClip::PaddingBox
+        );
+        assert_eq!(style_for("unset").background, Color::TRANSPARENT);
+        assert_eq!(
+            style_for("unset").background_clip,
+            BackgroundClip::ContentBox
+        );
+        assert_eq!(style_for("before").background, Color::rgb(0, 0, 255));
+        assert_eq!(
+            style_for("before").background_clip,
+            BackgroundClip::PaddingBox
+        );
+        assert_eq!(style_for("after").background, Color::TRANSPARENT);
+        assert_eq!(
+            style_for("after").background_clip,
+            BackgroundClip::ContentBox
+        );
+        assert_eq!(style_for("important").background, Color::rgb(0, 0, 255));
+        assert_eq!(
+            style_for("important").background_clip,
+            BackgroundClip::PaddingBox
+        );
+        assert_eq!(style_for("important-reset").background, Color::TRANSPARENT);
+        assert_eq!(
+            style_for("important-reset").background_clip,
+            BackgroundClip::ContentBox
+        );
+    }
+
+    #[test]
     fn background_shorthand_inherit_uses_parent_computed_fields_only_when_explicit() {
         let document = parse(
             "<div id='parent' style='color:green;background:currentColor;background-clip:content-box'><span id='inherited' style='background:inherit'></span><span id='sibling'></span><div id='nested' style='background:blue;background-clip:padding-box'><span id='nested-inherited' style='background:inherit'></span></div><span id='before' style='background:inherit;background-color:blue;background-clip:padding-box'></span><span id='after' style='background-color:blue;background-clip:padding-box;background:inherit'></span><span id='important' style='background-color:blue!important;background-clip:padding-box!important;background:inherit'></span><span id='important-inherit' style='background-color:blue;background-clip:padding-box;background:inherit!important'></span>",
