@@ -3,55 +3,55 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head: `14539fd373e575a54c29013b91ae15fef6156901` (`style: support flex-wrap css-wide values`), parent `2acd9f3479fa2f23ddb3e5c5ac2e8a6938871822` (`docs: clarify flex-direction handover chronology`).
+- Source head: `1062be2f5db1397ab6a1bc4e0c115b0ea84e5487` (`style: support order css-wide values`), parent `6fda73d0696f99d2e532454fa9b05aae92b611e3` (`docs: hand over flex-wrap css-wide values`).
 - The source commit is exact-SHA reviewed, and this handover follows it. The branch is local-only with no pull request. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
-### Target completed — CSS-wide `flex-wrap` values
+### Target completed — CSS-wide `order` values
 
-The existing `flex-wrap` subset now accepts exact case-insensitive CSS-wide `initial|unset|inherit`. Initial/unset resolve to CSS Flexbox Level 1's initial `nowrap`; explicit inherit copies the parent element's computed wrap mode and falls back to `nowrap` when there is no parent element. `flex-wrap` remains non-inherited by default. Existing values, source order, importance and `flex-flow` rejection remain unchanged. The existing computed value is carried by a pass-local basis, adding no retained per-node field, cache or heap buffer. See [flex-wrap CSS-wide evidence](../evidence/css-flex-wrap-css-wide.md).
+The existing `order` property now accepts exact case-insensitive CSS-wide `initial|unset|inherit`. Initial/unset resolve to `0`; explicit inherit copies the parent element's computed order and falls back to `0` at the root. `order` remains non-inherited by default. Existing signed 32-bit parsing, source order, importance, visual flex ordering and DOM/focus source order are preserved. The existing computed value is carried by a pass-local basis, adding no retained per-node field, cache or heap buffer. See [order CSS-wide evidence](../evidence/css-order-css-wide.md).
 
 ### Commits and exact reviews
 
-- `14539fd373e575a54c29013b91ae15fef6156901` (`style: support flex-wrap css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings. The reviewer passed `git show --check` and independently reran the focused parser, cascade and layout selection; all three tests passed. The reviewer did not rerun the full local gate.
-- `2acd9f3479fa2f23ddb3e5c5ac2e8a6938871822` (`docs: clarify flex-direction handover chronology`), the source parent, received exact-SHA GPT-6 Luna High review with no actionable findings.
+- `1062be2f5db1397ab6a1bc4e0c115b0ea84e5487` (`style: support order css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings. The reviewer passed `git show --check` and independently reran the focused parser/cascade and layout selections (63 style and 22 layout tests selected); it did not rerun the full local gate.
+- `6fda73d0696f99d2e532454fa9b05aae92b611e3` (`docs: hand over flex-wrap css-wide values`), the source parent, received exact-SHA GPT-6 Luna High review with no actionable findings.
 
 ### Verification actually performed
 
-- `CARGO_NET_OFFLINE=true cargo test -p acro-style -p acro-layout flex_wrap_css_wide -- --nocapture` passed: 2 parser/cascade tests and 1 layout test. `cargo fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check 14539fd3` passed.
-- The first `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` run had one async interactive-demo worker test fail to publish its snapshot. Its isolated rerun passed; the complete gate then passed on repeat, including workspace checks, strict Clippy, unit/doc/example tests and all 291 interactive-demo tests. One live HTTPS test was ignored by design.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-style -p acro-layout order -- --nocapture` passed, selecting 63 style and 22 layout tests. `cargo fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check 1062be2f` passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` completed through workspace checks, strict Clippy and unit/doc/example tests, including 291 interactive-demo tests and 2 native-render example tests; one live HTTPS test was ignored by design.
 - `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; all seven tracked traces matched their fixtures.
-- Before this source head, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` built the ad-hoc signed `dev.acrolium.preview` app at `f7c315ab`. LaunchServices started it with `--verify-interactions`, and CUA captured the local fixture. A targeted pointer press/release drag selected the second radio, and `Left` selected the first again. CUA `typeText` and paste left the focused input value unchanged; reload restored the fixture's original value and controls. These are automation observations; physical keyboard/IME acceptance remains unverified. The preview was not rebuilt on `14539fd`.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` built and validated the ad-hoc signed app from this source. LaunchServices failed with `kLSServerCommunicationErr`; the exact package at `target/AcroliumPreview.app` was then launched by path in normal mode. CUA pointer press/release drag selected the second radio and `Left` selected the first. Text-field focus was visible. CUA `typeText` and a printable `pressKey` did not change the input; `paste("Acrolium QA")` did modify the focused input and the fixture output, though at the clicked caret position. Clicking the fixture reset control did not restore it; reloading the local fixture restored its original input and controls. `super+a` did not establish native select-all and the fixture reported a keyup on another element. Physical keyboard/IME character entry remains unverified; these CUA results do not establish whether physical typing is broken.
 
 ### Verification not performed
 
 - No native CSS pixel capture, external-browser comparison or style-latency/allocation measurement was run for this target. No separate Rust 1.87 run was performed.
-- Native preview interaction was not repeated on this commit. CUA keyboard selection/navigation on the local demo is not physical keyboard acceptance; committed text input and IME behavior remain unverified.
+- The native preview was packaged from this source and used for the limited interaction observations above. Native keyboard/IME input, cross-platform interaction, and external-page behavior remain unverified.
 
 ### Before/after observations and limits
 
-- Before this target, exact `flex-wrap: initial|unset|inherit` declarations were ignored. They now follow CSS Flexbox Level 1's initial/non-inherited semantics and CSS Cascading and Inheritance Level 3 defaulting; existing flex line formation receives the resolved value.
-- No retained style record or rendering memory counter changed, and no runtime speed claim is made. Broader CSS Flexbox conformance, ECMAScript 2026, external-page scripts, cross-platform runtime support and full production-browser readiness remain incomplete.
+- Before this target, exact `order: initial|unset|inherit` declarations were ignored. They now follow CSS Display Level 3's initial/non-inherited semantics and CSS Cascading and Inheritance Level 3 defaulting; existing flex item visual ordering receives the resolved value.
+- No retained style record or rendering memory counter changed, and no runtime speed claim is made. Broader CSS Level 3 conformance, ECMAScript 2026, external-page scripts, cross-platform runtime support and full production-browser readiness remain incomplete.
 
 ### Why this is a checkpoint
 
 This bounded behavior and its docs are implemented, covered by passing local checks, and reviewed against the exact source commit. Continue the active `/goal`; Acrolium is not product-ready.
 
-### Next bounded target — CSS-wide `order` values
+### Next bounded target — CSS-wide `flex-basis` values
 
-Extend only the existing `order` property to accept exact case-insensitive `initial`, `inherit` and `unset`. CSS Display Level 3 defines `order` with initial value `0`, applies it to flex and grid items, and marks it non-inherited ([`order`](https://www.w3.org/TR/css-display-3/#order-property)); CSS Cascade Level 3 defines `unset` as initial for a non-inherited property and explicit inherit as the parent's computed value ([CSS-wide defaulting](https://www.w3.org/TR/css3-cascade/#defaulting)).
+Extend only the existing `flex-basis` property to accept exact case-insensitive CSS-wide `initial|unset|inherit`. CSS Flexible Box Layout Level 1 gives `flex-basis` an initial value of `auto` and marks it non-inherited ([`flex-basis`](https://www.w3.org/TR/css-flexbox-1/#flex-basis-property)); CSS Cascade Level 3 defines `unset` as initial for a non-inherited property and explicit inherit as the parent's computed value ([CSS-wide defaulting](https://www.w3.org/TR/css3-cascade/#defaulting)).
 
-**Scope:** map `initial|unset` to `0`; map `inherit` to the parent element's computed order, with `0` root fallback. Preserve the existing signed 32-bit integer parsing and layout order behavior. Keep `flex-flow` and unrelated properties unchanged.
+**Scope:** map `initial|unset` to `FlexBasis::Auto`; map `inherit` to the parent's computed `FlexBasis`, with `Auto` root fallback. Preserve the current `auto`, length and percentage subset and keep `content`, `flex`, and unrelated properties unchanged.
 
-**Invariants:** accept CSS-wide values only as exact complete values, case-insensitively; preserve invalid-declaration omission, source order and importance; preserve default non-inheritance, signed integer boundaries and DOM/focus source order; add no retained computed-style field, cache, per-node state or heap buffer.
+**Invariants:** accept CSS-wide values only as exact complete values, case-insensitively; preserve invalid-declaration omission, source order, `!important`, the default non-inheritance rule, current `flex` shorthand reset/cascade behavior, and layout's existing basis calculation; add no retained computed-style field, cache, per-node state or heap buffer.
 
-**Acceptance:** parser tests cover exact keywords, case and malformed/unsupported combinations; cascade tests cover root fallback, parent-computed inheritance, reset values, non-inherited defaults, source order and `!important`; layout verifies inherited and reset order values affect existing visual ordering without changing DOM/focus source order. Update architecture, testing, performance, roadmap and focused evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks; inspect the complete diff, commit the slice and obtain an exact GPT-6 Luna High review before the following commit.
+**Acceptance:** parser tests cover exact keywords, case and malformed/unsupported combinations; cascade tests cover root fallback, parent-computed inheritance, reset values, non-inherited defaults, source order, shorthand interaction and `!important`; layout tests verify inherited/reset basis values reach existing flex sizing. Update architecture, testing, performance, roadmap and focused evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks; inspect the complete diff, commit the slice and obtain an exact GPT-6 Luna High review before the following commit.
 
 ### Recommended first actions
 
-1. Inspect `order` parsing, `InheritedValueBasis`, property default/cascade flow and existing style/layout tests. Confirm current signed integer boundaries and visual ordering behavior.
-2. Verify explicit root inheritance uses initial `0`, while default child order remains non-inherited and focus/DOM traversal stays in source order.
-3. Implement the smallest parser/cascade/layout slice, run the named checks, update this handover before stopping, then commit the slice and wait for its exact-SHA review.
+1. Inspect `flex-basis` parsing, `InheritedValueBasis`, property defaults, shorthand expansion, flex sizing and existing style/layout tests. Confirm the `FlexBasis::Auto` root fallback and no retained-state changes are needed.
+2. Add parser/cascade/layout coverage for wide keywords while preserving the existing value subset and declaration ordering.
+3. Implement the smallest coherent slice, run the named checks, update this handover before stopping, then commit and wait for exact-SHA review before another commit.
 
 ### PR / CI constraints
 
