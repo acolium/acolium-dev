@@ -5,33 +5,31 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Current head before this handover: `dc2db9b635fdf7ccdc91a45e4bda27a1b3fb277c` (`style: inherit background clip explicitly`), parent `5cedd1b3370f112fcd4468b09450c5d16621963a` (`docs: hand over background clip reset work`).
+- Current head before this handover: `82a0b62c0c737e86eb03d4ab944105b00443779c` (`style: reset outline style with css-wide keywords`), parent `5329cd64dff6f31ab814671a273e4d83940e3927` (`docs: hand over background clip inheritance work`).
 - The branch is local-only; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
 
-### Target completed — `background-clip: inherit`
+### Target completed — `outline-style: initial|unset`
 
-The exact case-insensitive `background-clip: inherit` value now copies the parent's computed clip into the child's existing `background_clip` field. Default clip remains `border-box`; explicit inheritance changes neither background color nor default sibling behavior. Nested values, declaration order and `!important` use the existing cascade path and pass-local inherited clip scratch. No computed-style field, retained sidecar, cache or layout geometry was added. See [CSS background-clip evidence](../evidence/css-background-clip.md) and [CSS background shorthand evidence](../evidence/css-background-shorthand.md).
+Exact case-insensitive `outline-style: initial|unset` now resolves to the existing `OutlineStyle::None` value. The parser handles these values only on the longhand; the `outline` shorthand grammar is unchanged. Style resets preserve width, color and offset, follow source order and `!important`, suppress paint, and leave layout and border paint unchanged. No computed-style field, retained sidecar, cache or layout scratch was added. See [CSS outline evidence](../evidence/css-outline.md).
 
 ### Commits and exact reviews
 
-- `a49aae7075d172b8fd1cd49a3ae39fa09422dba3` (`style: reset background clip to border box`) implemented `initial|unset` and received an exact GPT-6 Luna High review with no findings.
-- `5cedd1b3370f112fcd4468b09450c5d16621963a` (`docs: hand over background clip reset work`) received an exact GPT-6 Luna High review with no findings; the reviewer verified the history, links and next target.
-- `dc2db9b635fdf7ccdc91a45e4bda27a1b3fb277c` (`style: inherit background clip explicitly`) received an exact GPT-6 Luna High review with no findings. The reviewer checked parsing, parent computed-value flow, default non-inheritance, cascade, paint and `git show --check`.
-- Earlier background-color reset and paint-test review details are in handover commit `1dc953da8125139bc926fc93da811d49d25139c2`.
+- `5329cd64dff6f31ab814671a273e4d83940e3927` (`docs: hand over background clip inheritance work`) received an exact GPT-6 Luna High review with no findings; the reviewer verified scope, evidence links, history and next target.
+- `82a0b62c0c737e86eb03d4ab944105b00443779c` (`style: reset outline style with css-wide keywords`) received an exact GPT-6 Luna High review with no findings. The reviewer checked longhand-only parsing, cascade, field isolation, paint/layout coverage, docs and `git show --check`.
+- Earlier background reset work and review details are recorded in the historical handovers below.
 
 ### Verification actually performed
 
-- Before this target, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 cargo +1.87.0 test -p acro-style -p acro-paint background_clip` passed (3 style, 3 paint).
-- After implementation, the same focused command passed (4 style, 4 paint). Tests cover exact/case-insensitive parsing, malformed-value rejection, parent and nested computed clip, default non-inheritance, color preservation, declaration order, both importance outcomes and content-box paint geometry.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0: strict Clippy, workspace tests/doc tests, 290 interactive-demo tests, two native-render example tests, formatting and the no-CI guard passed. One live HTTPS test was ignored by design.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` exited 0 and matched all render trace fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check dc2db9b6` passed.
-- Manual Acrolium Preview on `fixture://local/index.html#picture` confirmed pointer drag selection and Shift+Right selection inside a focused textarea. This verifies those interactions only on the local demo fixture.
-- No native CSS pixel capture or style/parser performance benchmark was run for this slice.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style -p acro-paint outline_style -- --nocapture` passed: two style tests and one paint test.
+- The first `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` run stopped on rustfmt differences; `cargo +1.87.0 fmt --all` applied them, then the same full gate exited 0. Strict Clippy, workspace tests/doc tests, 290 interactive-demo tests and two native-render example tests passed. One live HTTPS test was ignored by design.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` exited 0 and all seven render traces matched. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check 82a0b62c` passed.
+- In unlocked Acrolium Preview on `fixture://local/index.html#picture`, clicking the local Run action and Return to top link showed focus/hover styling, but Space/Return produced no visible action or URL change. Earlier local-fixture checks confirmed pointer-drag text selection and Shift+Right textarea selection. These observations do not establish broad native input compatibility.
+- No native CSS pixel capture or outline-style performance benchmark was run.
 
 ### Before/after observations and limits
 
-- Before this target, `background-clip: inherit` was ignored. It now copies only the parent's computed clip; explicit box values and clip resets keep their prior behavior.
+- Before this target, `outline-style: initial|unset` were ignored. They now map to `none` while preserving outline color, width and offset; CSS-wide values remain unsupported on the shorthand and other outline longhands.
 - Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete. Background images/layers, gradients and other unmodeled shorthand properties remain unsupported.
 - No retained state or known material runtime risk was added. Native CSS pixel output and parser/style throughput remain unmeasured.
 
@@ -39,15 +37,15 @@ The exact case-insensitive `background-clip: inherit` value now copies the paren
 
 This bounded CSS-wide value slice is implemented, covered through parser, cascade and paint tests, locally green and reviewed. Continue the active `/goal`; product readiness remains incomplete.
 
-### Next bounded target — `outline-style: initial|unset`
+### Next bounded target — remaining outline CSS-wide resets
 
-Accept exact case-insensitive `initial` and `unset` on the existing `outline-style` longhand. CSS Basic User Interface Level 3 defines the initial value as `none` and marks the property non-inherited ([outline-style definition](https://www.w3.org/TR/css-ui-3/#outline-style)); CSS Cascade Level 3 defines `unset` as `initial` for non-inherited properties ([CSS Cascade `unset` rule](https://www.w3.org/TR/css3-cascade/#valdef-all-unset)).
+Support exact case-insensitive `initial|unset` on `outline-color`, `outline-width`, `outline-offset`, and the `outline` shorthand. CSS UI Level 3 defines the width initial as `medium`, offset initial as `0`, marks these properties non-inherited, and defines the shorthand as setting color, style and width. Since Acrolium does not support `outline-color: invert`, use the specification's fallback initial color `currentColor` ([CSS UI Level 3 outline properties](https://www.w3.org/TR/css-ui-3/#outline-offset)); `unset` therefore resolves to each property's initial value ([CSS Cascade Level 3 `unset`](https://www.w3.org/TR/css3-cascade/#valdef-all-unset)).
 
-**Scope:** parse only `outline-style: initial|unset` and apply `OutlineStyle::None`. Do not add `inherit`, `revert`, other outline keywords or shorthand grammar.
+**Scope:** map the three longhand resets to `OutlineColor(None)`/currentColor, `OutlineWidth(3.0)` and `OutlineOffset(0.0)`; expand `outline: initial|unset` to the three shorthand components' initial values. Do not reset `outline-offset` from the shorthand, and do not add `inherit`, `revert`, `revert-layer` or other outline values.
 
-**Invariants:** existing `none|solid` behavior and the `outline` shorthand remain unchanged; resetting style leaves outline color, width and offset unchanged; source order and importance remain ordinary; outlines remain non-layout-affecting; no retained per-node state or allocation is added.
+**Invariants:** existing supported colors, widths, offsets, `none|solid`, and ordinary shorthand parsing remain unchanged; longhand resets change only their own field; shorthand reset changes color/style/width and preserves offset; source order and importance remain ordinary; outlines remain non-layout-affecting; no retained per-node state, cache or layout allocation is added.
 
-**Acceptance:** parser tests accept exact case-insensitive keywords and reject malformed extensions; style tests verify `None`, field isolation, source order and both `!important` outcomes; paint coverage confirms the reset suppresses outline paint without changing layout or border paint. Run focused tests, the full local gate, render trace smoke, formatting, diff and no-CI checks. Record native/performance limits and obtain a fresh exact GPT-6 Luna High review before any next commit.
+**Acceptance:** parser tests accept exact case-insensitive values and reject malformed extensions and unsupported CSS-wide values; style tests verify initial mappings, currentColor resolution, field isolation, shorthand offset independence, source order and both `!important` outcomes; paint coverage confirms reset values reach the existing outline paint path and do not change layout/border paint. Run focused tests, the full local gate, render trace smoke, formatting, diff and no-CI checks. Record native/performance limits and obtain a fresh exact GPT-6 Luna High review before any next commit.
 
 ### PR / CI constraints
 
