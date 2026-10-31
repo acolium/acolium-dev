@@ -1817,6 +1817,16 @@ fn compute_styles_with_resolver(
                         } else {
                             FlexBasis::Auto
                         },
+                        flex_grow: if has_element_parent {
+                            inherited.flex_grow
+                        } else {
+                            0.0
+                        },
+                        flex_shrink: if has_element_parent {
+                            inherited.flex_shrink
+                        } else {
+                            1.0
+                        },
                         flex_direction: if has_element_parent {
                             inherited.flex_direction
                         } else {
@@ -1900,6 +1910,8 @@ fn compute_styles_with_resolver(
                                 display: computed.display,
                                 order: computed.order,
                                 flex_basis: computed.flex_basis,
+                                flex_grow: computed.flex_grow,
+                                flex_shrink: computed.flex_shrink,
                                 flex_direction: computed.flex_direction,
                                 flex_wrap: computed.flex_wrap,
                             },
@@ -2473,6 +2485,8 @@ struct InheritedValueBasis {
     display: Display,
     order: i32,
     flex_basis: FlexBasis,
+    flex_grow: f32,
+    flex_shrink: f32,
     flex_direction: FlexDirection,
     flex_wrap: FlexWrap,
 }
@@ -2868,6 +2882,8 @@ fn apply_property(
         Property::Order(value) => style.order = value,
         Property::OrderInherit => style.order = inherited_values.order,
         Property::FlexBasisInherit => style.flex_basis = inherited_values.flex_basis,
+        Property::FlexGrowInherit => style.flex_grow = inherited_values.flex_grow,
+        Property::FlexShrinkInherit => style.flex_shrink = inherited_values.flex_shrink,
         Property::FlexFlow { direction, wrap } => {
             style.flex_direction = direction;
             style.flex_wrap = wrap;
@@ -4100,6 +4116,41 @@ mod tests {
             styles.get(node_with_id(&document, "default")).flex_shrink,
             1.0
         );
+    }
+
+    #[test]
+    fn flex_grow_and_shrink_css_wide_values_cascade_without_default_inheritance() {
+        let document = parse(
+            "<div id='root' style='flex-grow:inherit;flex-shrink:InHeRiT'><div id='parent' style='flex-grow:2;flex-shrink:.25'><div id='inherit' style='flex-grow:inherit;flex-shrink:inherit'></div><div id='initial' style='flex-grow:initial;flex-shrink:INITIAL'></div><div id='unset' style='flex-grow:unset;flex-shrink:UnSeT'></div><div id='default'></div><div id='source-before' style='flex-grow:inherit;flex-grow:.5;flex-shrink:inherit;flex-shrink:.75'></div><div id='source-after' style='flex-grow:.5;flex-grow:inherit;flex-shrink:.75;flex-shrink:inherit'></div><div id='important-value' style='flex-grow:.5!important;flex-grow:inherit;flex-shrink:.75!important;flex-shrink:inherit'></div><div id='important-inherit' style='flex-grow:inherit!important;flex-grow:.5;flex-shrink:inherit!important;flex-shrink:.75'></div><div id='shorthand-before' style='flex-grow:inherit;flex-shrink:inherit;flex:1 2 12px'></div><div id='shorthand-after' style='flex:1 2 12px;flex-grow:inherit;flex-shrink:inherit'></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style = |id| styles.get(node_with_id(&document, id));
+
+        assert_eq!(style("root").flex_grow, 0.0);
+        assert_eq!(style("root").flex_shrink, 1.0);
+        assert_eq!(style("parent").flex_grow, 2.0);
+        assert_eq!(style("parent").flex_shrink, 0.25);
+        assert_eq!(style("inherit").flex_grow, 2.0);
+        assert_eq!(style("inherit").flex_shrink, 0.25);
+        assert_eq!(style("initial").flex_grow, 0.0);
+        assert_eq!(style("initial").flex_shrink, 1.0);
+        assert_eq!(style("unset").flex_grow, 0.0);
+        assert_eq!(style("unset").flex_shrink, 1.0);
+        assert_eq!(style("default").flex_grow, 0.0);
+        assert_eq!(style("default").flex_shrink, 1.0);
+        assert_eq!(style("source-before").flex_grow, 0.5);
+        assert_eq!(style("source-before").flex_shrink, 0.75);
+        assert_eq!(style("source-after").flex_grow, 2.0);
+        assert_eq!(style("source-after").flex_shrink, 0.25);
+        assert_eq!(style("important-value").flex_grow, 0.5);
+        assert_eq!(style("important-value").flex_shrink, 0.75);
+        assert_eq!(style("important-inherit").flex_grow, 2.0);
+        assert_eq!(style("important-inherit").flex_shrink, 0.25);
+        assert_eq!(style("shorthand-before").flex_grow, 1.0);
+        assert_eq!(style("shorthand-before").flex_shrink, 2.0);
+        assert_eq!(style("shorthand-after").flex_grow, 2.0);
+        assert_eq!(style("shorthand-after").flex_shrink, 0.25);
     }
 
     #[test]

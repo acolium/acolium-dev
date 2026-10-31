@@ -112,7 +112,9 @@ pub(super) enum Property {
     FlexBasis(FlexBasis),
     FlexBasisInherit,
     FlexGrow(f32),
+    FlexGrowInherit,
     FlexShrink(f32),
+    FlexShrinkInherit,
     Visibility(Visibility),
     PointerEvents(PointerEvents),
     UserSelect(UserSelect),
@@ -3802,6 +3804,15 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::FlexBasis)
                 .into_iter()
                 .collect(),
+            "flex-grow" if trim_css_whitespace(value).eq_ignore_ascii_case("inherit") => {
+                vec![Property::FlexGrowInherit]
+            }
+            "flex-grow"
+                if trim_css_whitespace(value).eq_ignore_ascii_case("initial")
+                    || trim_css_whitespace(value).eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::FlexGrow(0.0)]
+            }
             "flex-grow" => parse_css_number(trim_css_whitespace(value))
                 .filter(|factor| {
                     factor.is_finite() && *factor >= 0.0 && *factor <= f64::from(f32::MAX)
@@ -3809,6 +3820,15 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(|factor| Property::FlexGrow(factor as f32))
                 .into_iter()
                 .collect(),
+            "flex-shrink" if trim_css_whitespace(value).eq_ignore_ascii_case("inherit") => {
+                vec![Property::FlexShrinkInherit]
+            }
+            "flex-shrink"
+                if trim_css_whitespace(value).eq_ignore_ascii_case("initial")
+                    || trim_css_whitespace(value).eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::FlexShrink(1.0)]
+            }
             "flex-shrink" => parse_css_number(trim_css_whitespace(value))
                 .filter(|factor| {
                     factor.is_finite() && *factor >= 0.0 && *factor <= f64::from(f32::MAX)
@@ -8031,6 +8051,25 @@ mod tests {
                 Property::FlexShrink(0.5),
                 Property::FlexShrink(20.0),
                 Property::FlexShrink(0.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_css_wide_flex_grow_and_shrink_values() {
+        assert_eq!(
+            parse_declarations(
+                "flex-grow: INITIAL; flex-grow: UnSeT; flex-grow: inherit; flex-grow: InHeRiT; flex-grow: initial extra; flex-grow: inherit extra; flex-grow: unsetx; flex-shrink: INITIAL; flex-shrink: UnSeT; flex-shrink: inherit; flex-shrink: InHeRiT; flex-shrink: initial extra; flex-shrink: inherit extra; flex-shrink: unsetx;"
+            ),
+            [
+                Property::FlexGrow(0.0),
+                Property::FlexGrow(0.0),
+                Property::FlexGrowInherit,
+                Property::FlexGrowInherit,
+                Property::FlexShrink(1.0),
+                Property::FlexShrink(1.0),
+                Property::FlexShrinkInherit,
+                Property::FlexShrinkInherit,
             ]
         );
     }
