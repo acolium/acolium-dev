@@ -5,6 +5,61 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Source head before this handover: `4280fc39c2b7c3aa4e89d07e3e8287b9ca579b05` (`style: honor currentColor on color`), parent `0c085a4a4fdf081d36e25ffb880d134179022f67`.
+- Local-only branch; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- Unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
+
+### Target completed — `color: currentColor`
+
+Case-insensitive `color: currentColor` follows CSS Color Level 3's special rule and uses the inherited computed text color after the full cascade. It can override a link's user-agent blue, honors source order and importance, and uses the originating control's computed color in the supported placeholder path. Resolution uses per-element stack-local cascade scratch; no retained `ComputedStyle` field, layout geometry or cache was added. The paint regression confirms resolved text color reaches paint output. See [CSS Color 3 color evidence](../evidence/css-rgb-color.md).
+
+### Commits and exact reviews
+
+- `95f13e0a98f184ac4f70c195e985159983f1f43a` (`test: cover keyboard page text selection`) added host-level keyboard selection coverage; its fresh GPT-6 Luna High review found no findings and passed the focused test and diff check.
+- `9c0f8d0eb39aad4abb1cd49f1dec21be7f10c2c5` (`style: support solid background shorthand`) added the bounded shorthand. Its exact review found no implementation findings, passed focused tests and `git show --check`, and identified a stale handover; `6eafa4a06730e37f1e7e5c5cefd9922e944d2756` updated it before the next code commit.
+- `6eafa4a06730e37f1e7e5c5cefd9922e944d2756` (`docs: hand over background shorthand work`) received a fresh exact GPT-6 Luna High review with no findings.
+- `7bbf4137c50977cf673b2d36f204659e0b55131c` (`style: resolve currentColor backgrounds`) received a fresh exact review with no actionable findings; its focused tests and `git show --check` passed.
+- `0c085a4a4fdf081d36e25ffb880d134179022f67` (`docs: hand over currentColor backgrounds`) received a fresh exact review with no findings.
+- `4280fc39c2b7c3aa4e89d07e3e8287b9ca579b05` (`style: honor currentColor on color`) received a fresh exact review with no actionable findings. Its reviewer independently passed `git show --check` and the focused tests (10 `acro-style`, 3 `acro-paint`).
+
+### Verification actually performed
+
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on the final source and documentation state, including workspace tests/doc tests, 290 interactive-demo tests, strict Clippy, formatting and the no-CI guard.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style -p acro-paint current_color` passed; the exact commit reviewer independently repeated it successfully.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched the trace fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- The native preview responded to `Command+A` by selecting rendered page text. A physical `Shift+Arrow`/drag selection probe was inconclusive. No native CSS pixel capture or performance benchmark was run for these style changes.
+
+### Before/after observations and limits
+
+- Before this target, `color: currentColor` was rejected. It now resolves to the inherited color after cascade resolution, including on anchors with a user-agent link color and in the supported placeholder path.
+- Other `color` CSS-wide keywords, broader color syntax, and full background layers remain incomplete. Full CSS Level 3, ECMAScript 2026, cross-platform and production-browser readiness are not established. External documents remain script-free.
+- No material implementation risk was found by the exact reviewer. Native CSS rendering and physical keyboard acceptance remain unverified; no performance impact is claimed.
+
+### Why this is a checkpoint
+
+The bounded `color: currentColor` behavior is implemented, covered through style and paint, locally green and reviewed. Continue the active `/goal` with the next bounded CSS case below. Product readiness remains incomplete.
+
+### Next bounded target — explicit `color: inherit`
+
+Accept case-insensitive `color: inherit` and use the parent element's computed color, including when the target's user-agent style supplies a different color such as the default link blue. Keep it in the existing ordered cascade so source order and `!important` determine whether it wins. Limit this slice to the inherited `color` property.
+
+**Scope:** `color` declaration parsing, computed-style application and relevant style/paint tests. Exclude `initial`, `unset`, `revert`, other CSS-wide keywords, new color syntax and external-page scripts.
+
+**Invariants:** ordinary specified colors and `color: currentColor` keep their behavior; winning `inherit` uses the parent's finalized computed color and overrides the target's user-agent color; no per-node storage, layout geometry or renderer state is added.
+
+**Acceptance:** parser tests cover case-insensitive `inherit`; cascade tests cover parent inheritance, a link's user-agent color, source order and both `!important` outcomes; style-to-paint coverage confirms the inherited result reaches text output. Run focused tests and the full local gate, formatting, diff and no-CI checks; accurately record native/performance limits; obtain a fresh exact GPT-6 Luna High review before any next commit.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit authorization.
+- Keep `.github/workflows/` absent.
+- Keep unrelated `.gitignore`, archive and `reference/` changes unstaged and out of commits.
+
+## Historical handover — 2026-10-31 (superseded: background currentColor checkpoint)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head before this handover: `7bbf4137c50977cf673b2d36f204659e0b55131c` (`style: resolve currentColor backgrounds`), parent `6eafa4a06730e37f1f7e5c5cefd9922e944d2756`.
 - Local-only branch; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - Unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
