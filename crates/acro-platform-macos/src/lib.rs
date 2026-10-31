@@ -216,6 +216,8 @@ mod macos {
         window_error: Option<OsError>,
         pointer_diagnostics: bool,
         next_text_input_commit_id: u64,
+        input_revision: u64,
+        primary_pointer_down: bool,
         clipboard_paste_worker: Option<ClipboardPasteWorker>,
     }
 
@@ -230,6 +232,9 @@ mod macos {
             if !self.handler.text_input_allowed() {
                 return;
             }
+            if !text.is_empty() {
+                self.advance_input_revision();
+            }
             self.submit_text_commit(window, text, false);
         }
 
@@ -237,10 +242,21 @@ mod macos {
             let Some(target) = self.handler.paste_target_token() else {
                 return false;
             };
+            if self.input_revision == u64::MAX {
+                return false;
+            }
             let Some(worker) = self.clipboard_paste_worker.as_ref() else {
                 return false;
             };
-            worker.try_submit(ClipboardPasteRequest { window, target })
+            worker.try_submit(ClipboardPasteRequest {
+                window,
+                target,
+                input_revision: self.input_revision,
+            })
+        }
+
+        fn advance_input_revision(&mut self) {
+            self.input_revision = self.input_revision.saturating_add(1);
         }
 
         fn dispatch_clipboard_paste_completions(&mut self) {
@@ -254,7 +270,10 @@ mod macos {
         }
 
         fn dispatch_clipboard_paste_completion(&mut self, completion: ClipboardPasteCompletion) {
-            if self.handler.paste_target_token() == Some(completion.request.target) {
+            if self.input_revision == completion.request.input_revision
+                && self.input_revision != u64::MAX
+                && self.handler.paste_target_token() == Some(completion.request.target)
+            {
                 if let Some(text) = completion.text {
                     self.submit_text_commit(completion.request.window, &text, true);
                 }
@@ -411,7 +430,11 @@ mod macos {
                     });
                 }
                 WindowEvent::Focused(focused) => {
+                    self.advance_input_revision();
                     self.pressed_modifiers.focus_changed(focused);
+                    if !focused {
+                        self.primary_pointer_down = false;
+                    }
                     self.handler.event(PlatformEvent::FocusChanged {
                         window: acro_window,
                         focused,
@@ -425,6 +448,9 @@ mod macos {
                     );
                 }
                 WindowEvent::CursorMoved { position, .. } => {
+                    if self.primary_pointer_down {
+                        self.advance_input_revision();
+                    }
                     let scale = self
                         .window
                         .as_ref()
@@ -444,6 +470,10 @@ mod macos {
                     });
                 }
                 WindowEvent::MouseInput { state, button, .. } => {
+                    if button == MouseButton::Left {
+                        self.advance_input_revision();
+                        self.primary_pointer_down = state == ElementState::Pressed;
+                    }
                     let button = map_button(button);
                     let scale = self
                         .window
@@ -474,6 +504,7 @@ mod macos {
                         self.pressed_modifiers.alt,
                     );
                     if let Some(key) = key.filter(|key| !event.repeat || repeats_when_held(*key)) {
+                        self.advance_input_revision();
                         self.handler.event(PlatformEvent::KeyDown {
                             window: acro_window,
                             key,
@@ -597,6 +628,7 @@ mod macos {
     struct ClipboardPasteRequest {
         window: WindowId,
         target: PasteTargetToken,
+        input_revision: u64,
     }
 
     #[derive(Debug, PartialEq, Eq)]
@@ -1026,6 +1058,8 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics,
                 next_text_input_commit_id: 1,
+                input_revision: 0,
+                primary_pointer_down: false,
                 clipboard_paste_worker: Some(clipboard_paste_worker),
             };
             event_loop
@@ -1142,6 +1176,8 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 1,
+                input_revision: 0,
+                primary_pointer_down: false,
                 clipboard_paste_worker: None,
             };
             let first = SurfaceMetrics {
@@ -1183,6 +1219,8 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 1,
+                input_revision: 0,
+                primary_pointer_down: false,
                 clipboard_paste_worker: None,
             };
 
@@ -1206,6 +1244,8 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 1,
+                input_revision: 0,
+                primary_pointer_down: false,
                 clipboard_paste_worker: None,
             };
             let first = SurfaceMetrics {
@@ -1270,6 +1310,8 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 41,
+                input_revision: 0,
+                primary_pointer_down: false,
                 clipboard_paste_worker: None,
             };
 
@@ -1395,6 +1437,8 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 41,
+                input_revision: 0,
+                primary_pointer_down: false,
                 clipboard_paste_worker: None,
             };
             assert!(!denied_application.submit_clipboard_paste(window));
@@ -1422,6 +1466,8 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 41,
+                input_revision: 0,
+                primary_pointer_down: false,
                 clipboard_paste_worker: Some(worker),
             };
             assert!(allowed_application.submit_clipboard_paste(window));
@@ -1475,6 +1521,7 @@ mod macos {
             let request = ClipboardPasteRequest {
                 window: WindowId::new(7),
                 target: PasteTargetToken::new(5, 2),
+                input_revision: 0,
             };
             let (submitted_sender, submitted_receiver) = mpsc::sync_channel(1);
             let (completion_sender, completion_receiver) = mpsc::sync_channel(1);
@@ -1532,16 +1579,57 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 41,
+                input_revision: 0,
+                primary_pointer_down: false,
                 clipboard_paste_worker: None,
             };
             let completion = ClipboardPasteCompletion {
                 request: ClipboardPasteRequest {
                     window: WindowId::new(7),
                     target: PasteTargetToken::new(5, 2),
+                    input_revision: 0,
                 },
                 text: Some("stale paste".to_owned()),
             };
 
+            application.dispatch_clipboard_paste_completion(completion);
+
+            drop(application);
+            assert!(handler.events.is_empty());
+        }
+
+        #[test]
+        fn clipboard_completion_is_dropped_after_later_input() {
+            let target = PasteTargetToken::new(5, 2);
+            let mut handler = InputRecorder {
+                paste_target: Some(target),
+                ..InputRecorder::default()
+            };
+            let mut application = NativeApplication {
+                handler: &mut handler,
+                window: None,
+                pending_resize: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: false,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 41,
+                input_revision: 0,
+                primary_pointer_down: false,
+                clipboard_paste_worker: None,
+            };
+            let completion = ClipboardPasteCompletion {
+                request: ClipboardPasteRequest {
+                    window: WindowId::new(7),
+                    target,
+                    input_revision: 0,
+                },
+                text: Some("stale paste".to_owned()),
+            };
+
+            application.advance_input_revision();
             application.dispatch_clipboard_paste_completion(completion);
 
             drop(application);
@@ -1565,6 +1653,8 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 41,
+                input_revision: 0,
+                primary_pointer_down: false,
                 clipboard_paste_worker: None,
             };
 
@@ -1589,6 +1679,8 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 41,
+                input_revision: 0,
+                primary_pointer_down: false,
                 clipboard_paste_worker: None,
             };
 
