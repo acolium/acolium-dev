@@ -5,47 +5,49 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Current head before this handover: `12ecb76cb818ba34cfe82e67d414930fc9a95a08` (`test: reject child border-box background fill`), parent `9b5aa3820a4050889e4d48e090c367a46207ed90` (`style: reset background color to transparent`).
+- Current head before this handover: `a49aae7075d172b8fd1cd49a3ae39fa09422dba3` (`style: reset background clip to border box`), parent `1dc953da8125139bc926fc93da811d49d25139c2` (`docs: hand over background reset work`).
 - The branch is local-only; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
 
-### Target completed — `background-color: initial|unset`
+### Target completed — `background-clip: initial|unset`
 
-The exact case-insensitive `background-color: initial` and `unset` values now resolve to transparent, matching the property's initial value and non-inherited status. They leave `background-clip` unchanged; existing colors, `currentColor`, explicit `inherit`, source order and `!important` continue through their existing paths. The paint regression verifies there is no child fill at either content-box or border-box geometry while the border and hit geometry remain. No computed-style field, retained sidecar, cache or layout geometry was added. See [CSS background shorthand evidence](../evidence/css-background-shorthand.md).
+The exact case-insensitive `background-clip: initial` and `unset` values now resolve to `border-box`, matching the property's initial value and non-inherited status. The declaration changes no background-color state; explicit box keywords, source order and `!important` retain normal cascade behavior. Paint tests confirm both resets reach the existing border-box fill geometry. No computed-style field, retained sidecar, cache or layout geometry was added. See [CSS background-clip evidence](../evidence/css-background-clip.md) and [CSS background shorthand evidence](../evidence/css-background-shorthand.md).
 
 ### Commits and exact reviews
 
-- `9b5aa3820a4050889e4d48e090c367a46207ed90` (`style: reset background color to transparent`) added the parser behavior, cascade/paint coverage and documentation. Its exact GPT-6 Luna High review found a test gap: the paint test rejected a content-box fill but not a border-box fill.
-- `12ecb76cb818ba34cfe82e67d414930fc9a95a08` (`test: reject child border-box background fill`) closes that gap. Its exact GPT-6 Luna High review found no actionable findings, independently passed `git show --check` and the focused paint test, and confirmed the parent-background and child-border assertions remain meaningful.
-- The prior background shorthand inheritance commits and reviews are recorded in the historical handovers below.
+- `9b5aa3820a4050889e4d48e090c367a46207ed90` (`style: reset background color to transparent`) added `background-color: initial|unset`; its exact GPT-6 Luna High review found a paint-test gap, closed by `12ecb76cb818ba34cfe82e67d414930fc9a95a08` (`test: reject child border-box background fill`). That correction's exact review found no actionable findings.
+- `1dc953da8125139bc926fc93da811d49d25139c2` (`docs: hand over background reset work`) received an exact GPT-6 Luna High review with no findings; the reviewer checked the review history, verification, evidence link and next target.
+- `a49aae7075d172b8fd1cd49a3ae39fa09422dba3` (`style: reset background clip to border box`) received an exact GPT-6 Luna High review with no findings. The reviewer inspected parser, cascade, paint, docs and `git show --check`.
 
 ### Verification actually performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 cargo +1.87.0 test -p acro-style -p acro-paint background` passed (17 style, 9 paint).
-- The first full `./scripts/check-local.sh` invocation reported one failure in the unrelated `external_get_forms_submit_through_implicit_enter_once` demo test. That isolated test passed on rerun, and a complete gate rerun passed. After the paint assertion fix, the complete gate passed again: strict Clippy, workspace tests/doc tests, 290 interactive-demo tests, two native-render example tests, formatting and no-CI guard. One live HTTPS test was ignored by design.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` exited 0 and matched all render trace fixtures after the implementation commit. The test-only follow-up did not change runtime code. Both commits passed `git show --check`.
+- Before this target, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 cargo +1.87.0 test -p acro-style -p acro-paint background_clip` passed (2 style, 2 paint).
+- After implementation, the same focused command passed (3 style, 3 paint); this covers exact/case-insensitive parsing, malformed-value rejection, color preservation, source order, both importance outcomes and border-box paint geometry.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` exited 0: strict Clippy, workspace tests/doc tests, 290 interactive-demo tests, two native-render example tests, formatting and the no-CI guard passed. One live HTTPS test was ignored by design.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` exited 0 and matched all render trace fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check a49aae70` passed.
+- The preceding background-color slice had one initial full-gate failure in the unrelated external GET implicit-Enter demo test; the isolated test and two later full-gate runs passed. See the preceding handover commit in history for the details.
 - Manual Acrolium Preview on `fixture://local/index.html#picture` confirmed pointer drag selection and Shift+Right selection inside a focused textarea. This verifies those interactions only on the local demo fixture.
 - No native CSS pixel capture or style/parser performance benchmark was run for this slice.
 
 ### Before/after observations and limits
 
-- Before this target, `background-color: initial|unset` were ignored. They now reset the modeled color to transparent without inheriting the parent's background or modifying clipping.
+- Before this target, `background-clip: initial|unset` were ignored. They now reset the modeled clip to `border-box` without modifying background color or other style fields.
 - Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete. Background images/layers, gradients and other unmodeled shorthand properties remain unsupported.
 - No retained state or known material runtime risk was added. Native CSS pixel output and parser/style throughput remain unmeasured.
 
 ### Why this is a checkpoint
 
-This bounded CSS-wide value slice is implemented, covered through parser, cascade and paint tests, locally green and reviewed, including the review-requested test correction. Continue the active `/goal`; product readiness remains incomplete.
+This bounded CSS-wide value slice is implemented, covered through parser, cascade and paint tests, locally green and reviewed. Continue the active `/goal`; product readiness remains incomplete.
 
-### Next bounded target — `background-clip: initial|unset`
+### Next bounded target — `background-clip: inherit`
 
-Accept exact case-insensitive `initial` and `unset` on the `background-clip` longhand. CSS Backgrounds and Borders Level 3 defines its initial value as `border-box` and marks it non-inherited, so both values resolve to `border-box` ([background-clip definition](https://www.w3.org/TR/css-backgrounds-3/#the-background-clip)). CSS Cascade Level 3 defines `unset` as `initial` for non-inherited properties ([CSS Cascade `unset` rule](https://www.w3.org/TR/css3-cascade/#valdef-all-unset)).
+Accept exact case-insensitive `inherit` on the `background-clip` longhand and use the parent's computed clip value. CSS Cascade Level 3 defines explicit `inherit` as the parent's computed value ([CSS Cascade `inherit` rule](https://www.w3.org/TR/css3-cascade/#valdef-all-inherit)); CSS Backgrounds and Borders Level 3 marks `background-clip` non-inherited by default ([background-clip definition](https://www.w3.org/TR/css-backgrounds-3/#the-background-clip)).
 
-**Scope:** parse only `background-clip: initial|unset` and apply `BackgroundClip::BorderBox` through the existing cascade. Do not add `inherit`, `revert`, other background longhands or shorthand grammar.
+**Scope:** parse and apply only `background-clip: inherit`. Do not add `revert`, other background longhands or shorthand grammar.
 
-**Invariants:** explicit `border-box|padding-box|content-box` behavior and background color remain unchanged; this longhand changes no other field; source order and importance remain ordinary; no retained per-node state, cache or layout geometry is added.
+**Invariants:** default siblings remain `border-box`; the explicit value copies only the parent's computed clip and leaves color unchanged; existing `border-box|padding-box|content-box`, `initial|unset`, source order and importance remain intact; no retained per-node state, cache or layout geometry is added.
 
-**Acceptance:** parser tests accept exact case-insensitive keywords and reject malformed extensions; style tests verify the border-box reset, color preservation, source order and both `!important` outcomes; paint coverage confirms the reset reaches the existing border-box fill geometry. Run focused tests, the full local gate, render trace smoke, formatting, diff and no-CI checks. Record native/performance limits and obtain a fresh exact GPT-6 Luna High review before any next commit.
+**Acceptance:** parser tests accept only exact case-insensitive `inherit`; cascade tests cover parent-computed and nested clip values, default non-inheritance, source order and both importance outcomes; paint confirms the inherited clip reaches the same child fill geometry as the explicit value. Run focused tests, the full local gate, render trace smoke, formatting, diff and no-CI checks. Record native/performance limits and obtain a fresh exact GPT-6 Luna High review before any next commit.
 
 ### PR / CI constraints
 
