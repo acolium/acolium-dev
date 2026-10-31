@@ -110,6 +110,7 @@ pub(super) enum Property {
         basis: FlexBasis,
     },
     FlexBasis(FlexBasis),
+    FlexBasisInherit,
     FlexGrow(f32),
     FlexShrink(f32),
     Visibility(Visibility),
@@ -3780,6 +3781,23 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .collect(),
             "flex-flow" => parse_flex_flow_shorthand(value).into_iter().collect(),
             "flex" => parse_flex_shorthand(value).into_iter().collect(),
+            "flex-basis"
+                if value
+                    .trim_matches(is_css_whitespace)
+                    .eq_ignore_ascii_case("inherit") =>
+            {
+                vec![Property::FlexBasisInherit]
+            }
+            "flex-basis"
+                if value
+                    .trim_matches(is_css_whitespace)
+                    .eq_ignore_ascii_case("initial")
+                    || value
+                        .trim_matches(is_css_whitespace)
+                        .eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::FlexBasis(FlexBasis::Auto)]
+            }
             "flex-basis" => parse_flex_basis(value)
                 .map(Property::FlexBasis)
                 .into_iter()
@@ -7871,7 +7889,7 @@ mod tests {
     fn parses_flex_basis_auto_lengths_and_percentages() {
         assert_eq!(
             parse_declarations(
-                "flex-basis: auto; flex-basis: 0; flex-basis: 0px; flex-basis: 24px; flex-basis: 10%; flex-basis: 0%; flex-basis: 125%; flex-basis: 3.4028235e38%; flex-basis: NaN%; flex-basis: -1%; flex-basis: 1e999%; flex-basis: content; flex-basis: -1px; flex-basis: 1em; flex-basis: inherit;"
+                "flex-basis: auto; flex-basis: 0; flex-basis: 0px; flex-basis: 24px; flex-basis: 10%; flex-basis: 0%; flex-basis: 125%; flex-basis: 3.4028235e38%; flex-basis: NaN%; flex-basis: -1%; flex-basis: 1e999%; flex-basis: content; flex-basis: -1px; flex-basis: 1em; flex-basis: INITIAL; flex-basis: UnSeT; flex-basis: inherit; flex-basis: InHeRiT; flex-basis: initial extra; flex-basis: inherit extra; flex-basis: unsetx;"
             ),
             [
                 Property::FlexBasis(FlexBasis::Auto),
@@ -7882,6 +7900,10 @@ mod tests {
                 Property::FlexBasis(FlexBasis::Percentage(0.0)),
                 Property::FlexBasis(FlexBasis::Percentage(125.0)),
                 Property::FlexBasis(FlexBasis::Percentage(f32::MAX)),
+                Property::FlexBasis(FlexBasis::Auto),
+                Property::FlexBasis(FlexBasis::Auto),
+                Property::FlexBasisInherit,
+                Property::FlexBasisInherit,
             ]
         );
     }

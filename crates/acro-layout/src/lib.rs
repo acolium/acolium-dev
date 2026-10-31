@@ -10695,6 +10695,29 @@ mod tests {
     }
 
     #[test]
+    fn inherited_and_reset_flex_basis_values_reach_flex_sizing() {
+        let document = parse(
+            "<div id='container' style='display:flex;width:100px;height:20px;flex-basis:40px'><div id='inherit' style='width:10px;height:10px;flex-basis:inherit;flex-shrink:0'></div><div id='initial' style='width:10px;height:10px;flex-basis:initial;flex-shrink:0'></div><div id='unset' style='width:10px;height:10px;flex-basis:unset;flex-shrink:0'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 40.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("inherit"), Rect::new(0.0, 0.0, 40.0, 10.0));
+        assert_eq!(rect("initial"), Rect::new(40.0, 0.0, 10.0, 10.0));
+        assert_eq!(rect("unset"), Rect::new(50.0, 0.0, 10.0, 10.0));
+    }
+
+    #[test]
     fn percentage_flex_basis_resolves_before_flexing_and_box_sizing() {
         let document = parse(
             "<div id='fixed' style='display:flex;width:120px;height:20px;column-gap:10px'><div id='fixed-first' style='width:20px;height:10px;flex-basis:25%;flex-shrink:0'><div id='fixed-inner' style='width:100%;height:5px'></div></div><div id='fixed-second' style='width:20px;height:10px;flex:0 0 25%'></div></div><div id='grow' style='display:flex;width:100px;height:20px'><div id='grow-first' style='width:10px;height:10px;flex-basis:20%;flex-grow:1;flex-shrink:0'></div><div id='grow-second' style='width:10px;height:10px;flex-basis:20%;flex-grow:1;flex-shrink:0'></div></div><div id='shrink' style='display:flex;width:80px;height:20px;column-gap:10px'><div id='shrink-first' style='width:20px;height:10px;flex-basis:60%'></div><div id='shrink-second' style='width:20px;height:10px;flex-basis:40%'></div></div><div id='sizing' style='display:flex;width:120px;height:20px'><div id='border-box' style='width:20px;height:10px;box-sizing:border-box;padding:4px;border:1px solid;flex-basis:50%;flex-shrink:0'><div id='border-box-inner' style='width:100%;height:5px'></div></div><div id='content-box' style='width:20px;height:10px;flex-basis:50%;flex-shrink:0'></div></div><div id='image-row' style='display:flex;width:100px;height:20px'><img id='image' width='60' height='10' style='flex-basis:25%;flex-shrink:0' alt=''><div id='image-next' style='width:20px;height:10px;flex-shrink:0'></div></div>",

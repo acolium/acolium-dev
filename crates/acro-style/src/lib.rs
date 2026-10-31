@@ -1812,6 +1812,11 @@ fn compute_styles_with_resolver(
                         } else {
                             0
                         },
+                        flex_basis: if has_element_parent {
+                            inherited.flex_basis
+                        } else {
+                            FlexBasis::Auto
+                        },
                         flex_direction: if has_element_parent {
                             inherited.flex_direction
                         } else {
@@ -1894,6 +1899,7 @@ fn compute_styles_with_resolver(
                                 italic: computed.italic,
                                 display: computed.display,
                                 order: computed.order,
+                                flex_basis: computed.flex_basis,
                                 flex_direction: computed.flex_direction,
                                 flex_wrap: computed.flex_wrap,
                             },
@@ -2466,6 +2472,7 @@ struct InheritedValueBasis {
     italic: bool,
     display: Display,
     order: i32,
+    flex_basis: FlexBasis,
     flex_direction: FlexDirection,
     flex_wrap: FlexWrap,
 }
@@ -2860,6 +2867,7 @@ fn apply_property(
         Property::FlexWrapInherit => style.flex_wrap = inherited_values.flex_wrap,
         Property::Order(value) => style.order = value,
         Property::OrderInherit => style.order = inherited_values.order,
+        Property::FlexBasisInherit => style.flex_basis = inherited_values.flex_basis,
         Property::FlexFlow { direction, wrap } => {
             style.flex_direction = direction;
             style.flex_wrap = wrap;
@@ -4111,6 +4119,41 @@ mod tests {
         assert_eq!(style("important").flex_basis, FlexBasis::Percentage(35.0));
         assert_eq!(style("inline").flex_basis, FlexBasis::Percentage(20.0));
         assert_eq!(style("default").flex_basis, FlexBasis::Auto);
+    }
+
+    #[test]
+    fn flex_basis_css_wide_values_cascade_without_default_inheritance() {
+        let document = parse(
+            "<div id='root' style='flex-basis:inherit'><div id='parent' style='flex-basis:20px;flex-basis:25%'><div id='inherit' style='flex-basis:inherit'></div><div id='source-before' style='flex-basis:inherit;flex-basis:12px'></div><div id='source-after' style='flex-basis:12px;flex-basis:inherit'></div><div id='initial' style='flex-basis:initial'></div><div id='unset' style='flex-basis:unset'></div><div id='default'></div><div id='important-value' style='flex-basis:12px!important;flex-basis:inherit'></div><div id='important-inherit' style='flex-basis:inherit!important;flex-basis:12px'></div><div id='shorthand-before' style='flex-basis:inherit;flex:1 0 12px'></div><div id='shorthand-after' style='flex:1 0 12px;flex-basis:inherit'></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style = |id| styles.get(node_with_id(&document, id));
+
+        assert_eq!(style("root").flex_basis, FlexBasis::Auto);
+        assert_eq!(style("parent").flex_basis, FlexBasis::Percentage(25.0));
+        assert_eq!(style("inherit").flex_basis, FlexBasis::Percentage(25.0));
+        assert_eq!(style("source-before").flex_basis, FlexBasis::Length(12.0));
+        assert_eq!(
+            style("source-after").flex_basis,
+            FlexBasis::Percentage(25.0)
+        );
+        assert_eq!(style("initial").flex_basis, FlexBasis::Auto);
+        assert_eq!(style("unset").flex_basis, FlexBasis::Auto);
+        assert_eq!(style("default").flex_basis, FlexBasis::Auto);
+        assert_eq!(style("important-value").flex_basis, FlexBasis::Length(12.0));
+        assert_eq!(
+            style("important-inherit").flex_basis,
+            FlexBasis::Percentage(25.0)
+        );
+        assert_eq!(
+            style("shorthand-before").flex_basis,
+            FlexBasis::Length(12.0)
+        );
+        assert_eq!(
+            style("shorthand-after").flex_basis,
+            FlexBasis::Percentage(25.0)
+        );
     }
 
     #[test]

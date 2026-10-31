@@ -277,6 +277,10 @@ Parser tests cover exact case-insensitive `initial|unset|inherit`, the three exi
 
 The parser test retains signed 32-bit boundaries and covers exact case-insensitive CSS-wide `initial|unset|inherit` plus malformed/unsupported values. Cascade coverage checks initial/unset `0`, parent-computed inheritance, root fallback, the non-inherited default, source order and stylesheet/inline `!important`. Layout verifies inherited order changes eligible flex-item positions while copy sources remain in DOM order. See [order CSS-wide evidence](../evidence/css-order-css-wide.md).
 
+## CSS `flex-basis` CSS-wide coverage
+
+Parser tests cover exact case-insensitive `initial|unset|inherit`, reject malformed extensions, and preserve existing `auto`, length and percentage parsing. Cascade tests cover `auto` resets, parent-computed explicit inheritance, root fallback, default non-inheritance, source order, `!important`, and the existing `flex` shorthand ordering. Layout verifies an inherited basis reaches eligible flex-item sizing while `initial` and `unset` retain the item's width-based basis. See [flex-basis CSS-wide evidence](../evidence/css-flex-basis-css-wide.md).
+
 ## Inherited-language DOM selector coverage
 
 `language_selectors_match_inherited_html_lang_across_dom_methods` verifies nearest-ancestor HTML `lang` inheritance, local overrides, empty-value inheritance stops, absent language, exact and hyphen-boundary matching, ASCII-insensitivity, live mutations, all six selector methods, lists and combinators, static snapshots, malformed/escaped arguments, term caps and `xml:lang` exclusion. The parser unit test also checks the 128-term boundary and rejection of term 129. This remains trusted-fixture coverage, not browser interoperability evidence.
