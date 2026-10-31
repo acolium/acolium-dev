@@ -112,6 +112,8 @@ The inherited CSS Text Level 3 `letter-spacing` subset accepts `normal`, unitles
 
 ## Known intentionally-small behavior
 
+The `flex-direction` longhand accepts exact case-insensitive CSS-wide `initial|unset|inherit` values. Initial/unset resolve to `row`; explicit inherit copies the parent element's computed direction and uses `row` without a parent element. The property remains non-inherited by default, and `flex-flow` continues to reject CSS-wide values atomically. See [flex-direction CSS-wide evidence](../evidence/css-flex-direction-css-wide.md).
+
 `flex-direction` parses `row`, `row-reverse`, `column` and `column-reverse`; only horizontal `row` and `row-reverse` enter the current layout subset. Column directions keep the existing block-flow fallback. `row-reverse` mirrors each item's physical main-axis position within its line after the existing size and spacing calculations. `justify-content: start|end` remains tied to the supported writing mode's physical left/right edges, while `flex-start|flex-end` follows the flex main-start/main-end.
 
 The `flex-flow` shorthand composes one supported `flex-direction` keyword and one supported `flex-wrap` keyword in either order. A single component resets the omitted longhand to `row` or `nowrap`; duplicate components, unsupported values and CSS-wide keywords reject the declaration atomically. Source/declaration order and `!important` apply to both longhands through one grouped declaration.

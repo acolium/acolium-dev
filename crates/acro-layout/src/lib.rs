@@ -9264,8 +9264,8 @@ mod tests {
     use acro_geometry::{ClipAxes, CornerMask, CornerRadius, Point, Rect, Size};
     use acro_html::parse;
     use acro_style::{
-        Color, Display, LengthPercentage, Position, StyleInteractionState, TextAlign,
-        TextAlignLast, TextDecorationLine, WhiteSpace, compute_styles,
+        Color, Display, FlexDirection, LengthPercentage, Position, StyleInteractionState,
+        TextAlign, TextAlignLast, TextDecorationLine, WhiteSpace, compute_styles,
         compute_styles_with_interaction_state,
     };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
@@ -9753,6 +9753,52 @@ mod tests {
 
         assert_eq!(rect("first"), Rect::new(0.0, 0.0, 20.0, 10.0));
         assert_eq!(rect("second"), Rect::new(0.0, 10.0, 30.0, 12.0));
+    }
+
+    #[test]
+    fn flex_direction_css_wide_values_reach_row_reverse_layout() {
+        let document = parse(
+            "<div id='parent' style='flex-direction:row-reverse'><div id='inherited-row' style='display:flex;flex-direction:inherit;width:100px;column-gap:10px'><div id='inherit-first' style='width:20px;height:10px'></div><div id='inherit-second' style='width:20px;height:10px'></div></div><div id='initial-row' style='display:flex;flex-direction:initial;width:100px;column-gap:10px'><div id='initial-first' style='width:20px;height:10px'></div><div id='initial-second' style='width:20px;height:10px'></div></div><div id='unset-row' style='display:flex;flex-direction:unset;width:100px;column-gap:10px'><div id='unset-first' style='width:20px;height:10px'></div><div id='unset-second' style='width:20px;height:10px'></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 1000.0), &FixedMeasurer).unwrap();
+        let x = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "inherited-row"))
+                .flex_direction,
+            FlexDirection::RowReverse
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "initial-row"))
+                .flex_direction,
+            FlexDirection::Row
+        );
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "unset-row"))
+                .flex_direction,
+            FlexDirection::Row
+        );
+        assert_eq!(x("inherit-first"), 80.0);
+        assert_eq!(x("inherit-second"), 50.0);
+        assert_eq!(x("initial-first"), 0.0);
+        assert_eq!(x("initial-second"), 30.0);
+        assert_eq!(x("unset-first"), 0.0);
+        assert_eq!(x("unset-second"), 30.0);
     }
 
     #[test]

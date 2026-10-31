@@ -95,6 +95,7 @@ pub(super) enum Property {
     Display(Display),
     DisplayInherit,
     FlexDirection(FlexDirection),
+    FlexDirectionInherit,
     FlexWrap(FlexWrap),
     Order(i32),
     FlexFlow {
@@ -3740,6 +3741,14 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "flex-direction" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::FlexDirectionInherit]
+            }
+            "flex-direction"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::FlexDirection(FlexDirection::Row)]
+            }
             "flex-direction" => parse_flex_direction(value)
                 .map(Property::FlexDirection)
                 .into_iter()
@@ -8052,6 +8061,26 @@ mod tests {
         );
         assert!(parse_declarations(
             "display: initial block; display: inherit inline; display: unset flex; display: revert; display: revert-layer"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_flex_direction_css_wide_values_as_exact_case_insensitive_keywords() {
+        assert_eq!(
+            parse_declarations(
+                "flex-direction: INITIAL; flex-direction: UNSET; flex-direction: InHeRiT; flex-direction: row-reverse; flex-direction: column"
+            ),
+            [
+                Property::FlexDirection(FlexDirection::Row),
+                Property::FlexDirection(FlexDirection::Row),
+                Property::FlexDirectionInherit,
+                Property::FlexDirection(FlexDirection::RowReverse),
+                Property::FlexDirection(FlexDirection::Column),
+            ]
+        );
+        assert!(parse_declarations(
+            "flex-direction: initial row; flex-direction: inherit row; flex-direction: unset column; flex-direction: revert; flex-direction: revert-layer"
         )
         .is_empty());
     }

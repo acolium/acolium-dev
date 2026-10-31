@@ -1807,6 +1807,11 @@ fn compute_styles_with_resolver(
                         } else {
                             Display::Inline
                         },
+                        flex_direction: if has_element_parent {
+                            inherited.flex_direction
+                        } else {
+                            FlexDirection::Row
+                        },
                     },
                     &mut candidates,
                     &mut cascade_scratch,
@@ -1878,6 +1883,7 @@ fn compute_styles_with_resolver(
                                 font_weight: computed.font_weight,
                                 italic: computed.italic,
                                 display: computed.display,
+                                flex_direction: computed.flex_direction,
                             },
                             &mut candidates,
                             &mut placeholder_scratch,
@@ -2447,6 +2453,7 @@ struct InheritedValueBasis {
     font_weight: u16,
     italic: bool,
     display: Display,
+    flex_direction: FlexDirection,
 }
 
 fn apply_sorted_candidates(
@@ -2832,6 +2839,9 @@ fn apply_property(
         Property::Display(value) => style.display = value,
         Property::DisplayInherit => style.display = inherited_values.display,
         Property::FlexDirection(value) => style.flex_direction = value,
+        Property::FlexDirectionInherit => {
+            style.flex_direction = inherited_values.flex_direction;
+        }
         Property::FlexWrap(value) => style.flex_wrap = value,
         Property::Order(value) => style.order = value,
         Property::FlexFlow { direction, wrap } => {
@@ -3860,6 +3870,30 @@ mod tests {
                 .flex_direction,
             FlexDirection::Row
         );
+    }
+
+    #[test]
+    fn flex_direction_css_wide_values_follow_initial_unset_inherit_and_cascade() {
+        let document = parse(
+            "<html id='root' style='flex-direction:inherit'><style>#sheet-important { flex-direction: inherit !important; }</style><body><div id='parent' style='flex-direction:row-reverse'><div id='inherit' style='flex-direction:inherit'></div><div id='unset' style='flex-direction:unset'></div><div id='initial' style='flex-direction:initial'></div><div id='initial-after' style='flex-direction:row-reverse;flex-direction:initial'></div><div id='inherit-after' style='flex-direction:row;flex-direction:inherit'></div><div id='sheet-important' style='flex-direction:row'></div><div id='inline-important' style='flex-direction:inherit!important;flex-direction:row'></div><div id='invalid' style='flex-direction:column-reverse;flex-direction:inherit row'></div><div id='shorthand' style='flex-direction:column-reverse;flex-flow:inherit'></div><div id='child'></div></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let direction_for =
+            |target: &str| styles.get(node_with_id(&document, target)).flex_direction;
+
+        assert_eq!(direction_for("root"), FlexDirection::Row);
+        assert_eq!(direction_for("parent"), FlexDirection::RowReverse);
+        assert_eq!(direction_for("inherit"), FlexDirection::RowReverse);
+        assert_eq!(direction_for("unset"), FlexDirection::Row);
+        assert_eq!(direction_for("initial"), FlexDirection::Row);
+        assert_eq!(direction_for("initial-after"), FlexDirection::Row);
+        assert_eq!(direction_for("inherit-after"), FlexDirection::RowReverse);
+        assert_eq!(direction_for("sheet-important"), FlexDirection::RowReverse);
+        assert_eq!(direction_for("inline-important"), FlexDirection::RowReverse);
+        assert_eq!(direction_for("invalid"), FlexDirection::ColumnReverse);
+        assert_eq!(direction_for("shorthand"), FlexDirection::ColumnReverse);
+        assert_eq!(direction_for("child"), FlexDirection::Row);
     }
 
     #[test]

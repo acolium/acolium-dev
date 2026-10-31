@@ -265,6 +265,10 @@ Style tests cover exact case-insensitive `initial|inherit|unset`, malformed comb
 
 Parser tests cover exact case-insensitive `initial|unset|inherit`, reject mixed and unsupported values, and retain the supported `none|inline|block|flex` keywords. Cascade tests cover initial and unset defaults, parent-computed explicit inheritance, root fallback, source order, `!important`, invalid-declaration omission and inherited `none`. Layout verifies initial and unset resolve to inline flow. See [display CSS-wide evidence](../evidence/css-display-css-wide.md).
 
+## CSS `flex-direction` CSS-wide coverage
+
+Parser tests cover exact case-insensitive `initial|unset|inherit`, the four existing direction values and rejection of malformed/unsupported values. Cascade tests cover `row` initial/unset, explicit parent inheritance, root fallback, source order, stylesheet and inline `!important`, non-inherited defaults and continued rejection by `flex-flow`. Layout confirms inherited `row-reverse` and reset `row` values reach item positions. See [flex-direction CSS-wide evidence](../evidence/css-flex-direction-css-wide.md).
+
 ## Inherited-language DOM selector coverage
 
 `language_selectors_match_inherited_html_lang_across_dom_methods` verifies nearest-ancestor HTML `lang` inheritance, local overrides, empty-value inheritance stops, absent language, exact and hyphen-boundary matching, ASCII-insensitivity, live mutations, all six selector methods, lists and combinators, static snapshots, malformed/escaped arguments, term caps and `xml:lang` exclusion. The parser unit test also checks the 128-term boundary and rejection of term 129. This remains trusted-fixture coverage, not browser interoperability evidence.
