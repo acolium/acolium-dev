@@ -253,6 +253,10 @@ The exact case-insensitive `font-weight:inherit` value copies the parent’s com
 
 Style tests cover case-insensitive `bolder`/`lighter` parsing, all nine inherited-weight mapping rows, nested relative weights, source order and `!important`. Layout verifies the resolved weight reaches text measurement and fragment metrics on element style targets; font-weight overrides on the bounded `::placeholder` target remain unsupported. See [relative font-weight evidence](../evidence/css-relative-font-weight.md).
 
+## CSS font-style coverage
+
+Parser and cascade tests cover exact case-insensitive `initial`, `inherit` and `unset`, root fallback, inherited defaults, source order, `!important`, and atomic rejection of mixed or unsupported values. Layout verifies the selected normal/italic state reaches text measurement and fragments. The existing boolean style still treats `oblique` as `italic`; angle-valued oblique and placeholder font metrics remain unsupported. See [font-style evidence](../evidence/css-font-style.md).
+
 ## CSS relative line-height coverage
 
 Style tests cover `normal`, numbers, CSS absolute lengths and absolute-length `calc()` sums/differences converted to pixels, percentages and `em`; same-element declaration-order independence from `font-size`; percentage/em conversion to absolute inherited lengths; unitless multiplier inheritance; source-order and `!important` precedence; and finite overflow fallback. Layout verifies a 150% line-height on 20px text produces 30px line spacing. See [relative line-height evidence](../evidence/css-relative-line-height.md).

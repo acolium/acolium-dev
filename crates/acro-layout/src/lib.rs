@@ -14616,6 +14616,29 @@ mod tests {
     }
 
     #[test]
+    fn font_style_css_wide_values_reach_text_measurement_and_fragments() {
+        let document = parse(
+            "<div style='font-style:italic'><span style='font-style:initial'>plain</span> <span style='font-style:inherit'>inherited</span> <span style='font-style:unset'>unset</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let measurer = StyledMeasurer::default();
+        let layout =
+            layout_document(&document, &styles, Size::new(800.0, 600.0), &measurer).unwrap();
+
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.italic)
+                .collect::<Vec<_>>(),
+            [false, true, true]
+        );
+        assert!(measurer.styles.borrow().contains(&(400, false)));
+        assert!(measurer.styles.borrow().contains(&(400, true)));
+    }
+
+    #[test]
     fn same_line_font_metrics_survive_mixed_sizes_and_styles() {
         let document = parse(
             "<span style='font-size: 12px'>sma\u{301}ll</span> <strong>bold</strong> <em>slant</em> <span>אבג</span> <span style='font-size: 24px'>large</span>",

@@ -160,6 +160,7 @@ pub(super) enum Property {
     FontWeight(FontWeightValue),
     FontWeightInherit,
     Italic(bool),
+    ItalicInherit,
     Width(Option<LengthPercentage>),
     Height(Option<f32>),
     MinWidth(LengthPercentage),
@@ -4082,10 +4083,21 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                         .collect()
                 }
             }
-            "font-style" => match value.to_ascii_lowercase().as_str() {
-                "normal" => Some(Property::Italic(false)),
-                "italic" | "oblique" => Some(Property::Italic(true)),
-                _ => None,
+            "font-style" => {
+                let value = trim_css_whitespace(value);
+                if value.eq_ignore_ascii_case("initial") {
+                    Some(Property::Italic(false))
+                } else if value.eq_ignore_ascii_case("inherit")
+                    || value.eq_ignore_ascii_case("unset")
+                {
+                    Some(Property::ItalicInherit)
+                } else {
+                    match value.to_ascii_lowercase().as_str() {
+                        "normal" => Some(Property::Italic(false)),
+                        "italic" | "oblique" => Some(Property::Italic(true)),
+                        _ => None,
+                    }
+                }
             }
             .into_iter()
             .collect(),
@@ -6552,6 +6564,27 @@ mod tests {
         assert!(
             parse_declarations("font-weight: inherit bold; font-weight: 400 inherit").is_empty()
         );
+    }
+
+    #[test]
+    fn parses_font_style_css_wide_values_as_exact_case_insensitive_keywords() {
+        assert_eq!(
+            parse_declarations(
+                "font-style: INITIAL; font-style: UNSET; font-style: InHeRiT; font-style: normal; font-style: italic; font-style: oblique"
+            ),
+            [
+                Property::Italic(false),
+                Property::ItalicInherit,
+                Property::ItalicInherit,
+                Property::Italic(false),
+                Property::Italic(true),
+                Property::Italic(true),
+            ]
+        );
+        assert!(parse_declarations(
+            "font-style: initial italic; font-style: inherit bold; font-style: unset normal; font-style: revert; font-style: revert-layer"
+        )
+        .is_empty());
     }
 
     #[test]

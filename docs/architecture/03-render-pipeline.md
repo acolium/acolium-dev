@@ -84,6 +84,8 @@ The CSS Backgrounds and Borders Level 3 `background` subset accepts one supporte
 
 The CSS Fonts Level 3 `font-weight` subset also accepts exact case-insensitive `inherit`, which copies the parent’s computed numeric weight and uses the initial `normal` weight (400) when the root has no parent element. Other CSS-wide `font-weight` values remain unsupported. See [font-weight evidence](../evidence/css-relative-font-weight.md).
 
+The `font-style` subset accepts `normal`, `italic` and `oblique`, plus exact case-insensitive CSS-wide `initial`, `inherit` and `unset`. `initial` resolves to normal; `inherit` and `unset` use the parent’s computed italic state, with normal as the root fallback. The current boolean representation maps both `italic` and `oblique` to the same state; angle-valued oblique and separate italic/oblique face selection are unsupported. The inheritance value is passed through per-element cascade scratch and adds no retained style field. See [font-style evidence](../evidence/css-font-style.md).
+
 ## CSS Media Queries Level 3
 
 The viewport-aware media-query subset supports `aspect-ratio`, `min-aspect-ratio` and `max-aspect-ratio` against the render viewport's width/height. Exact and inclusive range conditions also work in linked stylesheet media, `<style media>` and `@media` groups. `device-aspect-ratio` and broader Media Queries conformance remain unsupported. See [Media Queries Level 3 `aspect-ratio`](https://www.w3.org/TR/mediaqueries-3/#aspect-ratio) and [aspect-ratio evidence](../evidence/media-query-aspect-ratio.md).

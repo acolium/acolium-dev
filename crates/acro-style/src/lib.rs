@@ -1800,6 +1800,7 @@ fn compute_styles_with_resolver(
                     FontValueBasis {
                         font_size: inherited.font_size,
                         font_weight: inherited.font_weight,
+                        italic: inherited.italic,
                     },
                     &mut candidates,
                     &mut cascade_scratch,
@@ -1868,6 +1869,7 @@ fn compute_styles_with_resolver(
                             FontValueBasis {
                                 font_size: computed.font_size,
                                 font_weight: computed.font_weight,
+                                italic: computed.italic,
                             },
                             &mut candidates,
                             &mut placeholder_scratch,
@@ -2434,6 +2436,7 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
 struct FontValueBasis {
     font_size: f32,
     font_weight: u16,
+    italic: bool,
 }
 
 fn apply_sorted_candidates(
@@ -2910,6 +2913,7 @@ fn apply_property(
         }
         Property::FontWeightInherit => style.font_weight = font_basis.font_weight,
         Property::Italic(value) => style.italic = value,
+        Property::ItalicInherit => style.italic = font_basis.italic,
         Property::Width(value) => {
             style.width = value;
             style.width_auto = value.is_none();
@@ -5461,6 +5465,33 @@ mod tests {
         ] {
             assert_eq!(
                 styles.get(node_with_id(&document, id)).font_weight,
+                expected,
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn font_style_css_wide_values_follow_inheritance_source_order_and_importance() {
+        let document = parse(
+            "<html id='root' style='font-style:inherit'><head><style>#sheet-important { font-style:italic !important } #inline-important { font-style:initial !important }</style></head><body><div style='font-style:italic'><span id='default'></span><span id='initial' style='font-style:inherit;font-style:initial'></span><span id='inherit' style='font-style:normal;font-style:inherit'></span><span id='unset' style='font-style:normal;font-style:unset'></span><span id='important' style='font-style:initial !important;font-style:italic'></span><span id='sheet-important' style='font-style:initial'></span><span id='inline-important' style='font-style:italic !important'></span><span id='invalid' style='font-style:initial;font-style:inherit italic'></span></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert!(!styles.get(node_with_id(&document, "root")).italic);
+        for (id, expected) in [
+            ("default", true),
+            ("initial", false),
+            ("inherit", true),
+            ("unset", true),
+            ("important", false),
+            ("sheet-important", true),
+            ("inline-important", true),
+            ("invalid", false),
+        ] {
+            assert_eq!(
+                styles.get(node_with_id(&document, id)).italic,
                 expected,
                 "{id}"
             );
