@@ -68,10 +68,15 @@ pub(super) enum Property {
     BorderLeftStyle(BorderStyle),
     BorderLeftStyleInherit,
     BorderWidths([f32; 4]),
+    BorderWidthsInherit,
     BorderTopWidth(f32),
+    BorderTopWidthInherit,
     BorderRightWidth(f32),
+    BorderRightWidthInherit,
     BorderBottomWidth(f32),
+    BorderBottomWidthInherit,
     BorderLeftWidth(f32),
+    BorderLeftWidthInherit,
     BorderRadiusInherit,
     BorderTopLeftRadiusInherit,
     BorderTopRightRadiusInherit,
@@ -3543,6 +3548,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderLeftStyle)
                 .into_iter()
                 .collect(),
+            "border-width" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderWidthsInherit]
+            }
             "border-width"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3552,6 +3560,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderWidths)
                 .into_iter()
                 .collect(),
+            "border-top-width" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderTopWidthInherit]
+            }
             "border-top-width"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3561,6 +3572,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderTopWidth)
                 .into_iter()
                 .collect(),
+            "border-right-width" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderRightWidthInherit]
+            }
             "border-right-width"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3570,6 +3584,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderRightWidth)
                 .into_iter()
                 .collect(),
+            "border-bottom-width" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderBottomWidthInherit]
+            }
             "border-bottom-width"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3579,6 +3596,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderBottomWidth)
                 .into_iter()
                 .collect(),
+            "border-left-width" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderLeftWidthInherit]
+            }
             "border-left-width"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -6598,7 +6618,7 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "border-color:initial red; border-color:revert; border-top-color:unset red; border-right-color:initially; border-bottom-color:revert-layer; border-width:inherit;"
+            "border-color:initial red; border-color:revert; border-top-color:unset red; border-right-color:initially; border-bottom-color:revert-layer; border-width:inherit 1px;"
         )
         .is_empty());
     }
@@ -6660,7 +6680,27 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "border-width:initial 2px; border-width:inherit; border-top-width:unset 1px; border-right-width:revert; border-bottom-width:initially; border-left-width:revert-layer;"
+            "border-width:initial 2px; border-width:inherit 2px; border-top-width:unset 1px; border-right-width:revert; border-bottom-width:initially; border-left-width:revert-layer;"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_inherit_for_border_width_properties_only() {
+        assert_eq!(
+            parse_declarations(
+                "border-width:InHeRiT; border-top-width:inherit; border-right-width:INHERIT; border-bottom-width:Inherit; border-left-width:inherit;"
+            ),
+            [
+                Property::BorderWidthsInherit,
+                Property::BorderTopWidthInherit,
+                Property::BorderRightWidthInherit,
+                Property::BorderBottomWidthInherit,
+                Property::BorderLeftWidthInherit,
+            ]
+        );
+        assert!(parse_declarations(
+            "border-width:inherit 2px; border-top-width:inherit 2px; border-right-width:revert; border-bottom-width:initially;"
         )
         .is_empty());
     }
@@ -6680,7 +6720,7 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "border-color:inherit red; border-right-color:inherit red; border-width:inherit; border-style:inherit solid;"
+            "border-color:inherit red; border-right-color:inherit red; border-width:inherit 2px; border-style:inherit solid;"
         )
         .is_empty());
     }
