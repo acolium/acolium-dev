@@ -261,6 +261,10 @@ Parser and cascade tests cover exact case-insensitive `initial`, `inherit` and `
 
 Style tests cover exact case-insensitive `initial|inherit|unset`, malformed combinations, the root `normal` fallback, inherited normal/length/unitless values, CSS absolute lengths and absolute-length `calc()` sums/differences converted to pixels, percentages and `em`; same-element declaration-order independence from `font-size`; percentage/em conversion to absolute inherited lengths; unitless multiplier inheritance; source-order and `!important` precedence; and finite overflow fallback. Layout verifies CSS-wide inheritance preserves 30px line spacing, `initial` uses normal metrics and a 150% line-height on 20px text produces 30px line spacing. See [relative line-height evidence](../evidence/css-relative-line-height.md).
 
+## CSS display coverage
+
+Parser tests cover exact case-insensitive `initial|unset|inherit`, reject mixed and unsupported values, and retain the supported `none|inline|block|flex` keywords. Cascade tests cover initial and unset defaults, parent-computed explicit inheritance, root fallback, source order, `!important`, invalid-declaration omission and inherited `none`. Layout verifies initial and unset resolve to inline flow. See [display CSS-wide evidence](../evidence/css-display-css-wide.md).
+
 ## Inherited-language DOM selector coverage
 
 `language_selectors_match_inherited_html_lang_across_dom_methods` verifies nearest-ancestor HTML `lang` inheritance, local overrides, empty-value inheritance stops, absent language, exact and hyphen-boundary matching, ASCII-insensitivity, live mutations, all six selector methods, lists and combinators, static snapshots, malformed/escaped arguments, term caps and `xml:lang` exclusion. The parser unit test also checks the 128-term boundary and rejection of term 129. This remains trusted-fixture coverage, not browser interoperability evidence.

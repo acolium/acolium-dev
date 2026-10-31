@@ -1797,11 +1797,16 @@ fn compute_styles_with_resolver(
                 }
                 apply_sorted_candidates(
                     &mut computed,
-                    FontValueBasis {
+                    InheritedValueBasis {
                         font_size: inherited.font_size,
                         line_height: inherited.line_height,
                         font_weight: inherited.font_weight,
                         italic: inherited.italic,
+                        display: if has_element_parent {
+                            inherited.display
+                        } else {
+                            Display::Inline
+                        },
                     },
                     &mut candidates,
                     &mut cascade_scratch,
@@ -1867,11 +1872,12 @@ fn compute_styles_with_resolver(
                         };
                         apply_sorted_candidates(
                             &mut placeholder,
-                            FontValueBasis {
+                            InheritedValueBasis {
                                 font_size: computed.font_size,
                                 line_height: computed.line_height,
                                 font_weight: computed.font_weight,
                                 italic: computed.italic,
+                                display: computed.display,
                             },
                             &mut candidates,
                             &mut placeholder_scratch,
@@ -2435,16 +2441,17 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
 }
 
 #[derive(Clone, Copy)]
-struct FontValueBasis {
+struct InheritedValueBasis {
     font_size: f32,
     line_height: LineHeight,
     font_weight: u16,
     italic: bool,
+    display: Display,
 }
 
 fn apply_sorted_candidates(
     style: &mut ComputedStyle,
-    font_basis: FontValueBasis,
+    inherited_values: InheritedValueBasis,
     candidates: &mut [CascadeCandidate],
     scratch: &mut CandidateScratch,
 ) {
@@ -2466,7 +2473,7 @@ fn apply_sorted_candidates(
             last_line_height_candidate = Some(index);
             continue;
         }
-        apply_property(style, font_basis, candidate.property, scratch);
+        apply_property(style, inherited_values, candidate.property, scratch);
     }
     if let Some(index) = last_line_height_candidate {
         if let Some(value) = candidates[..=index]
@@ -2474,7 +2481,7 @@ fn apply_sorted_candidates(
             .rev()
             .find_map(|candidate| match candidate.property {
                 css::Property::LineHeight(value) => resolve_line_height(value, style.font_size),
-                css::Property::LineHeightInherit => Some(font_basis.line_height),
+                css::Property::LineHeightInherit => Some(inherited_values.line_height),
                 _ => None,
             })
         {
@@ -2651,7 +2658,7 @@ fn append_matching_rule_candidates(
 
 fn apply_property(
     style: &mut ComputedStyle,
-    font_basis: FontValueBasis,
+    inherited_values: InheritedValueBasis,
     property: css::Property,
     scratch: &mut CandidateScratch,
 ) {
@@ -2823,6 +2830,7 @@ fn apply_property(
         Property::BorderBottomRightRadius(value) => style.border_radii[2] = value,
         Property::BorderBottomLeftRadius(value) => style.border_radii[3] = value,
         Property::Display(value) => style.display = value,
+        Property::DisplayInherit => style.display = inherited_values.display,
         Property::FlexDirection(value) => style.flex_direction = value,
         Property::FlexWrap(value) => style.flex_wrap = value,
         Property::Order(value) => style.order = value,
@@ -2912,20 +2920,20 @@ fn apply_property(
             scratch.position_offsets.bottom = Some(PositionOffsetValue::Percentage(value))
         }
         Property::FontSize(value) => {
-            if let Some(value) = resolve_font_size(value, font_basis.font_size) {
+            if let Some(value) = resolve_font_size(value, inherited_values.font_size) {
                 style.font_size = value;
             }
         }
-        Property::FontSizeInherit => style.font_size = font_basis.font_size,
+        Property::FontSizeInherit => style.font_size = inherited_values.font_size,
         Property::LineHeight(_) | Property::LineHeightInherit => {
             unreachable!("line-height resolves after font-size candidates")
         }
         Property::FontWeight(value) => {
-            style.font_weight = resolve_font_weight(value, font_basis.font_weight)
+            style.font_weight = resolve_font_weight(value, inherited_values.font_weight)
         }
-        Property::FontWeightInherit => style.font_weight = font_basis.font_weight,
+        Property::FontWeightInherit => style.font_weight = inherited_values.font_weight,
         Property::Italic(value) => style.italic = value,
-        Property::ItalicInherit => style.italic = font_basis.italic,
+        Property::ItalicInherit => style.italic = inherited_values.italic,
         Property::Width(value) => {
             style.width = value;
             style.width_auto = value.is_none();
@@ -9607,6 +9615,29 @@ mod tests {
         assert_eq!(style.padding_right, 8.0);
         assert_eq!(style.padding_bottom, 6.0);
         assert_eq!(style.padding_left, 8.0);
+    }
+
+    #[test]
+    fn display_css_wide_values_follow_initial_unset_inherit_and_cascade() {
+        let document = parse(
+            "<html id='root' style='display:inherit'><style>#sheet-important { display:inherit!important }</style><body><div id='parent' style='display:flex'><span id='inherit' style='display:inherit'></span><span id='unset' style='display:unset'></span><span id='initial' style='display:initial'></span><span id='initial-after' style='display:flex;display:initial'></span><span id='inherit-after' style='display:initial;display:inherit'></span><span id='sheet-important' style='display:block'></span><span id='inline-important' style='display:inherit!important;display:block'></span><span id='invalid' style='display:block;display:revert'></span></div><div id='hidden-parent' style='display:none'><span id='hidden-child' style='display:inherit'></span></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let display_for = |target: &str| styles.get(node_with_id(&document, target)).display;
+
+        assert_eq!(display_for("root"), Display::Inline);
+        assert_eq!(display_for("parent"), Display::Flex);
+        assert_eq!(display_for("inherit"), Display::Flex);
+        assert_eq!(display_for("unset"), Display::Inline);
+        assert_eq!(display_for("initial"), Display::Inline);
+        assert_eq!(display_for("initial-after"), Display::Inline);
+        assert_eq!(display_for("inherit-after"), Display::Flex);
+        assert_eq!(display_for("sheet-important"), Display::Flex);
+        assert_eq!(display_for("inline-important"), Display::Flex);
+        assert_eq!(display_for("invalid"), Display::Block);
+        assert_eq!(display_for("hidden-parent"), Display::None);
+        assert_eq!(display_for("hidden-child"), Display::None);
     }
 
     #[test]

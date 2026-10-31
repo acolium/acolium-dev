@@ -14590,6 +14590,44 @@ mod tests {
     }
 
     #[test]
+    fn display_initial_and_unset_reach_inline_layout() {
+        let document = parse(
+            "<div id='initial' style='display:initial'>first</div><div id='unset' style='display:unset'>second</div><span>third</span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 120.0), &FixedMeasurer).unwrap();
+        let y_for = |value: &str| {
+            let node = document
+                .node_ids()
+                .find(|id| {
+                    matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Text(text)) if &**text == value)
+                })
+                .unwrap();
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+                .rect
+                .origin
+                .y
+        };
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "initial")).display,
+            Display::Inline
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "unset")).display,
+            Display::Inline
+        );
+        assert_eq!(y_for("first"), y_for("second"));
+        assert_eq!(y_for("second"), y_for("third"));
+    }
+
+    #[test]
     fn inline_descendants_share_the_line_flow_and_wrap_at_container_width() {
         let document = parse("<p style='line-height: 30px'>aa <span>bb</span> cc</p>").unwrap();
         let styles = compute_styles(&document);

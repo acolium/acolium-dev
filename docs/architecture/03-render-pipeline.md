@@ -86,6 +86,10 @@ The CSS Fonts Level 3 `font-weight` subset accepts exact case-insensitive `initi
 
 The `font-style` subset accepts `normal`, `italic` and `oblique`, plus exact case-insensitive CSS-wide `initial`, `inherit` and `unset`. `initial` resolves to normal; `inherit` and `unset` use the parent’s computed italic state, with normal as the root fallback. The current boolean representation maps both `italic` and `oblique` to the same state; angle-valued oblique and separate italic/oblique face selection are unsupported. The inheritance value is passed through per-element cascade scratch and adds no retained style field. See [font-style evidence](../evidence/css-font-style.md).
 
+## CSS Display Level 3
+
+The current `display` subset accepts `none`, `inline`, `block` and `flex`. Exact case-insensitive `initial|unset` values resolve to the initial `inline`; explicit `inherit` copies the parent element's computed display and uses `inline` when there is no parent element. `display` remains non-inherited by default. Unsupported values, including `revert|revert-layer` and other CSS Display syntax, are ignored atomically. The CSS-wide values reuse the existing computed `Display` field and add no retained per-node state; see [display CSS-wide evidence](../evidence/css-display-css-wide.md).
+
 ## CSS Media Queries Level 3
 
 The viewport-aware media-query subset supports `aspect-ratio`, `min-aspect-ratio` and `max-aspect-ratio` against the render viewport's width/height. Exact and inclusive range conditions also work in linked stylesheet media, `<style media>` and `@media` groups. `device-aspect-ratio` and broader Media Queries conformance remain unsupported. See [Media Queries Level 3 `aspect-ratio`](https://www.w3.org/TR/mediaqueries-3/#aspect-ratio) and [aspect-ratio evidence](../evidence/media-query-aspect-ratio.md).
