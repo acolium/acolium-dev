@@ -1842,6 +1842,11 @@ fn compute_styles_with_resolver(
                         } else {
                             AlignContent::Stretch
                         },
+                        align_self: if has_element_parent {
+                            inherited.align_self
+                        } else {
+                            AlignSelf::Auto
+                        },
                     },
                     &mut candidates,
                     &mut cascade_scratch,
@@ -1920,6 +1925,7 @@ fn compute_styles_with_resolver(
                                 flex_direction: computed.flex_direction,
                                 flex_wrap: computed.flex_wrap,
                                 align_content: computed.align_content,
+                                align_self: computed.align_self,
                             },
                             &mut candidates,
                             &mut placeholder_scratch,
@@ -2496,6 +2502,7 @@ struct InheritedValueBasis {
     flex_direction: FlexDirection,
     flex_wrap: FlexWrap,
     align_content: AlignContent,
+    align_self: AlignSelf,
 }
 
 fn apply_sorted_candidates(
@@ -2938,6 +2945,7 @@ fn apply_property(
         Property::AlignContentInherit => style.align_content = inherited_values.align_content,
         Property::AlignItems(value) => style.align_items = value,
         Property::AlignSelf(value) => style.align_self = value,
+        Property::AlignSelfInherit => style.align_self = inherited_values.align_self,
         Property::RowGap(value) => style.row_gap = value,
         Property::ColumnGap(value) => style.column_gap = value,
         Property::Cursor(value) => style.cursor = value,
@@ -4368,6 +4376,26 @@ mod tests {
             styles.get(node_with_id(&document, "invalid")).align_self,
             AlignSelf::Auto
         );
+    }
+
+    #[test]
+    fn flex_align_self_css_wide_values_follow_cascade_and_remain_non_inherited() {
+        let document = parse(
+            "<style>#important-inherit { align-self:inherit !important } #important-value { align-self:flex-end !important }</style><html id='root' style='align-self:inherit'></html><div id='parent' style='align-self:center'><div id='inherit' style='align-self:inherit'></div><div id='initial' style='align-self:initial'></div><div id='unset' style='align-self:unset'></div><div id='omitted'></div><div id='source-inherit' style='align-self:flex-end;align-self:inherit'></div><div id='source-value' style='align-self:inherit;align-self:flex-end'></div><div id='important-inherit' style='align-self:flex-end'></div><div id='important-value' style='align-self:inherit'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let align_self = |id| styles.get(node_with_id(&document, id)).align_self;
+
+        assert_eq!(align_self("root"), AlignSelf::Auto);
+        assert_eq!(align_self("inherit"), AlignSelf::Center);
+        assert_eq!(align_self("initial"), AlignSelf::Auto);
+        assert_eq!(align_self("unset"), AlignSelf::Auto);
+        assert_eq!(align_self("omitted"), AlignSelf::Auto);
+        assert_eq!(align_self("source-inherit"), AlignSelf::Center);
+        assert_eq!(align_self("source-value"), AlignSelf::FlexEnd);
+        assert_eq!(align_self("important-inherit"), AlignSelf::Center);
+        assert_eq!(align_self("important-value"), AlignSelf::FlexEnd);
     }
 
     #[test]

@@ -283,6 +283,10 @@ Parser tests cover exact case-insensitive `initial|unset|inherit` and malformed 
 
 Parser tests cover exact case-insensitive `initial|unset|inherit` and reject malformed combinations, `normal` and unsupported CSS-wide keywords. Cascade tests cover the stretch root fallback, parent-computed inheritance, initial/unset reset, omitted non-inherited defaults, source order and `!important`. Definite-height wrapped-row layout verifies inherited line distribution and initial/unset stretch geometry. See [align-content CSS-wide evidence](../evidence/css-align-content-css-wide.md).
 
+## CSS `align-self` CSS-wide coverage
+
+Parser tests cover exact case-insensitive `initial|unset|inherit` and reject malformed combinations and unsupported CSS-wide keywords. Cascade tests cover the `auto` root fallback, parent-computed `align-self` inheritance, initial/unset reset, omitted non-inherited defaults, source order and stylesheet/inline `!important`. Direct flex-item layout verifies inherited end alignment and reset/omitted `auto` behavior through the existing parent `align-items` rule. See [align-self CSS-wide evidence](../evidence/css-align-self-css-wide.md).
+
 ## CSS `order` CSS-wide coverage
 
 The parser test retains signed 32-bit boundaries and covers exact case-insensitive CSS-wide `initial|unset|inherit` plus malformed/unsupported values. Cascade coverage checks initial/unset `0`, parent-computed inheritance, root fallback, the non-inherited default, source order and stylesheet/inline `!important`. Layout verifies inherited order changes eligible flex-item positions while copy sources remain in DOM order. See [order CSS-wide evidence](../evidence/css-order-css-wide.md).

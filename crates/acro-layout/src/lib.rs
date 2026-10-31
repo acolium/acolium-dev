@@ -9264,9 +9264,9 @@ mod tests {
     use acro_geometry::{ClipAxes, CornerMask, CornerRadius, Point, Rect, Size};
     use acro_html::parse;
     use acro_style::{
-        Color, Display, FlexDirection, FlexWrap, LengthPercentage, Position, StyleInteractionState,
-        TextAlign, TextAlignLast, TextDecorationLine, WhiteSpace, compute_styles,
-        compute_styles_with_interaction_state,
+        AlignSelf, Color, Display, FlexDirection, FlexWrap, LengthPercentage, Position,
+        StyleInteractionState, TextAlign, TextAlignLast, TextDecorationLine, WhiteSpace,
+        compute_styles, compute_styles_with_interaction_state,
     };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
     use unicode_bidi::BidiInfo;
@@ -9901,6 +9901,46 @@ mod tests {
         );
         assert_eq!(rect("first"), Rect::new(20.0, 0.0, 30.0, 10.0));
         assert_eq!(rect("second"), Rect::new(20.0, 10.0, 30.0, 10.0));
+    }
+
+    #[test]
+    fn flex_align_self_css_wide_values_reach_direct_item_alignment() {
+        let document = parse(
+            "<div id='row' style='display:flex;width:120px;height:100px;align-items:flex-start;align-self:flex-end'><div id='inherit' style='width:20px;height:20px;align-self:inherit'></div><div id='initial' style='width:20px;height:20px;align-self:initial'></div><div id='unset' style='width:20px;height:20px;align-self:unset'></div><div id='omitted' style='width:20px;height:20px'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(160.0, 120.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "inherit")).align_self,
+            AlignSelf::FlexEnd
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "initial")).align_self,
+            AlignSelf::Auto
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "unset")).align_self,
+            AlignSelf::Auto
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "omitted")).align_self,
+            AlignSelf::Auto
+        );
+        assert_eq!(rect("inherit"), Rect::new(0.0, 80.0, 20.0, 20.0));
+        assert_eq!(rect("initial"), Rect::new(20.0, 0.0, 20.0, 20.0));
+        assert_eq!(rect("unset"), Rect::new(40.0, 0.0, 20.0, 20.0));
+        assert_eq!(rect("omitted"), Rect::new(60.0, 0.0, 20.0, 20.0));
     }
 
     #[test]

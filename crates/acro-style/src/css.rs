@@ -139,6 +139,7 @@ pub(super) enum Property {
     AlignContentInherit,
     AlignItems(AlignItems),
     AlignSelf(AlignSelf),
+    AlignSelfInherit,
     RowGap(LengthPercentage),
     ColumnGap(LengthPercentage),
     Cursor(Cursor),
@@ -3938,6 +3939,14 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "align-self" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::AlignSelfInherit]
+            }
+            "align-self"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::AlignSelf(AlignSelf::Auto)]
+            }
             "align-self" => match value.to_ascii_lowercase().as_str() {
                 "auto" => Some(Property::AlignSelf(AlignSelf::Auto)),
                 "flex-start" => Some(Property::AlignSelf(AlignSelf::FlexStart)),
@@ -6050,11 +6059,11 @@ mod tests {
         parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
-        AlignContent, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
-        FlexDirection, FlexWrap, LengthPercentage, MediaViewport, ObjectFit, ObjectPosition,
-        OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorValue,
-        PointerEvents, Position, RadiusPair, ScrollbarColorValue, ScrollbarWidth,
-        ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+        AlignContent, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor,
+        FlexBasis, FlexDirection, FlexWrap, LengthPercentage, MediaViewport, ObjectFit,
+        ObjectPosition, OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior,
+        OverscrollBehaviorValue, PointerEvents, Position, RadiusPair, ScrollbarColorValue,
+        ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
         TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
@@ -7968,6 +7977,25 @@ mod tests {
         );
         assert!(parse_declarations(
             "align-content: initial center; align-content: inherit flex-start; align-content: unset reverse; align-content: initially; align-content: normal; align-content: revert; align-content: revert-layer"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_align_self_css_wide_values_as_exact_case_insensitive_keywords() {
+        assert_eq!(
+            parse_declarations(
+                "align-self: INITIAL; align-self: unset; align-self: InHeRiT; align-self: center"
+            ),
+            [
+                Property::AlignSelf(AlignSelf::Auto),
+                Property::AlignSelf(AlignSelf::Auto),
+                Property::AlignSelfInherit,
+                Property::AlignSelf(AlignSelf::Center),
+            ]
+        );
+        assert!(parse_declarations(
+            "align-self: initial center; align-self: inherit flex-start; align-self: unset reverse; align-self: initially; align-self: normal; align-self: revert; align-self: revert-layer"
         )
         .is_empty());
     }
