@@ -5840,6 +5840,74 @@ mod tests {
     }
 
     #[test]
+    fn inherited_border_colors_reach_rectangular_and_rounded_paint() {
+        let colors = [
+            Color::rgb(255, 0, 0),
+            Color::rgb(0, 128, 0),
+            Color::rgb(0, 0, 255),
+            Color::rgb(255, 255, 0),
+        ];
+        let document = parse(
+            "<div style='color:#123456;border-color:red green blue yellow'><div id='rect-inherit' style='width:40px;height:20px;border:4px solid;border-color:inherit'></div><div id='rect-explicit' style='width:40px;height:20px;border:4px solid;border-color:red green blue yellow'></div><div id='rounded-inherit' style='width:40px;height:20px;border:4px solid;border-color:inherit;border-radius:8px'></div><div id='rounded-explicit' style='width:40px;height:20px;border:4px solid;border-color:red green blue yellow;border-radius:8px'></div></div>",
+        )
+        .unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let rect_inherit_node = node_for("rect-inherit");
+        let rect_explicit_node = node_for("rect-explicit");
+        let rounded_inherit_node = node_for("rounded-inherit");
+        let rounded_explicit_node = node_for("rounded-explicit");
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 180.0), &FixedMeasurer).unwrap();
+        let fragment_for = |node| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let rect_inherit = fragment_for(rect_inherit_node);
+        let rect_explicit = fragment_for(rect_explicit_node);
+        let rounded_inherit = fragment_for(rounded_inherit_node);
+        let rounded_explicit = fragment_for(rounded_explicit_node);
+        let display = build_display_list(&layout);
+        let outer_for = |fragment: &acro_layout::BoxFragment| {
+            acro_geometry::RoundedRect::masked(
+                fragment.rect,
+                fragment.border_radii,
+                fragment.border_radius_corners,
+            )
+        };
+
+        assert_eq!(rect_inherit.border.colors, colors);
+        assert_eq!(rounded_inherit.border.colors, colors);
+        assert_eq!(rect_inherit.rect.size, rect_explicit.rect.size);
+        assert_eq!(rounded_inherit.rect.size, rounded_explicit.rect.size);
+        for fragment in [
+            rect_inherit,
+            rect_explicit,
+            rounded_inherit,
+            rounded_explicit,
+        ] {
+            let outer = outer_for(fragment);
+            assert!(display.commands.iter().any(|command| matches!(command,
+                DisplayCommand::FillRoundedBorder { outer: command_outer, inner, solid_sides, colors: command_colors }
+                    if *command_outer == outer
+                        && *inner == outer.inset([4.0; 4])
+                        && *solid_sides == [true; 4]
+                        && *command_colors == colors)));
+        }
+    }
+
+    #[test]
     fn visible_rounded_boxes_share_normalized_paint_and_hit_geometry() {
         let background = Color::rgb(12, 34, 56);
         let border = Color::rgb(78, 90, 123);

@@ -43,10 +43,15 @@ pub(super) enum Property {
     OutlineWidth(f32),
     OutlineOffset(f32),
     BorderColor([Option<Color>; 4]),
+    BorderColorInherit,
     BorderTopColor(Option<Color>),
+    BorderTopColorInherit,
     BorderRightColor(Option<Color>),
+    BorderRightColorInherit,
     BorderBottomColor(Option<Color>),
+    BorderBottomColorInherit,
     BorderLeftColor(Option<Color>),
+    BorderLeftColorInherit,
     BorderStyles([BorderStyle; 4]),
     BorderTopStyle(BorderStyle),
     BorderRightStyle(BorderStyle),
@@ -3403,6 +3408,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "outline" => parse_outline_shorthand(value)
                 .map(|properties| properties.into_iter().collect())
                 .unwrap_or_default(),
+            "border-color" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderColorInherit]
+            }
             "border-color"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3412,6 +3420,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderColor)
                 .into_iter()
                 .collect(),
+            "border-top-color" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderTopColorInherit]
+            }
             "border-top-color"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3421,6 +3432,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderTopColor)
                 .into_iter()
                 .collect(),
+            "border-right-color" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderRightColorInherit]
+            }
             "border-right-color"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3430,6 +3444,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderRightColor)
                 .into_iter()
                 .collect(),
+            "border-bottom-color" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderBottomColorInherit]
+            }
             "border-bottom-color"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3439,6 +3456,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderBottomColor)
                 .into_iter()
                 .collect(),
+            "border-left-color" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderLeftColorInherit]
+            }
             "border-left-color"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -6431,7 +6451,27 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "border-color:initial red; border-color:revert; border-color:inherit; border-top-color:unset red; border-right-color:initially; border-bottom-color:revert-layer; border-left-color:inherit; border-top:initial; border-style:initial; border-width:unset;"
+            "border-color:initial red; border-color:revert; border-top-color:unset red; border-right-color:initially; border-bottom-color:revert-layer; border-top:initial; border-style:initial; border-width:unset;"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_inherit_for_border_color_properties_only() {
+        assert_eq!(
+            parse_declarations(
+                "border-color:InHeRiT; border-top-color:inherit; border-right-color:INHERIT; border-bottom-color:inherit; border-left-color:inherit;"
+            ),
+            [
+                Property::BorderColorInherit,
+                Property::BorderTopColorInherit,
+                Property::BorderRightColorInherit,
+                Property::BorderBottomColorInherit,
+                Property::BorderLeftColorInherit,
+            ]
+        );
+        assert!(parse_declarations(
+            "border-color:inherit red; border-right-color:inherit red; border:inherit; border-top:inherit; border-width:inherit; border-style:inherit;"
         )
         .is_empty());
     }
