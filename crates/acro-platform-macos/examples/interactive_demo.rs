@@ -1952,7 +1952,7 @@ mod demo {
     struct RenderInstallOptions {
         seek_fragment: bool,
         preserve_interactions: bool,
-        preserve_focus: bool,
+        preserve_same_document_state: bool,
         preserve_pressed_gesture: bool,
     }
 
@@ -2191,7 +2191,7 @@ mod demo {
                     self.chrome_pressed_pointer = None;
                     self.metrics = Some(metrics);
                     let seek_fragment = self.rendered_page != Some(self.navigation.location().page);
-                    let preserve_focus = self.document_generation.is_some()
+                    let preserve_same_document_state = self.document_generation.is_some()
                         && (self.external_mode
                             || self.rendered_page == Some(self.navigation.location().page));
                     self.rebuild_scene_with_options(
@@ -2199,7 +2199,7 @@ mod demo {
                         font,
                         seek_fragment,
                         false,
-                        preserve_focus,
+                        preserve_same_document_state,
                     )?;
                     effects.redraw = true;
                 }
@@ -8081,7 +8081,7 @@ mod demo {
             font: &dyn TextMeasurer,
             seek_fragment: bool,
             preserve_interactions: bool,
-            preserve_focus: bool,
+            preserve_same_document_state: bool,
         ) -> Result<(), DemoError> {
             let seek_fragment = seek_fragment && !self.external_mode;
             self.cancel_scrollbar_pointer_capture();
@@ -8181,7 +8181,7 @@ mod demo {
                 RenderInstallOptions {
                     seek_fragment,
                     preserve_interactions,
-                    preserve_focus,
+                    preserve_same_document_state,
                     ..RenderInstallOptions::default()
                 },
             );
@@ -8203,7 +8203,7 @@ mod demo {
             let RenderInstallOptions {
                 seek_fragment,
                 preserve_interactions,
-                preserve_focus,
+                preserve_same_document_state,
                 preserve_pressed_gesture,
             } = options;
             self.textarea_scroll_range_cache = None;
@@ -8332,7 +8332,7 @@ mod demo {
                 self.rendered_active_target = self.active_style_target();
             } else {
                 self.links.pointer_left();
-                if preserve_focus {
+                if preserve_same_document_state {
                     self.links.scene_restyled(&self.scene);
                     self.keyboard.scene_restyled_preserving_focus(
                         &self.scene,
@@ -8340,8 +8340,12 @@ mod demo {
                             self.scene_has_element_hit_in_document(target, &output.document)
                         }),
                     );
+                    self.images.scene_restyled(&self.scene);
+                    self.text.scene_restyled(&self.scene);
                 } else {
                     self.keyboard.scene_changed(&self.scene);
+                    self.images.scene_changed(&self.scene);
+                    self.text.scene_changed(&self.scene);
                 }
                 self.hover_target = None;
                 self.rendered_hover_target = None;
@@ -8351,9 +8355,7 @@ mod demo {
                 self.rendered_active_target = None;
                 self.rendered_target_target = None;
                 self.hover_position = None;
-                self.images.scene_changed(&self.scene);
                 self.element_clicks.scene_changed(&self.scene);
-                self.text.scene_changed(&self.scene);
                 self.text_input_pointer_gesture = None;
                 self.recent_primary_click = None;
                 self.primary_click_candidate = None;
@@ -26160,6 +26162,182 @@ mod demo {
                     key: KeyboardActivationKey::Enter,
                 }) if activated == target
             ));
+        }
+
+        #[test]
+        fn fixture_text_selection_survives_viewport_resize() {
+            let text = "Resize preserves this text selection.";
+            let html = format!("<html><body><p id='target'>{text}</p></body></html>");
+            let mut model = rendered_model_with_html(&html, 520.0);
+            let text_regions = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.scene.text_source(region.source) == Some(text))
+                .map(|first| {
+                    model
+                        .scene
+                        .text_hit_regions()
+                        .iter()
+                        .filter(|region| region.source == first.source)
+                        .copied()
+                        .collect::<Vec<_>>()
+                })
+                .expect("the fixture sentence has selectable text regions");
+            let first = *text_regions
+                .iter()
+                .min_by_key(|region| region.range.start)
+                .expect("the fixture sentence has a first text region");
+            let last = *text_regions
+                .iter()
+                .max_by_key(|region| region.range.start + region.range.len)
+                .expect("the fixture sentence has a final text region");
+            let y = first.rect.origin.y + first.rect.size.height * 0.5;
+            let start = Point::new(first.rect.origin.x + 0.25, y);
+            let end = Point::new(last.rect.origin.x + last.rect.size.width - 0.25, y);
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: start,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerMoved {
+                        window,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: end,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                model.text.copy_selection(&model.scene).as_deref(),
+                Some(text)
+            );
+            let selection_before = model.text.selection().expect("the sentence is selected");
+
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: metrics_with_width(600.0, 640.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let selection_after = model
+                .text
+                .selection()
+                .expect("the same-document selection survives resize");
+            assert_eq!(selection_after.anchor.node, selection_before.anchor.node);
+            assert_eq!(
+                selection_after.anchor.offset,
+                selection_before.anchor.offset
+            );
+            assert_eq!(selection_after.focus.node, selection_before.focus.node);
+            assert_eq!(selection_after.focus.offset, selection_before.focus.offset);
+            assert_eq!(
+                selection_after.anchor.scene_generation,
+                model.scene.generation()
+            );
+            assert_eq!(
+                selection_after.focus.scene_generation,
+                model.scene.generation()
+            );
+            assert_eq!(
+                model.text.copy_selection(&model.scene).as_deref(),
+                Some(text)
+            );
+            assert!(!model.text.selection_rects().is_empty());
+            assert!(!model.text.has_pending_gesture());
+        }
+
+        #[test]
+        fn fixture_image_selection_survives_viewport_resize() {
+            let html = "<html><body><img id='resize-image' src='explicit.png' width='32' height='16' alt='Resize image alternative text'></body></html>";
+            let mut model = rendered_model_with_html(html, 520.0);
+            let target =
+                element_with_id(&model.retained_document.as_ref().unwrap().1, "resize-image")
+                    .expect("the fixture image is present in the rendered page");
+            let image = model
+                .scene
+                .image_hit_regions()
+                .iter()
+                .find(|image| image.node == target)
+                .copied()
+                .expect("the fixture image has a decoded hit region");
+            let position = Point::new(
+                image.rect.origin.x + image.rect.size.width * 0.5,
+                image.rect.origin.y + image.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(
+                model.images.copy_alt_text(&model.scene).as_deref(),
+                Some("Resize image alternative text")
+            );
+
+            model
+                .event(
+                    PlatformEvent::Resized {
+                        window,
+                        metrics: metrics_with_width(600.0, 640.0),
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+
+            let selection = model
+                .images
+                .selected_image(&model.scene)
+                .expect("the same-document image selection survives resize");
+            assert_eq!(selection.node, image.node);
+            assert_eq!(selection.scene_generation, model.scene.generation());
+            assert_eq!(
+                model.images.copy_alt_text(&model.scene).as_deref(),
+                Some("Resize image alternative text")
+            );
+            assert!(!model.images.selection_rects().is_empty());
+            assert!(!model.images.has_pending_gesture());
         }
 
         #[test]
