@@ -5,6 +5,59 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Source head before this handover: `7bbf4137c50977cf673b2d36f204659e0b55131c` (`style: resolve currentColor backgrounds`), parent `6eafa4a06730e37f1f7e5c5cefd9922e944d2756`.
+- Local-only branch; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- Unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
+
+### Target completed — resolve `currentColor` for backgrounds
+
+`background-color` and the bounded solid-color `background` shorthand now accept case-insensitive `currentColor`. A per-element style-pass scratch value defers resolution until the element's cascade finishes, then uses its computed `color`. The shorthand still resets modeled `background-clip` to `border-box`; source order, longhand overrides and importance remain intact. Background colors do not inherit, while child current colors use inherited text color. Root/body canvas propagation consumes the resolved value. No retained per-node state or layout geometry was added. See [CSS background shorthand evidence](../evidence/css-background-shorthand.md).
+
+### Commits and exact reviews
+
+- `95f13e0a98f184ac4f70c195e985159983f1f43a` (`test: cover keyboard page text selection`) added host-level keyboard text selection coverage. Its fresh GPT-6 Luna High review found no findings and independently passed its focused test and diff check.
+- `9c0f8d0eb39aad4abb1cd49f1dec21be7f10c2c5` (`style: support solid background shorthand`) added the bounded shorthand. Its exact reviewer found no implementation findings, passed focused tests and `git show --check`, and found the then-stale handover; commit `6eafa4a06730e37f1f7e5c5cefd9922e944d2756` updated it before the next code commit.
+- `6eafa4a06730e37f1f7e5c5cefd9922e944d2756` (`docs: hand over background shorthand work`) received a fresh exact GPT-6 Luna High review with no findings; the reviewer confirmed branch ancestry, evidence, verification limits and the bounded next target.
+- `7bbf4137c50977cf673b2d36f204659e0b55131c` (`style: resolve currentColor backgrounds`) received a fresh exact GPT-6 Luna High review with no actionable findings. The reviewer independently passed `git show --check` and the focused current-color tests.
+
+### Verification actually performed
+
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed on the final code and documentation state, including workspace tests/doc tests, example tests (290 interactive-demo tests), strict Clippy, formatting and the no-CI guard.
+- One earlier full-gate attempt had a timeout in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint`; that isolated test passed on retry, and the subsequent complete gate passed.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style -p acro-paint current_color` passed 10 matching tests: eight style and two paint tests. The exact commit reviewer reran the same command successfully.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched the trace fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed.
+- The native preview responded to `Command+A` by selecting rendered page text. A physical `Shift+Arrow`/drag selection probe was inconclusive. No native CSS background pixel capture or performance benchmark was run.
+
+### Before/after observations and limits
+
+- Before this follow-on, both supported background properties rejected `currentColor`. They now resolve it after the final element color is known and feed the existing computed-style, canvas and paint paths.
+- Background layers/images, gradients, position/size/repeat/origin/attachment, `inherit`/`revert`, and broader color syntax remain outside the subset. Full CSS Level 3, ECMAScript 2026, cross-platform, and production-browser readiness are not established. External documents remain script-free.
+
+### Why this is a checkpoint
+
+The bounded background current-color behavior is implemented, tested through canvas and paint, locally green and reviewed. Continue the active `/goal` with the next CSS Color Level 3 case below. Overall product readiness remains incomplete.
+
+### Next bounded target — `color: currentColor` behaves as inheritance
+
+Accept `currentColor` on the `color` property and apply [CSS Color Level 3's special rule](https://www.w3.org/TR/css-color-3/#currentcolor) that it behaves as `inherit`. Resolve it to the parent element's computed text color even when a user-agent style such as a link color would otherwise set a different initial element color. Preserve normal source order and `!important`; the winning `color: currentColor` declaration must override user-agent color and use the inherited color. Keep parsing case-insensitive and avoid retained per-node storage.
+
+**Scope:** the `color` declaration parser and style cascade, including the existing supported placeholder-color path where applicable. Do not add other CSS-wide keywords, new color syntaxes, or external-page scripts.
+
+**Invariants:** ordinary explicit colors keep existing behavior; `currentColor` on `color` resolves from the inherited parent color rather than the element's UA color; later cascade winners and importance decide the declaration; placeholder color behavior remains isolated; no `ComputedStyle` fields or renderer geometry are added.
+
+**Acceptance:** parser tests cover case-insensitive `currentColor`; cascade tests cover inherited parents, a link's UA color, source order, `!important` and supported placeholder styling; paint or style-to-render coverage confirms the inherited color reaches text output. Focused tests, the full local gate, formatting, diff and no-CI checks pass. Record native/performance limits accurately and obtain a fresh exact GPT-6 Luna High review before any next commit.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit authorization.
+- Keep `.github/workflows/` absent.
+- Keep the unrelated `.gitignore`, archive and `reference/` changes unstaged and out of commits.
+
+## Historical handover — 2026-10-31 (superseded: background shorthand checkpoint)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head before this handover: `9c0f8d0eb39aad4abb1cd49f1dec21be7f10c2c5` (`style: support solid background shorthand`), parent `95f13e0a98f184ac4f70c195e985159983f1f43a`.
 - Local-only branch; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - Unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
