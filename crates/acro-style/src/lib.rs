@@ -5546,6 +5546,47 @@ mod tests {
     }
 
     #[test]
+    fn background_clip_initial_and_unset_reset_to_border_box_without_changing_color() {
+        let document = parse(
+            "<div id='parent' style='background-color:#123456;background-clip:content-box'><span id='initial' style='background-color:red;background-clip:content-box;background-clip:INITIAL'></span><span id='unset' style='background-color:blue;background-clip:content-box;background-clip:UnSeT'></span><span id='before' style='background-clip:initial;background-clip:content-box'></span><span id='after' style='background-clip:content-box;background-clip:unset'></span><span id='important' style='background-clip:content-box!important;background-clip:unset'></span><span id='important-reset' style='background-clip:content-box;background-clip:initial!important'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(
+            style_for("parent").background_clip,
+            BackgroundClip::ContentBox
+        );
+        assert_eq!(style_for("initial").background, Color::rgb(255, 0, 0));
+        assert_eq!(
+            style_for("initial").background_clip,
+            BackgroundClip::BorderBox
+        );
+        assert_eq!(style_for("unset").background, Color::rgb(0, 0, 255));
+        assert_eq!(
+            style_for("unset").background_clip,
+            BackgroundClip::BorderBox
+        );
+        assert_eq!(
+            style_for("before").background_clip,
+            BackgroundClip::ContentBox
+        );
+        assert_eq!(
+            style_for("after").background_clip,
+            BackgroundClip::BorderBox
+        );
+        assert_eq!(
+            style_for("important").background_clip,
+            BackgroundClip::ContentBox
+        );
+        assert_eq!(
+            style_for("important-reset").background_clip,
+            BackgroundClip::BorderBox
+        );
+    }
+
+    #[test]
     fn background_shorthand_resets_clip_and_obeys_declaration_order() {
         let document = parse(
             "<div id='parent' style='background:#123456;background-clip:content-box'><span id='child'></span><span id='reset' style='background-clip:content-box;background:blue'></span><span id='later' style='background:blue;background-clip:content-box'></span><span id='clear' style='background-color:red;background-clip:content-box;background:none'></span><span id='important' style='background:red!important;background:blue'></span></div>",

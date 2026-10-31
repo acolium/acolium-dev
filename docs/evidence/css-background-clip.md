@@ -2,15 +2,15 @@
 
 ## Supported behavior
 
-Acrolium implements the non-inherited CSS Backgrounds and Borders Level 3 `background-clip` values `border-box`, `padding-box` and `content-box` for solid background colors. The initial value is `border-box`. The parser accepts one keyword and ignores unsupported values and multi-value lists. Background images, gradients, shorthand parsing and CSS-wide keywords are outside this slice.
+Acrolium implements the non-inherited CSS Backgrounds and Borders Level 3 `background-clip` values `border-box`, `padding-box` and `content-box` for solid background colors. The initial value is `border-box`; exact case-insensitive `initial` and `unset` resolve to that value. The parser accepts one keyword and ignores unsupported values and multi-value lists. Explicit `inherit`, `revert`, background images, gradients and shorthand parsing remain outside this slice.
 
 The painter clips rounded fills to the selected box edge while leaving border painting, hit geometry and the root/canvas background path unchanged. The root element's `background-clip` has no effect, as required by [CSS Backgrounds and Borders Level 3, section 2.7](https://www.w3.org/TR/css-backgrounds-3/#the-background-clip). Wrapped inline content-box fills apply horizontal padding only at fragment edges that carry the corresponding inline decoration edge.
 
 ## Deterministic coverage
 
-- Style tests cover all supported keywords, initial value, invalid-value fallback, non-inheritance and finite inset saturation.
+- Style tests cover all supported keywords, non-inheritance, source order, `!important`, independent `initial`/`unset` resets, invalid-value fallback and finite inset saturation.
 - Layout tests cover border/padding/content edge selection, sparse content-padding storage, retained-capacity accounting and wrapped inline fragment edges.
-- Paint tests cover alpha and rounded fills, unchanged border/hit geometry and the root canvas exception.
+- Paint tests cover alpha and rounded fills, `initial`/`unset` reaching border-box geometry, unchanged border/hit geometry and the root canvas exception.
 - `basic.html` and `author-css.html` exercise non-default computed styles. Render trace snapshots were regenerated for `basic`, `flex-gap-percent` and `textarea` because their debug output includes the new default style and box-fragment fields.
 
 ## Native pixels

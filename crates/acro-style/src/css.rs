@@ -3343,6 +3343,12 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 value if value.eq_ignore_ascii_case("content-box") => {
                     vec![Property::BackgroundClip(BackgroundClip::ContentBox)]
                 }
+                value
+                    if value.eq_ignore_ascii_case("initial")
+                        || value.eq_ignore_ascii_case("unset") =>
+                {
+                    vec![Property::BackgroundClip(BackgroundClip::BorderBox)]
+                }
                 _ => Vec::new(),
             },
             "outline-color" => parse_border_color(value)
@@ -5692,12 +5698,14 @@ mod tests {
     fn parses_background_clip_keywords_and_ignores_unsupported_values() {
         assert_eq!(
             parse_declarations(
-                "background-clip:BORDER-BOX;background-clip:padding-box;background-clip:Content-Box;background-clip:text;background-clip:border-box padding-box;"
+                "background-clip:BORDER-BOX;background-clip:padding-box;background-clip:Content-Box;background-clip:INITIAL;background-clip:UnSeT;background-clip:text;background-clip:border-box padding-box;background-clip:initially;background-clip:unset padding-box;background-clip:revert;"
             ),
             [
                 Property::BackgroundClip(BackgroundClip::BorderBox),
                 Property::BackgroundClip(BackgroundClip::PaddingBox),
                 Property::BackgroundClip(BackgroundClip::ContentBox),
+                Property::BackgroundClip(BackgroundClip::BorderBox),
+                Property::BackgroundClip(BackgroundClip::BorderBox),
             ]
         );
     }

@@ -5744,6 +5744,36 @@ mod tests {
     }
 
     #[test]
+    fn background_clip_initial_and_unset_reach_border_box_paint() {
+        let initial_color = Color::rgb(0x12, 0x34, 0x56);
+        let unset_color = Color::rgb(0x34, 0x56, 0x78);
+        let document = parse(
+            "<div style='width:40px;height:24px;padding:5px 6px 7px 8px;border-style:solid;border-width:1px 2px 3px 4px;background-color:#123456;background-clip:content-box;background-clip:initial'></div><div style='width:40px;height:24px;padding:5px 6px 7px 8px;border-style:solid;border-width:1px 2px 3px 4px;background-color:#345678;background-clip:content-box;background-clip:unset'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+
+        for color in [initial_color, unset_color] {
+            let fragment = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.background == color)
+                .unwrap();
+
+            assert_eq!(
+                fragment.background_clip,
+                acro_style::BackgroundClip::BorderBox
+            );
+            assert!(display.commands.iter().any(|command| matches!(command,
+                DisplayCommand::FillRect { rect, color: command_color }
+                    if *rect == fragment.rect && *command_color == color)));
+        }
+    }
+
+    #[test]
     fn solid_background_shorthand_reaches_border_box_paint() {
         let color = Color::rgb(0x12, 0x34, 0x56);
         let document = parse(
