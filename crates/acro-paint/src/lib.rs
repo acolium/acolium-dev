@@ -5997,6 +5997,70 @@ mod tests {
     }
 
     #[test]
+    fn inherited_border_styles_reach_rounded_side_paint_without_copying_other_fields() {
+        let colors = [
+            Color::rgb(128, 0, 128),
+            Color::rgb(255, 165, 0),
+            Color::rgb(0, 0, 0),
+            Color::rgb(255, 255, 255),
+        ];
+        let document = parse(
+            "<div style='visibility:hidden;border-style:solid hidden none solid'><div id='all-inherit' style='visibility:visible;width:40px;height:20px;border-width:4px;border-color:purple orange black white;border-radius:8px;border-style:inherit'></div><div id='all-explicit' style='visibility:visible;width:40px;height:20px;border-width:4px;border-color:purple orange black white;border-radius:8px;border-style:solid hidden none solid'></div><div id='side-inherit' style='visibility:visible;width:40px;height:20px;border-width:4px;border-color:purple orange black white;border-radius:8px;border-style:solid solid solid solid;border-right-style:inherit'></div><div id='side-explicit' style='visibility:visible;width:40px;height:20px;border-width:4px;border-color:purple orange black white;border-radius:8px;border-style:solid hidden solid solid'></div></div>",
+        )
+        .unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let node_pairs = [
+            (node_for("all-inherit"), node_for("all-explicit")),
+            (node_for("side-inherit"), node_for("side-explicit")),
+        ];
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 120.0), &FixedMeasurer).unwrap();
+        let fragment_for = |node| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let display = build_display_list(&layout);
+
+        for (inherited_node, explicit_node) in node_pairs {
+            let inherited = fragment_for(inherited_node);
+            let explicit = fragment_for(explicit_node);
+            assert_eq!(inherited.rect.size, explicit.rect.size);
+            assert_eq!(inherited.border.styles, explicit.border.styles);
+            assert_eq!(inherited.border.widths, [4.0; 4]);
+            assert_eq!(
+                inherited.border.used_widths(),
+                explicit.border.used_widths()
+            );
+            assert_eq!(inherited.border.colors, colors);
+            assert_eq!(inherited.border.colors, explicit.border.colors);
+
+            let outer = acro_geometry::RoundedRect::masked(
+                inherited.rect,
+                inherited.border_radii,
+                inherited.border_radius_corners,
+            );
+            assert!(display.commands.iter().any(|command| matches!(command,
+                DisplayCommand::FillRoundedBorder { outer: command_outer, inner, solid_sides, colors: command_colors }
+                    if *command_outer == outer
+                        && *inner == outer.inset(inherited.border.used_widths())
+                        && *solid_sides == inherited.border.solid_sides()
+                        && *command_colors == colors)));
+        }
+    }
+
+    #[test]
     fn per_side_border_colors_reach_rectangular_and_rounded_paint() {
         let colors = [
             Color::rgb(255, 0, 0),

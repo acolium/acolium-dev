@@ -58,10 +58,15 @@ pub(super) enum Property {
     BorderLeftColor(Option<Color>),
     BorderLeftColorInherit,
     BorderStyles([BorderStyle; 4]),
+    BorderStylesInherit,
     BorderTopStyle(BorderStyle),
+    BorderTopStyleInherit,
     BorderRightStyle(BorderStyle),
+    BorderRightStyleInherit,
     BorderBottomStyle(BorderStyle),
+    BorderBottomStyleInherit,
     BorderLeftStyle(BorderStyle),
+    BorderLeftStyleInherit,
     BorderWidths([f32; 4]),
     BorderTopWidth(f32),
     BorderRightWidth(f32),
@@ -3478,6 +3483,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderLeftColor)
                 .into_iter()
                 .collect(),
+            "border-style" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderStylesInherit]
+            }
             "border-style"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3487,6 +3495,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderStyles)
                 .into_iter()
                 .collect(),
+            "border-top-style" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderTopStyleInherit]
+            }
             "border-top-style"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3496,6 +3507,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderTopStyle)
                 .into_iter()
                 .collect(),
+            "border-right-style" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderRightStyleInherit]
+            }
             "border-right-style"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3505,6 +3519,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderRightStyle)
                 .into_iter()
                 .collect(),
+            "border-bottom-style" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderBottomStyleInherit]
+            }
             "border-bottom-style"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3514,6 +3531,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderBottomStyle)
                 .into_iter()
                 .collect(),
+            "border-left-style" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderLeftStyleInherit]
+            }
             "border-left-style"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -6599,7 +6619,27 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "border-style:initial solid; border-style:inherit; border-top-style:unset solid; border-right-style:revert; border-bottom-style:initially; border-left-style:revert-layer;"
+            "border-style:initial solid; border-style:inherit solid; border-top-style:unset solid; border-right-style:revert; border-bottom-style:initially; border-left-style:revert-layer;"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_inherit_for_border_style_properties_only() {
+        assert_eq!(
+            parse_declarations(
+                "border-style:InHeRiT; border-top-style:inherit; border-right-style:INHERIT; border-bottom-style:Inherit; border-left-style:inherit;"
+            ),
+            [
+                Property::BorderStylesInherit,
+                Property::BorderTopStyleInherit,
+                Property::BorderRightStyleInherit,
+                Property::BorderBottomStyleInherit,
+                Property::BorderLeftStyleInherit,
+            ]
+        );
+        assert!(parse_declarations(
+            "border-style:inherit solid; border-top-style:inherit solid; border-right-style:revert; border-bottom-style:initially;"
         )
         .is_empty());
     }
@@ -6640,7 +6680,7 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "border-color:inherit red; border-right-color:inherit red; border-width:inherit; border-style:inherit;"
+            "border-color:inherit red; border-right-color:inherit red; border-width:inherit; border-style:inherit solid;"
         )
         .is_empty());
     }
