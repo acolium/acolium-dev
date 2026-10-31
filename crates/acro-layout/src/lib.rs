@@ -14559,6 +14559,37 @@ mod tests {
     }
 
     #[test]
+    fn line_height_css_wide_values_reach_text_line_spacing() {
+        let document = parse(
+            "<div style='font-size:20px;line-height:150%'><p style='line-height:inherit'>first<br>second</p><p style='line-height:unset'>third<br>fourth</p><p style='line-height:initial'>fifth<br>sixth</p></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 320.0), &FixedMeasurer).unwrap();
+        let y_for = |text: &str| {
+            let node = document
+                .node_ids()
+                .find(|id| {
+                    matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Text(value)) if &**value == text)
+                })
+                .unwrap();
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+                .rect
+                .origin
+                .y
+        };
+
+        assert_eq!(y_for("second") - y_for("first"), 30.0);
+        assert_eq!(y_for("fourth") - y_for("third"), 30.0);
+        assert_eq!(y_for("sixth") - y_for("fifth"), 20.0);
+    }
+
+    #[test]
     fn inline_descendants_share_the_line_flow_and_wrap_at_container_width() {
         let document = parse("<p style='line-height: 30px'>aa <span>bb</span> cc</p>").unwrap();
         let styles = compute_styles(&document);

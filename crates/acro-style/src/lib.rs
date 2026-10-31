@@ -1799,6 +1799,7 @@ fn compute_styles_with_resolver(
                     &mut computed,
                     FontValueBasis {
                         font_size: inherited.font_size,
+                        line_height: inherited.line_height,
                         font_weight: inherited.font_weight,
                         italic: inherited.italic,
                     },
@@ -1868,6 +1869,7 @@ fn compute_styles_with_resolver(
                             &mut placeholder,
                             FontValueBasis {
                                 font_size: computed.font_size,
+                                line_height: computed.line_height,
                                 font_weight: computed.font_weight,
                                 italic: computed.italic,
                             },
@@ -2435,6 +2437,7 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
 #[derive(Clone, Copy)]
 struct FontValueBasis {
     font_size: f32,
+    line_height: LineHeight,
     font_weight: u16,
     italic: bool,
 }
@@ -2456,19 +2459,25 @@ fn apply_sorted_candidates(
     });
     let mut last_line_height_candidate = None;
     for (index, candidate) in candidates.iter().enumerate() {
-        if matches!(candidate.property, css::Property::LineHeight(_)) {
+        if matches!(
+            candidate.property,
+            css::Property::LineHeight(_) | css::Property::LineHeightInherit
+        ) {
             last_line_height_candidate = Some(index);
             continue;
         }
         apply_property(style, font_basis, candidate.property, scratch);
     }
     if let Some(index) = last_line_height_candidate {
-        if let Some(value) = candidates[..=index].iter().rev().find_map(|candidate| {
-            let css::Property::LineHeight(value) = candidate.property else {
-                return None;
-            };
-            resolve_line_height(value, style.font_size)
-        }) {
+        if let Some(value) = candidates[..=index]
+            .iter()
+            .rev()
+            .find_map(|candidate| match candidate.property {
+                css::Property::LineHeight(value) => resolve_line_height(value, style.font_size),
+                css::Property::LineHeightInherit => Some(font_basis.line_height),
+                _ => None,
+            })
+        {
             style.line_height = value;
         }
     }
@@ -2908,7 +2917,9 @@ fn apply_property(
             }
         }
         Property::FontSizeInherit => style.font_size = font_basis.font_size,
-        Property::LineHeight(_) => unreachable!("line-height resolves after font-size candidates"),
+        Property::LineHeight(_) | Property::LineHeightInherit => {
+            unreachable!("line-height resolves after font-size candidates")
+        }
         Property::FontWeight(value) => {
             style.font_weight = resolve_font_weight(value, font_basis.font_weight)
         }
@@ -7235,6 +7246,40 @@ mod tests {
             style_for("overflow-child").line_height,
             LineHeight::Length(16.0)
         );
+    }
+
+    #[test]
+    fn line_height_css_wide_values_follow_inheritance_initial_and_cascade() {
+        let document = parse(
+            "<style>#sheet-important { line-height: inherit !important; }</style><div id='length-parent' style='font-size:20px;line-height:150%'><span id='inherit' style='font-size:40px;line-height:inherit'></span><span id='unset' style='font-size:40px;line-height:unset'></span><span id='initial' style='line-height:initial'></span><span id='initial-after' style='line-height:inherit;line-height:INITIAL'></span><span id='inherit-after' style='line-height:initial;line-height:inherit'></span><span id='inline-important' style='line-height:inherit !important;line-height:initial'></span><span id='sheet-important' style='line-height:initial'></span><span id='unsupported' style='line-height:inherit 2;line-height:revert'></span></div><div id='number-parent' style='font-size:20px;line-height:1.5'><span id='number-unset' style='font-size:40px;line-height:unset'></span></div><div id='root-inherit' style='line-height:inherit'></div><div id='root-unset' style='line-height:unset'></div><div id='root-initial' style='line-height:initial'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        for id in [
+            "inherit",
+            "unset",
+            "inherit-after",
+            "inline-important",
+            "sheet-important",
+            "unsupported",
+        ] {
+            assert_eq!(style_for(id).line_height, LineHeight::Length(30.0), "{id}");
+        }
+        assert_eq!(
+            style_for("number-unset").line_height,
+            LineHeight::Number(1.5)
+        );
+        for id in [
+            "initial",
+            "initial-after",
+            "root-inherit",
+            "root-unset",
+            "root-initial",
+        ] {
+            assert_eq!(style_for(id).line_height, LineHeight::Normal, "{id}");
+        }
     }
 
     #[test]

@@ -158,6 +158,7 @@ pub(super) enum Property {
     FontSize(FontSizeValue),
     FontSizeInherit,
     LineHeight(LineHeightValue),
+    LineHeightInherit,
     FontWeight(FontWeightValue),
     FontWeightInherit,
     Italic(bool),
@@ -4082,10 +4083,21 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                         .collect()
                 }
             }
-            "line-height" => parse_line_height(value)
-                .map(Property::LineHeight)
-                .into_iter()
-                .collect(),
+            "line-height" => {
+                let value = trim_css_whitespace(value);
+                if value.eq_ignore_ascii_case("initial") {
+                    vec![Property::LineHeight(LineHeightValue::Normal)]
+                } else if value.eq_ignore_ascii_case("inherit")
+                    || value.eq_ignore_ascii_case("unset")
+                {
+                    vec![Property::LineHeightInherit]
+                } else {
+                    parse_line_height(value)
+                        .map(Property::LineHeight)
+                        .into_iter()
+                        .collect()
+                }
+            }
             "font-weight" => {
                 let value = trim_css_whitespace(value);
                 if value.eq_ignore_ascii_case("initial") {
@@ -7994,6 +8006,25 @@ mod tests {
                 Property::LineHeight(LineHeightValue::Em(1.25)),
             ]
         );
+    }
+
+    #[test]
+    fn parses_line_height_css_wide_values_as_exact_case_insensitive_keywords() {
+        assert_eq!(
+            parse_declarations(
+                "line-height: INITIAL; line-height: InHeRiT; line-height: UNSET; line-height: normal"
+            ),
+            [
+                Property::LineHeight(LineHeightValue::Normal),
+                Property::LineHeightInherit,
+                Property::LineHeightInherit,
+                Property::LineHeight(LineHeightValue::Normal),
+            ]
+        );
+        assert!(parse_declarations(
+            "line-height: initial 1.5; line-height: inherit 20px; line-height: unset normal; line-height: revert; line-height: revert-layer"
+        )
+        .is_empty());
     }
 
     #[test]

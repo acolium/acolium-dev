@@ -259,7 +259,7 @@ Parser and cascade tests cover exact case-insensitive `initial`, `inherit` and `
 
 ## CSS relative line-height coverage
 
-Style tests cover `normal`, numbers, CSS absolute lengths and absolute-length `calc()` sums/differences converted to pixels, percentages and `em`; same-element declaration-order independence from `font-size`; percentage/em conversion to absolute inherited lengths; unitless multiplier inheritance; source-order and `!important` precedence; and finite overflow fallback. Layout verifies a 150% line-height on 20px text produces 30px line spacing. See [relative line-height evidence](../evidence/css-relative-line-height.md).
+Style tests cover exact case-insensitive `initial|inherit|unset`, malformed combinations, the root `normal` fallback, inherited normal/length/unitless values, CSS absolute lengths and absolute-length `calc()` sums/differences converted to pixels, percentages and `em`; same-element declaration-order independence from `font-size`; percentage/em conversion to absolute inherited lengths; unitless multiplier inheritance; source-order and `!important` precedence; and finite overflow fallback. Layout verifies CSS-wide inheritance preserves 30px line spacing, `initial` uses normal metrics and a 150% line-height on 20px text produces 30px line spacing. See [relative line-height evidence](../evidence/css-relative-line-height.md).
 
 ## Inherited-language DOM selector coverage
 
