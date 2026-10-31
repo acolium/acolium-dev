@@ -5,6 +5,74 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Head: `b51e87571ba8fd96df90d33312cb68ff1d4cc320` (`docs: clarify paste text exposure and native evidence`), parent `60b602e62ebba4fca1b180db637ff7ee95cbb853`.
+- The branch is local-only; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- The pre-existing `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` are unrelated user state; they remain unstaged and untouched.
+
+### Target completed — bounded asynchronous plain-text paste
+
+The macOS fixture's bounded clipboard reader runs off the UI thread. Accepted text keeps the targeted `paste` → `beforeinput(insertFromPaste)` → mutation → `input` path. Empty, rejected, unavailable or unschedulable reads now dispatch a targeted generic `paste` event without `beforeinput`, `input` or mutation. Async completions are dropped when their captured input revision or page target changes, and the queues remain bounded. Accepted text is exposed through `beforeinput.data`; `paste.clipboardData` is null and the Clipboard API is unsupported. See [plain-text paste evidence](../evidence/text-input-selection.md).
+
+### Commits and exact reviews
+
+- `4031c185c35efa3075849f0a9fc325f9b8e1c5a7` (`platform: read clipboard off the UI thread`) received Luna High review with two P2 findings: a stale async paste could overtake later input, and a worker test sampled a race. The next two commits address both.
+- `6f0ca0b3a3e167fffb3477a2edee345188177ad3` (`platform: drop stale clipboard results after later input`) received exact-SHA Luna High review with no actionable findings.
+- `6f7826380477a60fc6836b22c9bac35af5a489bb` (`test: wait for clipboard submitter before releasing reader`) received exact-SHA Luna High review with no findings. The reviewer’s focused test attempt was interrupted; the parent's full gate later passed.
+- `60b602e62ebba4fca1b180db637ff7ee95cbb853` (`platform: dispatch paste event for empty clipboard results`) received exact-SHA Luna High review with no actionable findings.
+- `b51e87571ba8fd96df90d33312cb68ff1d4cc320` (`docs: clarify paste text exposure and native evidence`) received exact-SHA Luna High review with no actionable findings.
+
+### Verification actually performed
+
+- `CARGO_NET_OFFLINE=true cargo check -p acro-platform-macos --all-targets` passed.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-browser -p acro-platform-macos --lib paste` passed: 5 browser and 2 macOS adapter tests.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo clipboard_paste_routes_only_to_a_focused_page_text_input` passed (1 test); the focused verification-counter test passed.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 after the paste-only event implementation. The script ran formatting, workspace all-target checks, workspace unit/doc tests, example tests and strict Clippy.
+- After the docs correction, `git diff --check` and `./scripts/assert-no-ci.sh` passed. Exact reviewers passed `git show --check` for `60b602e6` and `b51e8757`.
+- In Acrolium Preview on `fixture://local/index.html`, CUA showed focus on the single-line text input; CUA `typeText` and paste did not visibly change its value, while Tab moved focus to the reset control. This does not establish physical macOS text entry or Command+V behavior.
+- A current-source `cargo run -p acro-platform-macos --example interactive_demo -- --verify-interactions` build completed, but the launched process reported LaunchServices/HIServices connection errors and did not allow usable CUA verification; the process was stopped.
+
+### Verification not performed
+
+- Physical keyboard/IME typing, OS clipboard acceptance, native Command+V behavior, native CSS pixel capture and a paste latency benchmark remain unverified.
+- `./scripts/render-smoke.sh` was not run for this event-routing-only slice.
+
+### Before/after observations and limits
+
+- Before this target, clipboard reads ran synchronously on the event path and empty/rejected results had no page `paste` event. The worker now bounds and defers reads, validates target/revision freshness, and emits a paste-only event for an eligible gesture with no accepted text.
+- The former handover's proposed `border-color: inherit` target is already implemented in source and [border box-model evidence](../evidence/css-border-box-model.md). Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete.
+- No unbounded queue or per-node style state was added. Clipboard process startup/exit latency and physical native input remain unmeasured.
+
+### Why this is a checkpoint
+
+The bounded paste behavior and its docs are implemented, locally green, and each commit has an exact Luna High review. Continue the active `/goal`; Acrolium is not product-ready.
+
+### Next bounded target — CSS-wide `font-style` values
+
+Support exact case-insensitive `initial`, `inherit` and `unset` on the existing `font-style` property. CSS Fonts Level 3 defines `normal` as the initial value and `font-style` as inherited ([font-style](https://www.w3.org/TR/css-fonts-3/#font-style-prop)); CSS Cascading and Inheritance Level 3 defines these CSS-wide values and treats `unset` as inheritance for inherited properties ([CSS-wide defaulting](https://www.w3.org/TR/css-cascade-3/#defaulting)).
+
+**Scope:** map `initial` to the existing normal/false italic state; map `inherit` and `unset` to the parent's computed italic state, falling back to normal on the root. Keep `normal`, `italic` and the current `oblique`-as-italic mapping unchanged. Do not add the `font` shorthand, angle-valued oblique, new font faces or placeholder font metrics.
+
+**Invariants:** preserve inherited-by-default behavior, existing text shaping/measurement output, source order and `!important`; add no computed-style field, per-node storage, cache or unbounded scratch. CSS-wide keywords are accepted only as whole values, case-insensitively.
+
+**Acceptance:** parser tests cover the keywords, case handling and malformed combinations; cascade tests cover parent inheritance, root initial fallback, `initial`, `unset`, source order and `!important`; layout or paint coverage confirms italic state reaches existing text metrics/output. Update the render-pipeline contract, testing strategy and focused font-style evidence. Run focused tests, `./scripts/check-local.sh`, `./scripts/render-smoke.sh`, formatting, diff and no-CI checks, then obtain a fresh exact GPT-6 Luna High review before another implementation commit.
+
+### Recommended first actions
+
+1. Re-read the `font-style` parser in `crates/acro-style/src/css.rs`, `Property::Italic` application and inherited-style construction in `crates/acro-style/src/lib.rs`, plus existing font-weight tests for cascade conventions.
+2. Confirm property defaults and explicit-defaulting behavior against the linked W3C CSS Fonts 3 and CSS Cascade 3 texts.
+3. Add the smallest parser/style slice, verify text metrics/output and local gates, inspect the full diff, commit atomically, and wait for its exact-SHA Luna High review.
+
+### PR / CI constraints
+
+- Do not push or create a new pull request without explicit human instruction.
+- Keep `.github/workflows/` absent.
+- Preserve the unrelated `.gitignore`, archive and `reference/` state.
+
+## Historical handover — 2026-10-31 (superseded: border-color reset checkpoint)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Current head before this handover: `fed68e857819d7625bf4c95b848100e291e12c60` (`style: reset border colors with css-wide keywords`), parent `1df86ce88676a033fe4ae93e27b629977a6dee2d` (`docs: hand over outline css-wide resets`).
 - The branch is local-only; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
