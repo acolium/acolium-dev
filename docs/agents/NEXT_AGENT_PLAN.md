@@ -1,65 +1,58 @@
-# Next Agent Plan — CSS 3.0, ES2026 JavaScript, and User Interactivity
-
 ## Latest handover — 2026-10-31
 
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Head: `b92c86b936c3e4680544564839f873bd1054d156` (`style: support font-weight initial and unset`), parent `0dfdebafd5206be6e9cf891b26ac4f5ee4965b6b`.
-- The branch is local-only; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- Source head: `f5b9e10c3b0b25c97532e3b09b26f7df8bb8df36` (`style: support font-size css-wide values`), parent `20caeb1179e9762953d865a51931bf29cf6b8ce2` (`docs: hand over font-weight css-wide values`).
+- This handover commit follows the source head. The branch is local-only; there is no pull request. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
-### Target completed — CSS-wide `font-weight` values
+### Target completed — CSS-wide `font-size` values
 
-The existing `font-weight` subset now accepts exact case-insensitive `initial`, `inherit` and `unset`. `initial` selects `normal`/400; `inherit` and `unset` reuse the parent’s computed weight, with normal/400 at the root. Existing numeric, `normal`, `bold`, `bolder` and `lighter` behavior remains. The existing inherited-weight candidate and computed value are reused without new retained state. See [relative font-weight evidence](../evidence/css-relative-font-weight.md).
+The bounded `font-size` subset accepts exact case-insensitive `initial`, `inherit` and `unset`. `initial` uses the existing `medium` absolute-size mapping (16px); `inherit` and `unset` copy the parent computed font size and use 16px at the root. Existing length, percentage, `em`, absolute-size and relative-size behavior remains. Line-height still resolves after same-element font-size candidates. The change reuses existing values and adds no retained state, cache or scratch buffer. Parser, cascade and layout tests cover the values. See [font-size evidence](../evidence/css-relative-font-size.md).
 
 ### Commits and exact reviews
 
-- `60b602e62ebba4fca1b180db637ff7ee95cbb853` (`platform: dispatch paste event for empty clipboard results`) received exact-SHA Luna High review with no actionable findings.
-- `b51e87571ba8fd96df90d33312cb68ff1d4cc320` (`docs: clarify paste text exposure and native evidence`) received exact-SHA Luna High review with no actionable findings.
-- `279dc8d51b960d889407a70c523115f1f013ed09` (`docs: hand over paste events and plan font-style resets`) received exact-SHA Luna High review with no actionable findings.
-- `903ca52a0e3da9cf2e379a46b3a33f97c119dcf5` (`style: support font-style css-wide keywords`) received exact-SHA GPT-6 Luna High review with no actionable findings.
-- `0dfdebafd5206be6e9cf891b26ac4f5ee4965b6b` (`docs: hand over font-style css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings.
-- `b92c86b936c3e4680544564839f873bd1054d156` (`style: support font-weight initial and unset`) received exact-SHA GPT-6 Luna High review with no actionable findings; `git show --check` passed.
+- `f5b9e10c3b0b25c97532e3b09b26f7df8bb8df36` (`style: support font-size css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings; `git show --check` passed. The reviewer checked the CSS Fonts 3 and CSS Cascade 3 contracts; its independent focused-test attempt stopped during compilation, so the verification below is from the primary run.
+- `20caeb1179e9762953d865a51931bf29cf6b8ce2` (`docs: hand over font-weight css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings.
 
 ### Verification actually performed
 
-- `CARGO_NET_OFFLINE=true cargo test -p acro-style -p acro-layout font_weight -- --nocapture` passed: 6 style/parser tests and 3 layout tests.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including workspace and example tests, doc tests, strict Clippy and all-target checks.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; all seven recorded layout traces matched their fixtures.
-- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
-- In a long-running Acrolium Preview process, CUA showed the offline fixture and pointer feedback. A button click left `pointerup` status visible; a later input click produced its generic click count. CUA `typeText` and paste did not visibly change the input. The active app’s build revision was unknown. A standalone demo built from the prior `903ca52a` source state emitted LaunchServices/HIServices connection errors and could not be bound by CUA; it was stopped. These observations do not verify the current-source native click or text-entry path.
+- `cargo fmt --all` was applied; `cargo fmt --all -- --check` passed.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-style -p acro-layout font_size -- --nocapture` passed: 9 style/parser and 6 layout tests, including CSS-wide parsing, root fallback, inheritance, cascade precedence, line-height ordering and text-fragment metrics.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` completed through workspace checks, unit/doc/example tests and strict Clippy without reported errors. One live HTTPS test was ignored by design.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched all seven CPU layout traces.
+- `git diff --check` and `./scripts/assert-no-ci.sh` passed.
 
 ### Verification not performed
 
-- Native font-weight pixel capture, physical keyboard/IME entry, reliable clipboard/Command+V behavior and font-weight performance benchmarking remain unverified.
-- No render trace specifically exercises font weight; the existing seven-trace render-smoke suite passed unchanged.
+- No current-source native CSS pixel capture, physical keyboard/IME acceptance, font-size benchmark or allocation/RSS measurement was run. The prior native-demo attempt described below did not bind a known source revision, so it is not current-source interaction evidence.
+- No separate Rust 1.87 run or external-browser CSS comparison was performed.
 
 ### Before/after observations and limits
 
-- Before this target, exact CSS-wide `initial` and `unset` values were rejected for `font-weight`. They now follow CSS Fonts Level 3 and CSS Cascade Level 3 defaulting, reusing the existing numeric and inherited-weight paths.
-- Font-family selection, variable-font weights, placeholder font-metric overrides and weights outside the supported numeric range remain unsupported. Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete.
-- No per-node style state, cache or performance claim was added. See [relative font-weight evidence](../evidence/css-relative-font-weight.md).
+- Before this target, exact `font-size: initial|inherit|unset` values were rejected. They now follow CSS Fonts Level 3 and CSS Cascade Level 3 defaulting, with the root inherited fallback matching Acrolium’s existing 16px `medium` baseline.
+- No per-node field or runtime performance claim was added. Font-family selection, `font` shorthand, placeholder font-metric overrides, full CSS Level 3, ECMAScript 2026, cross-platform runtime support, external-page scripts and overall production-browser readiness remain incomplete.
 
 ### Why this is a checkpoint
 
-The bounded font-weight behavior and docs are implemented, locally green, and the exact implementation commit has Luna High review. Continue the active `/goal`; Acrolium is not product-ready.
+This bounded behavior and its docs are implemented, covered by passing local checks and reviewed against the exact source commit. Continue the active `/goal`; Acrolium is not product-ready.
 
-### Next bounded target — CSS-wide `font-size` values
+### Next bounded target — CSS-wide `line-height` values
 
-Extend the existing `font-size` subset to accept exact case-insensitive `initial`, `inherit` and `unset`. CSS Fonts Level 3 marks `font-size` inherited and gives it the initial value `medium` ([font-size](https://www.w3.org/TR/css-fonts-3/#font-size-prop)); CSS Cascade Level 3 treats `unset` as `inherit` for inherited properties ([CSS-wide defaulting](https://www.w3.org/TR/css-cascade-3/#defaulting)). Acrolium’s existing `medium` mapping is 16px.
+Extend the existing `line-height` subset to accept exact case-insensitive `initial`, `inherit` and `unset`. CSS Inline Layout Level 3 defines `line-height` as inherited with initial value `normal` ([line-height](https://www.w3.org/TR/css-inline-3/#line-height-property)); CSS Cascade Level 3 treats `unset` as `inherit` for inherited properties ([CSS-wide defaulting](https://www.w3.org/TR/css3-cascade/#defaulting)).
 
-**Scope:** map `initial` to the existing `medium` absolute-size keyword and map `inherit`/`unset` to the parent’s computed size, falling back to the existing 16px medium baseline at the root. Preserve lengths, percentages, `em`, absolute-size and relative-size keywords, and the ordering that resolves `line-height` after `font-size`. Do not add font-family selection, `font` shorthand or placeholder font-metric overrides.
+**Scope:** map `initial` to the existing `LineHeight::Normal`; map `inherit` and `unset` to the parent’s computed line-height, using `normal` at the root. Preserve unitless-number inheritance, absolute-length inheritance, percentages and `em` resolving against the final same-element font size, candidate fallback on invalid/overflowing values, source order and importance.
 
-**Invariants:** preserve existing font-size/line-height resolution, source order and `!important`; add no computed-style field, per-node storage, cache or unbounded scratch. CSS-wide values are accepted only as exact whole values, case-insensitively.
+**Invariants:** retain deferred line-height resolution after font-size candidates; CSS-wide values are accepted only as exact whole values, case-insensitively; add no computed-style field, per-node state, cache or unbounded scratch. Keep existing `::placeholder` metric restrictions and unsupported `revert|revert-layer` behavior.
 
-**Acceptance:** parser tests cover exact case-insensitive values and malformed combinations; cascade tests cover parent size, root medium fallback, `initial`, `unset`, source order and importance; layout verifies reset/inherited sizes reach text measurement and fragments. Update the architecture, testing, performance and focused font-size evidence docs. Run focused tests, `./scripts/check-local.sh`, `./scripts/render-smoke.sh`, formatting, diff and no-CI checks, then obtain a fresh exact GPT-6 Luna High review before another commit.
+**Acceptance:** parser tests cover exact values, case handling and malformed combinations; cascade tests cover root fallback, inherited `normal`, unitless multipliers and absolute lengths, same-element font-size ordering, source order and `!important`; layout verifies inherited/reset values affect line metrics. Update architecture, testing, performance and line-height evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks; inspect the complete diff and obtain a fresh exact GPT-6 Luna High review before the following commit.
 
 ### Recommended first actions
 
-1. Inspect `font-size` parsing in `crates/acro-style/src/css.rs`, `resolve_font_size`, font-size application and `FontValueBasis` in `crates/acro-style/src/lib.rs`, plus existing font-size cascade/layout tests.
-2. Reconfirm the inherited property and `medium` initial value in the linked W3C CSS Fonts 3 and CSS Cascade 3 texts; preserve Acrolium’s documented 16px medium mapping.
-3. Implement the smallest parser/cascade/layout slice, run the specified checks, inspect the complete diff, commit atomically and wait for its exact-SHA Luna High review.
+1. Inspect `parse_line_height`, deferred candidate selection and `FontValueBasis` in `crates/acro-style/src/css.rs` and `crates/acro-style/src/lib.rs`, plus current line-height style and layout tests.
+2. Confirm the linked W3C initial/inherited definitions and preserve the current computed-value rules: percentage/`em` line heights become lengths while unitless numbers remain multipliers.
+3. Implement the smallest parser/cascade/layout slice, run the named checks, inspect and commit atomically, then wait for exact-SHA review.
 
 ### PR / CI constraints
 
