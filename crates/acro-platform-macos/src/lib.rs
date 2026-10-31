@@ -40,6 +40,7 @@ pub struct MacApplication;
 mod macos {
     use std::io::{Read, Write};
     use std::process::{Child, Command, Stdio};
+    use std::sync::mpsc::{Receiver, SyncSender, TryRecvError};
     use std::sync::{Arc, mpsc};
     use std::thread;
     use std::time::{Duration, Instant};
@@ -63,6 +64,24 @@ mod macos {
 
     use super::MacApplication;
 
+    const CLIPBOARD_PASTE_QUEUE_CAPACITY: usize = 4;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub struct PasteTargetToken {
+        document_generation: u64,
+        node_index: u32,
+    }
+
+    impl PasteTargetToken {
+        #[must_use]
+        pub const fn new(document_generation: u64, node_index: u32) -> Self {
+            Self {
+                document_generation,
+                node_index,
+            }
+        }
+    }
+
     pub trait MacWindowHandler: AcroApplicationHandler {
         fn window_created(&mut self, window: Arc<Window>);
 
@@ -80,9 +99,9 @@ mod macos {
             false
         }
 
-        /// Allows a user-triggered clipboard read for a focused writable page text control.
-        fn paste_allowed(&self) -> bool {
-            false
+        /// Identifies the focused writable page text control for a pending paste.
+        fn paste_target_token(&self) -> Option<PasteTargetToken> {
+            None
         }
 
         fn should_exit(&self) -> bool {
@@ -169,6 +188,7 @@ mod macos {
     pub enum MacApplicationError {
         EventLoop(EventLoopError),
         Window(OsError),
+        ClipboardWorker(std::io::Error),
     }
 
     impl std::fmt::Display for MacApplicationError {
@@ -176,6 +196,9 @@ mod macos {
             match self {
                 Self::EventLoop(error) => write!(f, "macOS event loop failed: {error}"),
                 Self::Window(error) => write!(f, "macOS window creation failed: {error}"),
+                Self::ClipboardWorker(error) => {
+                    write!(f, "macOS clipboard worker failed: {error}")
+                }
             }
         }
     }
@@ -193,6 +216,7 @@ mod macos {
         window_error: Option<OsError>,
         pointer_diagnostics: bool,
         next_text_input_commit_id: u64,
+        clipboard_paste_worker: Option<ClipboardPasteWorker>,
     }
 
     impl NativeApplication<'_> {
@@ -209,22 +233,32 @@ mod macos {
             self.submit_text_commit(window, text, false);
         }
 
-        fn submit_clipboard_paste(&mut self, window: WindowId) {
-            self.submit_clipboard_paste_with(window, read_text_from_clipboard);
+        fn submit_clipboard_paste(&mut self, window: WindowId) -> bool {
+            let Some(target) = self.handler.paste_target_token() else {
+                return false;
+            };
+            let Some(worker) = self.clipboard_paste_worker.as_ref() else {
+                return false;
+            };
+            worker.try_submit(ClipboardPasteRequest { window, target })
         }
 
-        fn submit_clipboard_paste_with(
-            &mut self,
-            window: WindowId,
-            read_clipboard: impl FnOnce() -> std::io::Result<Option<String>>,
-        ) {
-            if !self.handler.paste_allowed() {
-                return;
+        fn dispatch_clipboard_paste_completions(&mut self) {
+            while let Some(Ok(completion)) = self
+                .clipboard_paste_worker
+                .as_ref()
+                .map(ClipboardPasteWorker::try_take_completion)
+            {
+                self.dispatch_clipboard_paste_completion(completion);
             }
-            let Ok(Some(text)) = read_clipboard() else {
-                return;
-            };
-            self.submit_text_commit(window, &text, true);
+        }
+
+        fn dispatch_clipboard_paste_completion(&mut self, completion: ClipboardPasteCompletion) {
+            if self.handler.paste_target_token() == Some(completion.request.target) {
+                if let Some(text) = completion.text {
+                    self.submit_text_commit(completion.request.window, &text, true);
+                }
+            }
         }
 
         fn submit_text_commit(&mut self, window: WindowId, text: &str, paste: bool) {
@@ -446,7 +480,7 @@ mod macos {
                             shift: self.pressed_modifiers.shift,
                         });
                         if key == KeyboardKey::Paste {
-                            self.submit_clipboard_paste(acro_window);
+                            let _ = self.submit_clipboard_paste(acro_window);
                         }
                     }
                 }
@@ -513,6 +547,7 @@ mod macos {
 
     impl NativeApplication<'_> {
         fn dispatch_user_wakeup(&mut self) {
+            self.dispatch_clipboard_paste_completions();
             self.handler.user_wakeup();
             self.sync_cursor();
             self.sync_ime_allowed();
@@ -556,6 +591,63 @@ mod macos {
         Empty,
         InvalidUtf8,
         TooLarge,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct ClipboardPasteRequest {
+        window: WindowId,
+        target: PasteTargetToken,
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct ClipboardPasteCompletion {
+        request: ClipboardPasteRequest,
+        text: Option<String>,
+    }
+
+    struct ClipboardPasteWorker {
+        request_sender: SyncSender<ClipboardPasteRequest>,
+        completion_receiver: Receiver<ClipboardPasteCompletion>,
+    }
+
+    impl ClipboardPasteWorker {
+        fn spawn(
+            wake_event_loop: Arc<dyn Fn() + Send + Sync>,
+            read_clipboard: impl Fn() -> std::io::Result<Option<String>> + Send + 'static,
+        ) -> std::io::Result<Self> {
+            let (request_sender, request_receiver) =
+                mpsc::sync_channel(CLIPBOARD_PASTE_QUEUE_CAPACITY);
+            let (completion_sender, completion_receiver) =
+                mpsc::sync_channel(CLIPBOARD_PASTE_QUEUE_CAPACITY);
+            drop(
+                thread::Builder::new()
+                    .name("acro-clipboard-paste".to_owned())
+                    .spawn(move || {
+                        while let Ok(request) = request_receiver.recv() {
+                            let text = read_clipboard().ok().flatten();
+                            if completion_sender
+                                .send(ClipboardPasteCompletion { request, text })
+                                .is_err()
+                            {
+                                break;
+                            }
+                            wake_event_loop();
+                        }
+                    })?,
+            );
+            Ok(Self {
+                request_sender,
+                completion_receiver,
+            })
+        }
+
+        fn try_submit(&self, request: ClipboardPasteRequest) -> bool {
+            self.request_sender.try_send(request).is_ok()
+        }
+
+        fn try_take_completion(&self) -> Result<ClipboardPasteCompletion, TryRecvError> {
+            self.completion_receiver.try_recv()
+        }
     }
 
     fn read_bounded_clipboard_text(mut reader: impl Read) -> std::io::Result<ClipboardRead> {
@@ -915,9 +1007,13 @@ mod macos {
             let event_loop = EventLoop::new().map_err(MacApplicationError::EventLoop)?;
             event_loop.set_control_flow(ControlFlow::Wait);
             let proxy = event_loop.create_proxy();
-            handler.set_event_loop_waker(Arc::new(move || {
+            let wake_event_loop: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
                 let _ = proxy.send_event(());
-            }));
+            });
+            handler.set_event_loop_waker(Arc::clone(&wake_event_loop));
+            let clipboard_paste_worker =
+                ClipboardPasteWorker::spawn(wake_event_loop, read_text_from_clipboard)
+                    .map_err(MacApplicationError::ClipboardWorker)?;
             let pointer_diagnostics = handler.pointer_diagnostics_enabled();
             let mut application = NativeApplication {
                 handler,
@@ -930,6 +1026,7 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics,
                 next_text_input_commit_id: 1,
+                clipboard_paste_worker: Some(clipboard_paste_worker),
             };
             event_loop
                 .run_app(&mut application)
@@ -971,7 +1068,9 @@ mod macos {
         };
         use std::io::Cursor;
         use std::process::{Command, Stdio};
-        use std::sync::Arc;
+        use std::sync::mpsc::TryRecvError;
+        use std::sync::{Arc, mpsc};
+        use std::thread;
         use std::time::{Duration, Instant};
         use winit::event::MouseScrollDelta;
         use winit::event::{MouseButton, WindowEvent};
@@ -979,10 +1078,11 @@ mod macos {
         use winit::window::CursorIcon;
 
         use super::{
-            ClipboardRead, MAX_PLATFORM_TEXT_COMMIT_BYTES, MacWindowHandler, NativeApplication,
-            NativePointerPosition, PressedModifiers, committed_text_chunks, cursor_icon,
-            cursor_is_visible, key_up_event, logical_pointer_position, map_button, map_key,
-            map_pinch_delta, map_scroll_delta, read_bounded_clipboard_child,
+            ClipboardPasteCompletion, ClipboardPasteRequest, ClipboardPasteWorker, ClipboardRead,
+            MAX_PLATFORM_TEXT_COMMIT_BYTES, MacWindowHandler, NativeApplication,
+            NativePointerPosition, PasteTargetToken, PressedModifiers, committed_text_chunks,
+            cursor_icon, cursor_is_visible, key_up_event, logical_pointer_position, map_button,
+            map_key, map_pinch_delta, map_scroll_delta, read_bounded_clipboard_child,
             read_bounded_clipboard_text, repeats_when_held,
         };
 
@@ -994,7 +1094,7 @@ mod macos {
         #[derive(Default)]
         struct InputRecorder {
             ime_allowed: bool,
-            paste_allowed: bool,
+            paste_target: Option<PasteTargetToken>,
             events: Vec<PlatformEvent>,
         }
 
@@ -1011,8 +1111,8 @@ mod macos {
                 self.ime_allowed
             }
 
-            fn paste_allowed(&self) -> bool {
-                self.paste_allowed
+            fn paste_target_token(&self) -> Option<PasteTargetToken> {
+                self.paste_target
             }
         }
 
@@ -1042,6 +1142,7 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 1,
+                clipboard_paste_worker: None,
             };
             let first = SurfaceMetrics {
                 logical_size: Size::new(400.0, 300.0),
@@ -1082,6 +1183,7 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 1,
+                clipboard_paste_worker: None,
             };
 
             application.dispatch_user_wakeup();
@@ -1104,6 +1206,7 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 1,
+                clipboard_paste_worker: None,
             };
             let first = SurfaceMetrics {
                 logical_size: Size::new(400.0, 300.0),
@@ -1167,6 +1270,7 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 41,
+                clipboard_paste_worker: None,
             };
 
             assert_eq!(application.allocate_text_input_commit_id(), Some(41));
@@ -1291,22 +1395,22 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 41,
+                clipboard_paste_worker: None,
             };
-            let mut read_attempted = false;
-            denied_application.submit_clipboard_paste_with(window, || {
-                read_attempted = true;
-                Ok(Some("denied".to_owned()))
-            });
-            assert!(!read_attempted);
+            assert!(!denied_application.submit_clipboard_paste(window));
             assert_eq!(denied_application.next_text_input_commit_id, 41);
             drop(denied_application);
             assert!(denied_handler.events.is_empty());
 
             let mut allowed_handler = InputRecorder {
-                paste_allowed: true,
+                paste_target: Some(PasteTargetToken::new(5, 2)),
                 ..InputRecorder::default()
             };
             let text = "東京".repeat(80);
+            let worker_text = text.clone();
+            let worker =
+                ClipboardPasteWorker::spawn(Arc::new(|| {}), move || Ok(Some(worker_text.clone())))
+                    .expect("clipboard worker starts");
             let mut allowed_application = NativeApplication {
                 handler: &mut allowed_handler,
                 window: None,
@@ -1318,8 +1422,15 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 41,
+                clipboard_paste_worker: Some(worker),
             };
-            allowed_application.submit_clipboard_paste_with(window, || Ok(Some(text.clone())));
+            assert!(allowed_application.submit_clipboard_paste(window));
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while allowed_application.next_text_input_commit_id == 41 {
+                allowed_application.dispatch_clipboard_paste_completions();
+                assert!(Instant::now() < deadline, "clipboard result arrives");
+                thread::yield_now();
+            }
             assert_eq!(allowed_application.next_text_input_commit_id, 42);
             drop(allowed_application);
             let mut joined = String::new();
@@ -1344,6 +1455,100 @@ mod macos {
         }
 
         #[test]
+        fn clipboard_worker_does_not_block_submission_on_the_reader() {
+            let (started_sender, started_receiver) = mpsc::sync_channel(1);
+            let (release_sender, release_receiver) = mpsc::sync_channel(1);
+            let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+            let wake_event_loop = Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            });
+            let worker = ClipboardPasteWorker::spawn(wake_event_loop, move || {
+                started_sender
+                    .send(())
+                    .map_err(|_| std::io::Error::other("test reader start receiver closed"))?;
+                let text = release_receiver
+                    .recv()
+                    .map_err(|_| std::io::Error::other("test reader release sender closed"))?;
+                Ok(Some(text))
+            })
+            .expect("clipboard worker starts");
+            let request = ClipboardPasteRequest {
+                window: WindowId::new(7),
+                target: PasteTargetToken::new(5, 2),
+            };
+            let (submitted_sender, submitted_receiver) = mpsc::sync_channel(1);
+            let (completion_sender, completion_receiver) = mpsc::sync_channel(1);
+            let submitter = thread::spawn(move || {
+                let submitted = worker.try_submit(request);
+                let _ = submitted_sender.send(submitted);
+                let deadline = Instant::now() + Duration::from_secs(1);
+                loop {
+                    match worker.try_take_completion() {
+                        Ok(completion) => {
+                            let _ = completion_sender.send(completion);
+                            break;
+                        }
+                        Err(TryRecvError::Empty) if Instant::now() < deadline => {
+                            thread::yield_now();
+                        }
+                        Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
+                    }
+                }
+            });
+
+            started_receiver
+                .recv_timeout(Duration::from_secs(1))
+                .expect("reader runs on the clipboard worker");
+            let submitted_before_release = submitted_receiver.try_recv().ok();
+            release_sender
+                .send("clipboard text".to_owned())
+                .expect("reader release is accepted");
+            assert_eq!(submitted_before_release, Some(true));
+            let completion = completion_receiver
+                .recv_timeout(Duration::from_secs(1))
+                .expect("reader completion is returned");
+            assert_eq!(completion.request, request);
+            assert_eq!(completion.text.as_deref(), Some("clipboard text"));
+            wake_receiver
+                .recv_timeout(Duration::from_secs(1))
+                .expect("completion wakes the event loop");
+            submitter.join().expect("clipboard submitter exits");
+        }
+
+        #[test]
+        fn clipboard_completion_is_dropped_after_the_focused_target_changes() {
+            let mut handler = InputRecorder {
+                paste_target: Some(PasteTargetToken::new(6, 9)),
+                ..InputRecorder::default()
+            };
+            let mut application = NativeApplication {
+                handler: &mut handler,
+                window: None,
+                pending_resize: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: false,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 41,
+                clipboard_paste_worker: None,
+            };
+            let completion = ClipboardPasteCompletion {
+                request: ClipboardPasteRequest {
+                    window: WindowId::new(7),
+                    target: PasteTargetToken::new(5, 2),
+                },
+                text: Some("stale paste".to_owned()),
+            };
+
+            application.dispatch_clipboard_paste_completion(completion);
+
+            drop(application);
+            assert!(handler.events.is_empty());
+        }
+
+        #[test]
         fn ime_commits_are_focus_gated_and_emit_one_bounded_ordered_transaction() {
             let window = WindowId::new(7);
             let text = format!("{}{}", ("x".repeat(126) + "😀").repeat(61), "x".repeat(70));
@@ -1360,6 +1565,7 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 41,
+                clipboard_paste_worker: None,
             };
 
             unfocused_application.submit_ime_commit(window, &text);
@@ -1383,6 +1589,7 @@ mod macos {
                 window_error: None,
                 pointer_diagnostics: false,
                 next_text_input_commit_id: 41,
+                clipboard_paste_worker: None,
             };
 
             focused_application.submit_ime_commit(window, &oversized);
@@ -1756,7 +1963,7 @@ mod macos {
 pub use macos::Error as MacApplicationError;
 
 #[cfg(target_os = "macos")]
-pub use macos::{MacPointerSample, MacWindowHandler};
+pub use macos::{MacPointerSample, MacWindowHandler, PasteTargetToken};
 
 #[cfg(target_os = "macos")]
 pub use winit::window::Window as MacWindow;

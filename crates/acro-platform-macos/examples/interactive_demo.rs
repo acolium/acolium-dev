@@ -43,7 +43,8 @@ mod demo {
     use acro_platform_macos::{
         ImageLoadCompletion, ImageLoadRequest, ImageLoader, MacApplication, MacPointerSample,
         MacWindow, MacWindowHandler, MainDocumentFetchError, MainDocumentLoadCompletion,
-        MainDocumentLoader, StylesheetLoadCompletion, StylesheetLoadRequest, StylesheetLoader,
+        MainDocumentLoader, PasteTargetToken, StylesheetLoadCompletion, StylesheetLoadRequest,
+        StylesheetLoader,
     };
     use acro_scene::{
         OverlayRect, Scene, SceneBlockScrollPort, SceneGeneration, SceneHit, ScrollbarOverlayRect,
@@ -10465,8 +10466,11 @@ mod demo {
                         || self.model.focused_select_typeahead_target().is_some()))
         }
 
-        fn paste_allowed(&self) -> bool {
-            self.model.focused_writable_text_input_target().is_some()
+        fn paste_target_token(&self) -> Option<PasteTargetToken> {
+            let generation = self.model.document_generation()?.get();
+            let target = self.model.focused_writable_text_input_target()?;
+            let node_index = u32::try_from(target.index()).ok()?;
+            Some(PasteTargetToken::new(generation, node_index))
         }
 
         fn window_created(&mut self, window: Arc<MacWindow>) {
@@ -15187,14 +15191,14 @@ mod demo {
                     chunk_count: 1,
                 }),
             );
-            assert!(MacWindowHandler::paste_allowed(&application));
+            assert!(MacWindowHandler::paste_target_token(&application).is_some());
             {
                 let document = &mut application.model.retained_document.as_mut().unwrap().1;
                 document
                     .set_element_attribute_value(target, "readonly", "")
                     .unwrap();
             }
-            assert!(!MacWindowHandler::paste_allowed(&application));
+            assert!(MacWindowHandler::paste_target_token(&application).is_none());
             application
                 .model
                 .retained_document
@@ -15216,7 +15220,7 @@ mod demo {
 
             application.model.chrome_focus = None;
             let listbox = focus_fixture_keyboard_listbox(&mut application.model);
-            assert!(!MacWindowHandler::paste_allowed(&application));
+            assert!(MacWindowHandler::paste_target_token(&application).is_none());
             assert_eq!(application.model.focus_target(), Some(listbox));
         }
 
