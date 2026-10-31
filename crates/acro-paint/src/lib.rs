@@ -5755,6 +5755,76 @@ mod tests {
     }
 
     #[test]
+    fn inherited_border_shorthands_reach_rectangular_and_rounded_paint() {
+        let colors = [
+            Color::rgb(18, 52, 86),
+            Color::rgb(0, 128, 0),
+            Color::rgb(0, 0, 255),
+            Color::rgb(255, 255, 0),
+        ];
+        let widths = [1.0, 0.0, 3.0, 4.0];
+        let sides = [true, false, true, true];
+        let document = parse(
+            "<div style='color:#123456;visibility:hidden;border-width:1px 2px 3px 4px;border-style:solid hidden solid solid;border-color:currentColor green blue yellow'><div id='rect-inherit' style='visibility:visible;width:40px;height:20px;border:4px solid red;border:inherit'></div><div id='rect-explicit' style='visibility:visible;width:40px;height:20px;border-width:1px 2px 3px 4px;border-style:solid hidden solid solid;border-color:#123456 green blue yellow'></div><div id='rounded-inherit' style='visibility:visible;width:40px;height:20px;border:4px solid red;border:inherit;border-radius:8px'></div><div id='rounded-explicit' style='visibility:visible;width:40px;height:20px;border-width:1px 2px 3px 4px;border-style:solid hidden solid solid;border-color:#123456 green blue yellow;border-radius:8px'></div></div>",
+        )
+        .unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let rect_inherit_node = node_for("rect-inherit");
+        let rect_explicit_node = node_for("rect-explicit");
+        let rounded_inherit_node = node_for("rounded-inherit");
+        let rounded_explicit_node = node_for("rounded-explicit");
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 180.0), &FixedMeasurer).unwrap();
+        let fragment_for = |node| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let rect_inherit = fragment_for(rect_inherit_node);
+        let rect_explicit = fragment_for(rect_explicit_node);
+        let rounded_inherit = fragment_for(rounded_inherit_node);
+        let rounded_explicit = fragment_for(rounded_explicit_node);
+        let display = build_display_list(&layout);
+        let outer_for = |fragment: &acro_layout::BoxFragment| {
+            acro_geometry::RoundedRect::masked(
+                fragment.rect,
+                fragment.border_radii,
+                fragment.border_radius_corners,
+            )
+        };
+
+        for (inherited, explicit) in [
+            (rect_inherit, rect_explicit),
+            (rounded_inherit, rounded_explicit),
+        ] {
+            assert_eq!(inherited.rect.size, explicit.rect.size);
+            assert_eq!(inherited.border.widths, [1.0, 2.0, 3.0, 4.0]);
+            assert_eq!(inherited.border.used_widths(), widths);
+            assert_eq!(inherited.border.styles, explicit.border.styles);
+            assert_eq!(inherited.border.colors, colors);
+            assert_eq!(inherited.border.widths, explicit.border.widths);
+            let outer = outer_for(inherited);
+            assert!(display.commands.iter().any(|command| matches!(command,
+                DisplayCommand::FillRoundedBorder { outer: command_outer, inner, solid_sides: command_sides, colors: command_colors }
+                    if *command_outer == outer
+                        && *inner == outer.inset(widths)
+                        && *command_sides == sides
+                        && *command_colors == colors)));
+        }
+    }
+
+    #[test]
     fn physical_border_side_shorthands_reach_asymmetric_painted_ring() {
         let colors = [
             Color::rgb(255, 0, 0),

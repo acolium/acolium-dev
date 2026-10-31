@@ -211,6 +211,28 @@ impl Border {
         }
     }
 
+    fn inherit_all(&mut self, parent: Option<Self>) {
+        if let Some(parent) = parent {
+            self.widths = parent.widths;
+            self.styles = parent.styles;
+            self.set_colors(parent.colors.map(Some));
+        } else {
+            *self = Self::default();
+        }
+    }
+
+    fn inherit_side(&mut self, side: usize, parent: Option<Self>) {
+        if let Some(parent) = parent {
+            self.widths[side] = parent.widths[side];
+            self.styles[side] = parent.styles[side];
+            self.set_color(side, Some(parent.colors[side]));
+        } else {
+            self.widths[side] = 3.0;
+            self.styles[side] = BorderStyle::None;
+            self.set_color(side, None);
+        }
+    }
+
     fn set_color(&mut self, index: usize, color: Option<Color>) {
         if let Some(color) = color {
             self.colors[index] = color;
@@ -1726,17 +1748,16 @@ fn compute_styles_with_resolver(
                 {
                     apply_text_input_user_agent_style(&mut computed);
                 }
-                let inherited_border_colors = node
+                let inherited_border = node
                     .parent()
                     .and_then(|parent| resolver_document.node(parent))
                     .filter(|parent| matches!(parent.kind(), NodeKind::Element(_)))
-                    .map(|_| inherited.border.colors.map(Some))
-                    .unwrap_or([None; 4]);
+                    .map(|_| inherited.border);
                 let mut cascade_scratch = CandidateScratch {
                     inherited_color: inherited.color,
                     inherited_background: inherited.background,
                     inherited_background_clip: inherited.background_clip,
-                    inherited_border_colors,
+                    inherited_border,
                     ..CandidateScratch::default()
                 };
                 candidates.clear();
@@ -2651,31 +2672,40 @@ fn apply_property(
         Property::OutlineStyle(value) => style.outline.style = value,
         Property::OutlineWidth(value) => style.outline.width = value,
         Property::OutlineOffset(value) => style.outline.offset = value,
+        Property::BorderInherit => style.border.inherit_all(scratch.inherited_border),
+        Property::BorderTopInherit => style.border.inherit_side(0, scratch.inherited_border),
+        Property::BorderRightInherit => style.border.inherit_side(1, scratch.inherited_border),
+        Property::BorderBottomInherit => style.border.inherit_side(2, scratch.inherited_border),
+        Property::BorderLeftInherit => style.border.inherit_side(3, scratch.inherited_border),
         Property::BorderColor(values) => style.border.set_colors(values),
-        Property::BorderColorInherit => style.border.set_colors(scratch.inherited_border_colors),
+        Property::BorderColorInherit => style.border.set_colors(
+            scratch
+                .inherited_border
+                .map_or([None; 4], |border| border.colors.map(Some)),
+        ),
         Property::BorderTopColor(value) => style.border.set_color(0, value),
         Property::BorderTopColorInherit => {
             style
                 .border
-                .set_color(0, scratch.inherited_border_colors[0]);
+                .set_color(0, scratch.inherited_border.map(|border| border.colors[0]));
         }
         Property::BorderRightColor(value) => style.border.set_color(1, value),
         Property::BorderRightColorInherit => {
             style
                 .border
-                .set_color(1, scratch.inherited_border_colors[1]);
+                .set_color(1, scratch.inherited_border.map(|border| border.colors[1]));
         }
         Property::BorderBottomColor(value) => style.border.set_color(2, value),
         Property::BorderBottomColorInherit => {
             style
                 .border
-                .set_color(2, scratch.inherited_border_colors[2]);
+                .set_color(2, scratch.inherited_border.map(|border| border.colors[2]));
         }
         Property::BorderLeftColor(value) => style.border.set_color(3, value),
         Property::BorderLeftColorInherit => {
             style
                 .border
-                .set_color(3, scratch.inherited_border_colors[3]);
+                .set_color(3, scratch.inherited_border.map(|border| border.colors[3]));
         }
         Property::BorderStyles(value) => style.border.styles = value,
         Property::BorderTopStyle(value) => style.border.styles[0] = value,
@@ -2898,7 +2928,7 @@ struct CandidateScratch {
     inherited_color: Color,
     inherited_background: Color,
     inherited_background_clip: BackgroundClip,
-    inherited_border_colors: [Option<Color>; 4],
+    inherited_border: Option<Border>,
     position_offsets: PositionOffsetScratch,
     // The outer option marks a winning declaration; inner None means currentColor.
     text_decoration_color: Option<Option<Color>>,
@@ -6241,6 +6271,158 @@ mod tests {
         assert_eq!(side_important_last.colors[0], Color::rgb(18, 52, 86));
         assert_eq!(side_important_last.styles[1..], [BorderStyle::Solid; 3]);
         assert_eq!(side_important_last.colors[1..], [red; 3]);
+    }
+
+    #[test]
+    fn border_shorthand_inherit_copies_parent_computed_values_and_follows_cascade() {
+        let parent_color = Color::rgb(17, 34, 51);
+        let green = Color::rgb(0, 128, 0);
+        let blue = Color::rgb(0, 0, 255);
+        let yellow = Color::rgb(255, 255, 0);
+        let purple = Color::rgb(128, 0, 128);
+        let orange = Color::rgb(255, 165, 0);
+        let black = Color::rgb(0, 0, 0);
+        let white = Color::rgb(255, 255, 255);
+        let document = parse(
+            "<html id='root' style='color:#abcdef;border:inherit;border-right:4px solid red;border-left:inherit'><body><div id='parent' style='color:#112233;border-width:7px 8px 9px 10px;border-style:solid hidden none solid;border-color:currentColor green blue yellow'><div id='all' style='color:#654321;border:2px solid purple;border:inherit'></div><div id='top' style='border-width:2px 11px 12px 13px;border-style:hidden solid none solid;border-color:purple orange black white;border-top:inherit'></div><div id='right' style='border-width:2px 11px 12px 13px;border-style:hidden solid none solid;border-color:purple orange black white;border-right:inherit'></div><div id='bottom' style='border-width:2px 11px 12px 13px;border-style:hidden solid none solid;border-color:purple orange black white;border-bottom:inherit'></div><div id='left' style='border-width:2px 11px 12px 13px;border-style:hidden solid none solid;border-color:purple orange black white;border-left:inherit'></div><div id='order-first' style='border:inherit;border:2px solid green'></div><div id='order-last' style='border:2px solid green;border:inherit'></div><div id='important-first' style='border:2px solid green !important;border:inherit'></div><div id='important-last' style='border:2px solid green;border:inherit !important'></div><div id='side-important-first' style='border-top:2px solid green !important;border-top:inherit'></div><div id='side-important-last' style='border-top:2px solid green;border-top:inherit !important'></div></div><div id='root-reset' style='color:#abcdef;border:2px solid red;border:inherit'></div><div id='body-side' style='color:#abcdef;border:4px solid red;border-left:inherit'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let border_for = |target: &str| styles.get(node_with_id(&document, target)).border;
+        let parent_widths = [7.0, 8.0, 9.0, 10.0];
+        let parent_styles = [
+            BorderStyle::Solid,
+            BorderStyle::Hidden,
+            BorderStyle::None,
+            BorderStyle::Solid,
+        ];
+        let parent_colors = [parent_color, green, blue, yellow];
+
+        let root = border_for("root");
+        assert_eq!(root.widths, [3.0, 4.0, 3.0, 3.0]);
+        assert_eq!(
+            root.styles,
+            [
+                BorderStyle::None,
+                BorderStyle::Solid,
+                BorderStyle::None,
+                BorderStyle::None
+            ]
+        );
+        assert_eq!(
+            root.colors,
+            [
+                Color::rgb(171, 205, 239),
+                Color::rgb(255, 0, 0),
+                Color::rgb(171, 205, 239),
+                Color::rgb(171, 205, 239)
+            ]
+        );
+
+        let all = border_for("all");
+        assert_eq!(all.widths, parent_widths);
+        assert_eq!(all.styles, parent_styles);
+        assert_eq!(all.colors, parent_colors);
+
+        let side_expectations = [
+            (
+                "top",
+                [7.0, 11.0, 12.0, 13.0],
+                [
+                    BorderStyle::Solid,
+                    BorderStyle::Solid,
+                    BorderStyle::None,
+                    BorderStyle::Solid,
+                ],
+                [parent_color, orange, black, white],
+            ),
+            (
+                "right",
+                [2.0, 8.0, 12.0, 13.0],
+                [
+                    BorderStyle::Hidden,
+                    BorderStyle::Hidden,
+                    BorderStyle::None,
+                    BorderStyle::Solid,
+                ],
+                [purple, green, black, white],
+            ),
+            (
+                "bottom",
+                [2.0, 11.0, 9.0, 13.0],
+                [
+                    BorderStyle::Hidden,
+                    BorderStyle::Solid,
+                    BorderStyle::None,
+                    BorderStyle::Solid,
+                ],
+                [purple, orange, blue, white],
+            ),
+            (
+                "left",
+                [2.0, 11.0, 12.0, 10.0],
+                [
+                    BorderStyle::Hidden,
+                    BorderStyle::Solid,
+                    BorderStyle::None,
+                    BorderStyle::Solid,
+                ],
+                [purple, orange, black, yellow],
+            ),
+        ];
+        for (target, widths, styles, colors) in side_expectations {
+            let border = border_for(target);
+            assert_eq!(border.widths, widths, "{target} width");
+            assert_eq!(border.styles, styles, "{target} style");
+            assert_eq!(border.colors, colors, "{target} color");
+        }
+
+        let order_first = border_for("order-first");
+        assert_eq!(order_first.widths, [2.0; 4]);
+        assert_eq!(order_first.styles, [BorderStyle::Solid; 4]);
+        assert_eq!(order_first.colors, [green; 4]);
+        let order_last = border_for("order-last");
+        assert_eq!(order_last.widths, parent_widths);
+        assert_eq!(order_last.styles, parent_styles);
+        assert_eq!(order_last.colors, parent_colors);
+
+        let important_first = border_for("important-first");
+        assert_eq!(important_first.widths, [2.0; 4]);
+        assert_eq!(important_first.styles, [BorderStyle::Solid; 4]);
+        assert_eq!(important_first.colors, [green; 4]);
+        let important_last = border_for("important-last");
+        assert_eq!(important_last.widths, parent_widths);
+        assert_eq!(important_last.styles, parent_styles);
+        assert_eq!(important_last.colors, parent_colors);
+        assert_eq!(border_for("side-important-first").widths[0], 2.0);
+        assert_eq!(border_for("side-important-first").colors[0], green);
+        assert_eq!(border_for("side-important-last").widths[0], 7.0);
+        assert_eq!(border_for("side-important-last").colors[0], parent_color);
+
+        let root_reset = border_for("root-reset");
+        assert_eq!(root_reset.widths, [3.0; 4]);
+        assert_eq!(root_reset.styles, [BorderStyle::None; 4]);
+        assert_eq!(root_reset.colors, [Color::rgb(171, 205, 239); 4]);
+        let root_side = border_for("body-side");
+        assert_eq!(root_side.widths, [4.0, 4.0, 4.0, 3.0]);
+        assert_eq!(
+            root_side.styles,
+            [
+                BorderStyle::Solid,
+                BorderStyle::Solid,
+                BorderStyle::Solid,
+                BorderStyle::None
+            ]
+        );
+        assert_eq!(
+            root_side.colors,
+            [
+                Color::rgb(255, 0, 0),
+                Color::rgb(255, 0, 0),
+                Color::rgb(255, 0, 0),
+                Color::rgb(171, 205, 239)
+            ]
+        );
     }
 
     #[test]
