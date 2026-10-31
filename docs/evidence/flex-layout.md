@@ -6,6 +6,8 @@ The `flex_layout` benchmark compares identical nowrap rows with `justify-content
 
 Exact CSS-wide `align-self` values are documented in [align-self CSS-wide evidence](css-align-self-css-wide.md); they preserve the existing flex-item alignment path.
 
+Exact CSS-wide `align-items` values are documented in [align-items CSS-wide evidence](css-align-items-css-wide.md); they preserve the existing container-to-item alignment path.
+
 The `flex-flow` shorthand sets the supported `flex-direction` and `flex-wrap` subsets. It accepts one component or one of each in either order; an omitted component resets to `row` or `nowrap`. Duplicate components and unsupported values reject the declaration atomically. Exact case-insensitive CSS-wide `initial|unset` set `row nowrap`; `inherit` copies both parent computed values with `row nowrap` root fallback. Ordinary source order and `!important` apply to both longhands. The grammar follows [CSS Flexible Box Layout Level 1, section 5.3](https://www.w3.org/TR/css-flexbox-1/#flex-flow-property). See [flex-flow CSS-wide evidence](css-flex-flow-css-wide.md).
 
 ## Implemented subset

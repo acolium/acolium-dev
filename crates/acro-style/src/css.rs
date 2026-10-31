@@ -138,6 +138,7 @@ pub(super) enum Property {
     AlignContent(AlignContent),
     AlignContentInherit,
     AlignItems(AlignItems),
+    AlignItemsInherit,
     AlignSelf(AlignSelf),
     AlignSelfInherit,
     RowGap(LengthPercentage),
@@ -3909,6 +3910,14 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "align-items" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::AlignItemsInherit]
+            }
+            "align-items"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::AlignItems(AlignItems::Stretch)]
+            }
             "align-items" => match value.to_ascii_lowercase().as_str() {
                 "flex-start" => Some(Property::AlignItems(AlignItems::FlexStart)),
                 "start" => Some(Property::AlignItems(AlignItems::Start)),
@@ -6059,9 +6068,9 @@ mod tests {
         parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
-        AlignContent, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor,
-        FlexBasis, FlexDirection, FlexWrap, LengthPercentage, MediaViewport, ObjectFit,
-        ObjectPosition, OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior,
+        AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
+        Color, Cursor, FlexBasis, FlexDirection, FlexWrap, LengthPercentage, MediaViewport,
+        ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior,
         OverscrollBehaviorValue, PointerEvents, Position, RadiusPair, ScrollbarColorValue,
         ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
         TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
@@ -7996,6 +8005,25 @@ mod tests {
         );
         assert!(parse_declarations(
             "align-self: initial center; align-self: inherit flex-start; align-self: unset reverse; align-self: initially; align-self: normal; align-self: revert; align-self: revert-layer"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_align_items_css_wide_values_as_exact_case_insensitive_keywords() {
+        assert_eq!(
+            parse_declarations(
+                "align-items: INITIAL; align-items: unset; align-items: InHeRiT; align-items: center"
+            ),
+            [
+                Property::AlignItems(AlignItems::Stretch),
+                Property::AlignItems(AlignItems::Stretch),
+                Property::AlignItemsInherit,
+                Property::AlignItems(AlignItems::Center),
+            ]
+        );
+        assert!(parse_declarations(
+            "align-items: initial center; align-items: inherit flex-start; align-items: unset reverse; align-items: initially; align-items: normal; align-items: revert; align-items: revert-layer"
         )
         .is_empty());
     }

@@ -261,3 +261,5 @@ CSS-wide `flex-flow` reuses the computed direction and wrap values already prese
 CSS-wide `align-content` reuses the computed alignment in the style-pass-local inherited-value basis. It adds no retained style fields, per-node state or heap buffers. Parser/style latency and allocation impact were not measured. See [align-content CSS-wide evidence](../evidence/css-align-content-css-wide.md).
 
 CSS-wide `align-self` reuses the computed self-alignment in the style-pass-local inherited-value basis. It adds no retained style fields, per-node state or heap buffers. Parser/style latency and allocation impact were not measured. See [align-self CSS-wide evidence](../evidence/css-align-self-css-wide.md).
+
+CSS-wide `align-items` reuses the computed container alignment in the style-pass-local inherited-value basis. It adds no retained `ComputedStyle` field, per-node state or heap buffer. Parser/style latency and allocation impact were not measured. See [align-items CSS-wide evidence](../evidence/css-align-items-css-wide.md).

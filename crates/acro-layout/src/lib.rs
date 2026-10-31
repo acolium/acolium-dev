@@ -10476,6 +10476,31 @@ mod tests {
     }
 
     #[test]
+    fn flex_align_items_inherit_reaches_auto_aligned_nested_items() {
+        let document = parse(
+            "<div style='display:flex;width:100px;height:40px;align-items:flex-end'><div id='inherit' style='display:flex;width:20px;height:20px;align-items:inherit'><div id='inherited-item' style='width:10px;height:5px'></div></div><div id='initial' style='display:flex;width:20px;height:20px;align-items:initial'><div id='initial-item' style='width:10px;height:5px'></div></div><div id='unset' style='display:flex;width:20px;height:20px;align-items:unset'><div id='unset-item' style='width:10px;height:5px'></div></div><div id='omitted' style='display:flex;width:20px;height:20px'><div id='omitted-item' style='width:10px;height:5px'></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 60.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("inherit"), Rect::new(0.0, 20.0, 20.0, 20.0));
+        assert_eq!(rect("inherited-item"), Rect::new(0.0, 35.0, 10.0, 5.0));
+        assert_eq!(rect("initial-item"), Rect::new(20.0, 20.0, 10.0, 5.0));
+        assert_eq!(rect("unset-item"), Rect::new(40.0, 20.0, 10.0, 5.0));
+        assert_eq!(rect("omitted-item"), Rect::new(60.0, 20.0, 10.0, 5.0));
+    }
+
+    #[test]
     fn single_line_flex_justification_handles_negative_free_space_and_centering() {
         for (justify, expected) in [
             ("flex-start", [0.0, 20.0]),
