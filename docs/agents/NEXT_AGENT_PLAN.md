@@ -11,7 +11,7 @@
 
 ### Target completed — `color: currentColor`
 
-Case-insensitive `color: currentColor` follows CSS Color Level 3's special rule and uses the inherited computed text color after the full cascade. It can override a link's user-agent blue, honors source order and importance, and uses the originating control's computed color in the supported placeholder path. Resolution uses per-element stack-local cascade scratch; no retained `ComputedStyle` field, layout geometry or cache was added. The paint regression confirms resolved text color reaches paint output. See [CSS Color 3 color evidence](../evidence/css-rgb-color.md).
+Case-insensitive `color: currentColor` follows CSS Color Level 3's special rule and uses the inherited computed text color after the full cascade. It can override a link's user-agent blue, honors source order and importance, and uses the originating control's computed color in the supported placeholder path. Resolution uses per-element stack-local cascade scratch; no retained `ComputedStyle` field, layout geometry or cache was added. The paint regression confirms resolved text color reaches paint output. See [CSS Color 3 color evidence](../evidence/css-rgb-colors.md).
 
 ### Commits and exact reviews
 
