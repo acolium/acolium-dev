@@ -5,61 +5,60 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Head: `903ca52a0e3da9cf2e379a46b3a33f97c119dcf5` (`style: support font-style css-wide keywords`), parent `279dc8d51b960d889407a70c523115f1f013ed09`.
+- Head: `b92c86b936c3e4680544564839f873bd1054d156` (`style: support font-weight initial and unset`), parent `0dfdebafd5206be6e9cf891b26ac4f5ee4965b6b`.
 - The branch is local-only; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
-### Target completed — CSS-wide `font-style` values
+### Target completed — CSS-wide `font-weight` values
 
-The existing `font-style` subset now accepts exact case-insensitive `initial`, `inherit` and `unset`. `initial` uses the current normal/false state; `inherit` and `unset` read the parent’s computed italic boolean, with normal on the root. Existing `normal`, `italic` and `oblique`-as-italic behavior remains. The parent value flows through the existing per-element `FontValueBasis`; no retained style field, sidecar or cache was added. The feature and its explicit conformance limits are documented in [font-style evidence](../evidence/css-font-style.md).
+The existing `font-weight` subset now accepts exact case-insensitive `initial`, `inherit` and `unset`. `initial` selects `normal`/400; `inherit` and `unset` reuse the parent’s computed weight, with normal/400 at the root. Existing numeric, `normal`, `bold`, `bolder` and `lighter` behavior remains. The existing inherited-weight candidate and computed value are reused without new retained state. See [relative font-weight evidence](../evidence/css-relative-font-weight.md).
 
 ### Commits and exact reviews
 
-- `4031c185c35efa3075849f0a9fc325f9b8e1c5a7` (`platform: read clipboard off the UI thread`) received Luna High review with two P2 findings; `6f0ca0b3` and `6f782638` addressed stale results and a test race.
-- `6f0ca0b3a3e167fffb3477a2edee345188177ad3` (`platform: drop stale clipboard results after later input`) received exact-SHA Luna High review with no actionable findings.
-- `6f7826380477a60fc6836b22c9bac35af5a489bb` (`test: wait for clipboard submitter before releasing reader`) received exact-SHA Luna High review with no findings. The reviewer’s focused test attempt was interrupted; the parent’s later full gate passed.
 - `60b602e62ebba4fca1b180db637ff7ee95cbb853` (`platform: dispatch paste event for empty clipboard results`) received exact-SHA Luna High review with no actionable findings.
 - `b51e87571ba8fd96df90d33312cb68ff1d4cc320` (`docs: clarify paste text exposure and native evidence`) received exact-SHA Luna High review with no actionable findings.
 - `279dc8d51b960d889407a70c523115f1f013ed09` (`docs: hand over paste events and plan font-style resets`) received exact-SHA Luna High review with no actionable findings.
-- `903ca52a0e3da9cf2e379a46b3a33f97c119dcf5` (`style: support font-style css-wide keywords`) received exact-SHA GPT-6 Luna High review with no actionable findings; `git show --check` passed.
+- `903ca52a0e3da9cf2e379a46b3a33f97c119dcf5` (`style: support font-style css-wide keywords`) received exact-SHA GPT-6 Luna High review with no actionable findings.
+- `0dfdebafd5206be6e9cf891b26ac4f5ee4965b6b` (`docs: hand over font-style css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings.
+- `b92c86b936c3e4680544564839f873bd1054d156` (`style: support font-weight initial and unset`) received exact-SHA GPT-6 Luna High review with no actionable findings; `git show --check` passed.
 
 ### Verification actually performed
 
-- `CARGO_NET_OFFLINE=true cargo test -p acro-style -p acro-layout font_style_css_wide -- --nocapture` passed: 2 style tests and 1 layout test.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including workspace tests, doc tests, example tests, strict Clippy and all-target checks.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-style -p acro-layout font_weight -- --nocapture` passed: 6 style/parser tests and 3 layout tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including workspace and example tests, doc tests, strict Clippy and all-target checks.
 - `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; all seven recorded layout traces matched their fixtures.
 - `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
-- The native preview showed the offline fixture and pointer feedback. A click on a fixture button left `pointerup` status visible, while a later click on the text field produced its generic click count. CUA `typeText` and paste did not visibly change the input. Two older `AcroliumPreview.app --verify-interactions` processes were running, and the UI tool could not bind to the freshly compiled standalone demo; that `cargo run` reported LaunchServices/HIServices connection errors and was stopped. These observations do not isolate current-source native click or text-entry behavior.
+- In a long-running Acrolium Preview process, CUA showed the offline fixture and pointer feedback. A button click left `pointerup` status visible; a later input click produced its generic click count. CUA `typeText` and paste did not visibly change the input. The active app’s build revision was unknown. A standalone demo built from the prior `903ca52a` source state emitted LaunchServices/HIServices connection errors and could not be bound by CUA; it was stopped. These observations do not verify the current-source native click or text-entry path.
 
 ### Verification not performed
 
-- Native pixel capture for `font-style`, physical keyboard/IME entry, reliable clipboard/Command+V behavior and a font-style performance benchmark remain unverified.
-- No render trace specifically exercises `font-style`; the existing render-smoke suite passed unchanged.
+- Native font-weight pixel capture, physical keyboard/IME entry, reliable clipboard/Command+V behavior and font-weight performance benchmarking remain unverified.
+- No render trace specifically exercises font weight; the existing seven-trace render-smoke suite passed unchanged.
 
 ### Before/after observations and limits
 
-- Before this target, exact CSS-wide values were rejected for `font-style`. They now follow CSS Fonts Level 3 initial/inherited behavior and CSS Cascade Level 3 explicit defaulting while reusing the existing boolean representation.
-- The current boolean still conflates italic and oblique; angle-valued oblique, separate face selection, placeholder font-metric overrides and the `font` shorthand remain unsupported. Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete.
-- No per-node style state, cache or performance claim was added. See the focused [font-style evidence](../evidence/css-font-style.md).
+- Before this target, exact CSS-wide `initial` and `unset` values were rejected for `font-weight`. They now follow CSS Fonts Level 3 and CSS Cascade Level 3 defaulting, reusing the existing numeric and inherited-weight paths.
+- Font-family selection, variable-font weights, placeholder font-metric overrides and weights outside the supported numeric range remain unsupported. Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete.
+- No per-node style state, cache or performance claim was added. See [relative font-weight evidence](../evidence/css-relative-font-weight.md).
 
 ### Why this is a checkpoint
 
-The bounded font-style behavior and docs are implemented, locally green, and the exact implementation commit has Luna High review. Continue the active `/goal`; Acrolium is not product-ready.
+The bounded font-weight behavior and docs are implemented, locally green, and the exact implementation commit has Luna High review. Continue the active `/goal`; Acrolium is not product-ready.
 
-### Next bounded target — CSS-wide `font-weight: initial|unset`
+### Next bounded target — CSS-wide `font-size` values
 
-Extend the existing `font-weight` subset to accept exact case-insensitive `initial` and `unset`, preserving its existing explicit `inherit` path. CSS Fonts Level 3 defines `normal` as the initial value and marks `font-weight` inherited ([font-weight](https://www.w3.org/TR/css-fonts-3/#font-weight-prop)); CSS Cascade Level 3 treats `unset` as `inherit` for inherited properties ([CSS-wide defaulting](https://www.w3.org/TR/css-cascade-3/#defaulting)).
+Extend the existing `font-size` subset to accept exact case-insensitive `initial`, `inherit` and `unset`. CSS Fonts Level 3 marks `font-size` inherited and gives it the initial value `medium` ([font-size](https://www.w3.org/TR/css-fonts-3/#font-size-prop)); CSS Cascade Level 3 treats `unset` as `inherit` for inherited properties ([CSS-wide defaulting](https://www.w3.org/TR/css-cascade-3/#defaulting)). Acrolium’s existing `medium` mapping is 16px.
 
-**Scope:** map `initial` to the existing `normal`/400 value and `unset` to the existing `FontWeightInherit` candidate, with normal/400 at the root. Preserve numeric, `normal`, `bold`, `bolder`, `lighter` and explicit `inherit`. Do not add new font faces, font-stretch/variant, or placeholder font metrics.
+**Scope:** map `initial` to the existing `medium` absolute-size keyword and map `inherit`/`unset` to the parent’s computed size, falling back to the existing 16px medium baseline at the root. Preserve lengths, percentages, `em`, absolute-size and relative-size keywords, and the ordering that resolves `line-height` after `font-size`. Do not add font-family selection, `font` shorthand or placeholder font-metric overrides.
 
-**Invariants:** preserve existing relative-weight mapping, source order, `!important`, measurement and layout output. Add no computed-style field, per-node storage, cache or unbounded scratch. CSS-wide keywords are accepted only as exact whole values, case-insensitively.
+**Invariants:** preserve existing font-size/line-height resolution, source order and `!important`; add no computed-style field, per-node storage, cache or unbounded scratch. CSS-wide values are accepted only as exact whole values, case-insensitively.
 
-**Acceptance:** parser tests cover exact case-insensitive values and malformed combinations; cascade tests cover root fallback, inherited parent weight, reset, `unset`, source order and importance; layout verifies resolved weight reaches text measurement/fragments. Update the architecture, testing, performance and focused font-weight evidence docs. Run focused tests, `./scripts/check-local.sh`, `./scripts/render-smoke.sh`, formatting, diff and no-CI checks, then obtain a fresh exact GPT-6 Luna High review before another commit.
+**Acceptance:** parser tests cover exact case-insensitive values and malformed combinations; cascade tests cover parent size, root medium fallback, `initial`, `unset`, source order and importance; layout verifies reset/inherited sizes reach text measurement and fragments. Update the architecture, testing, performance and focused font-size evidence docs. Run focused tests, `./scripts/check-local.sh`, `./scripts/render-smoke.sh`, formatting, diff and no-CI checks, then obtain a fresh exact GPT-6 Luna High review before another commit.
 
 ### Recommended first actions
 
-1. Inspect `font-weight` parsing in `crates/acro-style/src/css.rs`, `FontWeightInherit` application and `FontValueBasis` in `crates/acro-style/src/lib.rs`, plus the existing style/layout tests.
-2. Reconfirm the linked W3C initial/inherited definitions and CSS-wide defaulting behavior.
+1. Inspect `font-size` parsing in `crates/acro-style/src/css.rs`, `resolve_font_size`, font-size application and `FontValueBasis` in `crates/acro-style/src/lib.rs`, plus existing font-size cascade/layout tests.
+2. Reconfirm the inherited property and `medium` initial value in the linked W3C CSS Fonts 3 and CSS Cascade 3 texts; preserve Acrolium’s documented 16px medium mapping.
 3. Implement the smallest parser/cascade/layout slice, run the specified checks, inspect the complete diff, commit atomically and wait for its exact-SHA Luna High review.
 
 ### PR / CI constraints
