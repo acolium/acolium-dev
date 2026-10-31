@@ -34,6 +34,7 @@ pub(super) enum Property {
     BackgroundShorthand(Option<Color>),
     BackgroundShorthandInherit,
     BackgroundClip(BackgroundClip),
+    BackgroundClipInherit,
     TextDecorationLine(TextDecorationLine),
     TextDecorationStyle(TextDecorationStyle),
     TextDecorationColor(Option<Color>), // None represents currentColor.
@@ -3334,6 +3335,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .into_iter()
                 .collect(),
             "background-clip" => match value {
+                value if value.eq_ignore_ascii_case("inherit") => {
+                    vec![Property::BackgroundClipInherit]
+                }
                 value if value.eq_ignore_ascii_case("border-box") => {
                     vec![Property::BackgroundClip(BackgroundClip::BorderBox)]
                 }
@@ -5698,7 +5702,7 @@ mod tests {
     fn parses_background_clip_keywords_and_ignores_unsupported_values() {
         assert_eq!(
             parse_declarations(
-                "background-clip:BORDER-BOX;background-clip:padding-box;background-clip:Content-Box;background-clip:INITIAL;background-clip:UnSeT;background-clip:text;background-clip:border-box padding-box;background-clip:initially;background-clip:unset padding-box;background-clip:revert;"
+                "background-clip:BORDER-BOX;background-clip:padding-box;background-clip:Content-Box;background-clip:INITIAL;background-clip:UnSeT;background-clip:InHeRiT;background-clip:text;background-clip:border-box padding-box;background-clip:initially;background-clip:unset padding-box;background-clip:inherit padding-box;background-clip:revert;"
             ),
             [
                 Property::BackgroundClip(BackgroundClip::BorderBox),
@@ -5706,6 +5710,7 @@ mod tests {
                 Property::BackgroundClip(BackgroundClip::ContentBox),
                 Property::BackgroundClip(BackgroundClip::BorderBox),
                 Property::BackgroundClip(BackgroundClip::BorderBox),
+                Property::BackgroundClipInherit,
             ]
         );
     }

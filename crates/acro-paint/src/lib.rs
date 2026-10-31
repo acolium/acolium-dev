@@ -5905,6 +5905,55 @@ mod tests {
     }
 
     #[test]
+    fn background_clip_inherit_reaches_child_content_box_fill_without_inheriting_color() {
+        let parent_color = Color::rgb(0x12, 0x34, 0x56);
+        let child_color = Color::rgb(0x34, 0x56, 0x78);
+        let document = parse(
+            "<div id='parent' style='width:60px;height:30px;padding:5px;background:#123456;background-clip:content-box'><div id='child' style='width:20px;height:10px;padding:4px;background-color:#345678;background-clip:inherit'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let child = document
+            .node_ids()
+            .find(|&node| {
+                matches!(document.node(node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "child"))
+            })
+            .unwrap();
+        let fragment = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == child)
+            .unwrap();
+        let display = build_display_list(&layout);
+        let padding = fragment
+            .background_clip_padding
+            .and_then(|index| {
+                layout
+                    .background_clip_paddings
+                    .get(index.get() as usize - 1)
+            })
+            .copied()
+            .unwrap();
+        let expected_background = acro_geometry::RoundedRect::uniform(fragment.rect, 0.0)
+            .inset(padding)
+            .rect;
+
+        assert_eq!(fragment.background, child_color);
+        assert_ne!(fragment.background, parent_color);
+        assert_eq!(
+            fragment.background_clip,
+            acro_style::BackgroundClip::ContentBox
+        );
+        assert_eq!(padding, [4.0; 4]);
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRect { rect, color }
+                if *rect == expected_background && *color == child_color)));
+    }
+
+    #[test]
     fn background_color_unset_skips_child_fill_but_keeps_border_and_hit_geometry() {
         let parent_color = Color::rgb(0x12, 0x34, 0x56);
         let border_color = Color::rgb(0xff, 0, 0);

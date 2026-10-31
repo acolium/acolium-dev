@@ -2634,6 +2634,9 @@ fn apply_property(
             style.background_clip = scratch.inherited_background_clip;
         }
         Property::BackgroundClip(value) => style.background_clip = value,
+        Property::BackgroundClipInherit => {
+            style.background_clip = scratch.inherited_background_clip;
+        }
         Property::TextDecorationLine(value) => style.text_decoration_line = value,
         Property::TextDecorationStyle(value) => style.text_decoration_style = value,
         Property::TextDecorationColor(value) => scratch.text_decoration_color = Some(value),
@@ -5583,6 +5586,55 @@ mod tests {
         assert_eq!(
             style_for("important-reset").background_clip,
             BackgroundClip::BorderBox
+        );
+    }
+
+    #[test]
+    fn background_clip_inherit_uses_parent_computed_clip_only_when_explicit() {
+        let document = parse(
+            "<div id='parent' style='background:#123456;background-clip:padding-box'><span id='sibling'></span><span id='inherited' style='background-color:red;background-clip:inherit'></span><div id='nested' style='background-color:green;background-clip:content-box'><span id='nested-inherited' style='background-clip:InHeRiT'></span><span id='before' style='background-clip:inherit;background-clip:border-box'></span><span id='after' style='background-clip:border-box;background-clip:inherit'></span><span id='important' style='background-clip:inherit!important;background-clip:padding-box'></span><span id='important-reset' style='background-clip:inherit;background-clip:padding-box!important'></span></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(
+            style_for("parent").background_clip,
+            BackgroundClip::PaddingBox
+        );
+        assert_eq!(
+            style_for("sibling").background_clip,
+            BackgroundClip::BorderBox
+        );
+        assert_eq!(style_for("sibling").background, Color::TRANSPARENT);
+        assert_eq!(
+            style_for("inherited").background_clip,
+            BackgroundClip::PaddingBox
+        );
+        assert_eq!(style_for("inherited").background, Color::rgb(255, 0, 0));
+        assert_eq!(
+            style_for("nested").background_clip,
+            BackgroundClip::ContentBox
+        );
+        assert_eq!(
+            style_for("nested-inherited").background_clip,
+            BackgroundClip::ContentBox
+        );
+        assert_eq!(
+            style_for("before").background_clip,
+            BackgroundClip::BorderBox
+        );
+        assert_eq!(
+            style_for("after").background_clip,
+            BackgroundClip::ContentBox
+        );
+        assert_eq!(
+            style_for("important").background_clip,
+            BackgroundClip::ContentBox
+        );
+        assert_eq!(
+            style_for("important-reset").background_clip,
+            BackgroundClip::PaddingBox
         );
     }
 
