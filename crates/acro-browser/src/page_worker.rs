@@ -4058,7 +4058,7 @@ mod tests {
 
         assert!(worker.retire_for_generation(next_generation));
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::WorkerStopped
         );
         assert_eq!(
