@@ -40,7 +40,7 @@ This bounded CSS-wide border-color reset slice is implemented, covered through p
 
 Support exact case-insensitive `inherit` on the `border-color` shorthand and four physical side-color longhands. CSS Cascading and Inheritance Level 3 defines explicit inheritance as the parent's computed property value, while CSS Backgrounds and Borders Level 3 defines border colors as non-inherited by default with initial `currentColor` ([CSS Cascade `inherit`](https://www.w3.org/TR/css3-cascade/#inherit), [border-color definition](https://www.w3.org/TR/css-backgrounds-3/#border-color)).
 
-**Scope:** `border-color: inherit` copies the parent's four computed border colors; a side-color `inherit` copies only that side's computed color. If the element has no parent element, use the initial `currentColor` value. Do not add `inherit` to border width/style or border shorthands in this slice.
+**Scope:** `border-color: inherit` copies the parent's four computed border colors; a side-color `inherit` copies only that side's computed color. If the element has no parent element, use the initial `currentColor` value. Do not add `inherit` to `border`, `border-top`, `border-right`, `border-bottom`, `border-left`, `border-width` or `border-style` in this slice.
 
 **Invariants:** existing `initial|unset`, explicit colors, `currentColor`, one-to-four-value expansion and current cascade behavior remain unchanged; inherited colors do not copy the parent's widths/styles or the child's text color; source order and `!important` remain authoritative; no retained per-node field or unbounded scratch is added.
 
