@@ -3359,6 +3359,11 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::OutlineColor)
                 .into_iter()
                 .collect(),
+            "outline-style"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::OutlineStyle(OutlineStyle::None)]
+            }
             "outline-style" => parse_outline_style_value(value)
                 .map(Property::OutlineStyle)
                 .into_iter()
@@ -6511,6 +6516,21 @@ mod tests {
                 Property::OutlineColor(None),
                 Property::OutlineStyle(OutlineStyle::None),
                 Property::OutlineStyle(OutlineStyle::Solid),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_outline_style_initial_and_unset_without_widening_the_shorthand() {
+        assert_eq!(
+            parse_declarations(
+                "outline-style:none; outline-style:solid; outline-style:INITIAL; outline-style:UnSeT; outline-style:initially; outline-style:unset solid; outline-style:inherit; outline:initial;"
+            ),
+            [
+                Property::OutlineStyle(OutlineStyle::None),
+                Property::OutlineStyle(OutlineStyle::Solid),
+                Property::OutlineStyle(OutlineStyle::None),
+                Property::OutlineStyle(OutlineStyle::None),
             ]
         );
     }

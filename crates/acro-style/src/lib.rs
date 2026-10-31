@@ -5451,6 +5451,39 @@ mod tests {
     }
 
     #[test]
+    fn css_ui_outline_style_initial_and_unset_reset_only_the_style() {
+        let document = parse(
+            "<style>#important-reset { outline-style: solid !important }</style><div id='initial' style='outline: 7px solid red; outline-offset: 4px; outline-style: initial'></div><div id='unset' style='outline: 8px solid blue; outline-offset: -3px; outline-style: unset'></div><div id='order-reset' style='outline-style: solid; outline-style: initial'></div><div id='order-solid' style='outline-style: initial; outline-style: solid'></div><div id='important-reset' style='outline-style: none'></div><div id='important-solid' style='outline-style: initial !important; outline-style: solid'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |id| styles.get(node_with_id(&document, id));
+
+        let initial = style_for("initial").outline;
+        assert_eq!(initial.style, OutlineStyle::None);
+        assert_eq!(initial.width, 7.0);
+        assert_eq!(initial.offset, 4.0);
+        assert_eq!(initial.color, Color::rgb(255, 0, 0));
+
+        let unset = style_for("unset").outline;
+        assert_eq!(unset.style, OutlineStyle::None);
+        assert_eq!(unset.width, 8.0);
+        assert_eq!(unset.offset, -3.0);
+        assert_eq!(unset.color, Color::rgb(0, 0, 255));
+
+        assert_eq!(style_for("order-reset").outline.style, OutlineStyle::None);
+        assert_eq!(style_for("order-solid").outline.style, OutlineStyle::Solid);
+        assert_eq!(
+            style_for("important-reset").outline.style,
+            OutlineStyle::Solid
+        );
+        assert_eq!(
+            style_for("important-solid").outline.style,
+            OutlineStyle::None
+        );
+    }
+
+    #[test]
     fn css_ui_caret_color_inherits_current_color_and_resolves_it_at_use() {
         let document = parse(
             "<style>#auto { color:red } #specified { color:red; caret-color:blue } #current { caret-color:currentColor; color:#123456 } #focused:focus { caret-color:green }</style><div id='auto'><span id='auto-child' style='color:blue'></span></div><div id='specified'><span id='specified-child' style='color:red'></span></div><div id='current'><span id='current-child' style='color:green'></span></div><input id='focused' style='color:red'>",

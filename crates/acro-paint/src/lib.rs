@@ -2095,8 +2095,8 @@ mod tests {
         layout_document, layout_document_with_images,
     };
     use acro_style::{
-        Color, LengthPercentage, ObjectPosition, StyleInteractionState, compute_styles,
-        compute_styles_with_interaction_state,
+        Color, LengthPercentage, ObjectPosition, OutlineStyle, StyleInteractionState,
+        compute_styles, compute_styles_with_interaction_state,
     };
 
     use super::{
@@ -5067,6 +5067,68 @@ mod tests {
                         2.0,
                     ))
         }));
+    }
+
+    #[test]
+    fn outline_style_reset_suppresses_outline_without_changing_layout_or_border_paint() {
+        let border_color = Color::rgb(18, 52, 86);
+        let outline_color = Color::rgb(101, 67, 33);
+        let document = parse(
+            "<div id='reset' style='width:40px;height:20px;border:2px solid #123456;outline:6px solid #654321;outline-offset:3px;outline-style:initial'></div><div id='solid' style='width:40px;height:20px;border:2px solid #123456;outline:6px solid #654321;outline-style:solid'></div>",
+        )
+        .unwrap();
+        let node_for = |id_value: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()), Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == id_value))
+                })
+                .unwrap()
+        };
+        let reset_node = node_for("reset");
+        let solid_node = node_for("solid");
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let reset = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == reset_node)
+            .unwrap();
+        let solid = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == solid_node)
+            .unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(reset.outline.style, OutlineStyle::None);
+        assert_eq!(reset.outline.width, 6.0);
+        assert_eq!(reset.outline.offset, 3.0);
+        assert_eq!(reset.outline.color, outline_color);
+        assert!(!reset.outline.is_painted());
+        assert_eq!(reset.rect.size, solid.rect.size);
+        assert_eq!(reset.border.used_widths(), [2.0; 4]);
+        assert_eq!(solid.border.used_widths(), [2.0; 4]);
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command,
+                    DisplayCommand::FillRect { color, .. } if *color == border_color))
+                .count(),
+            8
+        );
+        assert_eq!(
+            display
+                .commands
+                .iter()
+                .filter(|command| matches!(command,
+                    DisplayCommand::FillRect { color, .. } if *color == outline_color))
+                .count(),
+            4
+        );
+        assert!(solid.outline.is_painted());
     }
 
     #[test]
