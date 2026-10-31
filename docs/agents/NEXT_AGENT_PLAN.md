@@ -3,59 +3,59 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head: `3466c870625ad4b6bce2e8d21283fb779e0ecbf9` (`style: support flex-basis css-wide values`), parent `c69cfd10cea5fc1a7919cfe8830ecf8e86401716` (`docs: hand over order css-wide values`).
-- The source commit has an exact-SHA GPT-6 Luna High review with no actionable findings. This handover is committed separately. The branch is local-only with no pull request. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- Source head: `a1225871a6aaccc51b9a4d402972559288bf787f` (`style: support flex factor css-wide values`), parent `2820ffe904a55e45826355382828feb68c5f632d` (`docs: hand over flex-basis css-wide values`).
+- The source commit received an exact-SHA GPT-6 Luna High review with no actionable findings. This handover is recorded in a separate documentation commit. The branch is local-only with no pull request. Hosted CI is prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
-### Target completed — CSS-wide `flex-basis` values
+### Target completed — CSS-wide `flex-grow` and `flex-shrink` values
 
-The existing `flex-basis` property now accepts exact case-insensitive CSS-wide `initial|unset|inherit`. Initial and unset resolve to `auto`; explicit inherit copies the parent's computed flex basis and falls back to `auto` at the root. Default flex-basis remains non-inherited. Supported auto, absolute-length and percentage values, source order, `!important`, the `flex` shorthand reset/cascade behavior and existing sizing remain covered. The parent value is carried in the pass-local inherited basis without adding retained per-node state. See [flex-basis CSS-wide evidence](../evidence/css-flex-basis-css-wide.md).
+Both non-inherited longhands now accept exact case-insensitive `initial|unset|inherit`. Initial/unset resolve to the spec initial factors (`0` grow, `1` shrink); explicit inherit copies the parent computed factor, with its initial factor as root fallback. Omitted declarations remain non-inherited. Existing finite nonnegative factor parsing, shorthand expansion, order and importance remain unchanged. The two parent factors travel in the style-pass-local inherited basis without adding retained style-record fields or heap buffers. See [flex-factor CSS-wide evidence](../evidence/css-flex-grow-shrink-css-wide.md).
 
-### Commits and exact reviews
+### Commits and exact review
 
-- `3466c870625ad4b6bce2e8d21283fb779e0ecbf9` (`style: support flex-basis css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings. The reviewer passed `git show --check` and independently reran the focused selection (4 style and 7 layout tests); it did not rerun the full local gate or native/browser checks.
-- Previous source checkpoint `1062be2f5db1397ab6a1bc4e0c115b0ea84e5487` (`style: support order css-wide values`) and its handover are retained in the historical sections below.
+- `a1225871a6aaccc51b9a4d402972559288bf787f` (`style: support flex factor css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings. The reviewer passed `git show --check` and independently reran the focused Rust 1.87 tests (2 style tests and 1 layout test). The reviewer did not rerun the full local gate or render smoke.
+- `2820ffe904a55e45826355382828feb68c5f632d` remains the preceding handover checkpoint for CSS-wide `flex-basis`.
 
 ### Verification actually performed
 
-- `CARGO_NET_OFFLINE=true cargo +1.87.0 test --locked -p acro-style -p acro-layout flex_basis -- --nocapture` passed, selecting 4 style and 7 layout tests.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` completed through workspace checks, strict Clippy and unit/doc/example tests, including 291 interactive-demo tests and 2 native-render example tests; one live HTTPS test was ignored by design.
-- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/render-smoke.sh` passed; all seven tracked traces matched their fixtures. `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The source commit passed reviewer's `git show --check` and focused tests.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` built and validated the ad-hoc signed app. LaunchServices failed with `kLSServerCommunicationErr`; the exact package was launched by path in normal mode. CUA paste at the focused input's caret changed its value and fixture output, and a press/release drag on the reset control restored its original value. A press/release drag on the trusted fixture link activated it and navigated to `fixture://local/index.html#script-action`. The simple CUA click helper did not consistently produce activation, so these observations use explicit press/release actions. This exercised existing interactive input, not new flex-basis pixels.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-style -p acro-layout flex_grow_and_shrink -- --nocapture` passed: 2 style tests; the layout filter selected no tests.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-layout inherited_and_reset_flex_factors -- --nocapture` passed: 1 layout test.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 through workspace check, unit/doc tests, examples and warnings-as-errors Clippy. The script used the configured Rust 1.95.0 toolchain. The 291 interactive-demo tests and 2 native-render example tests passed.
+- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/render-smoke.sh` exited 0; all seven tracked traces matched their fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and the reviewer’s `git show --check` passed.
 
 ### Verification not performed
 
-- No native CSS pixel capture, external-browser comparison, flex-basis-specific UI capture, or style-latency/allocation measurement was run. The preview was packaged from implementation source before only a test-literal augmentation; runtime code did not change afterward.
-- Physical keyboard/IME entry, native keyboard shortcuts, cross-platform interaction and external-page behavior remain unverified. CUA `typeText` and a printable-key attempt did not visibly edit the input, but that automation route does not establish physical keyboard delivery. No separate Rust 1.87 full-workspace gate was run.
+- The native preview was not rebuilt for this flex-factor commit. The running preview interaction evidence is from the preceding `flex-basis` checkpoint: paste into the focused input changed its value and fixture output, a press/release drag activated the trusted JavaScript fixture link, and reset restored the input value. These probes do not exercise the new flex-factor CSS values.
+- No flex-factor-specific native CSS pixel capture, external-browser comparison, parser/style latency or allocation measurement was run. Physical keyboard/IME delivery and cross-platform behavior remain unverified.
 
 ### Before/after observations and limits
 
-- Before this target, exact `flex-basis: initial|unset|inherit` declarations were ignored. They now follow CSS Flexible Box Layout Level 1's initial `auto` and non-inherited behavior, plus CSS Cascading and Inheritance Level 3 defaulting ([`flex-basis`](https://www.w3.org/TR/css-flexbox-1/#flex-basis-property), [CSS-wide defaulting](https://www.w3.org/TR/css3-cascade/#defaulting)).
-- Focused and full local checks passed. No retained style record or layout-memory behavior changed. Native/CSS visual equivalence and performance were not measured. Broader CSS 3 conformance, ECMAScript 2026, cross-platform support and full production-browser readiness remain incomplete.
+- Before this target, exact CSS-wide values on `flex-grow` and `flex-shrink` were ignored. They now follow CSS Flexible Box Layout Level 1 initial values and non-inheritance, plus CSS Cascading and Inheritance Level 3 defaulting ([`flex-grow`](https://www.w3.org/TR/css-flexbox-1/#flex-grow-property), [`flex-shrink`](https://www.w3.org/TR/css-flexbox-1/#flex-shrink-property), [CSS-wide defaulting](https://www.w3.org/TR/css-cascade-3/#defaulting)). Deterministic tests verify parser rejection of malformed keywords, cascade behavior and resulting row geometry.
+- The full local gate and render traces passed. No retained style-record or heap-buffer growth is introduced; performance was not measured. Broad CSS Level 3 conformance, ECMAScript 2026, cross-platform behavior and production browser readiness remain incomplete.
 
 ### Why this is a checkpoint
 
-This bounded behavior and evidence are implemented, checked and reviewed against the exact source commit. Continue the active `/goal`; Acrolium is not product-ready.
+This bounded style/cascade/layout behavior is implemented, locally verified and accepted by exact-SHA review. Continue the active `/goal`; Acrolium is not product-ready.
 
-### Next bounded target — CSS-wide `flex-grow` and `flex-shrink` values
+### Next bounded target — CSS-wide values on the `flex` shorthand
 
-Extend only the existing `flex-grow` and `flex-shrink` longhands to accept exact case-insensitive CSS-wide `initial|unset|inherit`. CSS Flexible Box Layout Level 1 defines initial values `0` and `1`, respectively, and marks both properties non-inherited ([`flex-grow`](https://www.w3.org/TR/css-flexbox-1/#flex-grow-property), [`flex-shrink`](https://www.w3.org/TR/css-flexbox-1/#flex-shrink-property)); CSS Cascade Level 3 defines explicit inherit and unset defaulting ([CSS-wide defaulting](https://www.w3.org/TR/css3-cascade/#defaulting)).
+Complete the exact case-insensitive CSS-wide `initial|unset|inherit` behavior for the `flex` shorthand. `initial` is already parsed as the Flexbox initial tuple (`0 1 auto`); add exact `unset` with the same tuple and explicit `inherit` that copies the parent’s computed `flex-grow`, `flex-shrink` and `flex-basis` values, with root fallback `0 1 auto`. CSS Flexible Box Layout Level 1 defines the shorthand and its `initial` value ([`flex`](https://www.w3.org/TR/css-flexbox-1/#flex-property)); CSS Cascade Level 3 defines CSS-wide shorthand defaulting ([CSS-wide defaulting](https://www.w3.org/TR/css-cascade-3/#defaulting)).
 
-**Scope:** reset grow to `0` and shrink to `1`; explicit inherit uses the parent's computed factor, with the corresponding initial value as root fallback. Preserve finite nonnegative-number parsing and the existing `flex` shorthand expansion.
+**Scope:** only CSS-wide values on `flex`; do not widen `flex-flow` or the numeric/factor/basis grammar.
 
-**Invariants:** CSS-wide tokens must be exact whole values and case-insensitive; malformed values remain ignored; source order and `!important` remain authoritative; both longhands remain non-inherited by default; shorthand and longhand order keep current behavior; carry inherited factors through pass-local state without retained per-node storage or new allocation.
+**Invariants:** shorthand application remains atomic across all three longhands; the existing `initial`, `none`, `auto`, factor and basis forms keep their behavior; exact keywords remain whole-value and case-insensitive; `unset` resolves to the tuple’s initial longhand values because all three properties are non-inherited; explicit inherit copies finalized parent computed values; source order and `!important` remain authoritative; no retained per-node state or new allocation is added.
 
-**Acceptance:** parser tests cover both properties, keyword case and malformed values; cascade tests cover root defaults, parent computed factors, reset values, unchanged defaults, source order, shorthand interaction and `!important`; layout tests prove inherited and reset factors affect existing row sizing. Update architecture, testing, performance, roadmap and focused evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks; inspect the complete diff, commit the slice and obtain an exact GPT-6 Luna High review before the following commit.
+**Acceptance:** parser, cascade and layout tests cover exact/malformed keywords, root fallback, inherited values, unchanged defaults, shorthand/longhand ordering, `!important` and sizing impact. Update the architecture, testing, roadmap, performance and focused evidence. Run the focused tests, complete local gate, render smoke, formatting, diff and no-CI checks. Inspect and commit this single concern, then obtain an exact GPT-6 Luna High review before creating any later commit.
 
 ### Recommended first actions
 
-1. Confirm flex-factor semantics and the existing parser, cascade, shorthand and layout path in relevant docs and code; current W3C Flexbox Level 1 definitions were checked for this handover.
-2. Add parser, style and layout coverage for both longhands, including shorthand ordering.
-3. Implement and verify the smallest coherent behavior, update this handover before stopping, commit one source slice, then wait for exact-SHA review before any following commit.
+1. Reconfirm CSS-wide shorthand semantics and existing `flex` parsing/cascade paths against the linked W3C definitions and current code.
+2. Add parser, cascade and layout coverage for `flex: unset|inherit`, retaining existing `flex: initial` behavior.
+3. Implement the smallest atomic shorthand slice, run its gates, commit it, and wait for exact-SHA review before the following commit.
 
 ### PR / CI constraints
 
-- Do not push or create a new pull request without explicit human instruction.
+- Do not push or create a pull request without explicit human instruction.
 - Keep `.github/workflows/` absent.
 - Preserve the unrelated `.gitignore`, archive and `reference/` state.
 
