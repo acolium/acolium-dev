@@ -97,6 +97,7 @@ pub(super) enum Property {
     FlexDirection(FlexDirection),
     FlexDirectionInherit,
     FlexWrap(FlexWrap),
+    FlexWrapInherit,
     Order(i32),
     FlexFlow {
         direction: FlexDirection,
@@ -3753,6 +3754,14 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::FlexDirection)
                 .into_iter()
                 .collect(),
+            "flex-wrap" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::FlexWrapInherit]
+            }
+            "flex-wrap"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::FlexWrap(FlexWrap::NoWrap)]
+            }
             "flex-wrap" => parse_flex_wrap(value)
                 .map(Property::FlexWrap)
                 .into_iter()
@@ -7748,15 +7757,33 @@ mod tests {
     #[test]
     fn parses_supported_flex_wrap_values_and_ignores_others() {
         assert_eq!(
-            parse_declarations(
-                "flex-wrap: wrap; flex-wrap: NoWrap; flex-wrap: wrap-reverse; flex-wrap: inherit;"
-            ),
+            parse_declarations("flex-wrap: wrap; flex-wrap: NoWrap; flex-wrap: wrap-reverse;"),
             [
                 Property::FlexWrap(FlexWrap::Wrap),
                 Property::FlexWrap(FlexWrap::NoWrap),
                 Property::FlexWrap(FlexWrap::WrapReverse),
             ]
         );
+    }
+
+    #[test]
+    fn parses_flex_wrap_css_wide_values_as_exact_case_insensitive_keywords() {
+        assert_eq!(
+            parse_declarations(
+                "flex-wrap: INITIAL; flex-wrap: UNSET; flex-wrap: InHeRiT; flex-wrap: nowrap; flex-wrap: wrap-reverse"
+            ),
+            [
+                Property::FlexWrap(FlexWrap::NoWrap),
+                Property::FlexWrap(FlexWrap::NoWrap),
+                Property::FlexWrapInherit,
+                Property::FlexWrap(FlexWrap::NoWrap),
+                Property::FlexWrap(FlexWrap::WrapReverse),
+            ]
+        );
+        assert!(parse_declarations(
+            "flex-wrap: initial wrap; flex-wrap: inherit wrap; flex-wrap: unset reverse; flex-wrap: revert; flex-wrap: revert-layer"
+        )
+        .is_empty());
     }
 
     #[test]

@@ -269,6 +269,10 @@ Parser tests cover exact case-insensitive `initial|unset|inherit`, reject mixed 
 
 Parser tests cover exact case-insensitive `initial|unset|inherit`, the four existing direction values and rejection of malformed/unsupported values. Cascade tests cover `row` initial/unset, explicit parent inheritance, root fallback, source order, stylesheet and inline `!important`, non-inherited defaults and continued rejection by `flex-flow`. Layout confirms inherited `row-reverse` and reset `row` values reach item positions. See [flex-direction CSS-wide evidence](../evidence/css-flex-direction-css-wide.md).
 
+## CSS `flex-wrap` CSS-wide coverage
+
+Parser tests cover exact case-insensitive `initial|unset|inherit`, the three existing wrap values and rejection of malformed/unsupported values. Cascade tests cover `nowrap` initial/unset, explicit parent inheritance, root fallback, source order, stylesheet and inline `!important`, non-inherited defaults and continued rejection by `flex-flow`. Layout confirms inherited wrapping forms another row and reset `nowrap` retains one row. See [flex-wrap CSS-wide evidence](../evidence/css-flex-wrap-css-wide.md).
+
 ## Inherited-language DOM selector coverage
 
 `language_selectors_match_inherited_html_lang_across_dom_methods` verifies nearest-ancestor HTML `lang` inheritance, local overrides, empty-value inheritance stops, absent language, exact and hyphen-boundary matching, ASCII-insensitivity, live mutations, all six selector methods, lists and combinators, static snapshots, malformed/escaped arguments, term caps and `xml:lang` exclusion. The parser unit test also checks the 128-term boundary and rejection of term 129. This remains trusted-fixture coverage, not browser interoperability evidence.

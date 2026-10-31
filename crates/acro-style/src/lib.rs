@@ -1812,6 +1812,11 @@ fn compute_styles_with_resolver(
                         } else {
                             FlexDirection::Row
                         },
+                        flex_wrap: if has_element_parent {
+                            inherited.flex_wrap
+                        } else {
+                            FlexWrap::NoWrap
+                        },
                     },
                     &mut candidates,
                     &mut cascade_scratch,
@@ -1884,6 +1889,7 @@ fn compute_styles_with_resolver(
                                 italic: computed.italic,
                                 display: computed.display,
                                 flex_direction: computed.flex_direction,
+                                flex_wrap: computed.flex_wrap,
                             },
                             &mut candidates,
                             &mut placeholder_scratch,
@@ -2454,6 +2460,7 @@ struct InheritedValueBasis {
     italic: bool,
     display: Display,
     flex_direction: FlexDirection,
+    flex_wrap: FlexWrap,
 }
 
 fn apply_sorted_candidates(
@@ -2843,6 +2850,7 @@ fn apply_property(
             style.flex_direction = inherited_values.flex_direction;
         }
         Property::FlexWrap(value) => style.flex_wrap = value,
+        Property::FlexWrapInherit => style.flex_wrap = inherited_values.flex_wrap,
         Property::Order(value) => style.order = value,
         Property::FlexFlow { direction, wrap } => {
             style.flex_direction = direction;
@@ -3930,6 +3938,29 @@ mod tests {
             styles.get(node_with_id(&document, "unsupported")).flex_wrap,
             FlexWrap::NoWrap
         );
+    }
+
+    #[test]
+    fn flex_wrap_css_wide_values_follow_initial_unset_inherit_and_cascade() {
+        let document = parse(
+            "<html id='root' style='flex-wrap:inherit'><style>#sheet-important { flex-wrap: inherit !important; }</style><body><div id='parent' style='flex-wrap:wrap-reverse'><div id='inherit' style='flex-wrap:inherit'></div><div id='unset' style='flex-wrap:unset'></div><div id='initial' style='flex-wrap:initial'></div><div id='initial-after' style='flex-wrap:wrap-reverse;flex-wrap:initial'></div><div id='inherit-after' style='flex-wrap:nowrap;flex-wrap:inherit'></div><div id='sheet-important' style='flex-wrap:nowrap'></div><div id='inline-important' style='flex-wrap:inherit!important;flex-wrap:wrap'></div><div id='invalid' style='flex-wrap:wrap;flex-wrap:inherit wrap'></div><div id='shorthand' style='flex-wrap:wrap;flex-flow:inherit'></div><div id='child'></div></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let wrap_for = |target: &str| styles.get(node_with_id(&document, target)).flex_wrap;
+
+        assert_eq!(wrap_for("root"), FlexWrap::NoWrap);
+        assert_eq!(wrap_for("parent"), FlexWrap::WrapReverse);
+        assert_eq!(wrap_for("inherit"), FlexWrap::WrapReverse);
+        assert_eq!(wrap_for("unset"), FlexWrap::NoWrap);
+        assert_eq!(wrap_for("initial"), FlexWrap::NoWrap);
+        assert_eq!(wrap_for("initial-after"), FlexWrap::NoWrap);
+        assert_eq!(wrap_for("inherit-after"), FlexWrap::WrapReverse);
+        assert_eq!(wrap_for("sheet-important"), FlexWrap::WrapReverse);
+        assert_eq!(wrap_for("inline-important"), FlexWrap::WrapReverse);
+        assert_eq!(wrap_for("invalid"), FlexWrap::Wrap);
+        assert_eq!(wrap_for("shorthand"), FlexWrap::Wrap);
+        assert_eq!(wrap_for("child"), FlexWrap::NoWrap);
     }
 
     #[test]

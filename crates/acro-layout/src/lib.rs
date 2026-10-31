@@ -9264,7 +9264,7 @@ mod tests {
     use acro_geometry::{ClipAxes, CornerMask, CornerRadius, Point, Rect, Size};
     use acro_html::parse;
     use acro_style::{
-        Color, Display, FlexDirection, LengthPercentage, Position, StyleInteractionState,
+        Color, Display, FlexDirection, FlexWrap, LengthPercentage, Position, StyleInteractionState,
         TextAlign, TextAlignLast, TextDecorationLine, WhiteSpace, compute_styles,
         compute_styles_with_interaction_state,
     };
@@ -9799,6 +9799,44 @@ mod tests {
         assert_eq!(x("initial-second"), 30.0);
         assert_eq!(x("unset-first"), 0.0);
         assert_eq!(x("unset-second"), 30.0);
+    }
+
+    #[test]
+    fn flex_wrap_css_wide_values_reach_wrapped_and_nowrap_layout() {
+        let document = parse(
+            "<div id='parent' style='flex-wrap:wrap'><div id='inherited' style='display:flex;flex-wrap:inherit;width:40px'><div id='inherit-first' style='width:30px;height:10px'></div><div id='inherit-second' style='width:30px;height:10px'></div></div><div id='initial' style='display:flex;flex-wrap:initial;width:40px'><div id='initial-first' style='width:30px;height:10px'></div><div id='initial-second' style='width:30px;height:10px'></div></div><div id='unset' style='display:flex;flex-wrap:unset;width:40px'><div id='unset-first' style='width:30px;height:10px'></div><div id='unset-second' style='width:30px;height:10px'></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 1000.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "inherited")).flex_wrap,
+            FlexWrap::Wrap
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "initial")).flex_wrap,
+            FlexWrap::NoWrap
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "unset")).flex_wrap,
+            FlexWrap::NoWrap
+        );
+        assert_eq!(rect("inherit-first"), Rect::new(0.0, 0.0, 30.0, 10.0));
+        assert_eq!(rect("inherit-second"), Rect::new(0.0, 10.0, 30.0, 10.0));
+        assert_eq!(rect("initial-first"), Rect::new(0.0, 20.0, 20.0, 10.0));
+        assert_eq!(rect("initial-second"), Rect::new(20.0, 20.0, 20.0, 10.0));
+        assert_eq!(rect("unset-first"), Rect::new(0.0, 30.0, 20.0, 10.0));
+        assert_eq!(rect("unset-second"), Rect::new(20.0, 30.0, 20.0, 10.0));
     }
 
     #[test]
