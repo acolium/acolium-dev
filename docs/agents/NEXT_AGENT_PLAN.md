@@ -5,6 +5,56 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Source head before this handover: `9c0f8d0eb39aad4abb1cd49f1dec21be7f10c2c5` (`style: support solid background shorthand`), parent `95f13e0a98f184ac4f70c195e985159983f1f43a`.
+- Local-only branch; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- Unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
+
+### Target completed — solid-color CSS background shorthand
+
+The CSS Backgrounds and Borders Level 3 `background` shorthand now accepts one color supported by the existing color parser, plus `none`, `initial` and `unset`. Supported declarations update the computed background color and reset the modeled `background-clip` value to `border-box`; source order, longhand overrides and `!important` use the existing cascade. Compound and layered values, gradients, `currentColor`, and unsupported components are rejected atomically. The end-to-end paint test confirms a solid shorthand reaches the border-box fill without content-box inset storage. No computed-style field, retained sidecar, cache or layout geometry was added. See [CSS background shorthand evidence](../evidence/css-background-shorthand.md).
+
+### Commits and exact review
+
+- `95f13e0a98f184ac4f70c195e985159983f1f43a` (`test: cover keyboard page text selection`) added host-level keyboard text selection coverage. Its fresh GPT-6 Luna High review found no findings and independently passed its focused test and diff check.
+- `9c0f8d0eb39aad4abb1cd49f1dec21be7f10c2c5` (`style: support solid background shorthand`) added the parser, cascade, paint coverage and evidence. Fresh exact GPT-6 Luna High review `/root/review_background_shorthand_9c0f8d0e` found no implementation findings, independently passed `git show --check` and the three focused tests, and identified the stale handover that this commit updates.
+
+### Verification actually performed
+
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed, including workspace checks/tests, doc tests, example tests and strict Clippy.
+- The focused offline Rust 1.87.0 background shorthand tests passed: one paint test and two style tests. The exact commit reviewer independently reran them successfully.
+- `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed. No hosted CI configuration exists.
+- The native preview was open and responded to `Command+A` by selecting rendered page text. A physical `Shift+Arrow`/drag selection probe was inconclusive. No native CSS shorthand rendering check, pixel capture, or performance benchmark was run; the feature has deterministic parser, cascade and paint-command coverage.
+
+### Before/after observations and limits
+
+- Before the feature, the `background` declaration was ignored. Afterward, supported solid colors and reset values reach the existing computed background and paint paths, and reset the modeled clip to the border box.
+- Background images, gradients, repeat/position/size/origin/attachment components, CSS-wide `inherit`/`revert`, and `currentColor` remain unsupported. Full CSS Level 3, ECMAScript 2026, cross-platform, and production-browser readiness are not established. External documents remain script-free.
+
+### Why this is a checkpoint
+
+The solid-color shorthand is implemented, covered across parsing/cascade/paint, locally green, and reviewed. Continue the active `/goal` with the next bounded CSS target below. Overall product readiness remains incomplete.
+
+### Next bounded target — resolve `currentColor` for backgrounds
+
+Support `currentColor` in `background-color` and the supported solid-color `background` shorthand. Keep the current shorthand subset and reset behavior; resolve the value against each element's final computed `color` after the cascade so declaration order does not change the result. Keep resolution transient to the style pass without adding retained per-node storage. Add parser, cascade/inheritance, importance/order and paint tests; verify the rendered background uses the resolved color, including the existing root/body canvas propagation path where practical.
+
+**Scope:** `acro-style` background-color/shorthand parsing and computed-value resolution, with `acro-paint` coverage for the resulting color. Keep layers, images, gradients, CSS variables, broader `currentColor` semantics and external-page scripts out of scope.
+
+**Invariants:** shorthand still resets modeled clipping to `border-box`; later winning longhands and importance determine the final background; `currentColor` resolves from the final computed element color; background remains non-inherited; invalid compound shorthand values stay atomic; no per-node memory or layout geometry is added.
+
+**Acceptance:** focused parser/style/paint tests cover computed-color resolution, order, inheritance and shorthand reset. The full local gate, formatting, diff and no-CI checks pass. Record benchmark/render/native verification limits accurately. Commit this concern separately and obtain a fresh exact GPT-6 Luna High review before any next commit.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit authorization.
+- Keep `.github/workflows/` absent.
+- Keep the unrelated `.gitignore`, archive and `reference/` changes unstaged and out of commits.
+
+## Historical handover — 2026-10-31 (superseded: text-selection checkpoint)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head before this handover: `d8d72bd94ad5fa2590d8c469ec23ab46af18e334` (`test: keep zoomed selection outlines visible`), parent `7e31afe2eb46146ba021665257a4a173235fe926`.
 - Local-only branch; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - Unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
