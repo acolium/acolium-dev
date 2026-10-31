@@ -99,6 +99,7 @@ pub(super) enum Property {
     FlexWrap(FlexWrap),
     FlexWrapInherit,
     Order(i32),
+    OrderInherit,
     FlexFlow {
         direction: FlexDirection,
         wrap: FlexWrap,
@@ -3766,6 +3767,12 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::FlexWrap)
                 .into_iter()
                 .collect(),
+            "order" if value.eq_ignore_ascii_case("inherit") => vec![Property::OrderInherit],
+            "order"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::Order(0)]
+            }
             "order" => parse_nth_integer(trim_css_whitespace(value))
                 .and_then(|value| i32::try_from(value).ok())
                 .map(Property::Order)
@@ -7790,7 +7797,7 @@ mod tests {
     fn parses_signed_bounded_order_values_and_ignores_invalid_values() {
         assert_eq!(
             parse_declarations(
-                "order: 0; order:+2; order:-7; order:2147483647; order:-2147483648; order:2147483648; order:-2147483649; order:1.0; order:1px; order:inherit; order:1 2;"
+                "order: 0; order:+2; order:-7; order:2147483647; order:-2147483648; order:2147483648; order:-2147483649; order:1.0; order:1px; order:1 2;"
             ),
             [
                 Property::Order(0),
@@ -7799,6 +7806,20 @@ mod tests {
                 Property::Order(i32::MAX),
                 Property::Order(i32::MIN),
             ]
+        );
+        assert_eq!(
+            parse_declarations("order: InHeRiT; order:INITIAL; order:unset"),
+            [
+                Property::OrderInherit,
+                Property::Order(0),
+                Property::Order(0),
+            ]
+        );
+        assert!(
+            parse_declarations(
+                "order: inherit 1; order:initially; order:revert; order:revert-layer;"
+            )
+            .is_empty()
         );
     }
 

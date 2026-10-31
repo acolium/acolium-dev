@@ -1807,6 +1807,11 @@ fn compute_styles_with_resolver(
                         } else {
                             Display::Inline
                         },
+                        order: if has_element_parent {
+                            inherited.order
+                        } else {
+                            0
+                        },
                         flex_direction: if has_element_parent {
                             inherited.flex_direction
                         } else {
@@ -1888,6 +1893,7 @@ fn compute_styles_with_resolver(
                                 font_weight: computed.font_weight,
                                 italic: computed.italic,
                                 display: computed.display,
+                                order: computed.order,
                                 flex_direction: computed.flex_direction,
                                 flex_wrap: computed.flex_wrap,
                             },
@@ -2459,6 +2465,7 @@ struct InheritedValueBasis {
     font_weight: u16,
     italic: bool,
     display: Display,
+    order: i32,
     flex_direction: FlexDirection,
     flex_wrap: FlexWrap,
 }
@@ -2852,6 +2859,7 @@ fn apply_property(
         Property::FlexWrap(value) => style.flex_wrap = value,
         Property::FlexWrapInherit => style.flex_wrap = inherited_values.flex_wrap,
         Property::Order(value) => style.order = value,
+        Property::OrderInherit => style.order = inherited_values.order,
         Property::FlexFlow { direction, wrap } => {
             style.flex_direction = direction;
             style.flex_wrap = wrap;
@@ -3964,20 +3972,29 @@ mod tests {
     }
 
     #[test]
-    fn order_is_non_inherited_and_obeys_source_and_importance_cascade() {
+    fn order_css_wide_values_follow_initial_unset_inherit_and_cascade() {
         let document = parse(
-            "<div id='parent' style='order:7'><div id='child'></div></div><div id='source' style='order:2;order:-3'></div><div id='important' style='order:4!important;order:-1'></div><div id='stylesheet' class='item'></div><style>.item{order:8}</style><div id='invalid' style='order:5;order:2147483648'></div>",
+            "<html id='root' style='order:inherit'><body><style>.item{order:8} #sheet-important{order:9!important} #inline-important{order:9!important}</style><div id='parent' style='order:7'><div id='inherit' style='order:InHeRiT'></div><div id='unset' style='order:unset'></div><div id='initial' style='order:INITIAL'></div><div id='initial-after' style='order:8;order:initial'></div><div id='inherit-after' style='order:0;order:inherit'></div><div id='child'></div></div><div id='source' style='order:2;order:-3'></div><div id='important' style='order:4!important;order:-1'></div><div id='stylesheet' class='item'></div><div id='sheet-important' style='order:2'></div><div id='inline-important' style='order:4!important;order:3'></div><div id='invalid' style='order:5;order:2147483648'></div><div id='malformed' style='order:6;order:inherit 1'></div></body></html>",
         )
         .unwrap();
         let styles = compute_styles(&document);
         let style_for = |id| styles.get(node_with_id(&document, id));
 
+        assert_eq!(style_for("root").order, 0);
         assert_eq!(style_for("parent").order, 7);
+        assert_eq!(style_for("inherit").order, 7);
+        assert_eq!(style_for("unset").order, 0);
+        assert_eq!(style_for("initial").order, 0);
+        assert_eq!(style_for("initial-after").order, 0);
+        assert_eq!(style_for("inherit-after").order, 7);
         assert_eq!(style_for("child").order, 0);
         assert_eq!(style_for("source").order, -3);
         assert_eq!(style_for("important").order, 4);
         assert_eq!(style_for("stylesheet").order, 8);
+        assert_eq!(style_for("sheet-important").order, 9);
+        assert_eq!(style_for("inline-important").order, 4);
         assert_eq!(style_for("invalid").order, 5);
+        assert_eq!(style_for("malformed").order, 6);
     }
 
     #[test]

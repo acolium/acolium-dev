@@ -9568,6 +9568,40 @@ mod tests {
     }
 
     #[test]
+    fn inherited_flex_order_changes_visual_positions_without_reordering_copy_sources() {
+        let document = parse(
+            "<div id='row' style='display:flex;width:60px;height:20px;column-gap:2px;order:6'><div id='inherited' style='width:10px;height:10px;order:inherit'>A</div><div id='default' style='width:10px;height:10px'>B</div><div id='unset' style='width:10px;height:10px;order:unset'>C</div><div id='initial' style='width:10px;height:10px;order:initial'>D</div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 40.0), &FixedMeasurer).unwrap();
+        let x = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+
+        assert_eq!(x("default"), 0.0);
+        assert_eq!(x("unset"), 12.0);
+        assert_eq!(x("initial"), 24.0);
+        assert_eq!(x("inherited"), 36.0);
+        assert_eq!(
+            layout
+                .copy_text_nodes
+                .iter()
+                .map(|node| layout.text_sources.source(node.source).unwrap())
+                .collect::<Vec<_>>(),
+            ["A", "B", "C", "D"]
+        );
+    }
+
+    #[test]
     fn opacity_groups_follow_nested_and_flex_visual_order() {
         let document = parse(
             "<div id='outer' style='opacity:.5'><div id='before'></div><div id='inner' style='opacity:0'></div><div id='after'></div></div><div id='flex' style='display:flex;opacity:.8'><div id='late' style='width:10px;height:10px;order:2;opacity:.3'></div><div id='early' style='width:10px;height:10px;order:-1;opacity:.4'></div></div>",
