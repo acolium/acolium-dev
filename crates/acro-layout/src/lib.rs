@@ -14600,6 +14600,22 @@ mod tests {
     }
 
     #[test]
+    fn font_weight_inherit_reaches_text_measurement_and_fragments() {
+        let document = parse(
+            "<div style='font-weight:700'><span style='font-weight:100;font-weight:inherit'>heavy</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let measurer = StyledMeasurer::default();
+        let layout =
+            layout_document(&document, &styles, Size::new(800.0, 600.0), &measurer).unwrap();
+
+        assert_eq!(layout.text.len(), 1);
+        assert_eq!(layout.text[0].font_weight, 700);
+        assert!(measurer.styles.borrow().contains(&(700, false)));
+    }
+
+    #[test]
     fn same_line_font_metrics_survive_mixed_sizes_and_styles() {
         let document = parse(
             "<span style='font-size: 12px'>sma\u{301}ll</span> <strong>bold</strong> <em>slant</em> <span>אבג</span> <span style='font-size: 24px'>large</span>",

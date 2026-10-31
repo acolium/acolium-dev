@@ -158,6 +158,7 @@ pub(super) enum Property {
     FontSize(FontSizeValue),
     LineHeight(LineHeightValue),
     FontWeight(FontWeightValue),
+    FontWeightInherit,
     Italic(bool),
     Width(Option<LengthPercentage>),
     Height(Option<f32>),
@@ -4070,10 +4071,17 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::LineHeight)
                 .into_iter()
                 .collect(),
-            "font-weight" => parse_font_weight(value)
-                .map(Property::FontWeight)
-                .into_iter()
-                .collect(),
+            "font-weight" => {
+                let value = trim_css_whitespace(value);
+                if value.eq_ignore_ascii_case("inherit") {
+                    vec![Property::FontWeightInherit]
+                } else {
+                    parse_font_weight(value)
+                        .map(Property::FontWeight)
+                        .into_iter()
+                        .collect()
+                }
+            }
             "font-style" => match value.to_ascii_lowercase().as_str() {
                 "normal" => Some(Property::Italic(false)),
                 "italic" | "oblique" => Some(Property::Italic(true)),
@@ -6532,6 +6540,17 @@ mod tests {
                 "font-weight: 0; font-weight: 950; font-weight: 101; font-weight: 700.0"
             )
             .is_empty()
+        );
+    }
+
+    #[test]
+    fn parses_font_weight_inherit_as_an_exact_case_insensitive_value() {
+        assert_eq!(
+            parse_declarations("font-weight: inherit; FONT-WEIGHT: InHeRiT"),
+            [Property::FontWeightInherit, Property::FontWeightInherit]
+        );
+        assert!(
+            parse_declarations("font-weight: inherit bold; font-weight: 400 inherit").is_empty()
         );
     }
 

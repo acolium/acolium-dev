@@ -2908,6 +2908,7 @@ fn apply_property(
         Property::FontWeight(value) => {
             style.font_weight = resolve_font_weight(value, font_basis.font_weight)
         }
+        Property::FontWeightInherit => style.font_weight = font_basis.font_weight,
         Property::Italic(value) => style.italic = value,
         Property::Width(value) => {
             style.width = value;
@@ -5433,6 +5434,30 @@ mod tests {
             ("sheet-important", 700),
             ("inline-important", 100),
             ("invalid", 700),
+        ] {
+            assert_eq!(
+                styles.get(node_with_id(&document, id)).font_weight,
+                expected,
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn font_weight_inherit_copies_parent_computed_value_and_root_initial() {
+        let document = parse(
+            "<html id='root' style='font-weight:inherit'><head><style>#sheet-important { font-weight:100 !important } #inline-important { font-weight:100 !important }</style></head><body><div style='font-weight:600'><span id='source-order' style='font-weight:200;font-weight:inherit'></span><span id='important' style='font-weight:inherit !important;font-weight:100'></span><span id='sheet-important' style='font-weight:inherit'></span><span id='inline-important' style='font-weight:inherit !important'></span><span id='invalid' style='font-weight:inherit;font-weight:inherit bold'></span></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(styles.get(node_with_id(&document, "root")).font_weight, 400);
+        for (id, expected) in [
+            ("source-order", 600),
+            ("important", 600),
+            ("sheet-important", 100),
+            ("inline-important", 600),
+            ("invalid", 600),
         ] {
             assert_eq!(
                 styles.get(node_with_id(&document, id)).font_weight,

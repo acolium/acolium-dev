@@ -2,7 +2,7 @@
 
 ## Supported subset
 
-The trusted style path accepts numeric `font-weight` values from 100 through 900 in 100-unit steps, `normal`, `bold`, `bolder` and `lighter`. `normal` and `bold` continue to resolve to 400 and 700. Relative keywords resolve from the inherited parent computed weight using the CSS Fonts Level 3 table:
+The trusted style path accepts numeric `font-weight` values from 100 through 900 in 100-unit steps, `normal`, `bold`, `bolder` and `lighter`. Exact case-insensitive `inherit` copies the parent’s computed numeric weight; when the root has no parent element, it uses the initial `normal` weight (400). `normal` and `bold` continue to resolve to 400 and 700. Relative keywords resolve from the inherited parent computed weight using the CSS Fonts Level 3 table:
 
 | Inherited weight | `bolder` | `lighter` |
 | ---: | ---: | ---: |
@@ -18,11 +18,13 @@ The trusted style path accepts numeric `font-weight` values from 100 through 900
 
 The mapping follows [CSS Fonts Level 3, `font-weight`](https://www.w3.org/TR/css-fonts-3/#font-weight-prop). Relative resolution uses the parent computed weight even when the same element has several declarations; normal cascade order and `!important` select the winning declaration.
 
+The explicit `inherit` value follows [CSS Cascading and Inheritance Level 3 §7.3.2](https://www.w3.org/TR/css-cascade-3/#inherit).
+
 ## Implementation and coverage
 
-The parser stores relative values as a small enum alongside the existing numeric values. Cascade application resolves them against the inherited `u16` weight. No computed-style field or per-node sidecar was added. The resolved value continues through the existing element text measurement, fragment and paint paths. The separate bounded `::placeholder` target retains its current color/text-decoration-only behavior; font-weight and other font-metric overrides do not reach placeholder text.
+The parser stores relative values as a small enum alongside the existing numeric values. Cascade application resolves them against the inherited `u16` weight. Explicit `inherit` reuses the inherited-weight value already passed to candidate application. No computed-style field or per-node sidecar was added. The resolved value continues through the existing element text measurement, fragment and paint paths. The separate bounded `::placeholder` target retains its current color/text-decoration-only behavior; font-weight and other font-metric overrides do not reach placeholder text.
 
-Deterministic style tests cover case-insensitive parsing, unchanged numeric/`normal`/`bold` parsing, rejected values, every mapping row, nested relative weights, source order and stylesheet/inline `!important` precedence. A layout test checks that the resolved 700 and 100 weights reach text measurement and fragment width.
+Deterministic style tests cover exact case-insensitive `inherit`, root fallback, unchanged numeric/`normal`/`bold` parsing, rejected values, every relative mapping row, nested weights, source order and stylesheet/inline `!important` precedence. Layout tests verify both relative and explicitly inherited weights reach text measurement and fragment width.
 
 ## Scope limits
 
@@ -35,3 +37,6 @@ This does not implement font-family selection, variable-font weights, numeric we
 - `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; the checked-in CPU render traces matched their fixtures. Those fixtures do not specifically exercise relative font weights.
 - `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
 - `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` could not launch because macOS Launch Services reported that its server process was unavailable. No new native capture was produced, so native pixel output for `bolder`/`lighter` remains unverified.
+- On 2026-10-31, `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style -p acro-layout font_weight_inherit -- --nocapture` passed two style tests and one layout test for explicit inheritance.
+- On the same source state, `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed, including workspace/example tests, strict Clippy, formatting and local policy checks; one live HTTPS test was ignored because it requires external network access. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched the render fixtures, and `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- No native pixel capture or performance benchmark specifically exercised `font-weight:inherit`.

@@ -245,6 +245,8 @@ Parser tests cover unitless values with absolute units, addition/subtraction whi
 
 ## CSS relative font-weight coverage
 
+The exact case-insensitive `font-weight:inherit` value copies the parent’s computed numeric weight and uses initial `normal` (400) on the root. Parser and cascade tests pin exact-value parsing, root fallback, source order and `!important`; layout tests verify the inherited value reaches text measurement and fragments.
+
 Style tests cover case-insensitive `bolder`/`lighter` parsing, all nine inherited-weight mapping rows, nested relative weights, source order and `!important`. Layout verifies the resolved weight reaches text measurement and fragment metrics on element style targets; font-weight overrides on the bounded `::placeholder` target remain unsupported. See [relative font-weight evidence](../evidence/css-relative-font-weight.md).
 
 ## CSS relative line-height coverage
