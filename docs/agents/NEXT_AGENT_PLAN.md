@@ -3,54 +3,55 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head: `a025b7ad946676106efded18553a0b02a2578749` (`style: support display css-wide values`), parent `00de3cb79603d317342ed028077d46d5bbbff3c8` (`style: support line-height css-wide values`).
-- The handover commit follows the source head. This is a local-only branch with no pull request. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- Source head: `f7c315ab9bbfabd6cfbb938c2d3069134d26290c` (`style: support flex-direction css-wide values`), parent `b65d539321f5cc0984acf074503f4e39dc76854f` (`docs: hand over display css-wide values`).
+- The source commit is exact-SHA reviewed; this handover will follow it. The branch is local-only with no pull request. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
-### Target completed — CSS-wide `display` values
+### Target completed — CSS-wide `flex-direction` values
 
-The bounded `display` subset now accepts exact case-insensitive `initial`, `inherit` and `unset`. Initial/unset resolve to CSS Display Level 3's initial `inline`; explicit inherit copies the parent element's computed display, using `inline` when the styled element has no parent element. `display` remains non-inherited by default. Existing `none|inline|block|flex` values, cascade order and `!important` behavior remain. Unsupported and mixed values, `revert` and `revert-layer` remain ignored. The change reuses `ComputedStyle.display`; one transient style-pass basis now carries display for explicit inheritance, with no retained per-node field, cache or heap buffer added. See [display CSS-wide evidence](../evidence/css-display-css-wide.md).
+The existing `flex-direction` subset now accepts exact case-insensitive CSS-wide `initial|unset|inherit`. Initial/unset resolve to CSS Flexbox Level 1's initial `row`; explicit inherit copies the parent element's computed direction and falls back to `row` when there is no parent element. `flex-direction` remains non-inherited by default. Existing values, source order, importance, `flex-flow` rejection and column block-flow fallback remain unchanged. The existing computed value is carried by a pass-local basis, adding no retained per-node field, cache or heap buffer. See [flex-direction CSS-wide evidence](../evidence/css-flex-direction-css-wide.md).
 
 ### Commits and exact reviews
 
-- `a025b7ad946676106efded18553a0b02a2578749` (`style: support display css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings; `git show --check` passed. The reviewer independently ran the focused parser, cascade and layout tests; all three passed.
-- `00de3cb79603d317342ed028077d46d5bbbff3c8` (`style: support line-height css-wide values`), the source parent, received exact-SHA GPT-6 Luna High review with no actionable findings.
+- `f7c315ab9bbfabd6cfbb938c2d3069134d26290c` (`style: support flex-direction css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings. The reviewer passed `git show --check` and independently reran the focused parser, cascade and layout selection; all three tests passed. The reviewer did not rerun the full local gate.
+- `b65d539321f5cc0984acf074503f4e39dc76854f` (`docs: hand over display css-wide values`), the source parent, received exact-SHA GPT-6 Luna High review with no actionable findings.
 
 ### Verification actually performed
 
 - `cargo fmt --all` was applied; `cargo fmt --all -- --check` passed.
-- `CARGO_NET_OFFLINE=true cargo test -p acro-style -p acro-layout display_css_wide -- --nocapture` passed: 2 parser/cascade tests. `CARGO_NET_OFFLINE=true cargo test -p acro-layout display_initial_and_unset_reach_inline_layout -- --nocapture` passed: 1 layout test.
+- `CARGO_NET_OFFLINE=true cargo test -p acro-style -p acro-layout flex_direction_css_wide -- --nocapture` passed: 2 parser/cascade tests and 1 layout test.
 - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed workspace checks, unit/doc/example tests and strict Clippy. One live HTTPS test was ignored by design.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; all seven tracked traces matched their fixtures. `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; all seven tracked traces matched their fixtures. `cargo fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check f7c315ab` passed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` built and validated the current-head ad-hoc signed `dev.acrolium.preview` app. LaunchServices started it with `--verify-interactions`, and CUA captured the local fixture. A targeted pointer press/release drag selected the second radio, and `Left` selected the first again. CUA `typeText` and paste left the focused input value unchanged; reload restored the fixture's original value and controls. These are automation observations; physical keyboard/IME acceptance remains unverified.
 
 ### Verification not performed
 
-- No native pixel capture, external-browser comparison, CSS parsing/style benchmark or allocation/RSS measurement was run for this target. No separate Rust 1.87 run was performed.
-- A preceding native preview check established keyboard Tab/Return and pointer activation with a correctly targeted press/release, but CUA `typeText`/paste did not verify committed text entry. Physical keyboard/IME acceptance remains unverified.
+- No native CSS pixel capture, external-browser comparison or style-latency/allocation measurement was run for this target. No separate Rust 1.87 run was performed.
+- CUA keyboard selection/navigation on the local demo is not physical keyboard acceptance; committed text input and IME behavior remain unverified.
 
 ### Before/after observations and limits
 
-- Before this target, exact `display: initial|inherit|unset` declarations were ignored. They now follow CSS Display Level 3 initial/non-inherited semantics and CSS Cascading and Inheritance Level 3 defaulting.
-- No retained style record or rendering memory counter changed, and no runtime speed claim is made. Broader CSS Display conformance, ECMAScript 2026, external-page scripts, cross-platform runtime support and full production-browser readiness remain incomplete.
+- Before this target, exact `flex-direction: initial|unset|inherit` declarations were ignored. They now follow CSS Flexbox Level 1's initial/non-inherited semantics and CSS Cascading and Inheritance Level 3 defaulting; existing horizontal `row|row-reverse` layout receives the resolved value.
+- No retained style record or rendering memory counter changed, and no runtime speed claim is made. Broader CSS Flexbox conformance, ECMAScript 2026, external-page scripts, cross-platform runtime support and full production-browser readiness remain incomplete.
 
 ### Why this is a checkpoint
 
-This bounded behavior and its docs are implemented, covered by passing local checks and reviewed against the exact source commit. Continue the active `/goal`; Acrolium is not product-ready.
+This bounded behavior and its docs are implemented, covered by passing local checks, reviewed against the exact source commit and packaged on the current source head. Continue the active `/goal`; Acrolium is not product-ready.
 
-### Next bounded target — CSS-wide `flex-direction` values
+### Next bounded target — CSS-wide `flex-wrap` values
 
-Extend only the existing `flex-direction` longhand to accept exact case-insensitive `initial`, `inherit` and `unset`. CSS Flexible Box Layout Level 1 defines initial `row` and non-inheritance ([`flex-direction`](https://www.w3.org/TR/css-flexbox-1/#flex-direction-property)); CSS Cascade Level 3 defines `unset` as initial for a non-inherited property and explicit inherit as the parent computed value ([CSS-wide defaulting](https://www.w3.org/TR/css3-cascade/#defaulting)).
+Extend only the existing `flex-wrap` longhand to accept exact case-insensitive `initial`, `inherit` and `unset`. CSS Flexible Box Layout Level 1 defines initial `nowrap` and non-inheritance ([`flex-wrap`](https://www.w3.org/TR/css-flexbox-1/#flex-wrap-property)); CSS Cascade Level 3 defines `unset` as initial for a non-inherited property and explicit inherit as the parent's computed value ([CSS-wide defaulting](https://www.w3.org/TR/css3-cascade/#defaulting)).
 
-**Scope:** map `initial|unset` to `row`; map `inherit` to the parent element's computed flex direction, with `row` root fallback. Keep the existing `row|row-reverse|column|column-reverse` values and layout behavior unchanged. Do not extend the `flex-flow` shorthand or add other direction values.
+**Scope:** map `initial|unset` to `nowrap`; map `inherit` to the parent element's computed wrap mode, with `nowrap` root fallback. Keep existing `nowrap|wrap|wrap-reverse` values and layout behavior unchanged. Do not extend the `flex-flow` shorthand or add other wrapping values.
 
-**Invariants:** accept CSS-wide values only as exact complete values, case-insensitively; preserve invalid-declaration omission, source order and importance; add no retained computed-style field, cache, per-node state or heap buffer. Keep the existing column-direction block-flow fallback.
+**Invariants:** accept CSS-wide values only as exact complete values, case-insensitively; preserve invalid-declaration omission, source order and importance; preserve default non-inheritance and `flex-flow`'s existing atomic rejection of CSS-wide values; add no retained computed-style field, cache, per-node state or heap buffer.
 
-**Acceptance:** parser tests cover exact keywords, case and malformed/unsupported combinations; cascade tests cover root fallback, parent-computed inheritance, reset values, source order and `!important`; layout verifies inherited/reset direction values reach the existing row/reverse behavior. Update architecture, testing, performance, roadmap and focused evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks; inspect the complete diff and obtain an exact GPT-6 Luna High review before the following commit.
+**Acceptance:** parser tests cover exact keywords, case and malformed/unsupported combinations; cascade tests cover root fallback, parent-computed inheritance, reset values, non-inherited defaults, source order and `!important`; layout verifies inherited wrapping and reset nowrap values reach existing line formation. Update architecture, testing, performance, roadmap and focused evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks; inspect the complete diff, commit the slice and obtain an exact GPT-6 Luna High review before the following commit.
 
 ### Recommended first actions
 
-1. Inspect `parse_flex_direction`, `Property::FlexDirection`, its default/cascade path and existing flex direction style/layout tests.
-2. Keep the change restricted to the longhand; verify root explicit inheritance against the `row` initial value and preserve the shorthand's current unsupported CSS-wide behavior.
+1. Inspect `parse_flex_wrap`, `Property::FlexWrap`, its default/cascade path and existing flex-wrap style/layout tests.
+2. Keep the change restricted to the longhand; verify root explicit inheritance against the `nowrap` initial value and preserve the shorthand's current unsupported CSS-wide behavior.
 3. Implement the smallest parser/cascade/layout slice, run the named checks, update this handover before stopping, then commit the slice and wait for its exact-SHA review.
 
 ### PR / CI constraints
