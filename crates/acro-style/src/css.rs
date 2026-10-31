@@ -109,6 +109,7 @@ pub(super) enum Property {
         shrink: f32,
         basis: FlexBasis,
     },
+    FlexShorthandInherit,
     FlexBasis(FlexBasis),
     FlexBasisInherit,
     FlexGrow(f32),
@@ -4273,6 +4274,16 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
 
 fn parse_flex_shorthand(source: &str) -> Option<Property> {
     let source = trim_css_whitespace(source);
+    if source.eq_ignore_ascii_case("inherit") {
+        return Some(Property::FlexShorthandInherit);
+    }
+    if source.eq_ignore_ascii_case("unset") {
+        return Some(Property::FlexShorthand {
+            grow: 0.0,
+            shrink: 1.0,
+            basis: FlexBasis::Auto,
+        });
+    }
     let keywords = if source.eq_ignore_ascii_case("initial") {
         Some((0.0, 1.0, FlexBasis::Auto))
     } else if source.eq_ignore_ascii_case("none") {
@@ -8008,7 +8019,7 @@ mod tests {
     fn rejects_invalid_flex_shorthands_atomically() {
         assert_eq!(
             parse_declarations(
-                "flex: 2 3 10px; flex: -1; flex: 1 2 3 4; flex: 1px 2px; flex: 1 1 content; flex: 1e999; flex: 1 -2; flex: initial 0; flex: 0 0 -1px; flex: 0 0 -10%; flex: 0 0 1e999%; flex: 1\u{000b}2; flex: 1 2 0;"
+                "flex: 2 3 10px; flex: -1; flex: 1 2 3 4; flex: 1px 2px; flex: 1 1 content; flex: 1e999; flex: 1 -2; flex: initial 0; flex: unset 1; flex: inherit 1; flex: unset extra; flex: inherit extra; flex: unsetx; flex: 0 0 -1px; flex: 0 0 -10%; flex: 0 0 1e999%; flex: 1\u{000b}2; flex: 1 2 0;"
             ),
             [
                 Property::FlexShorthand {
@@ -8021,6 +8032,27 @@ mod tests {
                     shrink: 2.0,
                     basis: FlexBasis::Length(0.0),
                 },
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_css_wide_flex_shorthand_values() {
+        assert_eq!(
+            parse_declarations("flex: INITIAL; flex: UnSeT; flex: inherit; flex: InHeRiT;"),
+            [
+                Property::FlexShorthand {
+                    grow: 0.0,
+                    shrink: 1.0,
+                    basis: FlexBasis::Auto,
+                },
+                Property::FlexShorthand {
+                    grow: 0.0,
+                    shrink: 1.0,
+                    basis: FlexBasis::Auto,
+                },
+                Property::FlexShorthandInherit,
+                Property::FlexShorthandInherit,
             ]
         );
     }

@@ -2897,6 +2897,11 @@ fn apply_property(
             style.flex_shrink = shrink;
             style.flex_basis = basis;
         }
+        Property::FlexShorthandInherit => {
+            style.flex_grow = inherited_values.flex_grow;
+            style.flex_shrink = inherited_values.flex_shrink;
+            style.flex_basis = inherited_values.flex_basis;
+        }
         Property::FlexBasis(value) => style.flex_basis = value,
         Property::FlexGrow(value) => style.flex_grow = value,
         Property::FlexShrink(value) => style.flex_shrink = value,
@@ -4231,6 +4236,36 @@ mod tests {
         assert_eq!(style("default").flex_grow, 0.0);
         assert_eq!(style("default").flex_shrink, 1.0);
         assert_eq!(style("default").flex_basis, FlexBasis::Auto);
+    }
+
+    #[test]
+    fn flex_shorthand_css_wide_values_cascade_atomically() {
+        let document = parse(
+            "<div id='root' style='flex:inherit'><div id='parent' style='flex:2 3 12px'><div id='inherit' style='flex:InHeRiT'></div><div id='initial' style='flex:initial'></div><div id='unset' style='flex:UnSeT'></div><div id='default'></div><div id='source-before' style='flex:inherit;flex:1 2 9px'></div><div id='source-after' style='flex:1 2 9px;flex:inherit'></div><div id='important-value' style='flex:1 2 9px!important;flex:inherit'></div><div id='important-inherit' style='flex:inherit!important;flex:1 2 9px'></div><div id='longhand-before' style='flex-grow:7;flex:1 2 9px'></div><div id='longhand-after' style='flex:1 2 9px;flex-grow:7'></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style = |id| styles.get(node_with_id(&document, id));
+        let tuple = |id| {
+            let style = style(id);
+            (style.flex_grow, style.flex_shrink, style.flex_basis)
+        };
+
+        assert_eq!(tuple("root"), (0.0, 1.0, FlexBasis::Auto));
+        assert_eq!(tuple("parent"), (2.0, 3.0, FlexBasis::Length(12.0)));
+        assert_eq!(tuple("inherit"), (2.0, 3.0, FlexBasis::Length(12.0)));
+        assert_eq!(tuple("initial"), (0.0, 1.0, FlexBasis::Auto));
+        assert_eq!(tuple("unset"), (0.0, 1.0, FlexBasis::Auto));
+        assert_eq!(tuple("default"), (0.0, 1.0, FlexBasis::Auto));
+        assert_eq!(tuple("source-before"), (1.0, 2.0, FlexBasis::Length(9.0)));
+        assert_eq!(tuple("source-after"), (2.0, 3.0, FlexBasis::Length(12.0)));
+        assert_eq!(tuple("important-value"), (1.0, 2.0, FlexBasis::Length(9.0)));
+        assert_eq!(
+            tuple("important-inherit"),
+            (2.0, 3.0, FlexBasis::Length(12.0))
+        );
+        assert_eq!(tuple("longhand-before"), (1.0, 2.0, FlexBasis::Length(9.0)));
+        assert_eq!(tuple("longhand-after"), (7.0, 2.0, FlexBasis::Length(9.0)));
     }
 
     #[test]
