@@ -3468,22 +3468,47 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderLeftColor)
                 .into_iter()
                 .collect(),
+            "border-style"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderStyles([BorderStyle::None; 4])]
+            }
             "border-style" => parse_border_styles(value)
                 .map(Property::BorderStyles)
                 .into_iter()
                 .collect(),
+            "border-top-style"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderTopStyle(BorderStyle::None)]
+            }
             "border-top-style" => parse_border_style_value(value)
                 .map(Property::BorderTopStyle)
                 .into_iter()
                 .collect(),
+            "border-right-style"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderRightStyle(BorderStyle::None)]
+            }
             "border-right-style" => parse_border_style_value(value)
                 .map(Property::BorderRightStyle)
                 .into_iter()
                 .collect(),
+            "border-bottom-style"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderBottomStyle(BorderStyle::None)]
+            }
             "border-bottom-style" => parse_border_style_value(value)
                 .map(Property::BorderBottomStyle)
                 .into_iter()
                 .collect(),
+            "border-left-style"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::BorderLeftStyle(BorderStyle::None)]
+            }
             "border-left-style" => parse_border_style_value(value)
                 .map(Property::BorderLeftStyle)
                 .into_iter()
@@ -6451,7 +6476,28 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "border-color:initial red; border-color:revert; border-top-color:unset red; border-right-color:initially; border-bottom-color:revert-layer; border-top:initial; border-style:initial; border-width:unset;"
+            "border-color:initial red; border-color:revert; border-top-color:unset red; border-right-color:initially; border-bottom-color:revert-layer; border-top:initial; border-width:unset;"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_initial_and_unset_for_border_style_properties_only() {
+        assert_eq!(
+            parse_declarations(
+                "border-style:INITIAL; border-style:UnSeT; border-top-style:INITIAL; border-right-style:unset; border-bottom-style:initial; border-left-style:UNSET;"
+            ),
+            [
+                Property::BorderStyles([BorderStyle::None; 4]),
+                Property::BorderStyles([BorderStyle::None; 4]),
+                Property::BorderTopStyle(BorderStyle::None),
+                Property::BorderRightStyle(BorderStyle::None),
+                Property::BorderBottomStyle(BorderStyle::None),
+                Property::BorderLeftStyle(BorderStyle::None),
+            ]
+        );
+        assert!(parse_declarations(
+            "border-style:initial solid; border-style:inherit; border-top-style:unset solid; border-right-style:revert; border-bottom-style:initially; border-left-style:revert-layer;"
         )
         .is_empty());
     }

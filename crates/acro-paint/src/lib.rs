@@ -5717,6 +5717,59 @@ mod tests {
     }
 
     #[test]
+    fn border_style_css_wide_resets_match_explicit_none_geometry_and_paint() {
+        let border_color = Color::rgb(18, 52, 86);
+        let document = parse(
+            "<div id='rect-initial' style='width:40px;height:20px;border:4px solid #123456;border-style:initial'></div><div id='rect-none' style='width:40px;height:20px;border:4px none #123456'></div><div id='rounded-unset' style='width:40px;height:20px;border:4px solid #123456;border-style:unset;border-radius:8px'></div><div id='rounded-none' style='width:40px;height:20px;border:4px none #123456;border-radius:8px'></div>",
+        )
+        .unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 120.0), &FixedMeasurer).unwrap();
+        let fragment_for = |target: &str| {
+            let node = node_for(target);
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let rect_initial = fragment_for("rect-initial");
+        let rect_none = fragment_for("rect-none");
+        let rounded_unset = fragment_for("rounded-unset");
+        let rounded_none = fragment_for("rounded-none");
+
+        assert_eq!(rect_initial.rect.size, rect_none.rect.size);
+        assert_eq!(rounded_unset.rect.size, rounded_none.rect.size);
+        for fragment in [rect_initial, rect_none, rounded_unset, rounded_none] {
+            assert_eq!(fragment.border.styles, [acro_style::BorderStyle::None; 4]);
+            assert_eq!(fragment.border.used_widths(), [0.0; 4]);
+        }
+        assert!(
+            rounded_unset
+                .border_radii
+                .iter()
+                .any(|radius| radius.x > 0.0 || radius.y > 0.0)
+        );
+
+        let display = build_display_list(&layout);
+        assert!(!display.commands.iter().any(|command| match command {
+            DisplayCommand::FillRect { color, .. } => *color == border_color,
+            DisplayCommand::FillRoundedBorder { colors, .. } => colors.contains(&border_color),
+            _ => false,
+        }));
+    }
+
+    #[test]
     fn per_side_border_colors_reach_rectangular_and_rounded_paint() {
         let colors = [
             Color::rgb(255, 0, 0),
