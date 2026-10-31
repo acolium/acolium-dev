@@ -247,9 +247,9 @@ Style tests cover CSS absolute-length and zero parsing, percentages and `em`; ca
 
 Parser tests cover unitless values with absolute units, addition/subtraction whitespace, one-to-20 terms, and rejection of the 21st term, percentages, relative units, unsupported operators/grouping, underflowed terms, non-finite arithmetic and values outside finite `f32` geometry. Style/cascade tests verify calculated pixels across width, margin, padding, font size and line height, preserve negative values only where the caller allows them, ignore unsupported declarations, and retain `!important` ordering. A layout test verifies calculated width, height, margin and padding reach block geometry. This is an absolute-length-only `calc()` subset, not full CSS Values conformance; see [absolute length evidence](../evidence/css-absolute-lengths.md).
 
-## CSS relative font-weight coverage
+## CSS font-weight coverage
 
-The exact case-insensitive `font-weight:inherit` value copies the parent’s computed numeric weight and uses initial `normal` (400) on the root. Parser and cascade tests pin exact-value parsing, root fallback, source order and `!important`; layout tests verify the inherited value reaches text measurement and fragments.
+Exact case-insensitive `initial`, `inherit` and `unset` values use the CSS-wide defaulting rules: `initial` selects normal (400), while `inherit` and `unset` copy the parent’s computed numeric weight, falling back to 400 on the root. Parser and cascade tests pin exact-value parsing, root fallback, source order and `!important`; layout tests verify the reset and inherited values reach text measurement and fragments.
 
 Style tests cover case-insensitive `bolder`/`lighter` parsing, all nine inherited-weight mapping rows, nested relative weights, source order and `!important`. Layout verifies the resolved weight reaches text measurement and fragment metrics on element style targets; font-weight overrides on the bounded `::placeholder` target remain unsupported. See [relative font-weight evidence](../evidence/css-relative-font-weight.md).
 

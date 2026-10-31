@@ -4074,7 +4074,11 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .collect(),
             "font-weight" => {
                 let value = trim_css_whitespace(value);
-                if value.eq_ignore_ascii_case("inherit") {
+                if value.eq_ignore_ascii_case("initial") {
+                    vec![Property::FontWeight(FontWeightValue::Number(400))]
+                } else if value.eq_ignore_ascii_case("inherit")
+                    || value.eq_ignore_ascii_case("unset")
+                {
                     vec![Property::FontWeightInherit]
                 } else {
                     parse_font_weight(value)
@@ -6556,14 +6560,19 @@ mod tests {
     }
 
     #[test]
-    fn parses_font_weight_inherit_as_an_exact_case_insensitive_value() {
+    fn parses_font_weight_css_wide_values_as_exact_case_insensitive_keywords() {
         assert_eq!(
-            parse_declarations("font-weight: inherit; FONT-WEIGHT: InHeRiT"),
-            [Property::FontWeightInherit, Property::FontWeightInherit]
+            parse_declarations("font-weight: INITIAL; FONT-WEIGHT: InHeRiT; font-weight: UNSET"),
+            [
+                Property::FontWeight(FontWeightValue::Number(400)),
+                Property::FontWeightInherit,
+                Property::FontWeightInherit,
+            ]
         );
-        assert!(
-            parse_declarations("font-weight: inherit bold; font-weight: 400 inherit").is_empty()
-        );
+        assert!(parse_declarations(
+            "font-weight: initial bold; font-weight: unset 600; font-weight: inherit bold; font-weight: revert; font-weight: revert-layer"
+        )
+        .is_empty());
     }
 
     #[test]

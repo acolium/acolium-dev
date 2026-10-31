@@ -14616,6 +14616,29 @@ mod tests {
     }
 
     #[test]
+    fn font_weight_css_wide_initial_and_unset_reach_text_measurement_and_fragments() {
+        let document = parse(
+            "<div style='font-weight:700'><span style='font-weight:initial'>normal</span><span style='font-weight:unset'>inherited</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let measurer = StyledMeasurer::default();
+        let layout =
+            layout_document(&document, &styles, Size::new(800.0, 600.0), &measurer).unwrap();
+
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.font_weight)
+                .collect::<Vec<_>>(),
+            [400, 700]
+        );
+        assert!(measurer.styles.borrow().contains(&(400, false)));
+        assert!(measurer.styles.borrow().contains(&(700, false)));
+    }
+
+    #[test]
     fn font_style_css_wide_values_reach_text_measurement_and_fragments() {
         let document = parse(
             "<div style='font-style:italic'><span style='font-style:initial'>plain</span> <span style='font-style:inherit'>inherited</span> <span style='font-style:unset'>unset</span></div>",

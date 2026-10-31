@@ -5472,6 +5472,31 @@ mod tests {
     }
 
     #[test]
+    fn font_weight_css_wide_initial_and_unset_follow_cascade_and_root_defaulting() {
+        let document = parse(
+            "<html id='root' style='font-weight:unset'><head><style>#sheet-important { font-weight:100 !important } #inline-important { font-weight:initial !important }</style></head><body><div style='font-weight:600'><span id='initial' style='font-weight:900;font-weight:initial'></span><span id='unset' style='font-weight:100;font-weight:unset'></span><span id='important' style='font-weight:initial !important;font-weight:700'></span><span id='sheet-important' style='font-weight:unset'></span><span id='inline-important' style='font-weight:600;font-weight:unset !important'></span><span id='invalid' style='font-weight:initial;font-weight:unset bold'></span></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(styles.get(node_with_id(&document, "root")).font_weight, 400);
+        for (id, expected) in [
+            ("initial", 400),
+            ("unset", 600),
+            ("important", 400),
+            ("sheet-important", 100),
+            ("inline-important", 600),
+            ("invalid", 400),
+        ] {
+            assert_eq!(
+                styles.get(node_with_id(&document, id)).font_weight,
+                expected,
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
     fn font_style_css_wide_values_follow_inheritance_source_order_and_importance() {
         let document = parse(
             "<html id='root' style='font-style:inherit'><head><style>#sheet-important { font-style:italic !important } #inline-important { font-style:initial !important }</style></head><body><div style='font-style:italic'><span id='default'></span><span id='initial' style='font-style:inherit;font-style:initial'></span><span id='inherit' style='font-style:normal;font-style:inherit'></span><span id='unset' style='font-style:normal;font-style:unset'></span><span id='important' style='font-style:initial !important;font-style:italic'></span><span id='sheet-important' style='font-style:initial'></span><span id='inline-important' style='font-style:italic !important'></span><span id='invalid' style='font-style:initial;font-style:inherit italic'></span></div></body></html>",
