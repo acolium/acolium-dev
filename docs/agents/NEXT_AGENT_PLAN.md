@@ -5,6 +5,58 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Source head before this handover: `a7547ee241b395185e5400be9149691b0088ff7e` (`style: support color inherit`), parent `dfdedcdde4718df38dc691d9660c40ac6cf1b395` (`docs: fix CSS color evidence link`).
+- The branch remains local-only; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
+
+### Target completed — explicit `color: inherit`
+
+Case-insensitive `color: inherit` uses the parent element's computed color through the existing cascade scratch. It overrides user-agent link blue when it wins, obeys source order and `!important`, and participates in the supported placeholder path. The `ComputedStyle` representation and render geometry remain unchanged. Deterministic style and paint tests cover parser behavior, the cascade, placeholder override priority and text output. Evidence is recorded in [CSS Color 3 colors](../evidence/css-rgb-colors.md).
+
+### Commits and exact reviews
+
+- `63597db39f5e097b42d47cadc7476018edd9b43a` (`docs: hand over currentColor color work`) recorded the preceding `color: currentColor` checkpoint. Its exact GPT-6 Luna High reviewer found one broken evidence link; `dfdedcdde4718df38dc691d9660c40ac6cf1b395` corrects it.
+- `dfdedcdde4718df38dc691d9660c40ac6cf1b395` (`docs: fix CSS color evidence link`) received a fresh exact GPT-6 Luna High review with no findings. `git show --check` passed and the reviewer verified the link target is tracked.
+- `a7547ee241b395185e5400be9149691b0088ff7e` (`style: support color inherit`) received a fresh exact GPT-6 Luna High review with no actionable findings. The reviewer independently passed `git show --check` and the focused offline tests (4 `acro-style`, 1 `acro-paint`).
+
+### Verification actually performed
+
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/check-local.sh` passed: strict Clippy, workspace tests/doc tests, 290 interactive-demo tests, two native-render example tests, formatting and the no-CI guard.
+- `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style -p acro-paint color_inherit` passed. After the full gate, a stronger placeholder assertion was tried with an incorrect sparse-override expectation and failed; the test was corrected to assert the engine's intended no-override result when the inherited placeholder color equals the control color, and the focused test passed. Only its diagnostic message changed after the full gate.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched trace fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- No native CSS pixel capture or performance benchmark was run. A prior native preview `Command+A` selection responded; a physical `Shift+Arrow`/drag probe was inconclusive.
+
+### Before/after observations and limits
+
+- Before this target, `color: inherit` was ignored. It now inherits the parent's finalized color while remaining in the ordinary cascade; currentColor behavior is unchanged.
+- CSS-wide color keywords beyond explicit `inherit` and `currentColor`, full CSS Level 3, ECMAScript 2026, external-page scripts, cross-platform behavior and production-browser readiness remain incomplete.
+- No per-node storage or known material runtime risk was added. Native acceptance and parser/style performance remain unmeasured.
+
+### Why this is a checkpoint
+
+The `color: inherit` slice is implemented, tested, locally green and independently reviewed. Continue the active `/goal`; Acrolium is not product-ready yet.
+
+### Next bounded target — `background-color: inherit`
+
+Accept case-insensitive `background-color: inherit` and use the parent's computed background color. Keep background non-inheritance as the default, so only elements with an explicit winning `inherit` declaration receive their parent's color. Use per-element style-pass scratch and the existing computed background field; do not add inheritance to the `background` shorthand in this slice.
+
+**Scope:** `background-color` parsing and cascade resolution, with deterministic style and paint tests. Exclude `background: inherit`, other CSS-wide keywords, new background layers or images, and external-page scripts.
+
+**Invariants:** ordinary background colors, `currentColor`, shorthand resets and source/importance ordering remain unchanged; explicit inherit reads the parent's finalized computed background; sibling backgrounds remain transparent unless styled; no retained per-node state, cache or layout geometry is added.
+
+**Acceptance:** parser tests cover case-insensitive inherit; style tests cover parent inheritance, non-inheriting siblings, source order and both `!important` outcomes; paint tests confirm inherited color reaches the existing box fill. Run focused tests and the full local gate, formatting, diff and no-CI checks. Record native/performance limits and obtain a fresh exact GPT-6 Luna High review before any next commit.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit authorization.
+- Keep `.github/workflows/` absent.
+- Keep the unrelated `.gitignore`, archive and `reference/` changes unstaged and out of commits.
+
+## Historical handover — 2026-10-31 (superseded: currentColor on color checkpoint)
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head before this handover: `4280fc39c2b7c3aa4e89d07e3e8287b9ca579b05` (`style: honor currentColor on color`), parent `0c085a4a4fdf081d36e25ffb880d134179022f67`.
 - Local-only branch; no pull request is attached. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - Unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain untouched and unstaged.
