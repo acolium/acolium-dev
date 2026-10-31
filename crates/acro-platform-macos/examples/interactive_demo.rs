@@ -27273,6 +27273,102 @@ mod demo {
         }
 
         #[test]
+        fn shift_arrow_selects_page_text_by_grapheme_through_host_events() {
+            let text = "A👩‍💻e\u{301}Z";
+            let html = format!("<html><body><p>{text}</p></body></html>");
+            let mut model = rendered_model_with_html(&html, 520.0);
+            let region = model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| model.scene.text_source(region.source) == Some(text))
+                .expect("the fixture text has a hit region");
+            let position = Point::new(
+                region.rect.origin.x + 0.1,
+                region.rect.origin.y + region.rect.size.height * 0.5,
+            );
+            let window = WindowId::new(1);
+            let scene_generation = model.scene.generation();
+            let rebuild_count = model.pipeline_rebuild_count;
+
+            model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            let caret = model
+                .text
+                .focused_position()
+                .expect("pointer placement sets the page text caret");
+            assert_eq!(caret.offset, 0);
+
+            for (expected_text, expected_offset) in [
+                ("A", "A".len()),
+                ("A👩‍💻", "A👩‍💻".len()),
+                ("A👩‍💻e\u{301}", "A👩‍💻e\u{301}".len()),
+            ] {
+                let effects = model
+                    .event(
+                        PlatformEvent::KeyDown {
+                            window,
+                            key: KeyboardKey::ArrowRight,
+                            shift: true,
+                        },
+                        &TestMeasurer,
+                    )
+                    .unwrap();
+                let selection = model
+                    .text
+                    .selection()
+                    .expect("Shift+Arrow extends the page text selection");
+
+                assert!(effects.redraw);
+                assert_eq!(selection.anchor.node, caret.node);
+                assert_eq!(selection.anchor.offset, 0);
+                assert_eq!(selection.focus.node, caret.node);
+                assert_eq!(selection.focus.offset as usize, expected_offset);
+                assert_eq!(
+                    model.text.copy_selection(&model.scene).as_deref(),
+                    Some(expected_text)
+                );
+                assert_eq!(model.scene.selection_rects(), model.text.selection_rects());
+                assert!(!model.scene.selection_rects().is_empty());
+                assert_eq!(model.focus_target(), None);
+            }
+
+            let copy = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window,
+                        key: KeyboardKey::Copy,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(copy.clipboard_text.as_deref(), Some("A👩‍💻e\u{301}"));
+            assert_eq!(model.scene.generation(), scene_generation);
+            assert_eq!(model.pipeline_rebuild_count, rebuild_count);
+        }
+
+        #[test]
         fn select_all_key_does_not_select_page_text_while_a_page_control_is_focused() {
             let mut model = rendered_model(800.0);
             let target = focus_fixture_keyboard_button(&mut model);
