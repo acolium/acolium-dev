@@ -26,6 +26,7 @@ const HOVERED_NODE_BITS: usize = 64;
 pub(super) enum Property {
     Color(Color),
     ColorCurrentColor,
+    ColorInherit,
     Opacity(f32),
     CaretColor(CaretColor),
     BackgroundColor(Option<Color>),
@@ -3296,6 +3297,7 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "color" if value.eq_ignore_ascii_case("currentcolor") => {
                 vec![Property::ColorCurrentColor]
             }
+            "color" if value.eq_ignore_ascii_case("inherit") => vec![Property::ColorInherit],
             "color" => parse_color(value)
                 .map(Property::Color)
                 .into_iter()
@@ -5765,6 +5767,14 @@ mod tests {
                 Property::ColorCurrentColor,
                 Property::Color(Color::rgb(255, 0, 0)),
             ]
+        );
+    }
+
+    #[test]
+    fn parses_explicit_color_inherit_case_insensitively() {
+        assert_eq!(
+            parse_declarations("color: INHERIT; color: inherit; color: inherited;"),
+            [Property::ColorInherit, Property::ColorInherit]
         );
     }
 

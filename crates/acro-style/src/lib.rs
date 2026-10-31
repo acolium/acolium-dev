@@ -2587,6 +2587,7 @@ fn append_matching_rule_candidates(
                     declaration.property,
                     css::Property::Color(_)
                         | css::Property::ColorCurrentColor
+                        | css::Property::ColorInherit
                         | css::Property::TextDecorationLine(_)
                         | css::Property::TextDecorationStyle(_)
                         | css::Property::TextDecorationColor(_)
@@ -2613,6 +2614,7 @@ fn apply_property(
     match property {
         Property::Color(value) => style.color = value,
         Property::ColorCurrentColor => style.color = scratch.inherited_color,
+        Property::ColorInherit => style.color = scratch.inherited_color,
         Property::Opacity(value) => style.opacity = value,
         Property::CaretColor(value) => style.caret_color = value,
         Property::BackgroundColor(value) => scratch.background_color = Some(value),
@@ -5630,6 +5632,30 @@ mod tests {
         assert_eq!(style_for("important").color, Color::rgb(0, 0, 255));
         assert_eq!(style_for("important-current").color, Color::rgb(255, 0, 0));
         assert_eq!(styles.placeholder_color(field), None);
+    }
+
+    #[test]
+    fn explicit_color_inherit_uses_parent_color_and_cascade_priority() {
+        let document = parse(
+            "<style>#parent { color:red; } #link { color:inherit; } #before { color:blue; color:inherit; } #after { color:inherit; color:blue; } #important { color:blue !important; color:inherit; } #important-inherit { color:blue; color:inherit !important; } input::placeholder { color:red !important; } #field::placeholder { color:inherit !important; }</style><div id='parent'><a id='link' href='/target'>link</a><span id='before'></span><span id='after'></span><span id='important'></span><span id='important-inherit'></span><input id='field' style='color:blue' placeholder='hint'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+        let field = node_with_id(&document, "field");
+
+        assert_eq!(style_for("parent").color, Color::rgb(255, 0, 0));
+        assert_eq!(style_for("link").color, Color::rgb(255, 0, 0));
+        assert_eq!(style_for("before").color, Color::rgb(255, 0, 0));
+        assert_eq!(style_for("after").color, Color::rgb(0, 0, 255));
+        assert_eq!(style_for("important").color, Color::rgb(0, 0, 255));
+        assert_eq!(style_for("important-inherit").color, Color::rgb(255, 0, 0));
+        assert_eq!(style_for("field").color, Color::rgb(0, 0, 255));
+        assert_eq!(
+            styles.placeholder_color(field),
+            None,
+            "the more specific inherit rule wins over red and resolves to the control color"
+        );
     }
 
     #[test]
