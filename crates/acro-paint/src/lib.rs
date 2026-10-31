@@ -5798,6 +5798,21 @@ mod tests {
     }
 
     #[test]
+    fn current_color_on_link_color_reaches_text_paint_as_inherited_color() {
+        let color = Color::rgb(0x12, 0x34, 0x56);
+        let document =
+            parse("<div style='color:#123456'><a href='/target' style='color:currentColor'>link</a></div>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::DrawText { color: command_color, .. } if *command_color == color)));
+    }
+
+    #[test]
     fn root_background_clip_keeps_canvas_background_propagation() {
         let canvas = Color::rgb(18, 52, 86);
         let document = parse(

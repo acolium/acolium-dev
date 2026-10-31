@@ -1726,8 +1726,10 @@ fn compute_styles_with_resolver(
                 {
                     apply_text_input_user_agent_style(&mut computed);
                 }
-                let mut cascade_scratch = CandidateScratch::default();
-                // The outer option marks a winning declaration; inner None means currentColor.
+                let mut cascade_scratch = CandidateScratch {
+                    inherited_color: inherited.color,
+                    ..CandidateScratch::default()
+                };
                 candidates.clear();
                 resolver.append_candidates(
                     resolver_document,
@@ -1824,7 +1826,10 @@ fn compute_styles_with_resolver(
                         placeholder.text_decoration_line = TextDecorationLine::None;
                         placeholder.text_decoration_style = TextDecorationStyle::Solid;
                         placeholder.text_decoration_color = placeholder.color;
-                        let mut placeholder_scratch = CandidateScratch::default();
+                        let mut placeholder_scratch = CandidateScratch {
+                            inherited_color: placeholder.color,
+                            ..CandidateScratch::default()
+                        };
                         apply_sorted_candidates(
                             &mut placeholder,
                             FontValueBasis {
@@ -2581,6 +2586,7 @@ fn append_matching_rule_candidates(
                 || matches!(
                     declaration.property,
                     css::Property::Color(_)
+                        | css::Property::ColorCurrentColor
                         | css::Property::TextDecorationLine(_)
                         | css::Property::TextDecorationStyle(_)
                         | css::Property::TextDecorationColor(_)
@@ -2606,6 +2612,7 @@ fn apply_property(
     use css::Property;
     match property {
         Property::Color(value) => style.color = value,
+        Property::ColorCurrentColor => style.color = scratch.inherited_color,
         Property::Opacity(value) => style.opacity = value,
         Property::CaretColor(value) => style.caret_color = value,
         Property::BackgroundColor(value) => scratch.background_color = Some(value),
@@ -2844,7 +2851,9 @@ impl ScrollbarStyleScratch {
 
 #[derive(Default)]
 struct CandidateScratch {
+    inherited_color: Color,
     position_offsets: PositionOffsetScratch,
+    // The outer option marks a winning declaration; inner None means currentColor.
     text_decoration_color: Option<Option<Color>>,
     background_color: Option<Option<Color>>,
     scrollbar_style: ScrollbarStyleScratch,
@@ -5602,6 +5611,25 @@ mod tests {
                 source: Some(body),
             }
         );
+    }
+
+    #[test]
+    fn current_color_on_color_inherits_through_cascade_and_overrides_link_defaults() {
+        let document = parse(
+            "<style>#parent { color:red; } #link { color:currentColor; } #before { color:blue; color:currentColor; } #after { color:currentColor; color:blue; } #important { color:blue !important; color:currentColor; } #important-current { color:currentColor !important; color:blue; } input::placeholder { color:red !important; } #field::placeholder { color:currentColor !important; }</style><div id='parent'><a id='link' href='/target'>link</a><span id='before'></span><span id='after'></span><span id='important'></span><span id='important-current'></span><input id='field' style='color:blue' placeholder='hint'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+        let field = node_with_id(&document, "field");
+
+        assert_eq!(style_for("parent").color, Color::rgb(255, 0, 0));
+        assert_eq!(style_for("link").color, Color::rgb(255, 0, 0));
+        assert_eq!(style_for("before").color, Color::rgb(255, 0, 0));
+        assert_eq!(style_for("after").color, Color::rgb(0, 0, 255));
+        assert_eq!(style_for("important").color, Color::rgb(0, 0, 255));
+        assert_eq!(style_for("important-current").color, Color::rgb(255, 0, 0));
+        assert_eq!(styles.placeholder_color(field), None);
     }
 
     #[test]

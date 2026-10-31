@@ -108,7 +108,7 @@ The inherited CSS Text Level 3 `letter-spacing` subset adds one `f32` to `Comput
 
 The viewport media-query subset adds CSS Media Queries Level 3 `aspect-ratio` comparisons using the existing `MediaViewport`; it adds no persistent style fields, cache entries or feature-specific allocations. Query strings retain the existing 4,096-byte limit. Style-pass parsing and comparison latency were not benchmarked. See [aspect-ratio evidence](../evidence/media-query-aspect-ratio.md).
 
-The solid-color `background` shorthand and `background-color` `currentColor` resolution reuse the existing computed background-color and background-clip fields. Current color is resolved with per-element style-pass scratch; no per-node storage, sidecar, cache or layout geometry is added. Parser and style-pass throughput have not been benchmarked.
+The solid-color `background` shorthand and background `currentColor` resolution reuse the existing computed background-color and background-clip fields. `color: currentColor` uses the inherited color already present in the style traversal. Current-color values are resolved with per-element style-pass scratch; no per-node storage, sidecar, cache or layout geometry is added. Parser and style-pass throughput have not been benchmarked.
 
 ## Baseline rules
 `flex-direction:row-reverse` adds no per-item storage; `ComputedStyle` measured 284 bytes before and after on the tested macOS arm64/Rust 1.87.0 target, and retained flex-item capacities stayed 32 bytes per item. Two matched nowrap-row benchmark runs show only small mixed timing differences against normal rows, so no broad latency claim is supported. See [Flexbox layout evidence](../evidence/flex-layout.md).

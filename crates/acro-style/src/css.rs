@@ -25,6 +25,7 @@ const HOVERED_NODE_BITS: usize = 64;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Property {
     Color(Color),
+    ColorCurrentColor,
     Opacity(f32),
     CaretColor(CaretColor),
     BackgroundColor(Option<Color>),
@@ -3292,6 +3293,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
         let name = trim_css_whitespace(name);
         let (value, important) = parse_important_annotation(trim_css_whitespace(value));
         let parsed = match name.to_ascii_lowercase().as_str() {
+            "color" if value.eq_ignore_ascii_case("currentcolor") => {
+                vec![Property::ColorCurrentColor]
+            }
             "color" => parse_color(value)
                 .map(Property::Color)
                 .into_iter()
@@ -5749,6 +5753,17 @@ mod tests {
             [
                 Property::BackgroundColor(None),
                 Property::BackgroundShorthand(None),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_current_color_on_color_as_inherit() {
+        assert_eq!(
+            parse_declarations("color: CURRENTCOLOR; color: red;"),
+            [
+                Property::ColorCurrentColor,
+                Property::Color(Color::rgb(255, 0, 0)),
             ]
         );
     }
