@@ -3,55 +3,54 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source head: `c4e74ed56ac8dd8ed2c39b429bfcedbabb6eaa68` (`style: support flex shorthand css-wide values`), parent `f68028724ff470138bb5c05b57bc1ba9e2bfe093` (`docs: hand over flex factor css-wide values`).
+- Source head: `d7f67e965fb5ead39f487f992a017aa0ad87c248` (`style: support flex-flow css-wide values`), parent `79fde02cf0dc36b79fc4b867042316e67b16e990` (`docs: hand over flex shorthand css-wide values`).
 - The source commit received an exact-SHA GPT-6 Luna High review with no actionable findings. This handover is committed separately. The branch remains local-only with no pull request. Hosted CI is prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
-### Target completed — CSS-wide `flex` shorthand values
+### Target completed — CSS-wide `flex-flow` values
 
-The non-inherited `flex` shorthand now accepts exact case-insensitive CSS-wide `initial|unset|inherit`. Initial/unset set `flex-grow`, `flex-shrink` and `flex-basis` to `0 1 auto`; inherit copies all three parent computed values with that tuple as the root fallback. The existing `initial`, `none`, `auto`, numeric-factor and basis forms remain unchanged. Shorthand application stays atomic and follows source order and `!important`. The existing pass-local inherited basis supplies the parent tuple, so no retained style field, per-node storage or heap buffer was added. See [flex shorthand CSS-wide evidence](../evidence/css-flex-shorthand-css-wide.md).
+The non-inherited `flex-flow` shorthand now accepts exact case-insensitive CSS-wide `initial|unset|inherit`. Initial/unset set its `flex-direction` and `flex-wrap` components to `row nowrap`; inherit copies both parent computed values with `row nowrap` root fallback. Existing direction/wrap component grammar, atomic cascade order and `!important` remain unchanged. The existing pass-local inherited values carry the pair, so no retained style field, per-node storage or heap buffer was added. See [flex-flow CSS-wide evidence](../evidence/css-flex-flow-css-wide.md).
 
 ### Commits and exact review
 
-- `c4e74ed56ac8dd8ed2c39b429bfcedbabb6eaa68` (`style: support flex shorthand css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings. The reviewer passed `git show --check` and independently reran the focused Rust 1.87 command (5 style tests and 2 layout tests). It did not rerun the full local gate, render smoke or native preview.
-- `f68028724ff470138bb5c05b57bc1ba9e2bfe093` is the preceding exact-reviewed handover checkpoint for CSS-wide flex factors.
+- `d7f67e965fb5ead39f487f992a017aa0ad87c248` (`style: support flex-flow css-wide values`) received exact-SHA GPT-6 Luna High review with no actionable findings. The reviewer passed `git show --check` and reran the focused Rust 1.87 tests (5 style and 1 layout). It did not rerun the full local gate or render smoke.
+- `79fde02cf0dc36b79fc4b867042316e67b16e990` is the preceding exact-reviewed handover checkpoint for CSS-wide flex shorthand values.
 
 ### Verification actually performed
 
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-style -p acro-layout flex_shorthand -- --nocapture` passed: 5 style tests and 2 layout tests.
-- The first `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` attempt stopped when `demo::tests::snapshot_consumer_rejects_stale_revisions_and_generations_before_rendering` observed `PageWorkerSubmitOutcome::Contended` instead of its immediate `Queued` expectation. The exact test passed on rerun with `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-platform-macos --example interactive_demo demo::tests::snapshot_consumer_rejects_stale_revisions_and_generations_before_rendering -- --exact --nocapture`; the subsequent complete local-gate rerun passed. The test helper was not modified in this slice; it can observe the documented nonblocking contention outcome.
-- The successful full gate exited 0 through workspace check, unit/doc tests, examples and warnings-as-errors Clippy. It used configured Rust 1.95.0. All 291 interactive-demo tests and both native-render example tests passed.
-- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/render-smoke.sh` passed; all seven traces matched. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and the reviewer’s `git show --check` passed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-style -p acro-layout flex_flow -- --nocapture` passed: 5 style tests and 1 layout test. After the root fixture was placed on the actual `<html>` element, the five focused style tests passed again.
+- The first full-gate attempt found two existing longhand test expectations that treated `flex-flow: inherit` as unsupported; both were corrected to assert the inherited parent pair. The 29 flex-related style tests then passed. A later final-tree run hit `demo::tests::external_get_forms_submit_through_implicit_enter_once`; its exact isolated rerun passed with `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-platform-macos --example interactive_demo demo::tests::external_get_forms_submit_through_implicit_enter_once -- --exact --nocapture`. The subsequent complete `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` run passed on configured Rust 1.95.0 through workspace checks, unit/doc tests, examples and warnings-as-errors Clippy. It included 344 style tests, 245 layout tests, 291 interactive-demo tests and 2 native-render tests; one live HTTPS test remained ignored by its network requirement.
+- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/render-smoke.sh` passed with all traces matching fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and the reviewer’s `git show --check` passed.
 
 ### Verification not performed
 
-- The native preview was not rebuilt for this flex-shorthand commit. Prior recorded interaction evidence is from the preceding `flex-basis` package: paste into a focused input changed its value and fixture output, a press/release drag activated a trusted JavaScript fixture link, and reset restored the input value. Those probes do not exercise CSS-wide shorthand values.
-- No shorthand-specific native CSS pixel capture, external-browser comparison, parser/style latency or allocation measurement was run. Physical keyboard/IME delivery and cross-platform behavior remain unverified.
+- The native preview was not rebuilt for this flex-flow commit. Prior recorded interaction evidence is from the preceding `flex-basis` package and does not exercise these CSS-wide values. Physical keyboard/IME delivery and cross-platform behavior remain unverified.
+- No flex-flow-specific native CSS pixel capture, external-browser comparison, parser/style latency or allocation measurement was run.
 
 ### Before/after observations and limits
 
-- Before this target, exact `flex: unset|inherit` values were ignored; `flex: initial` already mapped to `0 1 auto`. The shorthand now implements all three CSS-wide defaults atomically. The behavior follows [CSS Flexible Box Layout Level 1 `flex`](https://www.w3.org/TR/css-flexbox-1/#flex-property) and [CSS Cascading and Inheritance Level 3 shorthand/defaulting](https://www.w3.org/TR/css-cascade-3/#shorthand-properties).
-- The full local gate and render traces passed on rerun. No retained style state or heap-buffer growth was added; performance was not measured. The one transient worker-contention test failure is recorded above and remains a test reliability risk if reproduced. Broad CSS Level 3 conformance, ECMAScript 2026, cross-platform behavior and production browser readiness remain incomplete.
+- Before this target, exact `flex-flow: initial|unset|inherit` values were ignored. They now atomically set the initial pair or copy the parent's computed pair; the behavior follows [CSS Flexible Box Layout Module Level 1 `flex-flow`](https://www.w3.org/TR/css-flexbox-1/#flex-flow-property) and [CSS Cascading and Inheritance Level 3 shorthand/defaulting](https://www.w3.org/TR/css-cascade-3/#shorthand-properties).
+- The complete local gate and render traces passed on the final tree after one unrelated interactive-demo test passed in isolation. No retained style state or heap-buffer growth was added; parser/style performance was not measured. Broad CSS Level 3 conformance, ECMAScript 2026, cross-platform behavior and production browser readiness remain incomplete.
 
 ### Why this is a checkpoint
 
 This bounded style/cascade/layout behavior is implemented, locally verified and accepted by exact-SHA review. Continue the active `/goal`; Acrolium is not product-ready.
 
-### Next bounded target — CSS-wide values on the `flex-flow` shorthand
+### Next bounded target — CSS-wide `align-content` values
 
-Complete exact case-insensitive CSS-wide `initial|unset|inherit` behavior for `flex-flow`. It is a shorthand for `flex-direction` and `flex-wrap`; both are non-inherited, with initial values `row` and `nowrap`. Initial/unset resolve to `row nowrap`; explicit inherit copies both parent computed values, with `row nowrap` root fallback. See [CSS Flexible Box Layout Module Level 1 `flex-flow`](https://www.w3.org/TR/css-flexbox-1/#flex-flow-property) and [CSS Cascading and Inheritance Level 3 shorthand/defaulting](https://www.w3.org/TR/css-cascade-3/#shorthand-properties).
+Complete exact case-insensitive CSS-wide `initial|unset|inherit` values for `align-content`. CSS Box Alignment Level 3 gives it initial `normal` and marks it non-inherited; `normal` behaves as `stretch` in flex containers. The existing computed-style default is `AlignContent::Stretch`, so initial/unset can reuse that value. Explicit inherit copies the parent's computed alignment and uses stretch at the root. See [CSS Box Alignment Level 3 `align-content`](https://www.w3.org/TR/css-align-3/#align-content-property) and [CSS Cascading and Inheritance Level 3 defaulting](https://www.w3.org/TR/css-cascade-3/#defaulting).
 
-**Scope:** only CSS-wide values on `flex-flow`; do not widen its existing direction/wrap grammar or change `flex` behavior.
+**Scope:** only CSS-wide values on `align-content`; preserve its current supported distribution grammar and existing layout eligibility.
 
-**Invariants:** shorthand application remains atomic across direction and wrap; exact whole-value keywords are case-insensitive; `initial|unset` use `row nowrap`; `inherit` copies the finalized parent-computed pair and uses the initial pair at the root; omission remains non-inherited; existing component parsing, source order and `!important` remain authoritative; use the existing pass-local inherited fields without adding retained state or allocations.
+**Invariants:** exact whole-value keywords are case-insensitive; initial/unset resolve to the existing stretch value; explicit inherit copies the finalized parent-computed value and uses stretch at the root; omission remains non-inherited; existing alignment values, source order and `!important` remain authoritative; carry the parent value in pass-local state without adding retained per-node storage.
 
-**Acceptance:** parser tests cover case and malformed combined values; cascade tests cover root fallback, inherited pair, initial/unset, omitted-value defaults, source order, `!important` and longhand ordering; layout tests show inherited row-reverse/wrapping affects item geometry. Update architecture, testing, roadmap, performance and focused evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks. Inspect the complete diff, commit one source concern and obtain an exact GPT-6 Luna High review before any following commit.
+**Acceptance:** parser tests cover case and malformed values; cascade tests cover root fallback, inherited values, initial/unset, omitted non-inherited defaults, source order and `!important`; layout coverage verifies inherited line distribution and initial/unset geometry in eligible definite-height wrapped rows. Update architecture, testing, roadmap, performance and focused evidence. Run focused tests, the full local gate, render smoke, formatting, diff and no-CI checks. Inspect the complete diff, commit one source concern and obtain exact GPT-6 Luna High review before any following commit.
 
 ### Recommended first actions
 
-1. Reconfirm `flex-flow` shorthand defaults, inheritance and CSS-wide expansion against the linked W3C specifications and current parser/cascade/layout paths.
-2. Add parser, cascade and row-layout coverage for `flex-flow: initial|unset|inherit`.
-3. Implement the smallest atomic shorthand slice, run its gates, commit it and wait for exact-SHA review before creating another commit.
+1. Reconfirm `align-content` defaulting and flex-container normal behavior against the linked W3C definitions and current style/layout paths.
+2. Add exact CSS-wide parser, cascade and eligible wrapped-row layout coverage.
+3. Implement the smallest value-reuse slice, run its gates, commit it and wait for exact-SHA review before creating another commit.
 
 ### PR / CI constraints
 
