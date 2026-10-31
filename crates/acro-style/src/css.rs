@@ -67,6 +67,11 @@ pub(super) enum Property {
     BorderRightWidth(f32),
     BorderBottomWidth(f32),
     BorderLeftWidth(f32),
+    BorderRadiusInherit,
+    BorderTopLeftRadiusInherit,
+    BorderTopRightRadiusInherit,
+    BorderBottomRightRadiusInherit,
+    BorderBottomLeftRadiusInherit,
     BorderRadius([RadiusPair; 4]),
     BorderTopLeftRadius(RadiusPair),
     BorderTopRightRadius(RadiusPair),
@@ -3593,6 +3598,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             "border-left" => parse_border_side_shorthand(value, 3)
                 .map(|properties| properties.into_iter().collect())
                 .unwrap_or_default(),
+            "border-radius" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderRadiusInherit]
+            }
             "border-radius"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3602,6 +3610,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderRadius)
                 .into_iter()
                 .collect(),
+            "border-top-left-radius" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderTopLeftRadiusInherit]
+            }
             "border-top-left-radius"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3611,6 +3622,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderTopLeftRadius)
                 .into_iter()
                 .collect(),
+            "border-top-right-radius" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderTopRightRadiusInherit]
+            }
             "border-top-right-radius"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3620,6 +3634,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderTopRightRadius)
                 .into_iter()
                 .collect(),
+            "border-bottom-right-radius" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderBottomRightRadiusInherit]
+            }
             "border-bottom-right-radius"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -3629,6 +3646,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BorderBottomRightRadius)
                 .into_iter()
                 .collect(),
+            "border-bottom-left-radius" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BorderBottomLeftRadiusInherit]
+            }
             "border-bottom-left-radius"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
@@ -7016,7 +7036,27 @@ mod tests {
             ]
         );
         assert!(parse_declarations(
-            "border-radius:initial 1px; border-top-left-radius:unset 1px; border-top-right-radius:revert; border-bottom-right-radius:initially; border-bottom-left-radius:inherit;"
+            "border-radius:initial 1px; border-top-left-radius:unset 1px; border-top-right-radius:revert; border-bottom-right-radius:initially; border-radius:inherit 1px;"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_inherit_for_border_radii_only() {
+        assert_eq!(
+            parse_declarations(
+                "border-radius:InHeRiT; border-top-left-radius:inherit; border-top-right-radius:INHERIT; border-bottom-right-radius:Inherit; border-bottom-left-radius:inherit;"
+            ),
+            [
+                Property::BorderRadiusInherit,
+                Property::BorderTopLeftRadiusInherit,
+                Property::BorderTopRightRadiusInherit,
+                Property::BorderBottomRightRadiusInherit,
+                Property::BorderBottomLeftRadiusInherit,
+            ]
+        );
+        assert!(parse_declarations(
+            "border-radius:inherit 2px; border-top-left-radius:inherit 2px; border-top-right-radius:revert; border-bottom-right-radius:initially;"
         )
         .is_empty());
     }

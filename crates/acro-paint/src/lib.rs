@@ -6774,6 +6774,73 @@ mod tests {
     }
 
     #[test]
+    fn inherited_border_radii_reach_percent_based_paint_and_hit_geometry() {
+        let background = Color::rgb(18, 52, 86);
+        let border = Color::rgb(254, 220, 186);
+        let document = parse(
+            "<div style='visibility:hidden;border-radius:50% 8px 20% 4px / 25% 6px 35% 10px'><div id='all-inherit' style='visibility:visible;width:40px;height:20px;background-color:#123456;border:4px solid #fedcba;border-radius:inherit'></div><div id='all-explicit' style='visibility:visible;width:40px;height:20px;background-color:#123456;border:4px solid #fedcba;border-radius:50% 8px 20% 4px / 25% 6px 35% 10px'></div><div id='corner-inherit' style='visibility:visible;width:40px;height:20px;background-color:#123456;border:4px solid #fedcba;border-radius:1px 2px 3px 4px;border-top-left-radius:inherit'></div><div id='corner-explicit' style='visibility:visible;width:40px;height:20px;background-color:#123456;border:4px solid #fedcba;border-radius:1px 2px 3px 4px;border-top-left-radius:50% 25%'></div></div>",
+        )
+        .unwrap();
+        let node_for = |target: &str| {
+            document
+                .node_ids()
+                .find(|&node| {
+                    matches!(document.node(node).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap()
+        };
+        let all_inherit_node = node_for("all-inherit");
+        let all_explicit_node = node_for("all-explicit");
+        let corner_inherit_node = node_for("corner-inherit");
+        let corner_explicit_node = node_for("corner-explicit");
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 180.0), &FixedMeasurer).unwrap();
+        let fragment_for = |node| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .unwrap()
+        };
+        let all_inherit = fragment_for(all_inherit_node);
+        let all_explicit = fragment_for(all_explicit_node);
+        let corner_inherit = fragment_for(corner_inherit_node);
+        let corner_explicit = fragment_for(corner_explicit_node);
+        let display = build_display_list(&layout);
+
+        for (inherited, explicit) in [
+            (all_inherit, all_explicit),
+            (corner_inherit, corner_explicit),
+        ] {
+            assert_eq!(inherited.rect.size, explicit.rect.size);
+            assert_eq!(inherited.border_radii, explicit.border_radii);
+            assert_eq!(inherited.border.widths, [4.0; 4]);
+            assert_eq!(inherited.border.used_widths(), [4.0; 4]);
+            let outer = acro_geometry::RoundedRect::masked(
+                inherited.rect,
+                inherited.border_radii,
+                inherited.border_radius_corners,
+            );
+            assert!(display.commands.iter().any(|command| matches!(command,
+                DisplayCommand::FillRoundedRect { rounded_rect, color }
+                    if *rounded_rect == outer && *color == background)));
+            assert!(display.commands.iter().any(|command| matches!(command,
+                DisplayCommand::FillRoundedBorder { outer: command_outer, inner, solid_sides, colors }
+                    if *command_outer == outer
+                        && *inner == outer.inset([4.0; 4])
+                        && *solid_sides == [true; 4]
+                        && *colors == [border; 4])));
+            assert!(display.hit_test_items.iter().any(|item| matches!(item,
+                HitTestItem::Box { node, border_radii, border_radius_corners, .. }
+                    if *node == inherited.node
+                        && *border_radii == inherited.border_radii
+                        && *border_radius_corners == inherited.border_radius_corners)));
+        }
+    }
+
+    #[test]
     fn wrapped_inline_radius_masks_match_paint_and_hit_shapes() {
         let document = parse(
             "<div style='width:40px'><span style='background-color:red;border-radius:6px'>alpha beta gamma</span></div>",

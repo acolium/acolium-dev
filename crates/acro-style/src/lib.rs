@@ -1748,16 +1748,17 @@ fn compute_styles_with_resolver(
                 {
                     apply_text_input_user_agent_style(&mut computed);
                 }
-                let inherited_border = node
+                let has_element_parent = node
                     .parent()
                     .and_then(|parent| resolver_document.node(parent))
-                    .filter(|parent| matches!(parent.kind(), NodeKind::Element(_)))
-                    .map(|_| inherited.border);
+                    .is_some_and(|parent| matches!(parent.kind(), NodeKind::Element(_)));
+                let inherited_border = has_element_parent.then_some(inherited.border);
                 let mut cascade_scratch = CandidateScratch {
                     inherited_color: inherited.color,
                     inherited_background: inherited.background,
                     inherited_background_clip: inherited.background_clip,
                     inherited_border,
+                    inherited_border_radii: has_element_parent.then_some(inherited.border_radii),
                     ..CandidateScratch::default()
                 };
                 candidates.clear();
@@ -2717,6 +2718,31 @@ fn apply_property(
         Property::BorderRightWidth(value) => style.border.widths[1] = value,
         Property::BorderBottomWidth(value) => style.border.widths[2] = value,
         Property::BorderLeftWidth(value) => style.border.widths[3] = value,
+        Property::BorderRadiusInherit => {
+            style.border_radii = scratch
+                .inherited_border_radii
+                .unwrap_or([RadiusPair::ZERO; 4]);
+        }
+        Property::BorderTopLeftRadiusInherit => {
+            style.border_radii[0] = scratch
+                .inherited_border_radii
+                .map_or(RadiusPair::ZERO, |radii| radii[0]);
+        }
+        Property::BorderTopRightRadiusInherit => {
+            style.border_radii[1] = scratch
+                .inherited_border_radii
+                .map_or(RadiusPair::ZERO, |radii| radii[1]);
+        }
+        Property::BorderBottomRightRadiusInherit => {
+            style.border_radii[2] = scratch
+                .inherited_border_radii
+                .map_or(RadiusPair::ZERO, |radii| radii[2]);
+        }
+        Property::BorderBottomLeftRadiusInherit => {
+            style.border_radii[3] = scratch
+                .inherited_border_radii
+                .map_or(RadiusPair::ZERO, |radii| radii[3]);
+        }
         Property::BorderRadius(value) => style.border_radii = value,
         Property::BorderTopLeftRadius(value) => style.border_radii[0] = value,
         Property::BorderTopRightRadius(value) => style.border_radii[1] = value,
@@ -2929,6 +2955,7 @@ struct CandidateScratch {
     inherited_background: Color,
     inherited_background_clip: BackgroundClip,
     inherited_border: Option<Border>,
+    inherited_border_radii: Option<[RadiusPair; 4]>,
     position_offsets: PositionOffsetScratch,
     // The outer option marks a winning declaration; inner None means currentColor.
     text_decoration_color: Option<Option<Color>>,
@@ -6976,6 +7003,100 @@ mod tests {
         );
         assert_eq!(radii_for("important-after"), [RadiusPair::ZERO; 4]);
         assert_eq!(radii_for("unset-child"), [RadiusPair::ZERO; 4]);
+    }
+
+    #[test]
+    fn border_radius_inherit_copies_parent_computed_pairs_and_follows_cascade() {
+        let document = parse(
+            "<html id='root' style='border-radius:inherit'><body><div id='parent' style='border-radius:20% 8px 30% 4px / 25% 6px 35% 10px'><div id='all' style='border-radius:2px;border-radius:inherit'></div><div id='top-left' style='border-radius:1px 2px 3px 4px / 5px 6px 7px 8px;border-top-left-radius:inherit'></div><div id='top-right' style='border-radius:1px 2px 3px 4px / 5px 6px 7px 8px;border-top-right-radius:inherit'></div><div id='bottom-right' style='border-radius:1px 2px 3px 4px / 5px 6px 7px 8px;border-bottom-right-radius:inherit'></div><div id='bottom-left' style='border-radius:1px 2px 3px 4px / 5px 6px 7px 8px;border-bottom-left-radius:inherit'></div><div id='order-before' style='border-radius:inherit;border-radius:1px'></div><div id='order-after' style='border-radius:1px;border-radius:inherit'></div><div id='important-before' style='border-radius:2px !important;border-radius:inherit'></div><div id='important-after' style='border-radius:2px;border-radius:inherit !important'></div><div id='corner-important-before' style='border-top-left-radius:3px !important;border-top-left-radius:inherit'></div><div id='corner-important-after' style='border-top-left-radius:3px;border-top-left-radius:inherit !important'></div></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let radii_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.get(node).border_radii
+        };
+        let parent_radii = [
+            RadiusPair::new(
+                LengthPercentage::Percentage(20.0),
+                LengthPercentage::Percentage(25.0),
+            ),
+            RadiusPair::new(LengthPercentage::Length(8.0), LengthPercentage::Length(6.0)),
+            RadiusPair::new(
+                LengthPercentage::Percentage(30.0),
+                LengthPercentage::Percentage(35.0),
+            ),
+            RadiusPair::new(
+                LengthPercentage::Length(4.0),
+                LengthPercentage::Length(10.0),
+            ),
+        ];
+        let child_radii = [
+            RadiusPair::new(LengthPercentage::Length(1.0), LengthPercentage::Length(5.0)),
+            RadiusPair::new(LengthPercentage::Length(2.0), LengthPercentage::Length(6.0)),
+            RadiusPair::new(LengthPercentage::Length(3.0), LengthPercentage::Length(7.0)),
+            RadiusPair::new(LengthPercentage::Length(4.0), LengthPercentage::Length(8.0)),
+        ];
+
+        assert_eq!(radii_for("root"), [RadiusPair::ZERO; 4]);
+        assert_eq!(radii_for("all"), parent_radii);
+        assert_eq!(
+            radii_for("top-left"),
+            [
+                parent_radii[0],
+                child_radii[1],
+                child_radii[2],
+                child_radii[3]
+            ]
+        );
+        assert_eq!(
+            radii_for("top-right"),
+            [
+                child_radii[0],
+                parent_radii[1],
+                child_radii[2],
+                child_radii[3]
+            ]
+        );
+        assert_eq!(
+            radii_for("bottom-right"),
+            [
+                child_radii[0],
+                child_radii[1],
+                parent_radii[2],
+                child_radii[3]
+            ]
+        );
+        assert_eq!(
+            radii_for("bottom-left"),
+            [
+                child_radii[0],
+                child_radii[1],
+                child_radii[2],
+                parent_radii[3]
+            ]
+        );
+        assert_eq!(
+            radii_for("order-before"),
+            [RadiusPair::new(LengthPercentage::Length(1.0), LengthPercentage::Length(1.0)); 4]
+        );
+        assert_eq!(radii_for("order-after"), parent_radii);
+        assert_eq!(
+            radii_for("important-before"),
+            [RadiusPair::new(LengthPercentage::Length(2.0), LengthPercentage::Length(2.0)); 4]
+        );
+        assert_eq!(radii_for("important-after"), parent_radii);
+        assert_eq!(
+            radii_for("corner-important-before")[0],
+            RadiusPair::new(LengthPercentage::Length(3.0), LengthPercentage::Length(3.0))
+        );
+        assert_eq!(radii_for("corner-important-after")[0], parent_radii[0]);
     }
 
     #[test]
