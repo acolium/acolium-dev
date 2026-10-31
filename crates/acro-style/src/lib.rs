@@ -358,7 +358,6 @@ impl Outline {
     fn resolve_current_color(&mut self, current_color: Color) {
         if self.color_is_current {
             self.color = current_color;
-            self.color_is_current = false;
         }
     }
 
@@ -5684,7 +5683,7 @@ mod tests {
         let blue = Color::rgb(0, 0, 255);
         let root_color = Color::rgb(16, 32, 48);
         let document = parse(
-            "<html id='root' style='color:#102030;outline:inherit;outline-offset:inherit'><body><div id='parent' style='outline:8px solid red;outline-offset:-3px'><span id='all' style='outline-offset:5px;outline:inherit'></span><span id='color' style='outline:2px solid green;outline-color:inherit'></span><span id='style' style='outline:2px none green;outline-style:inherit'></span><span id='width' style='outline:2px solid green;outline-width:inherit'></span><span id='offset' style='outline:2px solid green;outline-offset:inherit'></span><span id='before' style='outline:inherit;outline:1px solid blue'></span><span id='after' style='outline:1px solid blue;outline:inherit'></span><span id='important-before' style='outline:1px solid blue !important;outline:inherit'></span><span id='important-after' style='outline:1px solid blue;outline:inherit !important'></span><span id='longhand-important-before' style='outline-width:1px !important;outline-width:inherit'></span><span id='longhand-important-after' style='outline-width:1px;outline-width:inherit !important'></span><span id='default'></span></div></body></html>",
+            "<html id='root' style='color:#102030;outline:inherit;outline-offset:inherit'><body><div id='parent' style='outline:8px solid red;outline-offset:-3px'><span id='all' style='outline-offset:5px;outline:inherit'></span><span id='color' style='outline:2px solid green;outline-color:inherit'></span><span id='style' style='outline:2px none green;outline-style:inherit'></span><span id='width' style='outline:2px solid green;outline-width:inherit'></span><span id='offset' style='outline:2px solid green;outline-offset:inherit'></span><span id='before' style='outline:inherit;outline:1px solid blue'></span><span id='after' style='outline:1px solid blue;outline:inherit'></span><span id='important-before' style='outline:1px solid blue !important;outline:inherit'></span><span id='important-after' style='outline:1px solid blue;outline:inherit !important'></span><span id='longhand-important-before' style='outline-width:1px !important;outline-width:inherit'></span><span id='longhand-important-after' style='outline-width:1px;outline-width:inherit !important'></span><span id='default'></span></div><div id='current-parent' style='color:red;outline:8px solid currentColor'><span id='current-all' style='color:blue;outline:inherit'></span><span id='current-color' style='color:green;outline:2px solid red;outline-color:inherit'></span></div></body></html>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -5751,6 +5750,16 @@ mod tests {
         assert_eq!(default.width, 3.0);
         assert_eq!(default.style, OutlineStyle::None);
         assert_eq!(default.offset, 0.0);
+
+        assert_eq!(outline_for("current-parent").color, red);
+        let current_all = outline_for("current-all");
+        assert_eq!(current_all.width, 8.0);
+        assert_eq!(current_all.style, OutlineStyle::Solid);
+        assert_eq!(current_all.color, blue);
+        let current_color = outline_for("current-color");
+        assert_eq!(current_color.width, 2.0);
+        assert_eq!(current_color.style, OutlineStyle::Solid);
+        assert_eq!(current_color.color, green);
     }
 
     #[test]

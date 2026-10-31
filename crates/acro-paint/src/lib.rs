@@ -5195,9 +5195,9 @@ mod tests {
 
     #[test]
     fn inherited_outline_shorthand_reaches_paint_as_parent_computed_values() {
-        let outline_color = Color::rgb(18, 52, 86);
+        let outline_color = Color::rgb(101, 67, 33);
         let document = parse(
-            "<div style='outline:4px solid #123456'><div id='inherited' style='width:40px;height:20px;outline:inherit'></div></div><div id='explicit' style='width:40px;height:20px;outline:4px solid #123456'></div>",
+            "<div style='color:#123456;outline:4px solid currentColor'><div id='inherited' style='color:#654321;width:40px;height:20px;outline:inherit'></div></div><div id='explicit' style='color:#654321;width:40px;height:20px;outline:4px solid currentColor'></div>",
         )
         .unwrap();
         let node_for = |target: &str| {
