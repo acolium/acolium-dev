@@ -5909,9 +5909,11 @@ mod tests {
         );
         assert_eq!(fragment.background_clip_padding, None);
         assert!(!display.commands.iter().any(|command| match command {
-            DisplayCommand::FillRect { rect, .. } => *rect == content_rect,
+            DisplayCommand::FillRect { rect, .. } => {
+                *rect == content_rect || *rect == fragment.rect
+            }
             DisplayCommand::FillRoundedRect { rounded_rect, .. } => {
-                rounded_rect.rect == content_rect
+                rounded_rect.rect == content_rect || rounded_rect.rect == fragment.rect
             }
             _ => false,
         }));
