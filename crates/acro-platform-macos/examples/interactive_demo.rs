@@ -2259,6 +2259,14 @@ mod demo {
                         None
                     };
                 }
+                PlatformEvent::Paste { .. } => {
+                    effects.page_task = if self.chrome_focus.is_none() {
+                        self.focused_text_input_target()
+                            .map(|target| BrowserTaskEvent::Paste { target })
+                    } else {
+                        None
+                    };
+                }
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {}
                 PlatformEvent::PointerMoved { position, .. } => {
                     if self.scrollbar_pointer_captured {
@@ -9258,6 +9266,7 @@ mod demo {
                     )),
                     BrowserTaskEvent::TextInput { .. }
                     | BrowserTaskEvent::PasteText { .. }
+                    | BrowserTaskEvent::Paste { .. }
                     | BrowserTaskEvent::SelectTypeahead { .. }
                     | BrowserTaskEvent::TextareaScroll { .. } => {
                         PageTaskDispatchOutcome::default()
@@ -9882,6 +9891,7 @@ mod demo {
                 | PlatformEvent::KeyUp { .. }
                 | PlatformEvent::TextInput { .. }
                 | PlatformEvent::PasteText { .. }
+                | PlatformEvent::Paste { .. }
                 | PlatformEvent::Scroll { .. }
                 | PlatformEvent::PageZoom { .. }
                 | PlatformEvent::PageZoomDelta { .. }
@@ -9918,9 +9928,9 @@ mod demo {
                 }
                 PlatformEvent::KeyDown { .. } => &mut self.key_down,
                 PlatformEvent::KeyUp { .. } => &mut self.key_up,
-                PlatformEvent::TextInput { .. } | PlatformEvent::PasteText { .. } => {
-                    &mut self.text_input
-                }
+                PlatformEvent::TextInput { .. }
+                | PlatformEvent::PasteText { .. }
+                | PlatformEvent::Paste { .. } => &mut self.text_input,
                 PlatformEvent::FocusChanged { .. } => &mut self.focus_changed,
                 PlatformEvent::Resized { .. } => &mut self.resized,
                 PlatformEvent::RedrawRequested { .. } | PlatformEvent::CloseRequested { .. } => {
@@ -9957,6 +9967,7 @@ mod demo {
             PlatformEvent::KeyUp { .. } => "key-up",
             PlatformEvent::TextInput { .. } => "text-input",
             PlatformEvent::PasteText { .. } => "paste-text",
+            PlatformEvent::Paste { .. } => "paste",
         }
     }
 
@@ -15151,6 +15162,7 @@ mod demo {
         #[test]
         fn clipboard_paste_routes_only_to_a_focused_page_text_input() {
             let window = WindowId::new(1);
+            let paste_event = PlatformEvent::Paste { window };
             let text = InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("pasted")
                 .expect("paste text fits the platform payload");
             let event = PlatformEvent::PasteText {
@@ -15177,6 +15189,14 @@ mod demo {
                 model,
                 ..InteractiveDemo::default()
             };
+            assert_eq!(
+                application
+                    .model
+                    .event(paste_event, &TestMeasurer)
+                    .unwrap()
+                    .page_task,
+                Some(BrowserTaskEvent::Paste { target }),
+            );
             assert_eq!(
                 application
                     .model
@@ -31162,13 +31182,14 @@ mod demo {
                 chunk_index: 0,
                 chunk_count: 1,
             });
+            counters.observe(PlatformEvent::Paste { window });
             counters.observe(PlatformEvent::RedrawRequested { window });
 
-            assert_eq!(counters.total, 5);
+            assert_eq!(counters.total, 6);
             assert_eq!(counters.pointer_moved, 1);
             assert_eq!(counters.key_down, 1);
             assert_eq!(counters.key_up, 1);
-            assert_eq!(counters.text_input, 1);
+            assert_eq!(counters.text_input, 2);
             assert_eq!(counters.pointer_down, 0);
             assert_eq!(event_kind(move_event), "pointer-moved");
             assert_eq!(
@@ -31190,6 +31211,7 @@ mod demo {
                 }),
                 "key-up"
             );
+            assert_eq!(event_kind(PlatformEvent::Paste { window }), "paste");
         }
 
         #[test]
@@ -31301,6 +31323,7 @@ mod demo {
             assert!(!is_event_to_present_input(PlatformEvent::RedrawRequested {
                 window
             }));
+            assert!(is_event_to_present_input(PlatformEvent::Paste { window }));
         }
 
         #[test]

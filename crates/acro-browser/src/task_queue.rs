@@ -169,6 +169,8 @@ pub enum BrowserTaskEvent {
         chunk_index: u8,
         chunk_count: u8,
     },
+    /// Dispatches a paste event when an eligible user gesture produced no accepted text.
+    Paste { target: NodeId },
 }
 
 /// A layout-resolved textarea caret destination attached to its key-down default.
@@ -1242,6 +1244,21 @@ mod tests {
             );
         }
         assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn paste_event_without_text_uses_one_bounded_targeted_task() {
+        let generation = generation();
+        let target = NodeId::from_index(4).expect("small index fits");
+        let task = BrowserTask::new(generation, BrowserTaskEvent::Paste { target });
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+        assert!(matches!(
+            task.event(),
+            BrowserTaskEvent::Paste { target: actual } if actual == target
+        ));
     }
 
     #[test]

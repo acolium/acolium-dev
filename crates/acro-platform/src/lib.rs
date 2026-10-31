@@ -267,6 +267,10 @@ pub enum PlatformEvent {
         chunk_index: u8,
         chunk_count: u8,
     },
+    /// A user-requested paste with no accepted plain-text payload.
+    Paste {
+        window: WindowId,
+    },
     /// Scroll distance in logical pixels. Positive values reveal content farther right/down.
     Scroll {
         window: WindowId,
@@ -346,6 +350,15 @@ mod tests {
             paste,
             PlatformEvent::PasteText { text, commit_id: 8, .. } if text.as_str() == "paste"
         ));
+        let empty_paste = PlatformEvent::Paste {
+            window: WindowId::new(4),
+        };
+        assert_eq!(
+            empty_paste,
+            PlatformEvent::Paste {
+                window: WindowId::new(4)
+            }
+        );
     }
 
     #[test]

@@ -1377,7 +1377,9 @@ impl ApplicationHandler for RenderApplication {
                 KeyboardKey::Other => {}
             },
             PlatformEvent::KeyUp { .. } => {}
-            PlatformEvent::TextInput { .. } | PlatformEvent::PasteText { .. } => {}
+            PlatformEvent::TextInput { .. }
+            | PlatformEvent::PasteText { .. }
+            | PlatformEvent::Paste { .. } => {}
         }
     }
 

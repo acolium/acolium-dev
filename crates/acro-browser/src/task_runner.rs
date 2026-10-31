@@ -97,6 +97,7 @@ impl PageDispatchDiagnosticsHandle {
             | BrowserTaskEvent::KeyUp { .. }
             | BrowserTaskEvent::TextInput { .. }
             | BrowserTaskEvent::PasteText { .. }
+            | BrowserTaskEvent::Paste { .. }
             | BrowserTaskEvent::SelectTypeahead { .. } => &mut counters.keyboard_dispatch_errors,
             BrowserTaskEvent::PointerMove { .. }
             | BrowserTaskEvent::PointerDown { .. }
@@ -920,6 +921,7 @@ impl PageTaskRunner {
                 task.event(),
                 BrowserTaskEvent::TextInput { .. }
                     | BrowserTaskEvent::PasteText { .. }
+                    | BrowserTaskEvent::Paste { .. }
                     | BrowserTaskEvent::SelectTypeahead { .. }
             ) {
                 self.pending_text_commits.clear();
@@ -970,6 +972,7 @@ impl PageTaskRunner {
                 | BrowserTaskEvent::TextareaScroll { target, .. }
                 | BrowserTaskEvent::TextInput { target, .. }
                 | BrowserTaskEvent::PasteText { target, .. }
+                | BrowserTaskEvent::Paste { target }
                 | BrowserTaskEvent::SelectTypeahead { target, .. } => Some(target),
                 BrowserTaskEvent::Select { .. } | BrowserTaskEvent::Timer { .. } => None,
             };
@@ -986,14 +989,13 @@ impl PageTaskRunner {
             });
             let non_editable_text_input_task = match task.event() {
                 BrowserTaskEvent::TextInput { target, .. }
-                | BrowserTaskEvent::PasteText { target, .. } => {
-                    !is_editable_supported_text_input_target(
-                        self.runtime
-                            .as_ref()
-                            .expect("an active runner owns a script runtime"),
-                        target,
-                    )
-                }
+                | BrowserTaskEvent::PasteText { target, .. }
+                | BrowserTaskEvent::Paste { target } => !is_editable_supported_text_input_target(
+                    self.runtime
+                        .as_ref()
+                        .expect("an active runner owns a script runtime"),
+                    target,
+                ),
                 _ => false,
             };
             if disabled_form_control_task || non_editable_text_input_task {
@@ -1097,11 +1099,24 @@ impl PageTaskRunner {
                         },
                     )
                     .unwrap_or_default(),
+                BrowserTaskEvent::Paste { target } => match runtime.dispatch_paste_event(target) {
+                    Ok(outcome) => TextInputCommitOutcome {
+                        paste_event: Some(outcome),
+                        ..TextInputCommitOutcome::default()
+                    },
+                    Err(script_error) => TextInputCommitOutcome {
+                        paste_event: Some(ScriptPasteDispatchOutcome::default()),
+                        script_error: Some(script_error),
+                        ..TextInputCommitOutcome::default()
+                    },
+                },
                 _ => TextInputCommitOutcome::default(),
             };
             let is_text_input_task = matches!(
                 task.event(),
-                BrowserTaskEvent::TextInput { .. } | BrowserTaskEvent::PasteText { .. }
+                BrowserTaskEvent::TextInput { .. }
+                    | BrowserTaskEvent::PasteText { .. }
+                    | BrowserTaskEvent::Paste { .. }
             );
             let is_select_typeahead_task =
                 matches!(task.event(), BrowserTaskEvent::SelectTypeahead { .. });
@@ -3396,6 +3411,56 @@ mod tests {
             Ok((
                 Some("sXY".to_owned()),
                 Some("paste:true:true:true:true:true:seed|before:insertFromPaste:XY:seed|input:insertFromPaste:XY:sXY".to_owned()),
+            ))
+        );
+    }
+
+    #[test]
+    fn empty_clipboard_paste_dispatches_paste_without_beforeinput_or_mutation() {
+        let generation = generation();
+        let (document, input, status_text) = document_with_text_input_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let setup_task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: input });
+        enqueue(&mut runner, setup_task);
+        assert_eq!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('paste', event => { status.data = ['paste', event.isTrusted, event.cancelable, event.bubbles, event.composed, event.clipboardData === null, input.value].join(':'); }); input.addEventListener('beforeinput', event => { status.data += '|before:' + event.inputType; }); input.addEventListener('input', () => { status.data += '|input'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                runtime.dispatch_click(input)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: setup_task,
+                jobs_attempted: 0,
+            }
+        );
+
+        let paste_task = BrowserTask::new(generation, BrowserTaskEvent::Paste { target: input });
+        enqueue(&mut runner, paste_task);
+        assert_eq!(
+            run_next_skipping_select_events(&mut runner, generation, |_, _| -> () {
+                panic!("paste events are dispatched by the page task runner")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: paste_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("seed".to_owned()),
+                Some("paste:true:true:true:true:true:seed".to_owned()),
             ))
         );
     }

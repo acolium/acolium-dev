@@ -243,16 +243,22 @@ mod macos {
                 return false;
             };
             if self.input_revision == u64::MAX {
+                self.handler.event(PlatformEvent::Paste { window });
                 return false;
             }
             let Some(worker) = self.clipboard_paste_worker.as_ref() else {
+                self.handler.event(PlatformEvent::Paste { window });
                 return false;
             };
-            worker.try_submit(ClipboardPasteRequest {
+            let submitted = worker.try_submit(ClipboardPasteRequest {
                 window,
                 target,
                 input_revision: self.input_revision,
-            })
+            });
+            if !submitted {
+                self.handler.event(PlatformEvent::Paste { window });
+            }
+            submitted
         }
 
         fn advance_input_revision(&mut self) {
@@ -274,18 +280,25 @@ mod macos {
                 && self.input_revision != u64::MAX
                 && self.handler.paste_target_token() == Some(completion.request.target)
             {
-                if let Some(text) = completion.text {
-                    self.submit_text_commit(completion.request.window, &text, true);
+                let accepted_text = completion.text.filter(|text| {
+                    !text.is_empty() && text.len() <= MAX_PLATFORM_TEXT_COMMIT_BYTES
+                });
+                if accepted_text.as_deref().is_none_or(|text| {
+                    !self.submit_text_commit(completion.request.window, text, true)
+                }) {
+                    self.handler.event(PlatformEvent::Paste {
+                        window: completion.request.window,
+                    });
                 }
             }
         }
 
-        fn submit_text_commit(&mut self, window: WindowId, text: &str, paste: bool) {
+        fn submit_text_commit(&mut self, window: WindowId, text: &str, paste: bool) -> bool {
             let Some(chunks) = committed_text_chunks(text) else {
-                return;
+                return false;
             };
             let Some(commit_id) = self.allocate_text_input_commit_id() else {
-                return;
+                return false;
             };
             for chunk in chunks {
                 let event = if paste {
@@ -307,6 +320,7 @@ mod macos {
                 };
                 self.handler.event(event);
             }
+            true
         }
 
         fn report_pointer_sample(&mut self, window_scale_factor: f64) {
@@ -1636,6 +1650,44 @@ mod macos {
 
             drop(application);
             assert!(handler.events.is_empty());
+        }
+
+        #[test]
+        fn clipboard_completion_without_text_emits_only_a_paste_event() {
+            let window = WindowId::new(7);
+            let target = PasteTargetToken::new(5, 2);
+            let mut handler = InputRecorder {
+                paste_target: Some(target),
+                ..InputRecorder::default()
+            };
+            let mut application = NativeApplication {
+                handler: &mut handler,
+                window: None,
+                pending_resize: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: false,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 41,
+                input_revision: 0,
+                primary_pointer_down: false,
+                clipboard_paste_worker: None,
+            };
+            let completion = ClipboardPasteCompletion {
+                request: ClipboardPasteRequest {
+                    window,
+                    target,
+                    input_revision: 0,
+                },
+                text: None,
+            };
+
+            application.dispatch_clipboard_paste_completion(completion);
+
+            drop(application);
+            assert_eq!(handler.events, [PlatformEvent::Paste { window }]);
         }
 
         #[test]
