@@ -4,7 +4,7 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source head: `f7c315ab9bbfabd6cfbb938c2d3069134d26290c` (`style: support flex-direction css-wide values`), parent `b65d539321f5cc0984acf074503f4e39dc76854f` (`docs: hand over display css-wide values`).
-- The source commit is exact-SHA reviewed; this handover will follow it. The branch is local-only with no pull request. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
+- The source commit is exact-SHA reviewed, and this handover follows it. The branch is local-only with no pull request. Hosted CI remains prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
 ### Target completed — CSS-wide `flex-direction` values
