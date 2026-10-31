@@ -257,3 +257,5 @@ The CSS-wide `flex-grow` and `flex-shrink` values reuse their existing computed 
 CSS-wide `flex` shorthand values reuse the existing computed factors and basis, including their pass-local inherited values; this adds no retained style fields or heap buffers. Parser/style latency and allocation impact were not measured. See [flex shorthand CSS-wide evidence](../evidence/css-flex-shorthand-css-wide.md).
 
 CSS-wide `flex-flow` reuses the computed direction and wrap values already present in the style-pass-local inherited-value basis. It adds no retained style fields, per-node state or heap buffers. Parser/style latency and allocation impact were not measured. See [flex-flow CSS-wide evidence](../evidence/css-flex-flow-css-wide.md).
+
+CSS-wide `align-content` reuses the computed alignment in the style-pass-local inherited-value basis. It adds no retained style fields, per-node state or heap buffers. Parser/style latency and allocation impact were not measured. See [align-content CSS-wide evidence](../evidence/css-align-content-css-wide.md).

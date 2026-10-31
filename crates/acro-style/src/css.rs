@@ -136,6 +136,7 @@ pub(super) enum Property {
     ScrollbarColor(ScrollbarColorValue),
     JustifyContent(JustifyContent),
     AlignContent(AlignContent),
+    AlignContentInherit,
     AlignItems(AlignItems),
     AlignSelf(AlignSelf),
     RowGap(LengthPercentage),
@@ -3918,6 +3919,14 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
+            "align-content" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::AlignContentInherit]
+            }
+            "align-content"
+                if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::AlignContent(AlignContent::Stretch)]
+            }
             "align-content" => match value.to_ascii_lowercase().as_str() {
                 "flex-start" => Some(Property::AlignContent(AlignContent::FlexStart)),
                 "flex-end" => Some(Property::AlignContent(AlignContent::FlexEnd)),
@@ -6041,7 +6050,7 @@ mod tests {
         parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
-        BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
+        AlignContent, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color, Cursor, FlexBasis,
         FlexDirection, FlexWrap, LengthPercentage, MediaViewport, ObjectFit, ObjectPosition,
         OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorValue,
         PointerEvents, Position, RadiusPair, ScrollbarColorValue, ScrollbarWidth,
@@ -7940,6 +7949,25 @@ mod tests {
         );
         assert!(parse_declarations(
             "flex-flow: initial wrap; flex-flow: inherit row; flex-flow: unset reverse; flex-flow: initially; flex-flow: revert; flex-flow: revert-layer"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_align_content_css_wide_values_as_exact_case_insensitive_keywords() {
+        assert_eq!(
+            parse_declarations(
+                "align-content: INITIAL; align-content: unset; align-content: InHeRiT; align-content: center"
+            ),
+            [
+                Property::AlignContent(AlignContent::Stretch),
+                Property::AlignContent(AlignContent::Stretch),
+                Property::AlignContentInherit,
+                Property::AlignContent(AlignContent::Center),
+            ]
+        );
+        assert!(parse_declarations(
+            "align-content: initial center; align-content: inherit flex-start; align-content: unset reverse; align-content: initially; align-content: normal; align-content: revert; align-content: revert-layer"
         )
         .is_empty());
     }

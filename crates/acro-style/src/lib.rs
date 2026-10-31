@@ -1837,6 +1837,11 @@ fn compute_styles_with_resolver(
                         } else {
                             FlexWrap::NoWrap
                         },
+                        align_content: if has_element_parent {
+                            inherited.align_content
+                        } else {
+                            AlignContent::Stretch
+                        },
                     },
                     &mut candidates,
                     &mut cascade_scratch,
@@ -1914,6 +1919,7 @@ fn compute_styles_with_resolver(
                                 flex_shrink: computed.flex_shrink,
                                 flex_direction: computed.flex_direction,
                                 flex_wrap: computed.flex_wrap,
+                                align_content: computed.align_content,
                             },
                             &mut candidates,
                             &mut placeholder_scratch,
@@ -2489,6 +2495,7 @@ struct InheritedValueBasis {
     flex_shrink: f32,
     flex_direction: FlexDirection,
     flex_wrap: FlexWrap,
+    align_content: AlignContent,
 }
 
 fn apply_sorted_candidates(
@@ -2928,6 +2935,7 @@ fn apply_property(
         Property::ScrollbarColor(value) => scratch.scrollbar_style.color = Some(value),
         Property::JustifyContent(value) => style.justify_content = value,
         Property::AlignContent(value) => style.align_content = value,
+        Property::AlignContentInherit => style.align_content = inherited_values.align_content,
         Property::AlignItems(value) => style.align_items = value,
         Property::AlignSelf(value) => style.align_self = value,
         Property::RowGap(value) => style.row_gap = value,
@@ -4382,6 +4390,26 @@ mod tests {
         assert_eq!(align_content("parent"), AlignContent::Center);
         assert_eq!(align_content("child"), AlignContent::Stretch);
         assert_eq!(align_content("important"), AlignContent::FlexEnd);
+    }
+
+    #[test]
+    fn flex_align_content_css_wide_values_follow_cascade_and_remain_non_inherited() {
+        let document = parse(
+            "<style>#important-inherit { align-content:inherit !important } #important-value { align-content:flex-end !important }</style><html id='root' style='align-content:inherit'></html><div id='parent' style='align-content:center'><div id='inherit' style='align-content:inherit'></div><div id='initial' style='align-content:initial'></div><div id='unset' style='align-content:unset'></div><div id='omitted'></div><div id='source-inherit' style='align-content:flex-end;align-content:inherit'></div><div id='source-value' style='align-content:inherit;align-content:flex-end'></div><div id='important-inherit' style='align-content:flex-end'></div><div id='important-value' style='align-content:inherit'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let align_content = |id| styles.get(node_with_id(&document, id)).align_content;
+
+        assert_eq!(align_content("root"), AlignContent::Stretch);
+        assert_eq!(align_content("inherit"), AlignContent::Center);
+        assert_eq!(align_content("initial"), AlignContent::Stretch);
+        assert_eq!(align_content("unset"), AlignContent::Stretch);
+        assert_eq!(align_content("omitted"), AlignContent::Stretch);
+        assert_eq!(align_content("source-inherit"), AlignContent::Center);
+        assert_eq!(align_content("source-value"), AlignContent::FlexEnd);
+        assert_eq!(align_content("important-inherit"), AlignContent::Center);
+        assert_eq!(align_content("important-value"), AlignContent::FlexEnd);
     }
 
     #[test]

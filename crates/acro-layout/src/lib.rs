@@ -10144,6 +10144,36 @@ mod tests {
     }
 
     #[test]
+    fn flex_wrap_align_content_css_wide_values_inherit_and_reset_line_distribution() {
+        for (declaration, expected_first_y, expected_second_y) in [
+            ("inherit", 76.0, 90.0),
+            ("initial", 0.0, 52.0),
+            ("unset", 0.0, 52.0),
+        ] {
+            let document = parse(&format!(
+                "<div id='parent' style='align-content:flex-end'><div id='row' style='display:flex;flex-wrap:wrap;width:40px;height:100px;row-gap:4px;align-content:{declaration}'><div id='first' style='width:40px;height:10px'></div><div id='second' style='width:40px;height:10px'></div></div></div>"
+            ))
+            .unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(100.0, 120.0), &FixedMeasurer)
+                    .unwrap();
+            let rect = |id| {
+                layout
+                    .boxes
+                    .iter()
+                    .find(|fragment| fragment.node == node_with_id(&document, id))
+                    .unwrap()
+                    .rect
+            };
+
+            assert_eq!(rect("row").size.height, 100.0, "{declaration}");
+            assert_eq!(rect("first").origin.y, expected_first_y, "{declaration}");
+            assert_eq!(rect("second").origin.y, expected_second_y, "{declaration}");
+        }
+    }
+
+    #[test]
     fn flex_wrap_align_content_handles_wrap_reverse_overflow_and_stretch_items() {
         let reversed = parse(
             "<div id='row' style='display:flex;flex-wrap:wrap-reverse;width:40px;height:100px;row-gap:4px;align-content:space-between'><div id='first' style='width:40px;height:10px'></div><div id='second' style='width:40px;height:10px'></div></div>",
