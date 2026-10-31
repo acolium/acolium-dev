@@ -119,6 +119,10 @@ Every behavior should be reachable through deterministic tests below the platfor
 
 `./scripts/check-local.sh` runs `cargo test --workspace --examples` in addition to workspace tests so test code compiled only for example targets is exercised by the standard local gate. Hosted CI is intentionally prohibited unless the user explicitly authorizes it. Scripts must run locally and produce artifacts suitable for agent inspection. Agents must state exactly which checks ran at the current head; historical evidence from an earlier commit is not verification of later review commits. A native-launch failure blocks native-pixel acceptance, not safe deterministic CPU work.
 
+## CSS Backgrounds Level 3 solid-color shorthand coverage
+
+Style parser tests cover supported colors, `none`, `initial`, and `unset`, and atomically reject compound, layered, and `currentColor` values outside this subset. Cascade tests pin clip reset, non-inheritance, declaration order, longhand overrides, `!important`, and transparent reset behavior. An end-to-end paint test verifies that a solid-color shorthand reaches the border-box fill without creating content-box inset storage. See [CSS background shorthand evidence](../evidence/css-background-shorthand.md).
+
 ## Bounded browser image-reference discovery
 
 `crates/acro-browser/tests/image_references.rs` covers connected image traversal order, exact authored `src` keys paired with separately resolved canonical URLs, HTML ASCII-whitespace trimming for URL parsing, same-origin and credential/scheme rejection, duplicate-key collapse, detached-node exclusion, ignored `srcset`, exact acceptance at the 4 KiB source and 64 KiB aggregate URL boundaries, and rejection beyond the source, 64-reference and aggregate URL limits. The suite proves discovery only; it does not establish network loading, response validation, decoding, render integration or native interaction. See [external image-reference evidence](../evidence/external-image-references.md).

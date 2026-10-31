@@ -28,6 +28,7 @@ pub(super) enum Property {
     Opacity(f32),
     CaretColor(CaretColor),
     BackgroundColor(Color),
+    BackgroundShorthand(Color),
     BackgroundClip(BackgroundClip),
     TextDecorationLine(TextDecorationLine),
     TextDecorationStyle(TextDecorationStyle),
@@ -3307,6 +3308,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BackgroundColor)
                 .into_iter()
                 .collect(),
+            "background" => parse_background_shorthand(value)
+                .map(Property::BackgroundShorthand)
+                .into_iter()
+                .collect(),
             "background-clip" => match value {
                 value if value.eq_ignore_ascii_case("border-box") => {
                     vec![Property::BackgroundClip(BackgroundClip::BorderBox)]
@@ -5092,6 +5097,18 @@ fn parse_color(source: &str) -> Option<Color> {
     parse_named_color(source)
 }
 
+fn parse_background_shorthand(source: &str) -> Option<Color> {
+    let source = trim_css_whitespace(source);
+    if ["none", "initial", "unset"]
+        .iter()
+        .any(|keyword| source.eq_ignore_ascii_case(keyword))
+    {
+        Some(Color::TRANSPARENT)
+    } else {
+        parse_color(source)
+    }
+}
+
 fn parse_scrollbar_width(source: &str) -> Option<ScrollbarWidthValue> {
     let source = trim_css_whitespace(source);
     let value = if source.eq_ignore_ascii_case("inherit") {
@@ -5706,6 +5723,27 @@ mod tests {
                 Property::BackgroundColor(Color::rgba(0x12, 0x34, 0x56, 0x78)),
                 Property::BorderColor([Some(Color::rgba(0xaa, 0xbb, 0xcc, 0xdd)); 4]),
             ]
+        );
+    }
+
+    #[test]
+    fn parses_solid_color_background_shorthand_atomically() {
+        assert_eq!(
+            parse_declarations("background: #123456; background: rgb(1, 2, 3);"),
+            [
+                Property::BackgroundShorthand(Color::rgb(0x12, 0x34, 0x56)),
+                Property::BackgroundShorthand(Color::rgb(1, 2, 3)),
+            ]
+        );
+        assert_eq!(
+            parse_declarations("background: none; background: initial; background: unset;"),
+            [Property::BackgroundShorthand(Color::TRANSPARENT); 3]
+        );
+        assert!(
+            parse_declarations(
+                "background: red no-repeat; background: red, blue; background: currentColor;"
+            )
+            .is_empty()
         );
     }
 

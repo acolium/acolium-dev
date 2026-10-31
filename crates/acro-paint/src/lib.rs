@@ -5744,6 +5744,33 @@ mod tests {
     }
 
     #[test]
+    fn solid_background_shorthand_reaches_border_box_paint() {
+        let color = Color::rgb(0x12, 0x34, 0x56);
+        let document = parse(
+            "<div style='width:40px;height:24px;padding:5px;background-clip:content-box;background:#123456'></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let display = build_display_list(&layout);
+        let fragment = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.background == color)
+            .unwrap();
+
+        assert_eq!(
+            fragment.background_clip,
+            acro_style::BackgroundClip::BorderBox
+        );
+        assert!(layout.background_clip_paddings.is_empty());
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRect { rect, color: command_color }
+                if *rect == fragment.rect && *command_color == color)));
+    }
+
+    #[test]
     fn root_background_clip_keeps_canvas_background_propagation() {
         let canvas = Color::rgb(18, 52, 86);
         let document = parse(

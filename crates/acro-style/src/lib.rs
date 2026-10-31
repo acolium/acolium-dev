@@ -2624,6 +2624,10 @@ fn apply_property(
         Property::Opacity(value) => style.opacity = value,
         Property::CaretColor(value) => style.caret_color = value,
         Property::BackgroundColor(value) => style.background = value,
+        Property::BackgroundShorthand(value) => {
+            style.background = value;
+            style.background_clip = BackgroundClip::BorderBox;
+        }
         Property::BackgroundClip(value) => style.background_clip = value,
         Property::TextDecorationLine(value) => style.text_decoration_line = value,
         Property::TextDecorationStyle(value) => style.text_decoration_style = value,
@@ -5513,6 +5517,40 @@ mod tests {
             BackgroundClip::ContentBox.insets([f32::MAX; 4], [f32::MAX; 4]),
             [f32::MAX; 4]
         );
+    }
+
+    #[test]
+    fn background_shorthand_resets_clip_and_obeys_declaration_order() {
+        let document = parse(
+            "<div id='parent' style='background:#123456;background-clip:content-box'><span id='child'></span><span id='reset' style='background-clip:content-box;background:blue'></span><span id='later' style='background:blue;background-clip:content-box'></span><span id='clear' style='background-color:red;background-clip:content-box;background:none'></span><span id='important' style='background:red!important;background:blue'></span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        let parent = style_for("parent");
+        assert_eq!(parent.background, Color::rgb(0x12, 0x34, 0x56));
+        assert_eq!(parent.background_clip, BackgroundClip::ContentBox);
+        assert_eq!(style_for("child").background, Color::TRANSPARENT);
+        assert_eq!(
+            style_for("child").background_clip,
+            BackgroundClip::BorderBox
+        );
+        assert_eq!(style_for("reset").background, Color::rgb(0, 0, 255));
+        assert_eq!(
+            style_for("reset").background_clip,
+            BackgroundClip::BorderBox
+        );
+        assert_eq!(
+            style_for("later").background_clip,
+            BackgroundClip::ContentBox
+        );
+        assert_eq!(style_for("clear").background, Color::TRANSPARENT);
+        assert_eq!(
+            style_for("clear").background_clip,
+            BackgroundClip::BorderBox
+        );
+        assert_eq!(style_for("important").background, Color::rgb(255, 0, 0));
     }
 
     #[test]
