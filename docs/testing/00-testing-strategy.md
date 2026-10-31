@@ -121,7 +121,7 @@ Every behavior should be reachable through deterministic tests below the platfor
 
 ## CSS Backgrounds Level 3 shorthand and inheritance coverage
 
-Style parser tests cover supported colors, `currentColor`, `background-color: inherit`, `none`, `initial`, and `unset`, and atomically reject compound and layered values. Cascade tests pin clip reset, default background non-inheritance, explicit parent-background inheritance, current-color resolution after the color cascade, declaration order, longhand overrides, `!important`, transparent reset, and body-to-canvas propagation. End-to-end paint tests verify solid and current-color shorthands reach the border-box fill and explicit background-color inheritance reaches the child box fill without creating content-box inset storage. See [CSS background shorthand evidence](../evidence/css-background-shorthand.md).
+Style parser tests cover supported colors, `currentColor`, exact case-insensitive background inheritance, `none`, `initial`, and `unset`, and atomically reject other compound and layered values. Cascade tests pin clip reset, default background non-inheritance, explicit parent-computed color/clip inheritance, current-color resolution after the color cascade, declaration order, longhand overrides, `!important`, transparent reset, and body-to-canvas propagation. End-to-end paint tests verify solid and current-color shorthands reach the border-box fill, explicit background-color inheritance reaches the child box fill, and `background: inherit` uses the child content-box geometry. See [CSS background shorthand evidence](../evidence/css-background-shorthand.md).
 
 ## Bounded browser image-reference discovery
 

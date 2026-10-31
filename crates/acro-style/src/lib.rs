@@ -1729,6 +1729,7 @@ fn compute_styles_with_resolver(
                 let mut cascade_scratch = CandidateScratch {
                     inherited_color: inherited.color,
                     inherited_background: inherited.background,
+                    inherited_background_clip: inherited.background_clip,
                     ..CandidateScratch::default()
                 };
                 candidates.clear();
@@ -1830,6 +1831,7 @@ fn compute_styles_with_resolver(
                         let mut placeholder_scratch = CandidateScratch {
                             inherited_color: placeholder.color,
                             inherited_background: placeholder.background,
+                            inherited_background_clip: placeholder.background_clip,
                             ..CandidateScratch::default()
                         };
                         apply_sorted_candidates(
@@ -2627,6 +2629,10 @@ fn apply_property(
             scratch.background_color = Some(value);
             style.background_clip = BackgroundClip::BorderBox;
         }
+        Property::BackgroundShorthandInherit => {
+            scratch.background_color = Some(Some(scratch.inherited_background));
+            style.background_clip = scratch.inherited_background_clip;
+        }
         Property::BackgroundClip(value) => style.background_clip = value,
         Property::TextDecorationLine(value) => style.text_decoration_line = value,
         Property::TextDecorationStyle(value) => style.text_decoration_style = value,
@@ -2860,6 +2866,7 @@ impl ScrollbarStyleScratch {
 struct CandidateScratch {
     inherited_color: Color,
     inherited_background: Color,
+    inherited_background_clip: BackgroundClip,
     position_offsets: PositionOffsetScratch,
     // The outer option marks a winning declaration; inner None means currentColor.
     text_decoration_color: Option<Option<Color>>,
@@ -5625,6 +5632,55 @@ mod tests {
         assert_eq!(
             style_for("important-inherit").background,
             Color::rgb(255, 0, 0)
+        );
+    }
+
+    #[test]
+    fn background_shorthand_inherit_uses_parent_computed_fields_only_when_explicit() {
+        let document = parse(
+            "<div id='parent' style='color:green;background:currentColor;background-clip:content-box'><span id='inherited' style='background:inherit'></span><span id='sibling'></span><div id='nested' style='background:blue;background-clip:padding-box'><span id='nested-inherited' style='background:inherit'></span></div><span id='before' style='background:inherit;background-color:blue;background-clip:padding-box'></span><span id='after' style='background-color:blue;background-clip:padding-box;background:inherit'></span><span id='important' style='background-color:blue!important;background-clip:padding-box!important;background:inherit'></span><span id='important-inherit' style='background-color:blue;background-clip:padding-box;background:inherit!important'></span>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        let parent = style_for("parent");
+        assert_eq!(parent.background, Color::rgb(0, 128, 0));
+        assert_eq!(parent.background_clip, BackgroundClip::ContentBox);
+
+        let inherited = style_for("inherited");
+        assert_eq!(inherited.background, parent.background);
+        assert_eq!(inherited.background_clip, parent.background_clip);
+        assert_eq!(style_for("sibling").background, Color::TRANSPARENT);
+        assert_eq!(
+            style_for("sibling").background_clip,
+            BackgroundClip::BorderBox
+        );
+
+        let nested = style_for("nested");
+        assert_eq!(nested.background, Color::rgb(0, 0, 255));
+        assert_eq!(nested.background_clip, BackgroundClip::PaddingBox);
+        let nested_inherited = style_for("nested-inherited");
+        assert_eq!(nested_inherited.background, nested.background);
+        assert_eq!(nested_inherited.background_clip, nested.background_clip);
+
+        assert_eq!(style_for("before").background, Color::rgb(0, 0, 255));
+        assert_eq!(
+            style_for("before").background_clip,
+            BackgroundClip::PaddingBox
+        );
+        assert_eq!(style_for("after").background, parent.background);
+        assert_eq!(style_for("after").background_clip, parent.background_clip);
+
+        assert_eq!(style_for("important").background, Color::rgb(0, 0, 255));
+        assert_eq!(
+            style_for("important").background_clip,
+            BackgroundClip::PaddingBox
+        );
+        assert_eq!(style_for("important-inherit").background, parent.background);
+        assert_eq!(
+            style_for("important-inherit").background_clip,
+            parent.background_clip
         );
     }
 

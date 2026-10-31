@@ -32,6 +32,7 @@ pub(super) enum Property {
     BackgroundColor(Option<Color>),
     BackgroundColorInherit,
     BackgroundShorthand(Option<Color>),
+    BackgroundShorthandInherit,
     BackgroundClip(BackgroundClip),
     TextDecorationLine(TextDecorationLine),
     TextDecorationStyle(TextDecorationStyle),
@@ -3318,6 +3319,9 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::BackgroundColor)
                 .into_iter()
                 .collect(),
+            "background" if value.eq_ignore_ascii_case("inherit") => {
+                vec![Property::BackgroundShorthandInherit]
+            }
             "background" => parse_background_shorthand(value)
                 .map(Property::BackgroundShorthand)
                 .into_iter()
@@ -5764,12 +5768,25 @@ mod tests {
     }
 
     #[test]
-    fn parses_background_color_inherit_without_expanding_background_shorthand() {
+    fn parses_background_color_inherit_without_changing_shorthand_values() {
         assert_eq!(
             parse_declarations(
                 "background-color: INHERIT; background-color: inherited; background: inherit;"
             ),
-            [Property::BackgroundColorInherit]
+            [
+                Property::BackgroundColorInherit,
+                Property::BackgroundShorthandInherit
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_only_the_exact_background_inherit_keyword_case_insensitively() {
+        assert_eq!(
+            parse_declarations(
+                "background: INHERIT; background: inherited; background: inherit red; background: inherit, red; background: revert;"
+            ),
+            [Property::BackgroundShorthandInherit]
         );
     }
 

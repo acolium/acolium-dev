@@ -5828,6 +5828,53 @@ mod tests {
     }
 
     #[test]
+    fn inherited_background_shorthand_reaches_child_content_box_fill() {
+        let color = Color::rgb(0x12, 0x34, 0x56);
+        let document = parse(
+            "<div id='parent' style='width:60px;height:30px;padding:5px;background:#123456;background-clip:content-box'><div id='child' style='width:20px;height:10px;padding:4px;background:inherit'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let child = document
+            .node_ids()
+            .find(|&node| {
+                matches!(document.node(node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == "child"))
+            })
+            .unwrap();
+        let fragment = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == child)
+            .unwrap();
+        let display = build_display_list(&layout);
+        let padding = fragment
+            .background_clip_padding
+            .and_then(|index| {
+                layout
+                    .background_clip_paddings
+                    .get(index.get() as usize - 1)
+            })
+            .copied()
+            .unwrap();
+        let expected_background = acro_geometry::RoundedRect::uniform(fragment.rect, 0.0)
+            .inset(padding)
+            .rect;
+
+        assert_eq!(fragment.background, color);
+        assert_eq!(
+            fragment.background_clip,
+            acro_style::BackgroundClip::ContentBox
+        );
+        assert_eq!(padding, [4.0; 4]);
+        assert!(display.commands.iter().any(|command| matches!(command,
+            DisplayCommand::FillRect { rect, color: command_color }
+                if *rect == expected_background && *command_color == color)));
+    }
+
+    #[test]
     fn current_color_on_link_color_reaches_text_paint_as_inherited_color() {
         let color = Color::rgb(0x12, 0x34, 0x56);
         let document =
