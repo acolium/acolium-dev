@@ -38,13 +38,14 @@ pub(super) enum Property {
     TextDecorationStyle(TextDecorationStyle),
     TextDecorationColor(Option<Color>), // None represents currentColor.
     OutlineInherit,
+    OutlineShorthand(OutlineShorthandValue),
     OutlineColor(Option<Color>),
     OutlineColorInherit,
     OutlineStyle(OutlineStyle),
     OutlineStyleInherit,
-    OutlineWidth(f32),
+    OutlineWidth(OutlineLengthValue),
     OutlineWidthInherit,
-    OutlineOffset(f32),
+    OutlineOffset(OutlineLengthValue),
     OutlineOffsetInherit,
     BorderInherit,
     BorderTopInherit,
@@ -228,6 +229,21 @@ impl RelativeLengthCalculation {
             && combined.root_font_scale.is_finite())
         .then_some(combined)
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum OutlineLengthValue {
+    Absolute(f32),
+    Em(f32),
+    Rem(f32),
+    Calculation(RelativeLengthCalculation),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct OutlineShorthandValue {
+    pub(super) width: OutlineLengthValue,
+    pub(super) style: OutlineStyle,
+    pub(super) color: Option<Color>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -3533,7 +3549,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "outline-width"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
-                vec![Property::OutlineWidth(3.0)]
+                vec![Property::OutlineWidth(OutlineLengthValue::Absolute(3.0))]
             }
             "outline-width" => parse_outline_width_value(value)
                 .map(Property::OutlineWidth)
@@ -3545,7 +3561,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "outline-offset"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
-                vec![Property::OutlineOffset(0.0)]
+                vec![Property::OutlineOffset(OutlineLengthValue::Absolute(0.0))]
             }
             "outline-offset" => parse_outline_offset_value(value)
                 .map(Property::OutlineOffset)
@@ -3558,14 +3574,15 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
                 vec![
-                    Property::OutlineWidth(3.0),
+                    Property::OutlineWidth(OutlineLengthValue::Absolute(3.0)),
                     Property::OutlineStyle(OutlineStyle::None),
                     Property::OutlineColor(None),
                 ]
             }
             "outline" => parse_outline_shorthand(value)
-                .map(|properties| properties.into_iter().collect())
-                .unwrap_or_default(),
+                .map(Property::OutlineShorthand)
+                .into_iter()
+                .collect(),
             "border-color" if value.eq_ignore_ascii_case("inherit") => {
                 vec![Property::BorderColorInherit]
             }
@@ -5609,34 +5626,48 @@ fn parse_border_width_value(source: &str) -> Option<SpacingLength> {
     }
 }
 
-fn parse_outline_width_value(source: &str) -> Option<f32> {
-    match parse_border_width_value(source)? {
-        SpacingLength::Absolute(width) if width <= MAX_OUTLINE_WIDTH_PX => Some(width),
-        _ => None,
+fn parse_outline_width_value(source: &str) -> Option<OutlineLengthValue> {
+    if let Some(width) = parse_border_width_value(source) {
+        return match width {
+            SpacingLength::Absolute(width) if width <= MAX_OUTLINE_WIDTH_PX => {
+                Some(OutlineLengthValue::Absolute(width))
+            }
+            SpacingLength::Em(value) => Some(OutlineLengthValue::Em(value)),
+            SpacingLength::Rem(value) => Some(OutlineLengthValue::Rem(value)),
+            _ => None,
+        };
     }
+    parse_relative_length_calculation(source).map(OutlineLengthValue::Calculation)
 }
 
-fn parse_outline_offset_value(source: &str) -> Option<f32> {
-    parse_length(source, true).filter(|offset| offset.abs() <= MAX_OUTLINE_OFFSET_PX)
+fn parse_outline_offset_value(source: &str) -> Option<OutlineLengthValue> {
+    if let Some(offset) = parse_length(source, true) {
+        return (offset.abs() <= MAX_OUTLINE_OFFSET_PX)
+            .then_some(OutlineLengthValue::Absolute(offset));
+    }
+    if !has_calc_prefix(source) {
+        if let Some(SpacingLength::Rem(value)) = parse_spacing_rem(source, true) {
+            return Some(OutlineLengthValue::Rem(value));
+        }
+        if let Some(SpacingLength::Em(value)) = parse_spacing_em(source, true) {
+            return Some(OutlineLengthValue::Em(value));
+        }
+    }
+    parse_relative_length_calculation(source).map(OutlineLengthValue::Calculation)
 }
 
-fn parse_outline_shorthand(source: &str) -> Option<[Property; 3]> {
-    let (width, style, color) = parse_outline_components(source)?;
-    Some([
-        Property::OutlineWidth(width),
-        Property::OutlineStyle(style),
-        Property::OutlineColor(color),
-    ])
+fn parse_outline_shorthand(source: &str) -> Option<OutlineShorthandValue> {
+    parse_outline_components(source)
 }
 
-fn parse_outline_components(source: &str) -> Option<(f32, OutlineStyle, Option<Color>)> {
+fn parse_outline_components(source: &str) -> Option<OutlineShorthandValue> {
     let mut components = [""; 3];
     let component_count = split_top_level_components(source, &mut components)?;
     if component_count == 0 {
         return None;
     }
 
-    let mut width = 3.0;
+    let mut width = OutlineLengthValue::Absolute(3.0);
     let mut style = OutlineStyle::None;
     let mut color = None;
     let mut saw_width = false;
@@ -5667,7 +5698,11 @@ fn parse_outline_components(source: &str) -> Option<(f32, OutlineStyle, Option<C
         }
     }
 
-    Some((width, style, color))
+    Some(OutlineShorthandValue {
+        width,
+        style,
+        color,
+    })
 }
 
 fn parse_border_shorthand(source: &str) -> Option<Vec<Property>> {
@@ -6739,11 +6774,12 @@ fn hex_digit(byte: u8) -> Option<u8> {
 mod tests {
     use super::{
         AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
-        FontWeightValue, GapValue, LineHeightCalculation, LineHeightValue, NthChild, Property,
-        RadiusComponent, RadiusPairValue, RelativeFontSizeKeyword, RelativeLengthCalculation,
-        RuleIndex, SelectorMatchScratch, SpacingLength, parse_color, parse_declarations,
-        parse_declarations_with_importance, parse_length, parse_selector, parse_sizing_length,
-        parse_stylesheet, parse_stylesheet_for_viewport,
+        FontWeightValue, GapValue, LineHeightCalculation, LineHeightValue, NthChild,
+        OutlineLengthValue, OutlineShorthandValue, Property, RadiusComponent, RadiusPairValue,
+        RelativeFontSizeKeyword, RelativeLengthCalculation, RuleIndex, SelectorMatchScratch,
+        SpacingLength, parse_color, parse_declarations, parse_declarations_with_importance,
+        parse_length, parse_selector, parse_sizing_length, parse_stylesheet,
+        parse_stylesheet_for_viewport,
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
@@ -7963,24 +7999,55 @@ mod tests {
                 "outline: red; outline: solid; outline: 2px solid currentColor; outline-width: thin; outline-width: medium; outline-width: thick; outline-width: 0; outline-color: currentColor; outline-style: none; outline-style: solid;"
             ),
             [
-                Property::OutlineWidth(3.0),
-                Property::OutlineStyle(OutlineStyle::None),
-                Property::OutlineColor(Some(Color::rgb(255, 0, 0))),
-                Property::OutlineWidth(3.0),
-                Property::OutlineStyle(OutlineStyle::Solid),
-                Property::OutlineColor(None),
-                Property::OutlineWidth(2.0),
-                Property::OutlineStyle(OutlineStyle::Solid),
-                Property::OutlineColor(None),
-                Property::OutlineWidth(1.0),
-                Property::OutlineWidth(3.0),
-                Property::OutlineWidth(5.0),
-                Property::OutlineWidth(0.0),
+                Property::OutlineShorthand(OutlineShorthandValue {
+                    width: OutlineLengthValue::Absolute(3.0),
+                    style: OutlineStyle::None,
+                    color: Some(Color::rgb(255, 0, 0)),
+                }),
+                Property::OutlineShorthand(OutlineShorthandValue {
+                    width: OutlineLengthValue::Absolute(3.0),
+                    style: OutlineStyle::Solid,
+                    color: None,
+                }),
+                Property::OutlineShorthand(OutlineShorthandValue {
+                    width: OutlineLengthValue::Absolute(2.0),
+                    style: OutlineStyle::Solid,
+                    color: None,
+                }),
+                Property::OutlineWidth(OutlineLengthValue::Absolute(1.0)),
+                Property::OutlineWidth(OutlineLengthValue::Absolute(3.0)),
+                Property::OutlineWidth(OutlineLengthValue::Absolute(5.0)),
+                Property::OutlineWidth(OutlineLengthValue::Absolute(0.0)),
                 Property::OutlineColor(None),
                 Property::OutlineStyle(OutlineStyle::None),
                 Property::OutlineStyle(OutlineStyle::Solid),
             ]
         );
+    }
+
+    #[test]
+    fn parses_font_relative_and_calculated_outline_lengths_with_bounds() {
+        assert_eq!(
+            parse_declarations(
+                "outline-width:1EM;outline-offset:-1REM;outline:calc(1em + 2px) solid red;outline:blue calc(1rem - 3px) solid;"
+            )
+            .len(),
+            4
+        );
+
+        for invalid in [
+            "outline-width:calc(1em+2px);",
+            "outline-width:calc(calc(1em + 2px));",
+            "outline-offset:calc(1px * 2);",
+            "outline:calc(1% + 2px) solid red;",
+        ] {
+            assert!(parse_declarations(invalid).is_empty(), "{invalid}");
+        }
+
+        let maximum_terms = format!("outline-width:calc({});", ["1em"; 20].join(" + "));
+        assert_eq!(parse_declarations(&maximum_terms).len(), 1);
+        let too_many_terms = format!("outline-width:calc({});", ["1em"; 21].join(" + "));
+        assert!(parse_declarations(&too_many_terms).is_empty());
     }
 
     #[test]
@@ -8007,14 +8074,14 @@ mod tests {
             [
                 Property::OutlineColor(None),
                 Property::OutlineColor(None),
-                Property::OutlineWidth(3.0),
-                Property::OutlineWidth(3.0),
-                Property::OutlineOffset(0.0),
-                Property::OutlineOffset(0.0),
-                Property::OutlineWidth(3.0),
+                Property::OutlineWidth(OutlineLengthValue::Absolute(3.0)),
+                Property::OutlineWidth(OutlineLengthValue::Absolute(3.0)),
+                Property::OutlineOffset(OutlineLengthValue::Absolute(0.0)),
+                Property::OutlineOffset(OutlineLengthValue::Absolute(0.0)),
+                Property::OutlineWidth(OutlineLengthValue::Absolute(3.0)),
                 Property::OutlineStyle(OutlineStyle::None),
                 Property::OutlineColor(None),
-                Property::OutlineWidth(3.0),
+                Property::OutlineWidth(OutlineLengthValue::Absolute(3.0)),
                 Property::OutlineStyle(OutlineStyle::None),
                 Property::OutlineColor(None),
             ]
@@ -8068,16 +8135,19 @@ mod tests {
                 "outline-offset: 2px; outline-offset: -4px; outline-offset: 0; outline-offset: +1px;"
             ),
             [
-                Property::OutlineOffset(2.0),
-                Property::OutlineOffset(-4.0),
-                Property::OutlineOffset(0.0),
-                Property::OutlineOffset(1.0),
+                Property::OutlineOffset(OutlineLengthValue::Absolute(2.0)),
+                Property::OutlineOffset(OutlineLengthValue::Absolute(-4.0)),
+                Property::OutlineOffset(OutlineLengthValue::Absolute(0.0)),
+                Property::OutlineOffset(OutlineLengthValue::Absolute(1.0)),
             ]
         );
-        assert!(parse_declarations(
-            "outline-offset: -4097px; outline-offset: 4097px; outline-offset: 2em; outline-offset: auto;"
-        )
-        .is_empty());
+        assert_eq!(parse_declarations("outline-offset: 2em;").len(), 1);
+        assert!(
+            parse_declarations(
+                "outline-offset: -4097px; outline-offset: 4097px; outline-offset: auto;"
+            )
+            .is_empty()
+        );
     }
 
     #[test]

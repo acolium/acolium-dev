@@ -5519,6 +5519,66 @@ mod tests {
     }
 
     #[test]
+    fn css_ui_outline_calculated_lengths_reach_paint_geometry() {
+        let outline_color = Color::rgb(18, 52, 86);
+        let document = parse(
+            "<html style='font-size:20px'><body style='margin:0'><div style='width:40px;height:20px;font-size:10px;outline:calc(1em + 2px) solid #123456;outline-offset:calc(1rem - 25px)'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.outline.color == outline_color)
+            .unwrap();
+        let rect = fragment.rect;
+
+        assert_eq!(fragment.outline.width, 12.0);
+        assert_eq!(fragment.outline.offset, -5.0);
+
+        let display = build_display_list(&layout);
+        let outline_rects = display
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DisplayCommand::FillRect { rect, color } if *color == outline_color => Some(*rect),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            outline_rects,
+            [
+                acro_geometry::Rect::new(
+                    rect.origin.x - 7.0,
+                    rect.origin.y - 7.0,
+                    rect.size.width + 14.0,
+                    12.0,
+                ),
+                acro_geometry::Rect::new(
+                    rect.origin.x + rect.size.width - 5.0,
+                    rect.origin.y + 5.0,
+                    12.0,
+                    rect.size.height - 10.0,
+                ),
+                acro_geometry::Rect::new(
+                    rect.origin.x - 7.0,
+                    rect.origin.y + rect.size.height - 5.0,
+                    rect.size.width + 14.0,
+                    12.0,
+                ),
+                acro_geometry::Rect::new(
+                    rect.origin.x - 7.0,
+                    rect.origin.y + 5.0,
+                    12.0,
+                    rect.size.height - 10.0,
+                ),
+            ]
+        );
+    }
+
+    #[test]
     fn css_ui_outline_reserves_nested_clip_transitions() {
         let document = parse(
             "<div style='overflow:hidden;width:120px;height:120px'><div style='width:100px;height:100px;background-color:#eeeeee;border:1px solid #111111;outline:2px solid red'><div style='overflow:hidden;width:80px;height:80px'><div style='width:60px;height:60px;background-color:#dddddd;border:1px solid #222222;outline:2px solid green'><div style='overflow:hidden;width:40px;height:40px'><div style='width:20px;height:20px;background-color:#cccccc;border:1px solid #333333;outline:2px solid blue'></div></div></div></div></div>",

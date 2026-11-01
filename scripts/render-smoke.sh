@@ -24,7 +24,8 @@ font_relative_flex_gaps_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-relative-
 font_relative_flex_gap_calculations_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-relative-flex-gap-calculations-render-smoke.XXXXXX")
 font_relative_line_height_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-relative-line-height-render-smoke.XXXXXX")
 font_relative_line_height_calc_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-relative-line-height-calc-render-smoke.XXXXXX")
-trap 'rm -f "$actual" "$absolute_actual" "$fixed_actual" "$gap_actual" "$textarea_actual" "$word_spacing_actual" "$letter_spacing_actual" "$viewport_sizing_actual" "$viewport_calc_actual" "$font_size_rem_actual" "$rem_spacing_actual" "$em_spacing_actual" "$font_relative_border_widths_actual" "$font_relative_border_radii_actual" "$font_relative_border_radius_calculations_actual" "$font_relative_flex_gaps_actual" "$font_relative_flex_gap_calculations_actual" "$font_relative_line_height_actual" "$font_relative_line_height_calc_actual"' EXIT HUP INT TERM
+font_relative_outline_calculations_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-relative-outline-calculations-render-smoke.XXXXXX")
+trap 'rm -f "$actual" "$absolute_actual" "$fixed_actual" "$gap_actual" "$textarea_actual" "$word_spacing_actual" "$letter_spacing_actual" "$viewport_sizing_actual" "$viewport_calc_actual" "$font_size_rem_actual" "$rem_spacing_actual" "$em_spacing_actual" "$font_relative_border_widths_actual" "$font_relative_border_radii_actual" "$font_relative_border_radius_calculations_actual" "$font_relative_flex_gaps_actual" "$font_relative_flex_gap_calculations_actual" "$font_relative_line_height_actual" "$font_relative_line_height_calc_actual" "$font_relative_outline_calculations_actual"' EXIT HUP INT TERM
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/basic.html --dump >"$actual"
 diff -u tests/fixtures/basic.trace "$actual"
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/absolute-position.html --dump >"$absolute_actual"
@@ -63,4 +64,6 @@ cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/font-rel
 diff -u tests/fixtures/font-relative-line-height.trace "$font_relative_line_height_actual"
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/font-relative-line-height-calc.html --dump >"$font_relative_line_height_calc_actual"
 diff -u tests/fixtures/font-relative-line-height-calc.trace "$font_relative_line_height_calc_actual"
+cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/font-relative-outline-calculations.html --dump >"$font_relative_outline_calculations_actual"
+diff -u tests/fixtures/font-relative-outline-calculations.trace "$font_relative_outline_calculations_actual"
 printf 'render traces match fixtures\n'

@@ -2689,6 +2689,15 @@ fn resolve_relative_length_calculation(
     font_size: f32,
     inherited_values: InheritedValueBasis,
 ) -> Option<f32> {
+    let resolved = resolve_relative_length_calculation_value(value, font_size, inherited_values)?;
+    (resolved >= 0.0).then_some(resolved)
+}
+
+fn resolve_relative_length_calculation_value(
+    value: css::RelativeLengthCalculation,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<f32> {
     let root_font_size = if inherited_values.is_root_element {
         font_size
     } else {
@@ -2697,8 +2706,35 @@ fn resolve_relative_length_calculation(
     let resolved = value.absolute_px
         + value.element_font_scale * f64::from(font_size)
         + value.root_font_scale * f64::from(root_font_size);
-    (resolved.is_finite() && (0.0..=f64::from(f32::MAX)).contains(&resolved))
+    (resolved.is_finite() && (f64::from(f32::MIN)..=f64::from(f32::MAX)).contains(&resolved))
         .then_some(resolved as f32)
+}
+
+fn resolve_outline_length(
+    value: css::OutlineLengthValue,
+    allow_negative: bool,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<f32> {
+    let resolved = match value {
+        css::OutlineLengthValue::Absolute(value) => Some(value),
+        css::OutlineLengthValue::Em(value) => {
+            resolve_spacing_length(css::SpacingLength::Em(value), font_size, inherited_values)
+        }
+        css::OutlineLengthValue::Rem(value) => {
+            resolve_spacing_length(css::SpacingLength::Rem(value), font_size, inherited_values)
+        }
+        css::OutlineLengthValue::Calculation(value) => {
+            resolve_relative_length_calculation_value(value, font_size, inherited_values)
+        }
+    }?;
+    if allow_negative {
+        (resolved.abs() <= MAX_OUTLINE_OFFSET_PX).then_some(resolved)
+    } else {
+        (0.0..=MAX_OUTLINE_WIDTH_PX)
+            .contains(&resolved)
+            .then_some(resolved)
+    }
 }
 
 fn resolve_radius_component(
@@ -2951,6 +2987,15 @@ fn apply_property(
         Property::TextDecorationLine(value) => style.text_decoration_line = value,
         Property::TextDecorationStyle(value) => style.text_decoration_style = value,
         Property::TextDecorationColor(value) => scratch.text_decoration_color = Some(value),
+        Property::OutlineShorthand(value) => {
+            if let Some(width) =
+                resolve_outline_length(value.width, false, style.font_size, inherited_values)
+            {
+                style.outline.width = width;
+                style.outline.style = value.style;
+                style.outline.set_color(value.color);
+            }
+        }
         Property::OutlineInherit => {
             let offset = style.outline.offset;
             style.outline = scratch.inherited_outline;
@@ -2963,9 +3008,21 @@ fn apply_property(
         }
         Property::OutlineStyle(value) => style.outline.style = value,
         Property::OutlineStyleInherit => style.outline.style = scratch.inherited_outline.style,
-        Property::OutlineWidth(value) => style.outline.width = value,
+        Property::OutlineWidth(value) => {
+            if let Some(width) =
+                resolve_outline_length(value, false, style.font_size, inherited_values)
+            {
+                style.outline.width = width;
+            }
+        }
         Property::OutlineWidthInherit => style.outline.width = scratch.inherited_outline.width,
-        Property::OutlineOffset(value) => style.outline.offset = value,
+        Property::OutlineOffset(value) => {
+            if let Some(offset) =
+                resolve_outline_length(value, true, style.font_size, inherited_values)
+            {
+                style.outline.offset = offset;
+            }
+        }
         Property::OutlineOffsetInherit => style.outline.offset = scratch.inherited_outline.offset,
         Property::BorderInherit => style.border.inherit_all(scratch.inherited_border),
         Property::BorderTopInherit => style.border.inherit_side(0, scratch.inherited_border),
@@ -6789,6 +6846,45 @@ mod tests {
         assert_eq!(reset.outline.style, OutlineStyle::None);
         assert_eq!(reset.outline.color, Color::rgb(255, 0, 0));
         assert_eq!(ComputedStyle::default().outline.offset, 0.0);
+    }
+
+    #[test]
+    fn relative_outline_lengths_use_final_font_bases_and_fallback_atomically() {
+        let document = parse(
+            "<style>#important { outline-width:2em !important }</style><html id='root' style='font-size:20px;outline-width:calc(.5rem + 1px)'><body><div id='before' style='outline-width:calc(1em + 2px);outline-offset:calc(1rem - 25px);font-size:10px'></div><div id='after' style='font-size:30px;outline:calc(.5em + 2rem) solid red;outline-offset:calc(1px - .5em)'></div><div id='standalone' style='font-size:10px;outline:1em solid #123456;outline-offset:-1rem'></div><div id='negative' style='font-size:10px;outline:5px solid blue;outline-width:calc(1em - 100px);outline-offset:4px;outline:calc(1em - 100px) none red'></div><div id='overflow' style='font-size:3000px;outline:6px solid blue;outline:2em none red;outline-offset:5px;outline-offset:2em'></div><div id='important' style='font-size:10px;outline-width:1em'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let outline_for = |id| styles.get(node_with_id(&document, id)).outline;
+
+        assert_eq!(outline_for("root").width, 11.0);
+        let before = outline_for("before");
+        assert_eq!(before.width, 12.0);
+        assert_eq!(before.offset, -5.0);
+
+        let after = outline_for("after");
+        assert_eq!(after.width, 55.0);
+        assert_eq!(after.offset, -14.0);
+        assert_eq!(after.style, OutlineStyle::Solid);
+        assert_eq!(after.color, Color::rgb(255, 0, 0));
+
+        let standalone = outline_for("standalone");
+        assert_eq!(standalone.width, 10.0);
+        assert_eq!(standalone.offset, -20.0);
+        assert_eq!(standalone.color, Color::rgb(18, 52, 86));
+
+        let negative = outline_for("negative");
+        assert_eq!(negative.width, 5.0);
+        assert_eq!(negative.offset, 4.0);
+        assert_eq!(negative.style, OutlineStyle::Solid);
+        assert_eq!(negative.color, Color::rgb(0, 0, 255));
+
+        let overflow = outline_for("overflow");
+        assert_eq!(overflow.width, 6.0);
+        assert_eq!(overflow.offset, 5.0);
+        assert_eq!(overflow.style, OutlineStyle::Solid);
+        assert_eq!(overflow.color, Color::rgb(0, 0, 255));
+        assert_eq!(outline_for("important").width, 20.0);
     }
 
     #[test]
