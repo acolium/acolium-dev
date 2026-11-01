@@ -9,10 +9,9 @@ use crate::{
     Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
     MAX_LETTER_SPACING_PX, MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MAX_WORD_SPACING_PX,
     MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
-    OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, RadiusPair,
-    ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast,
-    TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace,
-    WordBreak,
+    OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, ScrollbarColorValue,
+    ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+    TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -87,11 +86,11 @@ pub(super) enum Property {
     BorderTopRightRadiusInherit,
     BorderBottomRightRadiusInherit,
     BorderBottomLeftRadiusInherit,
-    BorderRadius([RadiusPair; 4]),
-    BorderTopLeftRadius(RadiusPair),
-    BorderTopRightRadius(RadiusPair),
-    BorderBottomRightRadius(RadiusPair),
-    BorderBottomLeftRadius(RadiusPair),
+    BorderRadius([RadiusPairValue; 4]),
+    BorderTopLeftRadius(RadiusPairValue),
+    BorderTopRightRadius(RadiusPairValue),
+    BorderBottomRightRadius(RadiusPairValue),
+    BorderBottomLeftRadius(RadiusPairValue),
     Display(Display),
     DisplayInherit,
     FlexDirection(FlexDirection),
@@ -197,6 +196,34 @@ pub(super) enum SpacingLength {
     Absolute(f32),
     Em(f32),
     Rem(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum RadiusComponent {
+    Length(f32),
+    Percentage(f32),
+    Em(f32),
+    Rem(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct RadiusPairValue {
+    pub(super) horizontal: RadiusComponent,
+    pub(super) vertical: RadiusComponent,
+}
+
+impl RadiusPairValue {
+    pub(super) const ZERO: Self = Self {
+        horizontal: RadiusComponent::Length(0.0),
+        vertical: RadiusComponent::Length(0.0),
+    };
+
+    const fn new(horizontal: RadiusComponent, vertical: RadiusComponent) -> Self {
+        Self {
+            horizontal,
+            vertical,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -3693,7 +3720,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "border-radius"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
-                vec![Property::BorderRadius([RadiusPair::ZERO; 4])]
+                vec![Property::BorderRadius([RadiusPairValue::ZERO; 4])]
             }
             "border-radius" => parse_border_radius(value)
                 .map(Property::BorderRadius)
@@ -3705,7 +3732,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "border-top-left-radius"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
-                vec![Property::BorderTopLeftRadius(RadiusPair::ZERO)]
+                vec![Property::BorderTopLeftRadius(RadiusPairValue::ZERO)]
             }
             "border-top-left-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderTopLeftRadius)
@@ -3717,7 +3744,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "border-top-right-radius"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
-                vec![Property::BorderTopRightRadius(RadiusPair::ZERO)]
+                vec![Property::BorderTopRightRadius(RadiusPairValue::ZERO)]
             }
             "border-top-right-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderTopRightRadius)
@@ -3729,7 +3756,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "border-bottom-right-radius"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
-                vec![Property::BorderBottomRightRadius(RadiusPair::ZERO)]
+                vec![Property::BorderBottomRightRadius(RadiusPairValue::ZERO)]
             }
             "border-bottom-right-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderBottomRightRadius)
@@ -3741,7 +3768,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "border-bottom-left-radius"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
-                vec![Property::BorderBottomLeftRadius(RadiusPair::ZERO)]
+                vec![Property::BorderBottomLeftRadius(RadiusPairValue::ZERO)]
             }
             "border-bottom-left-radius" => parse_border_corner_radius(value)
                 .map(Property::BorderBottomLeftRadius)
@@ -5042,7 +5069,7 @@ fn parse_logical_inset_shorthand(source: &str, axis: InsetAxis) -> Vec<Property>
     }
 }
 
-fn parse_border_radius(source: &str) -> Option<[RadiusPair; 4]> {
+fn parse_border_radius(source: &str) -> Option<[RadiusPairValue; 4]> {
     let mut axes = source.split('/');
     let horizontal = parse_border_radius_axis(axes.next()?)?;
     let vertical = match axes.next() {
@@ -5053,15 +5080,15 @@ fn parse_border_radius(source: &str) -> Option<[RadiusPair; 4]> {
         return None;
     }
     Some(std::array::from_fn(|index| {
-        RadiusPair::new(horizontal[index], vertical[index])
+        RadiusPairValue::new(horizontal[index], vertical[index])
     }))
 }
 
-fn parse_border_radius_axis(source: &str) -> Option<[LengthPercentage; 4]> {
-    let mut values = [LengthPercentage::Length(0.0); 4];
+fn parse_border_radius_axis(source: &str) -> Option<[RadiusComponent; 4]> {
+    let mut values = [RadiusComponent::Length(0.0); 4];
     let mut count = 0;
     for value in source.split_ascii_whitespace() {
-        *values.get_mut(count)? = parse_length_percentage(value, false)?;
+        *values.get_mut(count)? = parse_radius_component(value)?;
         count += 1;
     }
     Some(match count {
@@ -5073,17 +5100,32 @@ fn parse_border_radius_axis(source: &str) -> Option<[LengthPercentage; 4]> {
     })
 }
 
-fn parse_border_corner_radius(source: &str) -> Option<RadiusPair> {
-    let mut values = [LengthPercentage::Length(0.0); 2];
+fn parse_border_corner_radius(source: &str) -> Option<RadiusPairValue> {
+    let mut values = [RadiusComponent::Length(0.0); 2];
     let mut count = 0;
     for value in source.split_ascii_whitespace() {
-        *values.get_mut(count)? = parse_length_percentage(value, false)?;
+        *values.get_mut(count)? = parse_radius_component(value)?;
         count += 1;
     }
     match count {
-        1 => Some(RadiusPair::new(values[0], values[0])),
-        2 => Some(RadiusPair::new(values[0], values[1])),
+        1 => Some(RadiusPairValue::new(values[0], values[0])),
+        2 => Some(RadiusPairValue::new(values[0], values[1])),
         _ => None,
+    }
+}
+
+fn parse_radius_component(source: &str) -> Option<RadiusComponent> {
+    if let Some(value) = parse_length_percentage(source, false) {
+        return Some(match value {
+            LengthPercentage::Length(value) => RadiusComponent::Length(value),
+            LengthPercentage::Percentage(value) => RadiusComponent::Percentage(value),
+        });
+    }
+
+    match parse_spacing_rem(source, false).or_else(|| parse_spacing_em(source, false))? {
+        SpacingLength::Em(value) => Some(RadiusComponent::Em(value)),
+        SpacingLength::Rem(value) => Some(RadiusComponent::Rem(value)),
+        SpacingLength::Absolute(_) => None,
     }
 }
 
@@ -6372,19 +6414,18 @@ fn hex_digit(byte: u8) -> Option<u8> {
 mod tests {
     use super::{
         AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
-        FontWeightValue, LineHeightValue, NthChild, Property, RelativeFontSizeKeyword, RuleIndex,
-        SelectorMatchScratch, SpacingLength, parse_color, parse_declarations,
-        parse_declarations_with_importance, parse_length, parse_selector, parse_sizing_length,
-        parse_stylesheet, parse_stylesheet_for_viewport,
+        FontWeightValue, LineHeightValue, NthChild, Property, RadiusComponent, RadiusPairValue,
+        RelativeFontSizeKeyword, RuleIndex, SelectorMatchScratch, SpacingLength, parse_color,
+        parse_declarations, parse_declarations_with_importance, parse_length, parse_selector,
+        parse_sizing_length, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
         Color, Cursor, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
         MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
-        OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, RadiusPair,
-        ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign,
-        TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
-        Visibility, WhiteSpace, WordBreak,
+        OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, ScrollbarColorValue,
+        ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -7805,18 +7846,49 @@ mod tests {
     }
 
     #[test]
+    fn parses_font_relative_border_radii() {
+        let declarations = parse_declarations(
+            "border-radius: 1em 2REM / 3em 4rem; border-top-left-radius: 5em 6rem; border-bottom-right-radius: 7rem;",
+        );
+
+        assert_eq!(
+            declarations,
+            [
+                Property::BorderRadius([
+                    parsed_pair(RadiusComponent::Em(1.0), RadiusComponent::Em(3.0)),
+                    parsed_pair(RadiusComponent::Rem(2.0), RadiusComponent::Rem(4.0)),
+                    parsed_pair(RadiusComponent::Em(1.0), RadiusComponent::Em(3.0)),
+                    parsed_pair(RadiusComponent::Rem(2.0), RadiusComponent::Rem(4.0)),
+                ]),
+                Property::BorderTopLeftRadius(parsed_pair(
+                    RadiusComponent::Em(5.0),
+                    RadiusComponent::Rem(6.0),
+                )),
+                Property::BorderBottomRightRadius(parsed_pair(
+                    RadiusComponent::Rem(7.0),
+                    RadiusComponent::Rem(7.0),
+                )),
+            ]
+        );
+        assert!(parse_declarations(
+            "border-radius: -1em; border-top-left-radius: -2rem 3em; border-bottom-right-radius: 1rem -2em;"
+        )
+        .is_empty());
+    }
+
+    #[test]
     fn parses_initial_and_unset_for_border_radii_only() {
         assert_eq!(
             parse_declarations(
                 "border-radius:INITIAL; border-radius:UnSeT; border-top-left-radius:INITIAL; border-top-right-radius:UnSeT; border-bottom-right-radius:initial; border-bottom-left-radius:unset;"
             ),
             [
-                Property::BorderRadius([RadiusPair::ZERO; 4]),
-                Property::BorderRadius([RadiusPair::ZERO; 4]),
-                Property::BorderTopLeftRadius(RadiusPair::ZERO),
-                Property::BorderTopRightRadius(RadiusPair::ZERO),
-                Property::BorderBottomRightRadius(RadiusPair::ZERO),
-                Property::BorderBottomLeftRadius(RadiusPair::ZERO),
+                Property::BorderRadius([RadiusPairValue::ZERO; 4]),
+                Property::BorderRadius([RadiusPairValue::ZERO; 4]),
+                Property::BorderTopLeftRadius(RadiusPairValue::ZERO),
+                Property::BorderTopRightRadius(RadiusPairValue::ZERO),
+                Property::BorderBottomRightRadius(RadiusPairValue::ZERO),
+                Property::BorderBottomLeftRadius(RadiusPairValue::ZERO),
             ]
         );
         assert!(parse_declarations(
@@ -7845,11 +7917,22 @@ mod tests {
         .is_empty());
     }
 
-    fn pair(horizontal: LengthPercentage, vertical: LengthPercentage) -> RadiusPair {
-        RadiusPair::new(horizontal, vertical)
+    fn pair(horizontal: LengthPercentage, vertical: LengthPercentage) -> RadiusPairValue {
+        parsed_pair(radius_component(horizontal), radius_component(vertical))
     }
 
-    fn px(value: f32) -> RadiusPair {
+    fn parsed_pair(horizontal: RadiusComponent, vertical: RadiusComponent) -> RadiusPairValue {
+        RadiusPairValue::new(horizontal, vertical)
+    }
+
+    fn radius_component(value: LengthPercentage) -> RadiusComponent {
+        match value {
+            LengthPercentage::Length(value) => RadiusComponent::Length(value),
+            LengthPercentage::Percentage(value) => RadiusComponent::Percentage(value),
+        }
+    }
+
+    fn px(value: f32) -> RadiusPairValue {
         pair(
             LengthPercentage::Length(value),
             LengthPercentage::Length(value),

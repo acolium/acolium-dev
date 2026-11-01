@@ -2562,7 +2562,7 @@ fn apply_sorted_candidates(
     candidates: &mut [CascadeCandidate],
     scratch: &mut CandidateScratch,
 ) {
-    // Same-element font-relative spacing and border widths use the winning font size.
+    // Same-element font-relative spacing, border widths and radii use the winning font size.
     candidates.sort_by_key(|candidate| {
         (
             !matches!(
@@ -2657,6 +2657,49 @@ fn resolve_spacing_length(
                 .then_some(resolved as f32)
         }
     }
+}
+
+fn resolve_radius_component(
+    value: css::RadiusComponent,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<LengthPercentage> {
+    match value {
+        css::RadiusComponent::Length(value) => Some(LengthPercentage::Length(value)),
+        css::RadiusComponent::Percentage(value) => Some(LengthPercentage::Percentage(value)),
+        css::RadiusComponent::Em(value) => {
+            resolve_spacing_length(css::SpacingLength::Em(value), font_size, inherited_values)
+                .map(LengthPercentage::Length)
+        }
+        css::RadiusComponent::Rem(value) => {
+            resolve_spacing_length(css::SpacingLength::Rem(value), font_size, inherited_values)
+                .map(LengthPercentage::Length)
+        }
+    }
+}
+
+fn resolve_radius_pair(
+    value: css::RadiusPairValue,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<RadiusPair> {
+    Some(RadiusPair::new(
+        resolve_radius_component(value.horizontal, font_size, inherited_values)?,
+        resolve_radius_component(value.vertical, font_size, inherited_values)?,
+    ))
+}
+
+fn resolve_border_radii(
+    values: [css::RadiusPairValue; 4],
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<[RadiusPair; 4]> {
+    Some([
+        resolve_radius_pair(values[0], font_size, inherited_values)?,
+        resolve_radius_pair(values[1], font_size, inherited_values)?,
+        resolve_radius_pair(values[2], font_size, inherited_values)?,
+        resolve_radius_pair(values[3], font_size, inherited_values)?,
+    ])
 }
 
 fn absolute_font_size_keyword_index(keyword: css::AbsoluteFontSizeKeyword) -> usize {
@@ -2990,11 +3033,31 @@ fn apply_property(
                 .inherited_border_radii
                 .map_or(RadiusPair::ZERO, |radii| radii[3]);
         }
-        Property::BorderRadius(value) => style.border_radii = value,
-        Property::BorderTopLeftRadius(value) => style.border_radii[0] = value,
-        Property::BorderTopRightRadius(value) => style.border_radii[1] = value,
-        Property::BorderBottomRightRadius(value) => style.border_radii[2] = value,
-        Property::BorderBottomLeftRadius(value) => style.border_radii[3] = value,
+        Property::BorderRadius(value) => {
+            if let Some(value) = resolve_border_radii(value, style.font_size, inherited_values) {
+                style.border_radii = value;
+            }
+        }
+        Property::BorderTopLeftRadius(value) => {
+            if let Some(value) = resolve_radius_pair(value, style.font_size, inherited_values) {
+                style.border_radii[0] = value;
+            }
+        }
+        Property::BorderTopRightRadius(value) => {
+            if let Some(value) = resolve_radius_pair(value, style.font_size, inherited_values) {
+                style.border_radii[1] = value;
+            }
+        }
+        Property::BorderBottomRightRadius(value) => {
+            if let Some(value) = resolve_radius_pair(value, style.font_size, inherited_values) {
+                style.border_radii[2] = value;
+            }
+        }
+        Property::BorderBottomLeftRadius(value) => {
+            if let Some(value) = resolve_radius_pair(value, style.font_size, inherited_values) {
+                style.border_radii[3] = value;
+            }
+        }
         Property::Display(value) => style.display = value,
         Property::DisplayInherit => style.display = inherited_values.display,
         Property::FlexDirection(value) => style.flex_direction = value,
@@ -8167,6 +8230,134 @@ mod tests {
             )
         );
         assert_eq!(style_for("invalid").border_radii, [RadiusPair::ZERO; 4]);
+    }
+
+    #[test]
+    fn font_relative_border_radii_use_final_element_and_root_font_sizes() {
+        let document = parse(
+            "<html id='root' style='font-size:20px;border-radius:2em 1rem'><body><div id='before' style='border-radius:1em 2rem / 3rem 4em;font-size:10px'></div><div id='after' style='font-size:30px;border-radius:1em 2rem / 3rem 4em'></div><div id='longhands' style='font-size:10px;border-top-left-radius:2em 1rem;border-top-right-radius:3rem 4em;border-bottom-right-radius:5em;border-bottom-left-radius:6rem 7em'></div><div id='mixed' style='font-size:10px;border-radius:10% 2em / 20% 3rem'></div><div id='important' style='font-size:10px;border-radius:2em !important;border-radius:3em'></div><div id='important-after' style='font-size:10px;border-radius:2em;border-radius:3em !important'></div><div id='overflow' style='font-size:3e38px;border-radius:5px;border-radius:2em'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let radii_for = |target: &str| styles.get(node_with_id(&document, target)).border_radii;
+
+        assert_eq!(
+            radii_for("root"),
+            [
+                RadiusPair::new(
+                    LengthPercentage::Length(40.0),
+                    LengthPercentage::Length(40.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(20.0),
+                    LengthPercentage::Length(20.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(40.0),
+                    LengthPercentage::Length(40.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(20.0),
+                    LengthPercentage::Length(20.0)
+                ),
+            ]
+        );
+        assert_eq!(
+            radii_for("before"),
+            [
+                RadiusPair::new(
+                    LengthPercentage::Length(10.0),
+                    LengthPercentage::Length(60.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(40.0),
+                    LengthPercentage::Length(40.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(10.0),
+                    LengthPercentage::Length(60.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(40.0),
+                    LengthPercentage::Length(40.0)
+                ),
+            ]
+        );
+        assert_eq!(
+            radii_for("after"),
+            [
+                RadiusPair::new(
+                    LengthPercentage::Length(30.0),
+                    LengthPercentage::Length(60.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(40.0),
+                    LengthPercentage::Length(120.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(30.0),
+                    LengthPercentage::Length(60.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(40.0),
+                    LengthPercentage::Length(120.0)
+                ),
+            ]
+        );
+        assert_eq!(
+            radii_for("longhands"),
+            [
+                RadiusPair::new(
+                    LengthPercentage::Length(20.0),
+                    LengthPercentage::Length(20.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(60.0),
+                    LengthPercentage::Length(40.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(50.0),
+                    LengthPercentage::Length(50.0)
+                ),
+                RadiusPair::new(
+                    LengthPercentage::Length(120.0),
+                    LengthPercentage::Length(70.0)
+                ),
+            ]
+        );
+        assert_eq!(
+            radii_for("mixed")[0],
+            RadiusPair::new(
+                LengthPercentage::Percentage(10.0),
+                LengthPercentage::Percentage(20.0)
+            )
+        );
+        assert_eq!(
+            radii_for("mixed")[1].horizontal,
+            LengthPercentage::Length(20.0)
+        );
+        assert_eq!(
+            radii_for("mixed")[1].vertical,
+            LengthPercentage::Length(60.0)
+        );
+        assert_eq!(
+            radii_for("important"),
+            [RadiusPair::new(
+                LengthPercentage::Length(20.0),
+                LengthPercentage::Length(20.0)
+            ); 4]
+        );
+        assert_eq!(
+            radii_for("important-after"),
+            [RadiusPair::new(
+                LengthPercentage::Length(30.0),
+                LengthPercentage::Length(30.0)
+            ); 4]
+        );
+        assert_eq!(
+            radii_for("overflow"),
+            [RadiusPair::new(LengthPercentage::Length(5.0), LengthPercentage::Length(5.0)); 4]
+        );
     }
 
     #[test]

@@ -18188,6 +18188,49 @@ mod tests {
     }
 
     #[test]
+    fn font_relative_border_radii_reach_layout_and_rounded_hit_geometry() {
+        let document = parse(
+            "<html style='font-size:20px'><body style='margin:0'><div id='clip' style='width:320px;height:240px;font-size:10px;overflow:hidden;border-radius:1em 2rem / 3rem 4em'><div style='height:300px'></div></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let target = node_with_id(&document, "clip");
+        let layout =
+            layout_document(&document, &styles, Size::new(400.0, 300.0), &FixedMeasurer).unwrap();
+        let (box_index, fragment) = layout
+            .boxes
+            .iter()
+            .enumerate()
+            .find(|(_, fragment)| fragment.node == target)
+            .unwrap();
+        let clip = layout
+            .clip_contexts
+            .iter()
+            .find(|context| context.source_box_index == u32::try_from(box_index).unwrap())
+            .unwrap();
+
+        assert_eq!(fragment.rect.size, Size::new(320.0, 240.0));
+        assert_eq!(
+            fragment.border_radii,
+            [
+                CornerRadius::new(10.0, 60.0),
+                CornerRadius::new(40.0, 40.0),
+                CornerRadius::new(10.0, 60.0),
+                CornerRadius::new(40.0, 40.0),
+            ]
+        );
+        assert_eq!(clip.shape.top_left, CornerRadius::new(10.0, 60.0));
+        assert!(!clip.contains(Point::new(
+            fragment.rect.origin.x + 0.1,
+            fragment.rect.origin.y + 0.1,
+        )));
+        assert!(clip.contains(Point::new(
+            fragment.rect.origin.x + 8.0,
+            fragment.rect.origin.y + 50.0,
+        )));
+    }
+
+    #[test]
     fn nested_rounded_overflow_clips_keep_their_parent_chain_and_padding_radii() {
         let document = parse(
             "<div id='outer' style='width:80px;height:60px;padding:4px;border-style:solid;border-width:2px;overflow:hidden;border-radius:18px'><div id='inner' style='width:40px;height:30px;padding:2px;border-style:solid;border-width:1px;overflow:clip;border-radius:9px'><span>content</span></div></div>",
