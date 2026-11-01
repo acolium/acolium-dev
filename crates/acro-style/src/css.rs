@@ -276,6 +276,7 @@ pub(super) enum LineHeightValue {
     Length(f32),
     Percentage(f32),
     Em(f32),
+    Rem(f32),
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
@@ -5872,6 +5873,15 @@ fn parse_line_height(source: &str) -> Option<LineHeightValue> {
         return parse_non_negative_finite_number(value).map(LineHeightValue::Percentage);
     }
     if source
+        .get(source.len().saturating_sub(3)..)
+        .is_some_and(|unit| unit.eq_ignore_ascii_case("rem"))
+    {
+        return source
+            .get(..source.len().saturating_sub(3))
+            .and_then(parse_non_negative_finite_number)
+            .map(LineHeightValue::Rem);
+    }
+    if source
         .get(source.len().saturating_sub(2)..)
         .is_some_and(|unit| unit.eq_ignore_ascii_case("em"))
     {
@@ -8954,7 +8964,16 @@ mod tests {
                 Property::LineHeight(LineHeightValue::Length(24.0)),
                 Property::LineHeight(LineHeightValue::Percentage(120.0)),
                 Property::LineHeight(LineHeightValue::Em(1.25)),
+                Property::LineHeight(LineHeightValue::Rem(2.0)),
             ]
+        );
+    }
+
+    #[test]
+    fn parses_root_relative_line_height_values() {
+        assert_eq!(
+            parse_declarations("line-height: 1.25REM; line-height: -1rem; line-height: 2reem;"),
+            [Property::LineHeight(LineHeightValue::Rem(1.25))]
         );
     }
 

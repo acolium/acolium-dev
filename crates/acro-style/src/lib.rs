@@ -2592,7 +2592,9 @@ fn apply_sorted_candidates(
             .iter()
             .rev()
             .find_map(|candidate| match candidate.property {
-                css::Property::LineHeight(value) => resolve_line_height(value, style.font_size),
+                css::Property::LineHeight(value) => {
+                    resolve_line_height(value, style.font_size, inherited_values)
+                }
                 css::Property::LineHeightInherit => Some(inherited_values.line_height),
                 _ => None,
             })
@@ -2807,7 +2809,11 @@ fn resolve_font_weight(value: css::FontWeightValue, inherited_weight: u16) -> u1
     }
 }
 
-fn resolve_line_height(value: css::LineHeightValue, font_size: f32) -> Option<LineHeight> {
+fn resolve_line_height(
+    value: css::LineHeightValue,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<LineHeight> {
     match value {
         css::LineHeightValue::Normal => Some(LineHeight::Normal),
         css::LineHeightValue::Number(value) => Some(LineHeight::Number(value)),
@@ -2817,6 +2823,14 @@ fn resolve_line_height(value: css::LineHeightValue, font_size: f32) -> Option<Li
         }
         css::LineHeightValue::Em(value) => {
             resolve_relative_line_height(f64::from(font_size) * f64::from(value))
+        }
+        css::LineHeightValue::Rem(value) => {
+            let root_font_size = if inherited_values.is_root_element {
+                font_size
+            } else {
+                inherited_values.root_font_size
+            };
+            resolve_relative_line_height(f64::from(root_font_size) * f64::from(value))
         }
     }
 }
@@ -8230,6 +8244,22 @@ mod tests {
             style_for("overflow-child").line_height,
             LineHeight::Length(16.0)
         );
+    }
+
+    #[test]
+    fn root_relative_line_heights_use_the_computed_root_font_size() {
+        let document = parse(
+            "<html id='root' style='font-size:20px;line-height:1.5rem'><body><div id='before' style='line-height:1.5REM;font-size:10px'></div><div id='after' style='font-size:10px;line-height:2rem'></div><div id='overflow' style='line-height:17px;line-height:2e38rem'></div><style>#important { line-height:1.5rem !important; line-height:24px; }</style><div id='important' style='font-size:10px;line-height:18px'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(style_for("root").line_height, LineHeight::Length(30.0));
+        assert_eq!(style_for("before").line_height, LineHeight::Length(30.0));
+        assert_eq!(style_for("after").line_height, LineHeight::Length(40.0));
+        assert_eq!(style_for("overflow").line_height, LineHeight::Length(17.0));
+        assert_eq!(style_for("important").line_height, LineHeight::Length(30.0));
     }
 
     #[test]

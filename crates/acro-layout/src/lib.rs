@@ -15239,6 +15239,22 @@ mod tests {
     }
 
     #[test]
+    fn root_relative_line_height_reaches_text_line_spacing() {
+        let document =
+            parse("<html style='font-size:20px'><body><p style='line-height:1.5rem'>one<br>two</p></body></html>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 120.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(
+            layout.text[1].rect.origin.y - layout.text[0].rect.origin.y,
+            30.0
+        );
+    }
+
+    #[test]
     fn line_height_css_wide_values_reach_text_line_spacing() {
         let document = parse(
             "<div style='font-size:20px;line-height:150%'><p style='line-height:inherit'>first<br>second</p><p style='line-height:unset'>third<br>fourth</p><p style='line-height:initial'>fifth<br>sixth</p></div>",
