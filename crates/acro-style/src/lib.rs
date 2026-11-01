@@ -520,6 +520,16 @@ pub enum JustifyContent {
     SpaceBetween,
     SpaceAround,
     SpaceEvenly,
+    SafeCenter,
+    SafeStart,
+    SafeEnd,
+    SafeFlexStart,
+    SafeFlexEnd,
+    UnsafeCenter,
+    UnsafeStart,
+    UnsafeEnd,
+    UnsafeFlexStart,
+    UnsafeFlexEnd,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -3919,7 +3929,7 @@ mod tests {
     #[test]
     fn justify_content_css_wide_values_follow_non_inherited_cascade_defaults() {
         let document = parse(
-            "<style>#sheet-important { justify-content: inherit !important; } #important-value { justify-content: flex-start !important; }</style><div id='root' style='justify-content:inherit'><div id='parent' style='justify-content:space-evenly'><div id='inherit' style='justify-content:inherit'></div><div id='normal' style='justify-content:normal'></div><div id='initial' style='justify-content:space-between;justify-content:initial'></div><div id='unset' style='justify-content:space-between;justify-content:unset'></div><div id='omitted'></div><div id='source-inherit' style='justify-content:flex-end;justify-content:inherit'></div><div id='source-value' style='justify-content:inherit;justify-content:flex-end'></div><div id='sheet-important' style='justify-content:flex-start'></div><div id='inline-important' style='justify-content:inherit!important;justify-content:flex-start'></div><div id='important-value' style='justify-content:inherit'></div><div id='invalid' style='justify-content:flex-end;justify-content:inherit start'></div></div></div>",
+            "<style>#sheet-important { justify-content: inherit !important; } #important-value { justify-content: flex-start !important; }</style><div id='root' style='justify-content:inherit'><div id='parent' style='justify-content:space-evenly'><div id='inherit' style='justify-content:inherit'></div><div id='normal' style='justify-content:normal'></div><div id='initial' style='justify-content:space-between;justify-content:initial'></div><div id='unset' style='justify-content:space-between;justify-content:unset'></div><div id='omitted'></div><div id='source-inherit' style='justify-content:flex-end;justify-content:inherit'></div><div id='source-value' style='justify-content:inherit;justify-content:flex-end'></div><div id='sheet-important' style='justify-content:flex-start'></div><div id='inline-important' style='justify-content:inherit!important;justify-content:flex-start'></div><div id='important-value' style='justify-content:inherit'></div><div id='invalid' style='justify-content:flex-end;justify-content:inherit start'></div></div><div id='safe-parent' style='justify-content:safe end'><div id='safe-inherit' style='justify-content:inherit'></div></div><div id='unsafe-parent' style='justify-content:unsafe center'><div id='unsafe-inherit' style='justify-content:inherit'></div></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -3950,6 +3960,16 @@ mod tests {
             JustifyContent::FlexStart
         );
         assert_eq!(justify_content("invalid"), JustifyContent::FlexEnd);
+        assert_eq!(justify_content("safe-parent"), JustifyContent::SafeEnd);
+        assert_eq!(justify_content("safe-inherit"), JustifyContent::SafeEnd);
+        assert_eq!(
+            justify_content("unsafe-parent"),
+            JustifyContent::UnsafeCenter
+        );
+        assert_eq!(
+            justify_content("unsafe-inherit"),
+            JustifyContent::UnsafeCenter
+        );
     }
 
     #[test]

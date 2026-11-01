@@ -293,7 +293,7 @@ Parser tests cover exact case-insensitive `initial|unset|inherit` and reject mal
 
 ## CSS `justify-content` CSS-wide coverage
 
-Parser tests cover `normal`, exact case-insensitive `initial|unset|inherit`, the supported alignment keywords and rejection of malformed combinations, overflow-position modifiers and unsupported CSS-wide keywords. Cascade tests cover the normal root fallback, explicit parent inheritance, initial/unset reset, omitted non-inherited defaults, declaration order and stylesheet/inline `!important`. Layout verifies `normal` uses flex-start behavior for forward and reversed rows, and inherited flow-relative `end` keeps its placement distinct from flex-relative `flex-end`. All seven renderer traces match their updated fixtures; a before/after comparison with the alignment value removed confirms layout, paint and hit-test output stayed unchanged. See [justify-content CSS-wide evidence](../evidence/css-justify-content-css-wide.md).
+Parser tests cover `normal`, exact case-insensitive `initial|unset|inherit`, supported positional and distribution values, `safe|unsafe` prefixes on positional values, and rejection of malformed combinations and unsupported CSS-wide keywords. Cascade tests cover the normal root fallback, explicit parent inheritance of prefixed values, initial/unset reset, omitted non-inherited defaults, declaration order and stylesheet/inline `!important`. Layout verifies forward and reversed negative free-space placement for bare, safe and unsafe center/start/end/flex-end values, plus `normal` and inherited flow-relative `end`. See [justify-content CSS-wide evidence](../evidence/css-justify-content-css-wide.md).
 
 ## CSS `order` CSS-wide coverage
 

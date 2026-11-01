@@ -3907,22 +3907,10 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             {
                 vec![Property::JustifyContent(JustifyContent::Normal)]
             }
-            "justify-content" if trim_css_whitespace(value).eq_ignore_ascii_case("normal") => {
-                vec![Property::JustifyContent(JustifyContent::Normal)]
-            }
-            "justify-content" => match value.to_ascii_lowercase().as_str() {
-                "flex-start" => Some(Property::JustifyContent(JustifyContent::FlexStart)),
-                "start" => Some(Property::JustifyContent(JustifyContent::Start)),
-                "center" => Some(Property::JustifyContent(JustifyContent::Center)),
-                "flex-end" => Some(Property::JustifyContent(JustifyContent::FlexEnd)),
-                "end" => Some(Property::JustifyContent(JustifyContent::End)),
-                "space-between" => Some(Property::JustifyContent(JustifyContent::SpaceBetween)),
-                "space-around" => Some(Property::JustifyContent(JustifyContent::SpaceAround)),
-                "space-evenly" => Some(Property::JustifyContent(JustifyContent::SpaceEvenly)),
-                _ => None,
-            }
-            .into_iter()
-            .collect(),
+            "justify-content" => parse_justify_content_value(value)
+                .map(Property::JustifyContent)
+                .into_iter()
+                .collect(),
             "align-items" if value.eq_ignore_ascii_case("inherit") => {
                 vec![Property::AlignItemsInherit]
             }
@@ -4435,6 +4423,73 @@ fn parse_flex_flow_shorthand(source: &str) -> Option<Property> {
     }
 
     Some(Property::FlexFlow { direction, wrap })
+}
+
+fn parse_justify_content_value(source: &str) -> Option<JustifyContent> {
+    let mut values = split_css_whitespace(source);
+    let first = values.next()?;
+    let second = values.next();
+    if values.next().is_some() {
+        return None;
+    }
+
+    if let Some(position) = second {
+        let is_safe = if first.eq_ignore_ascii_case("safe") {
+            true
+        } else if first.eq_ignore_ascii_case("unsafe") {
+            false
+        } else {
+            return None;
+        };
+        let position = if position.eq_ignore_ascii_case("center") {
+            JustifyContent::Center
+        } else if position.eq_ignore_ascii_case("start") {
+            JustifyContent::Start
+        } else if position.eq_ignore_ascii_case("end") {
+            JustifyContent::End
+        } else if position.eq_ignore_ascii_case("flex-start") {
+            JustifyContent::FlexStart
+        } else if position.eq_ignore_ascii_case("flex-end") {
+            JustifyContent::FlexEnd
+        } else {
+            return None;
+        };
+        return match (is_safe, position) {
+            (true, JustifyContent::Center) => Some(JustifyContent::SafeCenter),
+            (true, JustifyContent::Start) => Some(JustifyContent::SafeStart),
+            (true, JustifyContent::End) => Some(JustifyContent::SafeEnd),
+            (true, JustifyContent::FlexStart) => Some(JustifyContent::SafeFlexStart),
+            (true, JustifyContent::FlexEnd) => Some(JustifyContent::SafeFlexEnd),
+            (false, JustifyContent::Center) => Some(JustifyContent::UnsafeCenter),
+            (false, JustifyContent::Start) => Some(JustifyContent::UnsafeStart),
+            (false, JustifyContent::End) => Some(JustifyContent::UnsafeEnd),
+            (false, JustifyContent::FlexStart) => Some(JustifyContent::UnsafeFlexStart),
+            (false, JustifyContent::FlexEnd) => Some(JustifyContent::UnsafeFlexEnd),
+            _ => unreachable!("only positional alignment keywords were parsed"),
+        };
+    }
+
+    if first.eq_ignore_ascii_case("normal") {
+        Some(JustifyContent::Normal)
+    } else if first.eq_ignore_ascii_case("flex-start") {
+        Some(JustifyContent::FlexStart)
+    } else if first.eq_ignore_ascii_case("start") {
+        Some(JustifyContent::Start)
+    } else if first.eq_ignore_ascii_case("center") {
+        Some(JustifyContent::Center)
+    } else if first.eq_ignore_ascii_case("flex-end") {
+        Some(JustifyContent::FlexEnd)
+    } else if first.eq_ignore_ascii_case("end") {
+        Some(JustifyContent::End)
+    } else if first.eq_ignore_ascii_case("space-between") {
+        Some(JustifyContent::SpaceBetween)
+    } else if first.eq_ignore_ascii_case("space-around") {
+        Some(JustifyContent::SpaceAround)
+    } else if first.eq_ignore_ascii_case("space-evenly") {
+        Some(JustifyContent::SpaceEvenly)
+    } else {
+        None
+    }
 }
 
 fn parse_flex_direction(source: &str) -> Option<FlexDirection> {
@@ -8366,10 +8421,10 @@ mod tests {
     }
 
     #[test]
-    fn parses_justify_content_normal_and_css_wide_values() {
+    fn parses_justify_content_alignment_and_css_wide_values() {
         assert_eq!(
             parse_declarations(
-                "justify-content: INITIAL; justify-content: UNSET; justify-content: InHeRiT; justify-content: \tNORMAL\u{000c}; justify-content: flex-start; justify-content: start"
+                "justify-content: INITIAL; justify-content: UNSET; justify-content: InHeRiT; justify-content: \tNORMAL\u{000c}; justify-content: flex-start; justify-content: start; justify-content: \tSaFe  center\u{000c}; justify-content: UNSAFE end; justify-content: safe flex-start; justify-content: unsafe FLEX-END"
             ),
             [
                 Property::JustifyContent(JustifyContent::Normal),
@@ -8378,10 +8433,14 @@ mod tests {
                 Property::JustifyContent(JustifyContent::Normal),
                 Property::JustifyContent(JustifyContent::FlexStart),
                 Property::JustifyContent(JustifyContent::Start),
+                Property::JustifyContent(JustifyContent::SafeCenter),
+                Property::JustifyContent(JustifyContent::UnsafeEnd),
+                Property::JustifyContent(JustifyContent::SafeFlexStart),
+                Property::JustifyContent(JustifyContent::UnsafeFlexEnd),
             ]
         );
         assert!(parse_declarations(
-            "justify-content: initial start; justify-content: inherit flex-start; justify-content: unset center; justify-content: safe center; justify-content: revert; justify-content: revert-layer"
+            "justify-content: initial start; justify-content: inherit flex-start; justify-content: unset center; justify-content: safe; justify-content: unsafe; justify-content: safe space-between; justify-content: safe left; justify-content: safe center end; justify-content: revert; justify-content: revert-layer"
         )
         .is_empty());
     }

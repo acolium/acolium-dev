@@ -5228,6 +5228,24 @@ fn justify_content_offsets(
     flex_direction: FlexDirection,
 ) -> (f32, f32) {
     let reversed = flex_direction == FlexDirection::RowReverse;
+    let (justify_content, safe) = match justify_content {
+        JustifyContent::SafeCenter => (JustifyContent::Center, true),
+        JustifyContent::SafeStart => (JustifyContent::Start, true),
+        JustifyContent::SafeEnd => (JustifyContent::End, true),
+        JustifyContent::SafeFlexStart => (JustifyContent::FlexStart, true),
+        JustifyContent::SafeFlexEnd => (JustifyContent::FlexEnd, true),
+        JustifyContent::UnsafeCenter => (JustifyContent::Center, false),
+        JustifyContent::UnsafeStart => (JustifyContent::Start, false),
+        JustifyContent::UnsafeEnd => (JustifyContent::End, false),
+        JustifyContent::UnsafeFlexStart => (JustifyContent::FlexStart, false),
+        JustifyContent::UnsafeFlexEnd => (JustifyContent::FlexEnd, false),
+        value => (value, false),
+    };
+    let justify_content = if safe && free_space < 0.0 {
+        JustifyContent::FlexStart
+    } else {
+        justify_content
+    };
     let initial_offset = match justify_content {
         JustifyContent::Start if reversed => free_space,
         JustifyContent::Normal
@@ -5236,10 +5254,20 @@ fn justify_content_offsets(
         | JustifyContent::SpaceBetween => 0.0,
         JustifyContent::End if reversed => 0.0,
         JustifyContent::End => free_space,
-        JustifyContent::FlexEnd if free_space > 0.0 => free_space,
-        JustifyContent::FlexEnd => 0.0,
-        JustifyContent::Center if free_space > 0.0 => free_space / 2.0,
-        JustifyContent::Center => 0.0,
+        JustifyContent::FlexEnd => free_space,
+        JustifyContent::Center => free_space / 2.0,
+        JustifyContent::SafeCenter
+        | JustifyContent::SafeStart
+        | JustifyContent::SafeEnd
+        | JustifyContent::SafeFlexStart
+        | JustifyContent::SafeFlexEnd
+        | JustifyContent::UnsafeCenter
+        | JustifyContent::UnsafeStart
+        | JustifyContent::UnsafeEnd
+        | JustifyContent::UnsafeFlexStart
+        | JustifyContent::UnsafeFlexEnd => {
+            unreachable!("overflow modifiers are normalized before offset calculation")
+        }
         JustifyContent::SpaceAround if free_space > 0.0 && item_count > 0 => {
             free_space / (2.0 * item_count as f32)
         }
@@ -5257,7 +5285,17 @@ fn justify_content_offsets(
             | JustifyContent::FlexStart
             | JustifyContent::Center
             | JustifyContent::End
-            | JustifyContent::FlexEnd => 0.0,
+            | JustifyContent::FlexEnd
+            | JustifyContent::SafeCenter
+            | JustifyContent::SafeStart
+            | JustifyContent::SafeEnd
+            | JustifyContent::SafeFlexStart
+            | JustifyContent::SafeFlexEnd
+            | JustifyContent::UnsafeCenter
+            | JustifyContent::UnsafeStart
+            | JustifyContent::UnsafeEnd
+            | JustifyContent::UnsafeFlexStart
+            | JustifyContent::UnsafeFlexEnd => 0.0,
         }
     } else {
         0.0
@@ -10606,8 +10644,59 @@ mod tests {
                 .origin
                 .x
         };
-        assert_eq!([x("first"), x("second")], [0.0, 20.0]);
-        assert_eq!(layout.content_size.width, 40.0);
+        assert_eq!([x("first"), x("second")], [-5.0, 15.0]);
+        assert_eq!(layout.content_size.width, 35.0);
+    }
+
+    #[test]
+    fn justify_content_overflow_alignment_follows_safe_and_unsafe_modes() {
+        for (direction, justify, expected) in [
+            ("row", "center", [-5.0, 15.0]),
+            ("row", "safe center", [0.0, 20.0]),
+            ("row", "unsafe center", [-5.0, 15.0]),
+            ("row", "end", [-10.0, 10.0]),
+            ("row", "safe end", [0.0, 20.0]),
+            ("row", "unsafe end", [-10.0, 10.0]),
+            ("row", "flex-end", [-10.0, 10.0]),
+            ("row", "safe flex-end", [0.0, 20.0]),
+            ("row", "unsafe flex-end", [-10.0, 10.0]),
+            ("row-reverse", "center", [15.0, -5.0]),
+            ("row-reverse", "safe center", [10.0, -10.0]),
+            ("row-reverse", "unsafe center", [15.0, -5.0]),
+            ("row-reverse", "start", [20.0, 0.0]),
+            ("row-reverse", "safe start", [10.0, -10.0]),
+            ("row-reverse", "unsafe start", [20.0, 0.0]),
+            ("row-reverse", "end", [10.0, -10.0]),
+            ("row-reverse", "safe end", [10.0, -10.0]),
+            ("row-reverse", "unsafe end", [10.0, -10.0]),
+            ("row-reverse", "flex-end", [20.0, 0.0]),
+            ("row-reverse", "safe flex-end", [10.0, -10.0]),
+            ("row-reverse", "unsafe flex-end", [20.0, 0.0]),
+        ] {
+            let source = format!(
+                "<div style='display:flex;flex-direction:{direction};width:30px;height:20px;justify-content:{justify}'><div id='first' style='width:20px;height:10px;flex-shrink:0'></div><div id='second' style='width:20px;height:10px;flex-shrink:0'></div></div>"
+            );
+            let document = parse(&source).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(40.0, 40.0), &FixedMeasurer).unwrap();
+            let x = |id| {
+                layout
+                    .boxes
+                    .iter()
+                    .find(|fragment| fragment.node == node_with_id(&document, id))
+                    .unwrap()
+                    .rect
+                    .origin
+                    .x
+            };
+
+            assert_eq!(
+                [x("first"), x("second")],
+                expected,
+                "{direction}, {justify}"
+            );
+        }
     }
 
     #[test]
@@ -10701,8 +10790,8 @@ mod tests {
                 .rect
         };
 
-        assert_eq!(rect("first"), Rect::new(0.0, 0.0, 20.0, 10.0));
-        assert_eq!(rect("second"), Rect::new(20.0, 0.0, 20.0, 10.0));
+        assert_eq!(rect("first"), Rect::new(-5.0, 0.0, 20.0, 10.0));
+        assert_eq!(rect("second"), Rect::new(15.0, 0.0, 20.0, 10.0));
     }
 
     #[test]
