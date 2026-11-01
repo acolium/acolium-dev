@@ -354,3 +354,5 @@ insets resolved against the correct viewport axis after resize. Unresolvable per
 falls back to static flow before the fixed paint range. A deterministic fixture trace checks page
 outlines before fixed content and fixed outlines afterward; it does not establish native pixel output
 or physical input. See [fixed-positioning evidence](../evidence/fixed-positioning.md).
+
+The CSS Values and Units Level 3 `rem` spacing tests cover all physical margin and padding longhands, one-to-four-value expansion for both shorthands, ASCII-case-insensitive units, negative margins, rejected negative padding and malformed/overflowing values. Style coverage checks root and descendant font-size bases, root spacing when `font-size` appears later, child font-size independence, source order, `!important` and overflow fallback to an earlier valid declaration. Layout verifies resolved margins and padding in root, body and descendant box geometry; `rem-spacing.html` records deterministic box and paint output. This does not establish native pixel output or full CSS Values conformance. See [root-relative spacing evidence](../evidence/css-rem-spacing.md).

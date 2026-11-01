@@ -182,14 +182,20 @@ pub(super) enum Property {
     MaxWidth(Option<LengthPercentage>),
     MinHeight(f32),
     MaxHeight(Option<f32>),
-    MarginTop(f32),
-    MarginRight(f32),
-    MarginBottom(f32),
-    MarginLeft(f32),
-    PaddingTop(f32),
-    PaddingRight(f32),
-    PaddingBottom(f32),
-    PaddingLeft(f32),
+    MarginTop(SpacingLength),
+    MarginRight(SpacingLength),
+    MarginBottom(SpacingLength),
+    MarginLeft(SpacingLength),
+    PaddingTop(SpacingLength),
+    PaddingRight(SpacingLength),
+    PaddingBottom(SpacingLength),
+    PaddingLeft(SpacingLength),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum SpacingLength {
+    Absolute(f32),
+    Rem(f32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -4282,35 +4288,43 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "margin" => parse_box_shorthand(value, true),
             "padding" => parse_box_shorthand(value, false),
             "margin-top" => parse_length(value, true)
-                .map(Property::MarginTop)
+                .map(|value| Property::MarginTop(SpacingLength::Absolute(value)))
+                .or_else(|| parse_spacing_rem(value, true).map(Property::MarginTop))
                 .into_iter()
                 .collect(),
             "margin-right" => parse_length(value, true)
-                .map(Property::MarginRight)
+                .map(|value| Property::MarginRight(SpacingLength::Absolute(value)))
+                .or_else(|| parse_spacing_rem(value, true).map(Property::MarginRight))
                 .into_iter()
                 .collect(),
             "margin-bottom" => parse_length(value, true)
-                .map(Property::MarginBottom)
+                .map(|value| Property::MarginBottom(SpacingLength::Absolute(value)))
+                .or_else(|| parse_spacing_rem(value, true).map(Property::MarginBottom))
                 .into_iter()
                 .collect(),
             "margin-left" => parse_length(value, true)
-                .map(Property::MarginLeft)
+                .map(|value| Property::MarginLeft(SpacingLength::Absolute(value)))
+                .or_else(|| parse_spacing_rem(value, true).map(Property::MarginLeft))
                 .into_iter()
                 .collect(),
             "padding-top" => parse_length(value, false)
-                .map(Property::PaddingTop)
+                .map(|value| Property::PaddingTop(SpacingLength::Absolute(value)))
+                .or_else(|| parse_spacing_rem(value, false).map(Property::PaddingTop))
                 .into_iter()
                 .collect(),
             "padding-right" => parse_length(value, false)
-                .map(Property::PaddingRight)
+                .map(|value| Property::PaddingRight(SpacingLength::Absolute(value)))
+                .or_else(|| parse_spacing_rem(value, false).map(Property::PaddingRight))
                 .into_iter()
                 .collect(),
             "padding-bottom" => parse_length(value, false)
-                .map(Property::PaddingBottom)
+                .map(|value| Property::PaddingBottom(SpacingLength::Absolute(value)))
+                .or_else(|| parse_spacing_rem(value, false).map(Property::PaddingBottom))
                 .into_iter()
                 .collect(),
             "padding-left" => parse_length(value, false)
-                .map(Property::PaddingLeft)
+                .map(|value| Property::PaddingLeft(SpacingLength::Absolute(value)))
+                .or_else(|| parse_spacing_rem(value, false).map(Property::PaddingLeft))
                 .into_iter()
                 .collect(),
             _ => Vec::new(),
@@ -4922,7 +4936,11 @@ fn parse_object_position_component(source: &str) -> Option<ObjectPositionCompone
 fn parse_box_shorthand(source: &str, margin: bool) -> Vec<Property> {
     let values = source
         .split_ascii_whitespace()
-        .map(|value| parse_length(value, margin))
+        .map(|value| {
+            parse_length(value, margin)
+                .map(SpacingLength::Absolute)
+                .or_else(|| parse_spacing_rem(value, margin))
+        })
         .collect::<Option<Vec<_>>>();
     let Some(values) = values.filter(|values| (1..=4).contains(&values.len())) else {
         return Vec::new();
@@ -5588,6 +5606,24 @@ fn parse_length(source: &str, allow_negative: bool) -> Option<f32> {
     let value = px_value as f32;
     (value.is_finite() && (has_unit || value == 0.0) && (allow_negative || value >= 0.0))
         .then_some(value)
+}
+
+fn parse_spacing_rem(source: &str, allow_negative: bool) -> Option<SpacingLength> {
+    let source = trim_css_whitespace(source);
+    let unit_start = source.len().checked_sub(3)?;
+    if !source
+        .get(unit_start..)
+        .is_some_and(|unit| unit.eq_ignore_ascii_case("rem"))
+    {
+        return None;
+    }
+    let number_source = source.get(..unit_start)?;
+    let value = parse_css_number(number_source)?;
+    if !value.is_finite() || (!allow_negative && has_negative_nonzero_significand(number_source)) {
+        return None;
+    }
+    let value = value as f32;
+    (value.is_finite() && (allow_negative || value >= 0.0)).then_some(SpacingLength::Rem(value))
 }
 
 fn parse_word_spacing(source: &str) -> Option<f32> {
@@ -6269,9 +6305,9 @@ mod tests {
     use super::{
         AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
         FontWeightValue, LineHeightValue, NthChild, Property, RelativeFontSizeKeyword, RuleIndex,
-        SelectorMatchScratch, parse_color, parse_declarations, parse_declarations_with_importance,
-        parse_length, parse_selector, parse_sizing_length, parse_stylesheet,
-        parse_stylesheet_for_viewport,
+        SelectorMatchScratch, SpacingLength, parse_color, parse_declarations,
+        parse_declarations_with_importance, parse_length, parse_selector, parse_sizing_length,
+        parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
@@ -8555,10 +8591,67 @@ mod tests {
             parse_declarations("width: 12; padding: 1px 2px 3; height: +0; margin: -2pX;"),
             [
                 Property::Height(Some(0.0)),
-                Property::MarginTop(-2.0),
-                Property::MarginRight(-2.0),
-                Property::MarginBottom(-2.0),
-                Property::MarginLeft(-2.0),
+                Property::MarginTop(SpacingLength::Absolute(-2.0)),
+                Property::MarginRight(SpacingLength::Absolute(-2.0)),
+                Property::MarginBottom(SpacingLength::Absolute(-2.0)),
+                Property::MarginLeft(SpacingLength::Absolute(-2.0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_rem_spacing_longhands_and_box_shorthand_expansions() {
+        assert_eq!(
+            parse_declarations(
+                "margin-top:-1REM;margin-right:2rem;margin-bottom:3Rem;margin-left:4rem;padding-top:1rem;padding-right:2rem;padding-bottom:3rem;padding-left:4rem"
+            ),
+            [
+                Property::MarginTop(SpacingLength::Rem(-1.0)),
+                Property::MarginRight(SpacingLength::Rem(2.0)),
+                Property::MarginBottom(SpacingLength::Rem(3.0)),
+                Property::MarginLeft(SpacingLength::Rem(4.0)),
+                Property::PaddingTop(SpacingLength::Rem(1.0)),
+                Property::PaddingRight(SpacingLength::Rem(2.0)),
+                Property::PaddingBottom(SpacingLength::Rem(3.0)),
+                Property::PaddingLeft(SpacingLength::Rem(4.0)),
+            ]
+        );
+        for property in ["margin", "padding"] {
+            for (components, expected) in [
+                ("1rem", [1.0, 1.0, 1.0, 1.0]),
+                ("1rem 2rem", [1.0, 2.0, 1.0, 2.0]),
+                ("1rem 2rem 3rem", [1.0, 2.0, 3.0, 2.0]),
+                ("1rem 2rem 3rem 4rem", [1.0, 2.0, 3.0, 4.0]),
+            ] {
+                let source = format!("{property}:{components}");
+                let [top, right, bottom, left] = expected.map(SpacingLength::Rem);
+                let parsed = if property == "margin" {
+                    [
+                        Property::MarginTop(top),
+                        Property::MarginRight(right),
+                        Property::MarginBottom(bottom),
+                        Property::MarginLeft(left),
+                    ]
+                } else {
+                    [
+                        Property::PaddingTop(top),
+                        Property::PaddingRight(right),
+                        Property::PaddingBottom(bottom),
+                        Property::PaddingLeft(left),
+                    ]
+                };
+                assert_eq!(parse_declarations(&source), parsed, "{source}");
+            }
+        }
+        assert_eq!(
+            parse_declarations(
+                "padding:1rem 2rem 3rem 4rem;padding:-1rem;padding:1e100rem;padding:calc(1rem + 2px)"
+            ),
+            [
+                Property::PaddingTop(SpacingLength::Rem(1.0)),
+                Property::PaddingRight(SpacingLength::Rem(2.0)),
+                Property::PaddingBottom(SpacingLength::Rem(3.0)),
+                Property::PaddingLeft(SpacingLength::Rem(4.0)),
             ]
         );
     }
@@ -9069,14 +9162,14 @@ mod tests {
                 .map(|declaration| declaration.property)
                 .collect::<Vec<_>>(),
             [
-                Property::MarginTop(1.0),
-                Property::MarginRight(2.0),
-                Property::MarginBottom(3.0),
-                Property::MarginLeft(2.0),
-                Property::PaddingTop(4.0),
-                Property::PaddingRight(4.0),
-                Property::PaddingBottom(4.0),
-                Property::PaddingLeft(4.0),
+                Property::MarginTop(SpacingLength::Absolute(1.0)),
+                Property::MarginRight(SpacingLength::Absolute(2.0)),
+                Property::MarginBottom(SpacingLength::Absolute(3.0)),
+                Property::MarginLeft(SpacingLength::Absolute(2.0)),
+                Property::PaddingTop(SpacingLength::Absolute(4.0)),
+                Property::PaddingRight(SpacingLength::Absolute(4.0)),
+                Property::PaddingBottom(SpacingLength::Absolute(4.0)),
+                Property::PaddingLeft(SpacingLength::Absolute(4.0)),
                 Property::Color(Color::rgb(170, 187, 204)),
                 Property::Width(Some(LengthPercentage::Length(120.0))),
             ]

@@ -2571,8 +2571,35 @@ fn apply_sorted_candidates(
             candidate.declaration_order,
         )
     });
+    if inherited_values.is_root_element {
+        for candidate in candidates.iter() {
+            match candidate.property {
+                css::Property::FontSize(value) => {
+                    if let Some(value) = resolve_font_size(
+                        value,
+                        inherited_values.font_size,
+                        inherited_values.root_font_size,
+                        inherited_values.is_root_element,
+                    ) {
+                        style.font_size = value;
+                    }
+                }
+                css::Property::FontSizeInherit => {
+                    style.font_size = inherited_values.font_size;
+                }
+                _ => {}
+            }
+        }
+    }
     let mut last_line_height_candidate = None;
     for (index, candidate) in candidates.iter().enumerate() {
+        if matches!(
+            candidate.property,
+            css::Property::FontSize(_) | css::Property::FontSizeInherit
+        ) && inherited_values.is_root_element
+        {
+            continue;
+        }
         if matches!(
             candidate.property,
             css::Property::LineHeight(_) | css::Property::LineHeightInherit
@@ -2627,6 +2654,26 @@ fn resolve_font_size(
     };
     (resolved.is_finite() && (0.0..=f64::from(f32::MAX)).contains(&resolved))
         .then_some(resolved as f32)
+}
+
+fn resolve_spacing_length(
+    value: css::SpacingLength,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<f32> {
+    match value {
+        css::SpacingLength::Absolute(value) => Some(value),
+        css::SpacingLength::Rem(value) => {
+            let root_font_size = if inherited_values.is_root_element {
+                font_size
+            } else {
+                inherited_values.root_font_size
+            };
+            let resolved = f64::from(root_font_size) * f64::from(value);
+            (resolved.is_finite() && resolved.abs() <= f64::from(f32::MAX))
+                .then_some(resolved as f32)
+        }
+    }
 }
 
 fn absolute_font_size_keyword_index(keyword: css::AbsoluteFontSizeKeyword) -> usize {
@@ -3092,14 +3139,46 @@ fn apply_property(
         Property::MaxWidth(value) => style.max_width = value,
         Property::MinHeight(value) => style.min_height = value,
         Property::MaxHeight(value) => style.max_height = value,
-        Property::MarginTop(value) => style.margin_top = value,
-        Property::MarginRight(value) => style.margin_right = value,
-        Property::MarginBottom(value) => style.margin_bottom = value,
-        Property::MarginLeft(value) => style.margin_left = value,
-        Property::PaddingTop(value) => style.padding_top = value,
-        Property::PaddingRight(value) => style.padding_right = value,
-        Property::PaddingBottom(value) => style.padding_bottom = value,
-        Property::PaddingLeft(value) => style.padding_left = value,
+        Property::MarginTop(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.margin_top = value;
+            }
+        }
+        Property::MarginRight(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.margin_right = value;
+            }
+        }
+        Property::MarginBottom(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.margin_bottom = value;
+            }
+        }
+        Property::MarginLeft(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.margin_left = value;
+            }
+        }
+        Property::PaddingTop(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.padding_top = value;
+            }
+        }
+        Property::PaddingRight(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.padding_right = value;
+            }
+        }
+        Property::PaddingBottom(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.padding_bottom = value;
+            }
+        }
+        Property::PaddingLeft(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.padding_left = value;
+            }
+        }
     }
 }
 
@@ -5700,6 +5779,63 @@ mod tests {
                 .get(node_with_id(&resized_root, "rem"))
                 .font_size,
             30.0
+        );
+    }
+
+    #[test]
+    fn rem_margin_and_padding_resolve_from_the_computed_root_font_size() {
+        let document = parse(
+            "<html id='root' style='margin:1rem 2rem 3rem 4rem;padding:0.5rem 1rem;font-size:2rem'><body id='child' style='font-size:20px;margin:-1rem 2rem;padding:1rem 2rem 3rem 4rem'></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let root = styles.get(node_with_id(&document, "root"));
+        let child = styles.get(node_with_id(&document, "child"));
+
+        assert_eq!(root.font_size, 32.0);
+        assert_eq!(root.margin_top, 32.0);
+        assert_eq!(root.margin_right, 64.0);
+        assert_eq!(root.margin_bottom, 96.0);
+        assert_eq!(root.margin_left, 128.0);
+        assert_eq!(root.padding_top, 16.0);
+        assert_eq!(root.padding_right, 32.0);
+        assert_eq!(root.padding_bottom, 16.0);
+        assert_eq!(root.padding_left, 32.0);
+
+        assert_eq!(child.font_size, 20.0);
+        assert_eq!(child.margin_top, -32.0);
+        assert_eq!(child.margin_right, 64.0);
+        assert_eq!(child.margin_bottom, -32.0);
+        assert_eq!(child.margin_left, 64.0);
+        assert_eq!(child.padding_top, 32.0);
+        assert_eq!(child.padding_right, 64.0);
+        assert_eq!(child.padding_bottom, 96.0);
+        assert_eq!(child.padding_left, 128.0);
+    }
+
+    #[test]
+    fn rem_spacing_obeys_cascade_and_keeps_prior_values_on_resolution_overflow() {
+        let document = parse(
+            "<html style='font-size:20px'><head><style>#cascade { margin-top:1rem; margin-top:12px; margin-left:2rem !important; margin-left:3rem; padding-left:2rem !important; padding-left:3rem } #overflow { margin-left:5px; margin-left:2rem }</style></head><body><div id='cascade'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let cascade = styles.get(node_with_id(&document, "cascade"));
+
+        assert_eq!(cascade.margin_top, 12.0);
+        assert_eq!(cascade.margin_left, 40.0);
+        assert_eq!(cascade.padding_left, 40.0);
+
+        let overflow_document = parse(
+            "<html style='font-size:2e38px'><body id='overflow' style='margin-left:5px;margin-left:2rem'></body></html>",
+        )
+        .unwrap();
+        let overflow_styles = compute_styles(&overflow_document);
+        assert_eq!(
+            overflow_styles
+                .get(node_with_id(&overflow_document, "overflow"))
+                .margin_left,
+            5.0
         );
     }
 
