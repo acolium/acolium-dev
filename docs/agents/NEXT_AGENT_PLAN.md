@@ -5,7 +5,7 @@
 - Branch: `codex/product-readiness-css-js-2026-10-23`; source HEAD before this handover commit: `16d2d48f4942697dcd4b860ef9ec21b13d4608be` (`style: support font-relative border radii`), parent `9d7091811e18c908a4f91e67095c07d4eb24784f`.
 - `16d2d48f4942697dcd4b860ef9ec21b13d4608be` received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. The reviewer independently passed `git diff --check`, reran focused style/layout tests and verified the new render trace matches its fixture.
 - Preceding font-relative border-width source commit `28637e0705f98386563b8385deabeeede81690ec`, font-relative spacing source commit `aec18340b63139af09fd53e62deb937dec88f0b8`, and prior handover commits also received exact-SHA GPT-6 Luna High ACCEPT reviews; earlier details remain below.
-- The branch is local-only. Hosted CI is prohibited and `.github/workflows/` must remain absent.
+- The branch is local-only and has no associated PR. Hosted CI is prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
 ### Completed source checkpoint — font-relative border radii
