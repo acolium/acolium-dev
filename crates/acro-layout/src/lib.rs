@@ -13609,6 +13609,50 @@ mod tests {
     }
 
     #[test]
+    fn font_relative_letter_spacing_changes_shaped_advances_and_wrapping() {
+        let document = parse(
+            "<html style='font-size:20px'><body><div id='relative' style='font-size:12px;width:30px;overflow-wrap:anywhere;letter-spacing:calc(.5em + .25rem)'>ABCD</div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let node = node_with_id(&document, "relative");
+        assert_eq!(styles.get(node).letter_spacing, 11.0);
+
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(100.0, 100.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+        let fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node != node)
+            .collect::<Vec<_>>();
+        assert_eq!(fragments.len(), 2);
+        assert_eq!(
+            fragments
+                .iter()
+                .map(|fragment| (fragment.range.start, fragment.range.len))
+                .collect::<Vec<_>>(),
+            [(0, 2), (2, 2)]
+        );
+        assert_eq!(
+            fragments
+                .iter()
+                .map(|fragment| fragment.rect.size.width)
+                .collect::<Vec<_>>(),
+            [27.0, 27.0]
+        );
+        assert!(
+            fragments
+                .iter()
+                .all(|fragment| fragment.shaped_text.is_some())
+        );
+    }
+
+    #[test]
     fn letter_spacing_crosses_matching_direction_inline_text_boundaries() {
         let document = parse(
             "<div id='mixed' style='letter-spacing:1px'>A<span style='letter-spacing:3px'>B</span>C</div><div id='equal' style='letter-spacing:2px'>D<span>E</span>F</div><div id='negative' style='letter-spacing:-20px'>G<span>H</span></div><div id='direction' style='letter-spacing:2px'>I<span>אב</span></div><div id='rtl' style='direction:rtl;letter-spacing:2px'>אב<span id='rtl-child'>גד</span></div>",

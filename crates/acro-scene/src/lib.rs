@@ -3917,6 +3917,40 @@ mod tests {
     }
 
     #[test]
+    fn font_relative_letter_spacing_keeps_the_link_gap_interactive() {
+        let document = parse(
+            "<html style='font-size:20px'><body><a href='/target' style='font-size:12px;letter-spacing:calc(.5em + .25rem)'>AB</a></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 40.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                layout
+                    .text_sources
+                    .source(fragment.source)
+                    .and_then(|source| source.get(fragment.range.start as usize..))
+                    .is_some_and(|text| text.starts_with("AB"))
+            })
+            .unwrap();
+        assert_eq!(fragment.letter_spacing, 11.0);
+        assert_eq!(fragment.rect.size.width, 23.0);
+
+        let mut scene = Scene::default();
+        scene.replace(&build_display_list(&layout));
+        let gap_point = Point::new(
+            fragment.rect.origin.x + 6.0 + 5.5,
+            fragment.rect.origin.y + 1.0,
+        );
+        let (link, cursor) = scene.hit_test_link_and_cursor(gap_point, Point::default());
+        assert_eq!(link.map(|region| region.target.as_ref()), Some("/target"));
+        assert_eq!(cursor, Cursor::Pointer);
+    }
+
+    #[test]
     fn canvas_cursor_applies_to_misses_and_defaults_when_root_has_no_box() {
         let document = parse("<html style='cursor:none'><body></body></html>").unwrap();
         let styles = compute_styles(&document);

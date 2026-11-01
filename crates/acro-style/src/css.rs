@@ -154,7 +154,7 @@ pub(super) enum Property {
     TextAlignLast(TextAlignLast),
     TextIndent(TextIndentValue),
     WordSpacing(WordSpacingValue),
-    LetterSpacing(f32),
+    LetterSpacing(LetterSpacingValue),
     WhiteSpace(WhiteSpace),
     TabSize(TabSizeValue),
     OverflowWrap(OverflowWrap),
@@ -229,6 +229,13 @@ pub(super) enum TabSizeValue {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum WordSpacingValue {
+    Normal,
+    Length(SpacingLength),
+    Calculation(RelativeLengthCalculation),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum LetterSpacingValue {
     Normal,
     Length(SpacingLength),
     Calculation(RelativeLengthCalculation),
@@ -6095,12 +6102,27 @@ fn parse_word_spacing(source: &str) -> Option<WordSpacingValue> {
         .map(WordSpacingValue::Length)
 }
 
-fn parse_letter_spacing(source: &str) -> Option<f32> {
+fn parse_letter_spacing(source: &str) -> Option<LetterSpacingValue> {
     let source = trim_css_whitespace(source);
     if source.eq_ignore_ascii_case("normal") {
-        return Some(0.0);
+        return Some(LetterSpacingValue::Normal);
     }
-    parse_length(source, true).filter(|value| value.abs() <= MAX_LETTER_SPACING_PX)
+    if has_calc_prefix(source) {
+        if let Some(value) =
+            parse_length(source, true).filter(|value| value.abs() <= MAX_LETTER_SPACING_PX)
+        {
+            return Some(LetterSpacingValue::Length(SpacingLength::Absolute(value)));
+        }
+        return parse_relative_length_calculation(source).map(LetterSpacingValue::Calculation);
+    }
+    if let Some(value) =
+        parse_length(source, true).filter(|value| value.abs() <= MAX_LETTER_SPACING_PX)
+    {
+        return Some(LetterSpacingValue::Length(SpacingLength::Absolute(value)));
+    }
+    parse_spacing_rem(source, true)
+        .or_else(|| parse_spacing_em(source, true))
+        .map(LetterSpacingValue::Length)
 }
 
 fn parse_font_size(source: &str) -> Option<FontSizeValue> {
@@ -6845,12 +6867,12 @@ fn hex_digit(byte: u8) -> Option<u8> {
 mod tests {
     use super::{
         AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
-        FontWeightValue, GapValue, LineHeightCalculation, LineHeightValue, NthChild,
-        OutlineLengthValue, OutlineShorthandValue, Property, RadiusComponent, RadiusPairValue,
-        RelativeFontSizeKeyword, RelativeLengthCalculation, RuleIndex, SelectorMatchScratch,
-        SpacingLength, TabSizeValue, TextIndentValue, WordSpacingValue, parse_color,
-        parse_declarations, parse_declarations_with_importance, parse_length, parse_selector,
-        parse_sizing_length, parse_stylesheet, parse_stylesheet_for_viewport,
+        FontWeightValue, GapValue, LetterSpacingValue, LineHeightCalculation, LineHeightValue,
+        NthChild, OutlineLengthValue, OutlineShorthandValue, Property, RadiusComponent,
+        RadiusPairValue, RelativeFontSizeKeyword, RelativeLengthCalculation, RuleIndex,
+        SelectorMatchScratch, SpacingLength, TabSizeValue, TextIndentValue, WordSpacingValue,
+        parse_color, parse_declarations, parse_declarations_with_importance, parse_length,
+        parse_selector, parse_sizing_length, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
@@ -9822,15 +9844,51 @@ mod tests {
                 "letter-spacing: normal; letter-spacing: 4px; letter-spacing: -2px; letter-spacing: 0; letter-spacing: +0; letter-spacing: 1em; letter-spacing: 5%; letter-spacing: calc(2px + 2px); letter-spacing: NaNpx; letter-spacing: 4097px; letter-spacing: -4097px; letter-spacing: 4096px; letter-spacing: -4096px;"
             ),
             [
-                Property::LetterSpacing(0.0),
-                Property::LetterSpacing(4.0),
-                Property::LetterSpacing(-2.0),
-                Property::LetterSpacing(0.0),
-                Property::LetterSpacing(0.0),
-                Property::LetterSpacing(4.0),
-                Property::LetterSpacing(4096.0),
-                Property::LetterSpacing(-4096.0),
+                Property::LetterSpacing(LetterSpacingValue::Normal),
+                Property::LetterSpacing(LetterSpacingValue::Length(SpacingLength::Absolute(4.0))),
+                Property::LetterSpacing(LetterSpacingValue::Length(SpacingLength::Absolute(-2.0))),
+                Property::LetterSpacing(LetterSpacingValue::Length(SpacingLength::Absolute(0.0))),
+                Property::LetterSpacing(LetterSpacingValue::Length(SpacingLength::Absolute(0.0))),
+                Property::LetterSpacing(LetterSpacingValue::Length(SpacingLength::Em(1.0))),
+                Property::LetterSpacing(LetterSpacingValue::Length(SpacingLength::Absolute(4.0))),
+                Property::LetterSpacing(LetterSpacingValue::Length(SpacingLength::Absolute(
+                    4096.0
+                ))),
+                Property::LetterSpacing(LetterSpacingValue::Length(SpacingLength::Absolute(
+                    -4096.0
+                ))),
             ]
+        );
+
+        for value in ["1EM", "-.5REM", "calc(.5em + .25REM - 2px)"] {
+            assert_eq!(
+                parse_declarations(&format!("letter-spacing: {value};")).len(),
+                1,
+                "expected supported relative letter-spacing value: {value}"
+            );
+        }
+
+        for value in [
+            "5%",
+            "calc(1em+1px)",
+            "calc(1em * 2)",
+            "calc(calc(1em + 1px))",
+            "calc(1em + 1vw)",
+        ] {
+            assert!(
+                parse_declarations(&format!("letter-spacing: {value};")).is_empty(),
+                "expected unsupported letter-spacing value to be ignored: {value}"
+            );
+        }
+
+        let twenty_terms = ["1em"; 20].join(" + ");
+        let twenty_one_terms = ["1em"; 21].join(" + ");
+        assert_eq!(
+            parse_declarations(&format!("letter-spacing: calc({twenty_terms});")).len(),
+            1
+        );
+        assert!(
+            parse_declarations(&format!("letter-spacing: calc({twenty_one_terms});")).is_empty()
         );
     }
 

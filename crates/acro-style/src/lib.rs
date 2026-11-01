@@ -2777,6 +2777,23 @@ fn resolve_word_spacing(
     (resolved.abs() <= MAX_WORD_SPACING_PX).then_some(resolved)
 }
 
+fn resolve_letter_spacing(
+    value: css::LetterSpacingValue,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<f32> {
+    let resolved = match value {
+        css::LetterSpacingValue::Normal => 0.0,
+        css::LetterSpacingValue::Length(value) => {
+            resolve_spacing_length(value, font_size, inherited_values)?
+        }
+        css::LetterSpacingValue::Calculation(value) => {
+            resolve_relative_length_calculation_value(value, font_size, inherited_values)?
+        }
+    };
+    (resolved.abs() <= MAX_LETTER_SPACING_PX).then_some(resolved)
+}
+
 fn resolve_tab_size(
     value: css::TabSizeValue,
     font_size: f32,
@@ -3353,7 +3370,11 @@ fn apply_property(
                 style.word_spacing = value;
             }
         }
-        Property::LetterSpacing(value) => style.letter_spacing = value,
+        Property::LetterSpacing(value) => {
+            if let Some(value) = resolve_letter_spacing(value, style.font_size, inherited_values) {
+                style.letter_spacing = value;
+            }
+        }
         Property::WhiteSpace(value) => style.white_space = value,
         Property::TabSize(value) => {
             if let Some(value) = resolve_tab_size(value, style.font_size, inherited_values) {
@@ -9317,7 +9338,7 @@ mod tests {
     #[test]
     fn letter_spacing_inherits_and_accepts_normal_and_signed_lengths() {
         let document = parse(
-            "<style>#parent { letter-spacing: 6px; } #override { letter-spacing: -4px; } #reset { letter-spacing: normal; } #invalid { letter-spacing: 2em; }</style><div id='parent'><span id='inherited'>text</span><b id='deep'>text</b><span id='reset'>text</span><span id='invalid'>text</span></div><div id='override'>text</div><p id='initial'>text</p>",
+            "<style>#parent { letter-spacing: 6px; } #override { letter-spacing: -4px; } #reset { letter-spacing: normal; } #invalid { letter-spacing: 2vw; }</style><div id='parent'><span id='inherited'>text</span><b id='deep'>text</b><span id='reset'>text</span><span id='invalid'>text</span></div><div id='override'>text</div><p id='initial'>text</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -9339,6 +9360,28 @@ mod tests {
         assert_eq!(style_for("invalid").letter_spacing, 6.0);
         assert_eq!(style_for("override").letter_spacing, -4.0);
         assert_eq!(style_for("initial").letter_spacing, 0.0);
+    }
+
+    #[test]
+    fn letter_spacing_font_relative_values_use_final_font_bases_and_inherit_pixels() {
+        let document = parse(
+            "<html id='root' style='font-size:20px;letter-spacing:calc(.5rem + 1px)'><head><style>#important { letter-spacing:2rem !important }</style></head><body><div id='final' style='font-size:10px;letter-spacing:1em;font-size:12px'></div><div id='root-unit' style='font-size:10px;letter-spacing:1REM'></div><div id='calc' style='font-size:10px;letter-spacing:calc(-1em + .5rem - 2px)'></div><div id='parent' style='font-size:10px;letter-spacing:2em'><span id='inherited' style='font-size:30px'></span></div><div id='lower' style='font-size:1px;letter-spacing:-4096em'></div><div id='upper' style='font-size:1px;letter-spacing:4096em'></div><div id='out-of-range' style='font-size:4097px;letter-spacing:3px;letter-spacing:1em'></div><div id='overflow' style='font-size:3e38px;letter-spacing:3px;letter-spacing:2em'></div><div id='important' style='font-size:10px;letter-spacing:-3px'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let spacing_for = |id| styles.get(node_with_id(&document, id)).letter_spacing;
+
+        assert_eq!(spacing_for("root"), 11.0);
+        assert_eq!(spacing_for("final"), 12.0);
+        assert_eq!(spacing_for("root-unit"), 20.0);
+        assert_eq!(spacing_for("calc"), -2.0);
+        assert_eq!(spacing_for("parent"), 20.0);
+        assert_eq!(spacing_for("inherited"), 20.0);
+        assert_eq!(spacing_for("lower"), -4096.0);
+        assert_eq!(spacing_for("upper"), 4096.0);
+        assert_eq!(spacing_for("out-of-range"), 3.0);
+        assert_eq!(spacing_for("overflow"), 3.0);
+        assert_eq!(spacing_for("important"), 40.0);
     }
 
     #[test]

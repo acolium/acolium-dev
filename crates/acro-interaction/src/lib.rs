@@ -3732,15 +3732,67 @@ mod tests {
 
     use super::{ElementClickController, ElementKeyboardController};
     use acro_foundation::{Cursor, NodeId};
-    use acro_geometry::{CornerMask, Point, Rect};
-    use acro_layout::{CopyTextNode, TextInputHitFragment, TextInputHitLine};
+    use acro_geometry::{CornerMask, Point, Rect, Size};
+    use acro_layout::{
+        CopyTextNode, TextInputHitFragment, TextInputHitLine, TextMeasurer, layout_document,
+    };
     use acro_paint::{HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion};
     use acro_platform::{CursorStyle, PointerButton};
     use acro_scene::{OverlayRect, Scene};
+    use acro_style::compute_styles;
     use acro_text::{
         FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange,
         TextResourcesBuilder,
     };
+
+    struct RelativeLetterSpacingMeasurer;
+
+    impl TextMeasurer for RelativeLetterSpacingMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            Size::new(text.chars().count() as f32 * 10.0, font_size)
+        }
+
+        fn shape_styled(
+            &self,
+            text: &str,
+            font_size: f32,
+            _font_weight: u16,
+            _italic: bool,
+            direction: TextDirection,
+        ) -> Option<Arc<ShapedText>> {
+            let mut glyphs = Vec::with_capacity(text.chars().count());
+            for (index, (start, character)) in text.char_indices().enumerate() {
+                glyphs.push(ShapedGlyph {
+                    glyph_id: u32::try_from(index).ok()?.saturating_add(1),
+                    cluster: TextRange {
+                        start: u32::try_from(start).ok()?,
+                        len: u32::try_from(character.len_utf8()).ok()?,
+                    },
+                    x_advance: 10.0,
+                    x_offset: 0.0,
+                    y_offset: 0.0,
+                });
+            }
+            let advance = glyphs.iter().map(|glyph| glyph.x_advance).sum();
+            Some(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1)?,
+                    direction,
+                    source_range: TextRange {
+                        start: 0,
+                        len: u32::try_from(text.len()).ok()?,
+                    },
+                    glyphs,
+                }],
+                advance,
+                line_height: font_size,
+                ascent: font_size * 0.8,
+                descent: font_size * 0.2,
+                primary_ascent: font_size * 0.8,
+                primary_descent: font_size * 0.2,
+            }))
+        }
+    }
 
     use super::{
         AltSelectionPolicy, ContentViewport, ImageSelectionController, LinkInteractionController,
@@ -5343,6 +5395,99 @@ mod tests {
             &mut clip_context_ids,
         );
         assert_eq!(rects[0].origin.x, 16.0);
+    }
+
+    #[test]
+    fn font_relative_letter_spacing_preserves_shaped_caret_and_selection_geometry() {
+        let document = acro_html::parse(
+            "<html style='font-size:20px'><body><span style='font-size:12px;letter-spacing:calc(.5em + .25rem)'>AB</span></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(100.0, 100.0),
+            &RelativeLetterSpacingMeasurer,
+        )
+        .unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| {
+                layout
+                    .text_sources
+                    .source(fragment.source)
+                    .and_then(|source| source.get(fragment.range.start as usize..))
+                    .is_some_and(|text| text.starts_with("AB"))
+            })
+            .unwrap();
+        assert_eq!(fragment.rect.size.width, 31.0);
+
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::build_display_list(&layout));
+        let region = scene
+            .text_hit_regions()
+            .iter()
+            .find(|region| region.node == fragment.node)
+            .unwrap();
+        assert!(region.shaped_text.is_some());
+        let pointer = Point::new(
+            region.rect.origin.x + 24.0,
+            region.rect.origin.y + region.rect.size.height * 0.5,
+        );
+        let position = hit_text_position(&scene, viewport(), pointer).unwrap();
+        assert_eq!(position.offset, 1);
+
+        let position_for = |offset| TextPosition {
+            node: region.node,
+            source: region.source,
+            offset,
+            scene_generation: scene.generation(),
+        };
+        let mut rects = Vec::new();
+        let mut clip_context_ids = Vec::new();
+        build_selection_rects(
+            &scene,
+            TextSelection {
+                anchor: position_for(0),
+                focus: position_for(1),
+            },
+            None,
+            &mut rects,
+            &mut clip_context_ids,
+        );
+        assert_eq!(
+            rects,
+            [Rect::new(
+                region.rect.origin.x,
+                region.rect.origin.y,
+                21.0,
+                region.rect.size.height,
+            )]
+        );
+
+        rects.clear();
+        clip_context_ids.clear();
+        build_selection_rects(
+            &scene,
+            TextSelection {
+                anchor: position_for(1),
+                focus: position_for(2),
+            },
+            None,
+            &mut rects,
+            &mut clip_context_ids,
+        );
+        assert_eq!(
+            rects,
+            [Rect::new(
+                region.rect.origin.x + 21.0,
+                region.rect.origin.y,
+                10.0,
+                region.rect.size.height,
+            )]
+        );
     }
 
     #[test]

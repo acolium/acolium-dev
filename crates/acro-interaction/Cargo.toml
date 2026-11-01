@@ -17,6 +17,9 @@ acro-style = { path = "../acro-style" }
 acro-text = { path = "../acro-text" }
 unicode-segmentation = "1.13.3"
 
+[dev-dependencies]
+acro-html = { path = "../acro-html" }
+
 [[bench]]
 name = "input_workload"
 harness = false
