@@ -41,3 +41,11 @@ Repeat on the packaged preview with `--verify-interactions`, raise the native wi
 - `/usr/bin/open -n target/AcroliumPreview.app --args --verify-interactions` returned `kLSServerCommunicationErr` (-10822). CUA inventory subsequently listed `Acrolium Preview` as running, but `cua.getApp("dev.acrolium.preview")` timed out after 30 seconds and again after 90 seconds.
 - No window accessibility tree, screenshot, pointer action, keyboard action, or verification trace was obtained. This attempt does not establish native interaction or appearance. The existing deterministic `interactive_demo` tests remain model/event-path evidence only.
 - No alternate UI-driving path was used after the CUA bridge timed out.
+
+## 2026-11-02 packaged-preview diagnostic attempt
+
+- Source head: `56387f38eaee787e7b6a2513fea7787975ba3171` on `codex/product-readiness-css-js-2026-10-23`. `package-preview-macos.sh` built, plist-validated and ad-hoc signed `target/AcroliumPreview.app`.
+- Sandboxed LaunchServices returned `kLSServerCommunicationErr` (-10822). The authorized elevated launch `/usr/bin/open -n target/AcroliumPreview.app --args --verify-interactions` returned success. Process inspection confirmed a branch-built process with `--verify-interactions`.
+- CUA attachment by bundle ID and by package path returned a window titled `Acrolium Interactive Demo — Acrolium interactive demo`, not the diagnostic title `Acrolium Interaction Verification — Acrolium interactive demo`. The attachment therefore did not establish that CUA controlled the newly launched diagnostic process. In that visible older window, clicking the local details link and toolbar Back worked; clicking the text input showed focus. CUA `typeText`, a printable key and paste did not change its value. An earlier handover records a paste changing the value, so the different outcomes remain unresolved and do not prove a browser defect.
+- The elevated `native-render-smoke.sh` run separately passed ten visual baselines, the zoom overlay and block-scroll probe, with tracked evidence unchanged. It does not verify the preview's native text-entry path. No physical keyboard, clipboard or IME acceptance is claimed.
+- Next: isolate and visibly confirm the branch-built diagnostic window, then compare its event counters and input value with the existing deterministic text-entry tests before changing source.
