@@ -1,47 +1,38 @@
 ## Latest handover — 2026-11-01
 
-### Repository state
+### Repository state and review ledger
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest source commit: `ee24bbfcfdad4636fca57c922a15fb36ad84c7ca` (`style: resolve rem font sizes from document root`), parent `1d27fdcaf1a5769a851c6cc63c13b89e4d6c1cf1` (`style: support vmin and vmax sizing units`).
-- `ee24bbfc` received exact-SHA GPT-6 Luna High ACCEPT from `/root/review_rem_root_commit`, with no actionable findings. The reviewer verified root/descendant semantics, overflow fallback, cascade behavior, tests, trace, performance claims, `git show --check`, focused font-size tests and render smoke.
-- Latest repository HEAD before this handover correction: `1df913e0` (`docs: plan viewport calc sizing support`). Its exact GPT-6 Luna High review by `/root/review_calc_plan_commit` found one P2 bookkeeping omission: the plan did not name that separate handover commit as repository HEAD. This correction records the missing head/review state; the reviewer found the `rem` evidence, scope, limits and next target accurate.
-- Earlier commits `1d27fdca` and `09cdd987` also received exact GPT-6 Luna High ACCEPT reviews. The branch is local-only; hosted CI is prohibited and `.github/workflows/` must remain absent.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; source HEAD before this planning commit: `c4a00cfdc8875add53793b37bd917a22b6e45e9e` (`style: resolve viewport units in sizing calc`).
+- `c4a00cfd` received exact-SHA GPT-6 Luna High ACCEPT from `/root/review_viewport_calc_commit`, with no findings. The reviewer passed `git show --check`, focused style/layout viewport-calc tests and render smoke.
+- `ee24bbfc` (`style: resolve rem font sizes from document root`) received exact GPT-6 Luna High ACCEPT from `/root/review_rem_root_commit`. `1df913e0` (`docs: plan viewport calc sizing support`) received a P2 bookkeeping finding; `fd034db2` (`docs: record viewport calc handover review`) corrected it and received exact ACCEPT from `/root/review_plan_fix_fd034db2`.
+- Earlier exact reviewed commits `1d27fdca` and `09cdd987` are recorded in historical handovers. This branch is local-only. Hosted CI is prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
-### Target completed — root-relative font size
+### Completed source checkpoint — viewport units in sizing `calc()`
 
-`font-size` now accepts case-insensitive `rem`. Descendants resolve it from the document element's computed font size, while the document element itself uses the initial 16px font-size basis. Other relative units and `rem` in non-font-size properties or `calc()` remain unsupported. The style pass keeps one scalar root size and adds no per-node field, cache or retained buffer. Parser/cascade, layout geometry and a deterministic `font-size-rem` render trace cover the behavior; see [font-size evidence](../evidence/css-relative-font-size.md).
+The existing bounded `calc()` sum/difference grammar now resolves `vw`, `vh`, `vmin` and `vmax` terms for width, height and their min/max sizing properties. Parser/style/layout regressions, viewport geometry and `viewport-calc-sizing.trace` cover the supported path. It adds no retained per-node state. Scope and limitations are recorded in [absolute-length evidence](../evidence/css-absolute-lengths.md).
 
-### Verification actually performed
+### Verification and observations
 
-- A red layout regression first demonstrated that `1.5rem` incorrectly stayed at the inherited 20px rather than using a 20px document root to resolve to 30px.
-- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 cargo +1.95.0 test --locked -p acro-style -p acro-layout font_size -- --nocapture` passed 10 style/parser tests and 7 layout tests.
-- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/render-smoke.sh` matched the `font-size-rem.trace` and all existing traces.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0: all-target workspace checks, workspace unit/doc/example tests and strict Clippy passed. One live HTTPS acceptance test was ignored because it requires network access.
-- `cargo +1.95.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check ee24bbfc` passed.
-- The `1df913e0` handover commit was checked with `git show --check 1df913e0`; its reviewer returned the P2 above, which this follow-up corrects.
-- A separate native demo interaction check with synthetic CUA confirmed checkbox click, text paste, reload reset and trusted-fixture link navigation. Direct keyboard text entry remained inconclusive; no font-size-specific native pixel capture or external-browser comparison was performed.
+- Focused viewport and absolute-length calc style/layout tests passed; `scripts/render-smoke.sh` matched all trace fixtures.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0: all-target workspace checks, workspace unit/doc/example tests and strict Clippy passed. The network-dependent HTTPS test is ignored.
+- `cargo +1.95.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check c4a00cfd` passed. The viewport benchmark was noisy characterization, not a latency claim.
+- The viewport trace captures deterministic geometry, not native CSS pixels or external-browser comparison. A prior synthetic native check confirmed checkbox click, text paste, reload reset and fixture-link navigation; direct keyboard text entry remained inconclusive. Physical keyboard/IME behavior is unverified.
+- Root-relative `font-size` works for standalone `rem`; other properties and `rem` inside `calc()` remain unsupported. Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete.
 
-### Before/after observations, known risks and stop point
+### Planned next bounded target — root-relative spacing lengths
 
-- Before the slice, `rem` was ignored and descendants retained inherited sizes. It now resolves against the document root and propagates into measured text fragments and paint commands. No known material runtime risk or retained-state growth was introduced; parser/style latency was not benchmarked.
-- Full CSS 3.0, ECMAScript 2026, cross-platform behavior, physical keyboard/IME acceptance and production-browser readiness remain incomplete. External-page scripts remain disabled.
-- This is a verified checkpoint, not product completion. The previous handover's suggested CSS-wide `justify-content` target was already implemented in later commits and was not replayed.
+**Target:** support standalone case-insensitive `rem` values in the four physical `margin-*` and four `padding-*` longhands, plus the existing one-to-four component `margin` and `padding` shorthands. Resolve descendants against the computed document-element font size and root-element spacing against the root's computed font size. CSS Values and Units Level 3 defines `rem` from the root element's computed font size and the root `font-size` exception ([§5.1.1](https://www.w3.org/TR/css-values-3/#font-relative-lengths)).
 
-### Next bounded target — viewport lengths inside sizing `calc()`
+**Scope:** `crates/acro-style` parsing/cascade, deterministic style/layout coverage, a render fixture/trace if the existing smoke harness can represent the spacing change, and the relevant architecture, testing, performance, roadmap and evidence docs.
 
-Extend the existing one-to-20-term CSS `calc()` sum/difference subset so sizing declarations can combine CSS absolute lengths with `vw`, `vh`, `vmin` or `vmax`. Restrict the change to `width`, `height`, `min-width`, `max-width`, `min-height` and `max-height`, using the same `MediaViewport` basis as standalone viewport lengths. CSS Values and Units Level 3 defines both viewport-percentage lengths and `calc()` dimension arithmetic ([§5.1.2](https://www.w3.org/TR/css-values-3/#viewport-relative-lengths), [§8.1](https://www.w3.org/TR/css-values-3/#calc-notation)).
+**Invariants:** absolute lengths and zero keep their current path; margins may remain negative while padding stays nonnegative; malformed, negative-padding, non-finite and overflowing values leave earlier valid declarations intact; source order, specificity and `!important` remain authoritative; shorthand expansion retains one-to-four-value mapping; resolving `rem` must not depend on declaration order relative to `font-size`; root spacing uses computed root font size, while root `font-size: rem` continues to use the initial 16px basis; no retained per-node state or per-frame allocation is added.
 
-**Invariants:** preserve the current `+`/`-` grammar, term cap, whitespace requirements, finite `f32` geometry checks and existing property-specific sign behavior; `vw`/`vh` validate only their needed finite nonnegative axis, while `vmin`/`vmax` require both; expressions needing a viewport fail in non-viewport style paths, while absolute-only calculations keep working there; do not widen other properties or add retained style state.
+**Evidence:** add a failing parser/style or layout regression first; cover all physical longhands, shorthand expansions, root and descendant bases, root `font-size` interaction, negative margin, rejected negative padding/overflow, cascade and importance, and resulting content/outer geometry. Run focused style/layout tests, render smoke if fixture support is practical, full `scripts/check-local.sh`, formatting, diff and no-CI checks. Make one source/evidence commit and obtain its exact-SHA GPT-6 Luna High review before another commit.
 
-**Acceptance:** first add a failing style or layout regression. Cover mixed absolute/viewport terms, all four units, viewport resize, missing/invalid axes, malformed and over-cap expressions, negative/f32-overflow results, cascade preservation and the existing bare-unit behavior. Add deterministic sizing geometry and render-trace coverage. Update architecture, testing, performance, roadmap and evidence docs; run focused tests, render smoke, the full local gate, formatting, diff and no-CI checks. Obtain exact GPT-6 Luna High review for every commit before the next.
+**Non-goals:** `em`, percentages, `rem` in `calc()`, logical spacing properties, other length properties, CSSOM mutation and broad CSS conformance.
 
-### Recommended first actions
-
-1. Re-read the CSS architecture, testing and performance sections and inspect `parse_sizing_length`, the absolute-length calc parser, viewport-aware style entry points and current viewport sizing tests.
-2. Compare the bounded implementation contract to CSS Values and Units Level 3 §5.1.2 and §8.1 without broadening the parser into percentages, multiplication/division or nested expressions.
-3. Add the red regression, implement the smallest shared calc-term resolver, verify geometry/trace and all required local gates, then commit one coherent source/evidence change for exact-SHA review.
+**Stop condition:** this slice is implemented with deterministic green evidence, complete diff reviewed, committed and exact-SHA reviewed; then select the next bounded product-readiness gap from the current repository state. Do not claim full CSS or browser readiness.
 
 ### PR / CI constraints
 
