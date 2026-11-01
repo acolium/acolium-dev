@@ -309,7 +309,7 @@ Parser tests cover exact case-insensitive `initial|unset|inherit`, reject malfor
 
 ## CSS relative Flexbox gap coverage
 
-Parser and cascade coverage verifies mixed case-insensitive `em`/`rem` values in `gap`, `row-gap` and `column-gap`, final element/root font-size bases, declaration order, source order, `!important`, percentage preservation, nonnegative validation, overflow fallback, existing absolute-length `calc()` support in gap longhands and rejection of internally spaced expressions by the shorthand. Layout tests verify single-line column placement, wrapped row placement and auto-height sizing. Scene coverage confirms wrapped links remain hittable at their updated positions. The deterministic render fixture captures painted box positions; it is not native pixel evidence.
+Parser and cascade coverage verifies mixed case-insensitive `em`/`rem` values in `gap`, `row-gap` and `column-gap`, final element/root font-size bases, declaration order, source order, `!important`, percentage preservation, nonnegative validation, overflow fallback, atomic shorthand fallback when either axis overflows, existing absolute-length `calc()` support in gap longhands and rejection of internally spaced expressions by the shorthand. Layout tests verify single-line column placement, wrapped row placement and auto-height sizing. Scene coverage confirms wrapped links remain hittable at their updated positions. The deterministic render fixture captures painted box positions; it is not native pixel evidence.
 
 ## Inherited-language DOM selector coverage
 

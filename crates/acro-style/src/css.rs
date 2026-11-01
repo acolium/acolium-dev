@@ -141,6 +141,7 @@ pub(super) enum Property {
     AlignItemsInherit,
     AlignSelf(AlignSelf),
     AlignSelfInherit,
+    GapShorthand(GapValue, GapValue),
     RowGap(GapValue),
     ColumnGap(GapValue),
     Cursor(Cursor),
@@ -4613,7 +4614,7 @@ fn parse_gap_shorthand(source: &str) -> Vec<Property> {
     };
     let row_gap = values[0];
     let column_gap = values.get(1).copied().unwrap_or(row_gap);
-    vec![Property::RowGap(row_gap), Property::ColumnGap(column_gap)]
+    vec![Property::GapShorthand(row_gap, column_gap)]
 }
 
 fn parse_gap_value(source: &str) -> Option<GapValue> {
@@ -8366,26 +8367,18 @@ mod tests {
                 "gap: 4px; gap: 1pc 6px; gap: 5px 8px; row-gap: 3px; column-gap: 2px; gap: normal; gap: 0; row-gap: -1px; column-gap: 12%; gap: 2px 3%; gap: 1px 2px 3px; gap: 25% 50%; row-gap: 125%; column-gap: -3%; row-gap: 1e39%; column-gap: NaN%; gap: 3px\x0c4px; gap: 3px\x0b4px;"
             ),
             [
-                Property::RowGap(GapValue::Length(4.0)),
-                Property::ColumnGap(GapValue::Length(4.0)),
-                Property::RowGap(GapValue::Length(16.0)),
-                Property::ColumnGap(GapValue::Length(6.0)),
-                Property::RowGap(GapValue::Length(5.0)),
-                Property::ColumnGap(GapValue::Length(8.0)),
+                Property::GapShorthand(GapValue::Length(4.0), GapValue::Length(4.0)),
+                Property::GapShorthand(GapValue::Length(16.0), GapValue::Length(6.0)),
+                Property::GapShorthand(GapValue::Length(5.0), GapValue::Length(8.0)),
                 Property::RowGap(GapValue::Length(3.0)),
                 Property::ColumnGap(GapValue::Length(2.0)),
-                Property::RowGap(GapValue::Length(0.0)),
-                Property::ColumnGap(GapValue::Length(0.0)),
-                Property::RowGap(GapValue::Length(0.0)),
-                Property::ColumnGap(GapValue::Length(0.0)),
+                Property::GapShorthand(GapValue::Length(0.0), GapValue::Length(0.0)),
+                Property::GapShorthand(GapValue::Length(0.0), GapValue::Length(0.0)),
                 Property::ColumnGap(GapValue::Percentage(12.0)),
-                Property::RowGap(GapValue::Length(2.0)),
-                Property::ColumnGap(GapValue::Percentage(3.0)),
-                Property::RowGap(GapValue::Percentage(25.0)),
-                Property::ColumnGap(GapValue::Percentage(50.0)),
+                Property::GapShorthand(GapValue::Length(2.0), GapValue::Percentage(3.0)),
+                Property::GapShorthand(GapValue::Percentage(25.0), GapValue::Percentage(50.0),),
                 Property::RowGap(GapValue::Percentage(125.0)),
-                Property::RowGap(GapValue::Length(3.0)),
-                Property::ColumnGap(GapValue::Length(4.0)),
+                Property::GapShorthand(GapValue::Length(3.0), GapValue::Length(4.0)),
             ]
         );
 
@@ -8402,8 +8395,7 @@ mod tests {
         assert_eq!(
             declarations,
             [
-                Property::RowGap(GapValue::Em(1.0)),
-                Property::ColumnGap(GapValue::Rem(2.0)),
+                Property::GapShorthand(GapValue::Em(1.0), GapValue::Rem(2.0)),
                 Property::RowGap(GapValue::Rem(3.0)),
                 Property::ColumnGap(GapValue::Em(4.0)),
             ]
