@@ -197,6 +197,7 @@ pub(super) enum FontSizeValue {
     Length(f32),
     Percentage(f32),
     Em(f32),
+    Rem(f32),
     AbsoluteKeyword(AbsoluteFontSizeKeyword),
     RelativeKeyword(RelativeFontSizeKeyword),
 }
@@ -5604,6 +5605,15 @@ fn parse_font_size(source: &str) -> Option<FontSizeValue> {
     if let Some(number) = source.strip_suffix('%') {
         return parse_non_negative_finite_number(number).map(FontSizeValue::Percentage);
     }
+    if let Some(unit_start) = source.len().checked_sub(3) {
+        if source
+            .get(unit_start..)
+            .is_some_and(|unit| unit.eq_ignore_ascii_case("rem"))
+        {
+            return parse_non_negative_finite_number(source.get(..unit_start)?)
+                .map(FontSizeValue::Rem);
+        }
+    }
     if let Some(unit_start) = source.len().checked_sub(2) {
         if source
             .get(unit_start..)
@@ -6830,20 +6840,21 @@ mod tests {
     }
 
     #[test]
-    fn parses_font_size_pixels_percentages_and_em_without_negative_or_non_finite_values() {
+    fn parses_font_size_pixels_percentages_and_font_relative_units() {
         assert_eq!(
             parse_declarations(
-                "font-size: 12px; font-size: 12pt; font-size: 125%; font-size: 1.5EM; font-size: 0"
+                "font-size: 12px; font-size: 12pt; font-size: 125%; font-size: 1.5EM; font-size: 2.5ReM; font-size: 0"
             ),
             [
                 Property::FontSize(FontSizeValue::Length(12.0)),
                 Property::FontSize(FontSizeValue::Length(16.0)),
                 Property::FontSize(FontSizeValue::Percentage(125.0)),
                 Property::FontSize(FontSizeValue::Em(1.5)),
+                Property::FontSize(FontSizeValue::Rem(2.5)),
                 Property::FontSize(FontSizeValue::Length(0.0)),
             ]
         );
-        assert!(parse_declarations("font-size: -1px; font-size: -1%; font-size: -1em; font-size: NaN%; font-size: 1e100em").is_empty());
+        assert!(parse_declarations("font-size: -1px; font-size: -1%; font-size: -1em; font-size: -1rem; font-size: NaN%; font-size: 1e100em; font-size: 1e100rem").is_empty());
     }
 
     #[test]

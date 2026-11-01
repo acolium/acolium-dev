@@ -1730,6 +1730,8 @@ fn compute_styles_with_resolver(
         display: Display::Block,
         ..ComputedStyle::default()
     };
+    let root_element = document_element(resolver_document);
+    let mut root_font_size = MEDIUM_FONT_SIZE_PX;
     let mut stack: Vec<(NodeId, ComputedStyle, bool, Option<NodeId>, bool)> =
         vec![(resolver_document.root(), root_style, false, None, false)];
 
@@ -1773,6 +1775,7 @@ fn compute_styles_with_resolver(
                     .parent()
                     .and_then(|parent| resolver_document.node(parent))
                     .is_some_and(|parent| matches!(parent.kind(), NodeKind::Element(_)));
+                let is_root_element = Some(node_id) == root_element;
                 let inherited_border = has_element_parent.then_some(inherited.border);
                 let mut cascade_scratch = CandidateScratch {
                     inherited_color: inherited.color,
@@ -1824,6 +1827,8 @@ fn compute_styles_with_resolver(
                     &mut computed,
                     InheritedValueBasis {
                         font_size: inherited.font_size,
+                        root_font_size,
+                        is_root_element,
                         line_height: inherited.line_height,
                         font_weight: inherited.font_weight,
                         italic: inherited.italic,
@@ -1949,6 +1954,8 @@ fn compute_styles_with_resolver(
                             &mut placeholder,
                             InheritedValueBasis {
                                 font_size: computed.font_size,
+                                root_font_size,
+                                is_root_element,
                                 line_height: computed.line_height,
                                 font_weight: computed.font_weight,
                                 italic: computed.italic,
@@ -1996,6 +2003,9 @@ fn compute_styles_with_resolver(
         };
         if hidden {
             computed.display = Display::None;
+        }
+        if Some(node_id) == root_element {
+            root_font_size = computed.font_size;
         }
         styles[node_id.index()] = computed;
 
@@ -2528,6 +2538,8 @@ impl AuthorStyleResolver for IndexedAuthorStyleResolver<'_> {
 #[derive(Clone, Copy)]
 struct InheritedValueBasis {
     font_size: f32,
+    root_font_size: f32,
+    is_root_element: bool,
     line_height: LineHeight,
     font_weight: u16,
     italic: bool,
@@ -2585,13 +2597,26 @@ fn apply_sorted_candidates(
     }
 }
 
-fn resolve_font_size(value: css::FontSizeValue, font_size_basis: f32) -> Option<f32> {
+fn resolve_font_size(
+    value: css::FontSizeValue,
+    font_size_basis: f32,
+    root_font_size: f32,
+    is_root_element: bool,
+) -> Option<f32> {
     let resolved = match value {
         css::FontSizeValue::Length(value) => f64::from(value),
         css::FontSizeValue::Percentage(value) => {
             f64::from(font_size_basis) * f64::from(value) / 100.0
         }
         css::FontSizeValue::Em(value) => f64::from(font_size_basis) * f64::from(value),
+        css::FontSizeValue::Rem(value) => {
+            let root_font_size = if is_root_element {
+                MEDIUM_FONT_SIZE_PX
+            } else {
+                root_font_size
+            };
+            f64::from(root_font_size) * f64::from(value)
+        }
         css::FontSizeValue::AbsoluteKeyword(keyword) => {
             f64::from(MEDIUM_FONT_SIZE_PX)
                 * ABSOLUTE_FONT_SIZE_SCALES[absolute_font_size_keyword_index(keyword)]
@@ -3036,7 +3061,12 @@ fn apply_property(
             scratch.position_offsets.bottom = Some(PositionOffsetValue::Percentage(value))
         }
         Property::FontSize(value) => {
-            if let Some(value) = resolve_font_size(value, inherited_values.font_size) {
+            if let Some(value) = resolve_font_size(
+                value,
+                inherited_values.font_size,
+                inherited_values.root_font_size,
+                inherited_values.is_root_element,
+            ) {
                 style.font_size = value;
             }
         }
@@ -5630,6 +5660,46 @@ mod tests {
                 .get(node_with_id(&document, "overflow-percent"))
                 .font_size,
             1e38
+        );
+    }
+
+    #[test]
+    fn rem_font_sizes_resolve_from_the_root_and_use_the_initial_root_basis() {
+        let document = parse(
+            "<html id='root'><head><style>#root { font-size: 2rem; } #parent { font-size: 40px; } #rem { font-size: 1.5rem; } #important { font-size: 1rem !important; font-size: 2em; } #negative { font-size: 12px; font-size: -1rem; } #overflow { font-size: 12px; font-size: 1e38rem; }</style></head><body><div id='parent'><span id='rem'></span><span id='important'></span><span id='negative'></span><span id='overflow'></span></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+
+        assert_eq!(styles.get(node_with_id(&document, "root")).font_size, 32.0);
+        assert_eq!(
+            styles.get(node_with_id(&document, "parent")).font_size,
+            40.0
+        );
+        assert_eq!(styles.get(node_with_id(&document, "rem")).font_size, 48.0);
+        assert_eq!(
+            styles.get(node_with_id(&document, "important")).font_size,
+            32.0
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "negative")).font_size,
+            12.0
+        );
+        assert_eq!(
+            styles.get(node_with_id(&document, "overflow")).font_size,
+            12.0
+        );
+
+        let resized_root = parse(
+            "<html style='font-size:20px'><body><span id='rem' style='font-size:1.5rem'></span></body></html>",
+        )
+        .unwrap();
+        let resized_styles = compute_styles(&resized_root);
+        assert_eq!(
+            resized_styles
+                .get(node_with_id(&resized_root, "rem"))
+                .font_size,
+            30.0
         );
     }
 

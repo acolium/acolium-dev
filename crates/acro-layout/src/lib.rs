@@ -9431,6 +9431,32 @@ mod tests {
     }
 
     #[test]
+    fn rem_font_size_reaches_text_layout_metrics() {
+        let document = parse(
+            "<html style='font-size:20px'><body><span style='font-size:1.5rem'>rem</span></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let text_node = document
+            .node_ids()
+            .find(|id| {
+                matches!(document.node(*id).map(|node| node.kind()), Some(NodeKind::Text(text)) if &**text == "rem")
+            })
+            .unwrap();
+
+        let layout =
+            layout_document(&document, &styles, Size::new(320.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == text_node)
+            .unwrap();
+
+        assert_eq!(fragment.font_size, 30.0);
+        assert_eq!(fragment.rect.size.width, 45.0);
+    }
+
+    #[test]
     fn absolute_font_size_keyword_reaches_text_layout_metrics() {
         let document = parse("<span style='font-size:x-large'>absolute</span>").unwrap();
         let styles = compute_styles(&document);
