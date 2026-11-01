@@ -17297,6 +17297,26 @@ mod tests {
     }
 
     #[test]
+    fn font_relative_border_widths_reach_block_box_geometry() {
+        let document = parse(
+            "<html style='font-size:20px'><body><div id='relative' style='width:60px;height:40px;font-size:10px;border-style:solid;border-width:1em 2rem 3em 4rem'>content</div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let relative = node_with_id(&document, "relative");
+        let layout =
+            layout_document(&document, &styles, Size::new(240.0, 160.0), &FixedMeasurer).unwrap();
+        let block = layout
+            .boxes
+            .iter()
+            .find(|fragment| fragment.node == relative)
+            .unwrap();
+
+        assert_eq!(block.rect.size, Size::new(180.0, 80.0));
+        assert_eq!(block.border.used_widths(), [10.0, 40.0, 30.0, 80.0]);
+    }
+
+    #[test]
     fn per_side_border_styles_only_add_solid_sides_to_box_geometry() {
         let document = parse(
             "<div style='width:60px;height:40px;margin:4px 5px 6px 7px;padding:6px 8px;border-style:solid hidden none solid;border-width:1px 2px 3px 4px'>content</div>",

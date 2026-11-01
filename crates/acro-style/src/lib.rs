@@ -2562,7 +2562,7 @@ fn apply_sorted_candidates(
     candidates: &mut [CascadeCandidate],
     scratch: &mut CandidateScratch,
 ) {
-    // Same-element font-relative spacing needs the winning font size before its declaration.
+    // Same-element font-relative spacing and border widths use the winning font size.
     candidates.sort_by_key(|candidate| {
         (
             !matches!(
@@ -2930,25 +2930,41 @@ fn apply_property(
                 .inherited_border
                 .map_or(3.0, |border| border.used_widths()[0]);
         }
-        Property::BorderTopWidth(value) => style.border.widths[0] = value,
+        Property::BorderTopWidth(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.border.widths[0] = value;
+            }
+        }
         Property::BorderRightWidthInherit => {
             style.border.widths[1] = scratch
                 .inherited_border
                 .map_or(3.0, |border| border.used_widths()[1]);
         }
-        Property::BorderRightWidth(value) => style.border.widths[1] = value,
+        Property::BorderRightWidth(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.border.widths[1] = value;
+            }
+        }
         Property::BorderBottomWidthInherit => {
             style.border.widths[2] = scratch
                 .inherited_border
                 .map_or(3.0, |border| border.used_widths()[2]);
         }
-        Property::BorderBottomWidth(value) => style.border.widths[2] = value,
+        Property::BorderBottomWidth(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.border.widths[2] = value;
+            }
+        }
         Property::BorderLeftWidthInherit => {
             style.border.widths[3] = scratch
                 .inherited_border
                 .map_or(3.0, |border| border.used_widths()[3]);
         }
-        Property::BorderLeftWidth(value) => style.border.widths[3] = value,
+        Property::BorderLeftWidth(value) => {
+            if let Some(value) = resolve_spacing_length(value, style.font_size, inherited_values) {
+                style.border.widths[3] = value;
+            }
+        }
         Property::BorderRadiusInherit => {
             style.border_radii = scratch
                 .inherited_border_radii
@@ -7944,6 +7960,22 @@ mod tests {
             [Color::rgb(255, 165, 0); 4]
         );
         assert_eq!(style_for("keyword-shorthand").border.widths, [5.0; 4]);
+    }
+
+    #[test]
+    fn font_relative_border_widths_use_final_element_and_root_font_sizes() {
+        let document = parse(
+            "<html id='root' style='font-size:20px;border-style:solid;border-width:1em 1rem'><body id='parent' style='font-size:10px;border-style:solid;border-width:1em 2rem 3em 4rem'><div id='child' style='font-size:30px;border:1em solid blue;border-left-width:2em'></div><div id='cascade' style='font-size:30px;border-width:1em 1rem 2em 3rem;border-top-width:2rem;border-top-width:3em !important;border-right-width:4em !important;border-right-width:5rem'></div><div id='overflow' style='font-size:3e38px;border-style:solid;border-top-width:5px;border-top-width:2em'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let border_for = |target: &str| styles.get(node_with_id(&document, target)).border;
+
+        assert_eq!(border_for("root").widths, [20.0; 4]);
+        assert_eq!(border_for("parent").widths, [10.0, 40.0, 30.0, 80.0]);
+        assert_eq!(border_for("child").widths, [30.0, 30.0, 30.0, 60.0]);
+        assert_eq!(border_for("cascade").widths, [90.0, 120.0, 60.0, 60.0]);
+        assert_eq!(border_for("overflow").widths[0], 5.0);
     }
 
     #[test]

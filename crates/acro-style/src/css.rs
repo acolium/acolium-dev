@@ -74,13 +74,13 @@ pub(super) enum Property {
     BorderLeftStyleInherit,
     BorderWidths([f32; 4]),
     BorderWidthsInherit,
-    BorderTopWidth(f32),
+    BorderTopWidth(SpacingLength),
     BorderTopWidthInherit,
-    BorderRightWidth(f32),
+    BorderRightWidth(SpacingLength),
     BorderRightWidthInherit,
-    BorderBottomWidth(f32),
+    BorderBottomWidth(SpacingLength),
     BorderBottomWidthInherit,
-    BorderLeftWidth(f32),
+    BorderLeftWidth(SpacingLength),
     BorderLeftWidthInherit,
     BorderRadiusInherit,
     BorderTopLeftRadiusInherit,
@@ -3610,17 +3610,14 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             {
                 vec![Property::BorderWidths([3.0; 4])]
             }
-            "border-width" => parse_border_widths(value)
-                .map(Property::BorderWidths)
-                .into_iter()
-                .collect(),
+            "border-width" => parse_border_width_properties(value).unwrap_or_default(),
             "border-top-width" if value.eq_ignore_ascii_case("inherit") => {
                 vec![Property::BorderTopWidthInherit]
             }
             "border-top-width"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
-                vec![Property::BorderTopWidth(3.0)]
+                vec![Property::BorderTopWidth(SpacingLength::Absolute(3.0))]
             }
             "border-top-width" => parse_border_width_value(value)
                 .map(Property::BorderTopWidth)
@@ -3632,7 +3629,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "border-right-width"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
-                vec![Property::BorderRightWidth(3.0)]
+                vec![Property::BorderRightWidth(SpacingLength::Absolute(3.0))]
             }
             "border-right-width" => parse_border_width_value(value)
                 .map(Property::BorderRightWidth)
@@ -3644,7 +3641,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "border-bottom-width"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
-                vec![Property::BorderBottomWidth(3.0)]
+                vec![Property::BorderBottomWidth(SpacingLength::Absolute(3.0))]
             }
             "border-bottom-width" => parse_border_width_value(value)
                 .map(Property::BorderBottomWidth)
@@ -3656,7 +3653,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "border-left-width"
                 if value.eq_ignore_ascii_case("initial") || value.eq_ignore_ascii_case("unset") =>
             {
-                vec![Property::BorderLeftWidth(3.0)]
+                vec![Property::BorderLeftWidth(SpacingLength::Absolute(3.0))]
             }
             "border-left-width" => parse_border_width_value(value)
                 .map(Property::BorderLeftWidth)
@@ -3665,9 +3662,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             "border" if value.eq_ignore_ascii_case("inherit") => {
                 vec![Property::BorderInherit]
             }
-            "border" => parse_border_shorthand(value)
-                .map(|properties| properties.into_iter().collect())
-                .unwrap_or_default(),
+            "border" => parse_border_shorthand(value).unwrap_or_default(),
             "border-top" if value.eq_ignore_ascii_case("inherit") => {
                 vec![Property::BorderTopInherit]
             }
@@ -5305,21 +5300,27 @@ fn parse_border_styles(source: &str) -> Option<[BorderStyle; 4]> {
     }
 }
 
-fn parse_border_width_value(source: &str) -> Option<f32> {
+fn parse_border_width_value(source: &str) -> Option<SpacingLength> {
     let source = trim_css_whitespace(source);
     if source.eq_ignore_ascii_case("thin") {
-        Some(1.0)
+        Some(SpacingLength::Absolute(1.0))
     } else if source.eq_ignore_ascii_case("medium") {
-        Some(3.0)
+        Some(SpacingLength::Absolute(3.0))
     } else if source.eq_ignore_ascii_case("thick") {
-        Some(5.0)
+        Some(SpacingLength::Absolute(5.0))
     } else {
         parse_length(source, false)
+            .map(SpacingLength::Absolute)
+            .or_else(|| parse_spacing_rem(source, false))
+            .or_else(|| parse_spacing_em(source, false))
     }
 }
 
 fn parse_outline_width_value(source: &str) -> Option<f32> {
-    parse_border_width_value(source).filter(|width| *width <= MAX_OUTLINE_WIDTH_PX)
+    match parse_border_width_value(source)? {
+        SpacingLength::Absolute(width) if width <= MAX_OUTLINE_WIDTH_PX => Some(width),
+        _ => None,
+    }
 }
 
 fn parse_outline_offset_value(source: &str) -> Option<f32> {
@@ -5376,22 +5377,27 @@ fn parse_outline_components(source: &str) -> Option<(f32, OutlineStyle, Option<C
     Some((width, style, color))
 }
 
-fn parse_border_shorthand(source: &str) -> Option<[Property; 3]> {
+fn parse_border_shorthand(source: &str) -> Option<Vec<Property>> {
     let (width, style, color) = if is_initial_or_unset(source) {
-        (3.0, BorderStyle::None, None)
+        (SpacingLength::Absolute(3.0), BorderStyle::None, None)
     } else {
         parse_border_components(source)?
     };
-    Some([
-        Property::BorderWidths([width; 4]),
-        Property::BorderStyles([style; 4]),
-        Property::BorderColor([color; 4]),
-    ])
+    let capacity = if matches!(width, SpacingLength::Absolute(_)) {
+        3
+    } else {
+        6
+    };
+    let mut properties = Vec::with_capacity(capacity);
+    push_border_width_properties(&mut properties, width);
+    properties.push(Property::BorderStyles([style; 4]));
+    properties.push(Property::BorderColor([color; 4]));
+    Some(properties)
 }
 
 fn parse_border_side_shorthand(source: &str, side: usize) -> Option<[Property; 3]> {
     let (width, style, color) = if is_initial_or_unset(source) {
-        (3.0, BorderStyle::None, None)
+        (SpacingLength::Absolute(3.0), BorderStyle::None, None)
     } else {
         parse_border_components(source)?
     };
@@ -5424,14 +5430,14 @@ fn is_initial_or_unset(source: &str) -> bool {
     source.eq_ignore_ascii_case("initial") || source.eq_ignore_ascii_case("unset")
 }
 
-fn parse_border_components(source: &str) -> Option<(f32, BorderStyle, Option<Color>)> {
+fn parse_border_components(source: &str) -> Option<(SpacingLength, BorderStyle, Option<Color>)> {
     let mut components = [""; 3];
     let component_count = split_top_level_components(source, &mut components)?;
     if component_count == 0 {
         return None;
     }
 
-    let mut width = 3.0;
+    let mut width = SpacingLength::Absolute(3.0);
     let mut style = BorderStyle::None;
     let mut color = None;
     let mut saw_width = false;
@@ -5474,8 +5480,8 @@ fn parse_border_components(source: &str) -> Option<(f32, BorderStyle, Option<Col
     Some((width, style, color.unwrap_or(None)))
 }
 
-fn parse_border_widths(source: &str) -> Option<[f32; 4]> {
-    let mut values = [0.0; 4];
+fn parse_border_widths(source: &str) -> Option<[SpacingLength; 4]> {
+    let mut values = [SpacingLength::Absolute(0.0); 4];
     let mut count = 0;
     for value in source.split_ascii_whitespace() {
         let slot = values.get_mut(count)?;
@@ -5490,6 +5496,40 @@ fn parse_border_widths(source: &str) -> Option<[f32; 4]> {
         _ => return None,
     }
     Some(values)
+}
+
+fn parse_border_width_properties(source: &str) -> Option<Vec<Property>> {
+    let widths = parse_border_widths(source)?;
+    if let [
+        SpacingLength::Absolute(top),
+        SpacingLength::Absolute(right),
+        SpacingLength::Absolute(bottom),
+        SpacingLength::Absolute(left),
+    ] = widths
+    {
+        return Some(vec![Property::BorderWidths([top, right, bottom, left])]);
+    }
+
+    let [top, right, bottom, left] = widths;
+    Some(vec![
+        Property::BorderTopWidth(top),
+        Property::BorderRightWidth(right),
+        Property::BorderBottomWidth(bottom),
+        Property::BorderLeftWidth(left),
+    ])
+}
+
+fn push_border_width_properties(properties: &mut Vec<Property>, width: SpacingLength) {
+    if let SpacingLength::Absolute(width) = width {
+        properties.push(Property::BorderWidths([width; 4]));
+    } else {
+        properties.extend([
+            Property::BorderTopWidth(width),
+            Property::BorderRightWidth(width),
+            Property::BorderBottomWidth(width),
+            Property::BorderLeftWidth(width),
+        ]);
+    }
 }
 
 const ABSOLUTE_LENGTH_UNITS: [(&str, f64); 7] = [
@@ -7287,10 +7327,10 @@ mod tests {
             [
                 Property::BorderWidths([3.0; 4]),
                 Property::BorderWidths([3.0; 4]),
-                Property::BorderTopWidth(3.0),
-                Property::BorderRightWidth(3.0),
-                Property::BorderBottomWidth(3.0),
-                Property::BorderLeftWidth(3.0),
+                Property::BorderTopWidth(SpacingLength::Absolute(3.0)),
+                Property::BorderRightWidth(SpacingLength::Absolute(3.0)),
+                Property::BorderBottomWidth(SpacingLength::Absolute(3.0)),
+                Property::BorderLeftWidth(SpacingLength::Absolute(3.0)),
             ]
         );
         assert!(parse_declarations(
@@ -7378,16 +7418,16 @@ mod tests {
                 Property::BorderWidths([3.0; 4]),
                 Property::BorderStyles([BorderStyle::None; 4]),
                 Property::BorderColor([None; 4]),
-                Property::BorderTopWidth(3.0),
+                Property::BorderTopWidth(SpacingLength::Absolute(3.0)),
                 Property::BorderTopStyle(BorderStyle::None),
                 Property::BorderTopColor(None),
-                Property::BorderRightWidth(3.0),
+                Property::BorderRightWidth(SpacingLength::Absolute(3.0)),
                 Property::BorderRightStyle(BorderStyle::None),
                 Property::BorderRightColor(None),
-                Property::BorderBottomWidth(3.0),
+                Property::BorderBottomWidth(SpacingLength::Absolute(3.0)),
                 Property::BorderBottomStyle(BorderStyle::None),
                 Property::BorderBottomColor(None),
-                Property::BorderLeftWidth(3.0),
+                Property::BorderLeftWidth(SpacingLength::Absolute(3.0)),
                 Property::BorderLeftStyle(BorderStyle::None),
                 Property::BorderLeftColor(None),
             ]
@@ -7466,9 +7506,9 @@ mod tests {
             ),
             [
                 Property::BorderWidths([1.0, 3.0, 5.0, 0.0]),
-                Property::BorderTopWidth(1.0),
-                Property::BorderRightWidth(3.0),
-                Property::BorderBottomWidth(5.0),
+                Property::BorderTopWidth(SpacingLength::Absolute(1.0)),
+                Property::BorderRightWidth(SpacingLength::Absolute(3.0)),
+                Property::BorderBottomWidth(SpacingLength::Absolute(5.0)),
             ]
         );
     }
@@ -7480,11 +7520,41 @@ mod tests {
                 "border-top-width: 1px; border-right-width: 2PX; border-bottom-width: 0; border-left-width: -1px; border-top-width: hairline; border-right-width: 4%;"
             ),
             [
-                Property::BorderTopWidth(1.0),
-                Property::BorderRightWidth(2.0),
-                Property::BorderBottomWidth(0.0),
+                Property::BorderTopWidth(SpacingLength::Absolute(1.0)),
+                Property::BorderRightWidth(SpacingLength::Absolute(2.0)),
+                Property::BorderBottomWidth(SpacingLength::Absolute(0.0)),
             ]
         );
+    }
+
+    #[test]
+    fn parses_font_relative_border_widths_and_expands_shorthands() {
+        assert_eq!(
+            parse_declarations(
+                "border-width: 1EM 2Rem 3em 4REM; border-top-width: 1.5em; border-right-width: 2rem; border: 2em solid red; border-bottom: 3rem solid blue;"
+            ),
+            [
+                Property::BorderTopWidth(SpacingLength::Em(1.0)),
+                Property::BorderRightWidth(SpacingLength::Rem(2.0)),
+                Property::BorderBottomWidth(SpacingLength::Em(3.0)),
+                Property::BorderLeftWidth(SpacingLength::Rem(4.0)),
+                Property::BorderTopWidth(SpacingLength::Em(1.5)),
+                Property::BorderRightWidth(SpacingLength::Rem(2.0)),
+                Property::BorderTopWidth(SpacingLength::Em(2.0)),
+                Property::BorderRightWidth(SpacingLength::Em(2.0)),
+                Property::BorderBottomWidth(SpacingLength::Em(2.0)),
+                Property::BorderLeftWidth(SpacingLength::Em(2.0)),
+                Property::BorderStyles([BorderStyle::Solid; 4]),
+                Property::BorderColor([Some(Color::rgb(255, 0, 0)); 4]),
+                Property::BorderBottomWidth(SpacingLength::Rem(3.0)),
+                Property::BorderBottomStyle(BorderStyle::Solid),
+                Property::BorderBottomColor(Some(Color::rgb(0, 0, 255))),
+            ]
+        );
+        assert!(parse_declarations(
+            "border-width: -1em; border-top-width: -1rem; border: -2em solid red; border-bottom: -3rem solid blue;"
+        )
+        .is_empty());
     }
 
     #[test]
@@ -7658,16 +7728,16 @@ mod tests {
                 "border-top: rgb(1, 2, 3) solid 2px; border-right: currentColor 0; border-bottom: solid; border-left: red;"
             ),
             [
-                Property::BorderTopWidth(2.0),
+                Property::BorderTopWidth(SpacingLength::Absolute(2.0)),
                 Property::BorderTopStyle(BorderStyle::Solid),
                 Property::BorderTopColor(Some(Color::rgb(1, 2, 3))),
-                Property::BorderRightWidth(0.0),
+                Property::BorderRightWidth(SpacingLength::Absolute(0.0)),
                 Property::BorderRightStyle(BorderStyle::None),
                 Property::BorderRightColor(None),
-                Property::BorderBottomWidth(3.0),
+                Property::BorderBottomWidth(SpacingLength::Absolute(3.0)),
                 Property::BorderBottomStyle(BorderStyle::Solid),
                 Property::BorderBottomColor(None),
-                Property::BorderLeftWidth(3.0),
+                Property::BorderLeftWidth(SpacingLength::Absolute(3.0)),
                 Property::BorderLeftStyle(BorderStyle::None),
                 Property::BorderLeftColor(Some(Color::rgb(255, 0, 0))),
             ]

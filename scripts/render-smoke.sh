@@ -17,7 +17,8 @@ viewport_calc_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-viewport-calc-render-smo
 font_size_rem_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-size-rem-render-smoke.XXXXXX")
 rem_spacing_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-rem-spacing-render-smoke.XXXXXX")
 em_spacing_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-em-spacing-render-smoke.XXXXXX")
-trap 'rm -f "$actual" "$absolute_actual" "$fixed_actual" "$gap_actual" "$textarea_actual" "$word_spacing_actual" "$letter_spacing_actual" "$viewport_sizing_actual" "$viewport_calc_actual" "$font_size_rem_actual" "$rem_spacing_actual" "$em_spacing_actual"' EXIT HUP INT TERM
+font_relative_border_widths_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-relative-border-widths-render-smoke.XXXXXX")
+trap 'rm -f "$actual" "$absolute_actual" "$fixed_actual" "$gap_actual" "$textarea_actual" "$word_spacing_actual" "$letter_spacing_actual" "$viewport_sizing_actual" "$viewport_calc_actual" "$font_size_rem_actual" "$rem_spacing_actual" "$em_spacing_actual" "$font_relative_border_widths_actual"' EXIT HUP INT TERM
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/basic.html --dump >"$actual"
 diff -u tests/fixtures/basic.trace "$actual"
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/absolute-position.html --dump >"$absolute_actual"
@@ -42,4 +43,6 @@ cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/rem-spac
 diff -u tests/fixtures/rem-spacing.trace "$rem_spacing_actual"
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/em-spacing.html --dump >"$em_spacing_actual"
 diff -u tests/fixtures/em-spacing.trace "$em_spacing_actual"
+cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/font-relative-border-widths.html --dump >"$font_relative_border_widths_actual"
+diff -u tests/fixtures/font-relative-border-widths.trace "$font_relative_border_widths_actual"
 printf 'render traces match fixtures\n'
