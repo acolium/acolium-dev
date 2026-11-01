@@ -5,6 +5,7 @@
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Latest source commit: `ee24bbfcfdad4636fca57c922a15fb36ad84c7ca` (`style: resolve rem font sizes from document root`), parent `1d27fdcaf1a5769a851c6cc63c13b89e4d6c1cf1` (`style: support vmin and vmax sizing units`).
 - `ee24bbfc` received exact-SHA GPT-6 Luna High ACCEPT from `/root/review_rem_root_commit`, with no actionable findings. The reviewer verified root/descendant semantics, overflow fallback, cascade behavior, tests, trace, performance claims, `git show --check`, focused font-size tests and render smoke.
+- Latest repository HEAD before this handover correction: `1df913e0` (`docs: plan viewport calc sizing support`). Its exact GPT-6 Luna High review by `/root/review_calc_plan_commit` found one P2 bookkeeping omission: the plan did not name that separate handover commit as repository HEAD. This correction records the missing head/review state; the reviewer found the `rem` evidence, scope, limits and next target accurate.
 - Earlier commits `1d27fdca` and `09cdd987` also received exact GPT-6 Luna High ACCEPT reviews. The branch is local-only; hosted CI is prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
@@ -19,6 +20,7 @@
 - `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/render-smoke.sh` matched the `font-size-rem.trace` and all existing traces.
 - `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0: all-target workspace checks, workspace unit/doc/example tests and strict Clippy passed. One live HTTPS acceptance test was ignored because it requires network access.
 - `cargo +1.95.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check ee24bbfc` passed.
+- The `1df913e0` handover commit was checked with `git show --check 1df913e0`; its reviewer returned the P2 above, which this follow-up corrects.
 - A separate native demo interaction check with synthetic CUA confirmed checkbox click, text paste, reload reset and trusted-fixture link navigation. Direct keyboard text entry remained inconclusive; no font-size-specific native pixel capture or external-browser comparison was performed.
 
 ### Before/after observations, known risks and stop point
