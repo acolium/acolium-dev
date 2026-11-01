@@ -4,6 +4,7 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`. Latest source commit: `56387f38eaee787e7b6a2513fea7787975ba3171` (`style: support font-relative text indentation`), parent `06e5b363a3b6ded58dc87672d280d4581c368bbd`.
 - The exact source commit received GPT-6 Luna High ACCEPT with no actionable findings. The reviewer inspected parser/calc grammar and bounds, cascade/final-font semantics, computed inheritance, percentages, fallback and importance, first-line layout, fixture wiring, docs and performance risks; it independently passed 378 focused style tests, 266 focused layout tests, render smoke and `git diff --check HEAD^ HEAD`.
+- Handover commit `a8d4fc574f0c13719a0bbe11dddf8883f3501558` (`docs: hand over text-indent and native input check`), parent `56387f38eaee787e7b6a2513fea7787975ba3171`, received exact GPT-6 Luna High ACCEPT with no findings. The reviewer checked both changed documents, the source identity, native-interaction evidence, bounded next target and PR/CI state; it ran no tests or checks.
 - The previous outline source commit `a09a158f92152f7d96831b43cf988a7253ee0d9c` and its handover are recorded below. All source commits in the current sequence have exact-SHA review before the next commit.
 - The branch is local-only with no pull request. Hosted CI is prohibited; `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
