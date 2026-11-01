@@ -4451,6 +4451,10 @@ fn parse_justify_content_value(source: &str) -> Option<JustifyContent> {
             JustifyContent::FlexStart
         } else if position.eq_ignore_ascii_case("flex-end") {
             JustifyContent::FlexEnd
+        } else if position.eq_ignore_ascii_case("left") {
+            JustifyContent::Left
+        } else if position.eq_ignore_ascii_case("right") {
+            JustifyContent::Right
         } else {
             return None;
         };
@@ -4460,11 +4464,15 @@ fn parse_justify_content_value(source: &str) -> Option<JustifyContent> {
             (true, JustifyContent::End) => Some(JustifyContent::SafeEnd),
             (true, JustifyContent::FlexStart) => Some(JustifyContent::SafeFlexStart),
             (true, JustifyContent::FlexEnd) => Some(JustifyContent::SafeFlexEnd),
+            (true, JustifyContent::Left) => Some(JustifyContent::SafeLeft),
+            (true, JustifyContent::Right) => Some(JustifyContent::SafeRight),
             (false, JustifyContent::Center) => Some(JustifyContent::UnsafeCenter),
             (false, JustifyContent::Start) => Some(JustifyContent::UnsafeStart),
             (false, JustifyContent::End) => Some(JustifyContent::UnsafeEnd),
             (false, JustifyContent::FlexStart) => Some(JustifyContent::UnsafeFlexStart),
             (false, JustifyContent::FlexEnd) => Some(JustifyContent::UnsafeFlexEnd),
+            (false, JustifyContent::Left) => Some(JustifyContent::UnsafeLeft),
+            (false, JustifyContent::Right) => Some(JustifyContent::UnsafeRight),
             _ => unreachable!("only positional alignment keywords were parsed"),
         };
     }
@@ -4479,6 +4487,10 @@ fn parse_justify_content_value(source: &str) -> Option<JustifyContent> {
         Some(JustifyContent::Center)
     } else if first.eq_ignore_ascii_case("flex-end") {
         Some(JustifyContent::FlexEnd)
+    } else if first.eq_ignore_ascii_case("left") {
+        Some(JustifyContent::Left)
+    } else if first.eq_ignore_ascii_case("right") {
+        Some(JustifyContent::Right)
     } else if first.eq_ignore_ascii_case("end") {
         Some(JustifyContent::End)
     } else if first.eq_ignore_ascii_case("space-between") {
@@ -8424,7 +8436,7 @@ mod tests {
     fn parses_justify_content_alignment_and_css_wide_values() {
         assert_eq!(
             parse_declarations(
-                "justify-content: INITIAL; justify-content: UNSET; justify-content: InHeRiT; justify-content: \tNORMAL\u{000c}; justify-content: flex-start; justify-content: start; justify-content: \tSaFe  center\u{000c}; justify-content: UNSAFE end; justify-content: safe flex-start; justify-content: unsafe FLEX-END"
+                "justify-content: INITIAL; justify-content: UNSET; justify-content: InHeRiT; justify-content: \tNORMAL\u{000c}; justify-content: flex-start; justify-content: start; justify-content: \tSaFe  center\u{000c}; justify-content: UNSAFE end; justify-content: safe flex-start; justify-content: unsafe FLEX-END; justify-content: LEFT; justify-content: Right; justify-content: SAFE left; justify-content: UNSAFE RIGHT"
             ),
             [
                 Property::JustifyContent(JustifyContent::Normal),
@@ -8437,10 +8449,14 @@ mod tests {
                 Property::JustifyContent(JustifyContent::UnsafeEnd),
                 Property::JustifyContent(JustifyContent::SafeFlexStart),
                 Property::JustifyContent(JustifyContent::UnsafeFlexEnd),
+                Property::JustifyContent(JustifyContent::Left),
+                Property::JustifyContent(JustifyContent::Right),
+                Property::JustifyContent(JustifyContent::SafeLeft),
+                Property::JustifyContent(JustifyContent::UnsafeRight),
             ]
         );
         assert!(parse_declarations(
-            "justify-content: initial start; justify-content: inherit flex-start; justify-content: unset center; justify-content: safe; justify-content: unsafe; justify-content: safe space-between; justify-content: safe left; justify-content: safe center end; justify-content: revert; justify-content: revert-layer"
+            "justify-content: initial start; justify-content: inherit flex-start; justify-content: unset center; justify-content: safe; justify-content: unsafe; justify-content: safe space-between; justify-content: safe left right; justify-content: left center; justify-content: safe center end; justify-content: revert; justify-content: revert-layer"
         )
         .is_empty());
     }

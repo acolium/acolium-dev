@@ -73,13 +73,18 @@ fn run_case(case: &str, item_count: usize, options: CaseOptions, order_items: bo
     } else {
         ""
     };
+    let justify_content = match case {
+        "flex-justify-left" | "flex-reverse-justify-left" => "left",
+        "flex-justify-right" | "flex-reverse-justify-right" => "right",
+        _ => "space-between",
+    };
     let align_content = match case {
         "flex-wrap-definite-start" => "align-content:flex-start;",
         "flex-wrap-definite-stretch" => "align-content:stretch;",
         _ => "",
     };
     let mut source = format!(
-        "<div style='display:{};width:{width}px;{height}{direction}{wrap}{gap}{align_content}justify-content:space-between'>",
+        "<div style='display:{};width:{width}px;{height}{direction}{wrap}{gap}{align_content}justify-content:{justify_content}'>",
         options.display,
     );
     for index in 0..item_count {
@@ -216,6 +221,66 @@ fn main() {
             CaseOptions {
                 display: "flex",
                 definite_height: false,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+                wrap_reverse: false,
+                row_reverse: true,
+            },
+        ),
+        (
+            "flex-justify-left",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+                wrap_reverse: false,
+                row_reverse: false,
+            },
+        ),
+        (
+            "flex-justify-right",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+                wrap_reverse: false,
+                row_reverse: false,
+            },
+        ),
+        (
+            "flex-reverse-justify-left",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
+                gap: false,
+                grow: false,
+                basis: false,
+                shrink: false,
+                overflow: false,
+                wrapped: false,
+                wrap_reverse: false,
+                row_reverse: true,
+            },
+        ),
+        (
+            "flex-reverse-justify-right",
+            CaseOptions {
+                display: "flex",
+                definite_height: true,
                 gap: false,
                 grow: false,
                 basis: false,

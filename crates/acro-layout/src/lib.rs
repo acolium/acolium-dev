@@ -5234,11 +5234,15 @@ fn justify_content_offsets(
         JustifyContent::SafeEnd => (JustifyContent::End, true),
         JustifyContent::SafeFlexStart => (JustifyContent::FlexStart, true),
         JustifyContent::SafeFlexEnd => (JustifyContent::FlexEnd, true),
+        JustifyContent::SafeLeft => (JustifyContent::Left, true),
+        JustifyContent::SafeRight => (JustifyContent::Right, true),
         JustifyContent::UnsafeCenter => (JustifyContent::Center, false),
         JustifyContent::UnsafeStart => (JustifyContent::Start, false),
         JustifyContent::UnsafeEnd => (JustifyContent::End, false),
         JustifyContent::UnsafeFlexStart => (JustifyContent::FlexStart, false),
         JustifyContent::UnsafeFlexEnd => (JustifyContent::FlexEnd, false),
+        JustifyContent::UnsafeLeft => (JustifyContent::Left, false),
+        JustifyContent::UnsafeRight => (JustifyContent::Right, false),
         value => (value, false),
     };
     let justify_content = if safe && free_space < 0.0 {
@@ -5255,17 +5259,25 @@ fn justify_content_offsets(
         JustifyContent::End if reversed => 0.0,
         JustifyContent::End => free_space,
         JustifyContent::FlexEnd => free_space,
+        JustifyContent::Left if reversed => free_space,
+        JustifyContent::Left => 0.0,
+        JustifyContent::Right if reversed => 0.0,
+        JustifyContent::Right => free_space,
         JustifyContent::Center => free_space / 2.0,
         JustifyContent::SafeCenter
         | JustifyContent::SafeStart
         | JustifyContent::SafeEnd
         | JustifyContent::SafeFlexStart
         | JustifyContent::SafeFlexEnd
+        | JustifyContent::SafeLeft
+        | JustifyContent::SafeRight
         | JustifyContent::UnsafeCenter
         | JustifyContent::UnsafeStart
         | JustifyContent::UnsafeEnd
         | JustifyContent::UnsafeFlexStart
-        | JustifyContent::UnsafeFlexEnd => {
+        | JustifyContent::UnsafeFlexEnd
+        | JustifyContent::UnsafeLeft
+        | JustifyContent::UnsafeRight => {
             unreachable!("overflow modifiers are normalized before offset calculation")
         }
         JustifyContent::SpaceAround if free_space > 0.0 && item_count > 0 => {
@@ -5286,16 +5298,22 @@ fn justify_content_offsets(
             | JustifyContent::Center
             | JustifyContent::End
             | JustifyContent::FlexEnd
+            | JustifyContent::Left
+            | JustifyContent::Right
             | JustifyContent::SafeCenter
             | JustifyContent::SafeStart
             | JustifyContent::SafeEnd
             | JustifyContent::SafeFlexStart
             | JustifyContent::SafeFlexEnd
+            | JustifyContent::SafeLeft
+            | JustifyContent::SafeRight
             | JustifyContent::UnsafeCenter
             | JustifyContent::UnsafeStart
             | JustifyContent::UnsafeEnd
             | JustifyContent::UnsafeFlexStart
-            | JustifyContent::UnsafeFlexEnd => 0.0,
+            | JustifyContent::UnsafeFlexEnd
+            | JustifyContent::UnsafeLeft
+            | JustifyContent::UnsafeRight => 0.0,
         }
     } else {
         0.0
@@ -9878,9 +9896,9 @@ mod tests {
     }
 
     #[test]
-    fn justify_content_inherit_preserves_flow_relative_end_in_row_reverse_layout() {
+    fn justify_content_inherit_preserves_flow_and_physical_alignment_in_row_reverse_layout() {
         let document = parse(
-            "<div id='parent' style='justify-content:end'><div id='row' style='display:flex;flex-direction:row-reverse;justify-content:inherit;width:100px'><div id='first' style='width:20px;height:10px;flex-shrink:0'></div><div id='second' style='width:20px;height:10px;flex-shrink:0'></div></div></div>",
+            "<div id='parent' style='justify-content:end'><div id='row' style='display:flex;flex-direction:row-reverse;justify-content:inherit;width:100px'><div id='first' style='width:20px;height:10px;flex-shrink:0'></div><div id='second' style='width:20px;height:10px;flex-shrink:0'></div></div></div><div id='physical-parent' style='justify-content:left'><div id='physical-row' style='display:flex;flex-direction:row-reverse;justify-content:inherit;width:100px'><div id='physical-first' style='width:20px;height:10px;flex-shrink:0'></div><div id='physical-second' style='width:20px;height:10px;flex-shrink:0'></div></div></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -9903,6 +9921,14 @@ mod tests {
         );
         assert_eq!(x("first"), 80.0);
         assert_eq!(x("second"), 60.0);
+        assert_eq!(
+            styles
+                .get(node_with_id(&document, "physical-row"))
+                .justify_content,
+            JustifyContent::Left
+        );
+        assert_eq!(x("physical-first"), 20.0);
+        assert_eq!(x("physical-second"), 0.0);
     }
 
     #[test]
@@ -10649,8 +10675,49 @@ mod tests {
     }
 
     #[test]
+    fn justify_content_left_and_right_align_physical_edges_in_rows() {
+        for (direction, justify, expected) in [
+            ("row", "left", [0.0, 20.0]),
+            ("row", "right", [60.0, 80.0]),
+            ("row-reverse", "left", [20.0, 0.0]),
+            ("row-reverse", "right", [80.0, 60.0]),
+        ] {
+            let source = format!(
+                "<div style='display:flex;flex-direction:{direction};width:100px;height:20px;justify-content:{justify}'><div id='first' style='width:20px;height:10px;flex-shrink:0'></div><div id='second' style='width:20px;height:10px;flex-shrink:0'></div></div>"
+            );
+            let document = parse(&source).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(120.0, 40.0), &FixedMeasurer)
+                    .unwrap();
+            let x = |id| {
+                layout
+                    .boxes
+                    .iter()
+                    .find(|fragment| fragment.node == node_with_id(&document, id))
+                    .unwrap()
+                    .rect
+                    .origin
+                    .x
+            };
+
+            assert_eq!(
+                [x("first"), x("second")],
+                expected,
+                "{direction}, {justify}"
+            );
+        }
+    }
+
+    #[test]
     fn justify_content_overflow_alignment_follows_safe_and_unsafe_modes() {
         for (direction, justify, expected) in [
+            ("row", "left", [0.0, 20.0]),
+            ("row", "right", [-10.0, 10.0]),
+            ("row", "safe left", [0.0, 20.0]),
+            ("row", "safe right", [0.0, 20.0]),
+            ("row", "unsafe left", [0.0, 20.0]),
+            ("row", "unsafe right", [-10.0, 10.0]),
             ("row", "center", [-5.0, 15.0]),
             ("row", "safe center", [0.0, 20.0]),
             ("row", "unsafe center", [-5.0, 15.0]),
@@ -10661,6 +10728,12 @@ mod tests {
             ("row", "safe flex-end", [0.0, 20.0]),
             ("row", "unsafe flex-end", [-10.0, 10.0]),
             ("row-reverse", "center", [15.0, -5.0]),
+            ("row-reverse", "left", [20.0, 0.0]),
+            ("row-reverse", "right", [10.0, -10.0]),
+            ("row-reverse", "safe left", [10.0, -10.0]),
+            ("row-reverse", "safe right", [10.0, -10.0]),
+            ("row-reverse", "unsafe left", [20.0, 0.0]),
+            ("row-reverse", "unsafe right", [10.0, -10.0]),
             ("row-reverse", "safe center", [10.0, -10.0]),
             ("row-reverse", "unsafe center", [15.0, -5.0]),
             ("row-reverse", "start", [20.0, 0.0]),

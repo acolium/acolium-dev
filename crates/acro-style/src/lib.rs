@@ -525,11 +525,17 @@ pub enum JustifyContent {
     SafeEnd,
     SafeFlexStart,
     SafeFlexEnd,
+    SafeLeft,
+    SafeRight,
     UnsafeCenter,
     UnsafeStart,
     UnsafeEnd,
     UnsafeFlexStart,
     UnsafeFlexEnd,
+    UnsafeLeft,
+    UnsafeRight,
+    Left,
+    Right,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
