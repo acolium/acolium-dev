@@ -10598,6 +10598,38 @@ mod tests {
     }
 
     #[test]
+    fn viewport_calc_sizing_tracks_viewport_rebuilds() {
+        let document = parse(
+            "<div id='target' style='width:calc(50vw - 10px);min-width:calc(20vmin + 2px);max-width:calc(80vmax);height:calc(25vh + 5px);min-height:calc(10vh);max-height:calc(50vw + 20px)'></div>",
+        )
+        .unwrap();
+        let rect_for = |viewport: Size| {
+            let styles = compute_styles_with_linked_stylesheets_for_viewport(
+                &document,
+                &[],
+                MediaViewport::new(viewport.width, viewport.height),
+            )
+            .unwrap();
+            let layout = layout_document(&document, &styles, viewport, &FixedMeasurer).unwrap();
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, "target"))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(
+            rect_for(Size::new(200.0, 120.0)),
+            Rect::new(0.0, 0.0, 90.0, 35.0)
+        );
+        assert_eq!(
+            rect_for(Size::new(400.0, 240.0)),
+            Rect::new(0.0, 0.0, 190.0, 65.0)
+        );
+    }
+
+    #[test]
     fn viewport_min_max_sizing_tracks_orientation_rebuilds() {
         let document = parse("<div id='target' style='width:10vmin;height:10vmax'></div>").unwrap();
         let rect_for = |viewport: Size| {

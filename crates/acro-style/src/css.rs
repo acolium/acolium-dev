@@ -4680,6 +4680,18 @@ fn parse_sizing_length(
     viewport: Option<MediaViewport>,
 ) -> Option<f32> {
     let source = trim_css_whitespace(source);
+    if has_calc_prefix(source) {
+        let px_value = parse_length_calc(source, |term| {
+            parse_absolute_length_calc_term(term)
+                .or_else(|| parse_viewport_calc_term(term, viewport))
+        })?;
+        if !px_value.is_finite() || (!allow_negative && px_value < 0.0) {
+            return None;
+        }
+        let value = px_value as f32;
+        return (value.is_finite() && (allow_negative || value >= 0.0)).then_some(value);
+    }
+
     let unit = ["vmin", "vmax", "vw", "vh"].into_iter().find(|unit| {
         source.len() >= unit.len()
             && source
@@ -4689,21 +4701,7 @@ fn parse_sizing_length(
     let Some(unit) = unit else {
         return parse_length(source, allow_negative);
     };
-    let viewport = viewport?;
-    let width_px = f64::from(viewport.width_px);
-    let height_px = f64::from(viewport.height_px);
-    let width_is_valid = width_px.is_finite() && width_px >= 0.0;
-    let height_is_valid = height_px.is_finite() && height_px >= 0.0;
-    let basis_px = match unit {
-        "vw" if width_is_valid => width_px,
-        "vh" if height_is_valid => height_px,
-        "vmin" if width_is_valid && height_is_valid => width_px.min(height_px),
-        "vmax" if width_is_valid && height_is_valid => width_px.max(height_px),
-        _ => return None,
-    };
-    if !basis_px.is_finite() {
-        return None;
-    }
+    let basis_px = viewport_percentage_basis_px(unit, viewport)?;
     let number_end = source.len().checked_sub(unit.len())?;
     let number_source = source.get(..number_end)?;
     let number = parse_css_number(number_source)?;
@@ -4716,6 +4714,40 @@ fn parse_sizing_length(
     }
     let value = value as f32;
     (value.is_finite() && (allow_negative || value >= 0.0)).then_some(value)
+}
+
+fn viewport_percentage_basis_px(unit: &str, viewport: Option<MediaViewport>) -> Option<f64> {
+    let viewport = viewport?;
+    let width_px = f64::from(viewport.width_px);
+    let height_px = f64::from(viewport.height_px);
+    let width_is_valid = width_px.is_finite() && width_px >= 0.0;
+    let height_is_valid = height_px.is_finite() && height_px >= 0.0;
+    let basis_px = match unit {
+        "vw" if width_is_valid => width_px,
+        "vh" if height_is_valid => height_px,
+        "vmin" if width_is_valid && height_is_valid => width_px.min(height_px),
+        "vmax" if width_is_valid && height_is_valid => width_px.max(height_px),
+        _ => return None,
+    };
+    basis_px.is_finite().then_some(basis_px)
+}
+
+fn parse_viewport_calc_term(source: &str, viewport: Option<MediaViewport>) -> Option<f64> {
+    let unit = ["vmin", "vmax", "vw", "vh"].into_iter().find(|unit| {
+        source.len() >= unit.len()
+            && source
+                .get(source.len() - unit.len()..)
+                .is_some_and(|suffix| suffix.eq_ignore_ascii_case(unit))
+    })?;
+    let basis_px = viewport_percentage_basis_px(unit, viewport)?;
+    let number_end = source.len().checked_sub(unit.len())?;
+    let number_source = source.get(..number_end)?;
+    let number = parse_css_number(number_source)?;
+    if !number.is_finite() || (number == 0.0 && has_nonzero_significand(number_source)) {
+        return None;
+    }
+    let value = number * basis_px / 100.0;
+    value.is_finite().then_some(value)
 }
 
 fn parse_length_percentage(source: &str, allow_negative: bool) -> Option<LengthPercentage> {
@@ -5475,6 +5507,10 @@ fn has_calc_prefix(source: &str) -> bool {
 }
 
 fn parse_absolute_length_calc(source: &str) -> Option<f64> {
+    parse_length_calc(source, parse_absolute_length_calc_term)
+}
+
+fn parse_length_calc(source: &str, mut parse_term: impl FnMut(&str) -> Option<f64>) -> Option<f64> {
     if !has_calc_prefix(source) || !source.ends_with(')') {
         return None;
     }
@@ -5488,14 +5524,14 @@ fn parse_absolute_length_calc(source: &str) -> Option<f64> {
         .split(is_css_whitespace)
         .filter(|term| !term.is_empty());
     let mut term_count = 1;
-    let mut result = parse_absolute_length_calc_term(terms.next()?)?;
+    let mut result = parse_term(terms.next()?)?;
     while let Some(operator) = terms.next() {
         let subtract = match operator {
             "+" => false,
             "-" => true,
             _ => return None,
         };
-        let term = parse_absolute_length_calc_term(terms.next()?)?;
+        let term = parse_term(terms.next()?)?;
         term_count += 1;
         if term_count > 20 {
             return None;
@@ -6234,7 +6270,8 @@ mod tests {
         AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
         FontWeightValue, LineHeightValue, NthChild, Property, RelativeFontSizeKeyword, RuleIndex,
         SelectorMatchScratch, parse_color, parse_declarations, parse_declarations_with_importance,
-        parse_length, parse_selector, parse_stylesheet, parse_stylesheet_for_viewport,
+        parse_length, parse_selector, parse_sizing_length, parse_stylesheet,
+        parse_stylesheet_for_viewport,
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
@@ -6826,6 +6863,7 @@ mod tests {
             "calc(1px+ 2px)",
             "calc(1px +2px)",
             "calc(1px + 2em)",
+            "calc(1px + 2vw)",
             "calc(1px + 2%)",
             "calc(0 + 1px)",
             "calc(1px * 2)",
@@ -6836,6 +6874,99 @@ mod tests {
             "calc(3.5e38px + 1px)",
         ] {
             assert_eq!(parse_length(source, true), None, "{source}");
+        }
+    }
+
+    #[test]
+    fn viewport_calc_terms_use_viewport_axes_and_keep_the_term_limit() {
+        let viewport = Some(MediaViewport::new(800.0, 600.0));
+        assert_eq!(
+            parse_sizing_length("calc(10VW + 24px)", false, viewport),
+            Some(104.0)
+        );
+        assert_eq!(
+            parse_sizing_length("calc(20vh - 10px)", false, viewport),
+            Some(110.0)
+        );
+        assert_eq!(
+            parse_sizing_length("calc(1vmin + 2px)", false, viewport),
+            Some(8.0)
+        );
+        assert_eq!(
+            parse_sizing_length("calc(5vmax)", false, viewport),
+            Some(40.0)
+        );
+        assert_eq!(
+            parse_sizing_length("calc(1vw + 1vh + 1vmin + 1vmax)", false, viewport),
+            Some(28.0)
+        );
+        assert_eq!(
+            parse_sizing_length("calc(12px + 1in)", false, None),
+            Some(108.0)
+        );
+        assert_eq!(parse_sizing_length("calc(10vw + 1px)", false, None), None);
+        assert_eq!(
+            parse_sizing_length(
+                "calc(1vw + 1px)",
+                false,
+                Some(MediaViewport::new(f32::NAN, 600.0))
+            ),
+            None
+        );
+        assert_eq!(
+            parse_sizing_length(
+                "calc(1vh + 1px)",
+                false,
+                Some(MediaViewport::new(f32::NAN, 600.0))
+            ),
+            Some(7.0)
+        );
+        assert_eq!(
+            parse_sizing_length(
+                "calc(1vmin + 1px)",
+                false,
+                Some(MediaViewport::new(800.0, f32::INFINITY))
+            ),
+            None
+        );
+        assert_eq!(
+            parse_sizing_length("calc(1px - 2px)", false, viewport),
+            None
+        );
+        assert_eq!(
+            parse_sizing_length("calc(1px - 2px)", true, viewport),
+            Some(-1.0)
+        );
+        assert_eq!(parse_sizing_length("calc(1e308vw)", false, viewport), None);
+
+        let mut twenty_terms = String::from("calc(");
+        for term in 0..20 {
+            if term != 0 {
+                twenty_terms.push_str(" + ");
+            }
+            twenty_terms.push_str("1vw");
+        }
+        twenty_terms.push(')');
+        assert_eq!(
+            parse_sizing_length(&twenty_terms, false, viewport),
+            Some(160.0)
+        );
+        twenty_terms.insert_str(twenty_terms.len() - 1, " + 1vw");
+        assert_eq!(parse_sizing_length(&twenty_terms, false, viewport), None);
+
+        for source in [
+            "calc(1vw+ 2px)",
+            "calc(1vw +2px)",
+            "calc(1vw + 2%)",
+            "calc(1vw + 2rem)",
+            "calc(1vw * 2)",
+            "calc((1vw + 2px))",
+        ] {
+            assert_eq!(
+                parse_sizing_length(source, false, viewport),
+                None,
+                "{source}"
+            );
         }
     }
 

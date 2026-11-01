@@ -102,7 +102,7 @@ The viewport-aware media-query subset supports `aspect-ratio`, `min-aspect-ratio
 
 ## CSS Values and Units Level 3 absolute lengths
 
-The shared length parser accepts `px`, `in`, `cm`, `mm`, `Q`, `pt` and `pc` in supported single-value length declarations and converts them to CSS pixels. It also accepts one-to-20-term absolute-length `calc()` sums/differences when the full declaration value reaches that parser. Property-specific sign and range rules still apply. Percentages and relative/viewport terms, multiplication/division, grouping, and whitespace-splitting multi-value shorthands remain unsupported. See [absolute length evidence](../evidence/css-absolute-lengths.md).
+The shared length parser accepts `px`, `in`, `cm`, `mm`, `Q`, `pt` and `pc` in supported single-value length declarations and converts them to CSS pixels. It also accepts one-to-20-term absolute-length `calc()` sums/differences when the full declaration value reaches that parser. A viewport-aware sizing path accepts the same bounded sum/difference grammar with `vw`, `vh`, `vmin` and `vmax` terms in `width`, `height` and their min/max constraints, resolving against the supplied initial-containing-block dimensions. Property-specific sign and range rules still apply. Percentages, other relative units, viewport calculations on properties outside that sizing set, multiplication/division, grouping, and whitespace-splitting multi-value shorthands remain unsupported. See [absolute length evidence](../evidence/css-absolute-lengths.md).
 
 ## CSS text alignment
 

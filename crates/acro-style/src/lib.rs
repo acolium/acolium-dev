@@ -5891,7 +5891,7 @@ mod tests {
     #[test]
     fn viewport_percentage_units_resolve_in_sizing_declarations() {
         let document = parse(
-            "<head><link id='viewport-css' rel='stylesheet' href='sizing.css'><style>#sheet { width:25VW;height:50vH;min-width:10vw;max-width:75vw;min-height:25vh;max-height:80vh } #cascade { width:40vw !important }</style></head><div id='linked'></div><div id='sheet'></div><div id='cascade' style='width:50vw !important;width:20vw'></div><div id='invalid' style='width:10vw;width:calc(10vw + 2px)'></div><div id='negative' style='width:10vw;width:-1vw;min-width:10vmin;min-width:-1vmin'></div><div id='bad-viewport' style='width:10vw;height:10vh;min-width:1vmin;max-height:1vmax'></div>",
+            "<head><link id='viewport-css' rel='stylesheet' href='sizing.css'><style>#sheet { width:25VW;height:50vH;min-width:10vw;max-width:75vw;min-height:25vh;max-height:80vh } #cascade { width:40vw !important }</style></head><div id='linked'></div><div id='sheet'></div><div id='cascade' style='width:50vw !important;width:20vw'></div><div id='invalid' style='width:10vw;width:calc(10vw + 2rem)'></div><div id='negative' style='width:10vw;width:-1vw;min-width:10vmin;min-width:-1vmin'></div><div id='bad-viewport' style='width:10vw;height:10vh;min-width:1vmin;max-height:1vmax'></div>",
         )
         .unwrap();
         let linked_sources = [LinkedStylesheetSource {
@@ -5950,6 +5950,63 @@ mod tests {
         let portrait_linked = portrait.get(node_with_id(&document, "linked"));
         assert_eq!(portrait_linked.width, Some(LengthPercentage::Length(50.0)));
         assert_eq!(portrait_linked.height, Some(90.0));
+    }
+
+    #[test]
+    fn viewport_calc_lengths_resolve_in_sizing_declarations() {
+        let document = parse(
+            "<style>#cascade { width:calc(10vw + 5px) !important; }</style><div id='calc' style='width:calc(10vw + 24px);height:calc(20vh - 10px);min-width:calc(1vmin + 2px);max-width:calc(5vmax);min-height:calc(10vh);max-height:calc(10vw + 100px)'></div><div id='cascade' style='width:calc(20vw + 1px);width:calc(5vmax + 1px) !important;width:calc(1vw + 99px)'></div><div id='fallback' style='width:12px;width:calc(10vw + 2px)'></div>",
+        )
+        .unwrap();
+        let style_for = |viewport| {
+            compute_styles_with_linked_stylesheets_for_viewport(&document, &[], viewport).unwrap()
+        };
+        let landscape = style_for(MediaViewport::new(800.0, 600.0));
+        let calc = landscape.get(node_with_id(&document, "calc"));
+        assert_eq!(calc.width, Some(LengthPercentage::Length(104.0)));
+        assert_eq!(calc.height, Some(110.0));
+        assert_eq!(calc.min_width, LengthPercentage::Length(8.0));
+        assert_eq!(calc.max_width, Some(LengthPercentage::Length(40.0)));
+        assert_eq!(calc.min_height, 60.0);
+        assert_eq!(calc.max_height, Some(180.0));
+        assert_eq!(
+            landscape.get(node_with_id(&document, "cascade")).width,
+            Some(LengthPercentage::Length(41.0))
+        );
+        assert_eq!(
+            landscape.get(node_with_id(&document, "fallback")).width,
+            Some(LengthPercentage::Length(82.0))
+        );
+
+        let portrait = style_for(MediaViewport::new(500.0, 900.0));
+        let calc = portrait.get(node_with_id(&document, "calc"));
+        assert_eq!(calc.width, Some(LengthPercentage::Length(74.0)));
+        assert_eq!(calc.height, Some(170.0));
+        assert_eq!(calc.min_width, LengthPercentage::Length(7.0));
+        assert_eq!(calc.max_width, Some(LengthPercentage::Length(45.0)));
+        assert_eq!(calc.min_height, 90.0);
+        assert_eq!(calc.max_height, Some(150.0));
+
+        let without_viewport = compute_styles(&document);
+        assert_eq!(
+            without_viewport.get(node_with_id(&document, "calc")).width,
+            None
+        );
+        assert_eq!(
+            without_viewport
+                .get(node_with_id(&document, "fallback"))
+                .width,
+            Some(LengthPercentage::Length(12.0))
+        );
+
+        let invalid_width_viewport = style_for(MediaViewport::new(f32::NAN, 600.0));
+        let calc = invalid_width_viewport.get(node_with_id(&document, "calc"));
+        assert_eq!(calc.width, None);
+        assert_eq!(calc.height, Some(110.0));
+        assert_eq!(calc.min_width, LengthPercentage::Length(0.0));
+        assert_eq!(calc.max_width, None);
+        assert_eq!(calc.min_height, 60.0);
+        assert_eq!(calc.max_height, None);
     }
 
     #[test]
