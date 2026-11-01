@@ -16,5 +16,9 @@ acro-html = { path = "../acro-html" }
 name = "style_matching"
 harness = false
 
+[[bench]]
+name = "viewport_sizing"
+harness = false
+
 [lints]
 workspace = true

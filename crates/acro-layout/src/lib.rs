@@ -9325,8 +9325,9 @@ mod tests {
     use acro_html::parse;
     use acro_style::{
         AlignSelf, Color, Display, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
-        Position, StyleInteractionState, TextAlign, TextAlignLast, TextDecorationLine, WhiteSpace,
-        compute_styles, compute_styles_with_interaction_state,
+        MediaViewport, Position, StyleInteractionState, TextAlign, TextAlignLast,
+        TextDecorationLine, WhiteSpace, compute_styles, compute_styles_with_interaction_state,
+        compute_styles_with_linked_stylesheets_for_viewport,
     };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
     use unicode_bidi::BidiInfo;
@@ -10536,6 +10537,38 @@ mod tests {
         assert_eq!(rect("inner").size.width, 25.0);
         assert_eq!(rect("second"), Rect::new(50.0, 0.0, 25.0, 10.0));
         assert_eq!(rect("third"), Rect::new(75.0, 0.0, 25.0, 10.0));
+    }
+
+    #[test]
+    fn viewport_percentage_sizing_tracks_viewport_rebuilds() {
+        let document = parse(
+            "<div id='target' style='width:60vw;min-width:50vw;height:50vh;max-height:40vh'></div>",
+        )
+        .unwrap();
+        let rect_for = |viewport: Size| {
+            let styles = compute_styles_with_linked_stylesheets_for_viewport(
+                &document,
+                &[],
+                MediaViewport::new(viewport.width, viewport.height),
+            )
+            .unwrap();
+            let layout = layout_document(&document, &styles, viewport, &FixedMeasurer).unwrap();
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, "target"))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(
+            rect_for(Size::new(200.0, 120.0)),
+            Rect::new(0.0, 0.0, 120.0, 48.0)
+        );
+        assert_eq!(
+            rect_for(Size::new(400.0, 240.0)),
+            Rect::new(0.0, 0.0, 240.0, 96.0)
+        );
     }
 
     #[test]

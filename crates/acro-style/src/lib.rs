@@ -22,6 +22,7 @@ pub struct LinkedStylesheetSource<'a> {
     pub source: &'a str,
 }
 
+/// CSS-pixel dimensions used for viewport media features and viewport-relative lengths.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MediaViewport {
     pub width_px: f32,
@@ -1614,13 +1615,14 @@ pub fn compute_styles_with_linked_stylesheets(
     )
 }
 
-/// Computes styles using stylesheet media queries against the current CSS-pixel viewport.
+/// Computes styles using stylesheet media queries and CSS sizing against the current viewport.
 ///
 /// Linked-source order still follows each source's `<link>` node in the DOM. Link and embedded
 /// `<style>` `media` attributes and CSS `@media` groups use a screen environment: `all` and
 /// `screen` match, while a positive `print` query does not. The evaluator also supports
 /// comma-separated query lists, `not`/`only`, pixel `width`/`height` features with `min-` and
-/// `max-` bounds, and `orientation: portrait` or `orientation: landscape`. A missing media
+/// `max-` bounds, and `orientation: portrait` or `orientation: landscape`. This also resolves
+/// `vw` and `vh` lengths in the supported width/height sizing properties. A missing media
 /// attribute applies unconditionally; an explicitly empty `<style media>` value does not match.
 /// Unsupported or invalid queries do not match.
 pub fn compute_styles_with_linked_stylesheets_for_viewport(
@@ -1690,6 +1692,7 @@ fn compute_styles_with_media_viewport(
                 document,
                 resolver,
                 interaction,
+                media_viewport,
                 &general_sibling_prefix_index,
             ));
         }
@@ -1698,6 +1701,7 @@ fn compute_styles_with_media_viewport(
         document,
         ScanningAuthorStyleResolver(&author_rules),
         interaction,
+        media_viewport,
         &general_sibling_prefix_index,
     ))
 }
@@ -1710,6 +1714,7 @@ fn compute_styles_with_resolver(
     resolver_document: &Document,
     mut resolver: impl AuthorStyleResolver,
     interaction: StyleInteractionState,
+    media_viewport: Option<MediaViewport>,
     general_sibling_prefix_index: &css::GeneralSiblingPrefixIndex<'_>,
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
@@ -1799,17 +1804,20 @@ fn compute_styles_with_resolver(
                     .find(|attribute| attribute.name.eq_ignore_ascii_case("style"))
                 {
                     candidates.extend(
-                        css::parse_declarations_with_importance(&inline_style.value)
-                            .into_iter()
-                            .enumerate()
-                            .map(|(declaration_order, declaration)| CascadeCandidate {
-                                important: declaration.important,
-                                inline: true,
-                                specificity: css::Specificity::default(),
-                                rule_order: 0,
-                                declaration_order,
-                                property: declaration.property,
-                            }),
+                        css::parse_declarations_with_importance_for_viewport(
+                            &inline_style.value,
+                            media_viewport,
+                        )
+                        .into_iter()
+                        .enumerate()
+                        .map(|(declaration_order, declaration)| CascadeCandidate {
+                            important: declaration.important,
+                            inline: true,
+                            specificity: css::Specificity::default(),
+                            rule_order: 0,
+                            declaration_order,
+                            property: declaration.property,
+                        }),
                     );
                 }
                 apply_sorted_candidates(
@@ -5808,6 +5816,57 @@ mod tests {
         assert!(
             matches!(style.line_height, LineHeight::Length(value) if (value - 96.0 * 1.5 / 2.54).abs() < 0.0001)
         );
+    }
+
+    #[test]
+    fn viewport_percentage_units_resolve_in_sizing_declarations() {
+        let document = parse(
+            "<head><link id='viewport-css' rel='stylesheet' href='sizing.css'><style>#sheet { width:25VW;height:50vH;min-width:10vw;max-width:75vw;min-height:25vh;max-height:80vh } #cascade { width:40vw !important }</style></head><div id='linked'></div><div id='sheet'></div><div id='cascade' style='width:50vw !important;width:20vw'></div><div id='invalid' style='width:10vw;width:calc(10vw + 2px)'></div><div id='negative' style='width:10vw;width:-1vw'></div><div id='bad-viewport' style='width:10vw;height:10vh'></div>",
+        )
+        .unwrap();
+        let linked_sources = [LinkedStylesheetSource {
+            link_node: node_with_id(&document, "viewport-css"),
+            source: "#linked { width: 10vw; height: 20vh; }",
+        }];
+        let styles = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &linked_sources,
+            MediaViewport::new(800.0, 600.0),
+        )
+        .unwrap();
+        let linked = styles.get(node_with_id(&document, "linked"));
+        let sheet = styles.get(node_with_id(&document, "sheet"));
+        let cascade = styles.get(node_with_id(&document, "cascade"));
+        let invalid = styles.get(node_with_id(&document, "invalid"));
+        let negative = styles.get(node_with_id(&document, "negative"));
+
+        assert_eq!(linked.width, Some(LengthPercentage::Length(80.0)));
+        assert_eq!(linked.height, Some(120.0));
+        assert_eq!(sheet.width, Some(LengthPercentage::Length(200.0)));
+        assert_eq!(sheet.height, Some(300.0));
+        assert_eq!(sheet.min_width, LengthPercentage::Length(80.0));
+        assert_eq!(sheet.max_width, Some(LengthPercentage::Length(600.0)));
+        assert_eq!(sheet.min_height, 150.0);
+        assert_eq!(sheet.max_height, Some(480.0));
+        assert_eq!(cascade.width, Some(LengthPercentage::Length(400.0)));
+        assert_eq!(invalid.width, Some(LengthPercentage::Length(80.0)));
+        assert_eq!(negative.width, Some(LengthPercentage::Length(80.0)));
+
+        let without_viewport = compute_styles(&document);
+        assert_eq!(
+            without_viewport.get(node_with_id(&document, "sheet")).width,
+            None
+        );
+
+        let bad_width_viewport = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &[],
+            MediaViewport::new(f32::NAN, 600.0),
+        )
+        .unwrap();
+        let bad_viewport = bad_width_viewport.get(node_with_id(&document, "bad-viewport"));
+        assert_eq!(bad_viewport.width, None);
+        assert_eq!(bad_viewport.height, Some(60.0));
     }
 
     #[test]
@@ -9883,6 +9942,7 @@ mod tests {
             &document,
             super::ScanningAuthorStyleResolver(&author_rules),
             StyleInteractionState::default(),
+            None,
             &general_sibling_prefix_index,
         );
         let index = css::RuleIndex::new(&author_rules);
@@ -9895,6 +9955,7 @@ mod tests {
                 candidate_rule_ids: Vec::new(),
             },
             StyleInteractionState::default(),
+            None,
             &general_sibling_prefix_index,
         );
         let styles = compute_styles(&document);

@@ -249,6 +249,10 @@ Style tests cover CSS absolute-length and zero parsing, percentages and `em`; ca
 
 Parser tests cover unitless values with absolute units, addition/subtraction whitespace, one-to-20 terms, and rejection of the 21st term, percentages, relative units, unsupported operators/grouping, underflowed terms, non-finite arithmetic and values outside finite `f32` geometry. Style/cascade tests verify calculated pixels across width, margin, padding, font size and line height, preserve negative values only where the caller allows them, ignore unsupported declarations, and retain `!important` ordering. A layout test verifies calculated width, height, margin and padding reach block geometry. This is an absolute-length-only `calc()` subset, not full CSS Values conformance; see [absolute length evidence](../evidence/css-absolute-lengths.md).
 
+## CSS viewport-relative sizing coverage
+
+Viewport-aware style tests cover `vw` and `vh` in width, height and all four min/max sizing properties across linked and embedded stylesheets plus inline declarations. They verify case-insensitive units, CSS-pixel conversion, cascade order and importance, negative and malformed rejection, preservation of earlier valid declarations, missing viewport behavior, and independent rejection when the relevant viewport axis is invalid. Layout verifies width/height constraints resolve to expected geometry and update after a viewport-size change; a renderer trace captures a 200×60 CSS-pixel block and its fill command at 800×600. This subset does not establish support for viewport units on other properties, inside `calc()`, or for `vmin`/`vmax`; see [CSS length evidence](../evidence/css-absolute-lengths.md#viewport-relative-sizing).
+
 ## CSS font-weight coverage
 
 Exact case-insensitive `initial`, `inherit` and `unset` values use the CSS-wide defaulting rules: `initial` selects normal (400), while `inherit` and `unset` copy the parent’s computed numeric weight, falling back to 400 on the root. Parser and cascade tests pin exact-value parsing, root fallback, source order and `!important`; layout tests verify the reset and inherited values reach text measurement and fragments.

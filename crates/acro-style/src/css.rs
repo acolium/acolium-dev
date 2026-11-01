@@ -2305,7 +2305,8 @@ fn parse_rule_list(
                 .map(parse_selector)
                 .collect::<Option<Vec<_>>>()
         }) {
-            let declarations = parse_declarations_with_importance(&source[open + 1..close]);
+            let declarations =
+                parse_declarations_with_importance_for_viewport(&source[open + 1..close], viewport);
             if !declarations.is_empty() {
                 rules.push(Rule {
                     selectors,
@@ -3335,7 +3336,15 @@ pub(super) fn parse_declarations(source: &str) -> Vec<Property> {
         .collect()
 }
 
+#[cfg(test)]
 pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaration> {
+    parse_declarations_with_importance_for_viewport(source, None)
+}
+
+pub(super) fn parse_declarations_with_importance_for_viewport(
+    source: &str,
+    viewport: Option<MediaViewport>,
+) -> Vec<Declaration> {
     let mut declarations = Vec::new();
     for declaration in source.split(';') {
         let Some((name, value)) = declaration.split_once(':') else {
@@ -4245,27 +4254,27 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
             }
             .into_iter()
             .collect(),
-            "width" => parse_length_percentage_or_auto(value)
+            "width" => parse_length_percentage_or_auto_for_viewport(value, viewport)
                 .map(Property::Width)
                 .into_iter()
                 .collect(),
-            "height" => parse_length_or_auto(value)
+            "height" => parse_length_or_auto_for_viewport(value, viewport)
                 .map(Property::Height)
                 .into_iter()
                 .collect(),
-            "min-width" => parse_length_percentage(value, false)
+            "min-width" => parse_length_percentage_for_viewport(value, false, viewport)
                 .map(Property::MinWidth)
                 .into_iter()
                 .collect(),
-            "max-width" => parse_max_length_percentage(value)
+            "max-width" => parse_max_length_percentage_for_viewport(value, viewport)
                 .map(Property::MaxWidth)
                 .into_iter()
                 .collect(),
-            "min-height" => parse_length(value, false)
+            "min-height" => parse_sizing_length(value, false, viewport)
                 .map(Property::MinHeight)
                 .into_iter()
                 .collect(),
-            "max-height" => parse_max_length(value)
+            "max-height" => parse_max_length_for_viewport(value, viewport)
                 .map(Property::MaxHeight)
                 .into_iter()
                 .collect(),
@@ -4606,36 +4615,98 @@ fn inset_side_property(side: InsetSide, offset: InsetOffset) -> Property {
     }
 }
 
-fn parse_max_length(source: &str) -> Option<Option<f32>> {
+fn parse_max_length_for_viewport(
+    source: &str,
+    viewport: Option<MediaViewport>,
+) -> Option<Option<f32>> {
     if source.eq_ignore_ascii_case("none") {
         Some(None)
     } else {
-        parse_length(source, false).map(Some)
+        parse_sizing_length(source, false, viewport).map(Some)
     }
 }
 
-fn parse_length_or_auto(source: &str) -> Option<Option<f32>> {
+fn parse_length_or_auto_for_viewport(
+    source: &str,
+    viewport: Option<MediaViewport>,
+) -> Option<Option<f32>> {
     if source.eq_ignore_ascii_case("auto") {
         Some(None)
     } else {
-        parse_length(source, false).map(Some)
+        parse_sizing_length(source, false, viewport).map(Some)
     }
 }
 
-fn parse_length_percentage_or_auto(source: &str) -> Option<Option<LengthPercentage>> {
+fn parse_length_percentage_or_auto_for_viewport(
+    source: &str,
+    viewport: Option<MediaViewport>,
+) -> Option<Option<LengthPercentage>> {
     if source.eq_ignore_ascii_case("auto") {
         Some(None)
     } else {
-        parse_length_percentage(source, false).map(Some)
+        parse_length_percentage_for_viewport(source, false, viewport).map(Some)
     }
 }
 
-fn parse_max_length_percentage(source: &str) -> Option<Option<LengthPercentage>> {
+fn parse_max_length_percentage_for_viewport(
+    source: &str,
+    viewport: Option<MediaViewport>,
+) -> Option<Option<LengthPercentage>> {
     if source.eq_ignore_ascii_case("none") {
         Some(None)
     } else {
-        parse_length_percentage(source, false).map(Some)
+        parse_length_percentage_for_viewport(source, false, viewport).map(Some)
     }
+}
+
+fn parse_length_percentage_for_viewport(
+    source: &str,
+    allow_negative: bool,
+    viewport: Option<MediaViewport>,
+) -> Option<LengthPercentage> {
+    let source = trim_css_whitespace(source);
+    if let Some(number) = source.strip_suffix('%') {
+        let value = number.parse::<f32>().ok()?;
+        return (value.is_finite() && (allow_negative || value >= 0.0))
+            .then_some(LengthPercentage::Percentage(value));
+    }
+    parse_sizing_length(source, allow_negative, viewport).map(LengthPercentage::Length)
+}
+
+fn parse_sizing_length(
+    source: &str,
+    allow_negative: bool,
+    viewport: Option<MediaViewport>,
+) -> Option<f32> {
+    let source = trim_css_whitespace(source);
+    let (unit, basis_px) = if source
+        .get(source.len().saturating_sub(2)..)
+        .is_some_and(|suffix| suffix.eq_ignore_ascii_case("vw"))
+    {
+        ("vw", f64::from(viewport?.width_px))
+    } else if source
+        .get(source.len().saturating_sub(2)..)
+        .is_some_and(|suffix| suffix.eq_ignore_ascii_case("vh"))
+    {
+        ("vh", f64::from(viewport?.height_px))
+    } else {
+        return parse_length(source, allow_negative);
+    };
+    if !basis_px.is_finite() || basis_px < 0.0 {
+        return None;
+    }
+    let number_end = source.len().checked_sub(unit.len())?;
+    let number_source = source.get(..number_end)?;
+    let number = parse_css_number(number_source)?;
+    if !allow_negative && has_negative_nonzero_significand(number_source) {
+        return None;
+    }
+    let value = number * basis_px / 100.0;
+    if !value.is_finite() {
+        return None;
+    }
+    let value = value as f32;
+    (value.is_finite() && (allow_negative || value >= 0.0)).then_some(value)
 }
 
 fn parse_length_percentage(source: &str, allow_negative: bool) -> Option<LengthPercentage> {
