@@ -2677,6 +2677,18 @@ fn resolve_gap_value(
             resolve_spacing_length(css::SpacingLength::Rem(value), font_size, inherited_values)
                 .map(LengthPercentage::Length)
         }
+        css::GapValue::Calculation(value) => {
+            let root_font_size = if inherited_values.is_root_element {
+                font_size
+            } else {
+                inherited_values.root_font_size
+            };
+            let resolved = value.absolute_px
+                + value.element_font_scale * f64::from(font_size)
+                + value.root_font_scale * f64::from(root_font_size);
+            (resolved.is_finite() && (0.0..=f64::from(f32::MAX)).contains(&resolved))
+                .then_some(LengthPercentage::Length(resolved as f32))
+        }
     }
 }
 
@@ -4829,7 +4841,7 @@ mod tests {
     #[test]
     fn font_relative_flex_gaps_use_final_element_and_root_font_sizes() {
         let document = parse(
-            "<style>#important{gap:2em!important}#important-after{gap:2em}</style><html id='root' style='font-size:20px;gap:1em 2rem'><body><div id='before' style='gap:1em 2rem;font-size:10px'></div><div id='after' style='font-size:30px;gap:1em 2rem'></div><div id='longhands' style='font-size:10px;row-gap:2em;column-gap:3rem'></div><div id='mixed' style='font-size:10px;gap:10% 2em'></div><div id='important' style='font-size:10px;gap:3em'></div><div id='important-after' style='font-size:10px;gap:3em!important'></div><div id='overflow' style='font-size:3e38px;row-gap:5px;row-gap:2em'></div><div id='overflow-shorthand' style='font-size:3e38px;row-gap:5px;column-gap:6px;gap:2em 1rem'></div><div id='negative' style='row-gap:4px;row-gap:-1em'></div></body></html>",
+            "<style>#important{gap:2em!important}#important-after{gap:2em}#calc-important{row-gap:calc(2em)!important}#calc-important-after{row-gap:calc(2em)}</style><html id='root' style='font-size:20px;gap:1em 2rem'><body><div id='before' style='gap:1em 2rem;font-size:10px'></div><div id='after' style='font-size:30px;gap:1em 2rem'></div><div id='longhands' style='font-size:10px;row-gap:2em;column-gap:3rem'></div><div id='mixed' style='font-size:10px;gap:10% 2em'></div><div id='important' style='font-size:10px;gap:3em'></div><div id='important-after' style='font-size:10px;gap:3em!important'></div><div id='overflow' style='font-size:3e38px;row-gap:5px;row-gap:2em'></div><div id='overflow-shorthand' style='font-size:3e38px;row-gap:5px;column-gap:6px;gap:2em 1rem'></div><div id='negative' style='row-gap:4px;row-gap:-1em'></div><div id='calc-root' style='gap:calc(1em + 2rem + 3px) calc(1rem + 4px)'></div><div id='calc-before' style='gap:calc(1em + 2rem + 3px);font-size:10px'></div><div id='calc-after' style='font-size:30px;gap:calc(1em + 2px) calc(2rem + 4px)'></div><div id='calc-longhands' style='font-size:10px;row-gap:calc(2em + 1px);column-gap:calc(1rem - 4px)'></div><div id='calc-important' style='font-size:10px;row-gap:calc(3em + 2px)'></div><div id='calc-important-after' style='font-size:10px;row-gap:calc(3em)!important'></div><div id='calc-overflow' style='font-size:3e38px;row-gap:5px;row-gap:calc(2em + 2px)'></div><div id='calc-overflow-shorthand' style='font-size:3e38px;row-gap:5px;column-gap:6px;gap:calc(2em + 2px) calc(1rem + 4px)'></div><div id='calc-negative' style='font-size:10px;row-gap:4px;row-gap:calc(1em - 100px)'></div></body></html>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -4893,6 +4905,45 @@ mod tests {
             (LengthPercentage::Length(5.0), LengthPercentage::Length(6.0))
         );
         assert_eq!(gap("negative").0, LengthPercentage::Length(4.0));
+        assert_eq!(
+            gap("calc-root"),
+            (
+                LengthPercentage::Length(63.0),
+                LengthPercentage::Length(24.0)
+            )
+        );
+        assert_eq!(
+            gap("calc-before"),
+            (
+                LengthPercentage::Length(53.0),
+                LengthPercentage::Length(53.0)
+            )
+        );
+        assert_eq!(
+            gap("calc-after"),
+            (
+                LengthPercentage::Length(32.0),
+                LengthPercentage::Length(44.0)
+            )
+        );
+        assert_eq!(
+            gap("calc-longhands"),
+            (
+                LengthPercentage::Length(21.0),
+                LengthPercentage::Length(16.0)
+            )
+        );
+        assert_eq!(gap("calc-important").0, LengthPercentage::Length(20.0));
+        assert_eq!(
+            gap("calc-important-after").0,
+            LengthPercentage::Length(30.0)
+        );
+        assert_eq!(gap("calc-overflow").0, LengthPercentage::Length(5.0));
+        assert_eq!(
+            gap("calc-overflow-shorthand"),
+            (LengthPercentage::Length(5.0), LengthPercentage::Length(6.0))
+        );
+        assert_eq!(gap("calc-negative").0, LengthPercentage::Length(4.0));
     }
 
     #[test]

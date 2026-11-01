@@ -205,6 +205,29 @@ pub(super) enum GapValue {
     Percentage(f32),
     Em(f32),
     Rem(f32),
+    Calculation(GapCalculation),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct GapCalculation {
+    pub(super) absolute_px: f64,
+    pub(super) element_font_scale: f64,
+    pub(super) root_font_scale: f64,
+}
+
+impl GapCalculation {
+    fn combine(left: Self, right: Self, subtract: bool) -> Option<Self> {
+        let sign = if subtract { -1.0 } else { 1.0 };
+        let combined = Self {
+            absolute_px: left.absolute_px + sign * right.absolute_px,
+            element_font_scale: left.element_font_scale + sign * right.element_font_scale,
+            root_font_scale: left.root_font_scale + sign * right.root_font_scale,
+        };
+        (combined.absolute_px.is_finite()
+            && combined.element_font_scale.is_finite()
+            && combined.root_font_scale.is_finite())
+        .then_some(combined)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -4630,15 +4653,71 @@ fn parse_important_annotation(source: &str) -> (&str, bool) {
 }
 
 fn parse_gap_shorthand(source: &str) -> Vec<Property> {
-    let values = split_css_whitespace(source)
-        .map(parse_gap_value)
-        .collect::<Option<Vec<_>>>();
-    let Some(values) = values.filter(|values| (1..=2).contains(&values.len())) else {
+    let Some((row_source, column_source)) = split_gap_shorthand_values(source) else {
         return Vec::new();
     };
-    let row_gap = values[0];
-    let column_gap = values.get(1).copied().unwrap_or(row_gap);
+    let Some(row_gap) = parse_gap_value(row_source) else {
+        return Vec::new();
+    };
+    let column_gap = match column_source {
+        Some(source) => match parse_gap_value(source) {
+            Some(value) => value,
+            None => return Vec::new(),
+        },
+        None => row_gap,
+    };
     vec![Property::GapShorthand(row_gap, column_gap)]
+}
+
+fn split_gap_shorthand_values(source: &str) -> Option<(&str, Option<&str>)> {
+    let mut values = [None, None];
+    let mut value_count = 0;
+    let mut value_start = None;
+    let mut parenthesis_depth = 0_u8;
+
+    for (index, character) in source.char_indices() {
+        if is_css_whitespace(character) {
+            if parenthesis_depth == 0 {
+                if let Some(start) = value_start.take() {
+                    if value_count == values.len() {
+                        return None;
+                    }
+                    values[value_count] = Some(&source[start..index]);
+                    value_count += 1;
+                }
+            }
+            continue;
+        }
+
+        value_start.get_or_insert(index);
+        match character {
+            '(' => {
+                parenthesis_depth = parenthesis_depth.checked_add(1)?;
+                if parenthesis_depth > 1 {
+                    return None;
+                }
+            }
+            ')' => parenthesis_depth = parenthesis_depth.checked_sub(1)?,
+            _ => {}
+        }
+    }
+
+    if parenthesis_depth != 0 {
+        return None;
+    }
+    if let Some(start) = value_start {
+        if value_count == values.len() {
+            return None;
+        }
+        values[value_count] = Some(&source[start..]);
+        value_count += 1;
+    }
+
+    match value_count {
+        1 => Some((values[0]?, None)),
+        2 => Some((values[0]?, values[1])),
+        _ => None,
+    }
 }
 
 fn parse_gap_value(source: &str) -> Option<GapValue> {
@@ -4653,11 +4732,50 @@ fn parse_gap_value(source: &str) -> Option<GapValue> {
         });
     }
 
+    if has_calc_prefix(source) {
+        return parse_gap_calculation(source).map(GapValue::Calculation);
+    }
+
     match parse_spacing_rem(source, false).or_else(|| parse_spacing_em(source, false))? {
         SpacingLength::Em(value) => Some(GapValue::Em(value)),
         SpacingLength::Rem(value) => Some(GapValue::Rem(value)),
         SpacingLength::Absolute(_) => None,
     }
+}
+
+fn parse_gap_calculation(source: &str) -> Option<GapCalculation> {
+    parse_length_calc_terms(source, parse_gap_calculation_term, GapCalculation::combine)
+}
+
+fn parse_gap_calculation_term(source: &str) -> Option<GapCalculation> {
+    if let Some(absolute_px) = parse_absolute_length_calc_term(source) {
+        return Some(GapCalculation {
+            absolute_px,
+            element_font_scale: 0.0,
+            root_font_scale: 0.0,
+        });
+    }
+
+    for (unit, is_root_relative) in [("rem", true), ("em", false)] {
+        if source
+            .get(source.len().checked_sub(unit.len())?..)
+            .is_some_and(|suffix| suffix.eq_ignore_ascii_case(unit))
+        {
+            let number_end = source.len().checked_sub(unit.len())?;
+            let number_source = source.get(..number_end)?;
+            let number = parse_css_number(number_source)?;
+            if !number.is_finite() || (number == 0.0 && has_nonzero_significand(number_source)) {
+                return None;
+            }
+            return Some(GapCalculation {
+                absolute_px: 0.0,
+                element_font_scale: if is_root_relative { 0.0 } else { number },
+                root_font_scale: if is_root_relative { number } else { 0.0 },
+            });
+        }
+    }
+
+    None
 }
 
 #[derive(Clone, Copy)]
@@ -6532,11 +6650,11 @@ fn hex_digit(byte: u8) -> Option<u8> {
 mod tests {
     use super::{
         AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
-        FontWeightValue, GapValue, LineHeightCalculation, LineHeightValue, NthChild, Property,
-        RadiusComponent, RadiusPairValue, RelativeFontSizeKeyword, RuleIndex, SelectorMatchScratch,
-        SpacingLength, parse_color, parse_declarations, parse_declarations_with_importance,
-        parse_length, parse_selector, parse_sizing_length, parse_stylesheet,
-        parse_stylesheet_for_viewport,
+        FontWeightValue, GapCalculation, GapValue, LineHeightCalculation, LineHeightValue,
+        NthChild, Property, RadiusComponent, RadiusPairValue, RelativeFontSizeKeyword, RuleIndex,
+        SelectorMatchScratch, SpacingLength, parse_color, parse_declarations,
+        parse_declarations_with_importance, parse_length, parse_selector, parse_sizing_length,
+        parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
@@ -8481,15 +8599,20 @@ mod tests {
             ]
         );
 
-        assert!(
-            parse_declarations("gap: calc(1pc + 8px); row-gap: -1em; column-gap: 1e39rem;")
-                .is_empty()
+        assert_eq!(
+            parse_declarations("gap: calc(1pc + 8px); row-gap: -1em; column-gap: 1e39rem;"),
+            [Property::GapShorthand(
+                GapValue::Length(24.0),
+                GapValue::Length(24.0)
+            )]
         );
     }
 
     #[test]
     fn parses_font_relative_flex_gaps() {
-        let declarations = parse_declarations("gap: 1em 2REM; row-gap: 3rem; column-gap: 4Em;");
+        let declarations = parse_declarations(
+            "gap: 1em 2REM; row-gap: 3rem; column-gap: 4Em; gap: calc(1pc + 8px);",
+        );
 
         assert_eq!(
             declarations,
@@ -8497,7 +8620,82 @@ mod tests {
                 Property::GapShorthand(GapValue::Em(1.0), GapValue::Rem(2.0)),
                 Property::RowGap(GapValue::Rem(3.0)),
                 Property::ColumnGap(GapValue::Em(4.0)),
+                Property::GapShorthand(GapValue::Length(24.0), GapValue::Length(24.0)),
             ]
+        );
+
+        assert_eq!(
+            parse_declarations(
+                "gap: calc(1em + 2px) calc(2rem + 4px); row-gap: calc(3em + 4px); column-gap: CALC(1EM + 2rem - 3px + 1pc);"
+            ),
+            [
+                Property::GapShorthand(
+                    GapValue::Calculation(GapCalculation {
+                        absolute_px: 2.0,
+                        element_font_scale: 1.0,
+                        root_font_scale: 0.0,
+                    }),
+                    GapValue::Calculation(GapCalculation {
+                        absolute_px: 4.0,
+                        element_font_scale: 0.0,
+                        root_font_scale: 2.0,
+                    }),
+                ),
+                Property::RowGap(GapValue::Calculation(GapCalculation {
+                    absolute_px: 4.0,
+                    element_font_scale: 3.0,
+                    root_font_scale: 0.0,
+                })),
+                Property::ColumnGap(GapValue::Calculation(GapCalculation {
+                    absolute_px: 13.0,
+                    element_font_scale: 1.0,
+                    root_font_scale: 2.0,
+                })),
+            ]
+        );
+        assert_eq!(
+            parse_declarations("gap: calc(1em + 2px) 2rem; row-gap: calc(2rem - 1px);"),
+            [
+                Property::GapShorthand(
+                    GapValue::Calculation(GapCalculation {
+                        absolute_px: 2.0,
+                        element_font_scale: 1.0,
+                        root_font_scale: 0.0,
+                    }),
+                    GapValue::Rem(2.0),
+                ),
+                Property::RowGap(GapValue::Calculation(GapCalculation {
+                    absolute_px: -1.0,
+                    element_font_scale: 0.0,
+                    root_font_scale: 2.0,
+                })),
+            ]
+        );
+        assert!(parse_declarations(
+            "gap: calc(1em + 2px) 3px 4px; gap: calc(1em +2px); row-gap: calc(1em + 2%); column-gap: calc(calc(1em + 2px)); gap: calc(1em + 2px;"
+        )
+        .is_empty());
+
+        let too_many_terms = format!("row-gap: calc({});", ["1px"; 21].join(" + "));
+        assert!(parse_declarations(&too_many_terms).is_empty());
+
+        let maximum_terms = format!("row-gap: calc({});", ["1px"; 20].join(" + "));
+        assert_eq!(
+            parse_declarations(&maximum_terms),
+            [Property::RowGap(GapValue::Length(20.0))]
+        );
+
+        let too_many_relative_terms = format!("row-gap: calc({});", ["1em"; 21].join(" + "));
+        assert!(parse_declarations(&too_many_relative_terms).is_empty());
+
+        let maximum_relative_terms = format!("row-gap: calc({});", ["1em"; 20].join(" + "));
+        assert_eq!(
+            parse_declarations(&maximum_relative_terms),
+            [Property::RowGap(GapValue::Calculation(GapCalculation {
+                absolute_px: 0.0,
+                element_font_scale: 20.0,
+                root_font_scale: 0.0,
+            }))]
         );
     }
 
