@@ -8079,7 +8079,7 @@ mod demo {
                 )
             }
             .map_err(|error| DemoError(format!("render snapshot failed: {error:?}")))?;
-            let preserve_pressed_gesture = self.text_input_pointer_gesture.is_some();
+            let preserve_pressed_gesture = self.has_pending_interaction_gesture();
             self.install_render_output(
                 output,
                 viewport,
@@ -8095,16 +8095,6 @@ mod demo {
             self.rendered_focus_target = focus_target;
             self.rendered_focus_visible_target = focus_visible_target;
             self.rendered_target_target = target_target;
-            let has_fragment = if self.external_mode {
-                self.external_url
-                    .as_ref()
-                    .is_some_and(|url| url.as_url().fragment().is_some())
-            } else {
-                self.navigation.location().fragment.is_some()
-            };
-            if has_fragment {
-                self.set_fragment_scroll_offset(self.content_page_viewport_height(viewport.height));
-            }
             self.update_selection_overlay();
             if current_focus_target != focus_target {
                 self.apply_pending_interaction_restyle(font)?;
@@ -30607,6 +30597,157 @@ mod demo {
                     application.flush_pending_page_tasks();
                 }
             }
+        }
+
+        #[test]
+        fn worker_snapshot_preserves_pending_link_activation_when_target_survives() {
+            let mut model = rendered_model(800.0);
+            model.test_page_coordinates = false;
+            let window = WindowId::new(1);
+            let link = model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "#script-action")
+                .expect("trusted script link is rendered")
+                .clone();
+            let position = Point::new(
+                link.rect.origin.x + link.rect.size.width * 0.5,
+                link.rect.origin.y + link.rect.size.height * 0.5 + CHROME_HEIGHT,
+            );
+            let down = model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                down.page_pointer_task,
+                Some(BrowserTaskEvent::PointerDown { .. })
+            ));
+            assert!(model.links.has_pending_gesture());
+
+            let snapshot = worker_snapshot_with_script(
+                model.navigation.generation(),
+                INDEX_HTML,
+                "document.getElementById('script-status').firstChild.data = 'Pointer down received'; void 0;",
+            );
+            assert_eq!(
+                model.apply_snapshot(snapshot, &TestMeasurer).unwrap(),
+                SnapshotApplyOutcome::Applied
+            );
+            assert!(
+                model.links.has_pending_gesture(),
+                "a same-document status update retains the link press"
+            );
+
+            let up = model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(
+                up.input_outcome
+                    .is_some_and(|outcome| outcome.link_activated)
+            );
+            assert!(matches!(
+                up.page_task,
+                Some(
+                    BrowserTaskEvent::Click { target }
+                    | BrowserTaskEvent::ClickWithPosition { target, .. }
+                ) if target == link.target_node
+            ));
+
+            let mut button_model = rendered_model_at(
+                FixtureLocation {
+                    page: FixturePage::Index,
+                    query: None,
+                    fragment: Some("script-action".into()),
+                },
+                800.0,
+            );
+            button_model.test_page_coordinates = false;
+            button_model.scroll_offset.y = 0.0;
+            let document = &button_model.retained_document.as_ref().unwrap().1;
+            let button = element_with_id(document, "fixture-button")
+                .expect("trusted fixture button is present");
+            let button_region = button_model
+                .scene
+                .text_hit_regions()
+                .iter()
+                .find(|region| {
+                    button_model.element_ancestor_from_document(document, region.node)
+                        == Some(button)
+                })
+                .copied()
+                .expect("button label has a scene hit region");
+            let button_position = Point::new(
+                button_region.rect.origin.x + button_region.rect.size.width * 0.5,
+                button_region.rect.origin.y + button_region.rect.size.height * 0.5 + CHROME_HEIGHT,
+            );
+            assert_eq!(
+                button_model.element_click_target(button_position),
+                Some(button)
+            );
+            button_model
+                .event(
+                    PlatformEvent::PointerDown {
+                        window,
+                        button: PointerButton::Primary,
+                        position: button_position,
+                        shift: false,
+                        alt: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(button_model.element_clicks.pressed_target(), Some(button));
+
+            let snapshot = worker_snapshot_with_script(
+                button_model.navigation.generation(),
+                INDEX_HTML,
+                "document.getElementById('script-status').firstChild.data = 'Pointer down received'; void 0;",
+            );
+            assert_eq!(
+                button_model
+                    .apply_snapshot(snapshot, &TestMeasurer)
+                    .unwrap(),
+                SnapshotApplyOutcome::Applied
+            );
+            assert_eq!(
+                button_model.scroll_offset.y, 0.0,
+                "same-document snapshots preserve the user's scroll position"
+            );
+            assert_eq!(button_model.element_clicks.pressed_target(), Some(button));
+
+            let up = button_model
+                .event(
+                    PlatformEvent::PointerUp {
+                        window,
+                        button: PointerButton::Primary,
+                        position: button_position,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(matches!(
+                up.page_task,
+                Some(
+                    BrowserTaskEvent::Click { target }
+                    | BrowserTaskEvent::ClickWithPosition { target, .. }
+                ) if target == button
+            ));
         }
 
         #[test]
