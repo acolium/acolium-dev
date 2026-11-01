@@ -20,6 +20,10 @@ Standalone case-insensitive `rem` values now work on the four physical `margin-*
 - With Acrolium Preview unlocked, a native-window pointer click reached the trusted fixture click listener. Pasting into the focused text input visibly changed its value and the fixture's `input` status; Reload restored the initial fixture. CUA-synthesized `typeText` and Backspace did not edit the field. The fixture labels key targets generically as “another element” unless the target is its demo button, so that text does not establish focus misrouting. Physical keyboard and IME delivery remain unverified. The native run did not capture CSS pixels or compare with an external browser.
 - Before implementation, the root spacing regression computed `0px` where the fixture expected `32px`; after implementation, deterministic layout and trace coverage passed. `em`, percentages and `rem` inside `calc()` remain unsupported. Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete.
 
+### Why this checkpoint stops
+
+The standalone `rem` spacing slice is implemented, locally verified and exact-SHA reviewed, so the next bounded `em` spacing slice can start from a current handover. The native check confirmed pointer click and paste behavior only; physical keyboard and IME text entry remain unverified. Product readiness is still incomplete.
+
 ### Planned next bounded target — element-relative spacing lengths
 
 **Target:** support standalone case-insensitive `em` values in the same four physical `margin-*` and four `padding-*` longhands and the existing one-to-four-value `margin` and `padding` shorthands. For these properties, resolve `em` against the computed font size of the element on which the spacing is declared, including the root element. CSS Values and Units Level 3 defines `em` this way for non-`font-size` properties; the special parent-font rule for `font-size` itself is outside this target ([§5.1.1](https://www.w3.org/TR/css-values-3/#font-relative-lengths)).
