@@ -2,37 +2,37 @@
 
 ### Repository state and review ledger
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; source HEAD before this planning commit: `c4a00cfdc8875add53793b37bd917a22b6e45e9e` (`style: resolve viewport units in sizing calc`).
-- `c4a00cfd` received exact-SHA GPT-6 Luna High ACCEPT from `/root/review_viewport_calc_commit`, with no findings. The reviewer passed `git show --check`, focused style/layout viewport-calc tests and render smoke.
-- `ee24bbfc` (`style: resolve rem font sizes from document root`) received exact GPT-6 Luna High ACCEPT from `/root/review_rem_root_commit`. `1df913e0` (`docs: plan viewport calc sizing support`) received a P2 bookkeeping finding; `fd034db2` (`docs: record viewport calc handover review`) corrected it and received exact ACCEPT from `/root/review_plan_fix_fd034db2`.
-- Earlier exact reviewed commits `1d27fdca` and `09cdd987` are recorded in historical handovers. This branch is local-only. Hosted CI is prohibited and `.github/workflows/` must remain absent.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; source HEAD before this planning commit: `1d2bee87` (`style: resolve rem spacing lengths`).
+- `1d2bee87` received exact-SHA GPT-6 Luna High ACCEPT with no findings. The reviewer passed `git show --check` and independently ran focused offline rem style/layout tests: 4 style tests and 2 layout tests passed.
+- `451ee323` (`docs: plan root-relative spacing support`) received exact-SHA GPT-6 Luna High ACCEPT with no findings. Earlier exact reviews for `c4a00cfd` and its handover are recorded below.
+- This branch is local-only. Hosted CI is prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
-### Completed source checkpoint — viewport units in sizing `calc()`
+### Completed source checkpoint — root-relative spacing lengths
 
-The existing bounded `calc()` sum/difference grammar now resolves `vw`, `vh`, `vmin` and `vmax` terms for width, height and their min/max sizing properties. Parser/style/layout regressions, viewport geometry and `viewport-calc-sizing.trace` cover the supported path. It adds no retained per-node state. Scope and limitations are recorded in [absolute-length evidence](../evidence/css-absolute-lengths.md).
+Standalone case-insensitive `rem` values now work on the four physical `margin-*` and four `padding-*` longhands and the existing one-to-four-value `margin` and `padding` shorthands. Descendant spacing resolves against the computed root font size; root spacing resolves against the root's computed font size, while root `font-size: rem` retains the initial 16px basis. Negative margins remain supported and negative padding remains rejected. Overflowing values leave earlier valid declarations intact. The change adds no persistent per-node style state. See [CSS rem spacing evidence](../evidence/css-rem-spacing.md).
 
 ### Verification and observations
 
-- Focused viewport and absolute-length calc style/layout tests passed; `scripts/render-smoke.sh` matched all trace fixtures.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0: all-target workspace checks, workspace unit/doc/example tests and strict Clippy passed. The network-dependent HTTPS test is ignored.
-- `cargo +1.95.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check c4a00cfd` passed. The viewport benchmark was noisy characterization, not a latency claim.
-- The viewport trace captures deterministic geometry, not native CSS pixels or external-browser comparison. A prior synthetic native check confirmed checkbox click, text paste, reload reset and fixture-link navigation; direct keyboard text entry remained inconclusive. Physical keyboard/IME behavior is unverified.
-- Root-relative `font-size` works for standalone `rem`; other properties and `rem` inside `calc()` remain unsupported. Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete.
+- Focused rem style/layout tests passed: 4 style tests and 2 layout tests. `scripts/render-smoke.sh` matched the render trace fixtures.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 for all-target workspace checks, workspace unit/doc/example tests and strict Clippy. The network-dependent HTTPS test was ignored. This full gate ran before final documentation-only wording edits; the exact commit reviewer independently reran the focused source tests.
+- `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The exact source commit passed `git show --check` in the independent review.
+- With Acrolium Preview unlocked, a native-window pointer click reached the trusted fixture click listener. Pasting into the focused text input visibly changed its value and the fixture's `input` status; Reload restored the initial fixture. CUA-synthesized `typeText` and Backspace did not edit the field. The fixture labels key targets generically as “another element” unless the target is its demo button, so that text does not establish focus misrouting. Physical keyboard and IME delivery remain unverified. The native run did not capture CSS pixels or compare with an external browser.
+- Before implementation, the root spacing regression computed `0px` where the fixture expected `32px`; after implementation, deterministic layout and trace coverage passed. `em`, percentages and `rem` inside `calc()` remain unsupported. Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete.
 
-### Planned next bounded target — root-relative spacing lengths
+### Planned next bounded target — element-relative spacing lengths
 
-**Target:** support standalone case-insensitive `rem` values in the four physical `margin-*` and four `padding-*` longhands, plus the existing one-to-four component `margin` and `padding` shorthands. Resolve descendants against the computed document-element font size and root-element spacing against the root's computed font size. CSS Values and Units Level 3 defines `rem` from the root element's computed font size and the root `font-size` exception ([§5.1.1](https://www.w3.org/TR/css-values-3/#font-relative-lengths)).
+**Target:** support standalone case-insensitive `em` values in the same four physical `margin-*` and four `padding-*` longhands and the existing one-to-four-value `margin` and `padding` shorthands. For these properties, resolve `em` against the computed font size of the element on which the spacing is declared, including the root element. CSS Values and Units Level 3 defines `em` this way for non-`font-size` properties; the special parent-font rule for `font-size` itself is outside this target ([§5.1.1](https://www.w3.org/TR/css-values-3/#font-relative-lengths)).
 
-**Scope:** `crates/acro-style` parsing/cascade, deterministic style/layout coverage, a render fixture/trace if the existing smoke harness can represent the spacing change, and the relevant architecture, testing, performance, roadmap and evidence docs.
+**Scope:** `crates/acro-style` parsing/cascade, deterministic style/layout coverage, a render fixture/trace using the existing smoke harness, and the relevant architecture, testing, performance, roadmap and evidence docs.
 
-**Invariants:** absolute lengths and zero keep their current path; margins may remain negative while padding stays nonnegative; malformed, negative-padding, non-finite and overflowing values leave earlier valid declarations intact; source order, specificity and `!important` remain authoritative; shorthand expansion retains one-to-four-value mapping; resolving `rem` must not depend on declaration order relative to `font-size`; root spacing uses computed root font size, while root `font-size: rem` continues to use the initial 16px basis; no retained per-node state or per-frame allocation is added.
+**Invariants:** absolute lengths, zero and `rem` keep their current paths; margins may remain negative while padding stays nonnegative; malformed, negative-padding, non-finite and overflowing values leave earlier valid declarations intact; source order, specificity and `!important` remain authoritative; shorthand expansion retains one-to-four-value mapping; spacing resolution uses the element's finalized computed font size regardless of declaration order; no retained per-node state or per-frame allocation is added.
 
-**Evidence:** add a failing parser/style or layout regression first; cover all physical longhands, shorthand expansions, root and descendant bases, root `font-size` interaction, negative margin, rejected negative padding/overflow, cascade and importance, and resulting content/outer geometry. Run focused style/layout tests, render smoke if fixture support is practical, full `scripts/check-local.sh`, formatting, diff and no-CI checks. Make one source/evidence commit and obtain its exact-SHA GPT-6 Luna High review before another commit.
+**Evidence:** establish a failing parser/style or layout regression first; cover case-insensitive parsing, all physical longhands, shorthand expansions, root and descendant font-size bases, declaration order, negative margin, rejected negative padding/overflow, cascade and importance, and resulting content/outer geometry. Run focused style/layout tests, render smoke, full `scripts/check-local.sh`, formatting, diff and no-CI checks. Make one source/evidence commit and obtain its exact-SHA GPT-6 Luna High review before another commit.
 
-**Non-goals:** `em`, percentages, `rem` in `calc()`, logical spacing properties, other length properties, CSSOM mutation and broad CSS conformance.
+**Non-goals:** `em` on `font-size`, percentages, `em` or `rem` in `calc()`, logical spacing properties, other length properties, CSSOM mutation and broad CSS conformance.
 
-**Stop condition:** this slice is implemented with deterministic green evidence, complete diff reviewed, committed and exact-SHA reviewed; then select the next bounded product-readiness gap from the current repository state. Do not claim full CSS or browser readiness.
+**Stop condition:** implement this slice with deterministic green evidence, inspect the complete diff, commit it and obtain exact-SHA review; then select the next bounded product-readiness gap from repository evidence. Do not claim full CSS or browser readiness.
 
 ### PR / CI constraints
 
