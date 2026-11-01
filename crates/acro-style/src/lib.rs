@@ -2737,6 +2737,29 @@ fn resolve_outline_length(
     }
 }
 
+fn resolve_text_indent(
+    value: css::TextIndentValue,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<LengthPercentage> {
+    match value {
+        css::TextIndentValue::Length(value) => Some(LengthPercentage::Length(value)),
+        css::TextIndentValue::Percentage(value) => Some(LengthPercentage::Percentage(value)),
+        css::TextIndentValue::Em(value) => {
+            resolve_spacing_length(css::SpacingLength::Em(value), font_size, inherited_values)
+                .map(LengthPercentage::Length)
+        }
+        css::TextIndentValue::Rem(value) => {
+            resolve_spacing_length(css::SpacingLength::Rem(value), font_size, inherited_values)
+                .map(LengthPercentage::Length)
+        }
+        css::TextIndentValue::Calculation(value) => {
+            resolve_relative_length_calculation_value(value, font_size, inherited_values)
+                .map(LengthPercentage::Length)
+        }
+    }
+}
+
 fn resolve_radius_component(
     value: css::RadiusComponent,
     font_size: f32,
@@ -3280,7 +3303,11 @@ fn apply_property(
             style.text_align_last = TextAlignLast::Justify;
         }
         Property::TextAlignLast(value) => style.text_align_last = value,
-        Property::TextIndent(value) => style.text_indent = value,
+        Property::TextIndent(value) => {
+            if let Some(value) = resolve_text_indent(value, style.font_size, inherited_values) {
+                style.text_indent = value;
+            }
+        }
         Property::WordSpacing(value) => style.word_spacing = value,
         Property::LetterSpacing(value) => style.letter_spacing = value,
         Property::WhiteSpace(value) => style.white_space = value,
@@ -9126,7 +9153,7 @@ mod tests {
     #[test]
     fn text_indent_inherits_lengths_and_percentages_and_ignores_unsupported_values() {
         let document = parse(
-            "<style>#parent { text-indent: 12px; } #percentage { text-indent: 25%; } #override { text-indent: -4px; } #invalid { text-indent: 2em; }</style><div id='parent'><span id='inherited'><b id='deep'>text</b></span><span id='reset' style='text-indent:0'>text</span></div><div id='percentage'><span id='percentage-child'>text</span></div><div id='override'>text</div><div id='invalid'>text</div>",
+            "<style>#parent { text-indent: 12px; } #percentage { text-indent: 25%; } #override { text-indent: -4px; } #invalid { text-indent: calc(1% + 2em); }</style><div id='parent'><span id='inherited'><b id='deep'>text</b></span><span id='reset' style='text-indent:0'>text</span></div><div id='percentage'><span id='percentage-child'>text</span></div><div id='override'>text</div><div id='invalid'>text</div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -9165,6 +9192,30 @@ mod tests {
             style_for("invalid").text_indent,
             LengthPercentage::Length(0.0)
         );
+    }
+
+    #[test]
+    fn font_relative_text_indent_resolves_after_font_size_and_inherits_pixels() {
+        let document = parse(
+            "<html id='root' style='font-size:20px;text-indent:calc(.5rem + 1px)'><head><style>#important{ text-indent:2em !important }</style></head><body><div id='parent' style='font-size:18px;text-indent:1.5em'><span id='inherited' style='font-size:10px'>text</span></div><div id='ordered' style='text-indent:2em;font-size:12px'></div><div id='mixed' style='font-size:10px;text-indent:calc(1em + .5rem)'></div><div id='negative' style='font-size:10px;text-indent:calc(1em - 40px)'></div><div id='rem' style='text-indent:-1rem'></div><div id='percentage' style='text-indent:-25%'></div><div id='overflow' style='text-indent:9px;text-indent:3e38em'></div><div id='important' style='font-size:10px;text-indent:1em'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let indent_for = |id| styles.get(node_with_id(&document, id)).text_indent;
+
+        assert_eq!(indent_for("root"), LengthPercentage::Length(11.0));
+        assert_eq!(indent_for("parent"), LengthPercentage::Length(27.0));
+        assert_eq!(indent_for("inherited"), LengthPercentage::Length(27.0));
+        assert_eq!(indent_for("ordered"), LengthPercentage::Length(24.0));
+        assert_eq!(indent_for("mixed"), LengthPercentage::Length(20.0));
+        assert_eq!(indent_for("negative"), LengthPercentage::Length(-30.0));
+        assert_eq!(indent_for("rem"), LengthPercentage::Length(-20.0));
+        assert_eq!(
+            indent_for("percentage"),
+            LengthPercentage::Percentage(-25.0)
+        );
+        assert_eq!(indent_for("overflow"), LengthPercentage::Length(9.0));
+        assert_eq!(indent_for("important"), LengthPercentage::Length(20.0));
     }
 
     #[test]

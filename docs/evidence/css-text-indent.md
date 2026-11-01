@@ -2,9 +2,9 @@
 
 ## Target and limits
 
-This slice implements inherited `text-indent` for supported block containers and table cells. It accepts signed CSS absolute lengths or absolute-length `calc()` sums/differences converted to pixels, percentages and unitless zero. Percentages resolve against the block container's content-box inline size. Only the first formatted line is indented; later soft-wrapped lines and lines following `<br>` start at the normal content edge.
+This slice implements inherited `text-indent` for supported block containers and table cells. It accepts signed CSS absolute lengths, standalone `em`/`rem`, bounded `calc()` sums/differences with absolute lengths and `em`/`rem`, percentages and unitless zero. Calculations contain 1–20 terms and require CSS whitespace around `+`/`-`; percentage terms, nested calculations, multiplication and division are rejected. Relative values resolve against the declaration element's final computed font size before inheritance, so descendants inherit the resulting pixel length. Standalone percentages remain unresolved until layout, where they resolve against the block container's content-box inline size. Only the first formatted line is indented; later soft-wrapped lines and lines following `<br>` start at the normal content edge.
 
-The implementation omits `hanging` and `each-line`, relative units and calc forms outside the absolute-length sum/difference subset, text in flex containers, other writing modes, and full CSS Text Level 3 conformance. The property definition is in [CSS Text Level 3](https://www.w3.org/TR/css-text-3/#text-indent-property).
+The implementation omits `hanging` and `each-line`, percentage terms in calculations, calc forms outside the bounded sum/difference subset, text in flex containers, other writing modes, and full CSS Text Level 3 conformance. The property definition is in [CSS Text Level 3](https://www.w3.org/TR/css-text-3/#text-indent-property).
 
 ## Before and after
 
@@ -14,9 +14,9 @@ The before and after captures have the same 1,000×1,040 pixel dimensions. The v
 
 ## Deterministic coverage
 
-- Parser tests accept positive and negative pixel/percentage values and unitless zero. They reject unsupported relative units, `hanging`, and non-finite values.
-- Cascade tests cover inherited pixel and percentage values, explicit zero reset, a negative override, and omission of an invalid declaration.
-- Layout tests cover positive pixel and percentage indentation, negative indentation, a soft-wrap reset, a `<br>` reset, and a table-cell first line.
+- Parser tests accept signed absolute lengths and percentages, unitless zero, standalone `em`/`rem`, and bounded relative `calc()` terms. They cover the 1- and 20-term bounds, reject 21 terms, percentage terms, nested calculations, multiplication, division, malformed operators and unsupported flags, and retain finite-value checks.
+- Cascade tests cover final-font-size resolution regardless of declaration order, `em` and `rem`, mixed calculations, negative results, `!important`, computed-pixel inheritance, percentage preservation, explicit zero reset and overflow fallback to an earlier valid declaration.
+- Layout tests cover positive pixel and percentage indentation, negative indentation, a relative calculated value, a soft-wrap reset, a `<br>` reset, and a table-cell first line. `tests/fixtures/font-relative-text-indent.html` and its checked-in trace pin the 30px first-line shift and zero offset for wrapped fragments; `scripts/render-smoke.sh` reproduces and compares that trace.
 - The computed-style render traces were regenerated for `basic`, `flex-gap-percent` and `textarea`. Removing the new default `text_indent: Length(0.0)` field from each output makes it byte-for-byte equal to the prior committed trace.
 - The CSS fixture passed the strict lexical scan with balanced delimiters and no lexical errors; the scanner's grammar status was `UNKNOWN`, so this is not a full CSS grammar validation.
 
@@ -30,6 +30,14 @@ The existing block-layout cases with 8, 32 and 128 items reported medians of 1.9
 
 `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-style -p acro-layout --locked` passed 213 style and 188 layout tests. The full `./scripts/check-local.sh` gate passed using Rust 1.87.0, offline dependencies, one build job and one test thread. `cargo +1.87.0 fmt --all -- --check`, `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh`, and `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` passed; native rendering matched all nine checked-in baselines. `git diff --check` and `./scripts/assert-no-ci.sh` passed.
 
-A fresh GPT-6 Luna High reviewer inspected source commit `73dd48bd5b550e1289e9fe4191b4ba1daa6c8272` against parent `3267fab` and found no actionable source findings. The reviewer requested this architecture/testing documentation. The reviewer did not rerun tests or capture pixels.
+A fresh GPT-6 Luna High reviewer inspected the earlier pixel-length source commit `73dd48bd5b550e1289e9fe4191b4ba1daa6c8272` against parent `3267fab` and found no actionable source findings. The reviewer requested this architecture/testing documentation. The reviewer did not rerun tests or capture pixels.
+
+The font-relative increment adds parser, cascade, layout and render-trace coverage described above. No native pixel capture was made for this increment; the prior capture documents only the original 24px declaration.
+
+### Font-relative increment verification (2026-11-02)
+
+`CARGO_NET_OFFLINE=true cargo +1.95.0 test --locked -p acro-style -p acro-layout text_indent -- --nocapture` passed four style and two layout tests. The first complete local gate had one failure in the timing-sensitive `retained_fixture_document_starts_a_worker_that_wakes_and_runs_delegated_action` example test; that case passed alone, and a full retry passed with exit code 0. The retry included formatting, workspace check, unit and documentation tests, example tests, and strict Clippy. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh`, `cargo +1.95.0 fmt --all -- --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed.
+
+The sandboxed `native-render-smoke.sh` launch initially failed with LaunchServices `kLSServerCommunicationErr` (-10822). Its elevated retry passed ten visual baselines, the zoom overlay and block-scroll probe, and reported tracked evidence unchanged. In the existing Acrolium Preview app, native clicks opened the bundled local details route and the Back control returned to the demo. A CUA keyboard-text attempt focused the demo input but did not change its value, so native text entry was not verified. No native pixel capture or relative-indent-specific performance measurement was made for this increment.
 
 The packaged preview remains listed as running, but a CUA attach to `dev.acrolium.preview` timed out after 60 seconds. The renderer capture is separate evidence and does not establish native pointer, keyboard, clipboard or text-entry acceptance.

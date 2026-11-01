@@ -152,7 +152,7 @@ pub(super) enum Property {
     TextAlign(TextAlign),
     TextAlignJustifyAll,
     TextAlignLast(TextAlignLast),
-    TextIndent(LengthPercentage),
+    TextIndent(TextIndentValue),
     WordSpacing(f32),
     LetterSpacing(f32),
     WhiteSpace(WhiteSpace),
@@ -202,6 +202,15 @@ pub(super) enum SpacingLength {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum GapValue {
+    Length(f32),
+    Percentage(f32),
+    Em(f32),
+    Rem(f32),
+    Calculation(RelativeLengthCalculation),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum TextIndentValue {
     Length(f32),
     Percentage(f32),
     Em(f32),
@@ -4198,7 +4207,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             }
             .into_iter()
             .collect(),
-            "text-indent" => parse_length_percentage(value, true)
+            "text-indent" => parse_text_indent_value(value)
                 .map(Property::TextIndent)
                 .into_iter()
                 .collect(),
@@ -4987,6 +4996,29 @@ fn parse_length_percentage(source: &str, allow_negative: bool) -> Option<LengthP
             .then_some(LengthPercentage::Percentage(value));
     }
     parse_length(source, allow_negative).map(LengthPercentage::Length)
+}
+
+fn parse_text_indent_value(source: &str) -> Option<TextIndentValue> {
+    let source = trim_css_whitespace(source);
+    if let Some(number) = source.strip_suffix('%') {
+        let value = number.parse::<f32>().ok()?;
+        return value
+            .is_finite()
+            .then_some(TextIndentValue::Percentage(value));
+    }
+    if has_calc_prefix(source) {
+        return parse_relative_length_calculation(source).map(TextIndentValue::Calculation);
+    }
+    parse_length(source, true)
+        .map(TextIndentValue::Length)
+        .or_else(|| match parse_spacing_rem(source, true) {
+            Some(SpacingLength::Rem(value)) => Some(TextIndentValue::Rem(value)),
+            _ => None,
+        })
+        .or_else(|| match parse_spacing_em(source, true) {
+            Some(SpacingLength::Em(value)) => Some(TextIndentValue::Em(value)),
+            _ => None,
+        })
 }
 
 fn parse_object_position(source: &str) -> Option<ObjectPosition> {
@@ -6777,9 +6809,9 @@ mod tests {
         FontWeightValue, GapValue, LineHeightCalculation, LineHeightValue, NthChild,
         OutlineLengthValue, OutlineShorthandValue, Property, RadiusComponent, RadiusPairValue,
         RelativeFontSizeKeyword, RelativeLengthCalculation, RuleIndex, SelectorMatchScratch,
-        SpacingLength, parse_color, parse_declarations, parse_declarations_with_importance,
-        parse_length, parse_selector, parse_sizing_length, parse_stylesheet,
-        parse_stylesheet_for_viewport,
+        SpacingLength, TextIndentValue, parse_color, parse_declarations,
+        parse_declarations_with_importance, parse_length, parse_selector, parse_sizing_length,
+        parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
@@ -9654,16 +9686,43 @@ mod tests {
     fn parses_signed_text_indent_lengths_and_percentages() {
         assert_eq!(
             parse_declarations(
-                "text-indent: 12px; text-indent: -4px; text-indent: 25%; text-indent: -10%; text-indent: 0; text-indent: 2em; text-indent: hanging 1em; text-indent: NaNpx;"
+                "text-indent: 12px; text-indent: -4px; text-indent: 25%; text-indent: -10%; text-indent: 0; text-indent: hanging 1em; text-indent: NaNpx;"
             ),
             [
-                Property::TextIndent(LengthPercentage::Length(12.0)),
-                Property::TextIndent(LengthPercentage::Length(-4.0)),
-                Property::TextIndent(LengthPercentage::Percentage(25.0)),
-                Property::TextIndent(LengthPercentage::Percentage(-10.0)),
-                Property::TextIndent(LengthPercentage::Length(0.0)),
+                Property::TextIndent(TextIndentValue::Length(12.0)),
+                Property::TextIndent(TextIndentValue::Length(-4.0)),
+                Property::TextIndent(TextIndentValue::Percentage(25.0)),
+                Property::TextIndent(TextIndentValue::Percentage(-10.0)),
+                Property::TextIndent(TextIndentValue::Length(0.0)),
             ]
         );
+    }
+
+    #[test]
+    fn parses_font_relative_text_indent_lengths_with_bounded_calculations() {
+        assert_eq!(
+            parse_declarations(
+                "text-indent:1EM;text-indent:-1REM;text-indent:calc(1em);text-indent:calc(1rem - 4em + 12px);"
+            )
+            .len(),
+            4
+        );
+
+        for invalid in [
+            "text-indent:calc(1em + 2%);",
+            "text-indent:calc(calc(1em + 2px));",
+            "text-indent:calc(1em * 2);",
+            "text-indent:calc(1em / 2);",
+            "text-indent:calc(1em +2px);",
+            "text-indent:calc(1em+ 2px);",
+        ] {
+            assert!(parse_declarations(invalid).is_empty(), "{invalid}");
+        }
+
+        let maximum_terms = format!("text-indent:calc({});", ["1em"; 20].join(" + "));
+        assert_eq!(parse_declarations(&maximum_terms).len(), 1);
+        let too_many_terms = format!("text-indent:calc({});", ["1em"; 21].join(" + "));
+        assert!(parse_declarations(&too_many_terms).is_empty());
     }
 
     #[test]

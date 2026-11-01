@@ -12258,6 +12258,43 @@ mod tests {
     }
 
     #[test]
+    fn font_relative_text_indent_only_moves_the_first_wrapped_line() {
+        let document = parse(
+            "<html style='font-size:20px'><body style='margin:0'><div id='target' style='width:48px;font-size:10px;text-indent:calc(1em + 1rem)'>ab cd ef</div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 200.0), &FixedMeasurer).unwrap();
+        let text_node = document
+            .node_ids()
+            .find(|&id| {
+                matches!(document.node(id).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if &**text == "ab cd ef")
+            })
+            .unwrap();
+        let fragment_x = |text: &str| {
+            output
+                .text
+                .iter()
+                .find(|fragment| {
+                    if fragment.node != text_node {
+                        return false;
+                    }
+                    let source = output.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    source.get(start..end) == Some(text)
+                })
+                .map(|fragment| fragment.rect.origin.x)
+                .unwrap()
+        };
+
+        assert_eq!(fragment_x("ab"), 30.0);
+        assert_eq!(fragment_x("cd"), 0.0);
+    }
+
+    #[test]
     fn word_spacing_updates_collapsed_gaps_wrapping_and_inline_placements() {
         let document = parse(
             "<div id='normal'>aa bb</div><div id='positive' style='word-spacing:6px'>aa bb</div><div id='negative' style='word-spacing:-4px'>aa bb</div><div id='compressed' style='word-spacing:-4096px'>aa bb</div><div id='preserved-baseline' style='white-space:pre'>aa bb</div><div id='preserved' style='white-space:pre;word-spacing:6px'>aa bb</div><div id='wrapped' style='width:44px;word-spacing:6px'>aa bb</div><div id='preline' style='white-space:pre-line;word-spacing:6px'>aa\nbb</div><div id='inline' style='word-spacing:6px'>aa <span style='border-left:1px solid red'>bb</span></div><div id='boundary' style='word-spacing:6px'>aa <span style='word-spacing:-4px'>bb</span></div><div id='image' style='word-spacing:6px'>aa <img width='8' height='8'></div><div id='control' style='word-spacing:6px'>aa <input id='field' size='1'></div>",
