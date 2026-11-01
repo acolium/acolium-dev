@@ -205,17 +205,17 @@ pub(super) enum GapValue {
     Percentage(f32),
     Em(f32),
     Rem(f32),
-    Calculation(GapCalculation),
+    Calculation(RelativeLengthCalculation),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct GapCalculation {
+pub(super) struct RelativeLengthCalculation {
     pub(super) absolute_px: f64,
     pub(super) element_font_scale: f64,
     pub(super) root_font_scale: f64,
 }
 
-impl GapCalculation {
+impl RelativeLengthCalculation {
     fn combine(left: Self, right: Self, subtract: bool) -> Option<Self> {
         let sign = if subtract { -1.0 } else { 1.0 };
         let combined = Self {
@@ -236,6 +236,7 @@ pub(super) enum RadiusComponent {
     Percentage(f32),
     Em(f32),
     Rem(f32),
+    Calculation(RelativeLengthCalculation),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -4733,7 +4734,7 @@ fn parse_gap_value(source: &str) -> Option<GapValue> {
     }
 
     if has_calc_prefix(source) {
-        return parse_gap_calculation(source).map(GapValue::Calculation);
+        return parse_relative_length_calculation(source).map(GapValue::Calculation);
     }
 
     match parse_spacing_rem(source, false).or_else(|| parse_spacing_em(source, false))? {
@@ -4743,13 +4744,17 @@ fn parse_gap_value(source: &str) -> Option<GapValue> {
     }
 }
 
-fn parse_gap_calculation(source: &str) -> Option<GapCalculation> {
-    parse_length_calc_terms(source, parse_gap_calculation_term, GapCalculation::combine)
+fn parse_relative_length_calculation(source: &str) -> Option<RelativeLengthCalculation> {
+    parse_length_calc_terms(
+        source,
+        parse_relative_length_calculation_term,
+        RelativeLengthCalculation::combine,
+    )
 }
 
-fn parse_gap_calculation_term(source: &str) -> Option<GapCalculation> {
+fn parse_relative_length_calculation_term(source: &str) -> Option<RelativeLengthCalculation> {
     if let Some(absolute_px) = parse_absolute_length_calc_term(source) {
-        return Some(GapCalculation {
+        return Some(RelativeLengthCalculation {
             absolute_px,
             element_font_scale: 0.0,
             root_font_scale: 0.0,
@@ -4767,7 +4772,7 @@ fn parse_gap_calculation_term(source: &str) -> Option<GapCalculation> {
             if !number.is_finite() || (number == 0.0 && has_nonzero_significand(number_source)) {
                 return None;
             }
-            return Some(GapCalculation {
+            return Some(RelativeLengthCalculation {
                 absolute_px: 0.0,
                 element_font_scale: if is_root_relative { 0.0 } else { number },
                 root_font_scale: if is_root_relative { number } else { 0.0 },
@@ -5232,26 +5237,101 @@ fn parse_logical_inset_shorthand(source: &str, axis: InsetAxis) -> Vec<Property>
 }
 
 fn parse_border_radius(source: &str) -> Option<[RadiusPairValue; 4]> {
-    let mut axes = source.split('/');
-    let horizontal = parse_border_radius_axis(axes.next()?)?;
-    let vertical = match axes.next() {
+    let (horizontal_source, vertical_source) = split_border_radius_axes(source)?;
+    let horizontal = parse_border_radius_axis(horizontal_source)?;
+    let vertical = match vertical_source {
         Some(source) => parse_border_radius_axis(source)?,
         None => horizontal,
     };
-    if axes.next().is_some() {
-        return None;
-    }
     Some(std::array::from_fn(|index| {
         RadiusPairValue::new(horizontal[index], vertical[index])
     }))
 }
 
+fn split_border_radius_axes(source: &str) -> Option<(&str, Option<&str>)> {
+    let mut slash_index = None;
+    let mut parenthesis_depth = 0_u8;
+    for (index, character) in source.char_indices() {
+        match character {
+            '(' => {
+                parenthesis_depth = parenthesis_depth.checked_add(1)?;
+                if parenthesis_depth > 1 {
+                    return None;
+                }
+            }
+            ')' => parenthesis_depth = parenthesis_depth.checked_sub(1)?,
+            '/' if parenthesis_depth == 0 && slash_index.is_some() => return None,
+            '/' if parenthesis_depth == 0 => slash_index = Some(index),
+            _ => {}
+        }
+    }
+    if parenthesis_depth != 0 {
+        return None;
+    }
+
+    match slash_index {
+        Some(index) => Some((source.get(..index)?, Some(source.get(index + 1..)?))),
+        None => Some((source, None)),
+    }
+}
+
+fn split_border_radius_components(
+    source: &str,
+    max_values: usize,
+) -> Option<([Option<&str>; 4], usize)> {
+    if !(1..=4).contains(&max_values) {
+        return None;
+    }
+
+    let mut values = [None; 4];
+    let mut value_count = 0;
+    let mut value_start = None;
+    let mut parenthesis_depth = 0_u8;
+    for (index, character) in source.char_indices() {
+        if is_css_whitespace(character) {
+            if parenthesis_depth == 0 {
+                if let Some(start) = value_start.take() {
+                    if value_count == max_values {
+                        return None;
+                    }
+                    values[value_count] = Some(&source[start..index]);
+                    value_count += 1;
+                }
+            }
+            continue;
+        }
+
+        value_start.get_or_insert(index);
+        match character {
+            '(' => {
+                parenthesis_depth = parenthesis_depth.checked_add(1)?;
+                if parenthesis_depth > 1 {
+                    return None;
+                }
+            }
+            ')' => parenthesis_depth = parenthesis_depth.checked_sub(1)?,
+            _ => {}
+        }
+    }
+
+    if parenthesis_depth != 0 {
+        return None;
+    }
+    if let Some(start) = value_start {
+        if value_count == max_values {
+            return None;
+        }
+        values[value_count] = Some(&source[start..]);
+        value_count += 1;
+    }
+    Some((values, value_count))
+}
+
 fn parse_border_radius_axis(source: &str) -> Option<[RadiusComponent; 4]> {
     let mut values = [RadiusComponent::Length(0.0); 4];
-    let mut count = 0;
-    for value in source.split_ascii_whitespace() {
-        *values.get_mut(count)? = parse_radius_component(value)?;
-        count += 1;
+    let (components, count) = split_border_radius_components(source, 4)?;
+    for (index, component) in components.into_iter().take(count).enumerate() {
+        values[index] = parse_radius_component(component?)?;
     }
     Some(match count {
         1 => [values[0]; 4],
@@ -5264,10 +5344,9 @@ fn parse_border_radius_axis(source: &str) -> Option<[RadiusComponent; 4]> {
 
 fn parse_border_corner_radius(source: &str) -> Option<RadiusPairValue> {
     let mut values = [RadiusComponent::Length(0.0); 2];
-    let mut count = 0;
-    for value in source.split_ascii_whitespace() {
-        *values.get_mut(count)? = parse_radius_component(value)?;
-        count += 1;
+    let (components, count) = split_border_radius_components(source, 2)?;
+    for (index, component) in components.into_iter().take(count).enumerate() {
+        values[index] = parse_radius_component(component?)?;
     }
     match count {
         1 => Some(RadiusPairValue::new(values[0], values[0])),
@@ -5277,6 +5356,16 @@ fn parse_border_corner_radius(source: &str) -> Option<RadiusPairValue> {
 }
 
 fn parse_radius_component(source: &str) -> Option<RadiusComponent> {
+    if has_calc_prefix(source) {
+        if let Some(value) = parse_length_percentage(source, false) {
+            return match value {
+                LengthPercentage::Length(value) => Some(RadiusComponent::Length(value)),
+                LengthPercentage::Percentage(_) => None,
+            };
+        }
+        return parse_relative_length_calculation(source).map(RadiusComponent::Calculation);
+    }
+
     if let Some(value) = parse_length_percentage(source, false) {
         return Some(match value {
             LengthPercentage::Length(value) => RadiusComponent::Length(value),
@@ -6650,9 +6739,9 @@ fn hex_digit(byte: u8) -> Option<u8> {
 mod tests {
     use super::{
         AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
-        FontWeightValue, GapCalculation, GapValue, LineHeightCalculation, LineHeightValue,
-        NthChild, Property, RadiusComponent, RadiusPairValue, RelativeFontSizeKeyword, RuleIndex,
-        SelectorMatchScratch, SpacingLength, parse_color, parse_declarations,
+        FontWeightValue, GapValue, LineHeightCalculation, LineHeightValue, NthChild, Property,
+        RadiusComponent, RadiusPairValue, RelativeFontSizeKeyword, RelativeLengthCalculation,
+        RuleIndex, SelectorMatchScratch, SpacingLength, parse_color, parse_declarations,
         parse_declarations_with_importance, parse_length, parse_selector, parse_sizing_length,
         parse_stylesheet, parse_stylesheet_for_viewport,
     };
@@ -8114,6 +8203,74 @@ mod tests {
     }
 
     #[test]
+    fn parses_border_radius_calculations_with_internal_whitespace() {
+        let calculation = |absolute_px, element_font_scale, root_font_scale| {
+            RadiusComponent::Calculation(RelativeLengthCalculation {
+                absolute_px,
+                element_font_scale,
+                root_font_scale,
+            })
+        };
+        assert_eq!(
+            parse_declarations(
+                "border-radius: calc(1em + 2px) 2rem / calc(1rem + 3px) 4em; border-top-left-radius: calc(2em + 1px) calc(3rem + 4px); border-top-right-radius: CALC(5EM + 6px) calc(7rem - 8px); border-bottom-right-radius: calc(1em + 2px); border-bottom-left-radius: calc(1pc + 8px);",
+            ),
+            [
+                Property::BorderRadius([
+                    parsed_pair(calculation(2.0, 1.0, 0.0), calculation(3.0, 0.0, 1.0)),
+                    parsed_pair(RadiusComponent::Rem(2.0), RadiusComponent::Em(4.0)),
+                    parsed_pair(calculation(2.0, 1.0, 0.0), calculation(3.0, 0.0, 1.0)),
+                    parsed_pair(RadiusComponent::Rem(2.0), RadiusComponent::Em(4.0)),
+                ]),
+                Property::BorderTopLeftRadius(parsed_pair(
+                    calculation(1.0, 2.0, 0.0),
+                    calculation(4.0, 0.0, 3.0),
+                )),
+                Property::BorderTopRightRadius(parsed_pair(
+                    calculation(6.0, 5.0, 0.0),
+                    calculation(-8.0, 0.0, 7.0),
+                )),
+                Property::BorderBottomRightRadius(parsed_pair(
+                    calculation(2.0, 1.0, 0.0),
+                    calculation(2.0, 1.0, 0.0),
+                )),
+                Property::BorderBottomLeftRadius(parsed_pair(
+                    RadiusComponent::Length(24.0),
+                    RadiusComponent::Length(24.0),
+                )),
+            ]
+        );
+
+        for invalid in [
+            "border-radius: calc(1% + 2px);",
+            "border-top-left-radius: calc(calc(1em + 2px));",
+            "border-radius: calc(1em + 2px;",
+            "border-radius: 1px / 2px / 3px;",
+            "border-radius: calc(1em + 2px / 4px);",
+            "border-radius: calc(1px * 2);",
+        ] {
+            assert!(parse_declarations(invalid).is_empty(), "{invalid}");
+        }
+
+        let too_many_terms = format!("border-radius: calc({});", ["1px"; 21].join(" + "));
+        assert!(parse_declarations(&too_many_terms).is_empty());
+
+        let maximum_terms = format!("border-radius: calc({});", ["1px"; 20].join(" + "));
+        assert_eq!(parse_declarations(&maximum_terms).len(), 1);
+
+        let too_many_relative_terms = format!("border-radius: calc({});", ["1em"; 21].join(" + "));
+        assert!(parse_declarations(&too_many_relative_terms).is_empty());
+
+        let maximum_relative_terms = format!("border-radius: calc({});", ["1em"; 20].join(" + "));
+        assert_eq!(
+            parse_declarations(&maximum_relative_terms),
+            [Property::BorderRadius(
+                [parsed_pair(calculation(0.0, 20.0, 0.0), calculation(0.0, 20.0, 0.0),); 4]
+            )]
+        );
+    }
+
+    #[test]
     fn parses_initial_and_unset_for_border_radii_only() {
         assert_eq!(
             parse_declarations(
@@ -8630,23 +8787,23 @@ mod tests {
             ),
             [
                 Property::GapShorthand(
-                    GapValue::Calculation(GapCalculation {
+                    GapValue::Calculation(RelativeLengthCalculation {
                         absolute_px: 2.0,
                         element_font_scale: 1.0,
                         root_font_scale: 0.0,
                     }),
-                    GapValue::Calculation(GapCalculation {
+                    GapValue::Calculation(RelativeLengthCalculation {
                         absolute_px: 4.0,
                         element_font_scale: 0.0,
                         root_font_scale: 2.0,
                     }),
                 ),
-                Property::RowGap(GapValue::Calculation(GapCalculation {
+                Property::RowGap(GapValue::Calculation(RelativeLengthCalculation {
                     absolute_px: 4.0,
                     element_font_scale: 3.0,
                     root_font_scale: 0.0,
                 })),
-                Property::ColumnGap(GapValue::Calculation(GapCalculation {
+                Property::ColumnGap(GapValue::Calculation(RelativeLengthCalculation {
                     absolute_px: 13.0,
                     element_font_scale: 1.0,
                     root_font_scale: 2.0,
@@ -8657,14 +8814,14 @@ mod tests {
             parse_declarations("gap: calc(1em + 2px) 2rem; row-gap: calc(2rem - 1px);"),
             [
                 Property::GapShorthand(
-                    GapValue::Calculation(GapCalculation {
+                    GapValue::Calculation(RelativeLengthCalculation {
                         absolute_px: 2.0,
                         element_font_scale: 1.0,
                         root_font_scale: 0.0,
                     }),
                     GapValue::Rem(2.0),
                 ),
-                Property::RowGap(GapValue::Calculation(GapCalculation {
+                Property::RowGap(GapValue::Calculation(RelativeLengthCalculation {
                     absolute_px: -1.0,
                     element_font_scale: 0.0,
                     root_font_scale: 2.0,
@@ -8691,11 +8848,13 @@ mod tests {
         let maximum_relative_terms = format!("row-gap: calc({});", ["1em"; 20].join(" + "));
         assert_eq!(
             parse_declarations(&maximum_relative_terms),
-            [Property::RowGap(GapValue::Calculation(GapCalculation {
-                absolute_px: 0.0,
-                element_font_scale: 20.0,
-                root_font_scale: 0.0,
-            }))]
+            [Property::RowGap(GapValue::Calculation(
+                RelativeLengthCalculation {
+                    absolute_px: 0.0,
+                    element_font_scale: 20.0,
+                    root_font_scale: 0.0,
+                }
+            ))]
         );
     }
 

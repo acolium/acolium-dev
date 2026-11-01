@@ -2678,18 +2678,27 @@ fn resolve_gap_value(
                 .map(LengthPercentage::Length)
         }
         css::GapValue::Calculation(value) => {
-            let root_font_size = if inherited_values.is_root_element {
-                font_size
-            } else {
-                inherited_values.root_font_size
-            };
-            let resolved = value.absolute_px
-                + value.element_font_scale * f64::from(font_size)
-                + value.root_font_scale * f64::from(root_font_size);
-            (resolved.is_finite() && (0.0..=f64::from(f32::MAX)).contains(&resolved))
-                .then_some(LengthPercentage::Length(resolved as f32))
+            resolve_relative_length_calculation(value, font_size, inherited_values)
+                .map(LengthPercentage::Length)
         }
     }
+}
+
+fn resolve_relative_length_calculation(
+    value: css::RelativeLengthCalculation,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<f32> {
+    let root_font_size = if inherited_values.is_root_element {
+        font_size
+    } else {
+        inherited_values.root_font_size
+    };
+    let resolved = value.absolute_px
+        + value.element_font_scale * f64::from(font_size)
+        + value.root_font_scale * f64::from(root_font_size);
+    (resolved.is_finite() && (0.0..=f64::from(f32::MAX)).contains(&resolved))
+        .then_some(resolved as f32)
 }
 
 fn resolve_radius_component(
@@ -2706,6 +2715,10 @@ fn resolve_radius_component(
         }
         css::RadiusComponent::Rem(value) => {
             resolve_spacing_length(css::SpacingLength::Rem(value), font_size, inherited_values)
+                .map(LengthPercentage::Length)
+        }
+        css::RadiusComponent::Calculation(value) => {
+            resolve_relative_length_calculation(value, font_size, inherited_values)
                 .map(LengthPercentage::Length)
         }
     }
@@ -8574,6 +8587,49 @@ mod tests {
             radii_for("overflow"),
             [RadiusPair::new(LengthPercentage::Length(5.0), LengthPercentage::Length(5.0)); 4]
         );
+    }
+
+    #[test]
+    fn relative_border_radius_calculations_use_final_font_bases_and_fallback() {
+        let document = parse(
+            "<style>#calc-important{border-radius:calc(1em + 2px)!important}</style><html style='font-size:20px'><body><div id='before' style='border-radius:calc(1em + 2px) 2rem / calc(1rem + 3px) 4em;font-size:10px'></div><div id='after' style='font-size:30px;border-radius:calc(1em + 2px) calc(2rem + 4px) / calc(2em + 1px) calc(1rem + 3px)'></div><div id='corner' style='font-size:10px;border-top-left-radius:calc(2em + 1px) calc(1rem + 3px)'></div><div id='negative' style='font-size:10px;border-radius:5px;border-radius:calc(1em - 100px)'></div><div id='overflow' style='font-size:3e38px;border-radius:5px;border-radius:calc(2em + 2px)'></div><div id='overflow-shorthand' style='font-size:3e38px;border-radius:5px;border-radius:calc(2em + 2px) calc(1rem + 4px)'></div><div id='corner-negative' style='font-size:10px;border-bottom-right-radius:5px;border-bottom-right-radius:calc(1em - 100px)'></div><div id='corner-overflow' style='font-size:3e38px;border-top-left-radius:5px;border-top-left-radius:calc(2em + 2px) calc(1rem + 4px)'></div><div id='calc-important' style='font-size:10px;border-radius:calc(2em + 4px)'></div><div id='calc-important-after' style='font-size:10px;border-radius:calc(2em + 4px);border-radius:calc(3em + 6px)!important'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let radii_for = |target: &str| styles.get(node_with_id(&document, target)).border_radii;
+        let pair = |horizontal, vertical| {
+            RadiusPair::new(
+                LengthPercentage::Length(horizontal),
+                LengthPercentage::Length(vertical),
+            )
+        };
+
+        assert_eq!(
+            radii_for("before"),
+            [
+                pair(12.0, 23.0),
+                pair(40.0, 40.0),
+                pair(12.0, 23.0),
+                pair(40.0, 40.0)
+            ]
+        );
+        assert_eq!(
+            radii_for("after"),
+            [
+                pair(32.0, 61.0),
+                pair(44.0, 23.0),
+                pair(32.0, 61.0),
+                pair(44.0, 23.0)
+            ]
+        );
+        assert_eq!(radii_for("corner")[0], pair(21.0, 23.0));
+        assert_eq!(radii_for("negative"), [pair(5.0, 5.0); 4]);
+        assert_eq!(radii_for("overflow"), [pair(5.0, 5.0); 4]);
+        assert_eq!(radii_for("overflow-shorthand"), [pair(5.0, 5.0); 4]);
+        assert_eq!(radii_for("corner-negative")[2], pair(5.0, 5.0));
+        assert_eq!(radii_for("corner-overflow")[0], pair(5.0, 5.0));
+        assert_eq!(radii_for("calc-important"), [pair(12.0, 12.0); 4]);
+        assert_eq!(radii_for("calc-important-after"), [pair(36.0, 36.0); 4]);
     }
 
     #[test]
