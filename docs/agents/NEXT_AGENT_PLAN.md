@@ -3,53 +3,43 @@
 ### Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Latest source commit: `1fe13aa6e7f27217c14cbf3933bbeaf01e605b8d` (`interaction: preserve presses across worker snapshots`), parent `bb2bbfa6cf2b312312964ac1505637b1da99932d` (`docs: hand over align-items css-wide values`).
-- Exact GPT-6 Luna High review by `/root/review_background_shorthand_wording_0bfcb876` returned ACCEPT with no actionable findings. It passed `git show --check` and independently reran the focused regression. This separate docs handover must receive exact-SHA review before the next source commit. The branch remains local-only; hosted CI is prohibited and `.github/workflows/` must remain absent.
+- Latest source commit: `ee24bbfcfdad4636fca57c922a15fb36ad84c7ca` (`style: resolve rem font sizes from document root`), parent `1d27fdcaf1a5769a851c6cc63c13b89e4d6c1cf1` (`style: support vmin and vmax sizing units`).
+- `ee24bbfc` received exact-SHA GPT-6 Luna High ACCEPT from `/root/review_rem_root_commit`, with no actionable findings. The reviewer verified root/descendant semantics, overflow fallback, cascade behavior, tests, trace, performance claims, `git show --check`, focused font-size tests and render smoke.
+- Earlier commits `1d27fdca` and `09cdd987` also received exact GPT-6 Luna High ACCEPT reviews. The branch is local-only; hosted CI is prohibited and `.github/workflows/` must remain absent.
 - The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
 
-### Target completed — same-document interaction snapshots
+### Target completed — root-relative font size
 
-When a same-document worker snapshot arrives between pointer down and pointer up, the macOS preview now preserves pending gestures through the existing controller retarget checks. It also keeps the current page scroll position instead of seeking the prior URL fragment again; full navigation and reload still seek the fragment. Before the fix, a regression with a surviving `#script-action` fragment showed the snapshot resetting scroll to 350px and moving the release off the pressed control. The regression now covers a link and button press across a snapshot and verifies retained scroll. See [same-document snapshot interaction evidence](../evidence/native-snapshot-interaction.md).
-
-### Source commit and exact review
-
-- `1fe13aa6e7f27217c14cbf3933bbeaf01e605b8d` received exact-SHA GPT-6 Luna High ACCEPT. The reviewer passed `git show --check` and independently ran `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.87.0 test --locked -p acro-platform-macos --example interactive_demo worker_snapshot_preserves_pending_link_activation_when_target_survives -- --nocapture` (1 passed). The reviewer did not rerun the full gate or native preview.
+`font-size` now accepts case-insensitive `rem`. Descendants resolve it from the document element's computed font size, while the document element itself uses the initial 16px font-size basis. Other relative units and `rem` in non-font-size properties or `calc()` remain unsupported. The style pass keeps one scalar root size and adds no per-node field, cache or retained buffer. Parser/cascade, layout geometry and a deterministic `font-size-rem` render trace cover the behavior; see [font-size evidence](../evidence/css-relative-font-size.md).
 
 ### Verification actually performed
 
-- The focused snapshot test passed after the fix.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` passed workspace/all-target checks, workspace unit/doc tests, example tests and warnings-as-errors Clippy. The interactive demo passed all 292 tests; both native-render example tests passed. One live HTTPS acceptance test was ignored by design.
-- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/render-smoke.sh` passed with render traces matching fixtures. `cargo +1.87.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check 1fe13aa6` passed.
-- `CARGO_INCREMENTAL=0 ./scripts/package-preview-macos.sh` built and validated the ad-hoc signed app. The current-source preview launched with `--verify-interactions`. After the window received focus with Tab, CUA click on the checkbox kept `scroll_y=0.0` while the fragment remained in the address; pointer down/up reported logical `(9, 232)`, physical `(18, 464)`, and the same `Box(NodeId(26))` hit. The checkbox rendered green and the page status showed `Trusted fixture received click 1.`. The trusted JavaScript link then reported `link_activated: true` and visibly displayed `Trusted fixture JavaScript ran 2 time(s).`. The app closed cleanly.
+- A red layout regression first demonstrated that `1.5rem` incorrectly stayed at the inherited 20px rather than using a 20px document root to resolve to 30px.
+- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 cargo +1.95.0 test --locked -p acro-style -p acro-layout font_size -- --nocapture` passed 10 style/parser tests and 7 layout tests.
+- `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 ./scripts/render-smoke.sh` matched the `font-size-rem.trace` and all existing traces.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0: all-target workspace checks, workspace unit/doc/example tests and strict Clippy passed. One live HTTPS acceptance test was ignored because it requires network access.
+- `cargo +1.95.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh` and `git show --check ee24bbfc` passed.
+- A separate native demo interaction check with synthetic CUA confirmed checkbox click, text paste, reload reset and trusted-fixture link navigation. Direct keyboard text entry remained inconclusive; no font-size-specific native pixel capture or external-browser comparison was performed.
 
-### Verification not performed and limits
+### Before/after observations, known risks and stop point
 
-- CUA provides synthetic desktop input; no physical mouse/trackpad, keyboard or IME behavior was tested. No other-platform runtime, external-browser comparison, accessibility-tree/VoiceOver acceptance, or input latency/allocation measurement was performed. Full CSS 3.0, ECMAScript 2026 and production-browser readiness remain incomplete.
+- Before the slice, `rem` was ignored and descendants retained inherited sizes. It now resolves against the document root and propagates into measured text fragments and paint commands. No known material runtime risk or retained-state growth was introduced; parser/style latency was not benchmarked.
+- Full CSS 3.0, ECMAScript 2026, cross-platform behavior, physical keyboard/IME acceptance and production-browser readiness remain incomplete. External-page scripts remain disabled.
+- This is a verified checkpoint, not product completion. The previous handover's suggested CSS-wide `justify-content` target was already implemented in later commits and was not replayed.
 
-### Before/after observations and limits
+### Next bounded target — viewport lengths inside sizing `calc()`
 
-- Before the change, a pointerdown listener's same-document status update could restore the stale fragment offset during the pressed gesture; the release no longer hit the pressed control. The fix retains the press only while each existing controller accepts the rebuilt scene, preserves scroll across same-document snapshots, and leaves navigation/reload fragment seeking intact. The focused regression, full local gate, render smoke and current-source packaged-preview CUA all passed. No retained fields or heap buffers were added; latency and allocation costs were not measured.
-- The first app click attempt was made before the window received focus and is not used as a native failure claim. Following Tab focus, the checkbox and trusted JavaScript link activated. Physical native device delivery remains unverified.
+Extend the existing one-to-20-term CSS `calc()` sum/difference subset so sizing declarations can combine CSS absolute lengths with `vw`, `vh`, `vmin` or `vmax`. Restrict the change to `width`, `height`, `min-width`, `max-width`, `min-height` and `max-height`, using the same `MediaViewport` basis as standalone viewport lengths. CSS Values and Units Level 3 defines both viewport-percentage lengths and `calc()` dimension arithmetic ([§5.1.2](https://www.w3.org/TR/css-values-3/#viewport-relative-lengths), [§8.1](https://www.w3.org/TR/css-values-3/#calc-notation)).
 
-### Why this is a checkpoint
+**Invariants:** preserve the current `+`/`-` grammar, term cap, whitespace requirements, finite `f32` geometry checks and existing property-specific sign behavior; `vw`/`vh` validate only their needed finite nonnegative axis, while `vmin`/`vmax` require both; expressions needing a viewport fail in non-viewport style paths, while absolute-only calculations keep working there; do not widen other properties or add retained style state.
 
-This bounded snapshot/gesture defect is implemented, locally verified and accepted by exact-SHA review. Continue the active `/goal`; Acrolium is not product-ready.
-
-### Next bounded target — CSS-wide `justify-content` values
-
-The existing `justify-content` subset supports flex alignment keywords but does not appear to recognize CSS-wide `initial`, `unset` or `inherit`. Confirm parser/cascade behavior and the correct `normal` initial-value mapping for the represented Flexbox layout before editing. Keep this target within the current eligible Flexbox paths; do not imply grid or block alignment support.
-
-**Scope:** CSS-wide defaulting and explicit inheritance for the current `justify-content` property and represented Flexbox layout. Preserve its existing supported keyword grammar, non-inherited omitted default, source order and `!important` behavior, flow/flex-relative distinction, reverse-row layout and bounded negative-free-space fallback.
-
-**Invariants:** do not alter existing alignment values or layout eligibility; explicit `inherit` uses the parent's computed value and initial fallback at the root; `initial|unset` follow the CSS specification while retaining the existing Flexbox used behavior; avoid new retained per-node state or allocations when pass-local cascade state suffices.
-
-**Acceptance:** add parser and cascade tests for exact case-insensitive keywords, invalid combinations, root fallback, explicit inheritance, non-inherited omission, source order and stylesheet/inline importance; add flex layout geometry coverage for the supported rows and preserve existing reverse/overflow behavior. Record the spec basis and data-layout impact in evidence, architecture, roadmap and performance docs. Run focused tests, the full local gate, format, diff and no-CI checks. Obtain exact GPT-6 Luna High review for every commit before the next.
+**Acceptance:** first add a failing style or layout regression. Cover mixed absolute/viewport terms, all four units, viewport resize, missing/invalid axes, malformed and over-cap expressions, negative/f32-overflow results, cascade preservation and the existing bare-unit behavior. Add deterministic sizing geometry and render-trace coverage. Update architecture, testing, performance, roadmap and evidence docs; run focused tests, render smoke, the full local gate, formatting, diff and no-CI checks. Obtain exact GPT-6 Luna High review for every commit before the next.
 
 ### Recommended first actions
 
-1. Read the current style architecture, testing and performance contracts, then inspect `JustifyContent`, its parser and property application, `InheritedValueBasis`, and the existing flex layout tests.
-2. Check `justify-content` initial/normal semantics and CSS-wide defaulting against the current CSS Box Alignment Level 3, CSS Flexible Box Layout Level 1 and CSS Cascading and Inheritance Level 3 specs; preserve only the supported local Flexbox behavior.
-3. Add the smallest test-first cascade/layout slice, document exact scope and memory impact, run the required local checks, commit the source/evidence concern, and obtain exact-SHA review before the next commit.
+1. Re-read the CSS architecture, testing and performance sections and inspect `parse_sizing_length`, the absolute-length calc parser, viewport-aware style entry points and current viewport sizing tests.
+2. Compare the bounded implementation contract to CSS Values and Units Level 3 §5.1.2 and §8.1 without broadening the parser into percentages, multiplication/division or nested expressions.
+3. Add the red regression, implement the smallest shared calc-term resolver, verify geometry/trace and all required local gates, then commit one coherent source/evidence change for exact-SHA review.
 
 ### PR / CI constraints
 
