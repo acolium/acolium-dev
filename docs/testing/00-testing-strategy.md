@@ -291,6 +291,10 @@ Parser tests cover exact case-insensitive `initial|unset|inherit` and reject mal
 
 Parser tests cover exact case-insensitive `initial|unset|inherit` and reject malformed combinations, `normal` and unsupported CSS-wide keywords. Cascade tests cover the stretch root fallback, parent-computed inheritance, initial/unset reset, omitted non-inherited defaults, source order and stylesheet/inline `!important`. Nested flex layout verifies inherited alignment reaches a grandchild through `align-self:auto`, while initial/unset and omitted values retain stretch behavior. See [align-items CSS-wide evidence](../evidence/css-align-items-css-wide.md).
 
+## CSS `justify-content` CSS-wide coverage
+
+Parser tests cover `normal`, exact case-insensitive `initial|unset|inherit`, the supported alignment keywords and rejection of malformed combinations, overflow-position modifiers and unsupported CSS-wide keywords. Cascade tests cover the normal root fallback, explicit parent inheritance, initial/unset reset, omitted non-inherited defaults, declaration order and stylesheet/inline `!important`. Layout verifies `normal` uses flex-start behavior for forward and reversed rows, and inherited flow-relative `end` keeps its placement distinct from flex-relative `flex-end`. All seven renderer traces match their updated fixtures; a before/after comparison with the alignment value removed confirms layout, paint and hit-test output stayed unchanged. See [justify-content CSS-wide evidence](../evidence/css-justify-content-css-wide.md).
+
 ## CSS `order` CSS-wide coverage
 
 The parser test retains signed 32-bit boundaries and covers exact case-insensitive CSS-wide `initial|unset|inherit` plus malformed/unsupported values. Cascade coverage checks initial/unset `0`, parent-computed inheritance, root fallback, the non-inherited default, source order and stylesheet/inline `!important`. Layout verifies inherited order changes eligible flex-item positions while copy sources remain in DOM order. See [order CSS-wide evidence](../evidence/css-order-css-wide.md).

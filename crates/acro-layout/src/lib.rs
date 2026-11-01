@@ -5230,7 +5230,10 @@ fn justify_content_offsets(
     let reversed = flex_direction == FlexDirection::RowReverse;
     let initial_offset = match justify_content {
         JustifyContent::Start if reversed => free_space,
-        JustifyContent::Start | JustifyContent::FlexStart | JustifyContent::SpaceBetween => 0.0,
+        JustifyContent::Normal
+        | JustifyContent::Start
+        | JustifyContent::FlexStart
+        | JustifyContent::SpaceBetween => 0.0,
         JustifyContent::End if reversed => 0.0,
         JustifyContent::End => free_space,
         JustifyContent::FlexEnd if free_space > 0.0 => free_space,
@@ -5250,6 +5253,7 @@ fn justify_content_offsets(
             JustifyContent::SpaceAround => free_space / item_count as f32,
             JustifyContent::SpaceEvenly => free_space / (item_count as f32 + 1.0),
             JustifyContent::Start
+            | JustifyContent::Normal
             | JustifyContent::FlexStart
             | JustifyContent::Center
             | JustifyContent::End
@@ -9264,8 +9268,8 @@ mod tests {
     use acro_geometry::{ClipAxes, CornerMask, CornerRadius, Point, Rect, Size};
     use acro_html::parse;
     use acro_style::{
-        AlignSelf, Color, Display, FlexDirection, FlexWrap, LengthPercentage, Position,
-        StyleInteractionState, TextAlign, TextAlignLast, TextDecorationLine, WhiteSpace,
+        AlignSelf, Color, Display, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
+        Position, StyleInteractionState, TextAlign, TextAlignLast, TextDecorationLine, WhiteSpace,
         compute_styles, compute_styles_with_interaction_state,
     };
     use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
@@ -9833,6 +9837,60 @@ mod tests {
         assert_eq!(x("initial-second"), 30.0);
         assert_eq!(x("unset-first"), 0.0);
         assert_eq!(x("unset-second"), 30.0);
+    }
+
+    #[test]
+    fn justify_content_inherit_preserves_flow_relative_end_in_row_reverse_layout() {
+        let document = parse(
+            "<div id='parent' style='justify-content:end'><div id='row' style='display:flex;flex-direction:row-reverse;justify-content:inherit;width:100px'><div id='first' style='width:20px;height:10px;flex-shrink:0'></div><div id='second' style='width:20px;height:10px;flex-shrink:0'></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 40.0), &FixedMeasurer).unwrap();
+        let x = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+
+        assert_eq!(
+            styles.get(node_with_id(&document, "row")).justify_content,
+            JustifyContent::End
+        );
+        assert_eq!(x("first"), 80.0);
+        assert_eq!(x("second"), 60.0);
+    }
+
+    #[test]
+    fn justify_content_normal_uses_flex_start_behavior_in_rows() {
+        let document = parse(
+            "<div id='row' style='display:flex;justify-content:normal;width:100px'><div id='row-first' style='width:20px;height:10px;flex-shrink:0'></div><div id='row-second' style='width:20px;height:10px;flex-shrink:0'></div></div><div id='reverse' style='display:flex;flex-direction:row-reverse;justify-content:normal;width:100px'><div id='reverse-first' style='width:20px;height:10px;flex-shrink:0'></div><div id='reverse-second' style='width:20px;height:10px;flex-shrink:0'></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 60.0), &FixedMeasurer).unwrap();
+        let x = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .x
+        };
+
+        assert_eq!(x("row-first"), 0.0);
+        assert_eq!(x("row-second"), 20.0);
+        assert_eq!(x("reverse-first"), 80.0);
+        assert_eq!(x("reverse-second"), 60.0);
     }
 
     #[test]

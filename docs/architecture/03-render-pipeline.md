@@ -90,6 +90,10 @@ The `font-style` subset accepts `normal`, `italic` and `oblique`, plus exact cas
 
 The current `display` subset accepts `none`, `inline`, `block` and `flex`. Exact case-insensitive `initial|unset` values resolve to the initial `inline`; explicit `inherit` copies the parent element's computed display and uses `inline` when there is no parent element. `display` remains non-inherited by default. Unsupported values, including `revert|revert-layer` and other CSS Display syntax, are ignored atomically. The CSS-wide values reuse the existing computed `Display` field and add no retained per-node state; see [display CSS-wide evidence](../evidence/css-display-css-wide.md).
 
+## CSS Box Alignment Level 3 `justify-content`
+
+The bounded Flexbox `justify-content` subset accepts `normal`, the existing `start|end|flex-start|flex-end|center|space-between|space-around|space-evenly` values, and exact case-insensitive `initial|unset|inherit`. Its initial value is `normal`; `normal` behaves as `flex-start` in the supported Flexbox layout path. The property remains non-inherited by default. Explicit `inherit` copies the parent's computed alignment, with `normal` at the root; `unset` resolves to the initial value. Flow-relative `start|end` remain distinct from `flex-start|flex-end`, including in reversed rows. Unsupported overflow-position modifiers, `left|right`, `revert|revert-layer`, and non-Flexbox alignment contexts remain unsupported. See [justify-content CSS-wide evidence](../evidence/css-justify-content-css-wide.md).
+
 ## CSS Media Queries Level 3
 
 The viewport-aware media-query subset supports `aspect-ratio`, `min-aspect-ratio` and `max-aspect-ratio` against the render viewport's width/height. Exact and inclusive range conditions also work in linked stylesheet media, `<style media>` and `@media` groups. `device-aspect-ratio` and broader Media Queries conformance remain unsupported. See [Media Queries Level 3 `aspect-ratio`](https://www.w3.org/TR/mediaqueries-3/#aspect-ratio) and [aspect-ratio evidence](../evidence/media-query-aspect-ratio.md).

@@ -263,3 +263,5 @@ CSS-wide `align-content` reuses the computed alignment in the style-pass-local i
 CSS-wide `align-self` reuses the computed self-alignment in the style-pass-local inherited-value basis. It adds no retained style fields, per-node state or heap buffers. Parser/style latency and allocation impact were not measured. See [align-self CSS-wide evidence](../evidence/css-align-self-css-wide.md).
 
 CSS-wide `align-items` reuses the computed container alignment in the style-pass-local inherited-value basis. It adds no retained `ComputedStyle` field, per-node state or heap buffer. Parser/style latency and allocation impact were not measured. See [align-items CSS-wide evidence](../evidence/css-align-items-css-wide.md).
+
+CSS-wide `justify-content` reuses its existing computed-style field and carries explicit inheritance through the style-pass-local inherited-value basis. It adds no retained per-node state or heap buffer; representation-size, parser/style latency and allocation impact were not measured. `normal` maps to the existing Flexbox start-placement behavior in layout. See [justify-content CSS-wide evidence](../evidence/css-justify-content-css-wide.md).

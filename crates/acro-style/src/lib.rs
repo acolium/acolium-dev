@@ -511,6 +511,7 @@ pub struct ScrollbarStyle {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum JustifyContent {
     #[default]
+    Normal,
     FlexStart,
     Start,
     Center,
@@ -1056,7 +1057,7 @@ impl Default for ComputedStyle {
             user_select: UserSelect::Auto,
             overflow_x: Overflow::Visible,
             overflow_y: Overflow::Visible,
-            justify_content: JustifyContent::FlexStart,
+            justify_content: JustifyContent::Normal,
             align_content: AlignContent::Stretch,
             align_items: AlignItems::Stretch,
             align_self: AlignSelf::Auto,
@@ -1842,6 +1843,11 @@ fn compute_styles_with_resolver(
                         } else {
                             AlignContent::Stretch
                         },
+                        justify_content: if has_element_parent {
+                            inherited.justify_content
+                        } else {
+                            JustifyContent::Normal
+                        },
                         align_items: if has_element_parent {
                             inherited.align_items
                         } else {
@@ -1930,6 +1936,7 @@ fn compute_styles_with_resolver(
                                 flex_direction: computed.flex_direction,
                                 flex_wrap: computed.flex_wrap,
                                 align_content: computed.align_content,
+                                justify_content: computed.justify_content,
                                 align_items: computed.align_items,
                                 align_self: computed.align_self,
                             },
@@ -2508,6 +2515,7 @@ struct InheritedValueBasis {
     flex_direction: FlexDirection,
     flex_wrap: FlexWrap,
     align_content: AlignContent,
+    justify_content: JustifyContent,
     align_items: AlignItems,
     align_self: AlignSelf,
 }
@@ -2948,6 +2956,7 @@ fn apply_property(
         Property::ScrollbarWidth(value) => scratch.scrollbar_style.width = Some(value),
         Property::ScrollbarColor(value) => scratch.scrollbar_style.color = Some(value),
         Property::JustifyContent(value) => style.justify_content = value,
+        Property::JustifyContentInherit => style.justify_content = inherited_values.justify_content,
         Property::AlignContent(value) => style.align_content = value,
         Property::AlignContentInherit => style.align_content = inherited_values.align_content,
         Property::AlignItems(value) => style.align_items = value,
@@ -3882,7 +3891,7 @@ mod tests {
             JustifyContent::SpaceBetween
         );
         assert_eq!(styles.get(row).align_items, AlignItems::Center);
-        assert_eq!(styles.get(item).justify_content, JustifyContent::FlexStart);
+        assert_eq!(styles.get(item).justify_content, JustifyContent::Normal);
         assert_eq!(styles.get(item).align_items, AlignItems::Stretch);
         assert_eq!(styles.get(item).align_self, AlignSelf::Auto);
         assert_eq!(styles.get(aliases).justify_content, JustifyContent::Start);
@@ -3905,6 +3914,42 @@ mod tests {
             styles.get(evenly).justify_content,
             JustifyContent::SpaceEvenly
         );
+    }
+
+    #[test]
+    fn justify_content_css_wide_values_follow_non_inherited_cascade_defaults() {
+        let document = parse(
+            "<style>#sheet-important { justify-content: inherit !important; } #important-value { justify-content: flex-start !important; }</style><div id='root' style='justify-content:inherit'><div id='parent' style='justify-content:space-evenly'><div id='inherit' style='justify-content:inherit'></div><div id='normal' style='justify-content:normal'></div><div id='initial' style='justify-content:space-between;justify-content:initial'></div><div id='unset' style='justify-content:space-between;justify-content:unset'></div><div id='omitted'></div><div id='source-inherit' style='justify-content:flex-end;justify-content:inherit'></div><div id='source-value' style='justify-content:inherit;justify-content:flex-end'></div><div id='sheet-important' style='justify-content:flex-start'></div><div id='inline-important' style='justify-content:inherit!important;justify-content:flex-start'></div><div id='important-value' style='justify-content:inherit'></div><div id='invalid' style='justify-content:flex-end;justify-content:inherit start'></div></div></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let justify_content = |id| styles.get(node_with_id(&document, id)).justify_content;
+
+        assert_eq!(justify_content("root"), JustifyContent::Normal);
+        assert_eq!(justify_content("parent"), JustifyContent::SpaceEvenly);
+        assert_eq!(justify_content("inherit"), JustifyContent::SpaceEvenly);
+        assert_eq!(justify_content("normal"), JustifyContent::Normal);
+        assert_eq!(justify_content("initial"), JustifyContent::Normal);
+        assert_eq!(justify_content("unset"), JustifyContent::Normal);
+        assert_eq!(justify_content("omitted"), JustifyContent::Normal);
+        assert_eq!(
+            justify_content("source-inherit"),
+            JustifyContent::SpaceEvenly
+        );
+        assert_eq!(justify_content("source-value"), JustifyContent::FlexEnd);
+        assert_eq!(
+            justify_content("sheet-important"),
+            JustifyContent::SpaceEvenly
+        );
+        assert_eq!(
+            justify_content("inline-important"),
+            JustifyContent::SpaceEvenly
+        );
+        assert_eq!(
+            justify_content("important-value"),
+            JustifyContent::FlexStart
+        );
+        assert_eq!(justify_content("invalid"), JustifyContent::FlexEnd);
     }
 
     #[test]

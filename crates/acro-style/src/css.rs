@@ -135,6 +135,7 @@ pub(super) enum Property {
     ScrollbarWidth(ScrollbarWidthValue),
     ScrollbarColor(ScrollbarColorValue),
     JustifyContent(JustifyContent),
+    JustifyContentInherit,
     AlignContent(AlignContent),
     AlignContentInherit,
     AlignItems(AlignItems),
@@ -3897,6 +3898,18 @@ pub(super) fn parse_declarations_with_importance(source: &str) -> Vec<Declaratio
                 .map(Property::ScrollbarColor)
                 .into_iter()
                 .collect(),
+            "justify-content" if trim_css_whitespace(value).eq_ignore_ascii_case("inherit") => {
+                vec![Property::JustifyContentInherit]
+            }
+            "justify-content"
+                if trim_css_whitespace(value).eq_ignore_ascii_case("initial")
+                    || trim_css_whitespace(value).eq_ignore_ascii_case("unset") =>
+            {
+                vec![Property::JustifyContent(JustifyContent::Normal)]
+            }
+            "justify-content" if trim_css_whitespace(value).eq_ignore_ascii_case("normal") => {
+                vec![Property::JustifyContent(JustifyContent::Normal)]
+            }
             "justify-content" => match value.to_ascii_lowercase().as_str() {
                 "flex-start" => Some(Property::JustifyContent(JustifyContent::FlexStart)),
                 "start" => Some(Property::JustifyContent(JustifyContent::Start)),
@@ -6069,11 +6082,12 @@ mod tests {
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
-        Color, Cursor, FlexBasis, FlexDirection, FlexWrap, LengthPercentage, MediaViewport,
-        ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior,
-        OverscrollBehaviorValue, PointerEvents, Position, RadiusPair, ScrollbarColorValue,
-        ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
-        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        Color, Cursor, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
+        MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
+        OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, RadiusPair,
+        ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign,
+        TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign,
+        Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -8347,6 +8361,27 @@ mod tests {
         );
         assert!(parse_declarations(
             "flex-direction: initial row; flex-direction: inherit row; flex-direction: unset column; flex-direction: revert; flex-direction: revert-layer"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_justify_content_normal_and_css_wide_values() {
+        assert_eq!(
+            parse_declarations(
+                "justify-content: INITIAL; justify-content: UNSET; justify-content: InHeRiT; justify-content: \tNORMAL\u{000c}; justify-content: flex-start; justify-content: start"
+            ),
+            [
+                Property::JustifyContent(JustifyContent::Normal),
+                Property::JustifyContent(JustifyContent::Normal),
+                Property::JustifyContentInherit,
+                Property::JustifyContent(JustifyContent::Normal),
+                Property::JustifyContent(JustifyContent::FlexStart),
+                Property::JustifyContent(JustifyContent::Start),
+            ]
+        );
+        assert!(parse_declarations(
+            "justify-content: initial start; justify-content: inherit flex-start; justify-content: unset center; justify-content: safe center; justify-content: revert; justify-content: revert-layer"
         )
         .is_empty());
     }
