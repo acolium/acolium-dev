@@ -2562,8 +2562,13 @@ fn apply_sorted_candidates(
     candidates: &mut [CascadeCandidate],
     scratch: &mut CandidateScratch,
 ) {
+    // Same-element font-relative spacing needs the winning font size before its declaration.
     candidates.sort_by_key(|candidate| {
         (
+            !matches!(
+                candidate.property,
+                css::Property::FontSize(_) | css::Property::FontSizeInherit
+            ),
             candidate.important,
             candidate.inline,
             candidate.specificity,
@@ -2571,35 +2576,8 @@ fn apply_sorted_candidates(
             candidate.declaration_order,
         )
     });
-    if inherited_values.is_root_element {
-        for candidate in candidates.iter() {
-            match candidate.property {
-                css::Property::FontSize(value) => {
-                    if let Some(value) = resolve_font_size(
-                        value,
-                        inherited_values.font_size,
-                        inherited_values.root_font_size,
-                        inherited_values.is_root_element,
-                    ) {
-                        style.font_size = value;
-                    }
-                }
-                css::Property::FontSizeInherit => {
-                    style.font_size = inherited_values.font_size;
-                }
-                _ => {}
-            }
-        }
-    }
     let mut last_line_height_candidate = None;
     for (index, candidate) in candidates.iter().enumerate() {
-        if matches!(
-            candidate.property,
-            css::Property::FontSize(_) | css::Property::FontSizeInherit
-        ) && inherited_values.is_root_element
-        {
-            continue;
-        }
         if matches!(
             candidate.property,
             css::Property::LineHeight(_) | css::Property::LineHeightInherit
@@ -2663,6 +2641,11 @@ fn resolve_spacing_length(
 ) -> Option<f32> {
     match value {
         css::SpacingLength::Absolute(value) => Some(value),
+        css::SpacingLength::Em(value) => {
+            let resolved = f64::from(font_size) * f64::from(value);
+            (resolved.is_finite() && resolved.abs() <= f64::from(f32::MAX))
+                .then_some(resolved as f32)
+        }
         css::SpacingLength::Rem(value) => {
             let root_font_size = if inherited_values.is_root_element {
                 font_size
@@ -5835,6 +5818,49 @@ mod tests {
             overflow_styles
                 .get(node_with_id(&overflow_document, "overflow"))
                 .margin_left,
+            5.0
+        );
+    }
+
+    #[test]
+    fn em_margin_and_padding_resolve_from_each_elements_computed_font_size() {
+        let document = parse(
+            "<html id='root' style='margin-top:1em;padding-top:0.5em;font-size:2rem'><body id='child' style='margin:-1em 2em;padding:1em 2em 3em 4em;font-size:20px'></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let root = styles.get(node_with_id(&document, "root"));
+        let child = styles.get(node_with_id(&document, "child"));
+
+        assert_eq!(root.font_size, 32.0);
+        assert_eq!(root.margin_top, 32.0);
+        assert_eq!(root.padding_top, 16.0);
+        assert_eq!(child.font_size, 20.0);
+        assert_eq!(child.margin_top, -20.0);
+        assert_eq!(child.margin_right, 40.0);
+        assert_eq!(child.margin_bottom, -20.0);
+        assert_eq!(child.margin_left, 40.0);
+        assert_eq!(child.padding_top, 20.0);
+        assert_eq!(child.padding_right, 40.0);
+        assert_eq!(child.padding_bottom, 60.0);
+        assert_eq!(child.padding_left, 80.0);
+    }
+
+    #[test]
+    fn em_spacing_obeys_cascade_and_keeps_prior_values_on_resolution_overflow() {
+        let document = parse(
+            "<html style='font-size:20px'><head><style>#cascade { font-size:10px; margin-top:1em; margin-top:12px; margin-left:2em !important; margin-left:3em; padding-left:2em !important; padding-left:3em }</style></head><body><div id='cascade'></div><div id='overflow' style='font-size:2e38px;margin-left:5px;margin-left:2em'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let cascade = styles.get(node_with_id(&document, "cascade"));
+
+        assert_eq!(cascade.font_size, 10.0);
+        assert_eq!(cascade.margin_top, 12.0);
+        assert_eq!(cascade.margin_left, 20.0);
+        assert_eq!(cascade.padding_left, 20.0);
+        assert_eq!(
+            styles.get(node_with_id(&document, "overflow")).margin_left,
             5.0
         );
     }

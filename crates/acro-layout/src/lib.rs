@@ -18854,6 +18854,34 @@ mod tests {
     }
 
     #[test]
+    fn em_spacing_reaches_root_and_descendant_box_geometry() {
+        let document = parse(
+            "<html id='root' style='font-size:2rem;margin-top:1em;padding:1em'><body id='body' style='margin:0;margin-top:1em'><div id='child' style='font-size:1.5em;width:40px;height:10px;margin-left:1em;padding:1em'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 300.0), &FixedMeasurer).unwrap();
+        let box_for = |id: &str| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| {
+                    matches!(document.node(fragment.node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| {
+                        attribute.name.eq_ignore_ascii_case("id") && &*attribute.value == id
+                    }))
+                })
+                .unwrap()
+        };
+
+        assert_eq!(box_for("root").rect.origin.y, 32.0);
+        assert_eq!(box_for("body").rect.origin.y, 96.0);
+        assert_eq!(box_for("child").rect.origin.x, 80.0);
+        assert_eq!(box_for("child").rect.size, Size::new(136.0, 106.0));
+    }
+
+    #[test]
     fn author_css_can_make_an_image_block_level_and_override_its_dimensions() {
         let document = parse(
             "<style>img { display: block; width: 40px; height: 20px; margin: 3px 0; }</style><span>before</span><img width='80' height='36'><span>after</span>",

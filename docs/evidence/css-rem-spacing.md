@@ -2,7 +2,7 @@
 
 Physical `margin-top`, `margin-right`, `margin-bottom`, `margin-left`, `padding-top`, `padding-right`, `padding-bottom` and `padding-left` accept standalone ASCII-case-insensitive `rem` lengths. The `margin` and `padding` shorthands accept these lengths in the existing one-to-four-value expansion grammar. Descendants resolve against the document element's computed font size. Root-element spacing resolves against its computed font size, independent of declaration order; `rem` in the root element's own `font-size` continues to use the 16px initial font-size basis.
 
-The parser retains a finite `rem` multiplier in the transient cascade property until style computation. Margins preserve signed values; padding rejects negative nonzero values. A result outside the finite `f32` geometry range leaves an earlier valid declaration in place. The root element's font-size candidates are resolved before its spacing values, while descendants reuse the existing pass-local root font-size scalar. The `ComputedStyle` representation remains unchanged.
+The parser retains a finite `rem` multiplier in the transient cascade property until style computation. Margins preserve signed values; padding rejects negative nonzero values. A result outside the finite `f32` geometry range leaves an earlier valid declaration in place. Font-size candidates are ordered before spacing candidates; root `font-size:rem` still uses the 16px initial basis, and descendant `rem` spacing uses the pass-local computed root font-size scalar. The `ComputedStyle` representation remains unchanged.
 
 ## Verification
 
