@@ -277,6 +277,29 @@ pub(super) enum LineHeightValue {
     Percentage(f32),
     Em(f32),
     Rem(f32),
+    Calculation(LineHeightCalculation),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct LineHeightCalculation {
+    pub(super) absolute_px: f64,
+    pub(super) element_font_scale: f64,
+    pub(super) root_font_scale: f64,
+}
+
+impl LineHeightCalculation {
+    fn combine(self, other: Self, subtract: bool) -> Option<Self> {
+        let sign = if subtract { -1.0 } else { 1.0 };
+        let result = Self {
+            absolute_px: self.absolute_px + other.absolute_px * sign,
+            element_font_scale: self.element_font_scale + other.element_font_scale * sign,
+            root_font_scale: self.root_font_scale + other.root_font_scale * sign,
+        };
+        (result.absolute_px.is_finite()
+            && result.element_font_scale.is_finite()
+            && result.root_font_scale.is_finite())
+        .then_some(result)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
@@ -5642,6 +5665,17 @@ fn parse_absolute_length_calc(source: &str) -> Option<f64> {
 }
 
 fn parse_length_calc(source: &str, mut parse_term: impl FnMut(&str) -> Option<f64>) -> Option<f64> {
+    parse_length_calc_terms(source, &mut parse_term, |left, right, subtract| {
+        let result = if subtract { left - right } else { left + right };
+        result.is_finite().then_some(result)
+    })
+}
+
+fn parse_length_calc_terms<T: Copy>(
+    source: &str,
+    mut parse_term: impl FnMut(&str) -> Option<T>,
+    mut combine: impl FnMut(T, T, bool) -> Option<T>,
+) -> Option<T> {
     if !has_calc_prefix(source) || !source.ends_with(')') {
         return None;
     }
@@ -5667,14 +5701,7 @@ fn parse_length_calc(source: &str, mut parse_term: impl FnMut(&str) -> Option<f6
         if term_count > 20 {
             return None;
         }
-        result = if subtract {
-            result - term
-        } else {
-            result + term
-        };
-        if !result.is_finite() {
-            return None;
-        }
+        result = combine(result, term, subtract)?;
     }
     Some(result)
 }
@@ -5866,8 +5893,13 @@ fn parse_line_height(source: &str) -> Option<LineHeightValue> {
     if source.eq_ignore_ascii_case("normal") {
         return Some(LineHeightValue::Normal);
     }
-    if absolute_length_unit(source).is_some() || has_calc_prefix(source) {
+    if absolute_length_unit(source).is_some() {
         return parse_length(source, false).map(LineHeightValue::Length);
+    }
+    if has_calc_prefix(source) {
+        return parse_length(source, false)
+            .map(LineHeightValue::Length)
+            .or_else(|| parse_line_height_calculation(source).map(LineHeightValue::Calculation));
     }
     if let Some(value) = source.strip_suffix('%') {
         return parse_non_negative_finite_number(value).map(LineHeightValue::Percentage);
@@ -5891,6 +5923,62 @@ fn parse_line_height(source: &str) -> Option<LineHeightValue> {
             .map(LineHeightValue::Em);
     }
     parse_non_negative_finite_number(source).map(LineHeightValue::Number)
+}
+
+fn parse_line_height_calculation(source: &str) -> Option<LineHeightCalculation> {
+    let calculation = parse_length_calc_terms(
+        source,
+        parse_line_height_calculation_term,
+        LineHeightCalculation::combine,
+    )?;
+    (calculation.element_font_scale != 0.0
+        || calculation.root_font_scale != 0.0
+        || calculation.absolute_px >= 0.0)
+        .then_some(calculation)
+}
+
+fn parse_line_height_calculation_term(source: &str) -> Option<LineHeightCalculation> {
+    if let Some(absolute_px) = parse_absolute_length_calc_term(source) {
+        return Some(LineHeightCalculation {
+            absolute_px,
+            element_font_scale: 0.0,
+            root_font_scale: 0.0,
+        });
+    }
+
+    for (unit, is_root_relative) in [("rem", true), ("em", false)] {
+        if source
+            .get(source.len().checked_sub(unit.len())?..)
+            .is_some_and(|suffix| suffix.eq_ignore_ascii_case(unit))
+        {
+            let number_end = source.len().checked_sub(unit.len())?;
+            let number = parse_css_number(source.get(..number_end)?)?;
+            if !number.is_finite()
+                || (number == 0.0 && has_nonzero_significand(&source[..number_end]))
+            {
+                return None;
+            }
+            return Some(LineHeightCalculation {
+                absolute_px: 0.0,
+                element_font_scale: if is_root_relative { 0.0 } else { number },
+                root_font_scale: if is_root_relative { number } else { 0.0 },
+            });
+        }
+    }
+
+    let number_source = source.strip_suffix('%')?;
+    let number = parse_css_number(number_source)?;
+    if !number.is_finite() || (number == 0.0 && has_nonzero_significand(number_source)) {
+        return None;
+    }
+    let element_font_scale = number / 100.0;
+    element_font_scale
+        .is_finite()
+        .then_some(LineHeightCalculation {
+            absolute_px: 0.0,
+            element_font_scale,
+            root_font_scale: 0.0,
+        })
 }
 
 fn parse_color(source: &str) -> Option<Color> {
@@ -6444,10 +6532,11 @@ fn hex_digit(byte: u8) -> Option<u8> {
 mod tests {
     use super::{
         AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
-        FontWeightValue, GapValue, LineHeightValue, NthChild, Property, RadiusComponent,
-        RadiusPairValue, RelativeFontSizeKeyword, RuleIndex, SelectorMatchScratch, SpacingLength,
-        parse_color, parse_declarations, parse_declarations_with_importance, parse_length,
-        parse_selector, parse_sizing_length, parse_stylesheet, parse_stylesheet_for_viewport,
+        FontWeightValue, GapValue, LineHeightCalculation, LineHeightValue, NthChild, Property,
+        RadiusComponent, RadiusPairValue, RelativeFontSizeKeyword, RuleIndex, SelectorMatchScratch,
+        SpacingLength, parse_color, parse_declarations, parse_declarations_with_importance,
+        parse_length, parse_selector, parse_sizing_length, parse_stylesheet,
+        parse_stylesheet_for_viewport,
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
@@ -8975,6 +9064,40 @@ mod tests {
             parse_declarations("line-height: 1.25REM; line-height: -1rem; line-height: 2reem;"),
             [Property::LineHeight(LineHeightValue::Rem(1.25))]
         );
+    }
+
+    #[test]
+    fn parses_relative_line_height_calculations_with_bounded_sum_grammar() {
+        assert_eq!(
+            parse_declarations(
+                "line-height: calc(1em + 2px); line-height: calc(50% - 1rem); line-height: calc(-1rem + 3em); line-height: calc(1em+2px); line-height: calc(1em * 2); line-height: calc((1em + 2px));"
+            ),
+            [
+                Property::LineHeight(LineHeightValue::Calculation(LineHeightCalculation {
+                    absolute_px: 2.0,
+                    element_font_scale: 1.0,
+                    root_font_scale: 0.0,
+                })),
+                Property::LineHeight(LineHeightValue::Calculation(LineHeightCalculation {
+                    absolute_px: 0.0,
+                    element_font_scale: 0.5,
+                    root_font_scale: -1.0,
+                })),
+                Property::LineHeight(LineHeightValue::Calculation(LineHeightCalculation {
+                    absolute_px: 0.0,
+                    element_font_scale: 3.0,
+                    root_font_scale: -1.0,
+                })),
+            ]
+        );
+
+        let twenty_terms = vec!["1em"; 20].join(" + ");
+        let twenty_one_terms = vec!["1em"; 21].join(" + ");
+        assert_eq!(
+            parse_declarations(&format!("line-height: calc({twenty_terms})")).len(),
+            1
+        );
+        assert!(parse_declarations(&format!("line-height: calc({twenty_one_terms})")).is_empty());
     }
 
     #[test]

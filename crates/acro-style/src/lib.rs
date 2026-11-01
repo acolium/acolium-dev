@@ -2832,6 +2832,18 @@ fn resolve_line_height(
             };
             resolve_relative_line_height(f64::from(root_font_size) * f64::from(value))
         }
+        css::LineHeightValue::Calculation(value) => {
+            let root_font_size = if inherited_values.is_root_element {
+                font_size
+            } else {
+                inherited_values.root_font_size
+            };
+            resolve_relative_line_height(
+                value.absolute_px
+                    + value.element_font_scale * f64::from(font_size)
+                    + value.root_font_scale * f64::from(root_font_size),
+            )
+        }
     }
 }
 
@@ -8259,6 +8271,24 @@ mod tests {
         assert_eq!(style_for("before").line_height, LineHeight::Length(30.0));
         assert_eq!(style_for("after").line_height, LineHeight::Length(40.0));
         assert_eq!(style_for("overflow").line_height, LineHeight::Length(17.0));
+        assert_eq!(style_for("important").line_height, LineHeight::Length(30.0));
+    }
+
+    #[test]
+    fn relative_line_height_calculations_resolve_after_font_size_and_keep_fallback() {
+        let document = parse(
+            "<html id='root' style='font-size:20px;line-height:calc(1rem + 10px)'><body><div id='em-first' style='line-height:calc(1em + 2px);font-size:10px'></div><div id='mixed' style='font-size:20px;line-height:calc(50% + 1rem)'></div><div id='rem-first' style='line-height:calc(2rem - 0.5em);font-size:30px'></div><div id='negative' style='line-height:17px;line-height:calc(1rem - 30px)'></div><div id='overflow' style='line-height:18px;line-height:calc(2e38rem + 1e38rem)'></div><style>#important { line-height:calc(0.5rem + 20px) !important; line-height:24px; }</style><div id='important' style='font-size:10px;line-height:18px'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target));
+
+        assert_eq!(style_for("root").line_height, LineHeight::Length(30.0));
+        assert_eq!(style_for("em-first").line_height, LineHeight::Length(12.0));
+        assert_eq!(style_for("mixed").line_height, LineHeight::Length(30.0));
+        assert_eq!(style_for("rem-first").line_height, LineHeight::Length(25.0));
+        assert_eq!(style_for("negative").line_height, LineHeight::Length(17.0));
+        assert_eq!(style_for("overflow").line_height, LineHeight::Length(18.0));
         assert_eq!(style_for("important").line_height, LineHeight::Length(30.0));
     }
 
