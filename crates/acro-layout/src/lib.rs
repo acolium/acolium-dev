@@ -10572,6 +10572,35 @@ mod tests {
     }
 
     #[test]
+    fn viewport_min_max_sizing_tracks_orientation_rebuilds() {
+        let document = parse("<div id='target' style='width:10vmin;height:10vmax'></div>").unwrap();
+        let rect_for = |viewport: Size| {
+            let styles = compute_styles_with_linked_stylesheets_for_viewport(
+                &document,
+                &[],
+                MediaViewport::new(viewport.width, viewport.height),
+            )
+            .unwrap();
+            let layout = layout_document(&document, &styles, viewport, &FixedMeasurer).unwrap();
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, "target"))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(
+            rect_for(Size::new(800.0, 600.0)),
+            Rect::new(0.0, 0.0, 60.0, 80.0)
+        );
+        assert_eq!(
+            rect_for(Size::new(500.0, 900.0)),
+            Rect::new(0.0, 0.0, 50.0, 90.0)
+        );
+    }
+
+    #[test]
     fn flex_align_items_supports_start_end_and_default_stretch() {
         for (align, expected_y) in [("flex-start", 0.0), ("center", 10.0), ("flex-end", 20.0)] {
             let source = format!(

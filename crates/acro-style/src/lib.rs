@@ -5821,12 +5821,12 @@ mod tests {
     #[test]
     fn viewport_percentage_units_resolve_in_sizing_declarations() {
         let document = parse(
-            "<head><link id='viewport-css' rel='stylesheet' href='sizing.css'><style>#sheet { width:25VW;height:50vH;min-width:10vw;max-width:75vw;min-height:25vh;max-height:80vh } #cascade { width:40vw !important }</style></head><div id='linked'></div><div id='sheet'></div><div id='cascade' style='width:50vw !important;width:20vw'></div><div id='invalid' style='width:10vw;width:calc(10vw + 2px)'></div><div id='negative' style='width:10vw;width:-1vw'></div><div id='bad-viewport' style='width:10vw;height:10vh'></div>",
+            "<head><link id='viewport-css' rel='stylesheet' href='sizing.css'><style>#sheet { width:25VW;height:50vH;min-width:10vw;max-width:75vw;min-height:25vh;max-height:80vh } #cascade { width:40vw !important }</style></head><div id='linked'></div><div id='sheet'></div><div id='cascade' style='width:50vw !important;width:20vw'></div><div id='invalid' style='width:10vw;width:calc(10vw + 2px)'></div><div id='negative' style='width:10vw;width:-1vw;min-width:10vmin;min-width:-1vmin'></div><div id='bad-viewport' style='width:10vw;height:10vh;min-width:1vmin;max-height:1vmax'></div>",
         )
         .unwrap();
         let linked_sources = [LinkedStylesheetSource {
             link_node: node_with_id(&document, "viewport-css"),
-            source: "#linked { width: 10vw; height: 20vh; }",
+            source: "#linked { width: 10VMIN; height: 10VMAX; }",
         }];
         let styles = compute_styles_with_linked_stylesheets_for_viewport(
             &document,
@@ -5840,8 +5840,8 @@ mod tests {
         let invalid = styles.get(node_with_id(&document, "invalid"));
         let negative = styles.get(node_with_id(&document, "negative"));
 
-        assert_eq!(linked.width, Some(LengthPercentage::Length(80.0)));
-        assert_eq!(linked.height, Some(120.0));
+        assert_eq!(linked.width, Some(LengthPercentage::Length(60.0)));
+        assert_eq!(linked.height, Some(80.0));
         assert_eq!(sheet.width, Some(LengthPercentage::Length(200.0)));
         assert_eq!(sheet.height, Some(300.0));
         assert_eq!(sheet.min_width, LengthPercentage::Length(80.0));
@@ -5851,6 +5851,7 @@ mod tests {
         assert_eq!(cascade.width, Some(LengthPercentage::Length(400.0)));
         assert_eq!(invalid.width, Some(LengthPercentage::Length(80.0)));
         assert_eq!(negative.width, Some(LengthPercentage::Length(80.0)));
+        assert_eq!(negative.min_width, LengthPercentage::Length(60.0));
 
         let without_viewport = compute_styles(&document);
         assert_eq!(
@@ -5867,6 +5868,18 @@ mod tests {
         let bad_viewport = bad_width_viewport.get(node_with_id(&document, "bad-viewport"));
         assert_eq!(bad_viewport.width, None);
         assert_eq!(bad_viewport.height, Some(60.0));
+        assert_eq!(bad_viewport.min_width, LengthPercentage::Length(0.0));
+        assert_eq!(bad_viewport.max_height, None);
+
+        let portrait = compute_styles_with_linked_stylesheets_for_viewport(
+            &document,
+            &linked_sources,
+            MediaViewport::new(500.0, 900.0),
+        )
+        .unwrap();
+        let portrait_linked = portrait.get(node_with_id(&document, "linked"));
+        assert_eq!(portrait_linked.width, Some(LengthPercentage::Length(50.0)));
+        assert_eq!(portrait_linked.height, Some(90.0));
     }
 
     #[test]

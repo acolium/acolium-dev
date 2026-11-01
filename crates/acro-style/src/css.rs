@@ -4679,20 +4679,28 @@ fn parse_sizing_length(
     viewport: Option<MediaViewport>,
 ) -> Option<f32> {
     let source = trim_css_whitespace(source);
-    let (unit, basis_px) = if source
-        .get(source.len().saturating_sub(2)..)
-        .is_some_and(|suffix| suffix.eq_ignore_ascii_case("vw"))
-    {
-        ("vw", f64::from(viewport?.width_px))
-    } else if source
-        .get(source.len().saturating_sub(2)..)
-        .is_some_and(|suffix| suffix.eq_ignore_ascii_case("vh"))
-    {
-        ("vh", f64::from(viewport?.height_px))
-    } else {
+    let unit = ["vmin", "vmax", "vw", "vh"].into_iter().find(|unit| {
+        source.len() >= unit.len()
+            && source
+                .get(source.len() - unit.len()..)
+                .is_some_and(|suffix| suffix.eq_ignore_ascii_case(unit))
+    });
+    let Some(unit) = unit else {
         return parse_length(source, allow_negative);
     };
-    if !basis_px.is_finite() || basis_px < 0.0 {
+    let viewport = viewport?;
+    let width_px = f64::from(viewport.width_px);
+    let height_px = f64::from(viewport.height_px);
+    let width_is_valid = width_px.is_finite() && width_px >= 0.0;
+    let height_is_valid = height_px.is_finite() && height_px >= 0.0;
+    let basis_px = match unit {
+        "vw" if width_is_valid => width_px,
+        "vh" if height_is_valid => height_px,
+        "vmin" if width_is_valid && height_is_valid => width_px.min(height_px),
+        "vmax" if width_is_valid && height_is_valid => width_px.max(height_px),
+        _ => return None,
+    };
+    if !basis_px.is_finite() {
         return None;
     }
     let number_end = source.len().checked_sub(unit.len())?;
