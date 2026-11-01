@@ -12387,6 +12387,46 @@ mod tests {
     }
 
     #[test]
+    fn font_relative_word_spacing_reaches_wrapped_collapsed_gaps() {
+        let document = parse(
+            "<html style='font-size:20px'><body style='margin:0'><div id='relative' style='width:64px;font-size:16px;word-spacing:calc(1em + .5rem)'>aa bb</div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 80.0), &FixedMeasurer).unwrap();
+        let container = node_with_id(&document, "relative");
+        let fragment_for = |value: &str| {
+            output
+                .text
+                .iter()
+                .find(|fragment| {
+                    let source = output.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    if source.get(start..end) != Some(value) {
+                        return false;
+                    }
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    while let Some(node) = ancestor {
+                        if node == container {
+                            return true;
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    false
+                })
+                .unwrap_or_else(|| panic!("missing {value:?} in relative word-spacing fixture"))
+        };
+        let first = fragment_for("aa");
+        let second = fragment_for("bb");
+
+        assert_eq!(first.rect.origin.x, 0.0);
+        assert_eq!(second.rect.origin.x, 0.0);
+        assert!(second.rect.origin.y > first.rect.origin.y);
+    }
+
+    #[test]
     fn nowrap_suppresses_soft_wraps_across_inline_descendants_and_keeps_br_breaks() {
         let document = parse(
             "<div id='normal'>aa bb cc</div><div style='white-space:nowrap'>xx <span>yy zz</span><span id='reset' style='white-space:normal'>aa bb cc</span><br>dd ee</div>",

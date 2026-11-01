@@ -27,7 +27,8 @@ font_relative_line_height_calc_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-re
 font_relative_outline_calculations_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-relative-outline-calculations-render-smoke.XXXXXX")
 font_relative_text_indent_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-relative-text-indent-render-smoke.XXXXXX")
 font_relative_tab_size_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-relative-tab-size-render-smoke.XXXXXX")
-trap 'rm -f "$actual" "$absolute_actual" "$fixed_actual" "$gap_actual" "$textarea_actual" "$word_spacing_actual" "$letter_spacing_actual" "$viewport_sizing_actual" "$viewport_calc_actual" "$font_size_rem_actual" "$rem_spacing_actual" "$em_spacing_actual" "$font_relative_border_widths_actual" "$font_relative_border_radii_actual" "$font_relative_border_radius_calculations_actual" "$font_relative_flex_gaps_actual" "$font_relative_flex_gap_calculations_actual" "$font_relative_line_height_actual" "$font_relative_line_height_calc_actual" "$font_relative_outline_calculations_actual" "$font_relative_text_indent_actual" "$font_relative_tab_size_actual"' EXIT HUP INT TERM
+font_relative_word_spacing_actual=$(mktemp "${TMPDIR:-/tmp}/acrolium-font-relative-word-spacing-render-smoke.XXXXXX")
+trap 'rm -f "$actual" "$absolute_actual" "$fixed_actual" "$gap_actual" "$textarea_actual" "$word_spacing_actual" "$letter_spacing_actual" "$viewport_sizing_actual" "$viewport_calc_actual" "$font_size_rem_actual" "$rem_spacing_actual" "$em_spacing_actual" "$font_relative_border_widths_actual" "$font_relative_border_radii_actual" "$font_relative_border_radius_calculations_actual" "$font_relative_flex_gaps_actual" "$font_relative_flex_gap_calculations_actual" "$font_relative_line_height_actual" "$font_relative_line_height_calc_actual" "$font_relative_outline_calculations_actual" "$font_relative_text_indent_actual" "$font_relative_tab_size_actual" "$font_relative_word_spacing_actual"' EXIT HUP INT TERM
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/basic.html --dump >"$actual"
 diff -u tests/fixtures/basic.trace "$actual"
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/absolute-position.html --dump >"$absolute_actual"
@@ -72,4 +73,6 @@ cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/font-rel
 diff -u tests/fixtures/font-relative-text-indent.trace "$font_relative_text_indent_actual"
 cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/font-relative-tab-size.html --dump >"$font_relative_tab_size_actual"
 diff -u tests/fixtures/font-relative-tab-size.trace "$font_relative_tab_size_actual"
+cargo run --quiet -p acro-engine --example trace_html -- tests/fixtures/font-relative-word-spacing.html --dump >"$font_relative_word_spacing_actual"
+diff -u tests/fixtures/font-relative-word-spacing.trace "$font_relative_word_spacing_actual"
 printf 'render traces match fixtures\n'

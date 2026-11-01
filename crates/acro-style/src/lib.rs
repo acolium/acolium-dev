@@ -2760,6 +2760,23 @@ fn resolve_text_indent(
     }
 }
 
+fn resolve_word_spacing(
+    value: css::WordSpacingValue,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<f32> {
+    let resolved = match value {
+        css::WordSpacingValue::Normal => 0.0,
+        css::WordSpacingValue::Length(value) => {
+            resolve_spacing_length(value, font_size, inherited_values)?
+        }
+        css::WordSpacingValue::Calculation(value) => {
+            resolve_relative_length_calculation_value(value, font_size, inherited_values)?
+        }
+    };
+    (resolved.abs() <= MAX_WORD_SPACING_PX).then_some(resolved)
+}
+
 fn resolve_tab_size(
     value: css::TabSizeValue,
     font_size: f32,
@@ -3331,7 +3348,11 @@ fn apply_property(
                 style.text_indent = value;
             }
         }
-        Property::WordSpacing(value) => style.word_spacing = value,
+        Property::WordSpacing(value) => {
+            if let Some(value) = resolve_word_spacing(value, style.font_size, inherited_values) {
+                style.word_spacing = value;
+            }
+        }
         Property::LetterSpacing(value) => style.letter_spacing = value,
         Property::WhiteSpace(value) => style.white_space = value,
         Property::TabSize(value) => {
@@ -9248,7 +9269,7 @@ mod tests {
     #[test]
     fn word_spacing_inherits_and_accepts_normal_and_signed_lengths() {
         let document = parse(
-            "<style>#parent { word-spacing: 6px; } #override { word-spacing: -4px; } #reset { word-spacing: normal; } #invalid { word-spacing: 2em; }</style><div id='parent'><span id='inherited'>text</span><b id='deep'>text</b><span id='reset'>text</span><span id='invalid'>text</span></div><div id='override'>text</div><p id='initial'>text</p>",
+            "<style>#parent { word-spacing: 6px; } #override { word-spacing: -4px; } #reset { word-spacing: normal; } #invalid { word-spacing: 2vw; }</style><div id='parent'><span id='inherited'>text</span><b id='deep'>text</b><span id='reset'>text</span><span id='invalid'>text</span></div><div id='override'>text</div><p id='initial'>text</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -9270,6 +9291,27 @@ mod tests {
         assert_eq!(style_for("invalid").word_spacing, 6.0);
         assert_eq!(style_for("override").word_spacing, -4.0);
         assert_eq!(style_for("initial").word_spacing, 0.0);
+    }
+
+    #[test]
+    fn word_spacing_font_relative_values_use_final_font_bases_and_inherit_pixels() {
+        let document = parse(
+            "<html style='font-size:20px'><head><style>#important { word-spacing:2rem !important }</style></head><body><div id='final' style='font-size:10px;word-spacing:1em;font-size:12px'></div><div id='root-unit' style='font-size:10px;word-spacing:1REM'></div><div id='calc' style='font-size:10px;word-spacing:calc(-1em + .5rem - 2px)'></div><div id='parent' style='font-size:10px;word-spacing:2em'><span id='inherited' style='font-size:30px'></span></div><div id='lower' style='font-size:1px;word-spacing:-4096em'></div><div id='upper' style='font-size:1px;word-spacing:4096em'></div><div id='out-of-range' style='font-size:4097px;word-spacing:3px;word-spacing:1em'></div><div id='overflow' style='font-size:3e38px;word-spacing:3px;word-spacing:2em'></div><div id='important' style='font-size:10px;word-spacing:-3px'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target)).word_spacing;
+
+        assert_eq!(style_for("final"), 12.0);
+        assert_eq!(style_for("root-unit"), 20.0);
+        assert_eq!(style_for("calc"), -2.0);
+        assert_eq!(style_for("parent"), 20.0);
+        assert_eq!(style_for("inherited"), 20.0);
+        assert_eq!(style_for("lower"), -4096.0);
+        assert_eq!(style_for("upper"), 4096.0);
+        assert_eq!(style_for("out-of-range"), 3.0);
+        assert_eq!(style_for("overflow"), 3.0);
+        assert_eq!(style_for("important"), 40.0);
     }
 
     #[test]

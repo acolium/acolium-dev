@@ -153,7 +153,7 @@ pub(super) enum Property {
     TextAlignJustifyAll,
     TextAlignLast(TextAlignLast),
     TextIndent(TextIndentValue),
-    WordSpacing(f32),
+    WordSpacing(WordSpacingValue),
     LetterSpacing(f32),
     WhiteSpace(WhiteSpace),
     TabSize(TabSizeValue),
@@ -224,6 +224,13 @@ pub(super) enum TabSizeValue {
     Length(f32),
     Em(f32),
     Rem(f32),
+    Calculation(RelativeLengthCalculation),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum WordSpacingValue {
+    Normal,
+    Length(SpacingLength),
     Calculation(RelativeLengthCalculation),
 }
 
@@ -6067,12 +6074,25 @@ fn parse_spacing_em(source: &str, allow_negative: bool) -> Option<SpacingLength>
     (value.is_finite() && (allow_negative || value >= 0.0)).then_some(SpacingLength::Em(value))
 }
 
-fn parse_word_spacing(source: &str) -> Option<f32> {
+fn parse_word_spacing(source: &str) -> Option<WordSpacingValue> {
     let source = trim_css_whitespace(source);
     if source.eq_ignore_ascii_case("normal") {
-        return Some(0.0);
+        return Some(WordSpacingValue::Normal);
     }
-    parse_length(source, true).filter(|value| value.abs() <= MAX_WORD_SPACING_PX)
+    if has_calc_prefix(source) {
+        if let Some(value) = parse_length(source, true) {
+            return (value.abs() <= MAX_WORD_SPACING_PX)
+                .then_some(WordSpacingValue::Length(SpacingLength::Absolute(value)));
+        }
+        return parse_relative_length_calculation(source).map(WordSpacingValue::Calculation);
+    }
+    if let Some(value) = parse_length(source, true) {
+        return (value.abs() <= MAX_WORD_SPACING_PX)
+            .then_some(WordSpacingValue::Length(SpacingLength::Absolute(value)));
+    }
+    parse_spacing_rem(source, true)
+        .or_else(|| parse_spacing_em(source, true))
+        .map(WordSpacingValue::Length)
 }
 
 fn parse_letter_spacing(source: &str) -> Option<f32> {
@@ -6828,9 +6848,9 @@ mod tests {
         FontWeightValue, GapValue, LineHeightCalculation, LineHeightValue, NthChild,
         OutlineLengthValue, OutlineShorthandValue, Property, RadiusComponent, RadiusPairValue,
         RelativeFontSizeKeyword, RelativeLengthCalculation, RuleIndex, SelectorMatchScratch,
-        SpacingLength, TabSizeValue, TextIndentValue, parse_color, parse_declarations,
-        parse_declarations_with_importance, parse_length, parse_selector, parse_sizing_length,
-        parse_stylesheet, parse_stylesheet_for_viewport,
+        SpacingLength, TabSizeValue, TextIndentValue, WordSpacingValue, parse_color,
+        parse_declarations, parse_declarations_with_importance, parse_length, parse_selector,
+        parse_sizing_length, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
@@ -9751,16 +9771,48 @@ mod tests {
                 "word-spacing: normal; word-spacing: 4px; word-spacing: -2px; word-spacing: 0; word-spacing: +0; word-spacing: 1em; word-spacing: 5%; word-spacing: calc(2px + 2px); word-spacing: NaNpx; word-spacing: 4097px; word-spacing: -4097px; word-spacing: 4096px; word-spacing: -4096px;"
             ),
             [
-                Property::WordSpacing(0.0),
-                Property::WordSpacing(4.0),
-                Property::WordSpacing(-2.0),
-                Property::WordSpacing(0.0),
-                Property::WordSpacing(0.0),
-                Property::WordSpacing(4.0),
-                Property::WordSpacing(4096.0),
-                Property::WordSpacing(-4096.0),
+                Property::WordSpacing(WordSpacingValue::Normal),
+                Property::WordSpacing(WordSpacingValue::Length(SpacingLength::Absolute(4.0))),
+                Property::WordSpacing(WordSpacingValue::Length(SpacingLength::Absolute(-2.0))),
+                Property::WordSpacing(WordSpacingValue::Length(SpacingLength::Absolute(0.0))),
+                Property::WordSpacing(WordSpacingValue::Length(SpacingLength::Absolute(0.0))),
+                Property::WordSpacing(WordSpacingValue::Length(SpacingLength::Em(1.0))),
+                Property::WordSpacing(WordSpacingValue::Length(SpacingLength::Absolute(4.0))),
+                Property::WordSpacing(WordSpacingValue::Length(SpacingLength::Absolute(4096.0))),
+                Property::WordSpacing(WordSpacingValue::Length(SpacingLength::Absolute(-4096.0))),
             ]
         );
+    }
+
+    #[test]
+    fn parses_font_relative_word_spacing_lengths_and_bounded_calculations() {
+        for value in ["2EM", "-1rem", "calc(1px + 2EM - .5rem)", "calc(0em + 0px)"] {
+            assert_eq!(
+                parse_declarations(&format!("word-spacing: {value};")).len(),
+                1,
+                "expected supported word-spacing value: {value}"
+            );
+        }
+
+        for value in [
+            "10%",
+            "calc(1em+1px)",
+            "calc(1em * 2)",
+            "calc(calc(1em + 1px))",
+        ] {
+            assert!(
+                parse_declarations(&format!("word-spacing: {value};")).is_empty(),
+                "expected unsupported word-spacing value to be ignored: {value}"
+            );
+        }
+
+        let twenty_terms = ["1em"; 20].join(" + ");
+        let twenty_one_terms = ["1em"; 21].join(" + ");
+        assert_eq!(
+            parse_declarations(&format!("word-spacing: calc({twenty_terms});")).len(),
+            1
+        );
+        assert!(parse_declarations(&format!("word-spacing: calc({twenty_one_terms});")).is_empty());
     }
 
     #[test]
