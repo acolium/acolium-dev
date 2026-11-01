@@ -10,7 +10,7 @@ use crate::{
     MAX_LETTER_SPACING_PX, MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MAX_WORD_SPACING_PX,
     MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
     OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, ScrollbarColorValue,
-    ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+    ScrollbarWidth, ScrollbarWidthValue, TextAlign, TextAlignLast, TextDecorationLine,
     TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
@@ -156,7 +156,7 @@ pub(super) enum Property {
     WordSpacing(f32),
     LetterSpacing(f32),
     WhiteSpace(WhiteSpace),
-    TabSize(TabSize),
+    TabSize(TabSizeValue),
     OverflowWrap(OverflowWrap),
     WordBreak(WordBreak),
     VerticalAlign(VerticalAlign),
@@ -213,6 +213,15 @@ pub(super) enum GapValue {
 pub(super) enum TextIndentValue {
     Length(f32),
     Percentage(f32),
+    Em(f32),
+    Rem(f32),
+    Calculation(RelativeLengthCalculation),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum TabSizeValue {
+    Number(f32),
+    Length(f32),
     Em(f32),
     Rem(f32),
     Calculation(RelativeLengthCalculation),
@@ -6140,12 +6149,22 @@ fn parse_opacity(source: &str) -> Option<f32> {
     value.is_finite().then_some(value.clamp(0.0, 1.0) as f32)
 }
 
-fn parse_tab_size(source: &str) -> Option<TabSize> {
+fn parse_tab_size(source: &str) -> Option<TabSizeValue> {
     let source = trim_css_whitespace(source);
     if let Ok(value) = source.parse::<f32>() {
-        return TabSize::number(value);
+        return (value.is_finite() && value >= 0.0).then_some(TabSizeValue::Number(value));
     }
-    parse_length(source, false).and_then(TabSize::length)
+    if has_calc_prefix(source) {
+        return parse_relative_length_calculation(source).map(TabSizeValue::Calculation);
+    }
+    if let Some(value) = parse_length(source, false) {
+        return Some(TabSizeValue::Length(value));
+    }
+    match parse_spacing_rem(source, false).or_else(|| parse_spacing_em(source, false))? {
+        SpacingLength::Em(value) => Some(TabSizeValue::Em(value)),
+        SpacingLength::Rem(value) => Some(TabSizeValue::Rem(value)),
+        SpacingLength::Absolute(_) => None,
+    }
 }
 
 fn parse_font_weight(source: &str) -> Option<FontWeightValue> {
@@ -6809,7 +6828,7 @@ mod tests {
         FontWeightValue, GapValue, LineHeightCalculation, LineHeightValue, NthChild,
         OutlineLengthValue, OutlineShorthandValue, Property, RadiusComponent, RadiusPairValue,
         RelativeFontSizeKeyword, RelativeLengthCalculation, RuleIndex, SelectorMatchScratch,
-        SpacingLength, TextIndentValue, parse_color, parse_declarations,
+        SpacingLength, TabSizeValue, TextIndentValue, parse_color, parse_declarations,
         parse_declarations_with_importance, parse_length, parse_selector, parse_sizing_length,
         parse_stylesheet, parse_stylesheet_for_viewport,
     };
@@ -6818,7 +6837,7 @@ mod tests {
         Color, Cursor, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
         MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
         OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, ScrollbarColorValue,
-        ScrollbarWidth, ScrollbarWidthValue, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
+        ScrollbarWidth, ScrollbarWidthValue, TextAlign, TextAlignLast, TextDecorationLine,
         TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
@@ -9862,20 +9881,55 @@ mod tests {
 
     #[test]
     fn parses_non_negative_tab_size_numbers_and_pixel_lengths() {
-        let number = |value| TabSize::number(value).unwrap();
-        let length = |value| TabSize::length(value).unwrap();
         assert_eq!(
             parse_declarations(
                 "tab-size: 4; tab-size: 0.5; tab-size: 2px; tab-size: 0; tab-size: 0px; tab-size: -1; tab-size: 2em; tab-size: 2%; tab-size: NaN; tab-size: Infinity;"
             ),
             [
-                Property::TabSize(number(4.0)),
-                Property::TabSize(number(0.5)),
-                Property::TabSize(length(2.0)),
-                Property::TabSize(number(0.0)),
-                Property::TabSize(length(0.0)),
+                Property::TabSize(TabSizeValue::Number(4.0)),
+                Property::TabSize(TabSizeValue::Number(0.5)),
+                Property::TabSize(TabSizeValue::Length(2.0)),
+                Property::TabSize(TabSizeValue::Number(0.0)),
+                Property::TabSize(TabSizeValue::Length(0.0)),
+                Property::TabSize(TabSizeValue::Em(2.0)),
             ]
         );
+    }
+
+    #[test]
+    fn parses_font_relative_tab_size_lengths_and_bounded_calculations() {
+        for value in ["2EM", "1rem", "calc(1px + 2EM - .5rem)", "calc(0em + 0px)"] {
+            assert_eq!(
+                parse_declarations(&format!("tab-size: {value};")).len(),
+                1,
+                "expected supported tab-size value: {value}"
+            );
+        }
+
+        for value in [
+            "-1em",
+            "10%",
+            "calc(1em+1px)",
+            "calc(1em * 2)",
+            "calc(calc(1em + 1px))",
+        ] {
+            assert!(
+                parse_declarations(&format!("tab-size: {value};")).is_empty(),
+                "expected unsupported tab-size value to be ignored: {value}"
+            );
+        }
+
+        let twenty_terms = std::iter::repeat_n("1em", 20)
+            .collect::<Vec<_>>()
+            .join(" + ");
+        let twenty_one_terms = std::iter::repeat_n("1em", 21)
+            .collect::<Vec<_>>()
+            .join(" + ");
+        assert_eq!(
+            parse_declarations(&format!("tab-size: calc({twenty_terms});")).len(),
+            1
+        );
+        assert!(parse_declarations(&format!("tab-size: calc({twenty_one_terms});")).is_empty());
     }
 
     #[test]

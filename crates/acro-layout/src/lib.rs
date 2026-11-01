@@ -12986,6 +12986,93 @@ mod tests {
     }
 
     #[test]
+    fn font_relative_tab_size_recalculates_after_soft_and_forced_breaks() {
+        let soft_wrap = parse(
+            "<div style='width:40px;white-space:pre-wrap;font-size:16px;tab-size:2em'>wwww bb\tz</div>",
+        )
+        .unwrap();
+        let soft_wrap_styles = compute_styles(&soft_wrap);
+        let soft_wrap_layout = layout_document(
+            &soft_wrap,
+            &soft_wrap_styles,
+            Size::new(80.0, 80.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let soft_wrap_text = soft_wrap_layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = soft_wrap_layout
+                    .text_sources
+                    .source(fragment.source)
+                    .unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                (
+                    source[start..end].to_owned(),
+                    fragment.rect.origin.x,
+                    fragment.rect.origin.y,
+                    fragment.rect.size.width,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            soft_wrap_text,
+            [
+                ("wwww".to_owned(), 0.0, 0.0, 32.0),
+                (" ".to_owned(), 32.0, 0.0, 8.0),
+                ("bb".to_owned(), 0.0, 16.0, 16.0),
+                ("\t".to_owned(), 16.0, 16.0, 16.0),
+                ("z".to_owned(), 32.0, 16.0, 8.0),
+            ]
+        );
+
+        let forced_break =
+            parse("<div style='white-space:pre;font-size:16px;tab-size:2em'>a\tb<br>c\td</div>")
+                .unwrap();
+        let forced_break_styles = compute_styles(&forced_break);
+        let forced_break_layout = layout_document(
+            &forced_break,
+            &forced_break_styles,
+            Size::new(120.0, 80.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let positioned_text = forced_break_layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = forced_break_layout
+                    .text_sources
+                    .source(fragment.source)
+                    .unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                (
+                    source[start..end].to_owned(),
+                    fragment.rect.origin.x,
+                    fragment.rect.origin.y,
+                    fragment.rect.size.width,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            positioned_text,
+            [
+                ("a".to_owned(), 0.0, 0.0, 8.0),
+                ("\t".to_owned(), 8.0, 0.0, 24.0),
+                ("b".to_owned(), 32.0, 0.0, 8.0),
+                ("c".to_owned(), 0.0, 16.0, 8.0),
+                ("\t".to_owned(), 8.0, 16.0, 24.0),
+                ("d".to_owned(), 32.0, 16.0, 8.0),
+            ]
+        );
+    }
+
+    #[test]
     fn tab_refinement_fallback_keeps_emission_on_forced_break_lines() {
         let document =
             parse("<div style='width:40px;white-space:pre-wrap;tab-size:4'>wwww bb\tz</div>")

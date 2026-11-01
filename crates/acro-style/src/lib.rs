@@ -2562,7 +2562,7 @@ fn apply_sorted_candidates(
     candidates: &mut [CascadeCandidate],
     scratch: &mut CandidateScratch,
 ) {
-    // Same-element font-relative spacing, gaps, border widths and radii use the winning font size.
+    // Same-element font-relative spacing, gaps, tab sizes, border widths and radii use the winning font size.
     candidates.sort_by_key(|candidate| {
         (
             !matches!(
@@ -2756,6 +2756,29 @@ fn resolve_text_indent(
         css::TextIndentValue::Calculation(value) => {
             resolve_relative_length_calculation_value(value, font_size, inherited_values)
                 .map(LengthPercentage::Length)
+        }
+    }
+}
+
+fn resolve_tab_size(
+    value: css::TabSizeValue,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<TabSize> {
+    match value {
+        css::TabSizeValue::Number(value) => TabSize::number(value),
+        css::TabSizeValue::Length(value) => TabSize::length(value),
+        css::TabSizeValue::Em(value) => {
+            resolve_spacing_length(css::SpacingLength::Em(value), font_size, inherited_values)
+                .and_then(TabSize::length)
+        }
+        css::TabSizeValue::Rem(value) => {
+            resolve_spacing_length(css::SpacingLength::Rem(value), font_size, inherited_values)
+                .and_then(TabSize::length)
+        }
+        css::TabSizeValue::Calculation(value) => {
+            resolve_relative_length_calculation_value(value, font_size, inherited_values)
+                .and_then(TabSize::length)
         }
     }
 }
@@ -3311,7 +3334,11 @@ fn apply_property(
         Property::WordSpacing(value) => style.word_spacing = value,
         Property::LetterSpacing(value) => style.letter_spacing = value,
         Property::WhiteSpace(value) => style.white_space = value,
-        Property::TabSize(value) => style.tab_size = value,
+        Property::TabSize(value) => {
+            if let Some(value) = resolve_tab_size(value, style.font_size, inherited_values) {
+                style.tab_size = value;
+            }
+        }
         Property::OverflowWrap(value) => style.overflow_wrap = value,
         Property::WordBreak(value) => style.word_break = value,
         Property::VerticalAlign(value) => style.vertical_align = value,
@@ -9301,7 +9328,7 @@ mod tests {
     #[test]
     fn tab_size_inherits_and_author_values_override_ancestors() {
         let document = parse(
-            "<div id='outer' style='tab-size:4'><span id='inherited'><i id='length' style='tab-size:2px'>text</i></span><span id='zero' style='tab-size:0'><b id='zero-inherited'>text</b></span><span id='invalid' style='tab-size:2em'><b id='invalid-inherited'>text</b></span><p id='default'>text</p></div>",
+            "<div id='outer' style='tab-size:4'><span id='inherited'><i id='length' style='tab-size:2px'>text</i></span><span id='zero' style='tab-size:0'><b id='zero-inherited'>text</b></span><span id='invalid' style='tab-size:2vw'><b id='invalid-inherited'>text</b></span><p id='default'>text</p></div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -9319,6 +9346,25 @@ mod tests {
         assert_eq!(style_for("default"), number(4.0));
         assert_eq!(ComputedStyle::default().tab_size, number(8.0));
         assert_eq!(std::mem::size_of::<TabSize>(), std::mem::size_of::<f32>());
+    }
+
+    #[test]
+    fn tab_size_font_relative_values_use_final_font_bases_and_inherit_pixels() {
+        let document = parse(
+            "<html style='font-size:20px'><head><style>#important { tab-size:2rem !important }</style></head><body><div id='final' style='font-size:10px;tab-size:2em;font-size:12px'></div><div id='root-unit' style='font-size:10px;tab-size:1REM'></div><div id='calc' style='font-size:10px;tab-size:calc(1em + 1rem)'></div><div id='parent' style='font-size:10px;tab-size:2em'><span id='inherited' style='font-size:30px'></span></div><div id='fallback' style='font-size:10px;tab-size:3;tab-size:calc(1em - 100px)'></div><div id='overflow' style='font-size:3e38px;tab-size:3;tab-size:2em'></div><div id='important' style='font-size:10px;tab-size:3'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target)).tab_size;
+
+        assert_eq!(style_for("final"), TabSize::length(24.0).unwrap());
+        assert_eq!(style_for("root-unit"), TabSize::length(20.0).unwrap());
+        assert_eq!(style_for("calc"), TabSize::length(30.0).unwrap());
+        assert_eq!(style_for("parent"), TabSize::length(20.0).unwrap());
+        assert_eq!(style_for("inherited"), TabSize::length(20.0).unwrap());
+        assert_eq!(style_for("fallback"), TabSize::number(3.0).unwrap());
+        assert_eq!(style_for("overflow"), TabSize::number(3.0).unwrap());
+        assert_eq!(style_for("important"), TabSize::length(40.0).unwrap());
     }
 
     #[test]
