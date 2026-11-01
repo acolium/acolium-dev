@@ -2,6 +2,52 @@
 
 ### Repository state and review ledger
 
+- Branch: `codex/product-readiness-css-js-2026-10-23`; source HEAD before this handover commit: `16d2d48f4942697dcd4b860ef9ec21b13d4608be` (`style: support font-relative border radii`), parent `9d7091811e18c908a4f91e67095c07d4eb24784f`.
+- `16d2d48f4942697dcd4b860ef9ec21b13d4608be` received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. The reviewer independently passed `git diff --check`, reran focused style/layout tests and verified the new render trace matches its fixture.
+- Preceding font-relative border-width source commit `28637e0705f98386563b8385deabeeede81690ec`, font-relative spacing source commit `aec18340b63139af09fd53e62deb937dec88f0b8`, and prior handover commits also received exact-SHA GPT-6 Luna High ACCEPT reviews; earlier details remain below.
+- The branch is local-only. Hosted CI is prohibited and `.github/workflows/` must remain absent.
+- The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
+
+### Completed source checkpoint — font-relative border radii
+
+Standalone ASCII-case-insensitive `em` and `rem` now work in the `border-radius` shorthand's horizontal and vertical lists and all four physical corner longhands. `em` resolves from the element's final computed font size and `rem` from the root's computed font size. The computed representation remains `RadiusPair<LengthPercentage>`: relative lengths become pixels during style resolution and percentages remain for layout-time resolution. Overflowing declarations retain an earlier representable computed value. No per-node state or cache was added. See [CSS border-radius evidence](../evidence/css-border-radius.md).
+
+### Verification and observations
+
+- Before implementation, relative `em`/`rem` radius values were unsupported. Parser/style regressions cover both axes, physical longhands, case handling, final font-size ordering, root/element bases, percentages, negative rejection, overflow fallback, cascade and importance. Layout verifies 10×60 and 40×40 elliptical corners reach rounded clip hit geometry. The fixture trace records a 164×124 border box with the expected rounded paint commands.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 for workspace all-target checks, unit/doc/example tests and strict Clippy. The 292 interactive-demo tests and both native-render example tests passed; the network-dependent live HTTPS test remained ignored. Focused parser/style/layout tests, `scripts/render-smoke.sh`, `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` also passed.
+- The exact-SHA reviewer independently passed `git diff --check`, reran focused style/layout tests and matched the new radius trace to its fixture. No CSS-native pixel capture, external-browser comparison, style benchmark, allocator/RSS measurement or performance improvement claim was made.
+- In the unlocked Acrolium Preview, CUA click/focus succeeded; synthesized Command+A/`typeText` and printable `pressKey` did not change the input value, while `paste` updated it and fixture status. Reload restored baseline. These observations do not establish physical keyboard delivery or IME behavior.
+- Full CSS Level 3, ECMAScript 2026, cross-platform behavior, external-page scripts and production-browser readiness remain incomplete.
+
+### Why this is a checkpoint
+
+The bounded relative-radius slice is implemented, locally verified and exact-SHA reviewed. Continue the active product-readiness goal. The synthesized text-entry observation is insufficient to diagnose a physical-keyboard defect, so use deterministic source-backed contracts unless a specific native path issue is established.
+
+### Planned next bounded target — font-relative Flexbox gaps
+
+**Target:** support standalone ASCII-case-insensitive `em` and `rem` lengths in `gap`, `row-gap` and `column-gap`. Resolve `em` using the element's final computed font size and `rem` using the document root's computed font size. Existing values accept nonnegative absolute lengths, percentages and `normal`; percentages remain for layout-time resolution against the applicable flex-container content-box dimension. See [Flexbox layout evidence](../evidence/flex-layout.md) and [CSS Values font-relative lengths](https://www.w3.org/TR/css-values-3/#font-relative-lengths).
+
+**Scope:** `crates/acro-style` gap parsing and cascade, deterministic parser/style/layout/paint coverage, a render fixture/trace through the existing smoke harness, and relevant architecture, evidence, testing, performance, roadmap and handover docs. Read the gap parser and flex layout contracts, existing gap evidence, style architecture and performance charter before editing.
+
+**Invariants:** preserve absolute lengths, percentages, `normal`, unitless zero, shorthand axis expansion, nonnegative validation, `!important` and source ordering. Resolve relative lengths before retained computed-style storage; leave percentages for layout. Malformed, negative, non-finite or overflowing declarations must be ignored without erasing an earlier valid computed value. Add no per-node state, cache or per-frame allocation; do not widen flex layout eligibility.
+
+**Evidence:** first add a failing parser/style regression. Cover mixed/case-insensitive `em`/`rem` in shorthand and longhands; root and element font bases; declaration order relative to final `font-size`; `!important`; percentage preservation; negative rejection; overflow fallback; and layout positions/hit geometry in eligible single and wrapped rows. Compare a deterministic render trace. Run focused style/layout/paint tests, render smoke, full `scripts/check-local.sh`, format, diff and no-CI checks. Commit one coherent source/evidence change and obtain its exact-SHA GPT-6 Luna High review before any subsequent commit.
+
+**Non-goals:** relative-unit `calc()`, CSS variables, grid/columns/multicol gap layout, changing flex fallback behavior, broader Box Alignment conformance, native pixel/cross-browser claims and physical keyboard diagnosis.
+
+**Stop condition:** complete this bounded slice with green deterministic evidence, inspect and commit its full diff, and receive its exact-SHA review before another commit. Continue the active goal afterward; do not claim full CSS, ES2026 or browser readiness.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit human instruction.
+- Keep `.github/workflows/` absent.
+- Preserve the unrelated `.gitignore`, archive and `reference/` state.
+
+## Historical handover — 2026-11-01 (superseded: font-relative border widths)
+
+### Repository state and review ledger
+
 - Branch: `codex/product-readiness-css-js-2026-10-23`; source HEAD before this handover commit: `28637e0705f98386563b8385deabeeede81690ec` (`style: support font-relative border widths`), parent `13fb1a98b6aaf007794ae4d94976943d8eebe000`.
 - `28637e0705f98386563b8385deabeeede81690ec` received exact-SHA GPT-6 Luna High ACCEPT with no actionable correctness or scope findings. The reviewer passed `git show --check`, reran focused style/layout tests and render smoke, and confirmed the unrelated worktree state stayed untouched.
 - The preceding font-relative spacing source commit `aec18340b63139af09fd53e62deb937dec88f0b8` and handover commit `13fb1a98b6aaf007794ae4d94976943d8eebe000` also received exact-SHA GPT-6 Luna High ACCEPT reviews; earlier exact reviews are recorded below.
