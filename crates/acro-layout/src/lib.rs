@@ -11692,6 +11692,32 @@ mod tests {
     }
 
     #[test]
+    fn font_relative_flex_gaps_reach_single_and_wrapped_layout() {
+        let document = parse(
+            "<html style='font-size:20px'><body style='margin:0'><div id='single' style='display:flex;width:120px;height:20px;font-size:10px;gap:1em 2rem'><div id='single-first' style='width:20px;height:10px'></div><div id='single-second' style='width:20px;height:10px'></div></div><div id='wrapped' style='display:flex;flex-wrap:wrap;width:50px;font-size:10px;gap:2em 2rem'><a id='wrapped-first' href='https://example.test/1' style='display:block;width:20px;height:10px'></a><a id='wrapped-second' href='https://example.test/2' style='display:block;width:20px;height:10px'></a><div id='wrapped-third' style='width:20px;height:10px'></div></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 120.0), &FixedMeasurer).unwrap();
+        let rect = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+        };
+
+        assert_eq!(rect("single-first").origin.x, 0.0);
+        assert_eq!(rect("single-second").origin.x, 60.0);
+        assert_eq!(rect("wrapped-first").origin.y, 20.0);
+        assert_eq!(rect("wrapped-second").origin.y, 50.0);
+        assert_eq!(rect("wrapped-third").origin.y, 80.0);
+        assert_eq!(rect("wrapped").size.height, 70.0);
+    }
+
+    #[test]
     fn flex_replaced_items_share_row_and_unsupported_text_falls_back_to_block_flow() {
         let document = parse(
             "<div id='row' style='display:flex;width:80px;height:30px'><img id='first' width='20' height='10' alt=''><img id='second' width='30' height='20' alt=''></div>",

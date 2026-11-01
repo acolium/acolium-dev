@@ -2562,7 +2562,7 @@ fn apply_sorted_candidates(
     candidates: &mut [CascadeCandidate],
     scratch: &mut CandidateScratch,
 ) {
-    // Same-element font-relative spacing, border widths and radii use the winning font size.
+    // Same-element font-relative spacing, gaps, border widths and radii use the winning font size.
     candidates.sort_by_key(|candidate| {
         (
             !matches!(
@@ -2655,6 +2655,25 @@ fn resolve_spacing_length(
             let resolved = f64::from(root_font_size) * f64::from(value);
             (resolved.is_finite() && resolved.abs() <= f64::from(f32::MAX))
                 .then_some(resolved as f32)
+        }
+    }
+}
+
+fn resolve_gap_value(
+    value: css::GapValue,
+    font_size: f32,
+    inherited_values: InheritedValueBasis,
+) -> Option<LengthPercentage> {
+    match value {
+        css::GapValue::Length(value) => Some(LengthPercentage::Length(value)),
+        css::GapValue::Percentage(value) => Some(LengthPercentage::Percentage(value)),
+        css::GapValue::Em(value) => {
+            resolve_spacing_length(css::SpacingLength::Em(value), font_size, inherited_values)
+                .map(LengthPercentage::Length)
+        }
+        css::GapValue::Rem(value) => {
+            resolve_spacing_length(css::SpacingLength::Rem(value), font_size, inherited_values)
+                .map(LengthPercentage::Length)
         }
     }
 }
@@ -3121,8 +3140,16 @@ fn apply_property(
         Property::AlignItemsInherit => style.align_items = inherited_values.align_items,
         Property::AlignSelf(value) => style.align_self = value,
         Property::AlignSelfInherit => style.align_self = inherited_values.align_self,
-        Property::RowGap(value) => style.row_gap = value,
-        Property::ColumnGap(value) => style.column_gap = value,
+        Property::RowGap(value) => {
+            if let Some(value) = resolve_gap_value(value, style.font_size, inherited_values) {
+                style.row_gap = value;
+            }
+        }
+        Property::ColumnGap(value) => {
+            if let Some(value) = resolve_gap_value(value, style.font_size, inherited_values) {
+                style.column_gap = value;
+            }
+        }
         Property::Cursor(value) => style.cursor = value,
         Property::BoxSizing(value) => style.box_sizing = value,
         Property::ObjectFit(value) => style.object_fit = value,
@@ -4762,6 +4789,71 @@ mod tests {
         let default = styles.get(node_with_id("default"));
         assert_eq!(default.row_gap, LengthPercentage::Length(0.0));
         assert_eq!(default.column_gap, LengthPercentage::Length(0.0));
+    }
+
+    #[test]
+    fn font_relative_flex_gaps_use_final_element_and_root_font_sizes() {
+        let document = parse(
+            "<style>#important{gap:2em!important}#important-after{gap:2em}</style><html id='root' style='font-size:20px;gap:1em 2rem'><body><div id='before' style='gap:1em 2rem;font-size:10px'></div><div id='after' style='font-size:30px;gap:1em 2rem'></div><div id='longhands' style='font-size:10px;row-gap:2em;column-gap:3rem'></div><div id='mixed' style='font-size:10px;gap:10% 2em'></div><div id='important' style='font-size:10px;gap:3em'></div><div id='important-after' style='font-size:10px;gap:3em!important'></div><div id='overflow' style='font-size:3e38px;row-gap:5px;row-gap:2em'></div><div id='negative' style='row-gap:4px;row-gap:-1em'></div></body></html>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let gap = |id| {
+            let style = styles.get(node_with_id(&document, id));
+            (style.row_gap, style.column_gap)
+        };
+
+        assert_eq!(
+            gap("root"),
+            (
+                LengthPercentage::Length(20.0),
+                LengthPercentage::Length(40.0)
+            )
+        );
+        assert_eq!(
+            gap("before"),
+            (
+                LengthPercentage::Length(10.0),
+                LengthPercentage::Length(40.0)
+            )
+        );
+        assert_eq!(
+            gap("after"),
+            (
+                LengthPercentage::Length(30.0),
+                LengthPercentage::Length(40.0)
+            )
+        );
+        assert_eq!(
+            gap("longhands"),
+            (
+                LengthPercentage::Length(20.0),
+                LengthPercentage::Length(60.0)
+            )
+        );
+        assert_eq!(
+            gap("mixed"),
+            (
+                LengthPercentage::Percentage(10.0),
+                LengthPercentage::Length(20.0)
+            )
+        );
+        assert_eq!(
+            gap("important"),
+            (
+                LengthPercentage::Length(20.0),
+                LengthPercentage::Length(20.0)
+            )
+        );
+        assert_eq!(
+            gap("important-after"),
+            (
+                LengthPercentage::Length(30.0),
+                LengthPercentage::Length(30.0)
+            )
+        );
+        assert_eq!(gap("overflow").0, LengthPercentage::Length(5.0));
+        assert_eq!(gap("negative").0, LengthPercentage::Length(4.0));
     }
 
     #[test]

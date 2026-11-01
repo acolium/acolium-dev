@@ -141,8 +141,8 @@ pub(super) enum Property {
     AlignItemsInherit,
     AlignSelf(AlignSelf),
     AlignSelfInherit,
-    RowGap(LengthPercentage),
-    ColumnGap(LengthPercentage),
+    RowGap(GapValue),
+    ColumnGap(GapValue),
     Cursor(Cursor),
     BoxSizing(BoxSizing),
     ObjectFit(ObjectFit),
@@ -194,6 +194,14 @@ pub(super) enum Property {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum SpacingLength {
     Absolute(f32),
+    Em(f32),
+    Rem(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum GapValue {
+    Length(f32),
+    Percentage(f32),
     Em(f32),
     Rem(f32),
 }
@@ -4608,11 +4616,22 @@ fn parse_gap_shorthand(source: &str) -> Vec<Property> {
     vec![Property::RowGap(row_gap), Property::ColumnGap(column_gap)]
 }
 
-fn parse_gap_value(source: &str) -> Option<LengthPercentage> {
+fn parse_gap_value(source: &str) -> Option<GapValue> {
     if source.eq_ignore_ascii_case("normal") {
-        Some(LengthPercentage::Length(0.0))
-    } else {
-        parse_length_percentage(source, false)
+        return Some(GapValue::Length(0.0));
+    }
+
+    if let Some(value) = parse_length_percentage(source, false) {
+        return Some(match value {
+            LengthPercentage::Length(value) => GapValue::Length(value),
+            LengthPercentage::Percentage(value) => GapValue::Percentage(value),
+        });
+    }
+
+    match parse_spacing_rem(source, false).or_else(|| parse_spacing_em(source, false))? {
+        SpacingLength::Em(value) => Some(GapValue::Em(value)),
+        SpacingLength::Rem(value) => Some(GapValue::Rem(value)),
+        SpacingLength::Absolute(_) => None,
     }
 }
 
@@ -6414,10 +6433,10 @@ fn hex_digit(byte: u8) -> Option<u8> {
 mod tests {
     use super::{
         AbsoluteFontSizeKeyword, CSS_COLOR_3_NAMED_COLORS, Combinator, Declaration, FontSizeValue,
-        FontWeightValue, LineHeightValue, NthChild, Property, RadiusComponent, RadiusPairValue,
-        RelativeFontSizeKeyword, RuleIndex, SelectorMatchScratch, SpacingLength, parse_color,
-        parse_declarations, parse_declarations_with_importance, parse_length, parse_selector,
-        parse_sizing_length, parse_stylesheet, parse_stylesheet_for_viewport,
+        FontWeightValue, GapValue, LineHeightValue, NthChild, Property, RadiusComponent,
+        RadiusPairValue, RelativeFontSizeKeyword, RuleIndex, SelectorMatchScratch, SpacingLength,
+        parse_color, parse_declarations, parse_declarations_with_importance, parse_length,
+        parse_selector, parse_sizing_length, parse_stylesheet, parse_stylesheet_for_viewport,
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
@@ -8344,27 +8363,49 @@ mod tests {
     fn parses_gap_longhands_shorthand_and_ignores_unsupported_values_atomically() {
         assert_eq!(
             parse_declarations(
-                "gap: 4px; gap: 5px 8px; row-gap: 3px; column-gap: 2px; gap: normal; gap: 0; row-gap: -1px; column-gap: 12%; gap: 2px 3%; gap: 1px 2px 3px; gap: 25% 50%; row-gap: 125%; column-gap: -3%; row-gap: 1e39%; column-gap: NaN%; gap: 3px\x0c4px; gap: 3px\x0b4px;"
+                "gap: 4px; gap: 1pc 6px; gap: 5px 8px; row-gap: 3px; column-gap: 2px; gap: normal; gap: 0; row-gap: -1px; column-gap: 12%; gap: 2px 3%; gap: 1px 2px 3px; gap: 25% 50%; row-gap: 125%; column-gap: -3%; row-gap: 1e39%; column-gap: NaN%; gap: 3px\x0c4px; gap: 3px\x0b4px;"
             ),
             [
-                Property::RowGap(LengthPercentage::Length(4.0)),
-                Property::ColumnGap(LengthPercentage::Length(4.0)),
-                Property::RowGap(LengthPercentage::Length(5.0)),
-                Property::ColumnGap(LengthPercentage::Length(8.0)),
-                Property::RowGap(LengthPercentage::Length(3.0)),
-                Property::ColumnGap(LengthPercentage::Length(2.0)),
-                Property::RowGap(LengthPercentage::Length(0.0)),
-                Property::ColumnGap(LengthPercentage::Length(0.0)),
-                Property::RowGap(LengthPercentage::Length(0.0)),
-                Property::ColumnGap(LengthPercentage::Length(0.0)),
-                Property::ColumnGap(LengthPercentage::Percentage(12.0)),
-                Property::RowGap(LengthPercentage::Length(2.0)),
-                Property::ColumnGap(LengthPercentage::Percentage(3.0)),
-                Property::RowGap(LengthPercentage::Percentage(25.0)),
-                Property::ColumnGap(LengthPercentage::Percentage(50.0)),
-                Property::RowGap(LengthPercentage::Percentage(125.0)),
-                Property::RowGap(LengthPercentage::Length(3.0)),
-                Property::ColumnGap(LengthPercentage::Length(4.0)),
+                Property::RowGap(GapValue::Length(4.0)),
+                Property::ColumnGap(GapValue::Length(4.0)),
+                Property::RowGap(GapValue::Length(16.0)),
+                Property::ColumnGap(GapValue::Length(6.0)),
+                Property::RowGap(GapValue::Length(5.0)),
+                Property::ColumnGap(GapValue::Length(8.0)),
+                Property::RowGap(GapValue::Length(3.0)),
+                Property::ColumnGap(GapValue::Length(2.0)),
+                Property::RowGap(GapValue::Length(0.0)),
+                Property::ColumnGap(GapValue::Length(0.0)),
+                Property::RowGap(GapValue::Length(0.0)),
+                Property::ColumnGap(GapValue::Length(0.0)),
+                Property::ColumnGap(GapValue::Percentage(12.0)),
+                Property::RowGap(GapValue::Length(2.0)),
+                Property::ColumnGap(GapValue::Percentage(3.0)),
+                Property::RowGap(GapValue::Percentage(25.0)),
+                Property::ColumnGap(GapValue::Percentage(50.0)),
+                Property::RowGap(GapValue::Percentage(125.0)),
+                Property::RowGap(GapValue::Length(3.0)),
+                Property::ColumnGap(GapValue::Length(4.0)),
+            ]
+        );
+
+        assert!(
+            parse_declarations("gap: calc(1pc + 8px); row-gap: -1em; column-gap: 1e39rem;")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn parses_font_relative_flex_gaps() {
+        let declarations = parse_declarations("gap: 1em 2REM; row-gap: 3rem; column-gap: 4Em;");
+
+        assert_eq!(
+            declarations,
+            [
+                Property::RowGap(GapValue::Em(1.0)),
+                Property::ColumnGap(GapValue::Rem(2.0)),
+                Property::RowGap(GapValue::Rem(3.0)),
+                Property::ColumnGap(GapValue::Em(4.0)),
             ]
         );
     }

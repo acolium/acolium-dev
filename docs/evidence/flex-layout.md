@@ -144,6 +144,14 @@ Focused `gap` tests passed (2 style, 8 layout and 4 scene). The deterministic re
 
 Two optimized benchmark runs on macOS arm64 with Rust 1.87.0 compared equivalent percent/pixel gaps in nowrap rows (2% of 400px versus 8px) and wrapped rows (6.6666667% of 120px versus 8px). Percentage/pixel medians were 2.393/2.391 and 2.404/2.425 µs for 8 nowrap items, 6.135/6.104 and 6.192/6.119 µs for 32, and 18.917/18.854 and 19.333/19.229 µs for 128. Wrapped medians were 2.512/2.414 and 2.408/2.443 µs for 8 items, 6.281/6.250 and 6.390/6.156 µs for 32, and 19.166/19.083 and 19.125/19.083 µs for 128. Results are small and mixed; no general latency claim follows. `ComputedStyle` grew from 292 to 300 bytes on this target; selected flex-item capacity remained 32 bytes per item, with no new layout scratch. Allocator metadata, RSS, native pixel coverage of percentage gaps and real-page performance remain unmeasured.
 
+## Font-relative gaps
+
+`gap`, `row-gap` and `column-gap` accept standalone ASCII-case-insensitive `em` and `rem` values in addition to the existing absolute lengths, percentages, unitless zero and `normal`. `em` uses the element's final computed font size, and `rem` uses the document root's computed font size. Relative values resolve into the existing computed gap lengths; percentages remain for layout-time resolution. The supported path remains row Flexbox only. Absolute-length `calc()` longhands continue to work, and the whitespace-splitting shorthand still rejects internally spaced `calc()` expressions.
+
+Parser coverage mixes case and units in the shorthand and longhands, preserves `1pc` shorthand conversion, and rejects negative/non-finite relative values and internally spaced shorthand calculations. Style tests verify root and element bases, declaration order, `!important`, percentage preservation, and fallback to an earlier representable value on overflow or invalid input. Layout tests verify a 40px `rem` column gap in a single row and 20px `em` row/40px `rem` column gaps through wrapped row positions and auto height. A scene test confirms links on those wrapped lines remain hit-testable. `font-relative-flex-gaps.html` records the colored boxes at x=0px and 60px on the first line and y=20px on the next line.
+
+No native pixel capture, parser/style benchmark, allocator/RSS measurement or performance improvement claim was made. Grid/columns/multicol gap layout and relative-unit `calc()` remain unsupported.
+
 ## Limits
 
 Renderer pixels establish this fixture's native rendering on this macOS host. The scene test exercises deterministic link hit targets and cursor state; it does not establish a physical mouse/touchpad click. Live pointer/key/clipboard delivery remains unobserved because the UI bridge could not attach to the interactive demo window.

@@ -307,6 +307,10 @@ The parser test retains signed 32-bit boundaries and covers exact case-insensiti
 
 Parser tests cover exact case-insensitive `initial|unset|inherit`, reject malformed extensions, and preserve existing `auto`, length and percentage parsing. Cascade tests cover `auto` resets, parent-computed explicit inheritance, root fallback, default non-inheritance, source order, `!important`, and the existing `flex` shorthand ordering. Layout verifies an inherited basis reaches eligible flex-item sizing while `initial` and `unset` retain the item's width-based basis. See [flex-basis CSS-wide evidence](../evidence/css-flex-basis-css-wide.md).
 
+## CSS relative Flexbox gap coverage
+
+Parser and cascade coverage verifies mixed case-insensitive `em`/`rem` values in `gap`, `row-gap` and `column-gap`, final element/root font-size bases, declaration order, source order, `!important`, percentage preservation, nonnegative validation, overflow fallback, existing absolute-length `calc()` support in gap longhands and rejection of internally spaced expressions by the shorthand. Layout tests verify single-line column placement, wrapped row placement and auto-height sizing. Scene coverage confirms wrapped links remain hittable at their updated positions. The deterministic render fixture captures painted box positions; it is not native pixel evidence.
+
 ## Inherited-language DOM selector coverage
 
 `language_selectors_match_inherited_html_lang_across_dom_methods` verifies nearest-ancestor HTML `lang` inheritance, local overrides, empty-value inheritance stops, absent language, exact and hyphen-boundary matching, ASCII-insensitivity, live mutations, all six selector methods, lists and combinators, static snapshots, malformed/escaped arguments, term caps and `xml:lang` exclusion. The parser unit test also checks the 128-term boundary and rejection of term 129. This remains trusted-fixture coverage, not browser interoperability evidence.
