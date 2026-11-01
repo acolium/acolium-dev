@@ -2,6 +2,52 @@
 
 ### Repository state and review ledger
 
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Source commit `af90034adf5db9a371b23c1fdb0ced159e8241de` (`style: resolve font-relative letter spacing`), parent `106439600b60767f67bda85288d8099e239a1f0f`, received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. The reviewer checked parsing/cascade, final font and root bases, bounds/fallback, layout and interaction geometry, tests, docs, performance claims and scope. It independently passed focused `letter_spacing` tests, render smoke, formatting, no-CI, `git show --check` and parent-to-commit diff checks; it did not run native verification.
+- The prior handover correction `106439600b60767f67bda85288d8099e239a1f0f` recorded the rejected evidence gap from `428a5ca5d28604b5365f521d9c348a2b160c2d8c` and received exact GPT-6 Luna High ACCEPT. It requires explicit pointer-to-caret mapping in tracked shaped text and selection source-range geometry across tracked gaps.
+- Earlier accepted source checkpoints remain recorded below. This is a local-only branch with no pull request. Hosted CI is prohibited; `.github/workflows/` must remain absent.
+- The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
+
+### Completed source checkpoint — font-relative letter-spacing
+
+The inherited CSS Text Level 3 `letter-spacing` subset now accepts signed standalone `em`/`rem` lengths and bounded `calc()` sums/differences containing absolute, `em` and `rem` terms. Relative values resolve from the declaration element's final font size and the root's final computed font size before inheritance, producing computed pixels bounded to ±4096px. The existing computed `f32` field is reused; percentages and unsupported calculation syntax remain ignored. Shaped/fallback tracking, wrapping, link gaps, pointer-to-caret mapping and selection source geometry are covered. Broader CSS Text/CSS 3.0 conformance remains open; see [letter-spacing evidence](../evidence/css-letter-spacing.md).
+
+### Verification and observations
+
+- Test-first parser/cascade, layout, scene and integration regressions were observed failing before implementation for ignored `1EM`, relative values remaining zero, unchanged wrapped advances/link gaps, and missing shaped caret/selection spacing. `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 cargo +1.95.0 test --locked -p acro-style -p acro-layout -p acro-scene -p acro-interaction letter_spacing -- --nocapture` passed 11 focused tests.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed and the relative `em`, `rem` and mixed `calc()` trace matches the checked-in fixture.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 on the final source tree, including workspace checks, unit/doc/example tests, strict Clippy and local policy gates. All 292 interactive-demo tests and both native-render example tests passed. The live HTTPS test remains ignored by design.
+- `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The source commit reviewer independently passed focused tests, render smoke, formatting, no-CI and exact diff checks.
+- The Mac was unlocked and `package-preview-macos.sh` rebuilt/validated the package. A signed temporary app started with `--verify-interactions`, and direct launch emitted the route/scene/target map. CUA saw the process but app attachment timed out at 30 and 60 seconds; display-name lookup returned `Invalid app`. No screenshot, accessibility tree or native pointer/key action was obtained. See [native interaction evidence](../evidence/native-interaction-2026-10-25.md).
+- Before/after trace values are 6px for `.5em`, 4px for `.25rem` and 10px for `calc(.5em + .25rem)` at 12px element/20px root sizes. The integration regression confirms that the shaped text width and pointer/selection geometry include the 11px internal gap. No letter-spacing performance benchmark, native pixel capture or browser interoperability run was performed.
+
+### Why this is a checkpoint
+
+The bounded font-relative letter-spacing increment is implemented, fully locally verified, render-smoke checked and exact-SHA reviewed. Native interaction remains unverified because the CUA bridge cannot attach to the launched app. Continue the broad `/goal`; do not claim full CSS 3.0, ES2026 or browser readiness.
+
+### Planned next bounded target — synthetic `Event` and `dispatchEvent()`
+
+**Target:** add a bounded `Event` constructor and synchronous `dispatchEvent()` on existing supported Element wrappers. This advances the Master Plan's staged general event-dispatch target. The current runtime already has bounded generation-scoped listeners and capture/target/bubble dispatch, but [Event evidence](../evidence/javascript-event-is-trusted.md) records that public Event instances and `EventTarget.dispatchEvent()` are absent. The authoritative contract is the [WHATWG DOM Standard EventTarget dispatch algorithm](https://dom.spec.whatwg.org/#dom-eventtarget-dispatchevent) and [event propagation model](https://dom.spec.whatwg.org/#concept-event-dispatch).
+
+**Scope:** support `new Event(type, init)` with the existing DOMString conversion subset, including the empty string; default-false `bubbles`, `cancelable` and `composed` flags; read-only `type`, dispatch metadata and trust; and `Element.dispatchEvent(event)` for the existing element wrapper subset. Preserve the repository's current unpaired-surrogate rejection. Cap event type strings at 128 UTF-8 bytes before storage and reuse the current per-document-generation 64-listener cap and dispatch path. Honor `bubbles`, cancellation return value, current target and phase cleanup. `Event` instances belong to their QuickJS realm rather than one document generation; validate the dispatch receiver's generation, allow a completed event to be reused on a current element, and reject a stale element wrapper. Update the runtime architecture, testing strategy, event evidence, roadmap and performance notes only to match tested behavior. Reconcile the roadmap's stale synthetic-click claim that reset/submit button defaults throw; current runtime/evidence documents bounded support for those defaults.
+
+**Invariants:** Event private state remains inside its QuickJS realm; listener registrations remain document-generation scoped. Synthetic dispatch always sets `isTrusted` false and never invokes host defaults, control activation, navigation or user activation; a dispatch-in-progress Event cannot be reentered; event names, path length and callback work remain within existing bounds; current host/user-agent event trust/default paths, listener ordering, once/passive/removal semantics and interrupt budget remain unchanged. No new unbounded cache, retained per-node event field or unbounded event-name storage.
+
+**Evidence:** test-first coverage for defaults/explicit flags and DOMString conversion; empty, over-limit and unsupported unpaired-surrogate types; capture/target/bubble order; cancelability and dispatch return value; `target`, `currentTarget` and `eventPhase` before/during/after dispatch, with target retained and current target/phase reset after dispatch; listener add/remove/once and duplicate identity; reentrant and repeat dispatch; stale element receiver rejection and completed Event reuse; shared listener and path bounds; and synthetic `click` dispatch that produces no checkbox/reset/submit/navigation default. Add a browser-task regression if required to prove host defaults remain separate. Run focused locked `acro-script` and `acro-browser` tests, full local checks, render smoke, formatting, diff and no-CI guards. Inspect the full diff and obtain exact-SHA GPT-6 Luna High review before another commit. No native verification or external-browser claim is needed for this worker-owned contract.
+
+**Non-goals:** `CustomEvent`, `MouseEvent`/`PointerEvent` or other specialized constructors, `Document`/`Window` EventTargets, event-handler attributes, shadow DOM/composed paths, user activation, external-page scripts or full DOM/WebIDL conformance.
+
+**Stop condition:** complete this bounded source slice with deterministic green evidence and exact-SHA review, then update and commit this handover with the source/review result and next bounded target before any following implementation commit.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit human instruction.
+- Keep `.github/workflows/` absent.
+- Preserve the unrelated `.gitignore`, archive and `reference/` state.
+
+## Historical handover — 2026-11-02 (superseded: font-relative letter-spacing plan)
+
+### Repository state and review ledger
+
 - Branch: `codex/product-readiness-css-js-2026-10-23`. Source commit `ca264f932f52086cc9c1a4367db8fb5b74feab24` (`style: resolve font-relative word spacing`), parent `f58966542e0e9b787ddcdcdc3da0f573c0c9857d`, received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. The reviewer checked grammar and bounds, final-font/root-font resolution, computed-pixel inheritance, fallback and importance, collapsed-gap wrapping, inline boundary width, link hit geometry, fixture/trace, docs and performance limits. It independently passed focused style/layout/scene tests, render smoke, formatting, diff checks and the no-CI guard; it did not run the full local gate, native pixel capture or benchmark.
 - Handover commit `428a5ca5d28604b5365f521d9c348a2b160c2d8c` (`docs: hand over font-relative word spacing`), parent `ca264f932f52086cc9c1a4367db8fb5b74feab24`, received exact-SHA GPT-6 Luna High REJECT because its planned letter-spacing evidence requested generic interaction-geometry tests while the invariants explicitly included caret and selection geometry. This correction makes direct caret-mapping and selection-geometry tests mandatory.
 - Handover commit `f58966542e0e9b787ddcdcdc3da0f573c0c9857d` records the previously accepted relative `tab-size` increment and native text-entry result. Source commit `03a3357ca42a08378d2692d47d23ec4b26f3ddf1` received exact-SHA GPT-6 Luna High ACCEPT. Earlier exact reviews remain in historical handovers below.
