@@ -3392,6 +3392,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const wrappers = new Map();
   const eventListeners = new Map();
   const eventStates = new WeakMap();
+  const specializedEventStates = new WeakMap();
   const customEventDetails = new WeakMap();
   const weakRef = WeakRef;
   const weakRefDeref = WeakRef.prototype.deref;
@@ -3453,6 +3454,9 @@ const DOM_BOOTSTRAP: &str = r#"
   const ErrorCtor = Error;
   const TypeErrorCtor = TypeError;
   const RangeErrorCtor = RangeError;
+  const numberIsFinite = Number.isFinite;
+  const mathFround = Math.fround;
+  const mathPi = Math.PI;
   const maxQuerySelectorCodeUnits = 1024;
   const maxEventTypeBytes = 128;
   const maxClassListArguments = 64;
@@ -3549,6 +3553,50 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     return value;
   };
+  const eventInitMember = (dictionary, name, defaultValue) => {
+    if (dictionary === null) return defaultValue;
+    const value = dictionary[name];
+    return value === undefined ? defaultValue : value;
+  };
+  const toWebIdlDouble = value => {
+    const number = +value;
+    if (!numberIsFinite(number)) {
+      throw new TypeErrorCtor("Event initialization requires a finite double");
+    }
+    return number;
+  };
+  const toWebIdlFloat = value => {
+    const number = +value;
+    if (!numberIsFinite(number)) {
+      throw new TypeErrorCtor("Event initialization requires a finite float");
+    }
+    const rounded = apply(mathFround, null, [number]);
+    if (!numberIsFinite(rounded)) {
+      throw new TypeErrorCtor("Event initialization float is out of range");
+    }
+    return rounded;
+  };
+  const uiEventStateFor = event => {
+    const state = apply(weakMapGet, specializedEventStates, [event]);
+    if (state === undefined || state.interfaceLevel < 1) {
+      throw new TypeErrorCtor("Invalid UIEvent receiver");
+    }
+    return state;
+  };
+  const mouseEventStateFor = event => {
+    const state = apply(weakMapGet, specializedEventStates, [event]);
+    if (state === undefined || state.interfaceLevel < 2) {
+      throw new TypeErrorCtor("Invalid MouseEvent receiver");
+    }
+    return state;
+  };
+  const pointerEventStateFor = event => {
+    const state = apply(weakMapGet, specializedEventStates, [event]);
+    if (state === undefined || state.interfaceLevel < 3) {
+      throw new TypeErrorCtor("Invalid PointerEvent receiver");
+    }
+    return state;
+  };
   function Event(type, eventInit = undefined) {
     if (!new.target) throw new TypeErrorCtor("Event must be constructed with new");
     if (arguments.length === 0) throw new TypeErrorCtor("Event requires a type");
@@ -3608,6 +3656,146 @@ const DOM_BOOTSTRAP: &str = r#"
     },
     [Symbol.toStringTag]: { configurable: true, value: "Event" },
   });
+  class UIEvent extends Event {
+    constructor(type, eventInitDict = undefined) {
+      if (arguments.length === 0) throw new TypeErrorCtor("UIEvent requires a type");
+      super(type, eventInitDict);
+      const dictionary = eventInitDictionary(eventInitDict);
+      const view = eventInitMember(dictionary, "view", null);
+      if (view !== null) {
+        throw new TypeErrorCtor("UIEvent view requires an unsupported Window object");
+      }
+      const state = objectCreate(null);
+      state.interfaceLevel = 1;
+      state.view = null;
+      state.detail = toLong(eventInitMember(dictionary, "detail", 0));
+      apply(weakMapSet, specializedEventStates, [this, state]);
+    }
+  }
+  objectDefineProperties(UIEvent.prototype, {
+    view: { enumerable: true, configurable: true, get() { return uiEventStateFor(this).view; } },
+    detail: { enumerable: true, configurable: true, get() { return uiEventStateFor(this).detail; } },
+    [Symbol.toStringTag]: { configurable: true, value: "UIEvent" },
+  });
+  class MouseEvent extends UIEvent {
+    constructor(type, eventInitDict = undefined) {
+      if (arguments.length === 0) throw new TypeErrorCtor("MouseEvent requires a type");
+      super(type, eventInitDict);
+      const dictionary = eventInitDictionary(eventInitDict);
+      const state = uiEventStateFor(this);
+      state.interfaceLevel = 2;
+      state.ctrlKey = !!eventInitMember(dictionary, "ctrlKey", false);
+      state.shiftKey = !!eventInitMember(dictionary, "shiftKey", false);
+      state.altKey = !!eventInitMember(dictionary, "altKey", false);
+      state.metaKey = !!eventInitMember(dictionary, "metaKey", false);
+      state.modifierAltGraph = !!eventInitMember(dictionary, "modifierAltGraph", false);
+      state.modifierCapsLock = !!eventInitMember(dictionary, "modifierCapsLock", false);
+      state.modifierFn = !!eventInitMember(dictionary, "modifierFn", false);
+      state.modifierFnLock = !!eventInitMember(dictionary, "modifierFnLock", false);
+      state.modifierHyper = !!eventInitMember(dictionary, "modifierHyper", false);
+      state.modifierNumLock = !!eventInitMember(dictionary, "modifierNumLock", false);
+      state.modifierScrollLock = !!eventInitMember(dictionary, "modifierScrollLock", false);
+      state.modifierSuper = !!eventInitMember(dictionary, "modifierSuper", false);
+      state.modifierSymbol = !!eventInitMember(dictionary, "modifierSymbol", false);
+      state.modifierSymbolLock = !!eventInitMember(dictionary, "modifierSymbolLock", false);
+      state.screenX = toLong(eventInitMember(dictionary, "screenX", 0));
+      state.screenY = toLong(eventInitMember(dictionary, "screenY", 0));
+      state.clientX = toLong(eventInitMember(dictionary, "clientX", 0));
+      state.clientY = toLong(eventInitMember(dictionary, "clientY", 0));
+      state.button = (toLong(eventInitMember(dictionary, "button", 0)) << 16) >> 16;
+      state.buttons = toUnsignedLong(eventInitMember(dictionary, "buttons", 0)) & 0xFFFF;
+      state.relatedTarget = null;
+      const relatedTarget = eventInitMember(dictionary, "relatedTarget", null);
+      if (relatedTarget !== null) {
+        const handle = handleFor(relatedTarget);
+        if (bridge.nodeType(handle) !== 1
+          || wrapperRuntime === null
+          || wrapperGeneration === null
+          || stringify(handle.runtime) !== wrapperRuntime
+          || stringify(handle.generation) !== wrapperGeneration) {
+          throw new TypeErrorCtor("MouseEvent relatedTarget must be a live Element");
+        }
+        state.relatedTarget = relatedTarget;
+      }
+    }
+  }
+  objectDefineProperties(MouseEvent.prototype, {
+    ctrlKey: { enumerable: true, configurable: true, get() { return mouseEventStateFor(this).ctrlKey; } },
+    shiftKey: { enumerable: true, configurable: true, get() { return mouseEventStateFor(this).shiftKey; } },
+    altKey: { enumerable: true, configurable: true, get() { return mouseEventStateFor(this).altKey; } },
+    metaKey: { enumerable: true, configurable: true, get() { return mouseEventStateFor(this).metaKey; } },
+    screenX: { enumerable: true, configurable: true, get() { return mouseEventStateFor(this).screenX; } },
+    screenY: { enumerable: true, configurable: true, get() { return mouseEventStateFor(this).screenY; } },
+    clientX: { enumerable: true, configurable: true, get() { return mouseEventStateFor(this).clientX; } },
+    clientY: { enumerable: true, configurable: true, get() { return mouseEventStateFor(this).clientY; } },
+    button: { enumerable: true, configurable: true, get() { return mouseEventStateFor(this).button; } },
+    buttons: { enumerable: true, configurable: true, get() { return mouseEventStateFor(this).buttons; } },
+    relatedTarget: { enumerable: true, configurable: true, get() { return mouseEventStateFor(this).relatedTarget; } },
+    getModifierState: {
+      enumerable: true,
+      configurable: true,
+      writable: true,
+      value(keyArg) {
+        const state = mouseEventStateFor(this);
+        if (arguments.length === 0) throw new TypeErrorCtor("getModifierState requires a key");
+        const key = toDOMString(keyArg);
+        switch (key) {
+          case "AltGraph": return state.modifierAltGraph;
+          case "CapsLock": return state.modifierCapsLock;
+          case "Control": return state.ctrlKey;
+          case "Alt": return state.altKey;
+          case "Fn": return state.modifierFn;
+          case "FnLock": return state.modifierFnLock;
+          case "Hyper": return state.modifierHyper;
+          case "Meta": return state.metaKey;
+          case "NumLock": return state.modifierNumLock;
+          case "ScrollLock": return state.modifierScrollLock;
+          case "Shift": return state.shiftKey;
+          case "Super": return state.modifierSuper;
+          case "Symbol": return state.modifierSymbol;
+          case "SymbolLock": return state.modifierSymbolLock;
+          default: return false;
+        }
+      },
+    },
+    [Symbol.toStringTag]: { configurable: true, value: "MouseEvent" },
+  });
+  class PointerEvent extends MouseEvent {
+    constructor(type, eventInitDict = undefined) {
+      if (arguments.length === 0) throw new TypeErrorCtor("PointerEvent requires a type");
+      super(type, eventInitDict);
+      const dictionary = eventInitDictionary(eventInitDict);
+      const state = mouseEventStateFor(this);
+      state.interfaceLevel = 3;
+      state.pointerId = toLong(eventInitMember(dictionary, "pointerId", 0));
+      state.width = toWebIdlDouble(eventInitMember(dictionary, "width", 1));
+      state.height = toWebIdlDouble(eventInitMember(dictionary, "height", 1));
+      state.pressure = toWebIdlFloat(eventInitMember(dictionary, "pressure", 0));
+      state.tangentialPressure = toWebIdlFloat(eventInitMember(dictionary, "tangentialPressure", 0));
+      state.tiltX = toLong(eventInitMember(dictionary, "tiltX", 0));
+      state.tiltY = toLong(eventInitMember(dictionary, "tiltY", 0));
+      state.twist = toLong(eventInitMember(dictionary, "twist", 0));
+      state.altitudeAngle = toWebIdlDouble(eventInitMember(dictionary, "altitudeAngle", mathPi / 2));
+      state.azimuthAngle = toWebIdlDouble(eventInitMember(dictionary, "azimuthAngle", 0));
+      state.pointerType = toDOMString(eventInitMember(dictionary, "pointerType", ""));
+      state.isPrimary = !!eventInitMember(dictionary, "isPrimary", false);
+    }
+  }
+  objectDefineProperties(PointerEvent.prototype, {
+    pointerId: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).pointerId; } },
+    width: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).width; } },
+    height: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).height; } },
+    pressure: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).pressure; } },
+    tangentialPressure: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).tangentialPressure; } },
+    tiltX: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).tiltX; } },
+    tiltY: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).tiltY; } },
+    twist: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).twist; } },
+    altitudeAngle: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).altitudeAngle; } },
+    azimuthAngle: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).azimuthAngle; } },
+    pointerType: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).pointerType; } },
+    isPrimary: { enumerable: true, configurable: true, get() { return pointerEventStateFor(this).isPrimary; } },
+    [Symbol.toStringTag]: { configurable: true, value: "PointerEvent" },
+  });
   class CustomEvent extends Event {
     constructor(type, eventInitDict = undefined) {
       if (arguments.length === 0) throw new TypeErrorCtor("CustomEvent requires a type");
@@ -3635,6 +3823,9 @@ const DOM_BOOTSTRAP: &str = r#"
   });
   objectDefineProperties(globalThis, {
     Event: { configurable: true, writable: true, value: Event },
+    UIEvent: { configurable: true, writable: true, value: UIEvent },
+    MouseEvent: { configurable: true, writable: true, value: MouseEvent },
+    PointerEvent: { configurable: true, writable: true, value: PointerEvent },
     CustomEvent: { configurable: true, writable: true, value: CustomEvent },
   });
   const toUnsignedLong = value => value >>> 0;

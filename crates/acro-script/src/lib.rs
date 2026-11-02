@@ -14369,8 +14369,8 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
 
         assert_eq!(
-            runtime.evaluate(r#"const primitives = [0, false, 'options', 1n, Symbol('options')]; const rejects = Constructor => primitives.every(value => { try { new Constructor('event', value); return false; } catch (error) { return error instanceof TypeError; } }); const callable = function() {}; callable.bubbles = true; callable.detail = 23; const baseCallable = new Event('base', callable); const customCallable = new CustomEvent('custom', callable); const nullBase = new Event('base-null', null); const undefinedBase = new Event('base-undefined', undefined); const nullCustom = new CustomEvent('custom-null', null); const undefinedCustom = new CustomEvent('custom-undefined', undefined); [rejects(Event), rejects(CustomEvent), baseCallable.bubbles, customCallable.bubbles, customCallable.detail, nullBase.bubbles, undefinedBase.bubbles, nullCustom.detail === null, undefinedCustom.detail === null].join('|')"#),
-            Ok(ScriptValue::String("true|true|true|true|23|false|false|true|true".into()))
+            runtime.evaluate(r#"const primitives = [0, false, 'options', 1n, Symbol('options')]; const rejects = Constructor => primitives.every(value => { try { new Constructor('event', value); return false; } catch (error) { return error instanceof TypeError; } }); const callable = function() {}; callable.bubbles = true; callable.detail = 23; callable.view = null; callable.pointerId = 9; const constructors = [Event, UIEvent, MouseEvent, PointerEvent, CustomEvent]; const nullDefaults = constructors.every(Constructor => { try { new Constructor('null', null); new Constructor('undefined', undefined); return true; } catch (_) { return false; } }); const baseCallable = new Event('base', callable); const customCallable = new CustomEvent('custom', callable); const mouseCallable = new MouseEvent('mouse', callable); const pointerCallable = new PointerEvent('pointer', callable); const nullBase = new Event('base-null', null); const undefinedBase = new Event('base-undefined', undefined); const nullCustom = new CustomEvent('custom-null', null); const undefinedCustom = new CustomEvent('custom-undefined', undefined); [constructors.every(rejects), baseCallable.bubbles, customCallable.bubbles, customCallable.detail, mouseCallable.bubbles, mouseCallable.detail, pointerCallable.bubbles, pointerCallable.detail, pointerCallable.pointerId, nullBase.bubbles, undefinedBase.bubbles, nullCustom.detail === null, undefinedCustom.detail === null, nullDefaults].join('|')"#),
+            Ok(ScriptValue::String("true|true|true|23|true|23|true|23|9|false|false|true|true|true".into()))
         );
     }
 
@@ -14383,6 +14383,163 @@ mod tests {
         assert_eq!(
             runtime.evaluate(r#"const order = []; const detail = { value: 7 }; const event = new CustomEvent('ready', { get bubbles() { order.push('bubbles'); return true; }, get cancelable() { order.push('cancelable'); return true; }, get composed() { order.push('composed'); return true; }, get detail() { order.push('detail'); return detail; } }); const primitive = new CustomEvent('primitive', { detail: 23 }); const marker = Symbol('detail'); const symbolEvent = new CustomEvent('symbol', { detail: marker }); const missingNew = (() => { try { CustomEvent('ready'); return false; } catch (error) { return error instanceof TypeError; } })(); const missingType = (() => { try { new CustomEvent(); return false; } catch (error) { return error instanceof TypeError; } })(); const detailDescriptor = Object.getOwnPropertyDescriptor(CustomEvent.prototype, 'detail'); const invalidBrand = (() => { try { detailDescriptor.get.call({}); return false; } catch (error) { return error instanceof TypeError; } })(); const readOnly = (() => { try { (() => { 'use strict'; event.detail = null; })(); return false; } catch (error) { return error instanceof TypeError; } })(); class DerivedCustomEvent extends CustomEvent {} const derived = new DerivedCustomEvent('derived'); const defaults = new CustomEvent('default').detail === null && new CustomEvent('undefined', { detail: undefined }).detail === null; [event instanceof CustomEvent, event instanceof Event, Object.getPrototypeOf(CustomEvent.prototype) === Event.prototype, Object.prototype.toString.call(event), event.detail === detail, event.detail.value, event.bubbles, event.cancelable, event.composed, event.isTrusted, order.join(','), primitive.detail === 23, symbolEvent.detail === marker, defaults, readOnly && detailDescriptor.set === undefined && event.detail === detail, missingNew, missingType, invalidBrand, derived instanceof DerivedCustomEvent && derived instanceof CustomEvent && derived instanceof Event].join('|')"#),
             Ok(ScriptValue::String("true|true|true|[object CustomEvent]|true|7|true|true|true|false|bubbles,cancelable,composed,detail|true|true|true|true|true|true|true|true".into()))
+        );
+    }
+
+    #[test]
+    fn ui_mouse_and_pointer_events_expose_bounded_inherited_interfaces() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"
+              const action = document.getElementById('action');
+              const ui = new UIEvent('ui');
+              const mouse = new MouseEvent('mouse');
+              const pointer = new PointerEvent('pointer');
+              const modifiers = ['Control', 'Shift', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'Fn', 'FnLock', 'Hyper', 'NumLock', 'ScrollLock', 'Super', 'Symbol', 'SymbolLock'];
+              const fields = [
+                [UIEvent.prototype, 'view'], [UIEvent.prototype, 'detail'],
+                [MouseEvent.prototype, 'ctrlKey'], [MouseEvent.prototype, 'shiftKey'], [MouseEvent.prototype, 'altKey'], [MouseEvent.prototype, 'metaKey'],
+                [MouseEvent.prototype, 'screenX'], [MouseEvent.prototype, 'screenY'], [MouseEvent.prototype, 'clientX'], [MouseEvent.prototype, 'clientY'],
+                [MouseEvent.prototype, 'button'], [MouseEvent.prototype, 'buttons'], [MouseEvent.prototype, 'relatedTarget'],
+                [PointerEvent.prototype, 'pointerId'], [PointerEvent.prototype, 'width'], [PointerEvent.prototype, 'height'],
+                [PointerEvent.prototype, 'pressure'], [PointerEvent.prototype, 'tangentialPressure'], [PointerEvent.prototype, 'tiltX'],
+                [PointerEvent.prototype, 'tiltY'], [PointerEvent.prototype, 'twist'], [PointerEvent.prototype, 'altitudeAngle'],
+                [PointerEvent.prototype, 'azimuthAngle'], [PointerEvent.prototype, 'pointerType'], [PointerEvent.prototype, 'isPrimary']
+              ];
+              const readOnly = fields.every(([prototype, key]) => {
+                const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
+                return descriptor && typeof descriptor.get === 'function' && descriptor.set === undefined;
+              });
+              const invalidBrands = fields.every(([prototype, key]) => {
+                try { Object.getOwnPropertyDescriptor(prototype, key).get.call({}); return false; }
+                catch (error) { return error instanceof TypeError; }
+              }) && (() => {
+                try { MouseEvent.prototype.getModifierState.call({}, 'Shift'); return false; }
+                catch (error) { return error instanceof TypeError; }
+              })();
+              const missingType = Constructor => {
+                try { new Constructor(); return false; }
+                catch (error) { return error instanceof TypeError; }
+              };
+              const missingNew = Constructor => {
+                try { Constructor('event'); return false; }
+                catch (error) { return error instanceof TypeError; }
+              };
+              [typeof UIEvent === 'function', typeof MouseEvent === 'function', typeof PointerEvent === 'function',
+                ui instanceof UIEvent && ui instanceof Event,
+                mouse instanceof MouseEvent && mouse instanceof UIEvent && mouse instanceof Event,
+                pointer instanceof PointerEvent && pointer instanceof MouseEvent && pointer instanceof UIEvent && pointer instanceof Event,
+                Object.getPrototypeOf(UIEvent.prototype) === Event.prototype && Object.getPrototypeOf(MouseEvent.prototype) === UIEvent.prototype && Object.getPrototypeOf(PointerEvent.prototype) === MouseEvent.prototype,
+                Object.prototype.toString.call(ui) === '[object UIEvent]' && Object.prototype.toString.call(mouse) === '[object MouseEvent]' && Object.prototype.toString.call(pointer) === '[object PointerEvent]',
+                ui.view === null && ui.detail === 0,
+                mouse.screenX === 0 && mouse.screenY === 0 && mouse.clientX === 0 && mouse.clientY === 0 && mouse.ctrlKey === false && mouse.shiftKey === false && mouse.altKey === false && mouse.metaKey === false && mouse.button === 0 && mouse.buttons === 0 && mouse.relatedTarget === null,
+                pointer.pointerId === 0 && pointer.width === 1 && pointer.height === 1 && pointer.pressure === 0 && pointer.tangentialPressure === 0 && pointer.tiltX === 0 && pointer.tiltY === 0 && pointer.twist === 0 && pointer.altitudeAngle === Math.PI / 2 && pointer.azimuthAngle === 0 && pointer.pointerType === '' && pointer.isPrimary === false,
+                modifiers.every(key => mouse.getModifierState(key) === false) && mouse.getModifierState('unrecognized') === false,
+                pointer.coalescedEvents === undefined && pointer.predictedEvents === undefined && pointer.getCoalescedEvents === undefined && pointer.getPredictedEvents === undefined,
+                readOnly && (() => { try { (() => { 'use strict'; pointer.pointerId = 9; })(); return false; } catch (error) { return error instanceof TypeError; } })(),
+                invalidBrands,
+                [UIEvent, MouseEvent, PointerEvent].every(missingType),
+                [UIEvent, MouseEvent, PointerEvent].every(missingNew)
+              ].join('|')
+            "#),
+            Ok(ScriptValue::String("true|true|true|true|true|true|true|true|true|true|true|true|true|true|true|true|true".into()))
+        );
+    }
+
+    #[test]
+    fn specialized_event_dictionaries_preserve_webidl_conversion_and_getter_order() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const action = document.getElementById('action'); const pointer = new PointerEvent('pointermove', { detail: 4294967297, ctrlKey: 1, shiftKey: 0, altKey: '', metaKey: {}, modifierAltGraph: true, modifierCapsLock: true, modifierFn: true, modifierFnLock: true, modifierHyper: true, modifierNumLock: true, modifierScrollLock: true, modifierSuper: true, modifierSymbol: true, modifierSymbolLock: true, screenX: 4294967297, screenY: -4294967297, clientX: 4294967295, clientY: -1, button: 65535, buttons: -1, relatedTarget: action, pointerId: 4294967295, width: 1.25, height: 2.5, pressure: 0.1, tangentialPressure: -0.25, tiltX: 4294967295, tiltY: 4294967297, twist: 4294967295, altitudeAngle: Math.PI / 4, azimuthAngle: Math.PI, pointerType: { toString() { return 'pen'; } }, isPrimary: 1 }); const state = ['AltGraph','CapsLock','Fn','FnLock','Hyper','NumLock','ScrollLock','Super','Symbol','SymbolLock']; const order = []; const init = {}; for (const key of ['bubbles','cancelable','composed','view','detail','ctrlKey','shiftKey','altKey','metaKey','modifierAltGraph','modifierCapsLock','modifierFn','modifierFnLock','modifierHyper','modifierNumLock','modifierScrollLock','modifierSuper','modifierSymbol','modifierSymbolLock','screenX','screenY','clientX','clientY','button','buttons','relatedTarget','pointerId','width','height','pressure','tangentialPressure','tiltX','tiltY','twist','altitudeAngle','azimuthAngle','pointerType','isPrimary']) Object.defineProperty(init, key, { get() { order.push(key); return key === 'relatedTarget' ? null : key === 'pointerType' ? '' : key === 'view' ? null : key === 'width' || key === 'height' ? 1 : key === 'altitudeAngle' ? Math.PI / 2 : key === 'bubbles' || key === 'cancelable' || key === 'composed' ? false : 0; } }); new PointerEvent('ordered', init); const rejects = (key, value) => { try { new PointerEvent('bad', { [key]: value }); return false; } catch (error) { return error instanceof TypeError; } }; [pointer.detail === 1, pointer.ctrlKey && !pointer.shiftKey && !pointer.altKey && pointer.metaKey, pointer.getModifierState('Control') && pointer.getModifierState('Meta') && state.every(key => pointer.getModifierState(key)), !pointer.getModifierState('Shift') && !pointer.getModifierState('Alt') && !pointer.getModifierState('unknown'), pointer.screenX === 1 && pointer.screenY === -1 && pointer.clientX === -1 && pointer.clientY === -1, pointer.button === -1 && pointer.buttons === 65535, pointer.relatedTarget === action, pointer.pointerId === -1 && pointer.width === 1.25 && pointer.height === 2.5 && pointer.pressure === Math.fround(0.1) && pointer.tangentialPressure === -0.25 && pointer.tiltX === -1 && pointer.tiltY === 1 && pointer.twist === -1, pointer.altitudeAngle === Math.PI / 4 && pointer.azimuthAngle === Math.PI && pointer.pointerType === 'pen' && pointer.isPrimary, order.join(','), rejects('view', {}), rejects('relatedTarget', {}), rejects('width', Infinity), rejects('height', NaN), rejects('pressure', 1e100), rejects('tangentialPressure', NaN), rejects('altitudeAngle', Infinity), rejects('azimuthAngle', NaN), rejects('pointerType', Symbol()), rejects('screenX', Symbol()), rejects('button', Symbol()), (() => { try { pointer.getModifierState(); return false; } catch (error) { return error instanceof TypeError; } })(), (() => { try { pointer.getModifierState(Symbol()); return false; } catch (error) { return error instanceof TypeError; } })()].join('|')"#),
+            Ok(ScriptValue::String("true|true|true|true|true|true|true|true|true|bubbles,cancelable,composed,view,detail,ctrlKey,shiftKey,altKey,metaKey,modifierAltGraph,modifierCapsLock,modifierFn,modifierFnLock,modifierHyper,modifierNumLock,modifierScrollLock,modifierSuper,modifierSymbol,modifierSymbolLock,screenX,screenY,clientX,clientY,button,buttons,relatedTarget,pointerId,width,height,pressure,tangentialPressure,tiltX,tiltY,twist,altitudeAngle,azimuthAngle,pointerType,isPrimary|true|true|true|true|true|true|true|true|true|true|true|true|true".into()))
+        );
+    }
+
+    #[test]
+    fn specialized_event_fields_apply_each_webidl_conversion_error() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"
+              const rejects = (key, value) => {
+                try { new PointerEvent('invalid', { [key]: value }); return false; }
+                catch (error) { return error instanceof TypeError; }
+              };
+              const integerFields = ['detail', 'screenX', 'screenY', 'clientX', 'clientY', 'button', 'buttons', 'pointerId', 'tiltX', 'tiltY', 'twist'];
+              const doubleFields = ['width', 'height', 'altitudeAngle', 'azimuthAngle'];
+              const floatFields = ['pressure', 'tangentialPressure'];
+              const modifierFields = [['modifierAltGraph', 'AltGraph'], ['modifierCapsLock', 'CapsLock'], ['modifierFn', 'Fn'], ['modifierFnLock', 'FnLock'], ['modifierHyper', 'Hyper'], ['modifierNumLock', 'NumLock'], ['modifierScrollLock', 'ScrollLock'], ['modifierSuper', 'Super'], ['modifierSymbol', 'Symbol'], ['modifierSymbolLock', 'SymbolLock']];
+              const booleanFields = ['ctrlKey', 'shiftKey', 'altKey', 'metaKey', ...modifierFields.map(([key]) => key), 'isPrimary'];
+              const booleanInit = {};
+              for (const key of booleanFields) booleanInit[key] = Symbol(key);
+              const booleanEvent = new PointerEvent('boolean', booleanInit);
+              [integerFields.every(key => rejects(key, Symbol(key))),
+                doubleFields.every(key => rejects(key, Infinity)),
+                floatFields.every(key => rejects(key, 1e100)),
+                rejects('pointerType', Symbol('pointerType')),
+                booleanEvent.ctrlKey && booleanEvent.shiftKey && booleanEvent.altKey && booleanEvent.metaKey && booleanEvent.isPrimary &&
+                  modifierFields.every(([, key]) => booleanEvent.getModifierState(key))].join('|')
+            "#),
+            Ok(ScriptValue::String("true|true|true|true|true".into()))
+        );
+    }
+
+    #[test]
+    fn synthetic_pointer_event_dispatch_uses_existing_path_without_control_defaults() {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        document
+            .append_child(document.root(), checkbox)
+            .expect("checkbox is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const checkbox = document.getElementById('checkbox'); let observed = ''; checkbox.addEventListener('click', event => { observed = [event instanceof PointerEvent, event instanceof MouseEvent, event instanceof UIEvent, event.isTrusted, event.target === checkbox, event.currentTarget === checkbox, event.eventPhase, event.clientX, event.pointerType].join(':'); event.preventDefault(); }); const event = new PointerEvent('click', { bubbles: true, cancelable: true, composed: true, clientX: 12, clientY: 34, pointerType: 'mouse', isPrimary: true }); const result = checkbox.dispatchEvent(event); [result, checkbox.checked, observed, event.target === checkbox, event.currentTarget === null, event.eventPhase, event.defaultPrevented, event.isTrusted].join('|')"#),
+            Ok(ScriptValue::String("false|false|true:true:true:false:true:true:2:12:mouse|true|true|0|true|false".into()))
+        );
+    }
+
+    #[test]
+    fn mouse_event_related_target_rejects_stale_generation_wrappers() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate("globalThis.staleTarget = document.getElementById('action'); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        let mut replacement = Document::new();
+        let element = replacement
+            .create_element("button", vec![Attribute::new("id", "current")])
+            .expect("replacement element fits default document limits");
+        replacement
+            .append_child(replacement.root(), element)
+            .expect("replacement element is detached");
+        runtime
+            .bind_document(replacement)
+            .expect("replacement binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const currentTarget = document.getElementById('current'); try { new MouseEvent('stale', { relatedTarget: staleTarget }); false; } catch (error) { error instanceof TypeError; }"#),
+            Ok(ScriptValue::Boolean(true))
         );
     }
 
