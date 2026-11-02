@@ -4345,19 +4345,28 @@ const DOM_BOOTSTRAP: &str = r#"
           ? eventTarget(runtimeId, generationId, node)
           : bridge.eventTargetFor(identityToken, node));
       if (target === null) return 0;
-      const hostKeyboardEvent = isHostKeyboardEvent
+      const hostTypedEvent = isHostKeyboardEvent
         ? new KeyboardEvent(type, { bubbles: true, cancelable: true, composed: true, key, shiftKey })
-        : null;
-      let dispatchState = isScriptEvent ? scriptEventState : hostKeyboardEvent === null ? {
+        : isTextEdit
+          ? new InputEvent(type, {
+            bubbles: true,
+            cancelable: isBeforeInput,
+            composed: true,
+            data: textEdit.hasData ? textEdit.data : null,
+            inputType: textEdit.inputType,
+            isComposing: false,
+          })
+          : null;
+      let dispatchState = isScriptEvent ? scriptEventState : hostTypedEvent === null ? {
         currentTarget: target,
         eventPhase: 0,
         defaultPrevented: false,
         inPassiveListener: false,
         stopPropagation: false,
         stopImmediatePropagation: false
-      } : eventStateFor(hostKeyboardEvent);
+      } : eventStateFor(hostTypedEvent);
       frame.dispatchState = dispatchState;
-      if (isHostKeyboardEvent) {
+      if (isHostKeyboardEvent || isTextEdit) {
         dispatchState.isTrusted = true;
       }
       dispatchState.target = target;
@@ -4366,10 +4375,10 @@ const DOM_BOOTSTRAP: &str = r#"
       dispatchState.inPassiveListener = false;
       dispatchState.stopPropagation = false;
       dispatchState.stopImmediatePropagation = false;
-      if (isScriptEvent || isHostKeyboardEvent) {
+      if (isScriptEvent || isHostKeyboardEvent || isTextEdit) {
         dispatchState.dispatching = true;
       }
-      const eventInit = isScriptEvent ? scriptEvent : {
+      const eventInit = isScriptEvent ? scriptEvent : isTextEdit ? null : {
         type,
         isTrusted,
         detail,
@@ -4405,25 +4414,21 @@ const DOM_BOOTSTRAP: &str = r#"
         eventInit.height = 1;
         eventInit.pressure = 0;
       }
-      if (isTextEdit) {
-        eventInit.cancelable = isBeforeInput;
-        eventInit.composed = true;
-        eventInit.data = textEdit.hasData ? textEdit.data : null;
-        eventInit.inputType = textEdit.inputType;
-        eventInit.isComposing = false;
-      } else if (isPaste) {
-        eventInit.composed = true;
-        eventInit.clipboardData = null;
-      } else if (!isScriptEvent && (type === "input" || type === "change")) {
-        eventInit.cancelable = false;
-        eventInit.composed = type === "input";
-      } else if (!isScriptEvent && type === "select") {
-        eventInit.cancelable = false;
-        eventInit.composed = false;
-      } else if (isReset) {
-        eventInit.composed = false;
-      } else if (isSubmit) {
-        eventInit.composed = false;
+      if (!isTextEdit) {
+        if (isPaste) {
+          eventInit.composed = true;
+          eventInit.clipboardData = null;
+        } else if (!isScriptEvent && (type === "input" || type === "change")) {
+          eventInit.cancelable = false;
+          eventInit.composed = type === "input";
+        } else if (!isScriptEvent && type === "select") {
+          eventInit.cancelable = false;
+          eventInit.composed = false;
+        } else if (isReset) {
+          eventInit.composed = false;
+        } else if (isSubmit) {
+          eventInit.composed = false;
+        }
       }
       if (syntheticPointer || isPointerEvent || isDoubleClick) eventInit.composed = true;
       if (!isScriptEvent && (type === "keydown" || type === "keyup")) {
@@ -4444,7 +4449,7 @@ const DOM_BOOTSTRAP: &str = r#"
       }
       const event = isScriptEvent
         ? scriptEvent
-        : apply(freeze, null, [hostKeyboardEvent === null ? eventInit : hostKeyboardEvent]);
+        : apply(freeze, null, [hostTypedEvent === null ? eventInit : hostTypedEvent]);
       const eligibleCallbackIndex = record => {
         for (let index = 0; index < frame.eligibleCallbacks.length; index++) {
           if (frame.eligibleCallbacks[index] === record) return index;

@@ -3267,7 +3267,7 @@ mod tests {
                 assert_eq!(dispatched_task, setup_task);
                 assert_eq!(
                     runtime.evaluate(
-                        "var input = document.getElementById('text-input'); var status = document.getElementById('status').firstChild; input.addEventListener('beforeinput', function(event) { status.data = ['before', event.data, event.inputType, event.isComposing, event.cancelable, event.bubbles, event.composed, event.target === input, event.currentTarget === input, input.value].join(':'); }); input.addEventListener('input', function(event) { status.data += '|' + ['input', event.data, event.inputType, event.isComposing, event.cancelable, event.bubbles, event.composed, event.target === input, event.currentTarget === input, input.value].join(':'); });"
+                        "var input = document.getElementById('text-input'); var status = document.getElementById('status').firstChild; input.addEventListener('beforeinput', function(event) { status.data = ['before', event instanceof InputEvent, Object.prototype.toString.call(event), event.isTrusted, Object.isFrozen(event), event.detail, event.view === null, event.data, event.inputType, event.isComposing, event.cancelable, event.bubbles, event.composed, event.target === input, event.currentTarget === input, input.value].join(':'); }); input.addEventListener('input', function(event) { status.data += '|' + ['input', event instanceof InputEvent, Object.prototype.toString.call(event), event.isTrusted, Object.isFrozen(event), event.detail, event.view === null, event.data, event.inputType, event.isComposing, event.cancelable, event.bubbles, event.composed, event.target === input, event.currentTarget === input, input.value].join(':'); });"
                     ),
                     Ok(ScriptValue::Undefined)
                 );
@@ -3317,9 +3317,84 @@ mod tests {
             )),
             Ok((
                 Some("seed 東京".to_owned()),
-                Some("before: 東京:insertText:false:true:true:true:true:true:seed|input: 東京:insertText:false:false:true:true:true:true:seed 東京".to_owned()),
+                Some("before:true:[object InputEvent]:true:true:0:true: 東京:insertText:false:true:true:true:true:true:seed|input:true:[object InputEvent]:true:true:0:true: 東京:insertText:false:false:true:true:true:true:seed 東京".to_owned()),
             ))
         );
+    }
+
+    #[test]
+    fn text_input_input_event_listener_errors_are_reported_after_mutation() {
+        let generation = generation();
+        let (document, input, status_text) = document_with_text_input_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let setup_task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: input });
+        enqueue(&mut runner, setup_task);
+        assert_eq!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('input', event => { status.data = [event instanceof InputEvent, event.isTrusted, Object.isFrozen(event), event.cancelable, event.bubbles, event.composed, input.value].join(':'); throw new Error('input listener failure'); });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                runtime.dispatch_click(input)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: setup_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document_mut(|document| {
+                document.move_text_input_caret(input, TextInputCaretMove::End)
+            }),
+            Ok(Ok(true))
+        );
+
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::TextInput {
+                target: input,
+                text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("x")
+                    .expect("text commit fits the bounded task payload"),
+                commit_id: 1,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("text editing events are dispatched by the page task runner")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some("seedx".to_owned()),
+                Some("true:true:true:false:true:true:seedx".to_owned()),
+            ))
+        );
+        assert_eq!(runner.dispatch_diagnostics().keyboard_dispatch_errors, 1);
+        assert!(matches!(
+            runner
+                .runtime
+                .as_mut()
+                .map(|runtime| runtime.evaluate("1 + 1")),
+            Some(Ok(ScriptValue::Number(2.0)))
+        ));
     }
 
     #[test]
@@ -3334,7 +3409,7 @@ mod tests {
             runner.run_next(generation, |_, runtime| {
                 assert_eq!(
                     runtime.evaluate(
-                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.setSelectionRange(1, 4, 'backward'); input.addEventListener('paste', event => { status.data = ['paste', event.isTrusted, event.cancelable, event.bubbles, event.composed, event.clipboardData === null, input.value].join(':'); }); input.addEventListener('beforeinput', event => { status.data += '|before:' + event.inputType + ':' + event.data + ':' + input.value; }); input.addEventListener('input', event => { status.data += '|input:' + event.inputType + ':' + event.data + ':' + input.value; });"
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.setSelectionRange(1, 4, 'backward'); input.addEventListener('paste', event => { status.data = ['paste', event instanceof InputEvent, event.isTrusted, event.cancelable, event.bubbles, event.composed, event.clipboardData === null, input.value].join(':'); }); input.addEventListener('beforeinput', event => { status.data += '|before:' + [event instanceof InputEvent, event.isTrusted, Object.isFrozen(event), event.inputType, event.data, input.value].join(':'); }); input.addEventListener('input', event => { status.data += '|input:' + [event instanceof InputEvent, event.isTrusted, Object.isFrozen(event), event.inputType, event.data, input.value].join(':'); });"
                     ),
                     Ok(ScriptValue::Undefined)
                 );
@@ -3410,7 +3485,7 @@ mod tests {
             )),
             Ok((
                 Some("sXY".to_owned()),
-                Some("paste:true:true:true:true:true:seed|before:insertFromPaste:XY:seed|input:insertFromPaste:XY:sXY".to_owned()),
+                Some("paste:false:true:true:true:true:true:seed|before:true:true:true:insertFromPaste:XY:seed|input:true:true:true:insertFromPaste:XY:sXY".to_owned()),
             ))
         );
     }
@@ -5975,7 +6050,7 @@ mod tests {
             runner.run_next(generation, |_, runtime| {
                 assert_eq!(
                     runtime.evaluate(
-                        "globalThis.events = []; const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('beforeinput', event => { events.push(event.inputType + ':' + event.data + ':' + input.value); status.data = events.join('|'); event.preventDefault(); throw new Error('listener failure'); }); input.addEventListener('beforeinput', event => { events.push('prevented:' + event.defaultPrevented); status.data = events.join('|'); }); input.addEventListener('input', () => { events.push('input'); status.data = events.join('|'); });"
+                        "globalThis.events = []; const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; input.addEventListener('beforeinput', event => { events.push([event instanceof InputEvent, event.isTrusted, Object.isFrozen(event), event.inputType, String(event.data), input.value].join(':')); status.data = events.join('|'); event.preventDefault(); throw new Error('listener failure'); }); input.addEventListener('beforeinput', event => { events.push('prevented:' + event.defaultPrevented); status.data = events.join('|'); }); input.addEventListener('input', () => { events.push('input'); status.data = events.join('|'); });"
                     ),
                     Ok(ScriptValue::Undefined)
                 );
@@ -6042,7 +6117,7 @@ mod tests {
             )),
             Ok((
                 Some("seed".to_owned()),
-                Some("insertText:xy:seed|prevented:true|deleteContentBackward:null:seed|prevented:true".to_owned()),
+                Some("true:true:true:insertText:xy:seed|prevented:true|true:true:true:deleteContentBackward:null:seed|prevented:true".to_owned()),
             ))
         );
         assert_eq!(runner.dispatch_diagnostics().keyboard_dispatch_errors, 2);
@@ -7463,7 +7538,7 @@ mod tests {
         let outcome = runner.run_next(generation, |dispatch_task, runtime| {
             assert_eq!(
                 runtime.evaluate(
-                    "const first = document.getElementById('first'); const second = document.getElementById('second'); const status = document.getElementById('status'); second.addEventListener('click', event => { status.firstChild.data = `click:${first.checked}:${second.checked}:${event.detail}`; }); second.addEventListener('input', () => { status.firstChild.data += '|input'; }); second.addEventListener('change', () => { status.firstChild.data += '|change'; });"
+                    "const first = document.getElementById('first'); const second = document.getElementById('second'); const status = document.getElementById('status'); second.addEventListener('click', event => { status.firstChild.data = `click:${first.checked}:${second.checked}:${event.detail}`; }); second.addEventListener('input', event => { status.firstChild.data += '|input:' + (event instanceof InputEvent); }); second.addEventListener('change', event => { status.firstChild.data += '|change:' + (event instanceof InputEvent); });"
                 ),
                 Ok(ScriptValue::Undefined)
             );
@@ -7492,7 +7567,7 @@ mod tests {
             Ok((
                 Some(false),
                 Some(true),
-                Some("click:false:true:1|input|change".to_owned())
+                Some("click:false:true:1|input:false|change:false".to_owned())
             ))
         );
     }
