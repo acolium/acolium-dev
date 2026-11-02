@@ -2,7 +2,7 @@
 
 ### Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; head: `0d97b428d35557b4128113ed201596bff1293533` (`text: support Unicode width mappings`). This is a local-only branch; no push or pull request is authorized.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; current head is this handover commit (its exact SHA is recorded in Git history). Completed source commit: `0d97b428d35557b4128113ed201596bff1293533` (`text: support Unicode width mappings`). This is a local-only branch; no push or pull request is authorized.
 - Preserve the pre-existing `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`. They remain unstaged and untouched.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent.
 
