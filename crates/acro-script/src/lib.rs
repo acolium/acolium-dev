@@ -5796,7 +5796,11 @@ mod tests {
                   body.addEventListener('focus', record, true);
                   body.addEventListener('focusout', record, true);
                   body.addEventListener('focusin', record, true);
-                  generic.addEventListener('blur', () => input.focus());
+                  generic.redirectAndBlur = false;
+                  generic.addEventListener('blur', () => {
+                    input.focus();
+                    if (generic.redirectAndBlur) input.blur();
+                  });
                   button.focus();
                   return events.join(',') + '|' + (document.activeElement === input);
                 })()"#
@@ -5812,6 +5816,39 @@ mod tests {
             .expect("the reentrant transition publishes the latest owner target");
         assert_eq!(reentrant_request.target, Some(input));
         assert_eq!(reentrant_request.previous_target, None);
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const body = document.querySelector('body');
+                  const button = document.getElementById('button');
+                  const input = document.getElementById('input');
+                  const generic = document.getElementById('generic');
+                  let genericFocusOutRelatedTarget = undefined;
+                  body.addEventListener('focusout', event => {
+                    if (event.target === generic) {
+                      genericFocusOutRelatedTarget = event.relatedTarget;
+                    }
+                  }, true);
+                  generic.redirectAndBlur = true;
+                  generic.focus();
+                  button.focus();
+                  const redirectWasCleared = genericFocusOutRelatedTarget === null &&
+                    document.activeElement === body;
+                  input.focus();
+                  return redirectWasCleared && document.activeElement === input;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "focusout reports no related target when a reentrant redirect is then blurred"
+        );
+        assert_eq!(
+            runtime
+                .take_focus_request()
+                .expect("the redirect-and-clear sequence retains its final owner target")
+                .target,
+            Some(input)
+        );
 
         assert_eq!(
             runtime.evaluate(

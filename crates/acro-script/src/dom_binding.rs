@@ -5238,7 +5238,10 @@ const DOM_BOOTSTRAP: &str = r#"
       if (previousTarget !== null) {
         bridge.requestBlur(handleFor(previousTarget));
         dispatchTrustedFocusEvent(previousTarget, "blur", this);
-        dispatchTrustedFocusEvent(previousTarget, "focusout", focusedElement() || this, true);
+        const focusoutTarget = focusTransitionToken === transition && bridge.canRequestFocus(handle)
+          ? this
+          : focusedElement();
+        dispatchTrustedFocusEvent(previousTarget, "focusout", focusoutTarget, true);
         if (focusTransitionToken !== transition) return;
       }
       bridge.requestFocus(handle);
