@@ -1374,6 +1374,13 @@ mod demo {
         target: acro_foundation::NodeId,
         key: BrowserKey,
         shift: bool,
+        owner_focus_revision: u64,
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    struct PendingRadioDefaultClick {
+        generation: NavigationGeneration,
+        event: BrowserTaskEvent,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6326,8 +6333,10 @@ mod demo {
             &self,
             generation: NavigationGeneration,
             target: acro_foundation::NodeId,
+            owner_focus_revision: u64,
         ) -> bool {
             self.document_generation() == Some(generation)
+                && self.focus_owner_revision == owner_focus_revision
                 && self.focus_target() == Some(target)
                 && self.page_focus_kind_for_target(target) == Some(PageFocusKind::Radio)
         }
@@ -6337,18 +6346,21 @@ mod demo {
             generation: NavigationGeneration,
             target: acro_foundation::NodeId,
             key: BrowserKey,
+            owner_focus_revision: u64,
             font: &dyn TextMeasurer,
         ) -> Result<(bool, Option<BrowserTaskEvent>), DemoError> {
-            if !self.radio_arrow_default_is_current(generation, target) {
+            if !self.radio_arrow_default_is_current(generation, target, owner_focus_revision) {
                 return Ok((false, None));
             }
             let Some(neighbor) = self.radio_group_neighbor(target, key) else {
                 return Ok((false, None));
             };
+            let previous_focus_state = (self.focus_target(), self.focus_visible_target());
             let focus_changed = self
                 .keyboard
                 .set_focused_target(&self.scene, Some(neighbor));
             self.links.set_focused_link(&self.scene, None);
+            self.advance_focus_owner_revision(previous_focus_state);
             let style_changed = focus_changed && self.apply_pending_interaction_restyle(font)?;
             let overlay_changed = self.update_selection_overlay();
             Ok((
@@ -9207,7 +9219,7 @@ mod demo {
                                 "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else if (event.target === document.getElementById('fixture-action-input')) { status.firstChild.data = 'Input button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('dblclick', function(event) { if (event.currentTarget !== fixturePage) return; status.firstChild.data = 'Trusted fixture received dblclick.'; }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-textarea') && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('pointermove', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointermove on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-listbox')) status.firstChild.data = 'Listbox input: ' + event.target.value + ' (' + event.target.selectedIndex + ')'; }); fixturePage.addEventListener('change', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-listbox')) status.firstChild.data = 'Listbox change: ' + event.target.value + ' (' + event.target.selectedIndex + ')'; });",
                             );
                             let focus_registration_result = runtime.evaluate(
-                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('focusout', function(event) { if (event.currentTarget !== fixturePage) return; globalThis.__acroliumFocusEventCount = (globalThis.__acroliumFocusEventCount || 0) + 1; status.firstChild.data = 'Fixture focus events: ' + __acroliumFocusEventCount + '.'; }); fixturePage.addEventListener('focusin', function(event) { if (event.currentTarget !== fixturePage) return; globalThis.__acroliumFocusEventCount = (globalThis.__acroliumFocusEventCount || 0) + 1; status.firstChild.data = 'Fixture focus events: ' + __acroliumFocusEventCount + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget === fixturePage && event.key === 'Tab') status.firstChild.data += ' Focus events: ' + (globalThis.__acroliumFocusEventCount || 0) + '.'; });",
+                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('focusout', function(event) { if (event.currentTarget !== fixturePage) return; globalThis.__acroliumFocusEventCount = (globalThis.__acroliumFocusEventCount || 0) + 1; status.firstChild.data = 'Fixture focus events: ' + __acroliumFocusEventCount + '.'; }); fixturePage.addEventListener('focusin', function(event) { if (event.currentTarget !== fixturePage) return; globalThis.__acroliumFocusEventCount = (globalThis.__acroliumFocusEventCount || 0) + 1; status.firstChild.data = 'Fixture focus events: ' + __acroliumFocusEventCount + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget === fixturePage && (event.key === 'Tab' || ((event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') && (event.target === document.getElementById('fixture-radio-one') || event.target === document.getElementById('fixture-radio-two'))))) status.firstChild.data += ' Focus events: ' + (globalThis.__acroliumFocusEventCount || 0) + '.'; });",
                             );
                             listener_registration_attempted = registration_result.is_ok()
                                 && focus_registration_result.is_ok();
@@ -10073,6 +10085,7 @@ mod demo {
         pending_link_defaults: VecDeque<PendingLinkDefault>,
         pending_tab_defaults: VecDeque<PendingTabDefault>,
         pending_tab_focus_transition: Option<BrowserTask>,
+        pending_radio_default_click: Option<PendingRadioDefaultClick>,
         deferred_tab_events: VecDeque<PlatformEvent>,
         deferred_focus_events: VecDeque<PlatformEvent>,
         pending_radio_defaults: VecDeque<PendingRadioDefault>,
@@ -10693,6 +10706,7 @@ mod demo {
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
                 self.pending_tab_focus_transition = None;
+                self.pending_radio_default_click = None;
                 self.deferred_tab_events.clear();
                 self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
@@ -10729,6 +10743,7 @@ mod demo {
                     self.pending_link_defaults.clear();
                     self.pending_tab_defaults.clear();
                     self.pending_tab_focus_transition = None;
+                    self.pending_radio_default_click = None;
                     self.deferred_tab_events.clear();
                     self.deferred_focus_events.clear();
                     self.pending_radio_defaults.clear();
@@ -10775,6 +10790,7 @@ mod demo {
             self.pending_link_defaults.clear();
             self.pending_tab_defaults.clear();
             self.pending_tab_focus_transition = None;
+            self.pending_radio_default_click = None;
             self.deferred_tab_events.clear();
             self.deferred_focus_events.clear();
             self.pending_radio_defaults.clear();
@@ -11090,6 +11106,7 @@ mod demo {
                                 target,
                                 key,
                                 shift,
+                                owner_focus_revision: self.model.focus_owner_revision,
                             });
                         }
                         if let (Some(dispatch_result_id), Some((target, key, shift))) = (
@@ -11235,6 +11252,28 @@ mod demo {
                 }
             }
             Some(submission.outcome)
+        }
+
+        fn retry_pending_radio_default_click(&mut self) -> bool {
+            let Some(pending) = self.pending_radio_default_click else {
+                return true;
+            };
+            if self.model.document_generation() != Some(pending.generation) {
+                self.pending_radio_default_click = None;
+                return true;
+            }
+            let Some(submission) =
+                self.submit_browser_task(BrowserTask::new(pending.generation, pending.event))
+            else {
+                self.pending_radio_default_click = None;
+                return true;
+            };
+            if submission.accepted {
+                self.pending_radio_default_click = None;
+                true
+            } else {
+                false
+            }
         }
 
         fn reserve_dispatch_result_id(&mut self) -> Option<u64> {
@@ -11640,6 +11679,7 @@ mod demo {
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
                 self.pending_tab_focus_transition = None;
+                self.pending_radio_default_click = None;
                 self.deferred_tab_events.clear();
                 self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
@@ -11667,6 +11707,7 @@ mod demo {
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
                 self.pending_tab_focus_transition = None;
+                self.pending_radio_default_click = None;
                 self.deferred_tab_events.clear();
                 self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
@@ -11821,6 +11862,7 @@ mod demo {
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
                 self.pending_tab_focus_transition = None;
+                self.pending_radio_default_click = None;
                 self.deferred_tab_events.clear();
                 self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
@@ -12080,23 +12122,54 @@ mod demo {
             }
             let mut replay_radio_events = false;
             if let Some(completed) = completed_radio_default {
-                let current = self
-                    .model
-                    .radio_arrow_default_is_current(generation, completed.pending.target);
+                let current = self.model.radio_arrow_default_is_current(
+                    generation,
+                    completed.pending.target,
+                    completed.pending.owner_focus_revision,
+                );
                 if completed.event_matches && current {
                     if completed.allowed {
+                        let previous_focus_state =
+                            (self.model.focus_target(), self.model.focus_visible_target());
                         match self.model.apply_radio_arrow_default(
                             generation,
                             completed.pending.target,
                             completed.pending.key,
+                            completed.pending.owner_focus_revision,
                             font,
                         ) {
                             Ok((changed, click)) => {
                                 redraw |= changed;
-                                replay_radio_events = true;
-                                if let Some(click) = click {
-                                    let _ = self.submit_page_task_for_generation(generation, click);
+                                let mut focus_transition_ready = true;
+                                let mut focus_state_synced = true;
+                                if self.model.focus_owner_revision
+                                    != completed.pending.owner_focus_revision
+                                {
+                                    if let Err(error) = self.sync_page_worker() {
+                                        self.error = Some(error.to_string());
+                                        self.deferred_radio_events.clear();
+                                        focus_transition_ready = false;
+                                        focus_state_synced = false;
+                                    } else {
+                                        focus_transition_ready = self
+                                            .submit_owner_focus_transition(
+                                                Some(generation),
+                                                previous_focus_state,
+                                            );
+                                    }
                                 }
+                                if let Some(click) = click {
+                                    if focus_state_synced {
+                                        self.pending_radio_default_click =
+                                            Some(PendingRadioDefaultClick {
+                                                generation,
+                                                event: click,
+                                            });
+                                        focus_transition_ready &=
+                                            self.retry_pending_radio_default_click();
+                                    }
+                                }
+                                replay_radio_events = focus_transition_ready;
                             }
                             Err(error) => {
                                 self.error = Some(error.to_string());
@@ -12283,6 +12356,13 @@ mod demo {
                     self.replay_deferred_label_events(font);
                 }
                 self.replay_deferred_focus_events();
+            }
+            let radio_click_ready = self.retry_pending_radio_default_click();
+            if radio_click_ready
+                && self.pending_tab_focus_transition.is_none()
+                && self.pending_radio_defaults.is_empty()
+            {
+                self.replay_deferred_radio_events(font);
             }
             self.refresh_page_dispatch_diagnostics();
             self.flush_pending_page_tasks();
@@ -12744,8 +12824,9 @@ mod demo {
     #[cfg(test)]
     mod tests {
         use super::{
-            RenderInstallOptions, SINGLE_SELECT_ARROW_OVERLAY_INDEX, SINGLE_SELECT_FACE_FONT_SIZE,
-            SINGLE_SELECT_LABEL_MAX_BYTES, SINGLE_SELECT_LABEL_OVERLAY_INDEX,
+            PendingRadioDefaultClick, RenderInstallOptions, SINGLE_SELECT_ARROW_OVERLAY_INDEX,
+            SINGLE_SELECT_FACE_FONT_SIZE, SINGLE_SELECT_LABEL_MAX_BYTES,
+            SINGLE_SELECT_LABEL_OVERLAY_INDEX,
         };
         use acro_browser::{
             BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
@@ -16640,7 +16721,7 @@ mod demo {
                     .and_then(|(_, document)| document.input_checkedness(second))
                     == Some(true);
                 let keyup_observed = fixture_status_text(&application.model)
-                    == "Trusted fixture received keyup ArrowRight on another element.";
+                    == "Trusted fixture received keyup ArrowRight on another element. Focus events: 2.";
                 if application.model.focus_target() == Some(second)
                     && checked_second
                     && keyup_observed
@@ -16699,6 +16780,7 @@ mod demo {
                         target: radio,
                         key: BrowserKey::ArrowRight,
                         shift: false,
+                        owner_focus_revision: 0,
                     });
             }
 
@@ -16807,6 +16889,7 @@ mod demo {
                         target: label,
                         key: BrowserKey::ArrowRight,
                         shift: false,
+                        owner_focus_revision: 0,
                     });
             }
             application.submit_page_effects(Some(generation), None, None, Some(event), None);
@@ -16825,6 +16908,7 @@ mod demo {
                         target: label,
                         key: BrowserKey::ArrowRight,
                         shift: false,
+                        owner_focus_revision: 0,
                     });
             }
             application.submit_deferred_label_activation_if_ready();
@@ -17529,11 +17613,20 @@ mod demo {
             );
             assert_eq!(down.page_task, None);
 
+            let owner_focus_revision = model.focus_owner_revision;
             let (changed, click) = model
-                .apply_radio_arrow_default(generation, first, BrowserKey::ArrowLeft, &TestMeasurer)
+                .apply_radio_arrow_default(
+                    generation,
+                    first,
+                    BrowserKey::ArrowLeft,
+                    owner_focus_revision,
+                    &TestMeasurer,
+                )
                 .unwrap();
             assert!(changed);
             assert_eq!(model.focus_target(), Some(second));
+            assert_ne!(model.focus_owner_revision, owner_focus_revision);
+            assert!(!model.radio_arrow_default_is_current(generation, first, owner_focus_revision));
             assert_eq!(click, Some(BrowserTaskEvent::Click { target: second }));
 
             let (changed, click) = model
@@ -17541,6 +17634,7 @@ mod demo {
                     generation,
                     second,
                     BrowserKey::ArrowRight,
+                    model.focus_owner_revision,
                     &TestMeasurer,
                 )
                 .unwrap();
@@ -17560,6 +17654,7 @@ mod demo {
                 target,
                 key: BrowserKey::ArrowRight,
                 shift: true,
+                owner_focus_revision: model.focus_owner_revision,
             };
             let result = |key, shift, outcome| PageWorkerDispatchResult {
                 task: BrowserTask::new(
@@ -17615,6 +17710,42 @@ mod demo {
                 take_completed_radio_default(&mut pending_defaults, generation, wrong_key).unwrap();
             assert!(!completed.event_matches);
             assert!(!completed.allowed);
+        }
+
+        #[test]
+        fn radio_arrow_default_rejects_stale_owner_revision_after_focus_returns() {
+            let mut model = rendered_model(800.0);
+            let first = focus_fixture_keyboard_radio(&mut model, "fixture-radio-one");
+            let second = model.fixture_keyboard_radio("fixture-radio-two").unwrap();
+            let generation = model.document_generation().unwrap();
+            let stale_revision = model.focus_owner_revision;
+
+            let previous_focus_state = (model.focus_target(), model.focus_visible_target());
+            assert!(
+                model
+                    .keyboard
+                    .set_focused_target(&model.scene, Some(second))
+            );
+            model.advance_focus_owner_revision(previous_focus_state);
+            let previous_focus_state = (model.focus_target(), model.focus_visible_target());
+            assert!(model.keyboard.set_focused_target(&model.scene, Some(first)));
+            model.advance_focus_owner_revision(previous_focus_state);
+
+            assert_eq!(model.focus_target(), Some(first));
+            assert_ne!(model.focus_owner_revision, stale_revision);
+            assert!(!model.radio_arrow_default_is_current(generation, first, stale_revision));
+            assert_eq!(
+                model
+                    .apply_radio_arrow_default(
+                        generation,
+                        first,
+                        BrowserKey::ArrowRight,
+                        stale_revision,
+                        &TestMeasurer,
+                    )
+                    .unwrap(),
+                (false, None)
+            );
         }
 
         #[test]
@@ -17770,6 +17901,7 @@ mod demo {
                         target: input,
                         key: BrowserKey::ArrowRight,
                         shift: false,
+                        owner_focus_revision: 0,
                     });
             }
             let enter = BrowserTaskEvent::KeyDown {
@@ -17824,6 +17956,7 @@ mod demo {
                         target: input,
                         key: BrowserKey::ArrowRight,
                         shift: false,
+                        owner_focus_revision: 0,
                     });
             }
             let enter = BrowserTaskEvent::KeyDown {
@@ -18681,6 +18814,12 @@ mod demo {
                 !application.submit_owner_focus_transition(Some(generation), previous_focus_state)
             );
             assert!(application.pending_tab_focus_transition.is_some());
+            application.pending_radio_default_click = Some(PendingRadioDefaultClick {
+                generation,
+                event: BrowserTaskEvent::Click { target: checkbox },
+            });
+            assert!(!application.retry_pending_radio_default_click());
+            assert!(application.pending_radio_default_click.is_some());
             let previous_metrics = application.model.metrics.unwrap();
             let resized_metrics = metrics_with_width(700.0, 640.0);
             ApplicationHandler::event(
@@ -18718,6 +18857,13 @@ mod demo {
                 } if previous == button && next == checkbox
             ));
             assert!(application.pending_tab_focus_transition.is_none());
+            assert_eq!(
+                processed_receiver
+                    .recv_timeout(Duration::from_secs(5))
+                    .expect("the activation follows the queued focus transition"),
+                BrowserTaskEvent::Click { target: checkbox }
+            );
+            assert!(application.pending_radio_default_click.is_none());
             assert_eq!(application.model.metrics, Some(resized_metrics));
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
@@ -20715,6 +20861,7 @@ mod demo {
                         generation,
                         target,
                         browser_key(key).unwrap(),
+                        model.focus_owner_revision,
                         &TestMeasurer,
                     )
                     .unwrap();
