@@ -2,6 +2,59 @@
 
 ### Target and repository state
 
+- Completed target: expose a bounded trusted-fixture `FocusEvent` constructor that extends `UIEvent`, validates a nullable same-generation Element `relatedTarget`, and preserves untrusted synthetic dispatch identity without changing focus state.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; source head before this handover: `8742d9bfb6d34096c719227f87ef150e3d3a1906` (`script: add FocusEvent support`). The next commit is this handover update and must be exact-SHA reviewed before any further commit.
+- Predecessor handover: `bb9e6b4324014134f4d9f965c20bb0c650d95334` (`docs: hand over KeyboardEvent support`) received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. That handover required recording its SHA and review in the next plan, which this section does.
+- This is a local-only branch. Do not push or create a pull request without explicit human instruction. Hosted CI is prohibited; `.github/workflows/` must remain absent.
+- Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`; they remain unstaged and untouched.
+
+### Exact-SHA review ledger for the completed target
+
+- `8742d9bfb6d34096c719227f87ef150e3d3a1906` (`script: add FocusEvent support`) received exact-SHA GPT-6 Luna High ACCEPT. The reviewer found no actionable correctness, safety, performance, scope, evidence or test-coverage findings; it verified inheritance, dictionary order, branding, same-generation Element validation and the distinction between synthetic FocusEvent support and unsupported trusted host focus dispatch. Its independent focused Rust 1.87 tests passed.
+- The implementation commit was reviewed before this handover work began. This handover commit must receive its own exact-SHA GPT-6 Luna High review before another commit.
+- Before the next handover update, record this handover commit's exact SHA, review outcome and checks, alongside the next implementation commit's SHA, review and verification.
+
+### Completed source behavior and evidence
+
+`FocusEvent` extends `UIEvent` directly. The constructor follows inherited `EventInit` and `UIEventInit` conversion before `FocusEventInit.relatedTarget`; `detail` uses the existing signed-long conversion, `view` accepts only null, and `relatedTarget` accepts null or a live Element wrapper from the current document generation. Other EventTargets and stale-generation wrappers throw `TypeError`. The getter is read-only and branded. Constructed events remain untrusted and pass through the existing synthetic dispatch path as the same object; construction and synthetic dispatch do not mutate focus state or dispatch automatic focus/blur/focusin/focusout events. The existing `Element.focus()`/`blur()` owner handoff and host event routing are unchanged. See [FocusEvent evidence](../evidence/javascript-focus-events.md).
+
+### Verification and before/after observations
+
+- Before the implementation, the focused `FocusEvent` constructor test failed with `EvaluationFailed` because the global constructor did not exist. One preliminary command used `--exact` without the full module path and selected zero tests; it was corrected before recording the red result.
+- Focused `event_` tests passed 30 tests on Rust 1.87 and Rust 1.95. The full `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 cargo +1.95.0 test --locked -p acro-script` run passed all 255 tests.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0: workspace all-target checks, unit and doc tests, examples (including 292 interactive-demo tests and two native-render tests), strict Clippy and the no-hosted-CI guard passed. The live HTTPS acceptance test remained ignored by design.
+- `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No rendering, native focus interaction, accessibility, allocation, latency, GC or RSS test was performed; none is claimed.
+- The source adds one weakly keyed JavaScript state record per FocusEvent and no per-node state or host task fields. No performance improvement claim is made.
+- Full UI Events, Web IDL, CSS Level 3, ECMAScript 2026, cross-platform and production-browser conformance remain incomplete. Automatic trusted focus event dispatch and external-page JavaScript remain unsupported.
+
+### Why this handover is being written
+
+The bounded FocusEvent constructor is implemented, locally verified and exact-SHA reviewed. The broader product-readiness goal remains active; continue with another material API slice and do not claim full browser readiness.
+
+### Planned next bounded target — `InputEvent` constructor
+
+**First inspection:** confirm this handover matches the current HEAD and worktree; read the current JavaScript runtime architecture, DOM/event architecture, testing strategy, performance charter and text-edit evidence. Inspect the current trusted `beforeinput`/`input` host event creation and existing specialized-event state/helpers. Recheck the current W3C UI Events InputEvent IDL and Web IDL conversion rules, including the nullable data member's conversion and exposed attribute type.
+
+**Target and scope:** add a constructor-only bounded `InputEvent` interface inheriting directly from `UIEvent`, with read-only branded members selected from the verified current IDL (`data`, `inputType` and `isComposing` are the expected core subset). Reuse existing dictionary conversion order, `detail` and null-only `view` behavior. Keep constructed instances untrusted and dispatch through the existing synthetic `Element.dispatchEvent()` path. Do not change how the host creates trusted `beforeinput` and `input` events in this slice.
+
+**Invariants:** preserve existing text insertion/deletion cancellation, event ordering, input data caps, checkpoint timing, trusted-event freeze behavior, focus ownership, listener bounds and document-generation checks. Constructor invocation must not mutate control values or selection. Store specialized state only in the realm-local WeakMap and do not add per-node fields, unbounded caches or allocation/performance claims.
+
+**Evidence:** add tests first for prototype/instanceof/tag and brands, defaults and nullable `data`, Web IDL inherited/member getter order and conversion-stop behavior, required arguments, read-only getters and same-instance untrusted synthetic dispatch. Add primitive dictionary coverage to the shared constructor test. Run focused `acro-script` event tests on Rust 1.87 and Rust 1.95, the full local gate, formatting, diff and no-CI checks. Update event support evidence and the handover. Inspect the entire diff, commit one coherent source/evidence change, and obtain a fresh exact-SHA GPT-6 Luna High review before another commit.
+
+**Non-goals:** retyping trusted host `beforeinput`/`input` instances, changing editing defaults or clipboard data transport, composition events, DataTransfer, native input behavior, full Input Events/Web IDL/ES2026 conformance, and hosted CI or PR publication.
+
+**Stop condition:** complete the constructor-only target with deterministic evidence and exact-SHA review. Before stopping, update and commit this handover with the source SHA, review and checks, before/after observations, verification limits and next bounded target. Do not push/open a PR; keep hosted CI absent and preserve unrelated worktree entries.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit human instruction.
+- Keep `.github/workflows/` absent.
+- Preserve the unrelated `.gitignore`, archive and `reference/` state.
+
+## Historical handover — 2026-11-02 (superseded: KeyboardEvent plan)
+
+### Target and repository state
+
 - Completed target: add the trusted-fixture `KeyboardEvent` constructor and deliver trusted host keydown/keyup events as `KeyboardEvent` instances, preserving the bounded key and Shift fields and matching cancelability.
 - Branch: `codex/product-readiness-css-js-2026-10-23`; current head: `28a28a58c6e61e6c2ed828e938c47800dd022253` (`docs: correct keyup cancelability references`). Source implementation is `970595bc63de2f7d5e98bb60ab67d96f9fb8457a`; behavior correction is `121469b100136912a459a122aad8eada70f0a14e`.
 - This is a local-only branch. Do not push or create a pull request without explicit human instruction. Hosted CI is prohibited; `.github/workflows/` must remain absent.
