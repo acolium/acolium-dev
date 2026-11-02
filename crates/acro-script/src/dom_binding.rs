@@ -3541,11 +3541,19 @@ const DOM_BOOTSTRAP: &str = r#"
     if (state === undefined) throw new TypeErrorCtor("Invalid Event receiver");
     return state;
   };
+  const eventInitDictionary = value => {
+    if (value === null || value === undefined) return null;
+    const kind = typeof value;
+    if (kind !== "object" && kind !== "function") {
+      throw new TypeErrorCtor("EventInit must be an object");
+    }
+    return value;
+  };
   function Event(type, eventInit = undefined) {
     if (!new.target) throw new TypeErrorCtor("Event must be constructed with new");
     if (arguments.length === 0) throw new TypeErrorCtor("Event requires a type");
     const eventType = boundedEventType(type);
-    const dictionary = eventInit == null ? null : ObjectCtor(eventInit);
+    const dictionary = eventInitDictionary(eventInit);
     const state = {
       type: eventType,
       bubbles: dictionary === null ? false : !!dictionary.bubbles,

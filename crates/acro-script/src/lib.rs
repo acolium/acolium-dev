@@ -14363,6 +14363,18 @@ mod tests {
     }
 
     #[test]
+    fn event_constructors_reject_primitive_init_dictionaries() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const primitives = [0, false, 'options', 1n, Symbol('options')]; const rejects = Constructor => primitives.every(value => { try { new Constructor('event', value); return false; } catch (error) { return error instanceof TypeError; } }); const callable = function() {}; callable.bubbles = true; callable.detail = 23; const baseCallable = new Event('base', callable); const customCallable = new CustomEvent('custom', callable); const nullBase = new Event('base-null', null); const undefinedBase = new Event('base-undefined', undefined); const nullCustom = new CustomEvent('custom-null', null); const undefinedCustom = new CustomEvent('custom-undefined', undefined); [rejects(Event), rejects(CustomEvent), baseCallable.bubbles, customCallable.bubbles, customCallable.detail, nullBase.bubbles, undefinedBase.bubbles, nullCustom.detail === null, undefinedCustom.detail === null].join('|')"#),
+            Ok(ScriptValue::String("true|true|true|true|23|false|false|true|true".into()))
+        );
+    }
+
+    #[test]
     fn custom_event_inherits_event_and_preserves_read_only_detail() {
         let (document, _) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
