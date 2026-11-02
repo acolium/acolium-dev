@@ -2328,6 +2328,9 @@ fn layout_document_with_tab_refinement_limit(
                             acro_style::TextTransform::None => text_sources
                                 .push_shared(Arc::clone(text))
                                 .map(|source| (source, None)),
+                            acro_style::TextTransform::Lowercase => {
+                                text_sources.push_lowercase_shared(Arc::clone(text))
+                            }
                             acro_style::TextTransform::Uppercase => {
                                 text_sources.push_uppercase_shared(Arc::clone(text))
                             }
@@ -13754,6 +13757,23 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn lowercase_layout_measures_the_unicode_rendering() {
+        let document = parse("<div style='text-transform:lowercase'>İ</div>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 40.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(layout.text.len(), 1);
+        let fragment = &layout.text[0];
+        assert_eq!(fragment.rect.size.width, 16.0);
+        assert_eq!(layout.text_sources.source(fragment.source), Some("İ"));
+        assert_eq!(
+            layout.text_sources.rendered_source(fragment.source),
+            Some("i\u{307}")
+        );
     }
 
     #[test]

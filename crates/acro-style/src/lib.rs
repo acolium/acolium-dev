@@ -796,6 +796,7 @@ pub enum WhiteSpace {
 pub enum TextTransform {
     #[default]
     None,
+    Lowercase,
     Uppercase,
     FullWidth,
 }
@@ -11210,7 +11211,7 @@ mod tests {
     #[test]
     fn text_transform_inherits_and_resolves_css_wide_values() {
         let document = parse(
-            "<style>#important { text-transform:none!important }</style><div id='parent' style='text-transform:uppercase'><span id='implicit'>child</span><span id='inherit' style='text-transform:inherit'>child</span><span id='unset' style='text-transform:unset'>child</span><span id='initial' style='text-transform:initial'>child</span><span id='reset' style='text-transform:initial;text-transform:uppercase'>child</span><span id='invalid' style='text-transform:none;text-transform:capitalize'>child</span><span id='important' style='text-transform:none'>child</span></div><div id='width-parent' style='text-transform:full-width'><span id='width-implicit'>child</span><span id='width-inherit' style='text-transform:inherit'>child</span><span id='width-unset' style='text-transform:unset'>child</span><span id='width-initial' style='text-transform:initial'>child</span></div><p id='default'>child</p>",
+            "<style>#important { text-transform:none!important }</style><div id='parent' style='text-transform:uppercase'><span id='implicit'>child</span><span id='inherit' style='text-transform:inherit'>child</span><span id='unset' style='text-transform:unset'>child</span><span id='initial' style='text-transform:initial'>child</span><span id='reset' style='text-transform:initial;text-transform:uppercase'>child</span><span id='invalid' style='text-transform:none;text-transform:capitalize'>child</span><span id='important' style='text-transform:none'>child</span></div><div id='lower-parent' style='text-transform:lowercase'><span id='lower-implicit'>CHILD</span><span id='lower-inherit' style='text-transform:inherit'>CHILD</span><span id='lower-unset' style='text-transform:unset'>CHILD</span><span id='lower-initial' style='text-transform:initial'>CHILD</span></div><div id='width-parent' style='text-transform:full-width'><span id='width-implicit'>child</span><span id='width-inherit' style='text-transform:inherit'>child</span><span id='width-unset' style='text-transform:unset'>child</span><span id='width-initial' style='text-transform:initial'>child</span></div><p id='default'>child</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -11225,6 +11226,11 @@ mod tests {
         assert_eq!(transform_for("reset"), TextTransform::Uppercase);
         assert_eq!(transform_for("invalid"), TextTransform::None);
         assert_eq!(transform_for("important"), TextTransform::None);
+        assert_eq!(transform_for("lower-parent"), TextTransform::Lowercase);
+        assert_eq!(transform_for("lower-implicit"), TextTransform::Lowercase);
+        assert_eq!(transform_for("lower-inherit"), TextTransform::Lowercase);
+        assert_eq!(transform_for("lower-unset"), TextTransform::Lowercase);
+        assert_eq!(transform_for("lower-initial"), TextTransform::None);
         assert_eq!(transform_for("width-parent"), TextTransform::FullWidth);
         assert_eq!(transform_for("width-implicit"), TextTransform::FullWidth);
         assert_eq!(transform_for("width-inherit"), TextTransform::FullWidth);

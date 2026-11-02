@@ -8,6 +8,7 @@ use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_segmentation::UnicodeSegmentation;
 
 mod unicode_full_width_data;
+mod unicode_lowercase_data;
 mod unicode_uppercase_data;
 
 const TEXT_TRANSFORM_CHECKPOINT_GRAPHEMES: usize = 64;
@@ -51,6 +52,7 @@ struct TextTransformCheckpoint {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TextTransformKind {
     Identity,
+    UnicodeLowercase,
     UnicodeUppercase,
     FullWidth,
     FullWidthPreservedSpaces,
@@ -1981,6 +1983,17 @@ impl TextResourcesBuilder {
         self.push_transform_shared(source, TextTransformKind::UnicodeUppercase)
     }
 
+    /// Adds a bounded Unicode 17 default lowercase rendering when its budgets permit.
+    ///
+    /// Final sigma is resolved from the source text within this resource. The returned rendering
+    /// is absent when no character changes or the transformation exceeds a retained-text budget.
+    pub fn push_lowercase_shared(
+        &mut self,
+        source: Arc<str>,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_transform_shared(source, TextTransformKind::UnicodeLowercase)
+    }
+
     /// Adds bounded Unicode full-width mappings when the existing budgets permit.
     ///
     /// The returned rendering is absent when no character changes or the whole transformation
@@ -2128,9 +2141,68 @@ fn uppercase_mapping(character: char) -> Option<&'static str> {
         .map(|index| unicode_uppercase_data::UNICODE_17_UPPERCASE[index].1)
 }
 
+fn lowercase_mapping(character: char) -> Option<&'static str> {
+    unicode_lowercase_data::UNICODE_17_LOWERCASE
+        .binary_search_by_key(&(character as u32), |(code_point, _)| *code_point)
+        .ok()
+        .map(|index| unicode_lowercase_data::UNICODE_17_LOWERCASE[index].1)
+}
+
+fn unicode_property_contains(character: char, ranges: &[(u32, u32)]) -> bool {
+    let code_point = character as u32;
+    let index = ranges.partition_point(|(start, _)| *start <= code_point);
+    index
+        .checked_sub(1)
+        .and_then(|index| ranges.get(index))
+        .is_some_and(|(start, end)| *start <= code_point && code_point <= *end)
+}
+
+fn is_unicode_cased(character: char) -> bool {
+    unicode_property_contains(character, unicode_lowercase_data::UNICODE_17_CASED_RANGES)
+}
+
+fn is_unicode_case_ignorable(character: char) -> bool {
+    unicode_property_contains(
+        character,
+        unicode_lowercase_data::UNICODE_17_CASE_IGNORABLE_RANGES,
+    )
+}
+
+fn has_preceding_cased_character(source: &str) -> bool {
+    for character in source.chars().rev() {
+        if is_unicode_cased(character) {
+            return true;
+        }
+        if !is_unicode_case_ignorable(character) {
+            return false;
+        }
+    }
+    false
+}
+
+fn has_following_cased_character(source: &str) -> bool {
+    for character in source.chars() {
+        if is_unicode_cased(character) {
+            return true;
+        }
+        if !is_unicode_case_ignorable(character) {
+            return false;
+        }
+    }
+    false
+}
+
+fn is_final_sigma(source: &str, source_start: usize, source_end: usize) -> bool {
+    has_preceding_cased_character(&source[..source_start])
+        && !has_following_cased_character(&source[source_end..])
+}
+
 fn map_character(character: char, transform: TextTransformKind) -> CharacterMapping {
     match transform {
         TextTransformKind::Identity => CharacterMapping::Identity,
+        TextTransformKind::UnicodeLowercase => lowercase_mapping(character)
+            .map(CharacterMapping::String)
+            .unwrap_or(CharacterMapping::Identity),
         TextTransformKind::UnicodeUppercase => uppercase_mapping(character)
             .map(CharacterMapping::String)
             .unwrap_or(CharacterMapping::Identity),
@@ -2195,9 +2267,19 @@ fn transformed_grapheme_metrics(
 fn append_transformed_grapheme(
     grapheme: &str,
     transform: TextTransformKind,
+    source: &str,
+    source_offset: usize,
     rendered: &mut String,
 ) {
-    for character in grapheme.chars() {
+    for (relative_offset, character) in grapheme.char_indices() {
+        if transform == TextTransformKind::UnicodeLowercase && character == 'Σ' {
+            let source_start = source_offset + relative_offset;
+            let source_end = source_start + character.len_utf8();
+            if is_final_sigma(source, source_start, source_end) {
+                rendered.push('ς');
+                continue;
+            }
+        }
         match map_character(character, transform) {
             CharacterMapping::Identity => rendered.push(character),
             CharacterMapping::Scalar(mapped) => rendered.push(mapped),
@@ -2255,7 +2337,7 @@ fn prepare_text_transform(
     }
     let mut source_offset = 0usize;
     for (index, grapheme) in source.graphemes(true).enumerate() {
-        append_transformed_grapheme(grapheme, transform, &mut rendered);
+        append_transformed_grapheme(grapheme, transform, source, source_offset, &mut rendered);
         source_offset = source_offset.checked_add(grapheme.len())?;
         if requires_crosswalk && (index + 1) % TEXT_TRANSFORM_CHECKPOINT_GRAPHEMES == 0 {
             crosswalk.push(TextTransformCheckpoint {
@@ -2417,16 +2499,18 @@ fn rendered_offset_for_source(
 #[cfg(test)]
 mod tests {
     use super::unicode_full_width_data;
+    use super::unicode_lowercase_data;
     use super::{
         FontFaceId, LetterSpacingMetric, LineBreakKind, LineBreakPlanError, PlannedTextLine,
         ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, TextDirection,
         TextLinePlanScratch, TextRange, TextResourceMemoryStats, TextResourcesBuilder, TextSource,
         TextWrapMode, WordBreakMode, apply_shaped_letter_spacing, full_width_mapping,
         is_break_spaces_separator, is_keep_all_unit, keep_all_fallback_opportunities,
-        line_break_opportunities, line_break_opportunities_for_mode, plan_text_lines,
-        plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_modes,
-        plan_text_lines_with_edge_widths_and_wrap_mode, plan_text_lines_with_first_line_width,
-        plan_text_lines_with_letter_spacing, plan_text_lines_with_scratch,
+        line_break_opportunities, line_break_opportunities_for_mode, lowercase_mapping,
+        plan_text_lines, plan_text_lines_with_edge_widths,
+        plan_text_lines_with_edge_widths_and_modes, plan_text_lines_with_edge_widths_and_wrap_mode,
+        plan_text_lines_with_first_line_width, plan_text_lines_with_letter_spacing,
+        plan_text_lines_with_scratch,
     };
     use std::sync::Arc;
     use unicode_segmentation::UnicodeSegmentation;
@@ -2771,6 +2855,84 @@ mod tests {
             resources.rendered_range_for_source(source, TextRange { start: 0, len: 4 }),
             Some(TextRange { start: 0, len: 4 })
         );
+    }
+
+    #[test]
+    fn lowercase_uses_unicode_17_mappings_and_final_sigma_context() {
+        let source: Arc<str> = Arc::from("ABC İ ΟΣ ΟΣ\u{301} ΟΣ\u{301}Α ΟΣ\u{0345}");
+        let mut builder = TextResourcesBuilder::default();
+        let (id, rendered) = builder.push_lowercase_shared(Arc::clone(&source)).unwrap();
+
+        assert_eq!(
+            rendered.as_deref(),
+            Some("abc i\u{307} ος ος\u{301} οσ\u{301}α οσ\u{0345}")
+        );
+        let resources = builder.finish();
+        assert_eq!(resources.source(id), Some(source.as_ref()));
+        assert_eq!(
+            resources.rendered_source(id),
+            Some("abc i\u{307} ος ος\u{301} οσ\u{301}α οσ\u{0345}")
+        );
+    }
+
+    #[test]
+    fn lowercase_expansion_maps_source_ranges_and_accounts_crosswalk_bytes() {
+        let original: Arc<str> = Arc::from("İ");
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_lowercase_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some("i\u{307}"));
+        let resources = builder.finish();
+        assert_eq!(resources.source(source), Some("İ"));
+        assert_eq!(resources.rendered_source(source), Some("i\u{307}"));
+        assert_eq!(resources.stats().crosswalk_checkpoint_count, 1);
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 0, len: 2 }),
+            Some(TextRange { start: 0, len: 3 })
+        );
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 0, len: 3 }),
+            Some(TextRange { start: 0, len: 2 })
+        );
+        assert_eq!(
+            resources.memory_stats().crosswalk_capacity_bytes,
+            resources.stats().crosswalk_bytes
+        );
+    }
+
+    #[test]
+    fn lowercase_budget_exhaustion_keeps_the_original_source() {
+        for limited in [
+            TextResourcesBuilder {
+                rendered_source_bytes: super::MAX_RENDERED_TEXT_BYTES_PER_COLLECTION,
+                ..TextResourcesBuilder::default()
+            },
+            TextResourcesBuilder {
+                crosswalk_bytes: super::MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION,
+                ..TextResourcesBuilder::default()
+            },
+        ] {
+            let mut builder = limited;
+            let (source, rendered) = builder.push_lowercase_shared(Arc::from("İ")).unwrap();
+
+            assert_eq!(rendered, None);
+            assert_eq!(builder.rendered_source(source), Some("İ"));
+        }
+    }
+
+    #[test]
+    fn unicode_lowercase_table_is_sorted_and_matches_unicode_17_scalar_lowercase() {
+        let mappings = unicode_lowercase_data::UNICODE_17_LOWERCASE;
+        assert!(mappings.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        assert!(mappings.iter().all(|(code_point, expected)| {
+            char::from_u32(*code_point)
+                .is_some_and(|character| character.to_lowercase().collect::<String>() == *expected)
+        }));
+        assert_eq!(lowercase_mapping('İ'), Some("i\u{307}"));
+        assert_eq!(lowercase_mapping('Σ'), Some("σ"));
+        assert_eq!(lowercase_mapping('a'), None);
     }
 
     #[test]
