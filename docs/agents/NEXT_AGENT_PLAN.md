@@ -1,4 +1,56 @@
-## Latest handover — 2026-11-02
+## Latest handover — 2026-11-03
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Before this handover commit, HEAD is `c28227d5b5e0074cb8be0d108ee5e177808cd210` (`test: refresh render traces for text geometry`). This is a local-only branch; no push or pull request is authorized.
+- Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`; they remain untouched.
+- Hosted CI is prohibited; `.github/workflows/` must remain absent.
+
+### Target completed — bidi collapsed-gap selection
+
+Text fragments and their scene hit regions now retain the resolved bidi run direction. When a selection starts at a fragment's logical source end and continues, selection geometry includes only the gap on that logical-end side: the leading visual gap for RTL and trailing visual gap for LTR. If that side has no spacing, an opposite-side gap is not highlighted. Collapsed-gap hit testing, caret mapping and original-source copy remain available in visual bidi order.
+
+Before the correction, the two-sided RTL fixture highlighted both visual gaps; a one-sided RTL fragment could also highlight the visual-right gap when its logical-end gap was absent. The corrected implementation selects only the source-following gap when that side exists. Layout, interaction, paint and scene regressions cover the mixed-bidi run, both-sided RTL geometry and symmetric one-sided opposite-gap cases.
+
+### Commits and exact-SHA review
+
+- `c01368c17a512643614560f64c803412165b09e6` — `text: keep collapsed gaps interactive in bidi order`. GPT-6 Luna High REJECTED one P2 because the source-end selection included both visual-side gaps in a mixed-bidi run.
+- `10e7d1986384deef3d4efecc9aa4704a3354822c` — `interaction: preserve bidi selection gap direction`. GPT-6 Luna High REJECTED one P2 because its fallback could highlight the opposite visual-side gap when the logical-end side had no spacing.
+- `9a1000f18dd2415fa896a944b6ea55daec018720` — `interaction: ignore opposite-side selection gaps`. GPT-6 Luna High ACCEPTED; its review confirmed the RTL-leading/LTR-trailing-only rule and symmetric one-sided regression. The reviewer did not run tests.
+- `c28227d5b5e0074cb8be0d108ee5e177808cd210` — `test: refresh render traces for text geometry`. GPT-6 Luna High ACCEPTED. The fixture-only change is limited to generated text trace schema output (`direction`, collapsed-spacing fields, and the text-decoration field name); the reviewer did not independently rerun render smoke.
+- Review each new commit against its exact SHA before creating the following commit. In particular, this handover commit must receive exact-SHA GPT-6 Luna High ACCEPT before starting the next source commit.
+
+### Verification performed
+
+- The new one-sided regression failed before the correction on the RTL opposite-gap assertion; after correction, `cargo +1.95.0 test -p acro-interaction --locked` passed all 85 tests.
+- `LC_ALL=C RUST_TEST_THREADS=1 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0 after the correction. Workspace checks, unit/doc tests, example tests (including 292 interactive-demo tests and two native-render tests), and strict Clippy passed.
+- `LC_ALL=C CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed: all checked-in traces match rendered output.
+- `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. A normalized comparison of the 18 trace files against their parent confirmed that the trace changes are limited to the current text-fragment schema fields.
+- No performance benchmark was run; no performance improvement is claimed.
+
+### Verification not performed and known limits
+
+- The user confirmed that the Mac was unlocked. App inventory listed Acrolium Preview as running, but the CUA bridge returned `Invalid app` for its display name and timed out attaching by bundle ID; a native-render app attach also timed out. No native pointer/keyboard interaction, accessibility tree, screenshot or pixel comparison was obtained. Keep native acceptance unresolved.
+- The bidi direction tag chooses the logical-end selection gap; it does not implement CSS `direction`, RTL inline progression or vertical writing. Broader CSS Text and ECMAScript conformance remain incomplete.
+- No allocation, latency or RSS benchmark was run. The local macOS UI bridge issue does not prevent deterministic platform-neutral source work.
+
+### Next bounded target — standalone Unicode lowercase text transformation
+
+**First inspection:** confirm this handover matches HEAD after review. Recheck the current CSS Text Level 3 `text-transform` algorithm and applicable WPT cases, then inspect `crates/acro-style/src/css.rs`, `TextTransform` cascade handling, `crates/acro-text/src/lib.rs` transform/crosswalk budgets and `scripts/generate_unicode_uppercase.rs`. Verify pinned Unicode 17 `UnicodeData.txt`, `SpecialCasing.txt` and any required casing-property inputs from official sources before generating a checked-in table; preserve their hashes and license notice.
+
+**Target and scope:** accept standalone `text-transform: lowercase` for ordinary DOM text and apply locale-independent Unicode 17 default lowercase mappings before shaping and line planning. Include the conditional Final_Sigma rule rather than treating every scalar independently. Preserve the existing `none|uppercase|full-width` and CSS-wide `initial|inherit|unset` behavior. Keep multi-keyword combinations, `capitalize`, `full-size-kana`, locale-tailored casing and editable values/placeholders unsupported.
+
+**Invariants:** script-visible and copied text stays original; caret, selection and grapheme boundaries map back to source across length-changing mappings; transformed output and crosswalks obey existing resource/collection bounds and whole-resource fallback; lowercase does not change whitespace-collapse or line-break opportunities; existing uppercase/full-width behavior and generated mappings remain byte-stable.
+
+**Evidence:** add parser/cascade and text-resource regressions first. Cover ordinary ASCII and non-ASCII mappings, one-to-many mappings, Final_Sigma context across case-ignorable characters, source/rendered mapping, memory bounds and whole-source fallback. Add layout measurement/wrapping and interaction caret/selection/copy cases for any changed grapheme boundaries. Run focused style/text/layout/interaction/engine tests, full local checks, render smoke, formatting, diff checks and the no-CI guard. Regenerate and verify data from pinned official Unicode inputs; do not make performance claims without a benchmark. Review each coherent source/docs/fixture commit with GPT-6 Luna High before creating the next commit.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit human instruction.
+- Keep `.github/workflows/` absent.
+- Preserve the unrelated `.gitignore`, archive and `reference/` worktree state.
+
+## Historical handover — 2026-11-02 (superseded: bidi collapsed-gap selection)
 
 ### Repository state
 
