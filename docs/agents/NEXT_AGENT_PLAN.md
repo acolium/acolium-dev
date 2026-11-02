@@ -1,49 +1,66 @@
 ## Latest handover — 2026-11-02
 
-### Target and repository state
+### Repository state
 
-- Completed target: add standalone inherited CSS Text `text-transform: full-width` for printable ASCII U+0021–U+007E ordinary DOM text, mapping to U+FF01–U+FF5E while leaving spaces and non-ASCII unchanged. Layout and paint use rendered text; source ranges, selection, script reads and copy preserve the original. Existing bounded source/render crosswalks and whole-resource fallback apply.
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Source commit `17bcfa14609aa83ac30e77d76dcbe462ba6de1d2` (`style: add bounded ASCII full-width text transform`) received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. The reviewer independently passed the locked Rust 1.87 seven-package suite (`acro-text`, `acro-style`, `acro-layout`, `acro-paint`, `acro-scene`, `acro-interaction`, `acro-engine`) and `git show --check`.
-- The source commit retains earlier exact-review history: Unicode uppercase commit `c918400206d06aa6dece74fe441a6db7afdde920` was REJECTED for a missing crosswalk on `α` + U+0345; correction `3fb3ca2b1a00b8d6d3ce21a548d3c65479f34b80` was ACCEPTED. ASCII uppercase `561c6a731f09ddd9292eebbfcd67ad40a4d6e5b4` and preceding handover commits are recorded in historical sections below.
-- This is a local-only branch. Do not push or create a pull request without explicit human instruction. Hosted CI is prohibited; `.github/workflows/` must remain absent.
-- Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`; they remain unstaged and untouched.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; head: `0d97b428d35557b4128113ed201596bff1293533` (`text: support Unicode width mappings`). This is a local-only branch; no push or pull request is authorized.
+- Preserve the pre-existing `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`. They remain unstaged and untouched.
+- Hosted CI is prohibited; `.github/workflows/` must remain absent.
 
-### Completed source behavior and evidence
+### Target pursued
 
-The inherited `text-transform:none|uppercase|full-width` subset applies checked-in Unicode 17.0.0 default full uppercase mappings and printable-ASCII full-width mappings to ordinary DOM text. The ASCII width mapping covers U+0021–U+007E; U+0020 and non-ASCII characters remain unchanged. Text resources retain original and rendered strings plus sparse source/rendered checkpoints. A mapped non-ASCII uppercase scalar requires a crosswalk even when byte and scalar totals happen to match, because grapheme boundaries may still change. Rendered bytes are capped at 4 MiB per resource and 16 MiB per collection; crosswalk payload is capped at 1 MiB per collection. If a resource would exceed a bound, it remains wholly untransformed. Layout, paint and shaping use rendered bytes; script-visible text, hit ranges, selection and copy keep the source. Grapheme expansion remains atomic for wrapping, and shaped and fallback interaction paths map rendered spans back to source graphemes. Locale/context-sensitive casing, `lowercase`, `capitalize`, non-ASCII full-width mappings, `full-size-kana`, combined transform keywords, editable values/placeholders and full CSS Text Level 3 behavior remain unsupported. The W3C draft marks `full-width` at risk; see [CSS text-transform evidence](../evidence/css-text-transform.md).
+Extend ordinary DOM text `text-transform: full-width` with Unicode 17.0.0 `<wide>` reverse and `<narrow>` forward decomposition mappings, keeping the existing printable-ASCII formula and all source/copy behavior.
 
-### Verification and before/after observations
+### Completed
 
-- Before this increment, `text-transform` supported `none|uppercase` and left printable ASCII punctuation/digits unchanged. The tests now cover all 94 ASCII mappings, spaces/non-ASCII preservation, byte-range translation, transformed-width wrapping, shaped/fallback carets and selection, original-text copy, link hit geometry, placeholder stability and budget-exhaustion fallback.
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 on Rust 1.95.0. Workspace all-target checks, unit/doc tests, example tests (including 292 interactive-demo and 2 native-render tests) and strict Clippy passed. The locked seven-package test suite also passed on Rust 1.87.0 and 1.95.0.
-- `cargo +1.95.0 fmt --all -- --check`, `git diff --check`, `git diff --cached --check` and `./scripts/assert-no-ci.sh` passed. No hosted CI configuration was present.
-- The user confirmed the Mac was unlocked. CUA inventory shows Acrolium Preview running, but attaching by bundle identifier timed out after 60 seconds. No current-commit native screenshot, accessibility tree, pixel capture or physical interaction was obtained.
-- No allocation, latency or RSS benchmark was run. Renderer payload limits are enforced, but allocator metadata and runtime cost were not measured. Full CSS Text Level 3, CSS 3.0, ECMAScript 2026, cross-platform and production-browser conformance remain incomplete.
+- `acro-text` now looks up 131 checked-in non-ASCII scalar mappings from a sorted static table. U+0020 stays unchanged, including preserved whitespace, and unmapped scalars remain unchanged. The table generator reads Unicode 17 `UnicodeData.txt`, rejects duplicate and multi-scalar mappings, and emits the pinned table. The Unicode license notice is included.
+- Layout and paint use the rendered string. Original text, source ranges, grapheme-safe carets, selection, script reads and copy retain the source. Existing 4 MiB per-resource, 16 MiB per-collection rendered-byte and 1 MiB crosswalk limits still trigger whole-resource identity fallback.
+- Layout, interaction and engine regressions cover transformed measurement/wrapping, half-width kana voicing, source grapheme mapping, shaped/fallback selection and copy, link hit geometry and budget fallback.
+- CSS Text `full-width` is marked at-risk in the current W3C draft. This remains a bounded CSS Text Level 3 subset, not CSS 3.0 or browser conformance. Preserved-space conversion, `full-size-kana`, combined transform keywords, editable values/placeholders and other unsupported behavior remain out of scope.
+
+### Commits created and exact-SHA review
+
+- `0d97b428d35557b4128113ed201596bff1293533` — `text: support Unicode width mappings`. The GPT-6 Luna High exact-SHA review REJECTED with one P2: this handover still described non-ASCII mappings as unsupported and named this work as the next target. It found no mapping or crosswalk defect. That finding is being corrected in this handover commit before further source work.
+
+### Verification actually performed
+
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` — passed on Rust 1.95.0, including workspace checks/tests/doc tests/examples and strict Clippy.
+- Locked seven-package tests (`acro-text`, `acro-style`, `acro-layout`, `acro-paint`, `acro-scene`, `acro-interaction`, `acro-engine`) — passed on Rust 1.87.0 and 1.95.0.
+- Reviewer independently ran `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-text --locked` (53 tests), compiled/reran the standalone generator tests with Rust 1.95.0 (2 passed), and passed `git show --check 0d97b428`.
+- Generator output reproduced byte-for-byte from official Unicode 17.0.0 `UnicodeData.txt`, whose SHA-256 is `2e1efc1dcb59c575eedf5ccae60f95229f706ee6d031835247d843c11d96470c`.
+- `cargo +1.95.0 fmt --all -- --check`, `rustfmt +1.95.0 --check scripts/generate_unicode_full_width.rs`, `git diff --check`, staged diff checks and `./scripts/assert-no-ci.sh` passed. Hosted CI files remain absent.
+
+### Verification not performed and known limitations
+
+- Native interaction: after the user confirmed the Mac was unlocked, the interactive demo built and launched with `--verify-interactions`; CUA could not attach to the app. `getApp("Acrolium Preview")` returned “Invalid app,” and an earlier bundle-ID attachment timed out after 60 seconds. macOS also logged a HIServices XPC connection error. The process was stopped with Ctrl-C. No input, screenshot, accessibility tree or pixel comparison was obtained.
+- No allocation, latency or RSS benchmark was run. Mapping output and retained crosswalk are bounded, but runtime cost was not measured.
+- Full CSS Text/CSS 3.0, ECMAScript 2026, native interaction, cross-platform and production-browser conformance remain incomplete.
+
+### Before/after observations
+
+Before this increment, full-width transformed only U+0021–U+007E and left non-ASCII unchanged. The current slice covers 131 additional Unicode 17 width-decomposition sources. Tests verify representative currency, kana/voicing, Hangul and symbol mappings, unchanged space/unmapped text, source/rendered ranges, layout wrapping, interaction/copy and atomic budget fallback.
 
 ### Why this handover is being written
 
-The full-width increment is locally verified and its source commit has exact-SHA ACCEPT. The broader product-readiness goal remains active; continue with another bounded CSS Text capability while keeping standards claims precise.
+The bounded source slice and full local verification are complete. Its exact-SHA reviewer found one documentation-only P2 handover omission. Correct it here, obtain exact-SHA review of this correction commit, then continue the product-readiness goal.
 
-### Planned next bounded target — Unicode width-decomposition mappings for `text-transform: full-width`
+### Next bounded target — preserved whitespace in `text-transform: full-width`
 
-**First inspection:** confirm this handover matches HEAD and the worktree. Read the CSS cascade, text-resource, rendering, testing and performance contracts; inspect the current transform generator/table, crosswalk, wrapping and interaction paths. Verify the current [CSS Text Level 3 mapping rules](https://www.w3.org/TR/css-text-3/#text-transform-property), [UAX #11](https://www.unicode.org/reports/tr11/) and Unicode 17.0.0 UCD mapping data. The W3C draft marks `full-width` at risk; keep that status visible and avoid broad conformance claims.
+**First inspection:** confirm this handover matches HEAD after review. Re-read the current CSS Text Level 3 mapping algorithm and inspect the existing `WhiteSpace` modes, whitespace normalization, transform/resource API, line wrapping and crosswalk code.
 
-**Target and scope:** extend standalone `text-transform: full-width` to cover the Unicode 17.0.0 `<wide>` and `<narrow>` decomposition mappings required by the CSS Text rule, beyond the existing printable-ASCII range. Use generated, checked-in data pinned to the UCD version; preserve the existing ASCII mapping and U+0020 behavior. Keep `none`, `uppercase`, CSS-wide keywords and original DOM/copy text unchanged. Do not add `full-size-kana`, combined keywords or transformations for editable controls/placeholders.
+**Target and scope:** implement the CSS Text U+0020 → U+3000 mapping only in supported modes that preserve spaces (`pre`, `pre-wrap`, and `break-spaces`), if the current normative rule confirms that boundary. Keep collapsed-space modes unchanged. Preserve full-width's existing ASCII and 131 Unicode mappings. Do not broaden other whitespace transformations or add unsupported `white-space` values.
 
-**Invariants:** preserve original text, script reads, source selection offsets and plain-text copy; rendered layout and paint use the transformed string; rendered ranges map to source grapheme ranges, including when a mapping changes grapheme boundaries without changing aggregate byte/scalar counts; wrapping, shaping, link hits, finite geometry and inherited cascade remain stable. Reuse existing output/crosswalk limits and atomic untransformed fallback. Pin generated mappings to the declared Unicode version and do not add an unbounded cache or duplicate render-path transformation logic.
+**Invariants:** script-visible and copied text remain original; rendered ranges map to source graphemes; line breaking, selection, caret behavior, inheritance and whole-resource budget fallback remain bounded and stable. Do not transform collapsed whitespace or apply the preserved-space mapping in modes that collapse U+0020.
 
-**Evidence:** add failing generated-table/data and source-range regressions first. Cover representative full-width punctuation, kana/voicing and other UCD width mappings, unchanged spaces and characters without width mappings, byte/grapheme translation, wrapping, shaped/fallback selection, original copy, link hits and budget fallback. Verify generated output reproducibly from pinned data. Run focused style/text/layout/paint/scene/interaction/engine suites, applicable locked toolchains, the full local gate, formatting, complete diff review and no-CI guard. Do not claim native pixels or performance improvement without measurements. Commit one coherent source/evidence change and obtain exact-SHA GPT-6 Luna High review before another commit.
+**Evidence:** first add style/layout/text-source regressions proving the current behavior fails the normative preserved-space case and that collapsed modes remain unchanged. Cover all currently supported preserved-space modes, source/rendered range mapping, wrapping/caret/copy, and budget fallback. Run the focused style/text/layout/interaction/engine suites, the full local gate, formatting, diff checks and no-CI guard. Obtain exact-SHA GPT-6 Luna High review after each commit before the next.
 
-**Non-goals:** `full-size-kana`, combined transform keywords, other `text-transform` values, locale tailoring, editable controls/placeholders, full CSS Text/CSS Level 3 conformance, external scripts, hosted CI or PR publication.
+**Non-goals:** `full-size-kana`, other `text-transform` values, additional whitespace modes, CSS 3.0 conformance, native platform code, external-page scripts, hosted CI or PR publication.
 
-**Stop condition:** finish this bounded increment only with deterministic generated data, tests and exact-SHA review. Before another source commit or stopping, update and commit this handover with exact source/review/check results, observations, remaining verification limits and the next bounded target. Exact-review the handover commit before beginning the planned source change. Do not push/open a PR; keep hosted CI absent and preserve unrelated worktree entries.
+### Invariants and PR / CI constraints
 
-### PR / CI constraints
-
+- No `unsafe` Rust in engine crates; preserve source text, bounded memory and thread ownership contracts.
 - Do not push or create a pull request without explicit human instruction.
-- Keep `.github/workflows/` absent.
-- Preserve the unrelated `.gitignore`, archive and `reference/` state.
-- The next source commit must wait for exact-SHA GPT-6 Luna High review of the handover commit. Record that review and commit SHA in the following handover update.
+- Keep `.github/workflows/` absent and preserve the unrelated `.gitignore`, archive and `reference/` worktree state.
+- Do not start the next source commit until this handover commit receives exact-SHA GPT-6 Luna High ACCEPT.
 
 ## Historical handover — 2026-11-02 (superseded: KeyboardEvent plan)
 
