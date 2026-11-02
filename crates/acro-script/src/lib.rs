@@ -14519,8 +14519,8 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
 
         assert_eq!(
-            runtime.evaluate(r#"const primitives = [0, false, 'options', 1n, Symbol('options')]; const rejects = Constructor => primitives.every(value => { try { new Constructor('event', value); return false; } catch (error) { return error instanceof TypeError; } }); const callable = function() {}; callable.bubbles = true; callable.detail = 23; callable.view = null; callable.pointerId = 9; const constructors = [Event, UIEvent, KeyboardEvent, FocusEvent, MouseEvent, PointerEvent, CustomEvent]; const nullDefaults = constructors.every(Constructor => { try { new Constructor('null', null); new Constructor('undefined', undefined); return true; } catch (_) { return false; } }); const baseCallable = new Event('base', callable); const customCallable = new CustomEvent('custom', callable); const mouseCallable = new MouseEvent('mouse', callable); const pointerCallable = new PointerEvent('pointer', callable); const focusCallable = new FocusEvent('focus', callable); const nullBase = new Event('base-null', null); const undefinedBase = new Event('base-undefined', undefined); const nullCustom = new CustomEvent('custom-null', null); const undefinedCustom = new CustomEvent('custom-undefined', undefined); [constructors.every(rejects), baseCallable.bubbles, customCallable.bubbles, customCallable.detail, mouseCallable.bubbles, mouseCallable.detail, pointerCallable.bubbles, pointerCallable.detail, pointerCallable.pointerId, focusCallable.bubbles, focusCallable.detail, focusCallable.relatedTarget === null, nullBase.bubbles, undefinedBase.bubbles, nullCustom.detail === null, undefinedCustom.detail === null, nullDefaults].join('|')"#),
-            Ok(ScriptValue::String("true|true|true|23|true|23|true|23|9|true|23|true|false|false|true|true|true".into()))
+            runtime.evaluate(r#"const primitives = [0, false, 'options', 1n, Symbol('options')]; const rejects = Constructor => primitives.every(value => { try { new Constructor('event', value); return false; } catch (error) { return error instanceof TypeError; } }); const callable = function() {}; callable.bubbles = true; callable.detail = 23; callable.view = null; callable.pointerId = 9; const constructors = [Event, UIEvent, KeyboardEvent, FocusEvent, InputEvent, MouseEvent, PointerEvent, CustomEvent]; const nullDefaults = constructors.every(Constructor => { try { new Constructor('null', null); new Constructor('undefined', undefined); return true; } catch (_) { return false; } }); const baseCallable = new Event('base', callable); const customCallable = new CustomEvent('custom', callable); const mouseCallable = new MouseEvent('mouse', callable); const pointerCallable = new PointerEvent('pointer', callable); const focusCallable = new FocusEvent('focus', callable); const inputCallable = new InputEvent('input', callable); const nullBase = new Event('base-null', null); const undefinedBase = new Event('base-undefined', undefined); const nullCustom = new CustomEvent('custom-null', null); const undefinedCustom = new CustomEvent('custom-undefined', undefined); [constructors.every(rejects), baseCallable.bubbles, customCallable.bubbles, customCallable.detail, mouseCallable.bubbles, mouseCallable.detail, pointerCallable.bubbles, pointerCallable.detail, pointerCallable.pointerId, focusCallable.bubbles, focusCallable.detail, focusCallable.relatedTarget === null, inputCallable.bubbles, inputCallable.detail, inputCallable.data === null, inputCallable.inputType, inputCallable.isComposing, nullBase.bubbles, undefinedBase.bubbles, nullCustom.detail === null, undefinedCustom.detail === null, nullDefaults].join('|')"#),
+            Ok(ScriptValue::String("true|true|true|23|true|23|true|23|9|true|23|true|true|23|true||false|false|false|true|true|true".into()))
         );
     }
 
@@ -14795,6 +14795,89 @@ mod tests {
         assert_eq!(
             runtime.evaluate(r#"const currentTarget = document.getElementById('current'); try { new FocusEvent('stale', { relatedTarget: staleTarget }); false; } catch (error) { error instanceof TypeError; }"#),
             Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn input_event_constructor_matches_bounded_webidl_surface() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"
+              const action = document.getElementById('action');
+              const defaults = new InputEvent('default');
+              const event = new InputEvent('input', {
+                bubbles: true, cancelable: true, composed: true,
+                detail: 8, view: null, data: '東京', isComposing: true, inputType: 'insertText'
+              });
+              const converted = new InputEvent('converted', {
+                data: { toString() { return 'typed'; } },
+                inputType: { toString() { return 'insertReplacementText'; } }
+              });
+              const order = [];
+              const init = {};
+              for (const key of ['bubbles','cancelable','composed','detail','view','data','isComposing','inputType']) {
+                Object.defineProperty(init, key, { get() {
+                  order.push(key);
+                  return key === 'detail' ? 7 : key === 'view' || key === 'data' ? null :
+                    key === 'inputType' ? 'deleteContentBackward' : false;
+                } });
+              }
+              const ordered = new InputEvent('ordered', init);
+              const conversionOrder = [];
+              const conversionInit = {};
+              for (const key of ['data','isComposing','inputType']) Object.defineProperty(conversionInit, key, {
+                get() { conversionOrder.push(key); return key === 'data' ? Symbol('data') : false; }
+              });
+              let conversionError;
+              try { new InputEvent('conversion-error', conversionInit); }
+              catch (error) { conversionError = error; }
+              const rejectsSymbol = (() => { try { new InputEvent('symbol', { inputType: Symbol('inputType') }); return false; }
+                catch (error) { return error instanceof TypeError; } })();
+              const normalizedData = new InputEvent('well-formed', { data: '\ud800' }).data === '\ufffd';
+              const fields = ['data','isComposing','inputType'];
+              const descriptors = fields.every(key => {
+                const descriptor = Object.getOwnPropertyDescriptor(InputEvent.prototype, key);
+                return descriptor && typeof descriptor.get === 'function' && descriptor.set === undefined;
+              });
+              const invalidBrands = fields.every(key => {
+                try { Object.getOwnPropertyDescriptor(InputEvent.prototype, key).get.call({}); return false; }
+                catch (error) { return error instanceof TypeError; }
+              });
+              const missingNew = (() => { try { InputEvent('input'); return false; }
+                catch (error) { return error instanceof TypeError; } })();
+              const missingType = (() => { try { new InputEvent(); return false; }
+                catch (error) { return error instanceof TypeError; } })();
+              class DerivedInputEvent extends InputEvent {}
+              const derived = new DerivedInputEvent('derived');
+              const dispatched = new InputEvent('custom-input', { bubbles: true, cancelable: true, data: 'edit' });
+              let observedDispatch = false;
+              action.addEventListener('custom-input', received => {
+                observedDispatch = received === dispatched && received instanceof InputEvent
+                  && !received.isTrusted && received.data === 'edit';
+                received.preventDefault();
+              });
+              const dispatchResult = action.dispatchEvent(dispatched);
+              [typeof InputEvent === 'function', event instanceof InputEvent && event instanceof UIEvent
+                && !(event instanceof MouseEvent), Object.getPrototypeOf(InputEvent.prototype) === UIEvent.prototype,
+                Object.prototype.toString.call(event), event.data, event.isComposing, event.inputType,
+                event.detail, event.view === null,
+                converted.data === 'typed' && converted.inputType === 'insertReplacementText',
+                defaults.data === null && defaults.isComposing === false && defaults.inputType === '',
+                new InputEvent('null-data', { data: null }).data === null
+                  && new InputEvent('undefined-data', { data: undefined }).data === null
+                  && new InputEvent('null-init', null).data === null,
+                ordered.data === null && !ordered.isComposing && ordered.inputType === 'deleteContentBackward',
+                order.join(','), conversionError instanceof TypeError, conversionOrder.join(','), rejectsSymbol,
+                normalizedData, descriptors && invalidBrands,
+                missingNew, missingType, derived instanceof DerivedInputEvent && derived instanceof InputEvent
+                  && derived instanceof UIEvent, dispatchResult, observedDispatch,
+                dispatched.defaultPrevented && dispatched.target === action && dispatched.currentTarget === null
+                  && !dispatched.isTrusted].join('|')
+            "#),
+            Ok(ScriptValue::String("true|true|true|[object InputEvent]|東京|true|insertText|8|true|true|true|true|true|bubbles,cancelable,composed,detail,view,data,isComposing,inputType|true|data|true|true|true|true|true|true|false|true|true".into()))
         );
     }
 

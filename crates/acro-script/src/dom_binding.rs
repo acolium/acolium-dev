@@ -3440,6 +3440,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const stringCharCodeAt = String.prototype.charCodeAt;
   const stringCodePointAt = String.prototype.codePointAt;
   const stringSlice = String.prototype.slice;
+  const stringToWellFormed = String.prototype.toWellFormed;
   const stringIndexArguments = [undefined];
   const codeUnitAt = (value, index) => {
     stringIndexArguments[0] = index;
@@ -3515,6 +3516,7 @@ const DOM_BOOTSTRAP: &str = r#"
     if (typeof value === "symbol") throw new TypeErrorCtor("Cannot convert a Symbol value to a string");
     return `${value}`;
   };
+  const toUSVString = value => apply(stringToWellFormed, toDOMString(value), []);
   const boundedEventType = value => {
     const type = toDOMString(value);
     if (type.length > maxEventTypeBytes) {
@@ -3587,6 +3589,13 @@ const DOM_BOOTSTRAP: &str = r#"
     const state = apply(weakMapGet, specializedEventStates, [event]);
     if (state === undefined || state.isFocusEvent !== true) {
       throw new TypeErrorCtor("Invalid FocusEvent receiver");
+    }
+    return state;
+  };
+  const inputEventStateFor = event => {
+    const state = apply(weakMapGet, specializedEventStates, [event]);
+    if (state === undefined || state.isInputEvent !== true) {
+      throw new TypeErrorCtor("Invalid InputEvent receiver");
     }
     return state;
   };
@@ -3735,6 +3744,25 @@ const DOM_BOOTSTRAP: &str = r#"
   objectDefineProperties(FocusEvent.prototype, {
     relatedTarget: { enumerable: true, configurable: true, get() { return focusEventStateFor(this).relatedTarget; } },
     [Symbol.toStringTag]: { configurable: true, value: "FocusEvent" },
+  });
+  class InputEvent extends UIEvent {
+    constructor(type, eventInitDict = undefined) {
+      if (arguments.length === 0) throw new TypeErrorCtor("InputEvent requires a type");
+      super(type, eventInitDict);
+      const dictionary = eventInitDictionary(eventInitDict);
+      const state = uiEventStateFor(this);
+      state.isInputEvent = true;
+      const data = eventInitMember(dictionary, "data", null);
+      state.data = data === null ? null : toUSVString(data);
+      state.isComposing = !!eventInitMember(dictionary, "isComposing", false);
+      state.inputType = toDOMString(eventInitMember(dictionary, "inputType", ""));
+    }
+  }
+  objectDefineProperties(InputEvent.prototype, {
+    data: { enumerable: true, configurable: true, get() { return inputEventStateFor(this).data; } },
+    isComposing: { enumerable: true, configurable: true, get() { return inputEventStateFor(this).isComposing; } },
+    inputType: { enumerable: true, configurable: true, get() { return inputEventStateFor(this).inputType; } },
+    [Symbol.toStringTag]: { configurable: true, value: "InputEvent" },
   });
   class KeyboardEvent extends UIEvent {
     constructor(type, eventInitDict = undefined) {
@@ -3940,6 +3968,7 @@ const DOM_BOOTSTRAP: &str = r#"
     Event: { configurable: true, writable: true, value: Event },
     UIEvent: { configurable: true, writable: true, value: UIEvent },
     FocusEvent: { configurable: true, writable: true, value: FocusEvent },
+    InputEvent: { configurable: true, writable: true, value: InputEvent },
     KeyboardEvent: { configurable: true, writable: true, value: KeyboardEvent },
     MouseEvent: { configurable: true, writable: true, value: MouseEvent },
     PointerEvent: { configurable: true, writable: true, value: PointerEvent },
