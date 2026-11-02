@@ -2312,15 +2312,18 @@ fn layout_document_with_tab_refinement_limit(
                             flow.flush_pending_margin();
                             flow.mark_block_content();
                         }
-                        let (source, rendered_text) =
-                            if style.text_transform == acro_style::TextTransform::Uppercase {
+                        let (source, rendered_text) = match style.text_transform {
+                            acro_style::TextTransform::None => text_sources
+                                .push_shared(Arc::clone(text))
+                                .map(|source| (source, None)),
+                            acro_style::TextTransform::Uppercase => {
                                 text_sources.push_uppercase_shared(Arc::clone(text))
-                            } else {
-                                text_sources
-                                    .push_shared(Arc::clone(text))
-                                    .map(|source| (source, None))
                             }
-                            .map_err(|_| LayoutError::TooManyTextResources)?;
+                            acro_style::TextTransform::FullWidth => {
+                                text_sources.push_full_width_ascii_shared(Arc::clone(text))
+                            }
+                        }
+                        .map_err(|_| LayoutError::TooManyTextResources)?;
                         if style.visibility == Visibility::Visible {
                             output.copy_text_nodes.push(CopyTextNode {
                                 node: node_id,
@@ -11878,6 +11881,7 @@ mod tests {
     }
 
     struct FixedMeasurer;
+    struct FullWidthMeasurer;
     struct ZeroWidthFormatMeasurer;
     struct TabBoundaryMeasurer;
     struct LigatureMeasurer {
@@ -13614,6 +13618,68 @@ mod tests {
     }
 
     #[test]
+    fn full_width_ascii_layout_measures_rendered_text_and_keeps_source_ranges() {
+        let document = parse(
+            "<div style='width:16px;text-transform:full-width;overflow-wrap:anywhere'>!~</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(80.0, 40.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        let fragment = &layout.text[0];
+        assert_eq!(fragment.range, TextRange { start: 0, len: 3 });
+        assert_eq!(layout.text[1].range, TextRange { start: 3, len: 3 });
+        assert_eq!(fragment.rect.size.width, 16.0);
+        assert_eq!(layout.text_sources.source(fragment.source), Some("!~"));
+        assert_eq!(
+            layout.text_sources.rendered_source(fragment.source),
+            Some("！～")
+        );
+        assert_ne!(layout.text[0].rect.origin.y, layout.text[1].rect.origin.y);
+        assert_eq!(
+            layout
+                .text_sources
+                .source_range_for_rendered(fragment.source, layout.text[1].range),
+            Some(TextRange { start: 1, len: 1 })
+        );
+    }
+
+    #[test]
+    fn full_width_text_transform_does_not_change_input_placeholder() {
+        let document =
+            parse("<input id='field' placeholder='hint' style='text-transform:full-width'>")
+                .unwrap();
+        let input = node_with_id(&document, "field");
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 40.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input)
+            .expect("focused placeholder renders");
+
+        assert_eq!(layout.text_sources.source(fragment.source), Some("hint"));
+        assert_eq!(
+            layout.text_sources.rendered_source(fragment.source),
+            Some("hint")
+        );
+    }
+
+    #[test]
     fn letter_spacing_reaches_shaped_paint_and_fallback_line_planning() {
         let document = parse(
             "<span style='letter-spacing:2px'>AB</span><span style='letter-spacing:normal'>AB</span><span>AB</span>",
@@ -14690,6 +14756,22 @@ mod tests {
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {
             Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
+
+    impl TextMeasurer for FullWidthMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            let width = text
+                .chars()
+                .map(|character| {
+                    if character.is_ascii() {
+                        font_size * 0.5
+                    } else {
+                        font_size
+                    }
+                })
+                .sum();
+            Size::new(width, font_size)
         }
     }
 

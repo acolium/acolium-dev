@@ -4268,6 +4268,7 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
                     match value.to_ascii_lowercase().as_str() {
                         "none" => Some(Property::TextTransform(TextTransform::None)),
                         "uppercase" => Some(Property::TextTransform(TextTransform::Uppercase)),
+                        "full-width" => Some(Property::TextTransform(TextTransform::FullWidth)),
                         _ => None,
                     }
                     .into_iter()
@@ -10015,12 +10016,14 @@ mod tests {
     fn parses_bounded_text_transform_values_and_ignores_unsupported_values() {
         assert_eq!(
             parse_declarations(
-                "text-transform:none;text-transform:uppercase;text-transform:UPPERCASE;text-transform:initial;text-transform:inherit;text-transform:unset;text-transform:capitalize;text-transform:lowercase;text-transform:full-width;text-transform:revert"
+                "text-transform:none;text-transform:uppercase;text-transform:UPPERCASE;text-transform:full-width;text-transform:FULL-WIDTH;text-transform:uppercase full-width;text-transform:initial;text-transform:inherit;text-transform:unset;text-transform:capitalize;text-transform:lowercase;text-transform:full-size-kana;text-transform:revert"
             ),
             [
                 Property::TextTransform(TextTransform::None),
                 Property::TextTransform(TextTransform::Uppercase),
                 Property::TextTransform(TextTransform::Uppercase),
+                Property::TextTransform(TextTransform::FullWidth),
+                Property::TextTransform(TextTransform::FullWidth),
                 Property::TextTransform(TextTransform::None),
                 Property::TextTransformInherit,
                 Property::TextTransformInherit,

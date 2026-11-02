@@ -47,6 +47,20 @@ struct TextTransformCheckpoint {
     rendered_offset: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TextTransformKind {
+    Identity,
+    UnicodeUppercase,
+    PrintableAsciiFullWidth,
+}
+
+#[derive(Clone, Copy)]
+enum CharacterMapping {
+    Identity,
+    Scalar(char),
+    String(&'static str),
+}
+
 #[derive(Clone, Copy, Debug)]
 struct TextMappingSpan {
     source_start: usize,
@@ -60,6 +74,7 @@ pub struct TextRangeMapper<'a> {
     source: &'a str,
     rendered: &'a str,
     crosswalk: &'a [TextTransformCheckpoint],
+    transform: TextTransformKind,
     source_graphemes: unicode_segmentation::Graphemes<'a>,
     source_cursor: usize,
     rendered_cursor: usize,
@@ -80,10 +95,22 @@ impl TextRangeMapper<'_> {
                 .pending
                 .is_some_and(|span| span.rendered_start <= start && end <= span.rendered_end)
         {
-            return map_rendered_range_to_source(self.source, self.rendered, self.crosswalk, range);
+            return map_rendered_range_to_source(
+                self.source,
+                self.rendered,
+                self.crosswalk,
+                self.transform,
+                range,
+            );
         }
         if start == end {
-            return map_rendered_range_to_source(self.source, self.rendered, self.crosswalk, range);
+            return map_rendered_range_to_source(
+                self.source,
+                self.rendered,
+                self.crosswalk,
+                self.transform,
+                range,
+            );
         }
 
         let mut mapped_start = None;
@@ -96,8 +123,8 @@ impl TextRangeMapper<'_> {
                     let source_start = self.source_cursor;
                     let source_end = source_start.checked_add(grapheme.len())?;
                     let rendered_start = self.rendered_cursor;
-                    let rendered_end =
-                        rendered_start.checked_add(uppercase_grapheme_metrics(grapheme).0)?;
+                    let rendered_end = rendered_start
+                        .checked_add(transformed_grapheme_metrics(grapheme, self.transform).0)?;
                     let span = TextMappingSpan {
                         source_start,
                         source_end,
@@ -1570,6 +1597,7 @@ enum TextSource {
         source: Arc<str>,
         rendered: Arc<str>,
         crosswalk: Arc<[TextTransformCheckpoint]>,
+        transform: TextTransformKind,
     },
 }
 
@@ -1627,33 +1655,52 @@ impl TextSource {
         let source = self.as_str();
         let rendered = self.rendered_str();
         rendered.get(start..end)?;
-        let crosswalk = match self {
-            Self::TransformedShared { crosswalk, .. } => crosswalk.as_ref(),
-            Self::Owned(_) | Self::Shared(_) => &[],
+        let (crosswalk, transform) = match self {
+            Self::TransformedShared {
+                crosswalk,
+                transform,
+                ..
+            } => (crosswalk.as_ref(), *transform),
+            Self::Owned(_) | Self::Shared(_) => (&[][..], TextTransformKind::Identity),
         };
-        map_rendered_range_to_source(source, rendered, crosswalk, range)
+        map_rendered_range_to_source(source, rendered, crosswalk, transform, range)
     }
 
     fn rendered_range_for_source(&self, range: TextRange) -> Option<TextRange> {
         let start = usize::try_from(range.start).ok()?;
         let end = start.checked_add(usize::try_from(range.len).ok()?)?;
         self.as_str().get(start..end)?;
-        let crosswalk = match self {
-            Self::TransformedShared { crosswalk, .. } => crosswalk.as_ref(),
-            Self::Owned(_) | Self::Shared(_) => &[],
+        let (crosswalk, transform) = match self {
+            Self::TransformedShared {
+                crosswalk,
+                transform,
+                ..
+            } => (crosswalk.as_ref(), *transform),
+            Self::Owned(_) | Self::Shared(_) => (&[][..], TextTransformKind::Identity),
         };
-        map_source_range_to_rendered(self.as_str(), self.rendered_str(), crosswalk, range)
+        map_source_range_to_rendered(
+            self.as_str(),
+            self.rendered_str(),
+            crosswalk,
+            transform,
+            range,
+        )
     }
 
     fn range_mapper(&self, rendered_offset: u32) -> Option<TextRangeMapper<'_>> {
-        let crosswalk = match self {
-            Self::TransformedShared { crosswalk, .. } => crosswalk.as_ref(),
-            Self::Owned(_) | Self::Shared(_) => &[],
+        let (crosswalk, transform) = match self {
+            Self::TransformedShared {
+                crosswalk,
+                transform,
+                ..
+            } => (crosswalk.as_ref(), *transform),
+            Self::Owned(_) | Self::Shared(_) => (&[][..], TextTransformKind::Identity),
         };
         TextRangeMapper::new(
             self.as_str(),
             self.rendered_str(),
             crosswalk,
+            transform,
             rendered_offset as usize,
         )
     }
@@ -1664,6 +1711,7 @@ impl<'a> TextRangeMapper<'a> {
         source: &'a str,
         rendered: &'a str,
         crosswalk: &'a [TextTransformCheckpoint],
+        transform: TextTransformKind,
         rendered_offset: usize,
     ) -> Option<Self> {
         rendered.get(rendered_offset..)?;
@@ -1678,6 +1726,7 @@ impl<'a> TextRangeMapper<'a> {
             source,
             rendered,
             crosswalk,
+            transform,
             source_graphemes: source.get(source_cursor..)?.graphemes(true),
             source_cursor,
             rendered_cursor,
@@ -1927,9 +1976,29 @@ impl TextResourcesBuilder {
         &mut self,
         source: Arc<str>,
     ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_transform_shared(source, TextTransformKind::UnicodeUppercase)
+    }
+
+    /// Adds the bounded printable-ASCII full-width mapping when its budgets permit.
+    ///
+    /// The returned rendering is absent when no character changes or the whole transformation
+    /// would exceed the retained rendered-text or range-crosswalk budget.
+    pub fn push_full_width_ascii_shared(
+        &mut self,
+        source: Arc<str>,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_transform_shared(source, TextTransformKind::PrintableAsciiFullWidth)
+    }
+
+    fn push_transform_shared(
+        &mut self,
+        source: Arc<str>,
+        transform: TextTransformKind,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
         let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
-        let transformed = prepare_unicode_uppercase(
+        let transformed = prepare_text_transform(
             &source,
+            transform,
             MAX_RENDERED_TEXT_BYTES_PER_RESOURCE,
             MAX_RENDERED_TEXT_BYTES_PER_COLLECTION.saturating_sub(self.rendered_source_bytes),
             MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION.saturating_sub(self.crosswalk_bytes),
@@ -1945,6 +2014,7 @@ impl TextResourcesBuilder {
                 source,
                 rendered: Arc::clone(&rendered),
                 crosswalk,
+                transform,
             });
             Ok((id, Some(rendered)))
         } else {
@@ -1960,8 +2030,10 @@ impl TextResourcesBuilder {
         rendered: Arc<str>,
     ) -> Result<TextResourceId, TextResourceError> {
         let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
-        let Some((expected, crosswalk)) = prepare_unicode_uppercase(
+        let transform = TextTransformKind::UnicodeUppercase;
+        let Some((expected, crosswalk)) = prepare_text_transform(
             &source,
+            transform,
             MAX_RENDERED_TEXT_BYTES_PER_RESOURCE,
             MAX_RENDERED_TEXT_BYTES_PER_COLLECTION.saturating_sub(self.rendered_source_bytes),
             MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION.saturating_sub(self.crosswalk_bytes),
@@ -1981,6 +2053,7 @@ impl TextResourcesBuilder {
             source,
             rendered,
             crosswalk,
+            transform,
         });
         Ok(id)
     }
@@ -2042,20 +2115,51 @@ fn uppercase_mapping(character: char) -> Option<&'static str> {
         .map(|index| unicode_uppercase_data::UNICODE_17_UPPERCASE[index].1)
 }
 
-fn uppercase_grapheme_metrics(grapheme: &str) -> (usize, usize, bool, bool) {
+fn map_character(character: char, transform: TextTransformKind) -> CharacterMapping {
+    match transform {
+        TextTransformKind::Identity => CharacterMapping::Identity,
+        TextTransformKind::UnicodeUppercase => uppercase_mapping(character)
+            .map(CharacterMapping::String)
+            .unwrap_or(CharacterMapping::Identity),
+        TextTransformKind::PrintableAsciiFullWidth => {
+            if ('!'..='~').contains(&character) {
+                let code_point = u32::from(character) + 0xfee0;
+                char::from_u32(code_point)
+                    .map(CharacterMapping::Scalar)
+                    .unwrap_or(CharacterMapping::Identity)
+            } else {
+                CharacterMapping::Identity
+            }
+        }
+    }
+}
+
+fn transformed_grapheme_metrics(
+    grapheme: &str,
+    transform: TextTransformKind,
+) -> (usize, usize, bool, bool) {
     let mut rendered_bytes = 0usize;
     let mut rendered_scalars = 0usize;
     let mut changed = false;
     let mut has_non_ascii_mapping = false;
     for character in grapheme.chars() {
-        if let Some(mapping) = uppercase_mapping(character) {
-            rendered_bytes = rendered_bytes.saturating_add(mapping.len());
-            rendered_scalars = rendered_scalars.saturating_add(mapping.chars().count());
-            changed = true;
-            has_non_ascii_mapping |= !character.is_ascii();
-        } else {
-            rendered_bytes = rendered_bytes.saturating_add(character.len_utf8());
-            rendered_scalars = rendered_scalars.saturating_add(1);
+        match map_character(character, transform) {
+            CharacterMapping::Identity => {
+                rendered_bytes = rendered_bytes.saturating_add(character.len_utf8());
+                rendered_scalars = rendered_scalars.saturating_add(1);
+            }
+            CharacterMapping::Scalar(mapped) => {
+                rendered_bytes = rendered_bytes.saturating_add(mapped.len_utf8());
+                rendered_scalars = rendered_scalars.saturating_add(1);
+                changed = true;
+                has_non_ascii_mapping |= !character.is_ascii();
+            }
+            CharacterMapping::String(mapping) => {
+                rendered_bytes = rendered_bytes.saturating_add(mapping.len());
+                rendered_scalars = rendered_scalars.saturating_add(mapping.chars().count());
+                changed = true;
+                has_non_ascii_mapping |= !character.is_ascii();
+            }
         }
     }
     (
@@ -2066,18 +2170,23 @@ fn uppercase_grapheme_metrics(grapheme: &str) -> (usize, usize, bool, bool) {
     )
 }
 
-fn append_uppercase_grapheme(grapheme: &str, rendered: &mut String) {
+fn append_transformed_grapheme(
+    grapheme: &str,
+    transform: TextTransformKind,
+    rendered: &mut String,
+) {
     for character in grapheme.chars() {
-        if let Some(mapping) = uppercase_mapping(character) {
-            rendered.push_str(mapping);
-        } else {
-            rendered.push(character);
+        match map_character(character, transform) {
+            CharacterMapping::Identity => rendered.push(character),
+            CharacterMapping::Scalar(mapped) => rendered.push(mapped),
+            CharacterMapping::String(mapping) => rendered.push_str(mapping),
         }
     }
 }
 
-fn prepare_unicode_uppercase(
+fn prepare_text_transform(
     source: &str,
+    transform: TextTransformKind,
     maximum_resource_bytes: usize,
     remaining_collection_bytes: usize,
     remaining_crosswalk_bytes: usize,
@@ -2090,7 +2199,7 @@ fn prepare_unicode_uppercase(
     for grapheme in source.graphemes(true) {
         grapheme_count = grapheme_count.saturating_add(1);
         let (grapheme_bytes, grapheme_scalars, grapheme_changed, has_non_ascii_mapping) =
-            uppercase_grapheme_metrics(grapheme);
+            transformed_grapheme_metrics(grapheme, transform);
         rendered_bytes = rendered_bytes.checked_add(grapheme_bytes)?;
         changed |= grapheme_changed;
         requires_crosswalk |= grapheme_bytes != grapheme.len()
@@ -2124,7 +2233,7 @@ fn prepare_unicode_uppercase(
     }
     let mut source_offset = 0usize;
     for (index, grapheme) in source.graphemes(true).enumerate() {
-        append_uppercase_grapheme(grapheme, &mut rendered);
+        append_transformed_grapheme(grapheme, transform, &mut rendered);
         source_offset = source_offset.checked_add(grapheme.len())?;
         if requires_crosswalk && (index + 1) % TEXT_TRANSFORM_CHECKPOINT_GRAPHEMES == 0 {
             crosswalk.push(TextTransformCheckpoint {
@@ -2143,6 +2252,7 @@ fn map_rendered_range_to_source(
     source: &str,
     rendered: &str,
     crosswalk: &[TextTransformCheckpoint],
+    transform: TextTransformKind,
     range: TextRange,
 ) -> Option<TextRange> {
     let start = usize::try_from(range.start).ok()?;
@@ -2152,7 +2262,7 @@ fn map_rendered_range_to_source(
         return Some(range);
     }
     if start == end {
-        let source_offset = source_offset_for_rendered(source, crosswalk, start)?;
+        let source_offset = source_offset_for_rendered(source, crosswalk, transform, start)?;
         return Some(TextRange {
             start: u32::try_from(source_offset).ok()?,
             len: 0,
@@ -2173,7 +2283,8 @@ fn map_rendered_range_to_source(
     for (relative_start, grapheme) in source[source_base..].grapheme_indices(true) {
         let grapheme_start = source_base + relative_start;
         let grapheme_end = grapheme_start.checked_add(grapheme.len())?;
-        let rendered_end = rendered_cursor.checked_add(uppercase_grapheme_metrics(grapheme).0)?;
+        let rendered_end =
+            rendered_cursor.checked_add(transformed_grapheme_metrics(grapheme, transform).0)?;
         if rendered_end > start && rendered_cursor < end {
             mapped_start.get_or_insert(grapheme_start);
             mapped_end = Some(grapheme_end);
@@ -2195,6 +2306,7 @@ fn map_source_range_to_rendered(
     source: &str,
     rendered: &str,
     crosswalk: &[TextTransformCheckpoint],
+    transform: TextTransformKind,
     range: TextRange,
 ) -> Option<TextRange> {
     let start = usize::try_from(range.start).ok()?;
@@ -2203,8 +2315,8 @@ fn map_source_range_to_rendered(
     if crosswalk.is_empty() {
         return Some(range);
     }
-    let rendered_start = rendered_offset_for_source(source, crosswalk, start)?;
-    let rendered_end = rendered_offset_for_source(source, crosswalk, end)?;
+    let rendered_start = rendered_offset_for_source(source, crosswalk, transform, start)?;
+    let rendered_end = rendered_offset_for_source(source, crosswalk, transform, end)?;
     let rendered_range = TextRange {
         start: u32::try_from(rendered_start).ok()?,
         len: u32::try_from(rendered_end.checked_sub(rendered_start)?).ok()?,
@@ -2218,6 +2330,7 @@ fn map_source_range_to_rendered(
 fn source_offset_for_rendered(
     source: &str,
     crosswalk: &[TextTransformCheckpoint],
+    transform: TextTransformKind,
     offset: usize,
 ) -> Option<usize> {
     let checkpoint_index =
@@ -2233,7 +2346,8 @@ fn source_offset_for_rendered(
     }
     for grapheme in source[source_cursor..].graphemes(true) {
         let source_end = source_cursor.checked_add(grapheme.len())?;
-        let rendered_end = rendered_cursor.checked_add(uppercase_grapheme_metrics(grapheme).0)?;
+        let rendered_end =
+            rendered_cursor.checked_add(transformed_grapheme_metrics(grapheme, transform).0)?;
         if offset == rendered_end {
             return Some(source_end);
         }
@@ -2249,6 +2363,7 @@ fn source_offset_for_rendered(
 fn rendered_offset_for_source(
     source: &str,
     crosswalk: &[TextTransformCheckpoint],
+    transform: TextTransformKind,
     offset: usize,
 ) -> Option<usize> {
     let checkpoint_index =
@@ -2264,7 +2379,8 @@ fn rendered_offset_for_source(
     }
     for grapheme in source[source_cursor..].graphemes(true) {
         let source_end = source_cursor.checked_add(grapheme.len())?;
-        rendered_cursor = rendered_cursor.checked_add(uppercase_grapheme_metrics(grapheme).0)?;
+        rendered_cursor =
+            rendered_cursor.checked_add(transformed_grapheme_metrics(grapheme, transform).0)?;
         if offset == source_end {
             return Some(rendered_cursor);
         }
@@ -2411,6 +2527,81 @@ mod tests {
         assert_eq!(
             resources.source_range_for_rendered(source, TextRange { start: 3, len: 2 }),
             Some(TextRange { start: 3, len: 3 })
+        );
+    }
+
+    #[test]
+    fn ascii_full_width_mapping_preserves_source_ranges_and_non_ascii() {
+        let original: Arc<str> = Arc::from(" !~Ａé");
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_full_width_ascii_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some(" ！～Ａé"));
+        let resources = builder.finish();
+        assert_eq!(resources.source(source), Some(" !~Ａé"));
+        assert_eq!(resources.rendered_source(source), Some(" ！～Ａé"));
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 1, len: 3 }),
+            Some(TextRange { start: 1, len: 1 })
+        );
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 1, len: 1 }),
+            Some(TextRange { start: 1, len: 3 })
+        );
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 4, len: 3 }),
+            Some(TextRange { start: 2, len: 1 })
+        );
+        assert_eq!(resources.stats().rendered_source_bytes, " ！～Ａé".len());
+    }
+
+    #[test]
+    fn ascii_full_width_maps_every_printable_ascii_character() {
+        let source: String = (0x21..=0x7e)
+            .map(|code_point| char::from_u32(code_point).unwrap())
+            .collect();
+        let expected: String = (0xff01..=0xff5e)
+            .map(|code_point| char::from_u32(code_point).unwrap())
+            .collect();
+        let mut builder = TextResourcesBuilder::default();
+        let (_, rendered) = builder
+            .push_full_width_ascii_shared(Arc::from(source))
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some(expected.as_str()));
+    }
+
+    #[test]
+    fn ascii_full_width_budget_exhaustion_keeps_the_original_source() {
+        let original: Arc<str> = Arc::from("Acrolium 2026!");
+        let mut crosswalk_limited = TextResourcesBuilder {
+            crosswalk_bytes: super::MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+        let (source, rendered) = crosswalk_limited
+            .push_full_width_ascii_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered, None);
+        assert_eq!(
+            crosswalk_limited.rendered_source(source),
+            Some("Acrolium 2026!")
+        );
+
+        let mut rendered_limited = TextResourcesBuilder {
+            rendered_source_bytes: super::MAX_RENDERED_TEXT_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+        let (source, rendered) = rendered_limited
+            .push_full_width_ascii_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered, None);
+        assert_eq!(
+            rendered_limited.rendered_source(source),
+            Some("Acrolium 2026!")
         );
     }
 

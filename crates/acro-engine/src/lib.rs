@@ -416,6 +416,7 @@ mod tests {
     use acro_style::StyleInteractionState;
 
     struct FixedMeasurer;
+    struct FullWidthMeasurer;
 
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {
@@ -423,6 +424,22 @@ mod tests {
                 text.chars().count() as f32 * font_size * 0.5,
                 font_size * 1.2,
             )
+        }
+    }
+
+    impl TextMeasurer for FullWidthMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            let width = text
+                .chars()
+                .map(|character| {
+                    if character.is_ascii() {
+                        font_size * 0.5
+                    } else {
+                        font_size
+                    }
+                })
+                .sum();
+            Size::new(width, font_size * 1.2)
         }
     }
 
@@ -2262,6 +2279,61 @@ mod tests {
         let rects = selection.selection_rects();
         assert_eq!(rects.len(), 1);
         assert_eq!(rects[0].size.width, region.rect.size.width);
+    }
+
+    #[test]
+    fn full_width_ascii_rendering_keeps_link_selection_and_copy_source() {
+        let output = render_html(
+            "<a href='/target' style='text-transform:full-width'>A!~</a>",
+            Size::new(120.0, 40.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+        let fragment = &output.layout.text[0];
+        assert_eq!(fragment.rect.size.width, 48.0);
+        assert_eq!(fragment.range, acro_layout::TextRange { start: 0, len: 9 });
+        assert_eq!(
+            output.layout.text_sources.source(fragment.source),
+            Some("A!~")
+        );
+        assert_eq!(
+            output.layout.text_sources.rendered_source(fragment.source),
+            Some("Ａ！～")
+        );
+
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let region = &scene.text_hit_regions()[0];
+        assert_eq!(region.range, acro_layout::TextRange { start: 0, len: 3 });
+        assert_eq!(
+            region.rendered_range,
+            acro_layout::TextRange { start: 0, len: 9 }
+        );
+        assert_eq!(scene.text_source(region.source), Some("A!~"));
+        assert_eq!(scene.rendered_text_source(region.source), Some("Ａ！～"));
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 120.0, 40.0), Point::default());
+        let start = Point::new(region.rect.origin.x + 1.0, region.rect.origin.y + 5.0);
+        let end = Point::new(
+            region.rect.origin.x + region.rect.size.width - 1.0,
+            region.rect.origin.y + 5.0,
+        );
+        let mut selection = TextSelectionController::default();
+        selection.pointer_down(&scene, viewport, PointerButton::Primary, start, false);
+        selection.pointer_moved(&scene, viewport, end);
+        selection.pointer_up(&scene, viewport, PointerButton::Primary, end, false);
+
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("A!~"));
+        let point = Point::new(
+            region.rect.origin.x + region.rect.size.width * 0.75,
+            region.rect.origin.y + 1.0,
+        );
+        assert_eq!(
+            scene
+                .hit_test_link_and_cursor(point, Point::default())
+                .0
+                .map(|link| link.target.as_ref()),
+            Some("/target")
+        );
     }
 
     #[test]

@@ -6294,6 +6294,95 @@ mod tests {
     }
 
     #[test]
+    fn shaped_ascii_full_width_mapping_keeps_caret_and_selection_in_source_bytes() {
+        let original: Arc<str> = Arc::from("A");
+        let mut resources = TextResourcesBuilder::default();
+        let (source, rendered) = resources
+            .push_full_width_ascii_shared(Arc::clone(&original))
+            .unwrap();
+        assert_eq!(rendered.as_deref(), Some("Ａ"));
+        let shaped = resources
+            .push_shaped(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1).unwrap(),
+                    direction: TextDirection::LeftToRight,
+                    source_range: TextRange { start: 0, len: 3 },
+                    glyphs: vec![ShapedGlyph {
+                        glyph_id: 3,
+                        cluster: TextRange { start: 0, len: 3 },
+                        x_advance: 20.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    }],
+                }],
+                advance: 20.0,
+                line_height: 10.0,
+                ascent: 8.0,
+                descent: 2.0,
+                primary_ascent: 8.0,
+                primary_descent: 2.0,
+            }))
+            .unwrap();
+        let node = NodeId::from_index(0).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node,
+                source,
+                range: TextRange { start: 0, len: 1 },
+                rendered_range: TextRange { start: 0, len: 3 },
+                shaped_text: Some(shaped),
+                rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                cursor: Cursor::Auto,
+                selection_enabled: true,
+                letter_spacing: 0.0,
+                trailing_spacing: 0.0,
+            }],
+            copy_text_nodes: vec![CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: 0,
+                selection_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+
+        let offsets = [
+            hit_text_position(&scene, viewport(), Point::new(1.0, 5.0))
+                .unwrap()
+                .offset,
+            hit_text_position(&scene, viewport(), Point::new(19.0, 5.0))
+                .unwrap()
+                .offset,
+        ];
+        assert_eq!(offsets, [0, 1]);
+        let mut selection = TextSelectionController::default();
+        selection.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+        );
+        selection.pointer_moved(&scene, viewport(), Point::new(19.0, 5.0));
+        selection.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(19.0, 5.0),
+            false,
+        );
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("A"));
+        assert_eq!(
+            selection.selection_rects(),
+            &[Rect::new(0.0, 0.0, 20.0, 10.0)]
+        );
+    }
+
+    #[test]
     fn fallback_uppercase_grapheme_boundary_changes_keep_selection_atomic() {
         let original: Arc<str> = Arc::from("α\u{0345}");
         let mut resources = TextResourcesBuilder::default();
@@ -6362,6 +6451,73 @@ mod tests {
         );
         assert_eq!(
             controller.selection_rects(),
+            &[Rect::new(0.0, 0.0, 20.0, 10.0)]
+        );
+    }
+
+    #[test]
+    fn fallback_ascii_full_width_mapping_keeps_caret_and_copy_in_source_bytes() {
+        let original: Arc<str> = Arc::from("A");
+        let mut resources = TextResourcesBuilder::default();
+        let (source, rendered) = resources
+            .push_full_width_ascii_shared(Arc::clone(&original))
+            .unwrap();
+        assert_eq!(rendered.as_deref(), Some("Ａ"));
+        let node = NodeId::from_index(0).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node,
+                source,
+                range: TextRange { start: 0, len: 1 },
+                rendered_range: TextRange { start: 0, len: 3 },
+                shaped_text: None,
+                rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                cursor: Cursor::Auto,
+                selection_enabled: true,
+                letter_spacing: 0.0,
+                trailing_spacing: 0.0,
+            }],
+            copy_text_nodes: vec![CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: 0,
+                selection_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+
+        let offsets = [
+            hit_text_position(&scene, viewport(), Point::new(1.0, 5.0))
+                .unwrap()
+                .offset,
+            hit_text_position(&scene, viewport(), Point::new(19.0, 5.0))
+                .unwrap()
+                .offset,
+        ];
+        assert_eq!(offsets, [0, 1]);
+        let mut selection = TextSelectionController::default();
+        selection.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+        );
+        selection.pointer_moved(&scene, viewport(), Point::new(19.0, 5.0));
+        selection.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(19.0, 5.0),
+            false,
+        );
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("A"));
+        assert_eq!(
+            selection.selection_rects(),
             &[Rect::new(0.0, 0.0, 20.0, 10.0)]
         );
     }
