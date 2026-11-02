@@ -2398,6 +2398,59 @@ mod tests {
     }
 
     #[test]
+    fn rtl_collapsed_full_width_gap_keeps_hit_caret_selection_and_copy_source() {
+        let output = render_html(
+            "<a href='/target' style='text-transform:full-width'>אב גב</a>",
+            Size::new(120.0, 40.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let regions = scene.text_hit_regions();
+        assert_eq!(regions.len(), 2);
+        assert_eq!(scene.text_source(regions[0].source), Some("אב גב"));
+        assert_eq!(scene.text_source(regions[1].source), Some("אב גב"));
+
+        let gap_midpoint = Point::new(
+            regions[0].rect.origin.x + regions[0].rect.size.width + 8.0,
+            regions[0].rect.origin.y + 5.0,
+        );
+        assert_eq!(
+            scene.hit_test_link(gap_midpoint, Point::default()),
+            Some("/target")
+        );
+
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 120.0, 40.0), Point::default());
+        let mut selection = TextSelectionController::default();
+        selection.pointer_down(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            gap_midpoint,
+            false,
+        );
+        assert!(selection.has_pending_gesture());
+        let end = Point::new(
+            regions[0].rect.origin.x + regions[0].rect.size.width - 1.0,
+            regions[0].rect.origin.y + 5.0,
+        );
+        selection.pointer_moved(&scene, viewport, end);
+        assert_eq!(
+            selection
+                .selection()
+                .map(|selection| selection.anchor.offset),
+            Some(4)
+        );
+        selection.pointer_up(&scene, viewport, PointerButton::Primary, end, false);
+
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("גב"));
+        assert!(selection.selection_rects().iter().any(|rect| {
+            gap_midpoint.x >= rect.origin.x && gap_midpoint.x < rect.origin.x + rect.size.width
+        }));
+    }
+
+    #[test]
     fn retained_scene_selection_crosses_inline_wrappers_and_mixed_direction_text() {
         let output = render_html(
             "<p>before <span>inside <b>bold</b></span> עברית mixed <i>tail</i></p>",
@@ -2433,7 +2486,7 @@ mod tests {
             selection.copy_selection(&scene).as_deref(),
             Some("before inside bold עברית mixed tail")
         );
-        assert_eq!(selection.selection_rects().len(), 2);
+        assert_eq!(selection.selection_rects().len(), 1);
     }
 
     #[test]

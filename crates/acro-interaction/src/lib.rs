@@ -2629,8 +2629,10 @@ fn text_caret_for_region_with_policy(
     let end = start.checked_add(region.range.len as usize)?;
     source.get(start..end)?;
     let local_x = (point.x - region.rect.origin.x).clamp(0.0, region.rect.size.width);
-    let offset = if (region.collapsed_spacing > 0.0
-        && local_x >= region.rect.size.width - region.collapsed_spacing)
+    let leading_collapsed_spacing = region.leading_collapsed_spacing.max(0.0);
+    let offset = if (leading_collapsed_spacing > 0.0 && local_x < leading_collapsed_spacing)
+        || (region.collapsed_spacing > 0.0
+            && local_x >= region.rect.size.width - region.collapsed_spacing)
         || (region.trailing_spacing != 0.0 && local_x >= region.rect.size.width)
     {
         Some(end)
@@ -2644,7 +2646,7 @@ fn text_caret_for_region_with_policy(
                     region.source,
                     region.rendered_range,
                     shaped,
-                    local_x,
+                    local_x - leading_collapsed_spacing,
                 )
             })
             .or_else(|| fallback_source_caret_offset(scene, region, local_x))
@@ -2693,16 +2695,23 @@ fn fallback_source_caret_offset(
         region.range,
         region.rendered_range,
         region.rect.size.width
+            - region.leading_collapsed_spacing.max(0.0)
             - region.trailing_spacing.max(0.0)
             - region.collapsed_spacing.max(0.0),
         region.letter_spacing,
         |range, left, right, is_end| {
             let start = range.start as usize;
             let end = start.saturating_add(range.len as usize);
-            consider_caret(&mut nearest, left, start, x);
+            consider_caret(
+                &mut nearest,
+                left + region.leading_collapsed_spacing.max(0.0),
+                start,
+                x,
+            );
             consider_caret(
                 &mut nearest,
                 right
+                    + region.leading_collapsed_spacing.max(0.0)
                     + if is_end {
                         region.trailing_spacing + region.collapsed_spacing
                     } else {
@@ -3793,24 +3802,41 @@ fn build_selection_rects_with_policy(
             if source_index == start_source
                 && start_offset >= region_end
                 && selection_continues
-                && region.collapsed_spacing > 0.0
+                && (region.leading_collapsed_spacing > 0.0
+                    || region.collapsed_spacing > 0.0
+                    || region.trailing_spacing > 0.0)
             {
-                let rect = Rect::new(
-                    region.rect.origin.x + region.rect.size.width - region.collapsed_spacing,
-                    region.rect.origin.y,
-                    region.collapsed_spacing,
-                    region.rect.size.height,
-                );
-                let Some(rect) = region
-                    .clip_rect
-                    .map_or(Some(rect), |clip| clip.intersect_rect(rect))
-                else {
-                    previous_clip = None;
-                    continue;
-                };
-                rects.push(rect);
-                clip_context_ids.push(region.clip_context_id);
-                viewport_fixed.push(scene.is_viewport_fixed_text_region(region_index));
+                let trailing_spacing =
+                    region.trailing_spacing.max(0.0) + region.collapsed_spacing.max(0.0);
+                for (origin_x, width) in [
+                    (
+                        region.rect.origin.x,
+                        region.leading_collapsed_spacing.max(0.0),
+                    ),
+                    (
+                        region.rect.origin.x + region.rect.size.width - trailing_spacing,
+                        trailing_spacing,
+                    ),
+                ] {
+                    if width <= 0.0 {
+                        continue;
+                    }
+                    let rect = Rect::new(
+                        origin_x,
+                        region.rect.origin.y,
+                        width,
+                        region.rect.size.height,
+                    );
+                    let Some(rect) = region
+                        .clip_rect
+                        .map_or(Some(rect), |clip| clip.intersect_rect(rect))
+                    else {
+                        continue;
+                    };
+                    rects.push(rect);
+                    clip_context_ids.push(region.clip_context_id);
+                    viewport_fixed.push(scene.is_viewport_fixed_text_region(region_index));
+                }
                 previous_clip = Some((region.clip_rect, region.clip_context_id));
             } else {
                 previous_clip = None;
@@ -3886,6 +3912,7 @@ fn selection_rect_for_region(
     let rendered_start = region.rendered_range.start as usize;
     let rendered_end = rendered_start.checked_add(region.rendered_range.len as usize)?;
     rendered.get(rendered_start..rendered_end)?;
+    let leading_collapsed_spacing = region.leading_collapsed_spacing.max(0.0);
     let mut min_x = f32::INFINITY;
     let mut max_x = f32::NEG_INFINITY;
     if let Some(shaped) = region.shaped_text.and_then(|id| scene.shaped_text(id)) {
@@ -3898,9 +3925,10 @@ fn selection_rect_for_region(
                 let source_start = cell.range.start as usize;
                 let source_end = source_start.saturating_add(cell.range.len as usize);
                 if source_start < selected_end && selected_start < source_end {
-                    min_x = min_x.min(cell.left);
+                    min_x = min_x.min(cell.left + leading_collapsed_spacing);
                     max_x = max_x.max(
                         cell.right
+                            + leading_collapsed_spacing
                             + if cell.rendered_end == rendered_end
                                 && source_end
                                     == region.range.start as usize + region.range.len as usize
@@ -3930,6 +3958,7 @@ fn selection_rect_for_region(
             region.range,
             region.rendered_range,
             region.rect.size.width
+                - leading_collapsed_spacing
                 - region.trailing_spacing.max(0.0)
                 - region.collapsed_spacing.max(0.0),
             region.letter_spacing,
@@ -3937,9 +3966,10 @@ fn selection_rect_for_region(
                 let cell_start = cell_range.start as usize;
                 let cell_end = cell_start.saturating_add(cell_range.len as usize);
                 if cell_start < selected_end && selected_start < cell_end {
-                    min_x = min_x.min(left);
+                    min_x = min_x.min(left + leading_collapsed_spacing);
                     max_x = max_x.max(
                         right
+                            + leading_collapsed_spacing
                             + if is_end && cell_end == selected_end {
                                 region.trailing_spacing.max(0.0)
                                     + if selection_continues
@@ -3959,6 +3989,12 @@ fn selection_rect_for_region(
                 false
             },
         );
+    }
+    if selection_continues
+        && selected_end == region.range.start as usize + region.range.len as usize
+        && leading_collapsed_spacing > 0.0
+    {
+        min_x = 0.0;
     }
     (min_x.is_finite() && max_x > min_x).then_some(Rect::new(
         region.rect.origin.x + min_x,
@@ -4126,6 +4162,7 @@ mod tests {
                     letter_spacing: 0.0,
                     trailing_spacing: 0.0,
                     collapsed_spacing: 0.0,
+                    leading_collapsed_spacing: 0.0,
                 });
             }
         }
@@ -4170,6 +4207,7 @@ mod tests {
                 letter_spacing,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -4208,6 +4246,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             })
             .collect();
         let mut scene = Scene::default();
@@ -4862,6 +4901,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: image_node,
@@ -5529,6 +5569,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 2.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -5625,6 +5666,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -6017,6 +6059,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
@@ -6126,6 +6169,7 @@ mod tests {
                     letter_spacing: 0.0,
                     trailing_spacing: 0.0,
                     collapsed_spacing: 0.0,
+                    leading_collapsed_spacing: 0.0,
                 },
                 TextHitRegion {
                     node,
@@ -6141,6 +6185,7 @@ mod tests {
                     letter_spacing: 0.0,
                     trailing_spacing: 0.0,
                     collapsed_spacing: 0.0,
+                    leading_collapsed_spacing: 0.0,
                 },
             ],
             copy_text_nodes: vec![CopyTextNode {
@@ -6221,6 +6266,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
@@ -6318,6 +6364,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -6414,6 +6461,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -6482,6 +6530,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -6556,6 +6605,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -6624,6 +6674,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -7625,6 +7676,7 @@ mod tests {
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: NodeId::from_index(2).unwrap(),

@@ -148,6 +148,8 @@ pub struct TextFragment {
     pub trailing_spacing: f32,
     /// Advance of a collapsed whitespace gap following this fragment.
     pub collapsed_spacing: f32,
+    /// Advance of a collapsed whitespace gap immediately preceding this fragment.
+    pub leading_collapsed_spacing: f32,
     pub text_decoration_line: TextDecorationLine,
     pub text_decoration_style: TextDecorationStyle,
     pub text_decoration_color: Color,
@@ -2255,6 +2257,7 @@ fn layout_document_with_tab_refinement_limit(
                                         letter_spacing: 0.0,
                                         trailing_spacing: 0.0,
                                         collapsed_spacing: 0.0,
+                                        leading_collapsed_spacing: 0.0,
                                         link_target: link_target
                                             .as_ref()
                                             .map(|link| Arc::clone(&link.target)),
@@ -4323,6 +4326,7 @@ fn append_text_input_fragment(
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
                 link_target: None,
                 link_node: None,
             });
@@ -4376,6 +4380,7 @@ fn append_text_input_fragment(
         letter_spacing: 0.0,
         trailing_spacing: 0.0,
         collapsed_spacing: 0.0,
+        leading_collapsed_spacing: 0.0,
         link_target: None,
         link_node: None,
     });
@@ -5512,6 +5517,7 @@ fn append_image_alt_text(
         letter_spacing: 0.0,
         trailing_spacing: 0.0,
         collapsed_spacing: 0.0,
+        leading_collapsed_spacing: 0.0,
         link_target: None,
         link_node: None,
     });
@@ -7412,6 +7418,7 @@ fn emit_directional_word(
         flow.x = end_x;
         flow.text_boundary_tail = Some(TextBoundaryTail { end_x, ..tail });
     }
+    let mut leading_collapsed_spacing = 0.0;
     if flow.pending_space && flow.x > flow.line_start_x {
         if space_width > 0.0 {
             if let Some(fragment_index) = fragments.len().checked_sub(1) {
@@ -7419,15 +7426,34 @@ fn emit_directional_word(
                     .line_text_start
                     .is_some_and(|line_start| fragment_index >= line_start)
                 {
-                    let next_word_start = segments.iter().map(|segment| segment.start).min();
-                    if let (Some(previous), Some(next_word_start)) =
-                        (fragments.get_mut(fragment_index), next_word_start)
+                    let current_range: Option<(usize, usize)> =
+                        segments.iter().fold(None, |range, segment| {
+                            Some(match range {
+                                Some((start, end)) => {
+                                    (start.min(segment.start), end.max(segment.end))
+                                }
+                                None => (segment.start, segment.end),
+                            })
+                        });
+                    if let (Some(previous), Some((current_start, current_end))) =
+                        (fragments.get_mut(fragment_index), current_range)
                     {
+                        let previous_start = previous.range.start as usize;
                         let previous_end = previous.range.start.saturating_add(previous.range.len);
-                        let source_order_matches = if previous.source == source {
-                            previous_end as usize <= next_word_start
+                        let previous_precedes_current = if previous.source == source {
+                            if previous_end as usize <= current_start {
+                                Some(true)
+                            } else if current_end <= previous_start {
+                                Some(false)
+                            } else {
+                                None
+                            }
                         } else {
-                            previous.source.index() < source.index()
+                            match previous.source.index().cmp(&source.index()) {
+                                std::cmp::Ordering::Less => Some(true),
+                                std::cmp::Ordering::Greater => Some(false),
+                                std::cmp::Ordering::Equal => None,
+                            }
                         };
                         let interaction_owner_matches = previous.link_node
                             == link_target.map(|link| link.node)
@@ -7440,15 +7466,19 @@ fn emit_directional_word(
                             + previous.rect.size.width
                             + previous.trailing_spacing
                             + previous.collapsed_spacing;
-                        if source_order_matches
+                        if previous_precedes_current.is_some()
                             && interaction_owner_matches
                             && previous_right.to_bits() == flow.x.to_bits()
                         {
-                            let collapsed_spacing = previous.collapsed_spacing + space_width;
-                            if !collapsed_spacing.is_finite() {
-                                return Err(LayoutError::InvalidTextMetrics);
+                            if previous_precedes_current == Some(true) {
+                                let collapsed_spacing = previous.collapsed_spacing + space_width;
+                                if !collapsed_spacing.is_finite() {
+                                    return Err(LayoutError::InvalidTextMetrics);
+                                }
+                                previous.collapsed_spacing = collapsed_spacing;
+                            } else {
+                                leading_collapsed_spacing = space_width;
                             }
-                            previous.collapsed_spacing = collapsed_spacing;
                         }
                     }
                 }
@@ -7463,7 +7493,7 @@ fn emit_directional_word(
         flow.include_inline(pending.metrics, fragments.len(), images.len());
     }
 
-    for pending in pending_segments {
+    for (pending_index, pending) in pending_segments.iter_mut().enumerate() {
         let range_start =
             u32::try_from(pending.start).map_err(|_| LayoutError::TextNodeTooLarge)?;
         let range_len = u32::try_from(pending.end - pending.start)
@@ -7506,6 +7536,11 @@ fn emit_directional_word(
             },
             trailing_spacing: 0.0,
             collapsed_spacing: 0.0,
+            leading_collapsed_spacing: if pending_index == 0 {
+                leading_collapsed_spacing
+            } else {
+                0.0
+            },
             text_decoration_line,
             text_decoration_style,
             link_target: link_target.map(|link| Arc::clone(&link.target)),
@@ -13847,6 +13882,33 @@ mod tests {
         let wrapped = fragments_for("wrap");
         assert_eq!(wrapped.len(), 2);
         assert!(wrapped[1].rect.origin.y > wrapped[0].rect.origin.y);
+    }
+
+    #[test]
+    fn full_width_rtl_collapsed_gap_follows_visual_word_order() {
+        let document =
+            parse("<a href='/target' style='text-transform:full-width'>אב גב</a>").unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 80.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+        let rendered_words = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                &source[start..end]
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(rendered_words, ["גב", "אב"]);
+        assert_eq!(layout.text[1].leading_collapsed_spacing, 16.0);
     }
 
     #[test]
