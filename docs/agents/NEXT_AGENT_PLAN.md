@@ -1,6 +1,67 @@
 # Next Agent Plan
 
-## Repository state
+## Current handover — 2026-11-03
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`; latest source commit before this handover update is `8a02a2e173c4586c419c54e3ce1274b1c5d26de5` (`text: support CSS full-size kana transform`).
+- This is a local-only branch with no upstream. No push or new pull request is authorized.
+- Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
+- Hosted CI is prohibited; `.github/workflows/` must remain absent.
+
+### Target completed — standalone CSS Text Level 3 `full-size-kana`
+
+The CSS parser and cascade now accept standalone `text-transform: full-size-kana`. Layout maps all 58 small-kana code points from the current normative CSS Text Level 3 Appendix G before measurement and line planning. Original text remains the source for script-visible content, selection offsets and copy. The 9 supplementary-plane mappings preserve UTF-8 source/rendered ranges through existing bounded crosswalks. Rendered-text and crosswalk exhaustion keep the original text unchanged.
+
+Before this slice, `full-size-kana` was rejected as an unsupported CSS value. After it, all Appendix G mappings are covered, including half-width kana, phonetic extensions and supplementary characters; layout measures the transformed text and selection/copy still resolve to the original source.
+
+### Commits created and exact-SHA review
+
+- `a3fd370fb8878b8469ad5128a1be3ad32d633031` — `interaction: dispatch pointer focus events`; GPT-6 Luna High ACCEPTED.
+- `10ce9fa0e24ab46e493d0395f0988f5ba1d4e7c9` — `interaction: verify window focus loss dispatch`; GPT-6 Luna High ACCEPTED.
+- `2cd769e879f664cd407425f443f43f65c67e95e3` — `interaction: verify pointer link focus events`; review REJECTED one P2 because a counter did not prove click/focusin dispatch.
+- `4a030d2000a5ca83465fc5e095bead57c5346adc` — `test: assert pointer link focus event order`; review REJECTED one P2 because tracing listeners were registered in the normal demo and could retain/append DOM trace state.
+- `3db238eb194f64d01987ec681204ac34ed0a2a38` — `test: isolate pointer focus tracing`; GPT-6 Luna High ACCEPTED with no actionable findings.
+- `8a02a2e173c4586c419c54e3ce1274b1c5d26de5` — `text: support CSS full-size kana transform`; GPT-6 Luna High ACCEPTED with no actionable findings. The reviewer verified the 58-entry table against Appendix G and confirmed sorted lookup, budget fallback, source ranges, layout, selection and copy behavior.
+
+### Verification actually performed
+
+- Test-first feature coverage initially failed to compile because the new transform API was absent. After implementation, focused `full_size_kana` tests passed in `acro-text`, `acro-layout` and `acro-engine`; `acro-style` parser and cascade text-transform tests passed.
+- `RUST_TEST_THREADS=1 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed after a final rerun. The first full rerun had one transient failure in `pointer_focus_waits_for_transition_result_before_replaying_input`; that focused test passed alone, then all workspace checks/tests, doc tests, 302 interactive-demo tests, 2 native-render example tests and strict Clippy passed.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; render traces match fixtures.
+- `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- The checked-in mapping is verified against the current [CSS Text Level 3 Appendix G](https://www.w3.org/TR/css-text-3/); no generated Unicode input or version pin is needed for this CSS-owned mapping.
+
+### Verification not performed
+
+- The Mac was unlocked. CUA inventory showed Acrolium Preview running, but app attachment by bundle ID timed out. No native pointer/keyboard interaction, screenshot, accessibility-tree capture or pixel comparison was obtained.
+- No allocation, latency or RSS benchmark was run; no performance claim is made.
+
+### Known limitations and checkpoint reason
+
+- This is a bounded CSS Text feature, not full CSS Text Level 3 or CSS 3.0 conformance. Other transform combinations, `capitalize`, language-specific casing and remaining CSS behavior are still open.
+- Native UI acceptance remains unverified because CUA could not attach to Acrolium Preview after unlock.
+- This handover records a completed, green and reviewed feature checkpoint. Continue the active CSS 3.0 and ES2026 product-readiness goal; do not claim full browser readiness.
+
+### Next bounded target — combined `full-width full-size-kana`
+
+Support the standalone two-keyword combination `text-transform: full-width full-size-kana` and its reverse source order, applying full-width first and full-size-kana second as required by CSS Text Level 3. Preserve the current standalone values and reject combinations with case-transform keywords in this slice.
+
+**Invariants:** preserved U+0020 still becomes U+3000 only through the existing full-width path; collapsing whitespace still measures its surviving gap with the U+3000 advance. A small half-width kana such as `ｧ` becomes full-width small `ァ`, then full-size `ア`. Original source, caret/selection offsets and copied text remain unchanged. Combined output and crosswalks use existing limits and whole-resource identity fallback.
+
+**Recommended first actions:**
+
+1. Confirm that this plan follows the reviewed source commit and obtain exact-SHA review of this handover commit before another commit.
+2. Recheck the current CSS Text Level 3 transform grammar and phase order, then inspect `TextTransform`, CSS parsing, `TextResourcesBuilder`, layout's preserved/collapsed-space paths and current transform tests.
+3. Add failing parser/cascade, mapping-order, whitespace, byte-range, budget-fallback, layout measurement and source-copy regressions. Include `ｧ` → `ア`, `ァ` → `ア`, and preserved/collapsed U+0020 cases.
+4. Run focused style/text/layout/interaction/engine tests, then the full local gate, render smoke, formatting, diff and no-CI checks. Review the complete diff and commit one coherent concern.
+5. Obtain GPT-6 Luna High review of the exact commit before creating the next commit.
+
+**Do not assume:** combined casing transforms, full CSS Text/CSS 3.0, full ES2026, native interaction or comparative performance have been established.
+
+**PR/CI constraints:** do not push or create a pull request without explicit human instruction; keep `.github/workflows/` absent; preserve the unrelated worktree files listed above.
+
+## Historical handover — trusted-fixture programmatic focus events (superseded 2026-11-03)
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Existing PR: none found for head `acolium:codex/product-readiness-css-js-2026-10-23` in connected GitHub search; local branch has no upstream.
