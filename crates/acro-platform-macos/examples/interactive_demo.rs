@@ -18865,6 +18865,56 @@ mod demo {
         }
 
         #[test]
+        fn native_window_focus_loss_dispatches_before_reactivation() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                font: Some(
+                    super::SystemFont::load_default().expect("the system font is available"),
+                ),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            let previous = focus_fixture_keyboard_button(&mut application.model);
+            application.model.test_page_coordinates = false;
+            application.sync_page_worker().unwrap();
+            assert_eq!(application.model.focus_target(), Some(previous));
+
+            application.event(PlatformEvent::FocusChanged {
+                window: WindowId::new(1),
+                focused: false,
+            });
+            assert_eq!(application.model.focus_target(), None);
+            assert!(application.pending_focus_transition_result_id.is_some());
+
+            let reactivated = PlatformEvent::FocusChanged {
+                window: WindowId::new(1),
+                focused: true,
+            };
+            application.event(reactivated);
+            assert_eq!(
+                application.deferred_focus_events,
+                VecDeque::from([reactivated])
+            );
+
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                fixture_status_text(&application.model) == "Fixture focus events: 1."
+                    && application.pending_focus_transition_result_id.is_none()
+                    && application.deferred_focus_events.is_empty()
+            });
+            assert_eq!(application.model.focus_target(), None);
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
         fn pointer_focus_waits_for_transition_result_before_replaying_input() {
             let mut model = rendered_model(800.0);
             let previous = focus_fixture_keyboard_button(&mut model);
@@ -19058,6 +19108,10 @@ mod demo {
             };
             let (started_sender, started_receiver) = std::sync::mpsc::sync_channel(1);
             let (release_sender, release_receiver) = std::sync::mpsc::sync_channel(1);
+            let (activation_started_sender, activation_started_receiver) =
+                std::sync::mpsc::sync_channel(1);
+            let (activation_release_sender, activation_release_receiver) =
+                std::sync::mpsc::sync_channel(1);
             let (processed_sender, processed_receiver) = std::sync::mpsc::channel();
             let (update_sender, update_receiver) = std::sync::mpsc::sync_channel(1);
             let worker = PageWorker::spawn_with_update_wakeup(
@@ -19069,6 +19123,12 @@ mod demo {
                     if task.event() == blocking_event {
                         let _ = started_sender.send(());
                         let _ = release_receiver.recv();
+                    } else if matches!(
+                        task.event(),
+                        BrowserTaskEvent::Click { target } if target == checkbox
+                    ) {
+                        let _ = activation_started_sender.send(());
+                        let _ = activation_release_receiver.recv();
                     }
                     let _ = processed_sender.send(task.event());
                     PageTaskDispatchOutcome::default()
@@ -19244,17 +19304,19 @@ mod demo {
                 } if previous == button && next == checkbox
             ));
             assert!(application.pending_tab_focus_transition.is_none());
-            let activation = loop {
-                let event = processed_receiver
-                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                    .expect("the activation follows the queued focus transition");
-                assert!(!matches!(event, BrowserTaskEvent::KeyDown { .. }));
-                if event == (BrowserTaskEvent::Click { target: checkbox }) {
-                    break event;
-                }
-            };
-            assert_eq!(activation, BrowserTaskEvent::Click { target: checkbox });
+            activation_started_receiver
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .expect("the activation follows the queued focus transition");
             assert_eq!(application.pending_default_count(), 1);
+            activation_release_sender
+                .send(())
+                .expect("the activation remains active");
+            assert_eq!(
+                processed_receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("the activation completes after its result slot is observed"),
+                BrowserTaskEvent::Click { target: checkbox }
+            );
             while application.pending_radio_default_click.is_some() {
                 update_receiver
                     .recv_timeout(deadline.saturating_duration_since(Instant::now()))
