@@ -2320,7 +2320,12 @@ fn layout_document_with_tab_refinement_limit(
                                 text_sources.push_uppercase_shared(Arc::clone(text))
                             }
                             acro_style::TextTransform::FullWidth => {
-                                text_sources.push_full_width_shared(Arc::clone(text))
+                                if preserves_whitespace(style.white_space) {
+                                    text_sources
+                                        .push_full_width_preserved_spaces_shared(Arc::clone(text))
+                                } else {
+                                    text_sources.push_full_width_shared(Arc::clone(text))
+                                }
                             }
                         }
                         .map_err(|_| LayoutError::TooManyTextResources)?;
@@ -13649,6 +13654,90 @@ mod tests {
                 .text_sources
                 .source_range_for_rendered(fragment.source, layout.text[1].range),
             Some(TextRange { start: 2, len: 1 })
+        );
+    }
+
+    #[test]
+    fn full_width_maps_spaces_only_when_white_space_preserves_them() {
+        for (white_space, expected, rendered_space_len) in [
+            ("pre", "Ａ　Ｂ", 3),
+            ("pre-wrap", "Ａ　Ｂ", 3),
+            ("break-spaces", "Ａ　Ｂ", 3),
+            ("normal", "Ａ Ｂ", 1),
+            ("nowrap", "Ａ Ｂ", 1),
+            ("pre-line", "Ａ Ｂ", 1),
+        ] {
+            let markup = format!(
+                "<div style='text-transform:full-width;white-space:{white_space}'>A B</div>"
+            );
+            let document = parse(&markup).unwrap();
+            let styles = compute_styles(&document);
+            let layout = layout_document(
+                &document,
+                &styles,
+                Size::new(160.0, 40.0),
+                &FullWidthMeasurer,
+            )
+            .unwrap();
+            let fragment = layout.text.first().unwrap();
+
+            assert_eq!(layout.text_sources.source(fragment.source), Some("A B"));
+            assert_eq!(
+                layout.text_sources.rendered_source(fragment.source),
+                Some(expected),
+                "white-space: {white_space}"
+            );
+            assert_eq!(
+                layout
+                    .text_sources
+                    .rendered_range_for_source(fragment.source, TextRange { start: 1, len: 1 }),
+                Some(TextRange {
+                    start: 3,
+                    len: rendered_space_len
+                }),
+                "white-space: {white_space}"
+            );
+            assert_eq!(
+                layout.text_sources.source_range_for_rendered(
+                    fragment.source,
+                    TextRange {
+                        start: 3,
+                        len: rendered_space_len
+                    }
+                ),
+                Some(TextRange { start: 1, len: 1 }),
+                "white-space: {white_space}"
+            );
+        }
+    }
+
+    #[test]
+    fn full_width_preserved_space_wraps_at_its_transformed_width() {
+        let document = parse(
+            "<div style='width:32px;text-transform:full-width;white-space:pre-wrap'>A B</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(80.0, 80.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(layout.text[0].rect.size.width, 32.0);
+        assert!(layout.text[1].rect.origin.y > layout.text[0].rect.origin.y);
+        assert_eq!(
+            layout.text_sources.rendered_source(layout.text[0].source),
+            Some("Ａ\u{3000}Ｂ")
+        );
+        assert_eq!(
+            layout
+                .text_sources
+                .source_range_for_rendered(layout.text[0].source, TextRange { start: 3, len: 3 }),
+            Some(TextRange { start: 1, len: 1 })
         );
     }
 

@@ -6523,6 +6523,73 @@ mod tests {
     }
 
     #[test]
+    fn fallback_preserved_full_width_space_keeps_caret_and_copy_in_source_bytes() {
+        let original: Arc<str> = Arc::from("A B");
+        let mut resources = TextResourcesBuilder::default();
+        let (source, rendered) = resources
+            .push_full_width_preserved_spaces_shared(Arc::clone(&original))
+            .unwrap();
+        assert_eq!(rendered.as_deref(), Some("Ａ\u{3000}Ｂ"));
+        let node = NodeId::from_index(0).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node,
+                source,
+                range: TextRange { start: 0, len: 3 },
+                rendered_range: TextRange { start: 0, len: 9 },
+                shaped_text: None,
+                rect: Rect::new(0.0, 0.0, 60.0, 10.0),
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                cursor: Cursor::Auto,
+                selection_enabled: true,
+                letter_spacing: 0.0,
+                trailing_spacing: 0.0,
+            }],
+            copy_text_nodes: vec![CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: 0,
+                selection_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+
+        let offsets = [
+            hit_text_position(&scene, viewport(), Point::new(1.0, 5.0))
+                .unwrap()
+                .offset,
+            hit_text_position(&scene, viewport(), Point::new(59.0, 5.0))
+                .unwrap()
+                .offset,
+        ];
+        assert_eq!(offsets, [0, 3]);
+        let mut selection = TextSelectionController::default();
+        selection.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+        );
+        selection.pointer_moved(&scene, viewport(), Point::new(59.0, 5.0));
+        selection.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(59.0, 5.0),
+            false,
+        );
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("A B"));
+        assert_eq!(
+            selection.selection_rects(),
+            &[Rect::new(0.0, 0.0, 60.0, 10.0)]
+        );
+    }
+
+    #[test]
     fn pointer_text_selection_remains_available_over_pointer_disabled_text() {
         let rect = Rect::new(0.0, 0.0, 40.0, 10.0);
         let mut display = text_display_list(&[(1, "under", rect, 0), (2, "overlay", rect, 0)]);

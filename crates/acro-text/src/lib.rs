@@ -53,6 +53,7 @@ enum TextTransformKind {
     Identity,
     UnicodeUppercase,
     FullWidth,
+    FullWidthPreservedSpaces,
 }
 
 #[derive(Clone, Copy)]
@@ -1991,6 +1992,17 @@ impl TextResourcesBuilder {
         self.push_transform_shared(source, TextTransformKind::FullWidth)
     }
 
+    /// Adds bounded Unicode full-width mappings and transforms preserved U+0020 spaces.
+    ///
+    /// The returned rendering is absent when no character changes or the whole transformation
+    /// would exceed the retained rendered-text or range-crosswalk budget.
+    pub fn push_full_width_preserved_spaces_shared(
+        &mut self,
+        source: Arc<str>,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_transform_shared(source, TextTransformKind::FullWidthPreservedSpaces)
+    }
+
     fn push_transform_shared(
         &mut self,
         source: Arc<str>,
@@ -2123,6 +2135,12 @@ fn map_character(character: char, transform: TextTransformKind) -> CharacterMapp
             .map(CharacterMapping::String)
             .unwrap_or(CharacterMapping::Identity),
         TextTransformKind::FullWidth => full_width_mapping(character)
+            .map(CharacterMapping::Scalar)
+            .unwrap_or(CharacterMapping::Identity),
+        TextTransformKind::FullWidthPreservedSpaces if character == ' ' => {
+            CharacterMapping::Scalar('\u{3000}')
+        }
+        TextTransformKind::FullWidthPreservedSpaces => full_width_mapping(character)
             .map(CharacterMapping::Scalar)
             .unwrap_or(CharacterMapping::Identity),
     }
@@ -2590,6 +2608,54 @@ mod tests {
         assert_eq!(full_width_mapping('￨'), Some('│'));
         assert_eq!(full_width_mapping('Ａ'), None);
         assert_eq!(full_width_mapping(' '), None);
+    }
+
+    #[test]
+    fn preserved_full_width_spaces_map_and_keep_source_ranges() {
+        let original: Arc<str> = Arc::from("A B");
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_full_width_preserved_spaces_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some("Ａ\u{3000}Ｂ"));
+        let resources = builder.finish();
+        assert_eq!(resources.source(source), Some("A B"));
+        assert_eq!(resources.rendered_source(source), Some("Ａ\u{3000}Ｂ"));
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 1, len: 1 }),
+            Some(TextRange { start: 3, len: 3 })
+        );
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 3, len: 3 }),
+            Some(TextRange { start: 1, len: 1 })
+        );
+    }
+
+    #[test]
+    fn preserved_full_width_space_budget_exhaustion_keeps_the_original_source() {
+        let original: Arc<str> = Arc::from(" ");
+        let mut rendered_limited = TextResourcesBuilder {
+            rendered_source_bytes: super::MAX_RENDERED_TEXT_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+        let (source, rendered) = rendered_limited
+            .push_full_width_preserved_spaces_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered, None);
+        assert_eq!(rendered_limited.rendered_source(source), Some(" "));
+
+        let mut crosswalk_limited = TextResourcesBuilder {
+            crosswalk_bytes: super::MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+        let (source, rendered) = crosswalk_limited
+            .push_full_width_preserved_spaces_shared(original)
+            .unwrap();
+
+        assert_eq!(rendered, None);
+        assert_eq!(crosswalk_limited.rendered_source(source), Some(" "));
     }
 
     #[test]
