@@ -5584,9 +5584,16 @@ mod tests {
             runtime.evaluate(
                 r#"(() => {
                   const button = document.getElementById('button');
+                  let initialFocusEvent = null;
+                  button.addEventListener('focus', event => { initialFocusEvent = event; });
                   return button.focus instanceof Function && button.focus.length === 0 &&
                     button.focus() === undefined && document.activeElement === button &&
-                    button.matches(':focus') && !button.matches(':focus-visible');
+                    button.matches(':focus') && !button.matches(':focus-visible') &&
+                    initialFocusEvent instanceof FocusEvent && initialFocusEvent.isTrusted &&
+                    initialFocusEvent.relatedTarget === null && !initialFocusEvent.bubbles &&
+                    !initialFocusEvent.cancelable && initialFocusEvent.composed &&
+                    initialFocusEvent.detail === 0 && initialFocusEvent.view === null &&
+                    initialFocusEvent.currentTarget === null && initialFocusEvent.eventPhase === 0;
                 })()"#
             ),
             Ok(ScriptValue::Boolean(true)),
@@ -5624,6 +5631,16 @@ mod tests {
                 r#"(() => {
                   const button = document.getElementById('button');
                   const input = document.getElementById('input');
+                  const focusEvents = [];
+                  const activeDuringFocusEvents = [];
+                  const observeFocus = event => {
+                    focusEvents.push(event);
+                    activeDuringFocusEvents.push(document.activeElement === input ? 'input' : 'none');
+                  };
+                  button.addEventListener('blur', observeFocus);
+                  button.addEventListener('focus', observeFocus);
+                  input.addEventListener('blur', observeFocus);
+                  input.addEventListener('focus', observeFocus);
                   button.focus();
                   const sameTargetIsNoop = document.activeElement === button;
                   input.focus();
@@ -5632,12 +5649,28 @@ mod tests {
                   button.blur();
                   const otherBlurIsNoop = document.activeElement === input;
                   input.blur();
-                  return sameTargetIsNoop && movedSynchronously && otherBlurIsNoop &&
-                    document.activeElement === document.querySelector('body') &&
-                    document.querySelectorAll(':focus').length === 0;
+                  const eventSummary = focusEvents.map(event => [
+                    event.type,
+                    event.target === button ? 'button' : event.target === input ? 'input' : '?',
+                    event.relatedTarget === null ? '-' :
+                      event.relatedTarget === button ? 'button' : event.relatedTarget === input ? 'input' : '?',
+                    event.isTrusted, event.bubbles, event.cancelable, event.composed,
+                    event.detail, event.view === null, event.currentTarget === null,
+                    event.eventPhase === 0
+                  ].join(':')).join(',');
+                  const trustedFocusEvents = focusEvents.length === 3 &&
+                    focusEvents.every(event => event instanceof FocusEvent && event.isTrusted &&
+                      !event.bubbles && !event.cancelable && event.composed && event.detail === 0 &&
+                      event.view === null && event.currentTarget === null && event.eventPhase === 0);
+                  return [sameTargetIsNoop, movedSynchronously, otherBlurIsNoop,
+                    trustedFocusEvents, eventSummary, activeDuringFocusEvents.join(','),
+                    document.activeElement === document.querySelector('body'),
+                    document.querySelectorAll(':focus').length].join('|');
                 })()"#
             ),
-            Ok(ScriptValue::Boolean(true)),
+            Ok(ScriptValue::String(
+                "true|true|true|true|blur:button:input:true:false:false:true:0:true:true:true,focus:input:button:true:false:false:true:0:true:true:true,blur:input:-:true:false:false:true:0:true:true:true|input,input,none|true|0".into()
+            )),
             "focus and blur are visible in the same JavaScript task"
         );
         let latest_request = runtime
@@ -5684,13 +5717,17 @@ mod tests {
         assert_eq!(
             runtime.evaluate(
                 r#"(() => {
+                  const body = document.querySelector('body');
+                  let focusEventCount = 0;
+                  body.addEventListener('blur', () => focusEventCount++, true);
+                  body.addEventListener('focus', () => focusEventCount++, true);
                   document.getElementById('unfocusable').focus();
                   document.getElementById('disabled').focus();
                   document.getElementById('hidden-input').focus();
                   document.getElementById('unsupported-input').focus();
                   document.getElementById('image-map-area').focus();
-                  return document.activeElement === document.querySelector('body') &&
-                    document.querySelectorAll(':focus').length === 0;
+                  return document.activeElement === body &&
+                    document.querySelectorAll(':focus').length === 0 && focusEventCount === 0;
                 })()"#
             ),
             Ok(ScriptValue::Boolean(true)),
@@ -5714,6 +5751,64 @@ mod tests {
             .expect("explicit negative tabindex is programmatically focusable");
         assert_eq!(generic_request.sequence, 4);
         assert_eq!(generic_request.target, Some(generic));
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const body = document.querySelector('body');
+                  const button = document.getElementById('button');
+                  const input = document.getElementById('input');
+                  const generic = document.getElementById('generic');
+                  const events = [];
+                  const name = target => target === generic ? 'generic' :
+                    target === button ? 'button' : target === input ? 'input' : '?';
+                  const record = event => events.push([
+                    event.type, name(event.target),
+                    event.relatedTarget === null ? '-' : name(event.relatedTarget),
+                    event.isTrusted, event.currentTarget === body, event.eventPhase === 1
+                  ].join(':'));
+                  body.addEventListener('blur', record, true);
+                  body.addEventListener('focus', record, true);
+                  generic.addEventListener('blur', () => input.focus());
+                  button.focus();
+                  return events.join(',') + '|' + (document.activeElement === input);
+                })()"#
+            ),
+            Ok(ScriptValue::String(
+                "blur:generic:button:true:true:true,blur:button:input:true:true:true,focus:input:button:true:true:true|true".into()
+            )),
+            "a reentrant focus change does not dispatch focus for a target that lost focus during blur"
+        );
+        let reentrant_request = runtime
+            .take_focus_request()
+            .expect("the reentrant transition publishes the latest owner target");
+        assert_eq!(reentrant_request.target, Some(input));
+        assert_eq!(reentrant_request.previous_target, Some(button));
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const button = document.getElementById('button');
+                  const input = document.getElementById('input');
+                  let dispatchCount = 0;
+                  input.addEventListener('blur', () => dispatchCount++);
+                  button.addEventListener('focus', () => dispatchCount++);
+                  Object.defineProperty(input, 'matches', { value: () => false, configurable: true });
+                  button.focus();
+                  delete input.matches;
+                  return dispatchCount === 2 && document.activeElement === button;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "focus transition tracking does not call a page-overridden Element.matches"
+        );
+        assert_eq!(
+            runtime
+                .take_focus_request()
+                .expect("the final focus transition remains owner-scoped")
+                .target,
+            Some(button)
+        );
     }
 
     #[test]
@@ -14756,6 +14851,14 @@ mod tests {
                 received.preventDefault();
               });
               const dispatchResult = action.dispatchEvent(dispatched);
+              const activeBeforeSyntheticFocus = document.activeElement;
+              const syntheticFocus = new FocusEvent('focus');
+              let observedSyntheticFocus = false;
+              action.addEventListener('focus', received => {
+                observedSyntheticFocus = received === syntheticFocus && !received.isTrusted &&
+                  received.relatedTarget === null;
+              });
+              const syntheticFocusResult = action.dispatchEvent(syntheticFocus);
               [typeof FocusEvent === 'function', event instanceof FocusEvent && event instanceof UIEvent
                 && !(event instanceof MouseEvent), Object.getPrototypeOf(FocusEvent.prototype) === UIEvent.prototype,
                 Object.prototype.toString.call(event), event.type, event.bubbles, event.cancelable, event.composed,
@@ -14765,9 +14868,11 @@ mod tests {
                 conversionOrder.join(','), rejects(document), invalidBrand && descriptor.set === undefined,
                 missingNew, missingType, derived instanceof DerivedFocusEvent && derived instanceof FocusEvent
                   && derived instanceof UIEvent, dispatchResult, observedDispatch, dispatched.defaultPrevented,
-                dispatched.target === action && dispatched.currentTarget === null && !dispatched.isTrusted].join('|')
+                dispatched.target === action && dispatched.currentTarget === null && !dispatched.isTrusted,
+                syntheticFocusResult, observedSyntheticFocus, !syntheticFocus.isTrusted,
+                document.activeElement === activeBeforeSyntheticFocus].join('|')
             "#),
-            Ok(ScriptValue::String("true|true|true|[object FocusEvent]|focus|true|true|true|9|true|true|true|true|bubbles,cancelable,composed,detail,view,relatedTarget|true|detail|true|true|true|true|true|false|true|true|true".into()))
+            Ok(ScriptValue::String("true|true|true|[object FocusEvent]|focus|true|true|true|9|true|true|true|true|bubbles,cancelable,composed,detail,view,relatedTarget|true|detail|true|true|true|true|true|false|true|true|true|true|true|true|true".into()))
         );
     }
 

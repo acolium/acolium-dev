@@ -4560,6 +4560,29 @@ const DOM_BOOTSTRAP: &str = r#"
     state,
     event
   );
+  const dispatchTrustedFocusEvent = (target, type, relatedTarget) => {
+    const event = new FocusEvent(type, {
+      bubbles: false,
+      cancelable: false,
+      composed: true,
+      relatedTarget,
+    });
+    const state = eventStateFor(event);
+    state.isTrusted = true;
+    dispatchScriptEvent(handleFor(target), event, state);
+  };
+  const focusedElement = () => {
+    const element = document.activeElement;
+    return element !== null && querySelectorTestResult(bridge.matches(handleFor(element), ":focus"))
+      ? element
+      : null;
+  };
+  const dispatchFocusTransition = (previousTarget, target) => {
+    if (previousTarget !== null) dispatchTrustedFocusEvent(previousTarget, "blur", target);
+    if (target !== null && focusedElement() === target) {
+      dispatchTrustedFocusEvent(target, "focus", previousTarget);
+    }
+  };
   const dispatchSyntheticClickForElement = handle =>
     dispatchEvent(
       "click", handle.runtime, handle.generation, handle.node, "", false,
@@ -5207,8 +5230,18 @@ const DOM_BOOTSTRAP: &str = r#"
         throw namedError("HierarchyRequestError", "The requested replacement would violate the node hierarchy");
       }
     } },
-    focus: { value() { bridge.requestFocus(handleFor(this)); } },
-    blur: { value() { bridge.requestBlur(handleFor(this)); } },
+    focus: { value() {
+      const previousTarget = focusedElement();
+      bridge.requestFocus(handleFor(this));
+      const target = focusedElement();
+      if (previousTarget !== target) dispatchFocusTransition(previousTarget, target);
+    } },
+    blur: { value() {
+      const previousTarget = focusedElement();
+      bridge.requestBlur(handleFor(this));
+      const target = focusedElement();
+      if (previousTarget !== target) dispatchFocusTransition(previousTarget, target);
+    } },
     append: { value() { insertElementChild(this, arguments, false); } },
     prepend: { value() { insertElementChild(this, arguments, true); } },
     closest: { value(selectors) {
