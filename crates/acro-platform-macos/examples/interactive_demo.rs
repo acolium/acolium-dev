@@ -1356,6 +1356,7 @@ mod demo {
         generation: NavigationGeneration,
         target: acro_foundation::NodeId,
         backwards: bool,
+        owner_focus_revision: u64,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6293,8 +6294,10 @@ mod demo {
             generation: NavigationGeneration,
             target: acro_foundation::NodeId,
             backwards: bool,
+            owner_focus_revision: u64,
         ) -> bool {
             self.document_generation() == Some(generation)
+                && self.focus_owner_revision == owner_focus_revision
                 && self.focus_target() == Some(target)
                 && self
                     .fixture_keydown_task(target, KeyboardKey::Tab, backwards)
@@ -6306,12 +6309,16 @@ mod demo {
             generation: NavigationGeneration,
             target: acro_foundation::NodeId,
             backwards: bool,
+            owner_focus_revision: u64,
             font: &dyn TextMeasurer,
         ) -> Result<bool, DemoError> {
-            if !self.tab_default_is_current(generation, target, backwards) {
+            if !self.tab_default_is_current(generation, target, backwards, owner_focus_revision) {
                 return Ok(false);
             }
-            self.advance_tab_focus(backwards, font)
+            let previous_focus_state = (self.focus_target(), self.focus_visible_target());
+            let changed = self.advance_tab_focus(backwards, font)?;
+            self.advance_focus_owner_revision(previous_focus_state);
+            Ok(changed)
         }
 
         fn radio_arrow_default_is_current(
@@ -7290,8 +7297,10 @@ mod demo {
             let Some(control) = self.page_label_control(label) else {
                 return Ok(false);
             };
+            let previous_focus_state = (self.focus_target(), self.focus_visible_target());
             let focus_changed = self.keyboard.set_focused_target(&self.scene, Some(control));
             self.links.set_focused_link(&self.scene, None);
+            self.advance_focus_owner_revision(previous_focus_state);
             if self
                 .text_input_pointer_gesture
                 .is_some_and(|gesture| self.focus_target() != Some(gesture.target))
@@ -9196,7 +9205,11 @@ mod demo {
                             let registration_result = runtime.evaluate(
                                 "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('click', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('run-script')) { globalThis.__acroliumActionCount = (globalThis.__acroliumActionCount || 0) + 1; status.className = 'script-ran'; status.firstChild.data = 'Trusted fixture JavaScript ran ' + __acroliumActionCount + ' time(s).'; } else if (event.target === document.getElementById('fixture-button')) { event.target.className = 'button-hidden'; status.firstChild.data = 'Fixture button activated.'; } else if (event.target === document.getElementById('fixture-action-input')) { status.firstChild.data = 'Input button activated.'; } else { globalThis.__acroliumClickCount = (globalThis.__acroliumClickCount || 0) + 1; status.firstChild.data = 'Trusted fixture received click ' + __acroliumClickCount + '.'; } }); fixturePage.addEventListener('dblclick', function(event) { if (event.currentTarget !== fixturePage) return; status.firstChild.data = 'Trusted fixture received dblclick.'; }); fixturePage.addEventListener('keydown', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-textarea') && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keydown ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget !== fixturePage) return; var keyName = event.key === ' ' ? 'Space' : event.key; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received keyup ' + keyName + (event.shiftKey ? ' with Shift' : '') + ' on ' + targetName + '.'; }); fixturePage.addEventListener('pointerdown', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerdown on ' + targetName + '.'; }); fixturePage.addEventListener('pointerup', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointerup on ' + targetName + '.'; }); fixturePage.addEventListener('pointermove', function(event) { if (event.currentTarget !== fixturePage) return; var targetName = event.target === document.getElementById('fixture-button') ? 'fixture-button' : 'another element'; status.firstChild.data = 'Trusted fixture received pointermove on ' + targetName + '.'; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-text-input')) status.firstChild.data = 'Fixture text: ' + event.target.value; }); fixturePage.addEventListener('input', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-listbox')) status.firstChild.data = 'Listbox input: ' + event.target.value + ' (' + event.target.selectedIndex + ')'; }); fixturePage.addEventListener('change', function(event) { if (event.currentTarget !== fixturePage) return; if (event.target === document.getElementById('fixture-listbox')) status.firstChild.data = 'Listbox change: ' + event.target.value + ' (' + event.target.selectedIndex + ')'; });",
                             );
-                            listener_registration_attempted = registration_result.is_ok();
+                            let focus_registration_result = runtime.evaluate(
+                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('focusout', function(event) { if (event.currentTarget !== fixturePage) return; globalThis.__acroliumFocusEventCount = (globalThis.__acroliumFocusEventCount || 0) + 1; status.firstChild.data = 'Fixture focus events: ' + __acroliumFocusEventCount + '.'; }); fixturePage.addEventListener('focusin', function(event) { if (event.currentTarget !== fixturePage) return; globalThis.__acroliumFocusEventCount = (globalThis.__acroliumFocusEventCount || 0) + 1; status.firstChild.data = 'Fixture focus events: ' + __acroliumFocusEventCount + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget === fixturePage && event.key === 'Tab') status.firstChild.data += ' Focus events: ' + (globalThis.__acroliumFocusEventCount || 0) + '.'; });",
+                            );
+                            listener_registration_attempted = registration_result.is_ok()
+                                && focus_registration_result.is_ok();
                         }
                         _ => {}
                     }
@@ -10058,6 +10071,7 @@ mod demo {
         next_dispatch_result_id: Option<u64>,
         pending_link_defaults: VecDeque<PendingLinkDefault>,
         pending_tab_defaults: VecDeque<PendingTabDefault>,
+        pending_tab_focus_transition: Option<BrowserTask>,
         deferred_tab_events: VecDeque<PlatformEvent>,
         pending_radio_defaults: VecDeque<PendingRadioDefault>,
         deferred_radio_events: VecDeque<PlatformEvent>,
@@ -10110,6 +10124,33 @@ mod demo {
                 } else {
                     eprintln!("interactive demo: dropping excess input during implicit submission");
                 }
+                return;
+            }
+            if self.pending_tab_focus_transition.is_some()
+                && !matches!(
+                    event,
+                    PlatformEvent::CloseRequested { .. } | PlatformEvent::RedrawRequested { .. }
+                )
+            {
+                if matches!(
+                    event,
+                    PlatformEvent::KeyDown {
+                        key: KeyboardKey::Tab,
+                        ..
+                    } | PlatformEvent::KeyUp {
+                        key: KeyboardKey::Tab,
+                        ..
+                    }
+                ) {
+                    self.exclude_deferred_probe_input(probe_input);
+                    if self.deferred_tab_events.len() < PENDING_TAB_EVENT_CAPACITY {
+                        self.deferred_tab_events.push_back(event);
+                    } else {
+                        eprintln!("interactive demo: dropping excess pending Tab input");
+                    }
+                    return;
+                }
+                self.exclude_deferred_probe_input(probe_input);
                 return;
             }
             if !self.pending_tab_defaults.is_empty() {
@@ -10226,6 +10267,8 @@ mod demo {
             let previous_page = self.model.navigation.location().page;
             let previous_external_mode = self.model.external_mode;
             let previous_external_url = self.model.external_url.clone();
+            let previous_focus_state =
+                (self.model.focus_target(), self.model.focus_visible_target());
             let input_generation = self.model.document_generation();
             let effects = match self.model.event(event, &font as &dyn TextMeasurer) {
                 Ok(effects) => effects,
@@ -10265,6 +10308,15 @@ mod demo {
                 effects.page_task,
                 effects.pending_link_default,
             );
+            if matches!(
+                event,
+                PlatformEvent::KeyDown {
+                    key: KeyboardKey::Tab,
+                    ..
+                } | PlatformEvent::FocusChanged { .. }
+            ) {
+                let _ = self.submit_owner_focus_transition(input_generation, previous_focus_state);
+            }
             if self.verify_interactions {
                 self.verification_counters.observe(event);
                 let text_selection = self.model.text.selection().map(|selection| {
@@ -10651,6 +10703,7 @@ mod demo {
                 self.pending_page_tasks = None;
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
+                self.pending_tab_focus_transition = None;
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
@@ -10685,6 +10738,7 @@ mod demo {
                     self.pending_page_tasks = None;
                     self.pending_link_defaults.clear();
                     self.pending_tab_defaults.clear();
+                    self.pending_tab_focus_transition = None;
                     self.deferred_tab_events.clear();
                     self.pending_radio_defaults.clear();
                     self.deferred_radio_events.clear();
@@ -10729,6 +10783,7 @@ mod demo {
             self.pending_page_tasks = None;
             self.pending_link_defaults.clear();
             self.pending_tab_defaults.clear();
+            self.pending_tab_focus_transition = None;
             self.deferred_tab_events.clear();
             self.pending_radio_defaults.clear();
             self.deferred_radio_events.clear();
@@ -11031,6 +11086,7 @@ mod demo {
                                 generation,
                                 target,
                                 backwards,
+                                owner_focus_revision: self.model.focus_owner_revision,
                             });
                         }
                         if let (Some(dispatch_result_id), Some((target, key, shift))) =
@@ -11344,6 +11400,12 @@ mod demo {
             {
                 return None;
             }
+            if !self.retry_pending_tab_focus_transition() {
+                return Some(PageTaskSubmission {
+                    outcome: PageWorkerSubmitOutcome::QueueFull,
+                    accepted: false,
+                });
+            }
             self.flush_pending_page_tasks();
             if let Some(pending) = self.pending_page_tasks.as_mut() {
                 let outcome = pending.push(task);
@@ -11422,6 +11484,107 @@ mod demo {
             })
         }
 
+        fn submit_owner_focus_transition(
+            &mut self,
+            generation: Option<NavigationGeneration>,
+            previous_focus_state: (
+                Option<acro_foundation::NodeId>,
+                Option<acro_foundation::NodeId>,
+            ),
+        ) -> bool {
+            let Some(generation) = generation else {
+                return true;
+            };
+            let next_target = self.model.focus_target();
+            if previous_focus_state.0 == next_target
+                || self.model.document_generation() != Some(generation)
+                || !self.page_worker.as_ref().is_some_and(|worker| {
+                    worker.generation == generation && worker.worker.exit_reason().is_none()
+                })
+            {
+                return true;
+            }
+            let task = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::FocusTransition {
+                    previous_target: previous_focus_state.0,
+                    next_target,
+                    focus_visible: next_target.is_some()
+                        && self.model.focus_visible_target() == next_target,
+                    owner_focus_revision: self.model.focus_owner_revision,
+                },
+            );
+            if self
+                .submit_browser_task(task)
+                .is_some_and(|submission| submission.accepted)
+            {
+                true
+            } else if self.pending_tab_focus_transition.is_none() {
+                self.pending_tab_focus_transition = Some(task);
+                false
+            } else {
+                false
+            }
+        }
+
+        fn retry_pending_tab_focus_transition(&mut self) -> bool {
+            let Some(task) = self.pending_tab_focus_transition else {
+                return true;
+            };
+            let generation = task.generation();
+            if !self
+                .page_worker
+                .as_ref()
+                .is_some_and(|worker| worker.generation == generation)
+            {
+                self.pending_tab_focus_transition = None;
+                return true;
+            }
+            self.flush_pending_page_tasks();
+            if let Some(pending) = self.pending_page_tasks.as_mut() {
+                match pending.push(task) {
+                    BrowserTaskPushOutcome::Queued => {
+                        self.pending_tab_focus_transition = None;
+                        return true;
+                    }
+                    BrowserTaskPushOutcome::QueueFull => return false,
+                    other => {
+                        eprintln!("interactive demo: could not defer focus transition: {other:?}");
+                        self.pending_tab_focus_transition = None;
+                        return true;
+                    }
+                }
+            }
+            let outcome = self
+                .page_worker
+                .as_ref()
+                .filter(|worker| worker.generation == generation)
+                .expect("the matching page worker was checked")
+                .worker
+                .submit(task);
+            match outcome {
+                PageWorkerSubmitOutcome::Queued => {
+                    self.pending_tab_focus_transition = None;
+                    true
+                }
+                PageWorkerSubmitOutcome::QueueFull | PageWorkerSubmitOutcome::Contended => {
+                    let mut pending = BrowserTaskQueue::new(generation);
+                    if pending.push(task) == BrowserTaskPushOutcome::Queued {
+                        self.pending_page_tasks = Some(pending);
+                        self.pending_tab_focus_transition = None;
+                        true
+                    } else {
+                        false
+                    }
+                }
+                other => {
+                    eprintln!("interactive demo: dropping pending focus transition: {other:?}");
+                    self.pending_tab_focus_transition = None;
+                    true
+                }
+            }
+        }
+
         fn flush_pending_page_tasks(&mut self) {
             loop {
                 let Some(task) = self
@@ -11484,6 +11647,7 @@ mod demo {
             let Some(generation) = self.model.document_generation() else {
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
+                self.pending_tab_focus_transition = None;
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
@@ -11509,6 +11673,7 @@ mod demo {
             else {
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
+                self.pending_tab_focus_transition = None;
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
@@ -11661,6 +11826,7 @@ mod demo {
             if worker_exited {
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
+                self.pending_tab_focus_transition = None;
                 self.deferred_tab_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
@@ -11878,20 +12044,31 @@ mod demo {
                     generation,
                     completed.pending.target,
                     completed.pending.backwards,
+                    completed.pending.owner_focus_revision,
                 );
                 if completed.event_matches && current {
                     if completed.allowed {
+                        let previous_focus_state =
+                            (self.model.focus_target(), self.model.focus_visible_target());
                         match self.model.apply_tab_default(
                             generation,
                             completed.pending.target,
                             completed.pending.backwards,
+                            completed.pending.owner_focus_revision,
                             font,
                         ) {
                             Ok(applied) => {
-                                replay_tab_events = applied;
                                 redraw |= applied;
                                 if !applied {
                                     self.deferred_tab_events.clear();
+                                } else if let Err(error) = self.sync_page_worker() {
+                                    self.error = Some(error.to_string());
+                                    self.deferred_tab_events.clear();
+                                } else {
+                                    replay_tab_events = self.submit_owner_focus_transition(
+                                        Some(generation),
+                                        previous_focus_state,
+                                    );
                                 }
                             }
                             Err(error) => {
@@ -11955,6 +12132,8 @@ mod demo {
                 );
                 if completed.event_matches && current {
                     if completed.allowed {
+                        let previous_focus_state =
+                            (self.model.focus_target(), self.model.focus_visible_target());
                         match self.model.apply_label_click_default(
                             generation,
                             completed.pending.label,
@@ -11963,7 +12142,17 @@ mod demo {
                         ) {
                             Ok(applied) => {
                                 redraw |= applied;
-                                replay_label_events = true;
+                                if !applied {
+                                    replay_label_events = true;
+                                } else if let Err(error) = self.sync_page_worker() {
+                                    self.error = Some(error.to_string());
+                                    self.deferred_label_events.clear();
+                                } else {
+                                    replay_label_events = self.submit_owner_focus_transition(
+                                        Some(generation),
+                                        previous_focus_state,
+                                    );
+                                }
                             }
                             Err(error) => {
                                 self.error = Some(error.to_string());
@@ -12083,6 +12272,22 @@ mod demo {
                     self.replay_deferred_implicit_submission_events(font);
                 }
             }
+            self.flush_pending_page_tasks();
+            let focus_transition_was_pending = self.pending_tab_focus_transition.is_some();
+            if focus_transition_was_pending
+                && self.retry_pending_tab_focus_transition()
+                && self.pending_tab_focus_transition.is_none()
+                && self.model.document_generation() == Some(generation)
+            {
+                if self.pending_tab_defaults.is_empty() {
+                    self.replay_deferred_tab_events(font);
+                }
+                if self.pending_label_defaults.is_empty()
+                    && self.deferred_label_activation.is_none()
+                {
+                    self.replay_deferred_label_events(font);
+                }
+            }
             self.refresh_page_dispatch_diagnostics();
             self.flush_pending_page_tasks();
             if redraw {
@@ -12099,6 +12304,8 @@ mod demo {
                 };
                 let was_keyup = matches!(event, PlatformEvent::KeyUp { .. });
                 let focused_before = (self.model.chrome_focus, self.model.focus_target());
+                let previous_focus_state =
+                    (self.model.focus_target(), self.model.focus_visible_target());
                 let input_generation = self.model.document_generation();
                 let mut effects = match self.model.event(event, font) {
                     Ok(effects) => effects,
@@ -12116,6 +12323,10 @@ mod demo {
                 if let Err(error) = self.sync_page_worker() {
                     self.error = Some(error.to_string());
                     self.deferred_tab_events.clear();
+                    return;
+                }
+                if !self.submit_owner_focus_transition(input_generation, previous_focus_state) {
+                    self.deferred_tab_events.push_front(event);
                     return;
                 }
                 self.submit_page_pointer_effect(input_generation, effects.page_pointer_task);
@@ -14546,8 +14757,15 @@ mod demo {
                 shift,
             }) = effects.page_keydown_task
             {
+                let owner_focus_revision = model.focus_owner_revision;
                 redraw |= model
-                    .apply_tab_default(generation, target, shift, &TestMeasurer)
+                    .apply_tab_default(
+                        generation,
+                        target,
+                        shift,
+                        owner_focus_revision,
+                        &TestMeasurer,
+                    )
                     .unwrap();
             }
             redraw
@@ -16513,7 +16731,9 @@ mod demo {
                 .fixture_keyboard_radio("fixture-radio-one")
                 .unwrap();
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
-            while application.model.focus_target() != Some(first_radio) {
+            while application.model.focus_target() != Some(first_radio)
+                || fixture_status_text(&application.model) != "Fixture focus events: 3."
+            {
                 let remaining = deadline.saturating_duration_since(std::time::Instant::now());
                 wake_receiver
                     .recv_timeout(remaining)
@@ -16879,7 +17099,9 @@ mod demo {
                 .fixture_keyboard_radio("fixture-radio-one")
                 .unwrap();
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
-            while application.model.focus_target() != Some(first_radio) {
+            while application.model.focus_target() != Some(first_radio)
+                || fixture_status_text(&application.model) != "Fixture focus events: 3."
+            {
                 let remaining = deadline.saturating_duration_since(std::time::Instant::now());
                 wake_receiver
                     .recv_timeout(remaining)
@@ -18180,6 +18402,252 @@ mod demo {
         }
 
         #[test]
+        fn accepted_tab_focus_change_dispatches_before_deferred_keyup() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.sync_page_worker().unwrap();
+            let generation = application.model.document_generation().unwrap();
+            let button = focus_fixture_keyboard_button(&mut application.model);
+            let checkbox = application.model.fixture_keyboard_checkbox().unwrap();
+            let effects = application
+                .model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert_eq!(application.model.focus_target(), Some(button));
+            application.submit_page_effects(
+                Some(generation),
+                effects.page_keydown_task,
+                effects.page_keyup_task,
+                effects.page_task,
+                effects.pending_link_default,
+            );
+            application
+                .deferred_tab_events
+                .push_back(PlatformEvent::KeyUp {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Tab,
+                    shift: false,
+                });
+
+            let expected_status =
+                "Trusted fixture received keyup Tab on another element. Focus events: 2.";
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                application.pending_tab_defaults.is_empty()
+                    && application.deferred_tab_events.is_empty()
+                    && fixture_status_text(&application.model) == expected_status
+            });
+
+            assert_eq!(application.model.focus_target(), Some(checkbox));
+            assert_eq!(fixture_status_text(&application.model), expected_status);
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn native_tab_focus_entry_and_exit_dispatch_page_focus_events() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                font: Some(
+                    super::SystemFont::load_default().expect("the system font is available"),
+                ),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.model.chrome_focus = Some(ChromeControl::ZoomIn);
+            application
+                .model
+                .keyboard
+                .set_focused_target(&application.model.scene, None);
+            application
+                .model
+                .links
+                .set_focused_link(&application.model.scene, None);
+            application.sync_page_worker().unwrap();
+
+            application.event(PlatformEvent::KeyDown {
+                window: WindowId::new(1),
+                key: KeyboardKey::Tab,
+                shift: false,
+            });
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                fixture_status_text(&application.model) == "Fixture focus events: 1."
+            });
+            assert!(application.model.focus_target().is_some());
+
+            application.event(PlatformEvent::KeyDown {
+                window: WindowId::new(1),
+                key: KeyboardKey::Tab,
+                shift: true,
+            });
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                fixture_status_text(&application.model) == "Fixture focus events: 2."
+            });
+            assert_eq!(application.model.focus_target(), None);
+            assert!(application.model.chrome_focus.is_some());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
+        fn focus_transition_retries_after_both_page_queues_are_full() {
+            let mut model = rendered_model(800.0);
+            let generation = model.document_generation().unwrap();
+            let button = focus_fixture_keyboard_button(&mut model);
+            let checkbox = model.fixture_keyboard_checkbox().unwrap();
+            let document = model.worker_document().unwrap();
+            let blocking_event = BrowserTaskEvent::Click {
+                target: NodeId::from_index(90).unwrap(),
+            };
+            let (started_sender, started_receiver) = std::sync::mpsc::sync_channel(1);
+            let (release_sender, release_receiver) = std::sync::mpsc::sync_channel(1);
+            let (processed_sender, processed_receiver) = std::sync::mpsc::channel();
+            let worker = PageWorker::spawn_with_update_wakeup(
+                generation,
+                document,
+                ScriptLimits::default(),
+                DocumentSnapshotLimits::default(),
+                move |task, _runtime| {
+                    if task.event() == blocking_event {
+                        let _ = started_sender.send(());
+                        let _ = release_receiver.recv();
+                    }
+                    let _ = processed_sender.send(task.event());
+                    PageTaskDispatchOutcome::default()
+                },
+                || {},
+            )
+            .expect("the page worker starts");
+            let mut application = InteractiveDemo {
+                model,
+                page_worker: Some(LivePageWorker {
+                    generation,
+                    external_document: false,
+                    external_form_submissions: None,
+                    external_document_url: None,
+                    worker,
+                }),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            assert_eq!(
+                application.submit_page_task_for_generation(generation, blocking_event),
+                Some(PageWorkerSubmitOutcome::Queued)
+            );
+            started_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("the worker blocks before draining its queue");
+            for index in 0..acro_browser::PAGE_WORKER_QUEUE_CAPACITY {
+                assert_eq!(
+                    application
+                        .page_worker
+                        .as_ref()
+                        .unwrap()
+                        .worker
+                        .submit(BrowserTask::new(
+                            generation,
+                            BrowserTaskEvent::Click {
+                                target: NodeId::from_index(index + 1000).unwrap(),
+                            },
+                        )),
+                    PageWorkerSubmitOutcome::Queued
+                );
+            }
+            for index in 0..acro_browser::BROWSER_TASK_QUEUE_CAPACITY {
+                assert_eq!(
+                    application.submit_page_task_for_generation(
+                        generation,
+                        BrowserTaskEvent::Click {
+                            target: NodeId::from_index(index + 2000).unwrap(),
+                        },
+                    ),
+                    Some(PageWorkerSubmitOutcome::QueueFull)
+                );
+            }
+            assert_eq!(
+                application
+                    .pending_page_tasks
+                    .as_ref()
+                    .map(|queue| queue.len()),
+                Some(acro_browser::BROWSER_TASK_QUEUE_CAPACITY)
+            );
+
+            let previous_focus_state = (
+                application.model.focus_target(),
+                application.model.focus_visible_target(),
+            );
+            assert!(
+                application
+                    .model
+                    .keyboard
+                    .set_focused_target(&application.model.scene, Some(checkbox))
+            );
+            application
+                .model
+                .advance_focus_owner_revision(previous_focus_state);
+            application.sync_page_worker().unwrap();
+            assert!(
+                !application.submit_owner_focus_transition(Some(generation), previous_focus_state)
+            );
+            assert!(application.pending_tab_focus_transition.is_some());
+
+            release_sender.send(()).expect("the worker remains active");
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let focus_transition = loop {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                assert!(
+                    !remaining.is_zero(),
+                    "the retained focus transition is retried"
+                );
+                let event = processed_receiver
+                    .recv_timeout(remaining)
+                    .expect("the worker processes its queued page tasks");
+                application.consume_page_updates(Some(&TestMeasurer));
+                if matches!(event, BrowserTaskEvent::FocusTransition { .. }) {
+                    break event;
+                }
+            };
+            assert!(matches!(
+                focus_transition,
+                BrowserTaskEvent::FocusTransition {
+                    previous_target: Some(previous),
+                    next_target: Some(next),
+                    ..
+                } if previous == button && next == checkbox
+            ));
+            assert!(application.pending_tab_focus_transition.is_none());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown { .. })
+            ));
+        }
+
+        #[test]
         fn allowed_tab_default_moves_focus_and_replays_queued_tab_input() {
             let mut application = InteractiveDemo {
                 model: rendered_model(800.0),
@@ -18236,6 +18704,7 @@ mod demo {
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             while !application.pending_tab_defaults.is_empty()
                 || !application.deferred_tab_events.is_empty()
+                || fixture_status_text(&application.model) != "Fixture focus events: 4."
             {
                 let remaining = deadline.saturating_duration_since(std::time::Instant::now());
                 wake_receiver
@@ -18292,6 +18761,7 @@ mod demo {
                 application.pending_tab_defaults.is_empty()
                     && application.model.focus_target() != Some(select)
                     && application.model.single_select_menu.is_none()
+                    && fixture_status_text(&application.model) == "Fixture focus events: 2."
             });
             assert_eq!(
                 application
@@ -18893,11 +19363,23 @@ mod demo {
             let mut model = rendered_model(800.0);
             let target = focus_fixture_keyboard_button(&mut model);
             let generation = model.document_generation().unwrap();
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: true,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(effects.page_keydown_task.is_some());
             let pending = PendingTabDefault {
                 dispatch_result_id: 23,
                 generation,
                 target,
                 backwards: true,
+                owner_focus_revision: model.focus_owner_revision,
             };
             let result = |outcome, shift| PageWorkerDispatchResult {
                 task: BrowserTask::new(
@@ -18972,12 +19454,52 @@ mod demo {
             assert!(!completed.allowed);
 
             assert!(model.focus_next_keyboard_target(false));
-            assert!(!model.apply_tab_default(
-                generation,
-                pending.target,
-                pending.backwards,
-                &TestMeasurer,
-            ).unwrap());
+            assert!(
+                !model
+                    .apply_tab_default(
+                        generation,
+                        pending.target,
+                        pending.backwards,
+                        pending.owner_focus_revision,
+                        &TestMeasurer,
+                    )
+                    .unwrap()
+            );
+        }
+
+        #[test]
+        fn tab_default_result_is_stale_after_focus_moves_away_and_back() {
+            let mut model = rendered_model(800.0);
+            let target = focus_fixture_keyboard_button(&mut model);
+            let generation = model.document_generation().unwrap();
+            let effects = model
+                .event(
+                    PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    },
+                    &TestMeasurer,
+                )
+                .unwrap();
+            assert!(effects.page_keydown_task.is_some());
+            let result_revision = model.focus_owner_revision;
+
+            let previous = (model.focus_target(), model.focus_visible_target());
+            let next = model.fixture_keyboard_checkbox().unwrap();
+            assert!(model.keyboard.set_focused_target(&model.scene, Some(next)));
+            model.advance_focus_owner_revision(previous);
+            let previous = (model.focus_target(), model.focus_visible_target());
+            assert!(
+                model
+                    .keyboard
+                    .set_focused_target(&model.scene, Some(target))
+            );
+            model.advance_focus_owner_revision(previous);
+
+            assert_eq!(model.focus_target(), Some(target));
+            assert_ne!(model.focus_owner_revision, result_revision);
+            assert!(!model.tab_default_is_current(generation, target, false, result_revision,));
         }
 
         #[test]
