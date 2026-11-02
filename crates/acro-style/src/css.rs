@@ -4270,6 +4270,9 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
                         "lowercase" => Some(Property::TextTransform(TextTransform::Lowercase)),
                         "uppercase" => Some(Property::TextTransform(TextTransform::Uppercase)),
                         "full-width" => Some(Property::TextTransform(TextTransform::FullWidth)),
+                        "full-size-kana" => {
+                            Some(Property::TextTransform(TextTransform::FullSizeKana))
+                        }
                         _ => None,
                     }
                     .into_iter()
@@ -10017,7 +10020,7 @@ mod tests {
     fn parses_bounded_text_transform_values_and_ignores_unsupported_values() {
         assert_eq!(
             parse_declarations(
-                "text-transform:none;text-transform:lowercase;text-transform:uppercase;text-transform:UPPERCASE;text-transform:full-width;text-transform:FULL-WIDTH;text-transform:uppercase full-width;text-transform:initial;text-transform:inherit;text-transform:unset;text-transform:capitalize;text-transform:full-size-kana;text-transform:revert"
+                "text-transform:none;text-transform:lowercase;text-transform:uppercase;text-transform:UPPERCASE;text-transform:full-width;text-transform:FULL-WIDTH;text-transform:full-size-kana;text-transform:FULL-SIZE-KANA;text-transform:uppercase full-width;text-transform:initial;text-transform:inherit;text-transform:unset;text-transform:capitalize;text-transform:revert"
             ),
             [
                 Property::TextTransform(TextTransform::None),
@@ -10026,6 +10029,8 @@ mod tests {
                 Property::TextTransform(TextTransform::Uppercase),
                 Property::TextTransform(TextTransform::FullWidth),
                 Property::TextTransform(TextTransform::FullWidth),
+                Property::TextTransform(TextTransform::FullSizeKana),
+                Property::TextTransform(TextTransform::FullSizeKana),
                 Property::TextTransform(TextTransform::None),
                 Property::TextTransformInherit,
                 Property::TextTransformInherit,

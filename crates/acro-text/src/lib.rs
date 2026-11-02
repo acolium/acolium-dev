@@ -7,6 +7,7 @@ use std::sync::Arc;
 use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_segmentation::UnicodeSegmentation;
 
+mod unicode_full_size_kana_data;
 mod unicode_full_width_data;
 mod unicode_lowercase_data;
 mod unicode_uppercase_data;
@@ -56,6 +57,7 @@ enum TextTransformKind {
     UnicodeUppercase,
     FullWidth,
     FullWidthPreservedSpaces,
+    FullSizeKana,
 }
 
 #[derive(Clone, Copy)]
@@ -2016,6 +2018,17 @@ impl TextResourcesBuilder {
         self.push_transform_shared(source, TextTransformKind::FullWidthPreservedSpaces)
     }
 
+    /// Adds the CSS Text Level 3 full-size kana rendering when existing budgets permit it.
+    ///
+    /// The returned rendering is absent when no character changes or the whole transformation
+    /// would exceed the retained rendered-text or range-crosswalk budget.
+    pub fn push_full_size_kana_shared(
+        &mut self,
+        source: Arc<str>,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_transform_shared(source, TextTransformKind::FullSizeKana)
+    }
+
     fn push_transform_shared(
         &mut self,
         source: Arc<str>,
@@ -2215,6 +2228,9 @@ fn map_character(character: char, transform: TextTransformKind) -> CharacterMapp
         TextTransformKind::FullWidthPreservedSpaces => full_width_mapping(character)
             .map(CharacterMapping::Scalar)
             .unwrap_or(CharacterMapping::Identity),
+        TextTransformKind::FullSizeKana => full_size_kana_mapping(character)
+            .map(CharacterMapping::Scalar)
+            .unwrap_or(CharacterMapping::Identity),
     }
 }
 
@@ -2226,6 +2242,15 @@ fn full_width_mapping(character: char) -> Option<char> {
         .binary_search_by_key(&(character as u32), |(code_point, _)| *code_point)
         .ok()
         .map(|index| unicode_full_width_data::UNICODE_17_FULL_WIDTH[index].1)
+}
+
+fn full_size_kana_mapping(character: char) -> Option<char> {
+    unicode_full_size_kana_data::CSS_TEXT_LEVEL_3_FULL_SIZE_KANA
+        .binary_search_by_key(&(character as u32), |(code_point, _)| *code_point)
+        .ok()
+        .and_then(|index| {
+            char::from_u32(unicode_full_size_kana_data::CSS_TEXT_LEVEL_3_FULL_SIZE_KANA[index].1)
+        })
 }
 
 fn transformed_grapheme_metrics(
@@ -2770,6 +2795,172 @@ mod tests {
             resources.rendered_range_for_source(source, TextRange { start: 14, len: 3 }),
             Some(TextRange { start: 15, len: 3 })
         );
+    }
+
+    #[test]
+    fn full_size_kana_matches_the_css_text_mapping_and_preserves_byte_ranges() {
+        const EXPECTED: &[(u32, u32)] = &[
+            (0x3041, 0x3042),
+            (0x3043, 0x3044),
+            (0x3045, 0x3046),
+            (0x3047, 0x3048),
+            (0x3049, 0x304a),
+            (0x3063, 0x3064),
+            (0x3083, 0x3084),
+            (0x3085, 0x3086),
+            (0x3087, 0x3088),
+            (0x308e, 0x308f),
+            (0x3095, 0x304b),
+            (0x3096, 0x3051),
+            (0x30a1, 0x30a2),
+            (0x30a3, 0x30a4),
+            (0x30a5, 0x30a6),
+            (0x30a7, 0x30a8),
+            (0x30a9, 0x30aa),
+            (0x30c3, 0x30c4),
+            (0x30e3, 0x30e4),
+            (0x30e5, 0x30e6),
+            (0x30e7, 0x30e8),
+            (0x30ee, 0x30ef),
+            (0x30f5, 0x30ab),
+            (0x30f6, 0x30b1),
+            (0x31f0, 0x30af),
+            (0x31f1, 0x30b7),
+            (0x31f2, 0x30b9),
+            (0x31f3, 0x30c8),
+            (0x31f4, 0x30cc),
+            (0x31f5, 0x30cf),
+            (0x31f6, 0x30d2),
+            (0x31f7, 0x30d5),
+            (0x31f8, 0x30d8),
+            (0x31f9, 0x30db),
+            (0x31fa, 0x30e0),
+            (0x31fb, 0x30e9),
+            (0x31fc, 0x30ea),
+            (0x31fd, 0x30eb),
+            (0x31fe, 0x30ec),
+            (0x31ff, 0x30ed),
+            (0xff67, 0xff71),
+            (0xff68, 0xff72),
+            (0xff69, 0xff73),
+            (0xff6a, 0xff74),
+            (0xff6b, 0xff75),
+            (0xff6c, 0xff94),
+            (0xff6d, 0xff95),
+            (0xff6e, 0xff96),
+            (0xff6f, 0xff82),
+            (0x1b132, 0x3053),
+            (0x1b150, 0x3090),
+            (0x1b151, 0x3091),
+            (0x1b152, 0x3092),
+            (0x1b155, 0x30b3),
+            (0x1b164, 0x30f0),
+            (0x1b165, 0x30f1),
+            (0x1b166, 0x30f2),
+            (0x1b167, 0x30f3),
+        ];
+        let original: Arc<str> = Arc::from("ぁ𛄲ア𛅕!ｧ");
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_full_size_kana_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(
+            super::unicode_full_size_kana_data::CSS_TEXT_LEVEL_3_FULL_SIZE_KANA,
+            EXPECTED
+        );
+        assert_eq!(EXPECTED.len(), 58);
+        assert!(EXPECTED.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        assert_eq!(rendered.as_deref(), Some("あこアコ!ｱ"));
+        let resources = builder.finish();
+        assert_eq!(resources.source(source), Some("ぁ𛄲ア𛅕!ｧ"));
+        assert_eq!(resources.rendered_source(source), Some("あこアコ!ｱ"));
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 3, len: 4 }),
+            Some(TextRange { start: 3, len: 3 })
+        );
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 3, len: 3 }),
+            Some(TextRange { start: 3, len: 4 })
+        );
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 10, len: 4 }),
+            Some(TextRange { start: 9, len: 3 })
+        );
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 9, len: 3 }),
+            Some(TextRange { start: 10, len: 4 })
+        );
+        assert_eq!(super::full_size_kana_mapping('ア'), None);
+        assert_eq!(super::full_size_kana_mapping('ゕ'), Some('か'));
+        assert_eq!(super::full_size_kana_mapping('ㇿ'), Some('ロ'));
+        assert_eq!(super::full_size_kana_mapping('ｬ'), Some('ﾔ'));
+        assert_eq!(super::full_size_kana_mapping('A'), None);
+    }
+
+    #[test]
+    fn supplementary_full_size_kana_mappings_keep_each_source_range() {
+        const EXPECTED: &[(u32, u32)] = &[
+            (0x1b132, 0x3053),
+            (0x1b150, 0x3090),
+            (0x1b151, 0x3091),
+            (0x1b152, 0x3092),
+            (0x1b155, 0x30b3),
+            (0x1b164, 0x30f0),
+            (0x1b165, 0x30f1),
+            (0x1b166, 0x30f2),
+            (0x1b167, 0x30f3),
+        ];
+        let original: Arc<str> = Arc::from(
+            EXPECTED
+                .iter()
+                .map(|(source, _)| char::from_u32(*source).unwrap())
+                .collect::<String>(),
+        );
+        let expected: String = EXPECTED
+            .iter()
+            .map(|(_, rendered)| char::from_u32(*rendered).unwrap())
+            .collect();
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_full_size_kana_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some(expected.as_str()));
+        let resources = builder.finish();
+        for (index, _) in EXPECTED.iter().enumerate() {
+            let source_range = TextRange {
+                start: u32::try_from(index * 4).unwrap(),
+                len: 4,
+            };
+            let rendered_range = TextRange {
+                start: u32::try_from(index * 3).unwrap(),
+                len: 3,
+            };
+            assert_eq!(
+                resources.rendered_range_for_source(source, source_range),
+                Some(rendered_range)
+            );
+            assert_eq!(
+                resources.source_range_for_rendered(source, rendered_range),
+                Some(source_range)
+            );
+        }
+    }
+
+    #[test]
+    fn full_size_kana_crosswalk_budget_exhaustion_keeps_the_original_source() {
+        let original: Arc<str> = Arc::from("𛄲");
+        let mut crosswalk_limited = TextResourcesBuilder {
+            crosswalk_bytes: super::MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+        let (source, rendered) = crosswalk_limited
+            .push_full_size_kana_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered, None);
+        assert_eq!(crosswalk_limited.rendered_source(source), Some("𛄲"));
     }
 
     #[test]

@@ -799,6 +799,7 @@ pub enum TextTransform {
     Lowercase,
     Uppercase,
     FullWidth,
+    FullSizeKana,
 }
 
 /// A finite non-negative CSS `tab-size` value.
@@ -11211,7 +11212,7 @@ mod tests {
     #[test]
     fn text_transform_inherits_and_resolves_css_wide_values() {
         let document = parse(
-            "<style>#important { text-transform:none!important }</style><div id='parent' style='text-transform:uppercase'><span id='implicit'>child</span><span id='inherit' style='text-transform:inherit'>child</span><span id='unset' style='text-transform:unset'>child</span><span id='initial' style='text-transform:initial'>child</span><span id='reset' style='text-transform:initial;text-transform:uppercase'>child</span><span id='invalid' style='text-transform:none;text-transform:capitalize'>child</span><span id='important' style='text-transform:none'>child</span></div><div id='lower-parent' style='text-transform:lowercase'><span id='lower-implicit'>CHILD</span><span id='lower-inherit' style='text-transform:inherit'>CHILD</span><span id='lower-unset' style='text-transform:unset'>CHILD</span><span id='lower-initial' style='text-transform:initial'>CHILD</span></div><div id='width-parent' style='text-transform:full-width'><span id='width-implicit'>child</span><span id='width-inherit' style='text-transform:inherit'>child</span><span id='width-unset' style='text-transform:unset'>child</span><span id='width-initial' style='text-transform:initial'>child</span></div><p id='default'>child</p>",
+            "<style>#important { text-transform:none!important }</style><div id='parent' style='text-transform:uppercase'><span id='implicit'>child</span><span id='inherit' style='text-transform:inherit'>child</span><span id='unset' style='text-transform:unset'>child</span><span id='initial' style='text-transform:initial'>child</span><span id='reset' style='text-transform:initial;text-transform:uppercase'>child</span><span id='invalid' style='text-transform:none;text-transform:capitalize'>child</span><span id='important' style='text-transform:none'>child</span></div><div id='lower-parent' style='text-transform:lowercase'><span id='lower-implicit'>CHILD</span><span id='lower-inherit' style='text-transform:inherit'>CHILD</span><span id='lower-unset' style='text-transform:unset'>CHILD</span><span id='lower-initial' style='text-transform:initial'>CHILD</span></div><div id='width-parent' style='text-transform:full-width'><span id='width-implicit'>child</span><span id='width-inherit' style='text-transform:inherit'>child</span><span id='width-unset' style='text-transform:unset'>child</span><span id='width-initial' style='text-transform:initial'>child</span></div><div id='kana-parent' style='text-transform:full-size-kana'><span id='kana-implicit'>ぁ</span><span id='kana-inherit' style='text-transform:inherit'>ぁ</span><span id='kana-unset' style='text-transform:unset'>ぁ</span><span id='kana-initial' style='text-transform:initial'>ぁ</span></div><p id='default'>child</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -11236,6 +11237,11 @@ mod tests {
         assert_eq!(transform_for("width-inherit"), TextTransform::FullWidth);
         assert_eq!(transform_for("width-unset"), TextTransform::FullWidth);
         assert_eq!(transform_for("width-initial"), TextTransform::None);
+        assert_eq!(transform_for("kana-parent"), TextTransform::FullSizeKana);
+        assert_eq!(transform_for("kana-implicit"), TextTransform::FullSizeKana);
+        assert_eq!(transform_for("kana-inherit"), TextTransform::FullSizeKana);
+        assert_eq!(transform_for("kana-unset"), TextTransform::FullSizeKana);
+        assert_eq!(transform_for("kana-initial"), TextTransform::None);
         assert_eq!(transform_for("default"), TextTransform::None);
     }
 

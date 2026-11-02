@@ -2342,6 +2342,9 @@ fn layout_document_with_tab_refinement_limit(
                                     text_sources.push_full_width_shared(Arc::clone(text))
                                 }
                             }
+                            acro_style::TextTransform::FullSizeKana => {
+                                text_sources.push_full_size_kana_shared(Arc::clone(text))
+                            }
                         }
                         .map_err(|_| LayoutError::TooManyTextResources)?;
                         if style.visibility == Visibility::Visible {
@@ -12020,6 +12023,7 @@ mod tests {
 
     struct FixedMeasurer;
     struct FullWidthMeasurer;
+    struct KanaMeasurer;
     struct ZeroWidthFormatMeasurer;
     struct TabBoundaryMeasurer;
     struct LigatureMeasurer {
@@ -13777,6 +13781,30 @@ mod tests {
     }
 
     #[test]
+    fn full_size_kana_layout_measures_rendered_text_and_keeps_source_ranges() {
+        let document = parse("<div style='text-transform:full-size-kana'>𛄲</div>").unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 40.0), &KanaMeasurer).unwrap();
+
+        assert_eq!(layout.text.len(), 1);
+        let fragment = &layout.text[0];
+        assert_eq!(fragment.rect.size.width, 16.0);
+        assert_eq!(fragment.range, TextRange { start: 0, len: 3 });
+        assert_eq!(layout.text_sources.source(fragment.source), Some("𛄲"));
+        assert_eq!(
+            layout.text_sources.rendered_source(fragment.source),
+            Some("こ")
+        );
+        assert_eq!(
+            layout
+                .text_sources
+                .source_range_for_rendered(fragment.source, fragment.range),
+            Some(TextRange { start: 0, len: 4 })
+        );
+    }
+
+    #[test]
     fn full_width_unicode_layout_measures_rendered_text_and_keeps_source_ranges() {
         let document = parse(
             "<div style='width:16px;text-transform:full-width;overflow-wrap:anywhere'>¢!~</div>",
@@ -15111,6 +15139,22 @@ mod tests {
                 .chars()
                 .map(|character| {
                     if character.is_ascii() {
+                        font_size * 0.5
+                    } else {
+                        font_size
+                    }
+                })
+                .sum();
+            Size::new(width, font_size)
+        }
+    }
+
+    impl TextMeasurer for KanaMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            let width = text
+                .chars()
+                .map(|character| {
+                    if character == '𛄲' {
                         font_size * 0.5
                     } else {
                         font_size
