@@ -18865,6 +18865,69 @@ mod demo {
         }
 
         #[test]
+        fn native_pointer_link_activation_dispatches_page_focus_transition() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                font: Some(
+                    super::SystemFont::load_default().expect("the system font is available"),
+                ),
+                ..InteractiveDemo::default()
+            };
+            let (wake_sender, wake_receiver) = std::sync::mpsc::sync_channel(1);
+            application.event_loop_waker = Some(Arc::new(move || {
+                let _ = wake_sender.try_send(());
+            }));
+            application.model.test_page_coordinates = false;
+            application.sync_page_worker().unwrap();
+            let link = application
+                .model
+                .scene
+                .link_hit_regions()
+                .iter()
+                .find(|region| region.target.as_ref() == "#picture")
+                .expect("the same-document fixture link is rendered");
+            let link_target = link.target_node;
+            let position = test_window_position_for_page_point(
+                &application.model,
+                Point::new(
+                    link.rect.origin.x + link.rect.size.width * 0.5,
+                    link.rect.origin.y + link.rect.size.height * 0.5,
+                ),
+            );
+
+            application.event(PlatformEvent::PointerDown {
+                window: WindowId::new(1),
+                button: PointerButton::Primary,
+                position,
+                shift: false,
+                alt: false,
+            });
+            assert_eq!(application.model.focus_target(), None);
+            application.event(PlatformEvent::PointerUp {
+                window: WindowId::new(1),
+                button: PointerButton::Primary,
+                position,
+            });
+            pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
+                fixture_status_text(&application.model) == "Fixture focus events: 1."
+                    && application.pending_focus_transition_result_id.is_none()
+            });
+
+            assert_eq!(application.model.focus_target(), Some(link_target));
+            assert_eq!(
+                application.model.navigation.location().page,
+                FixturePage::Index
+            );
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown {
+                    discarded_queued_tasks: 0,
+                    discarded_active_task: false,
+                })
+            ));
+        }
+
+        #[test]
         fn native_window_focus_loss_dispatches_before_reactivation() {
             let mut application = InteractiveDemo {
                 model: rendered_model(800.0),
