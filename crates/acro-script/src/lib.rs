@@ -13810,7 +13810,7 @@ mod tests {
     }
 
     #[test]
-    fn pointer_listener_removal_errors_and_coordinates_are_bounded() {
+    fn pointer_listener_removal_and_coordinates_are_bounded() {
         let (document, action) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
@@ -13854,7 +13854,7 @@ mod tests {
             runtime.evaluate(
                 "document.getElementById('action').addEventListener('pointerover', () => {})"
             ),
-            Err(ScriptError::EvaluationFailed)
+            Ok(ScriptValue::Undefined)
         );
     }
 
@@ -14307,7 +14307,7 @@ mod tests {
     }
 
     #[test]
-    fn event_listener_registration_rejects_unsupported_types_and_non_objects() {
+    fn event_listener_registration_accepts_custom_types_and_rejects_non_objects() {
         let (document, _) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
@@ -14316,7 +14316,7 @@ mod tests {
             runtime.evaluate(
                 "document.getElementById('action').addEventListener('mouseover', () => {})"
             ),
-            Err(ScriptError::EvaluationFailed)
+            Ok(ScriptValue::Undefined)
         );
         assert_eq!(
             runtime.evaluate("document.getElementById('action').addEventListener('click', 1)"),
@@ -14347,6 +14347,135 @@ mod tests {
                 "document.getElementById('status').firstChild.addEventListener('keyup', () => {})"
             ),
             Err(ScriptError::EvaluationFailed)
+        );
+    }
+
+    #[test]
+    fn event_constructor_and_listener_type_names_are_bounded_and_case_sensitive() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const action = document.getElementById('action'); const event = new Event({ toString() { return 'Ping'; } }, { bubbles: true, cancelable: true, composed: true }); const empty = new Event(''); globalThis.calls = []; globalThis.ping = item => calls.push(item.type); action.addEventListener('Ping', ping); action.addEventListener('ping', () => calls.push('lower')); action.addEventListener('', () => calls.push('empty')); const results = [action.dispatchEvent(event), action.dispatchEvent(new Event('ping')), action.dispatchEvent(empty)]; action.removeEventListener('Ping', ping); action.dispatchEvent(new Event('Ping')); const maxType = '🙂'.repeat(32); action.addEventListener(maxType, () => calls.push('max')); action.dispatchEvent(new Event(maxType)); let eventLimit = false; let listenerLimit = false; let missingNew = false; try { new Event('🙂'.repeat(33)); } catch (error) { eventLimit = error instanceof RangeError; } try { action.addEventListener('a'.repeat(129), () => {}); } catch (error) { listenerLimit = error instanceof RangeError; } try { Event('plain'); } catch (error) { missingNew = error instanceof TypeError; } [event.type, event.bubbles, event.cancelable, event.composed, event.isTrusted, empty.type.length, empty.bubbles, empty.cancelable, empty.composed, calls.join(','), results.join(','), eventLimit, listenerLimit, missingNew].join('|')"#),
+            Ok(ScriptValue::String("Ping|true|true|true|false|0|false|false|false|Ping,lower,empty,max|true,true,true|true|true|true".into()))
+        );
+    }
+
+    #[test]
+    fn custom_event_listener_types_share_the_document_cap_and_free_slots_on_remove() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const action = document.getElementById('action'); const callbacks = []; for (let index = 0; index < 63; index++) { const callback = () => {}; callbacks.push(callback); action.addEventListener('custom-' + index, callback); } const duplicate = () => {}; action.addEventListener('custom-duplicate', duplicate); action.addEventListener('custom-duplicate', duplicate); let capped = false; try { action.addEventListener('custom-overflow', () => {}); } catch (error) { capped = error instanceof RangeError; } action.removeEventListener('custom-duplicate', duplicate); action.addEventListener('custom-replacement', () => {}); [callbacks.length, capped, action.dispatchEvent(new Event('unobserved'))].join(':')"#),
+            Ok(ScriptValue::String("63:true:true".into()))
+        );
+    }
+
+    #[test]
+    fn element_dispatch_event_honors_flags_propagation_and_cancellation() {
+        let (document, _) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const target = document.getElementById('action'); const middle = document.getElementById('middle'); const outer = document.getElementById('outer'); globalThis.trace = []; const add = (node, name, capture, action = () => {}) => node.addEventListener(name, event => { const label = event.currentTarget === outer ? 'outer' : event.currentTarget === middle ? 'middle' : 'action'; trace.push(name + ':' + label + ':' + event.eventPhase + ':' + (event.target === target)); action(event); }, capture); add(outer, 'custom', true); add(middle, 'custom', true); add(target, 'custom', true); add(target, 'custom', false, event => event.preventDefault()); add(middle, 'custom', false); add(outer, 'custom', false); const event = new Event('custom', { bubbles: true, cancelable: true, composed: true }); const before = event.target === null && event.currentTarget === null && event.eventPhase === 0; const result = target.dispatchEvent(event); const after = event.target === target && event.currentTarget === null && event.eventPhase === 0 && event.defaultPrevented && !event.isTrusted; globalThis.plainTrace = []; outer.addEventListener('plain', event => plainTrace.push('capture:' + event.eventPhase), true); target.addEventListener('plain', event => plainTrace.push('target:' + event.eventPhase)); outer.addEventListener('plain', () => plainTrace.push('bubble')); const plain = new Event('plain'); const plainResult = target.dispatchEvent(plain); [before, result, after, trace.join(','), plainResult, plain.bubbles, plain.cancelable, plain.composed, plainTrace.join(',')].join('|')"#),
+            Ok(ScriptValue::String("true|false|true|custom:outer:1:true,custom:middle:1:true,custom:action:2:true,custom:action:2:true,custom:middle:3:true,custom:outer:3:true|true|false|false|false|capture:1,target:2".into()))
+        );
+    }
+
+    #[test]
+    fn synthetic_event_dispatch_skips_control_defaults_and_validates_live_receivers() {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        document
+            .append_child(document.root(), checkbox)
+            .expect("checkbox is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"globalThis.checkbox = document.getElementById('checkbox'); globalThis.calls = 0; checkbox.addEventListener('click', event => { calls++; event.preventDefault(); }); globalThis.syntheticClick = new Event('click', { bubbles: true, cancelable: true }); globalThis.reusable = new Event('reuse'); const canceled = checkbox.dispatchEvent(syntheticClick); [canceled, checkbox.checked, calls, syntheticClick.isTrusted, syntheticClick.defaultPrevented].join(':')"#),
+            Ok(ScriptValue::String("false:false:1:false:true".into()))
+        );
+
+        let (next_document, _) = document_with_click_target();
+        runtime
+            .bind_document(next_document)
+            .expect("new document binds");
+        assert_eq!(
+            runtime.evaluate(r#"let staleRejected = false; try { checkbox.dispatchEvent(reusable); } catch (_) { staleRejected = true; } const current = document.getElementById('action'); const dispatched = current.dispatchEvent(reusable); [staleRejected, dispatched, reusable.target === current, reusable.currentTarget === null, reusable.eventPhase].join(':')"#),
+            Ok(ScriptValue::String("true:true:true:true:0".into()))
+        );
+    }
+
+    #[test]
+    fn synthetic_event_dispatch_rejects_reentry_and_continues_after_listener_errors() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const target = document.getElementById('action'); const event = new Event('repeat', { bubbles: true }); globalThis.trace = []; let reentry = ''; target.addEventListener('repeat', function first(current) { try { target.dispatchEvent(current); } catch (error) { reentry = error.name; } trace.push('first'); throw new Error('listener failure'); }, { once: true }); target.addEventListener('repeat', () => trace.push('second')); const firstResult = target.dispatchEvent(event); const afterFirst = event.target === target && event.currentTarget === null && event.eventPhase === 0; const secondResult = target.dispatchEvent(event); [firstResult, secondResult, afterFirst, reentry, trace.join(',')].join('|')"#),
+            Ok(ScriptValue::String("true|true|true|InvalidStateError|first,second,second".into()))
+        );
+    }
+
+    #[test]
+    fn synthetic_event_dispatch_honors_passive_and_immediate_stop_flags() {
+        let (document, _) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const target = document.getElementById('action'); const outer = document.getElementById('outer'); const passive = new Event('passive', { cancelable: true }); target.addEventListener('passive', event => event.preventDefault(), { passive: true }); const passiveResult = target.dispatchEvent(passive); const preCanceled = new Event('pre-canceled', { cancelable: true }); preCanceled.preventDefault(); const preCanceledResult = target.dispatchEvent(preCanceled); globalThis.trace = []; target.addEventListener('stop', event => { trace.push('first'); event.stopImmediatePropagation(); }); target.addEventListener('stop', () => trace.push('second')); outer.addEventListener('stop', () => trace.push('outer')); const stopResult = target.dispatchEvent(new Event('stop', { bubbles: true })); [passiveResult, passive.defaultPrevented, preCanceledResult, preCanceled.defaultPrevented, stopResult, trace.join(',')].join('|')"#),
+            Ok(ScriptValue::String("true|false|false|true|true|first".into()))
+        );
+    }
+
+    #[test]
+    fn synthetic_event_stop_propagation_finishes_current_target_listeners() {
+        let (document, _) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const target = document.getElementById('action'); const outer = document.getElementById('outer'); globalThis.trace = []; target.addEventListener('stop', event => { trace.push('first'); event.stopPropagation(); }); target.addEventListener('stop', () => trace.push('second')); outer.addEventListener('stop', () => trace.push('outer')); const result = target.dispatchEvent(new Event('stop', { bubbles: true })); [result, trace.join(',')].join('|')"#),
+            Ok(ScriptValue::String("true|first,second".into()))
+        );
+    }
+
+    #[test]
+    fn synthetic_reset_and_submit_events_do_not_run_form_defaults() {
+        let (document, _) = document_with_form();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const form = document.getElementById('form'); const field = document.getElementById('field'); field.value = 'edited'; globalThis.trace = []; form.addEventListener('reset', event => trace.push(event.isTrusted)); form.addEventListener('submit', event => trace.push(event.isTrusted)); const resetResult = form.dispatchEvent(new Event('reset', { bubbles: true, cancelable: true })); const afterReset = field.value; const submitResult = form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); [resetResult, afterReset, submitResult, trace.join(',')].join('|')"#),
+            Ok(ScriptValue::String("true|edited|true|false,false".into()))
+        );
+    }
+
+    #[test]
+    fn event_and_dispatch_methods_validate_required_arguments_and_brands() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const target = document.getElementById('action'); const event = new Event(undefined); let missingEvent = false; let invalidBrand = false; let missingType = false; let surrogateType = false; let symbolType = false; let wrongReceiver = false; try { target.dispatchEvent(); } catch (error) { missingEvent = error instanceof TypeError; } try { target.dispatchEvent({ type: 'plain' }); } catch (error) { invalidBrand = error instanceof TypeError; } try { target.addEventListener(); } catch (error) { missingType = error instanceof TypeError; } try { new Event('\uD800'); } catch (error) { surrogateType = error.name === 'NotSupportedError'; } try { new Event(Symbol('type')); } catch (error) { symbolType = error instanceof TypeError; } try { Object.getPrototypeOf(target).dispatchEvent.call(document, event); } catch (error) { wrongReceiver = error instanceof TypeError; } [event.type, missingEvent, invalidBrand, missingType, surrogateType, symbolType, wrongReceiver].join('|')"#),
+            Ok(ScriptValue::String("undefined|true|true|true|true|true|true".into()))
         );
     }
 
@@ -14623,7 +14752,7 @@ mod tests {
     }
 
     #[test]
-    fn event_listener_removal_rejects_unsupported_types_and_non_objects() {
+    fn event_listener_removal_accepts_custom_types_and_rejects_non_objects() {
         let (document, _) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime.bind_document(document).expect("document binds");
@@ -14632,7 +14761,7 @@ mod tests {
             runtime.evaluate(
                 "document.getElementById('action').removeEventListener('mouseover', () => {})"
             ),
-            Err(ScriptError::EvaluationFailed)
+            Ok(ScriptValue::Undefined)
         );
         assert_eq!(
             runtime.evaluate("document.getElementById('action').removeEventListener('click', 1)"),

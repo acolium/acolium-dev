@@ -216,7 +216,11 @@ Name reflection tests cover default empty values, input/button/textarea/form wri
 
 ## Trusted-fixture event listener options
 
-Script tests cover Web IDL option getter order, once and passive values across the twelve bounded event types, passive cancellation behavior including callback exceptions, once-slot release before invocation, object `handleEvent` receiver and method lookup, duplicate object identity plus capture-flag matching and removal, null callback handling, capture path order and `eventPhase`, propagation stopping during capture, listener mutation during capture, and rejection of non-null abort signals. These tests do not establish full DOM event-option conformance or native input delivery.
+Script tests cover listener-option getter order, once and passive values for arbitrary bounded event names and host-dispatched types, passive cancellation behavior including callback exceptions, once-slot release before invocation, object `handleEvent` receiver and method lookup, duplicate object identity plus capture-flag matching and removal, null callback handling, capture path order and `eventPhase`, propagation stopping during capture, listener mutation during capture, and rejection of non-null abort signals. These tests do not establish full DOM event-option conformance or native input delivery.
+
+## Trusted-fixture synthetic Event dispatch
+
+Script tests cover the base `Event` constructor's required type, DOMString conversion subset, default-false and explicit initialization flags, empty and case-sensitive event names, the 128-byte event-name bound, and rejection of Symbols and unpaired surrogates. `Element.dispatchEvent()` tests cover capture/target/bubble order, `bubbles`, cancellation return values, passive cancellation, both propagation-stop methods, retained target and post-dispatch cleanup, listener errors, reentry rejection, repeat dispatch, stale element wrappers, cross-generation Event reuse, brand checks and no control/form defaults for synthetic `click`, `reset` or `submit`. Custom and empty listener names share the per-generation 64-registration cap; duplicates do not consume extra slots and removal frees capacity. These deterministic `ScriptRuntime` tests do not establish browser task integration, native input delivery, full DOM/WebIDL behavior or user-activation semantics; see [synthetic Event evidence](../evidence/javascript-synthetic-event-dispatch.md).
 
 ## Trusted-fixture click pointer metadata
 

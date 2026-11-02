@@ -3391,12 +3391,14 @@ const DOM_BOOTSTRAP: &str = r#"
   const handles = new WeakMap();
   const wrappers = new Map();
   const eventListeners = new Map();
+  const eventStates = new WeakMap();
   const weakRef = WeakRef;
   const weakRefDeref = WeakRef.prototype.deref;
   const weakMapGet = WeakMap.prototype.get;
   const weakMapSet = WeakMap.prototype.set;
   const objectHasOwn = Object.hasOwn;
   const objectKeys = Object.keys;
+  const ObjectCtor = Object;
   const objectCreate = Object.create;
   const objectDefineProperties = Object.defineProperties;
   const objectGetPrototypeOf = Object.getPrototypeOf;
@@ -3450,6 +3452,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const TypeErrorCtor = TypeError;
   const RangeErrorCtor = RangeError;
   const maxQuerySelectorCodeUnits = 1024;
+  const maxEventTypeBytes = 128;
   const maxClassListArguments = 64;
   const maxClassListTokens = 4096;
   const asciiWhitespace = code =>
@@ -3506,6 +3509,98 @@ const DOM_BOOTSTRAP: &str = r#"
     if (typeof value === "symbol") throw new TypeErrorCtor("Cannot convert a Symbol value to a string");
     return `${value}`;
   };
+  const boundedEventType = value => {
+    const type = toDOMString(value);
+    if (type.length > maxEventTypeBytes) {
+      throw new RangeErrorCtor("event type limit exceeded");
+    }
+    requireUtf8DomString(type);
+    let bytes = 0;
+    for (let index = 0; index < type.length; index++) {
+      const code = codeUnitAt(type, index);
+      if (code <= 0x7F) {
+        bytes++;
+      } else if (code <= 0x7FF) {
+        bytes += 2;
+      } else if (code >= 0xD800 && code <= 0xDBFF) {
+        bytes += 4;
+        index++;
+      } else {
+        bytes += 3;
+      }
+      if (bytes > maxEventTypeBytes) {
+        throw new RangeErrorCtor("event type limit exceeded");
+      }
+    }
+    return type;
+  };
+  const eventStateFor = event => {
+    const state = apply(weakMapGet, eventStates, [event]);
+    if (state === undefined) throw new TypeErrorCtor("Invalid Event receiver");
+    return state;
+  };
+  function Event(type, eventInit = undefined) {
+    if (!new.target) throw new TypeErrorCtor("Event must be constructed with new");
+    if (arguments.length === 0) throw new TypeErrorCtor("Event requires a type");
+    const eventType = boundedEventType(type);
+    const dictionary = eventInit == null ? null : ObjectCtor(eventInit);
+    const state = {
+      type: eventType,
+      bubbles: dictionary === null ? false : !!dictionary.bubbles,
+      cancelable: dictionary === null ? false : !!dictionary.cancelable,
+      composed: dictionary === null ? false : !!dictionary.composed,
+      isTrusted: false,
+      target: null,
+      currentTarget: null,
+      eventPhase: 0,
+      defaultPrevented: false,
+      inPassiveListener: false,
+      stopPropagation: false,
+      stopImmediatePropagation: false,
+      dispatching: false,
+    };
+    apply(weakMapSet, eventStates, [this, state]);
+  }
+  objectDefineProperties(Event.prototype, {
+    type: { enumerable: true, configurable: true, get() { return eventStateFor(this).type; } },
+    bubbles: { enumerable: true, configurable: true, get() { return eventStateFor(this).bubbles; } },
+    cancelable: { enumerable: true, configurable: true, get() { return eventStateFor(this).cancelable; } },
+    composed: { enumerable: true, configurable: true, get() { return eventStateFor(this).composed; } },
+    isTrusted: { enumerable: true, configurable: true, get() { return eventStateFor(this).isTrusted; } },
+    target: { enumerable: true, configurable: true, get() { return eventStateFor(this).target; } },
+    currentTarget: { enumerable: true, configurable: true, get() { return eventStateFor(this).currentTarget; } },
+    eventPhase: { enumerable: true, configurable: true, get() { return eventStateFor(this).eventPhase; } },
+    defaultPrevented: { enumerable: true, configurable: true, get() { return eventStateFor(this).defaultPrevented; } },
+    preventDefault: {
+      enumerable: true,
+      configurable: true,
+      writable: true,
+      value() {
+        const state = eventStateFor(this);
+        if (state.cancelable && !state.inPassiveListener) state.defaultPrevented = true;
+      },
+    },
+    stopPropagation: {
+      enumerable: true,
+      configurable: true,
+      writable: true,
+      value() { eventStateFor(this).stopPropagation = true; },
+    },
+    stopImmediatePropagation: {
+      enumerable: true,
+      configurable: true,
+      writable: true,
+      value() {
+        const state = eventStateFor(this);
+        state.stopPropagation = true;
+        state.stopImmediatePropagation = true;
+      },
+    },
+    [Symbol.toStringTag]: { configurable: true, value: "Event" },
+  });
+  objectDefineProperties(globalThis, {
+    Event: { configurable: true, writable: true, value: Event },
+  });
   const toUnsignedLong = value => value >>> 0;
   const toLong = value => value | 0;
   const maxEventListeners = bridge.maxEventListeners;
@@ -3805,17 +3900,18 @@ const DOM_BOOTSTRAP: &str = r#"
     wrapperRuntime = null;
     wrapperGeneration = null;
   };
-  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0, identityToken = null, isTrusted = false, syntheticPointer = false, reportListenerErrors = false, submitterToken = null) => {
-    const isClick = type === "click";
-    const isDoubleClick = type === "dblclick";
-    const isKeyDown = type === "keydown";
-    const isBeforeInput = type === "beforeinput";
-    const isPaste = type === "paste";
-    const isReset = type === "reset";
-    const isSubmit = type === "submit";
-    const isPointerMove = type === "pointermove";
-    const isPointerDown = type === "pointerdown";
-    const isPointerUp = type === "pointerup";
+  const dispatchEvent = (type, runtimeId, generationId, node, key, shiftKey, textEdit = null, pointerEvent = null, detail = 0, clientX = 0, clientY = 0, identityToken = null, isTrusted = false, syntheticPointer = false, reportListenerErrors = false, submitterToken = null, scriptEventState = null, scriptEvent = null) => {
+    const isScriptEvent = scriptEventState !== null;
+    const isClick = !isScriptEvent && type === "click";
+    const isDoubleClick = !isScriptEvent && type === "dblclick";
+    const isKeyDown = !isScriptEvent && type === "keydown";
+    const isBeforeInput = !isScriptEvent && type === "beforeinput";
+    const isPaste = !isScriptEvent && type === "paste";
+    const isReset = !isScriptEvent && type === "reset";
+    const isSubmit = !isScriptEvent && type === "submit";
+    const isPointerMove = !isScriptEvent && type === "pointermove";
+    const isPointerDown = !isScriptEvent && type === "pointerdown";
+    const isPointerUp = !isScriptEvent && type === "pointerup";
     const isPointerEvent = isPointerMove || isPointerDown || isPointerUp;
     const isTextEdit = textEdit !== null;
     const runtime = stringify(runtimeId);
@@ -3866,22 +3962,33 @@ const DOM_BOOTSTRAP: &str = r#"
           : bridge.parentNodeIdFor(identityToken, cursor);
       }
       if (frame.aborted) return 0;
-      if (!hasListeners && !isReset && !isSubmit) return 0;
+      if (!hasListeners && !isReset && !isSubmit && !isScriptEvent) return 0;
 
-      const target = wrap(identityToken === null
-        ? eventTarget(runtimeId, generationId, node)
-        : bridge.eventTargetFor(identityToken, node));
+      const target = wrap(isScriptEvent
+        ? identityToken
+        : identityToken === null
+          ? eventTarget(runtimeId, generationId, node)
+          : bridge.eventTargetFor(identityToken, node));
       if (target === null) return 0;
-      const dispatchState = {
+      const dispatchState = isScriptEvent ? scriptEventState : {
         currentTarget: target,
         eventPhase: 0,
         defaultPrevented: false,
-        inPassiveListener: false
+        inPassiveListener: false,
+        stopPropagation: false,
+        stopImmediatePropagation: false
       };
       frame.dispatchState = dispatchState;
-      let propagationStopped = false;
-      let immediatePropagationStopped = false;
-      const eventInit = {
+      dispatchState.target = target;
+      dispatchState.currentTarget = null;
+      dispatchState.eventPhase = 0;
+      dispatchState.inPassiveListener = false;
+      dispatchState.stopPropagation = false;
+      dispatchState.stopImmediatePropagation = false;
+      if (isScriptEvent) {
+        dispatchState.dispatching = true;
+      }
+      const eventInit = isScriptEvent ? scriptEvent : {
         type,
         isTrusted,
         detail,
@@ -3894,10 +4001,10 @@ const DOM_BOOTSTRAP: &str = r#"
         preventDefault() {
           if (eventInit.cancelable && !dispatchState.inPassiveListener) dispatchState.defaultPrevented = true;
         },
-        stopPropagation() { propagationStopped = true; },
+        stopPropagation() { dispatchState.stopPropagation = true; },
         stopImmediatePropagation() {
-          propagationStopped = true;
-          immediatePropagationStopped = true;
+          dispatchState.stopPropagation = true;
+          dispatchState.stopImmediatePropagation = true;
         }
       };
       if (isClick || isDoubleClick) {
@@ -3926,10 +4033,10 @@ const DOM_BOOTSTRAP: &str = r#"
       } else if (isPaste) {
         eventInit.composed = true;
         eventInit.clipboardData = null;
-      } else if (type === "input" || type === "change") {
+      } else if (!isScriptEvent && (type === "input" || type === "change")) {
         eventInit.cancelable = false;
         eventInit.composed = type === "input";
-      } else if (type === "select") {
+      } else if (!isScriptEvent && type === "select") {
         eventInit.cancelable = false;
         eventInit.composed = false;
       } else if (isReset) {
@@ -3938,7 +4045,7 @@ const DOM_BOOTSTRAP: &str = r#"
         eventInit.composed = false;
       }
       if (syntheticPointer || isPointerEvent || isDoubleClick) eventInit.composed = true;
-      if (type === "keydown" || type === "keyup") {
+      if (!isScriptEvent && (type === "keydown" || type === "keyup")) {
         eventInit.key = key;
         eventInit.shiftKey = shiftKey;
       }
@@ -3954,7 +4061,7 @@ const DOM_BOOTSTRAP: &str = r#"
         eventInit.height = pointerEvent.height;
         eventInit.pressure = pointerEvent.pressure;
       }
-      const event = apply(freeze, null, [eventInit]);
+      const event = isScriptEvent ? eventInit : apply(freeze, null, [eventInit]);
       const eligibleCallbackIndex = record => {
         for (let index = 0; index < frame.eligibleCallbacks.length; index++) {
           if (frame.eligibleCallbacks[index] === record) return index;
@@ -3962,7 +4069,7 @@ const DOM_BOOTSTRAP: &str = r#"
         return -1;
       };
       const invokeListeners = (pathIndex, capture, eventPhase) => {
-        if (propagationStopped || frame.aborted) return;
+        if (dispatchState.stopPropagation || frame.aborted) return;
         const currentNode = frame.path[pathIndex];
         const entry = listeners === undefined ? undefined : apply(cacheGet, listeners, [currentNode]);
         if (entry === undefined) return;
@@ -3997,26 +4104,26 @@ const DOM_BOOTSTRAP: &str = r#"
           } finally {
             dispatchState.inPassiveListener = false;
           }
-          if (immediatePropagationStopped || frame.aborted) break;
+          if (dispatchState.stopImmediatePropagation || frame.aborted) break;
         }
       };
       for (let pathIndex = frame.path.length - 1; pathIndex > 0; pathIndex--) {
         invokeListeners(pathIndex, true, 1);
-        if (propagationStopped || frame.aborted) break;
+        if (dispatchState.stopPropagation || frame.aborted) break;
       }
-      if (!propagationStopped && !frame.aborted) {
+      if (!dispatchState.stopPropagation && !frame.aborted) {
         invokeListeners(0, true, 2);
         invokeListeners(0, false, 2);
       }
-      if (!propagationStopped && !frame.aborted) {
+      if (!dispatchState.stopPropagation && !frame.aborted && (!isScriptEvent || dispatchState.bubbles)) {
         for (let pathIndex = 1; pathIndex < frame.path.length; pathIndex++) {
           invokeListeners(pathIndex, false, 3);
-          if (propagationStopped || frame.aborted) break;
+          if (dispatchState.stopPropagation || frame.aborted) break;
         }
       }
       if (frame.aborted) return 0;
       const listenerError = failed || frame.nestedListenerError;
-      const reportsOutcome = isClick || isDoubleClick || isKeyDown || isBeforeInput || isPaste || isReset || isSubmit || isPointerMove || isPointerDown || isPointerUp || reportListenerErrors;
+      const reportsOutcome = isScriptEvent || isClick || isDoubleClick || isKeyDown || isBeforeInput || isPaste || isReset || isSubmit || isPointerMove || isPointerDown || isPointerUp || reportListenerErrors;
       if (failed && !reportsOutcome) throw firstError;
       if (frame.nestedListenerError && !reportsOutcome) {
         throw new ErrorCtor("nested event listener failed");
@@ -4038,12 +4145,33 @@ const DOM_BOOTSTRAP: &str = r#"
         frame.dispatchState.currentTarget = null;
         frame.dispatchState.eventPhase = 0;
         frame.dispatchState.inPassiveListener = false;
+        frame.dispatchState.dispatching = false;
       }
       frame.dispatchState = null;
       frame.aborted = false;
       dispatchDepth = frameIndex;
     }
   };
+  const dispatchScriptEvent = (handle, event, state) => dispatchEvent(
+    state.type,
+    handle.runtime,
+    handle.generation,
+    handle.node,
+    "",
+    false,
+    null,
+    null,
+    0,
+    0,
+    0,
+    handle,
+    false,
+    false,
+    true,
+    null,
+    state,
+    event
+  );
   const dispatchSyntheticClickForElement = handle =>
     dispatchEvent(
       "click", handle.runtime, handle.generation, handle.node, "", false,
@@ -4373,9 +4501,8 @@ const DOM_BOOTSTRAP: &str = r#"
       resetFormWithEvent(handle);
     } },
     addEventListener: { value(type, callback, options) {
-      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "paste" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset" && type !== "submit") {
-        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, paste, change, select, keydown, keyup, pointermove, pointerdown, pointerup, reset and submit listeners are supported");
-      }
+      if (arguments.length === 0) throw new TypeErrorCtor("addEventListener requires an event type");
+      type = boundedEventType(type);
       const nullCallback = callback === null || callback === undefined;
       if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {
         throw new TypeErrorCtor("Event listener must be a function or object");
@@ -4414,9 +4541,8 @@ const DOM_BOOTSTRAP: &str = r#"
       eventListenerCount++;
     } },
     removeEventListener: { value(type, callback, options) {
-      if (type !== "click" && type !== "dblclick" && type !== "input" && type !== "beforeinput" && type !== "paste" && type !== "change" && type !== "select" && type !== "keydown" && type !== "keyup" && type !== "pointermove" && type !== "pointerdown" && type !== "pointerup" && type !== "reset" && type !== "submit") {
-        throw new TypeErrorCtor("Only click, dblclick, input, beforeinput, paste, change, select, keydown, keyup, pointermove, pointerdown, pointerup, reset and submit listeners are supported");
-      }
+      if (arguments.length === 0) throw new TypeErrorCtor("removeEventListener requires an event type");
+      type = boundedEventType(type);
       const nullCallback = callback === null || callback === undefined;
       if (!nullCallback && typeof callback !== "function" && typeof callback !== "object") {
         throw new TypeErrorCtor("Event listener must be a function or object");
@@ -4621,6 +4747,19 @@ const DOM_BOOTSTRAP: &str = r#"
     }
   };
   Object.defineProperties(elementPrototype, {
+    dispatchEvent: { writable: true, value(event) {
+      if (arguments.length === 0) throw new TypeErrorCtor("dispatchEvent requires an Event");
+      const state = eventStateFor(event);
+      if (state.dispatching) {
+        throw namedError("InvalidStateError", "The event is already being dispatched");
+      }
+      const handle = handleFor(this);
+      if (bridge.nodeType(handle) !== 1) {
+        throw new TypeErrorCtor("dispatchEvent requires an Element receiver");
+      }
+      dispatchScriptEvent(handle, event, state);
+      return !state.defaultPrevented;
+    } },
     click: { value() {
       const handle = handleFor(this);
       if (bridge.nodeType(handle) !== 1) {
