@@ -2,62 +2,52 @@
 
 ### Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; current head is this handover commit (its exact SHA is recorded in Git history). Completed source commit: `0d97b428d35557b4128113ed201596bff1293533` (`text: support Unicode width mappings`). This is a local-only branch; no push or pull request is authorized.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; current head is this handover commit (its exact SHA is recorded in Git history). Preserved-space source commit: `56115a1a02da1c2211e3496cf1e69226abade3dd`. Its evidence correction is `8637d7e20e20f3ddb712805615be6a42337d65c6`. This is a local-only branch; no push or pull request is authorized.
 - Preserve the pre-existing `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`. They remain unstaged and untouched.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent.
 
-### Target pursued
+### Target completed — preserved whitespace in `text-transform: full-width`
 
-Extend ordinary DOM text `text-transform: full-width` with Unicode 17.0.0 `<wide>` reverse and `<narrow>` forward decomposition mappings, keeping the existing printable-ASCII formula and all source/copy behavior.
+Map preserved U+0020 spaces to U+3000 in the supported `white-space: pre|pre-wrap|break-spaces` modes. Existing printable-ASCII and 131 Unicode 17 width mappings remain active. The one U+0020 surviving collapse in `normal|nowrap|pre-line` remains the next behavior target.
 
-### Completed
+### Implementation and before/after
 
-- `acro-text` now looks up 131 checked-in non-ASCII scalar mappings from a sorted static table. U+0020 stays unchanged, including preserved whitespace, and unmapped scalars remain unchanged. The table generator reads Unicode 17 `UnicodeData.txt`, rejects duplicate and multi-scalar mappings, and emits the pinned table. The Unicode license notice is included.
-- Layout and paint use the rendered string. Original text, source ranges, grapheme-safe carets, selection, script reads and copy retain the source. Existing 4 MiB per-resource, 16 MiB per-collection rendered-byte and 1 MiB crosswalk limits still trigger whole-resource identity fallback.
-- Layout, interaction and engine regressions cover transformed measurement/wrapping, half-width kana voicing, source grapheme mapping, shaped/fallback selection and copy, link hit geometry and budget fallback.
-- CSS Text `full-width` is marked at-risk in the current W3C draft. This remains a bounded CSS Text Level 3 subset, not CSS 3.0 or browser conformance. Preserved-space conversion, `full-size-kana`, combined transform keywords, editable values/placeholders and other unsupported behavior remain out of scope.
+- Before this slice, `text-transform: full-width` left U+0020 unchanged in every mode. `TextResourcesBuilder` now exposes a bounded full-width transform path that maps U+0020 to U+3000 while reusing existing source/rendered crosswalk and identity fallback budgets.
+- Layout selects that path only for the existing whitespace-preserving modes. It retains original source for script-visible text, source ranges, caret mapping, selection and copy. Preserved-space rendering uses the transformed width for line wrapping.
+- Tests cover all six supported `white-space` values, rendered/source range round trips, preserved-space wrapping, rendered-width link hit geometry, fallback carets, selection/copy and whole-resource budget exhaustion. Collapsing modes continue to retain U+0020 unchanged in this slice.
 
-### Commits created and exact-SHA review
+### Commits and exact-SHA review
 
-- `0d97b428d35557b4128113ed201596bff1293533` — `text: support Unicode width mappings`. The GPT-6 Luna High exact-SHA review REJECTED with one P2: this handover still described non-ASCII mappings as unsupported and named this work as the next target. It found no mapping or crosswalk defect. That finding is being corrected in this handover commit before further source work.
+- `56115a1a02da1c2211e3496cf1e69226abade3dd` — `text: map preserved full-width spaces`. GPT-6 Luna High REJECTED one P2: `docs/evidence/css-text-transform.md` still said preserved-space transformation was unsupported. The reviewer reported no runtime findings; `git show --check` and the focused `full_width` tests for `acro-text`, `acro-layout`, `acro-interaction` and `acro-engine` passed.
+- `8637d7e20e20f3ddb712805615be6a42337d65c6` — `docs: clarify collapsed full-width space limit`. It narrows the remaining limitation to the U+0020 survivor in `normal|nowrap|pre-line`. Fresh GPT-6 Luna High exact-SHA review ACCEPTED with no findings and passed `git show --check`.
+- A read-only GPT-6 Luna High standards audit confirmed that CSS Text 3/4 order whitespace phase I before `text-transform`, and defines preserved whitespace as whitespace not removed or collapsed. WPT 006 therefore requires the surviving space in a collapsible run to transform; the extra members of the run remain at zero advance. WPT 007 covers preserved spaces in `pre-wrap`.
 
-### Verification actually performed
+### Verification performed
 
-- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` — passed on Rust 1.95.0, including workspace checks/tests/doc tests/examples and strict Clippy.
-- Locked seven-package tests (`acro-text`, `acro-style`, `acro-layout`, `acro-paint`, `acro-scene`, `acro-interaction`, `acro-engine`) — passed on Rust 1.87.0 and 1.95.0.
-- Reviewer independently ran `CARGO_NET_OFFLINE=true cargo +1.87.0 test -p acro-text --locked` (53 tests), compiled/reran the standalone generator tests with Rust 1.95.0 (2 passed), and passed `git show --check 0d97b428`.
-- Generator output reproduced byte-for-byte from official Unicode 17.0.0 `UnicodeData.txt`, whose SHA-256 is `2e1efc1dcb59c575eedf5ccae60f95229f706ee6d031835247d843c11d96470c`.
-- `cargo +1.95.0 fmt --all -- --check`, `rustfmt +1.95.0 --check scripts/generate_unicode_full_width.rs`, `git diff --check`, staged diff checks and `./scripts/assert-no-ci.sh` passed. Hosted CI files remain absent.
+- `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` — passed after the final source change and evidence correction on Rust 1.95.0. It completed workspace checks, unit/doc tests, the 292-test interactive-demo example, the 2-test native-render example and strict Clippy.
+- `CARGO_NET_OFFLINE=true cargo +1.95.0 test -p acro-interaction --locked full_width` — passed all 3 focused interaction tests after the final test-coordinate correction.
+- `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The correction reviewer passed `git show --check 8637d7e2`.
+- No allocation, latency or RSS benchmark was run. The new transform reuses existing bounded rendering and crosswalk limits; no performance improvement is claimed.
 
-### Verification not performed and known limitations
+### Verification not performed and known limits
 
-- Native interaction: after the user confirmed the Mac was unlocked, the interactive demo built and launched with `--verify-interactions`; CUA could not attach to the app. `getApp("Acrolium Preview")` returned “Invalid app,” and an earlier bundle-ID attachment timed out after 60 seconds. macOS also logged a HIServices XPC connection error. The process was stopped with Ctrl-C. No input, screenshot, accessibility tree or pixel comparison was obtained.
-- No allocation, latency or RSS benchmark was run. Mapping output and retained crosswalk are bounded, but runtime cost was not measured.
-- Full CSS Text/CSS 3.0, ECMAScript 2026, native interaction, cross-platform and production-browser conformance remain incomplete.
+- No native pointer, keyboard, copy, scroll or touchpad input, screenshot, accessibility tree or pixel comparison was obtained. The prior interactive-demo launch succeeded, but the available CUA bridge could not attach to the duplicate app bundles and logged a HIServices XPC error; this is recorded in the earlier handover below. Keep native acceptance unresolved.
+- The implementation covers only a bounded CSS Text subset. CSS Text marks `full-width` at-risk; no full CSS Text/CSS 3.0, ECMAScript 2026, cross-platform or production-browser conformance claim follows.
+- The current native input bridge limitation does not block platform-neutral work. No external-page script execution, hosted CI or PR publication was added.
 
-### Before/after observations
+### Next bounded target — transform the surviving collapsed U+0020
 
-Before this increment, full-width transformed only U+0021–U+007E and left non-ASCII unchanged. The current slice covers 131 additional Unicode 17 width-decomposition sources. Tests verify representative currency, kana/voicing, Hangul and symbol mappings, unchanged space/unmapped text, source/rendered ranges, layout wrapping, interaction/copy and atomic budget fallback.
+**First inspection:** confirm this handover matches HEAD after review. Inspect `layout_text`, `collect_cluster_metrics`, `Flow.pending_space_width`, text-source range mapping and existing collapse/wrap tests. Recheck the current [CSS Text 3 transform-order rule](https://www.w3.org/TR/css-text-3/#text-transform-property), [preserved-whitespace definition](https://www.w3.org/TR/css-text-3/#white-space-property) and WPT [collapsed-space case 006](https://github.com/web-platform-tests/wpt/blob/master/css/css-text/text-transform/text-transform-fullwidth-006.html). The WPT case places a multi-space run in a `text-transform:full-width` span; it expects only the surviving U+0020 to become U+3000.
 
-### Why this handover is being written
+**Target and scope:** transform the one positive-advance U+0020 that survives a collapsible run under supported `white-space: normal|nowrap|pre-line` before line wrapping/measurement. Leave collapsed-away members at zero advance and retain the prior `pre|pre-wrap|break-spaces` behavior. Include a single-space case and the WPT 006 multi-space case. Do not add `white-space` values or other `text-transform` values.
 
-The bounded source slice and full local verification are complete. Its exact-SHA reviewer found one documentation-only P2 handover omission. Correct it here, obtain exact-SHA review of this correction commit, then continue the product-readiness goal.
+**Invariants:** preserve original DOM/script text, copy output, source-byte carets, selection order, line-break opportunities and whole-resource budgets. The collapsed-away source characters must not become visible or add advance. Follow CSS text-processing order when applying `word-spacing`. Exercise inherited and inline `text-transform` ownership; only expand cross-text-node/inline collapse coverage if the current flow can identify the surviving source character without rescanning or unbounded state.
 
-### Next bounded target — preserved whitespace in `text-transform: full-width`
-
-**First inspection:** confirm this handover matches HEAD after review. Re-read the current CSS Text Level 3 transformation order and inspect the existing `WhiteSpace` modes, whitespace normalization, transform/resource API, line wrapping and crosswalk code. Compare against the WPT cases for [collapsed spaces](https://github.com/web-platform-tests/wpt/blob/master/css/css-text/text-transform/text-transform-fullwidth-006.html) and [preserved spaces](https://github.com/web-platform-tests/wpt/blob/master/css/css-text/text-transform/text-transform-fullwidth-007.html).
-
-**Target and scope:** implement U+0020 → U+3000 for preserved spaces in the supported non-collapsing modes `pre`, `pre-wrap`, and `break-spaces`. CSS Text runs whitespace phase I before `text-transform`; WPT 006 also requires the one surviving U+0020 from a collapsed run to transform. That collapse-aware case in `normal`, `nowrap`, and `pre-line` is intentionally deferred to a separate follow-up target. Preserve full-width's existing ASCII and 131 Unicode mappings. Do not broaden other whitespace transformations or add unsupported `white-space` values.
-
-**Invariants:** script-visible and copied text remain original; rendered ranges map to source graphemes; line breaking, selection, caret behavior, inheritance and whole-resource budget fallback remain bounded and stable. Do not transform spaces removed by whitespace processing. Leave surviving U+0020 in collapsing modes unchanged as this slice's explicit limit.
-
-**Evidence:** first add style/layout/text-source regressions proving the current behavior fails the preserved-space cases. Cover all currently supported preserved-space modes, source/rendered range mapping, wrapping/caret/copy, and budget fallback. Pin the collapse-aware WPT limitation in evidence docs without claiming that collapsed survivors conform. Run the focused style/text/layout/interaction/engine suites, the full local gate, formatting, diff checks and no-CI guard. Obtain exact-SHA GPT-6 Luna High review after each commit before the next.
-
-**Non-goals:** `full-size-kana`, other `text-transform` values, additional whitespace modes, CSS 3.0 conformance, native platform code, external-page scripts, hosted CI or PR publication.
+**Evidence:** add a failing regression first. Verify transformed measurements and wrap behavior in `normal` and `pre-line`, no soft wrapping in `nowrap`, and source/copy/caret behavior for the surviving run. Keep preserved-mode tests green. Run focused `acro-text`, `acro-layout`, `acro-interaction` and `acro-engine` tests, then the full local gate, formatting, diff checks and no-CI guard. Inspect allocations and scratch retention; do not claim speedup without a benchmark. Obtain exact-SHA GPT-6 Luna High review of each commit before creating the next commit.
 
 ### Invariants and PR / CI constraints
 
-- No `unsafe` Rust in engine crates; preserve source text, bounded memory and thread ownership contracts.
+- No `unsafe` Rust in engine crates; preserve bounded memory and thread ownership contracts.
 - Do not push or create a pull request without explicit human instruction.
 - Keep `.github/workflows/` absent and preserve the unrelated `.gitignore`, archive and `reference/` worktree state.
 - Do not start the next source commit until this handover commit receives exact-SHA GPT-6 Luna High ACCEPT.
