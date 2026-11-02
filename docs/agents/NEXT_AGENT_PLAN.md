@@ -2,7 +2,7 @@
 
 ### Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; source tip before this handover is `9cac63f0e84367d455c931d661e06e3a326b0662` (`interaction: clear redirected focusout targets`). No push or pull request is authorized.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; source tip before this handover is `9cac63f0e84367d455c931d661e06e3a326b0662` (`interaction: clear redirected focusout targets`). GitHub search found no pull request for head `acolium:codex/product-readiness-css-js-2026-10-23`, and the local branch has no upstream. No push or new pull request is authorized.
 - Preserve the existing `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`; they remain untouched.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent.
 
@@ -22,6 +22,8 @@ Trusted-fixture `Element.focus()` and `Element.blur()` now dispatch the ordinary
 - `ddd5a314250d8cf3277f969bd378c7d7af530188` — `interaction: dispatch bubbling focus transitions`. The first review request used a nonexistent full SHA; the reviewer resolved the actual commit from its short ID and returned REJECT with a reentrant redirect-then-blur related-target finding. The correction below addresses it.
 - `9cac63f0e84367d455c931d661e06e3a326b0662` — `interaction: clear redirected focusout targets`. Exact-SHA GPT-6 Luna High review ACCEPTED. `focusout.relatedTarget` uses the original destination only while the outer transition remains current and the destination remains focusable; a superseding transition uses its actual focused element or `null`.
 - Review each new commit against its exact SHA before making the next commit. The handover commit itself requires exact-SHA GPT-6 Luna High review before starting the next source commit.
+
+- `3b0ab9f65e90443f72da47de5fe48073fd04aa34` — `docs: hand over native keyboard focus target`. Exact-SHA GPT-6 Luna High review REJECTED one P2 because this handover omitted whether a PR already existed; the GitHub head search returned no PR and local branch tracking is absent. This correction records that status.
 
 ### Verification performed
 
