@@ -11,7 +11,7 @@ Constructed keyboard events remain untrusted and dispatch through `Element.dispa
 ## Tests
 
 - `keyboard_event_constructor_matches_bounded_webidl_surface` covers inheritance and brand boundaries, defaults, all fields, modifier mapping, constants, read-only access, dictionary getter/conversion order and early failure, required arguments and untrusted synthetic dispatch.
-- `host_key_events_are_trusted_keyboard_event_instances` covers host event identity/trust, preserved key and Shift data, unspecified-field defaults, frozen state, bubbling/composed flags, cancellation differences and post-dispatch target cleanup.
+- `host_key_events_are_trusted_keyboard_event_instances` covers host event identity/trust, preserved key and Shift data, unspecified-field defaults, frozen state, bubbling/composed flags, cancelability, `preventDefault()` behavior and post-dispatch target cleanup.
 - Existing keydown/keyup and browser task tests continue to cover propagation, listener errors, cancellation, activation ordering and worker task routing.
 
 ## Limits
