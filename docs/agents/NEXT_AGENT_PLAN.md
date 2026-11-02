@@ -23,6 +23,9 @@ Before this slice, `full-size-kana` was rejected as an unsupported CSS value. Af
 - `4a030d2000a5ca83465fc5e095bead57c5346adc` — `test: assert pointer link focus event order`; review REJECTED one P2 because tracing listeners were registered in the normal demo and could retain/append DOM trace state.
 - `3db238eb194f64d01987ec681204ac34ed0a2a38` — `test: isolate pointer focus tracing`; GPT-6 Luna High ACCEPTED with no actionable findings.
 - `8a02a2e173c4586c419c54e3ce1274b1c5d26de5` — `text: support CSS full-size kana transform`; GPT-6 Luna High ACCEPTED with no actionable findings. The reviewer verified the 58-entry table against Appendix G and confirmed sorted lookup, budget fallback, source ranges, layout, selection and copy behavior.
+- `3e60292a1f2e24a734d9093e2ee6b96cf1a847a7` — `docs: hand over full-size kana transform`; GPT-6 Luna High REJECTED one P2 because the handover omitted its own commit and docs-only verification record. This revision records that review outcome.
+
+This handover update is documentation-only. Before committing it, `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed; no tests, build, render or native interaction checks were run for the documentation change. Its commit identifier is the HEAD that adds this current handover section; obtain exact-SHA review before the next commit.
 
 ### Verification actually performed
 
