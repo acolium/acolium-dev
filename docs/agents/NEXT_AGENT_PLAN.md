@@ -1,5 +1,53 @@
 ## Latest handover — 2026-11-02
 
+### Target and repository state
+
+- Target pursued: complete and verify the bounded `CustomEvent` extension to the trusted-fixture `Event` API, then plan the next reviewable JavaScript interaction slice.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. This remains a local-only branch with no pull request. Hosted CI is prohibited; `.github/workflows/` must remain absent.
+- Current source head: `76815ed8c9d928adc62516011a6bd0a14b7103ed` (`script: reject primitive EventInit dictionaries`), parent `ef8eb8e6a200db2c68607bf58adb3f91135fc432`.
+- Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`; they remain unstaged and untouched.
+
+### Commit and exact-SHA review ledger
+
+- `29fa67d9fa3bccf3727afaa4f1b20efe0a2af081` (`script: add synthetic Event dispatch`), parent `8b1845c5d542daed8b944f76e6c2c786dbbcdea1`, received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings.
+- `970ac75773378ed8eea04b45eff893a2d4614acd` (`docs: hand over synthetic Event dispatch`) received exact-SHA GPT-6 Luna High REJECT: it did not require the following handover to record its own exact SHA and review/check result.
+- `0aa0644bcd87183ace044a8e35ebb5c83c80a92a` (`docs: preserve handover review ledger`), parent `970ac75773378ed8eea04b45eff893a2d4614acd`, corrected that requirement and received exact-SHA GPT-6 Luna High ACCEPT. The correction was checked with `git diff --check`; the reviewer verified the exact SHA, parent, focused documentation change and clean staged diff, but did not run tests.
+- `ef8eb8e6a200db2c68607bf58adb3f91135fc432` (`script: add CustomEvent detail`), parent `0aa0644bcd87183ace044a8e35ebb5c83c80a92a`, received exact-SHA GPT-6 Luna High REJECT because the shared Event constructor boxed primitive `EventInit` dictionaries instead of rejecting them per Web IDL.
+- `76815ed8c9d928adc62516011a6bd0a14b7103ed` corrected that behavior and received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. The reviewer confirmed rejection occurs before dictionary member reads and `CustomEvent` reaches validation through `super()` before reading `detail`. The reviewer checked the exact SHA, parent and diff but did not run tests.
+- This handover commit's exact SHA and its review/check result must be recorded in the next handover before another handover commit is made.
+
+### Completed source slice — `CustomEvent`
+
+`CustomEvent` now extends `Event`, returns its original `detail` value through a read-only getter (default `null`), preserves object and symbol identity, and uses realm-local private detail storage. The shared `EventInit` dictionary conversion accepts null/undefined, objects and functions, and rejects other primitives before reading members. The surface remains a bounded trusted-fixture DOM API, not full DOM/WebIDL or ES2026 conformance. See [CustomEvent evidence](../evidence/javascript-custom-event.md).
+
+The first correction regression failed before implementation as expected. After correction, the focused `event_` suite passed 22 tests on Rust 1.95 and Rust 1.87. `RUST_TEST_THREADS=1 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0 on the current source head; the full workspace gate included all 191 `acro-browser` tests, 292 interactive-demo tests and both native-render example tests. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed with render traces matching fixtures. `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+
+One full local-check run on the preceding `ef8eb8e6` source tree transiently failed `page_worker::tests::queue_full_submission_wakes_the_owner_after_ingress_capacity_returns`; the same test passed in isolation, then the full local gate passed on rerun and passed again on the current `76815ed8` tree. No performance claim or benchmark was made.
+
+The user confirmed the Mac was unlocked. The already-running Acrolium Preview app remained inaccessible through CUA (`getApp("dev.acrolium.preview")` timed out after 30 seconds); no screenshot, accessibility tree or pointer/keyboard action was obtained. No package was rebuilt at source head `76815ed8`, so there is no current-head native verification. The earlier package/launch attempt at `29fa67d9` is recorded in [native interaction evidence](../evidence/native-interaction-2026-10-25.md).
+
+### Why work stopped at this handover
+
+The planned `CustomEvent` source slice is complete, locally verified and exact-SHA reviewed. Continue the broad `/goal`; do not claim full CSS 3.0, ES2026, DOM or browser readiness. Native interaction/appearance remain unverified through the current desktop bridge.
+
+### Planned next bounded target — UI, mouse and pointer event constructors
+
+**Target:** add a reviewable subset of `UIEvent`, `MouseEvent` and `PointerEvent` constructors so trusted-fixture scripts can build and synchronously dispatch useful untrusted interaction events through the existing `Element.dispatchEvent()` path. Their prototype chain must be `Event` → `UIEvent` → `MouseEvent` → `PointerEvent`, and public constructed events must remain `isTrusted: false`.
+
+**Scope:** use the current UI Events and Pointer Events Recommendation as the compatibility baseline. Implement realm-local brand-checked, read-only getters for the common interface fields: UI `view` (null because `Window` is unsupported) and `detail`; mouse screen/client coordinates, modifier flags, `button`, `buttons` and `relatedTarget` (null or a supported live Element wrapper); pointer ID, contact width/height, pressure, tilt, twist, pointer type and primary state. Apply Web IDL dictionary inheritance/defaults and numeric/string/boolean conversions, preserving the existing EventInit validation, event-name bound, synchronous dispatch path, listener cap and completed-event reuse rules. Cross-generation or unsupported `relatedTarget` values must fail cleanly. Do not create activation defaults for synthetic dispatch.
+
+**Invariants:** do not change trusted host event records, host input routing, event listener ordering, propagation/cancellation, form/control defaults, interrupt-budget ownership or generation cleanup. Event data stays in the owning QuickJS realm with no native per-event or per-node retention. Keep any new dispatch work under existing depth and runtime bounds. Synthetic pointer/mouse dispatch must never set trusted state, trigger user activation, native input, navigation or control defaults.
+
+**Evidence:** test first for constructor presence/required arguments, defaults, inherited dictionary getter order, Web IDL conversions and errors, brand checks, read-only fields, prototype/`instanceof`/`toStringTag`, null/live/invalid `relatedTarget`, EventInit flags, dispatch propagation/cancellation, repeated dispatch and the absence of checkbox/reset/submit defaults. Compare constructed `MouseEvent` and `PointerEvent` dispatch with the base `Event` path. Run focused locked `acro-script` tests on Rust 1.87 and 1.95, focused `acro-browser` checks, full local checks, render smoke, formatting, diff and no-CI guards. Inspect the complete diff, commit only this coherent slice, then obtain exact-SHA GPT-6 Luna High review before the next commit. No native verification or performance claim is required for this wrapper-owned contract.
+
+**Non-goals:** `WheelEvent`, `KeyboardEvent`, `FocusEvent`, `InputEvent`, `CompositionEvent`, legacy initializer methods, `EventTarget` on Document/Window, pointer capture/coalesced or predicted events, native pointer streams, external-page script execution, layout-dependent view/coordinate conversion, and complete DOM/WebIDL/ES2026 conformance.
+
+**First inspection:** re-read [JavaScript runtime architecture](../architecture/05-javascript-runtime.md), [testing strategy](../testing/00-testing-strategy.md), [performance charter](../performance/00-performance-charter.md), [synthetic Event evidence](../evidence/javascript-synthetic-event-dispatch.md), and the `Event`/`CustomEvent` bootstrap plus focused tests. Check that the repository head and worktree still match this handover before editing. The relevant public contracts are the [UI Events specification](https://www.w3.org/TR/uievents/) and [Pointer Events specification](https://www.w3.org/TR/pointerevents3/); treat any newer Pointer Events Level 4 draft additions as out of scope unless separately justified.
+
+**Stop condition:** complete, locally verify and exact-SHA review this bounded constructor slice; then update and commit the handover with its exact source/handover commit ledger, checks and next bounded target before any further implementation commit. Record this handover commit's own exact SHA and review/check result there. Do not push or create a pull request without explicit human instruction; keep `.github/workflows/` absent and preserve the unrelated worktree entries.
+
+## Historical handover — 2026-11-02 (superseded: CustomEvent plan)
+
 ### Repository state and review ledger
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`. Source commit `29fa67d9fa3bccf3727afaa4f1b20efe0a2af081` (`script: add synthetic Event dispatch`), parent `8b1845c5d542daed8b944f76e6c2c786dbbcdea1`, received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. The reviewer checked bounded event names/listeners, propagation and cancellation, reentry/reuse, stale wrappers, host compatibility and synthetic default isolation. Its independent `acro-script` suite passed 243 tests, `acro-browser` passed 191 unit tests and integration tests, and exact parent-to-commit diff checks passed.
