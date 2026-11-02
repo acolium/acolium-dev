@@ -3583,6 +3583,32 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     return state;
   };
+  const keyboardEventStateFor = event => {
+    const state = apply(weakMapGet, specializedEventStates, [event]);
+    if (state === undefined || state.isKeyboardEvent !== true) {
+      throw new TypeErrorCtor("Invalid KeyboardEvent receiver");
+    }
+    return state;
+  };
+  const modifierStateFor = (state, key) => {
+    switch (key) {
+      case "AltGraph": return state.modifierAltGraph;
+      case "CapsLock": return state.modifierCapsLock;
+      case "Control": return state.ctrlKey;
+      case "Alt": return state.altKey;
+      case "Fn": return state.modifierFn;
+      case "FnLock": return state.modifierFnLock;
+      case "Hyper": return state.modifierHyper;
+      case "Meta": return state.metaKey;
+      case "NumLock": return state.modifierNumLock;
+      case "ScrollLock": return state.modifierScrollLock;
+      case "Shift": return state.shiftKey;
+      case "Super": return state.modifierSuper;
+      case "Symbol": return state.modifierSymbol;
+      case "SymbolLock": return state.modifierSymbolLock;
+      default: return false;
+    }
+  };
   const mouseEventStateFor = event => {
     const state = apply(weakMapGet, specializedEventStates, [event]);
     if (state === undefined || state.interfaceLevel < 2) {
@@ -3677,6 +3703,78 @@ const DOM_BOOTSTRAP: &str = r#"
     detail: { enumerable: true, configurable: true, get() { return uiEventStateFor(this).detail; } },
     [Symbol.toStringTag]: { configurable: true, value: "UIEvent" },
   });
+  class KeyboardEvent extends UIEvent {
+    constructor(type, eventInitDict = undefined) {
+      if (arguments.length === 0) throw new TypeErrorCtor("KeyboardEvent requires a type");
+      const eventType = boundedEventType(type);
+      super(eventType, eventInitDict);
+      const dictionary = eventInitDictionary(eventInitDict);
+      const state = uiEventStateFor(this);
+      state.isKeyboardEvent = true;
+      state.altKey = !!eventInitMember(dictionary, "altKey", false);
+      state.ctrlKey = !!eventInitMember(dictionary, "ctrlKey", false);
+      state.metaKey = !!eventInitMember(dictionary, "metaKey", false);
+      state.modifierAltGraph = !!eventInitMember(dictionary, "modifierAltGraph", false);
+      state.modifierCapsLock = !!eventInitMember(dictionary, "modifierCapsLock", false);
+      state.modifierFn = !!eventInitMember(dictionary, "modifierFn", false);
+      state.modifierFnLock = !!eventInitMember(dictionary, "modifierFnLock", false);
+      state.modifierHyper = !!eventInitMember(dictionary, "modifierHyper", false);
+      state.modifierNumLock = !!eventInitMember(dictionary, "modifierNumLock", false);
+      state.modifierScrollLock = !!eventInitMember(dictionary, "modifierScrollLock", false);
+      state.modifierSuper = !!eventInitMember(dictionary, "modifierSuper", false);
+      state.modifierSymbol = !!eventInitMember(dictionary, "modifierSymbol", false);
+      state.modifierSymbolLock = !!eventInitMember(dictionary, "modifierSymbolLock", false);
+      state.shiftKey = !!eventInitMember(dictionary, "shiftKey", false);
+      state.code = toDOMString(eventInitMember(dictionary, "code", ""));
+      state.isComposing = !!eventInitMember(dictionary, "isComposing", false);
+      state.key = toDOMString(eventInitMember(dictionary, "key", ""));
+      state.location = toUnsignedLong(eventInitMember(dictionary, "location", 0));
+      state.repeat = !!eventInitMember(dictionary, "repeat", false);
+    }
+  }
+  objectDefineProperties(KeyboardEvent.prototype, {
+    altKey: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).altKey; } },
+    ctrlKey: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).ctrlKey; } },
+    metaKey: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).metaKey; } },
+    modifierAltGraph: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).modifierAltGraph; } },
+    modifierCapsLock: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).modifierCapsLock; } },
+    modifierFn: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).modifierFn; } },
+    modifierFnLock: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).modifierFnLock; } },
+    modifierHyper: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).modifierHyper; } },
+    modifierNumLock: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).modifierNumLock; } },
+    modifierScrollLock: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).modifierScrollLock; } },
+    modifierSuper: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).modifierSuper; } },
+    modifierSymbol: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).modifierSymbol; } },
+    modifierSymbolLock: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).modifierSymbolLock; } },
+    shiftKey: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).shiftKey; } },
+    code: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).code; } },
+    isComposing: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).isComposing; } },
+    key: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).key; } },
+    location: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).location; } },
+    repeat: { enumerable: true, configurable: true, get() { return keyboardEventStateFor(this).repeat; } },
+    getModifierState: {
+      enumerable: true,
+      configurable: true,
+      writable: true,
+      value(keyArg) {
+        const state = keyboardEventStateFor(this);
+        if (arguments.length === 0) throw new TypeErrorCtor("getModifierState requires a key");
+        const key = toDOMString(keyArg);
+        return modifierStateFor(state, key);
+      },
+    },
+    DOM_KEY_LOCATION_STANDARD: { enumerable: true, value: 0 },
+    DOM_KEY_LOCATION_LEFT: { enumerable: true, value: 1 },
+    DOM_KEY_LOCATION_RIGHT: { enumerable: true, value: 2 },
+    DOM_KEY_LOCATION_NUMPAD: { enumerable: true, value: 3 },
+    [Symbol.toStringTag]: { configurable: true, value: "KeyboardEvent" },
+  });
+  objectDefineProperties(KeyboardEvent, {
+    DOM_KEY_LOCATION_STANDARD: { enumerable: true, value: 0 },
+    DOM_KEY_LOCATION_LEFT: { enumerable: true, value: 1 },
+    DOM_KEY_LOCATION_RIGHT: { enumerable: true, value: 2 },
+    DOM_KEY_LOCATION_NUMPAD: { enumerable: true, value: 3 },
+  });
   class MouseEvent extends UIEvent {
     constructor(type, eventInitDict = undefined) {
       if (arguments.length === 0) throw new TypeErrorCtor("MouseEvent requires a type");
@@ -3739,23 +3837,7 @@ const DOM_BOOTSTRAP: &str = r#"
         const state = mouseEventStateFor(this);
         if (arguments.length === 0) throw new TypeErrorCtor("getModifierState requires a key");
         const key = toDOMString(keyArg);
-        switch (key) {
-          case "AltGraph": return state.modifierAltGraph;
-          case "CapsLock": return state.modifierCapsLock;
-          case "Control": return state.ctrlKey;
-          case "Alt": return state.altKey;
-          case "Fn": return state.modifierFn;
-          case "FnLock": return state.modifierFnLock;
-          case "Hyper": return state.modifierHyper;
-          case "Meta": return state.metaKey;
-          case "NumLock": return state.modifierNumLock;
-          case "ScrollLock": return state.modifierScrollLock;
-          case "Shift": return state.shiftKey;
-          case "Super": return state.modifierSuper;
-          case "Symbol": return state.modifierSymbol;
-          case "SymbolLock": return state.modifierSymbolLock;
-          default: return false;
-        }
+        return modifierStateFor(state, key);
       },
     },
     [Symbol.toStringTag]: { configurable: true, value: "MouseEvent" },
@@ -3824,6 +3906,7 @@ const DOM_BOOTSTRAP: &str = r#"
   objectDefineProperties(globalThis, {
     Event: { configurable: true, writable: true, value: Event },
     UIEvent: { configurable: true, writable: true, value: UIEvent },
+    KeyboardEvent: { configurable: true, writable: true, value: KeyboardEvent },
     MouseEvent: { configurable: true, writable: true, value: MouseEvent },
     PointerEvent: { configurable: true, writable: true, value: PointerEvent },
     CustomEvent: { configurable: true, writable: true, value: CustomEvent },
@@ -4132,6 +4215,8 @@ const DOM_BOOTSTRAP: &str = r#"
     const isClick = !isScriptEvent && type === "click";
     const isDoubleClick = !isScriptEvent && type === "dblclick";
     const isKeyDown = !isScriptEvent && type === "keydown";
+    const isKeyUp = !isScriptEvent && type === "keyup";
+    const isHostKeyboardEvent = isKeyDown || isKeyUp;
     const isBeforeInput = !isScriptEvent && type === "beforeinput";
     const isPaste = !isScriptEvent && type === "paste";
     const isReset = !isScriptEvent && type === "reset";
@@ -4197,22 +4282,28 @@ const DOM_BOOTSTRAP: &str = r#"
           ? eventTarget(runtimeId, generationId, node)
           : bridge.eventTargetFor(identityToken, node));
       if (target === null) return 0;
-      const dispatchState = isScriptEvent ? scriptEventState : {
+      const hostKeyboardEvent = isHostKeyboardEvent
+        ? new KeyboardEvent(type, { bubbles: true, cancelable: isKeyDown, composed: true, key, shiftKey })
+        : null;
+      let dispatchState = isScriptEvent ? scriptEventState : hostKeyboardEvent === null ? {
         currentTarget: target,
         eventPhase: 0,
         defaultPrevented: false,
         inPassiveListener: false,
         stopPropagation: false,
         stopImmediatePropagation: false
-      };
+      } : eventStateFor(hostKeyboardEvent);
       frame.dispatchState = dispatchState;
+      if (isHostKeyboardEvent) {
+        dispatchState.isTrusted = true;
+      }
       dispatchState.target = target;
       dispatchState.currentTarget = null;
       dispatchState.eventPhase = 0;
       dispatchState.inPassiveListener = false;
       dispatchState.stopPropagation = false;
       dispatchState.stopImmediatePropagation = false;
-      if (isScriptEvent) {
+      if (isScriptEvent || isHostKeyboardEvent) {
         dispatchState.dispatching = true;
       }
       const eventInit = isScriptEvent ? scriptEvent : {
@@ -4288,7 +4379,9 @@ const DOM_BOOTSTRAP: &str = r#"
         eventInit.height = pointerEvent.height;
         eventInit.pressure = pointerEvent.pressure;
       }
-      const event = isScriptEvent ? eventInit : apply(freeze, null, [eventInit]);
+      const event = isScriptEvent
+        ? scriptEvent
+        : apply(freeze, null, [hostKeyboardEvent === null ? eventInit : hostKeyboardEvent]);
       const eligibleCallbackIndex = record => {
         for (let index = 0; index < frame.eligibleCallbacks.length; index++) {
           if (frame.eligibleCallbacks[index] === record) return index;

@@ -14050,6 +14050,155 @@ mod tests {
     }
 
     #[test]
+    fn keyboard_event_constructor_matches_bounded_webidl_surface() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"
+              const action = document.getElementById('action');
+              const defaults = new KeyboardEvent('default');
+              const event = new KeyboardEvent('keydown', {
+                bubbles: 1, cancelable: 1, composed: 1,
+                altKey: 1, ctrlKey: 1, metaKey: 1,
+                modifierAltGraph: 1, modifierCapsLock: 1, modifierFn: 1, modifierFnLock: 1,
+                modifierHyper: 1, modifierNumLock: 1, modifierScrollLock: 1, modifierSuper: 1,
+                modifierSymbol: 1, modifierSymbolLock: 1, shiftKey: 1,
+                code: { toString() { return 'KeyA'; } }, isComposing: 1,
+                key: { toString() { return 'A'; } }, location: 4294967298, repeat: 1
+              });
+              const modifiers = ['Control','Shift','Alt','Meta','AltGraph','CapsLock','Fn','FnLock','Hyper',
+                'NumLock','ScrollLock','Super','Symbol','SymbolLock'];
+              const orderedKeys = ['bubbles','cancelable','composed','detail','view','altKey','ctrlKey','metaKey',
+                'modifierAltGraph','modifierCapsLock','modifierFn','modifierFnLock','modifierHyper',
+                'modifierNumLock','modifierScrollLock','modifierSuper','modifierSymbol','modifierSymbolLock',
+                'shiftKey','code','isComposing','key','location','repeat'];
+              const order = [];
+              const init = {};
+              for (const key of orderedKeys) Object.defineProperty(init, key, { get() {
+                order.push(key);
+                return key === 'detail' ? 7 : key === 'view' ? null :
+                  key === 'code' ? 'KeyA' : key === 'key' ? 'A' : false;
+              } });
+              const ordered = new KeyboardEvent('ordered', init);
+              const inheritedUiFields = [];
+              const inheritedUiEvent = new KeyboardEvent('inherited', {
+                get detail() { inheritedUiFields.push('detail'); return 9; },
+                get view() { inheritedUiFields.push('view'); return null; }
+              });
+              const conversionOrder = [];
+              const conversionInit = {};
+              Object.defineProperty(conversionInit, 'code', { get() {
+                conversionOrder.push('code'); return Symbol('code');
+              } });
+              Object.defineProperty(conversionInit, 'isComposing', { get() {
+                conversionOrder.push('isComposing'); return false;
+              } });
+              let conversionError;
+              try { new KeyboardEvent('conversion-error', conversionInit); }
+              catch (error) { conversionError = error; }
+              const rejects = (key, value) => {
+                try { new KeyboardEvent('invalid', { [key]: value }); return false; }
+                catch (error) { return error instanceof TypeError; }
+              };
+              const fields = ['key','code','location','ctrlKey','shiftKey','altKey','metaKey',
+                'modifierAltGraph','modifierCapsLock','modifierFn','modifierFnLock','modifierHyper',
+                'modifierNumLock','modifierScrollLock','modifierSuper','modifierSymbol','modifierSymbolLock',
+                'repeat','isComposing'];
+              const readOnly = fields.every(key => {
+                const descriptor = Object.getOwnPropertyDescriptor(KeyboardEvent.prototype, key);
+                return descriptor && typeof descriptor.get === 'function' && descriptor.set === undefined;
+              });
+              const invalidBrands = fields.every(key => {
+                try { Object.getOwnPropertyDescriptor(KeyboardEvent.prototype, key).get.call({}); return false; }
+                catch (error) { return error instanceof TypeError; }
+              }) && (() => {
+                try { KeyboardEvent.prototype.getModifierState.call({}, 'Shift'); return false; }
+                catch (error) { return error instanceof TypeError; }
+              })();
+              const invalidModifierArguments = (() => {
+                try { event.getModifierState(); return false; }
+                catch (error) { return error instanceof TypeError; }
+              })() && (() => {
+                try { event.getModifierState(Symbol('Shift')); return false; }
+                catch (error) { return error instanceof TypeError; }
+              })();
+              const missingType = (() => { try { new KeyboardEvent(); return false; }
+                catch (error) { return error instanceof TypeError; } })();
+              const missingNew = (() => { try { KeyboardEvent('key'); return false; }
+                catch (error) { return error instanceof TypeError; } })();
+              const constants = [KeyboardEvent.DOM_KEY_LOCATION_STANDARD, KeyboardEvent.DOM_KEY_LOCATION_LEFT,
+                KeyboardEvent.DOM_KEY_LOCATION_RIGHT, KeyboardEvent.DOM_KEY_LOCATION_NUMPAD,
+                KeyboardEvent.prototype.DOM_KEY_LOCATION_STANDARD, KeyboardEvent.prototype.DOM_KEY_LOCATION_LEFT,
+                KeyboardEvent.prototype.DOM_KEY_LOCATION_RIGHT, KeyboardEvent.prototype.DOM_KEY_LOCATION_NUMPAD]
+                .join(',') === '0,1,2,3,0,1,2,3';
+              const dispatched = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'A' });
+              let observedDispatch = false;
+              action.addEventListener('keydown', received => {
+                observedDispatch = received === dispatched && received instanceof KeyboardEvent
+                  && !received.isTrusted;
+                received.preventDefault();
+              });
+              const dispatchResult = action.dispatchEvent(dispatched);
+              [typeof KeyboardEvent === 'function', event instanceof KeyboardEvent && event instanceof UIEvent
+                  && event instanceof Event && !(event instanceof MouseEvent),
+                Object.getPrototypeOf(KeyboardEvent.prototype) === UIEvent.prototype,
+                Object.prototype.toString.call(event) === '[object KeyboardEvent]',
+                defaults.key === '' && defaults.code === '' && defaults.location === 0 && defaults.detail === 0
+                  && defaults.view === null && !defaults.ctrlKey && !defaults.shiftKey && !defaults.altKey
+                  && !defaults.metaKey && !defaults.repeat && !defaults.isComposing,
+                event.key === 'A' && event.code === 'KeyA' && event.location === 2 && event.isComposing
+                  && event.repeat && event.bubbles && event.cancelable && event.composed,
+                modifiers.every(key => event.getModifierState(key)) && !event.getModifierState('unknown'),
+                order.join(',') === orderedKeys.join(','), ordered.key === 'A' && ordered.detail === 7,
+                inheritedUiFields.join(',') === 'detail,view' && inheritedUiEvent.detail === 9
+                  && inheritedUiEvent.view === null,
+                conversionError instanceof TypeError && conversionOrder.join(',') === 'code',
+                rejects('code', Symbol('code')) && rejects('key', Symbol('key'))
+                  && rejects('location', Symbol('location')),
+                readOnly && (() => { try { (() => { 'use strict'; event.key = 'changed'; })(); return false; }
+                  catch (error) { return error instanceof TypeError; } })(),
+                invalidBrands, invalidModifierArguments, missingType, missingNew, constants,
+                dispatchResult === false && observedDispatch && dispatched.defaultPrevented
+                  && !dispatched.isTrusted].every(Boolean)
+            "#),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
+    fn host_key_events_are_trusted_keyboard_event_instances() {
+        let (document, action) = document_with_nested_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(
+                "globalThis.events = []; globalThis.lastDown = null; globalThis.lastUp = null; const action = document.getElementById('action'); action.addEventListener('keydown', event => { lastDown = event; event.preventDefault(); events.push(event.type === 'keydown' && event instanceof KeyboardEvent && event instanceof UIEvent && event instanceof Event && !(event instanceof MouseEvent) && event.isTrusted && event.bubbles && event.cancelable && event.composed && event.key === 'ArrowDown' && event.shiftKey && event.getModifierState('Shift') && event.code === '' && event.location === 0 && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && !event.isComposing && event.defaultPrevented && Object.isFrozen(event)); }); action.addEventListener('keyup', event => { lastUp = event; event.preventDefault(); events.push(event.type === 'keyup' && event instanceof KeyboardEvent && event instanceof UIEvent && event instanceof Event && !(event instanceof MouseEvent) && event.isTrusted && event.bubbles && !event.cancelable && event.composed && event.key === 'Enter' && !event.shiftKey && !event.getModifierState('Shift') && event.code === '' && event.location === 0 && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && !event.isComposing && !event.defaultPrevented && Object.isFrozen(event)); });"
+            ),
+            Ok(ScriptValue::Undefined)
+        );
+
+        assert_eq!(
+            runtime.dispatch_key_down(action, ScriptKey::ArrowDown, true),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.dispatch_key_up(action, ScriptKey::Enter, false),
+            Ok(true)
+        );
+        assert_eq!(
+            runtime.evaluate("events.join(',')"),
+            Ok(ScriptValue::String("true,true".into()))
+        );
+        assert_eq!(
+            runtime.evaluate("lastDown.currentTarget === null && lastUp.currentTarget === null"),
+            Ok(ScriptValue::Boolean(true))
+        );
+    }
+
+    #[test]
     fn keydown_stop_propagation_finishes_the_current_target_listeners() {
         let (document, action) = document_with_nested_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
@@ -14369,7 +14518,7 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
 
         assert_eq!(
-            runtime.evaluate(r#"const primitives = [0, false, 'options', 1n, Symbol('options')]; const rejects = Constructor => primitives.every(value => { try { new Constructor('event', value); return false; } catch (error) { return error instanceof TypeError; } }); const callable = function() {}; callable.bubbles = true; callable.detail = 23; callable.view = null; callable.pointerId = 9; const constructors = [Event, UIEvent, MouseEvent, PointerEvent, CustomEvent]; const nullDefaults = constructors.every(Constructor => { try { new Constructor('null', null); new Constructor('undefined', undefined); return true; } catch (_) { return false; } }); const baseCallable = new Event('base', callable); const customCallable = new CustomEvent('custom', callable); const mouseCallable = new MouseEvent('mouse', callable); const pointerCallable = new PointerEvent('pointer', callable); const nullBase = new Event('base-null', null); const undefinedBase = new Event('base-undefined', undefined); const nullCustom = new CustomEvent('custom-null', null); const undefinedCustom = new CustomEvent('custom-undefined', undefined); [constructors.every(rejects), baseCallable.bubbles, customCallable.bubbles, customCallable.detail, mouseCallable.bubbles, mouseCallable.detail, pointerCallable.bubbles, pointerCallable.detail, pointerCallable.pointerId, nullBase.bubbles, undefinedBase.bubbles, nullCustom.detail === null, undefinedCustom.detail === null, nullDefaults].join('|')"#),
+            runtime.evaluate(r#"const primitives = [0, false, 'options', 1n, Symbol('options')]; const rejects = Constructor => primitives.every(value => { try { new Constructor('event', value); return false; } catch (error) { return error instanceof TypeError; } }); const callable = function() {}; callable.bubbles = true; callable.detail = 23; callable.view = null; callable.pointerId = 9; const constructors = [Event, UIEvent, KeyboardEvent, MouseEvent, PointerEvent, CustomEvent]; const nullDefaults = constructors.every(Constructor => { try { new Constructor('null', null); new Constructor('undefined', undefined); return true; } catch (_) { return false; } }); const baseCallable = new Event('base', callable); const customCallable = new CustomEvent('custom', callable); const mouseCallable = new MouseEvent('mouse', callable); const pointerCallable = new PointerEvent('pointer', callable); const nullBase = new Event('base-null', null); const undefinedBase = new Event('base-undefined', undefined); const nullCustom = new CustomEvent('custom-null', null); const undefinedCustom = new CustomEvent('custom-undefined', undefined); [constructors.every(rejects), baseCallable.bubbles, customCallable.bubbles, customCallable.detail, mouseCallable.bubbles, mouseCallable.detail, pointerCallable.bubbles, pointerCallable.detail, pointerCallable.pointerId, nullBase.bubbles, undefinedBase.bubbles, nullCustom.detail === null, undefinedCustom.detail === null, nullDefaults].join('|')"#),
             Ok(ScriptValue::String("true|true|true|23|true|23|true|23|9|false|false|true|true|true".into()))
         );
     }
