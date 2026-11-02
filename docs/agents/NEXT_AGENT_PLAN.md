@@ -2,7 +2,7 @@
 
 ### Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Before this handover commit, HEAD is `c28227d5b5e0074cb8be0d108ee5e177808cd210` (`test: refresh render traces for text geometry`). This is a local-only branch; no push or pull request is authorized.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. HEAD before this handover correction is `69e80c5c` (`docs: hand over bidi gap selection fix`); the latest source/fixture commit is `c28227d5b5e0074cb8be0d108ee5e177808cd210` (`test: refresh render traces for text geometry`). This is a local-only branch; no push or pull request is authorized.
 - Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`; they remain untouched.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent.
 
@@ -17,8 +17,9 @@ Before the correction, the two-sided RTL fixture highlighted both visual gaps; a
 - `c01368c17a512643614560f64c803412165b09e6` — `text: keep collapsed gaps interactive in bidi order`. GPT-6 Luna High REJECTED one P2 because the source-end selection included both visual-side gaps in a mixed-bidi run.
 - `10e7d1986384deef3d4efecc9aa4704a3354822c` — `interaction: preserve bidi selection gap direction`. GPT-6 Luna High REJECTED one P2 because its fallback could highlight the opposite visual-side gap when the logical-end side had no spacing.
 - `9a1000f18dd2415fa896a944b6ea55daec018720` — `interaction: ignore opposite-side selection gaps`. GPT-6 Luna High ACCEPTED; its review confirmed the RTL-leading/LTR-trailing-only rule and symmetric one-sided regression. The reviewer did not run tests.
-- `c28227d5b5e0074cb8be0d108ee5e177808cd210` — `test: refresh render traces for text geometry`. GPT-6 Luna High ACCEPTED. The fixture-only change is limited to generated text trace schema output (`direction`, collapsed-spacing fields, and the text-decoration field name); the reviewer did not independently rerun render smoke.
-- Review each new commit against its exact SHA before creating the following commit. In particular, this handover commit must receive exact-SHA GPT-6 Luna High ACCEPT before starting the next source commit.
+- `c28227d5b5e0074cb8be0d108ee5e177808cd210` — `test: refresh render traces for text geometry`. GPT-6 Luna High ACCEPTED. The fixture-only change adds generated `direction`, `collapsed_spacing` and `leading_collapsed_spacing` fields; the reviewer did not independently rerun render smoke.
+- `69e80c5c` — `docs: hand over bidi gap selection fix`. GPT-6 Luna High REJECTED one P2 because the handover incorrectly claimed that `c28227d5` renamed a text-decoration trace field. Exact parent-to-commit inspection confirmed the reviewer: there is no such rename in that commit.
+- Review each new commit against its exact SHA before creating the following commit. This corrected handover commit must receive exact-SHA GPT-6 Luna High ACCEPT before starting the next source commit.
 
 ### Verification performed
 
