@@ -126,6 +126,7 @@ mod demo {
     const SCROLLBAR_MINIMUM_THUMB: f32 = 20.0;
     const PENDING_DEFAULT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_TAB_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
+    const PENDING_FOCUS_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_RADIO_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_TEXTAREA_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_LABEL_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
@@ -10073,6 +10074,7 @@ mod demo {
         pending_tab_defaults: VecDeque<PendingTabDefault>,
         pending_tab_focus_transition: Option<BrowserTask>,
         deferred_tab_events: VecDeque<PlatformEvent>,
+        deferred_focus_events: VecDeque<PlatformEvent>,
         pending_radio_defaults: VecDeque<PendingRadioDefault>,
         deferred_radio_events: VecDeque<PlatformEvent>,
         pending_textarea_navigations: VecDeque<PendingTextareaNavigation>,
@@ -10132,25 +10134,12 @@ mod demo {
                     PlatformEvent::CloseRequested { .. } | PlatformEvent::RedrawRequested { .. }
                 )
             {
-                if matches!(
-                    event,
-                    PlatformEvent::KeyDown {
-                        key: KeyboardKey::Tab,
-                        ..
-                    } | PlatformEvent::KeyUp {
-                        key: KeyboardKey::Tab,
-                        ..
-                    }
-                ) {
-                    self.exclude_deferred_probe_input(probe_input);
-                    if self.deferred_tab_events.len() < PENDING_TAB_EVENT_CAPACITY {
-                        self.deferred_tab_events.push_back(event);
-                    } else {
-                        eprintln!("interactive demo: dropping excess pending Tab input");
-                    }
-                    return;
-                }
                 self.exclude_deferred_probe_input(probe_input);
+                if self.deferred_focus_events.len() < PENDING_FOCUS_EVENT_CAPACITY {
+                    self.deferred_focus_events.push_back(event);
+                } else {
+                    eprintln!("interactive demo: dropping excess input during focus dispatch");
+                }
                 return;
             }
             if !self.pending_tab_defaults.is_empty() {
@@ -10705,6 +10694,7 @@ mod demo {
                 self.pending_tab_defaults.clear();
                 self.pending_tab_focus_transition = None;
                 self.deferred_tab_events.clear();
+                self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_textarea_navigations.clear();
@@ -10740,6 +10730,7 @@ mod demo {
                     self.pending_tab_defaults.clear();
                     self.pending_tab_focus_transition = None;
                     self.deferred_tab_events.clear();
+                    self.deferred_focus_events.clear();
                     self.pending_radio_defaults.clear();
                     self.deferred_radio_events.clear();
                     self.pending_textarea_navigations.clear();
@@ -10785,6 +10776,7 @@ mod demo {
             self.pending_tab_defaults.clear();
             self.pending_tab_focus_transition = None;
             self.deferred_tab_events.clear();
+            self.deferred_focus_events.clear();
             self.pending_radio_defaults.clear();
             self.deferred_radio_events.clear();
             self.pending_textarea_navigations.clear();
@@ -11649,6 +11641,7 @@ mod demo {
                 self.pending_tab_defaults.clear();
                 self.pending_tab_focus_transition = None;
                 self.deferred_tab_events.clear();
+                self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_textarea_navigations.clear();
@@ -11675,6 +11668,7 @@ mod demo {
                 self.pending_tab_defaults.clear();
                 self.pending_tab_focus_transition = None;
                 self.deferred_tab_events.clear();
+                self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_textarea_navigations.clear();
@@ -11828,6 +11822,7 @@ mod demo {
                 self.pending_tab_defaults.clear();
                 self.pending_tab_focus_transition = None;
                 self.deferred_tab_events.clear();
+                self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_textarea_navigations.clear();
@@ -12287,6 +12282,7 @@ mod demo {
                 {
                     self.replay_deferred_label_events(font);
                 }
+                self.replay_deferred_focus_events();
             }
             self.refresh_page_dispatch_diagnostics();
             self.flush_pending_page_tasks();
@@ -12356,6 +12352,18 @@ mod demo {
                     self.deferred_tab_events.clear();
                     return;
                 }
+            }
+        }
+
+        fn replay_deferred_focus_events(&mut self) {
+            if self.font.is_none() {
+                return;
+            }
+            while self.pending_tab_focus_transition.is_none() {
+                let Some(event) = self.deferred_focus_events.pop_front() else {
+                    return;
+                };
+                ApplicationHandler::event(self, event);
             }
         }
 
@@ -18515,6 +18523,61 @@ mod demo {
         }
 
         #[test]
+        fn resize_is_retained_while_owner_focus_transition_waits_for_queue_capacity() {
+            let mut application = InteractiveDemo {
+                model: rendered_model(800.0),
+                font: Some(
+                    super::SystemFont::load_default().expect("the system font is available"),
+                ),
+                event_loop_waker: Some(Arc::new(|| {})),
+                ..InteractiveDemo::default()
+            };
+            application.sync_page_worker().unwrap();
+            let generation = application.model.document_generation().unwrap();
+            let previous_metrics = application.model.metrics.unwrap();
+            let resized_metrics = metrics_with_width(600.0, 640.0);
+            let latest_metrics = metrics_with_width(500.0, 640.0);
+            let resize = PlatformEvent::Resized {
+                window: WindowId::new(1),
+                metrics: resized_metrics,
+            };
+            let latest_resize = PlatformEvent::Resized {
+                window: WindowId::new(1),
+                metrics: latest_metrics,
+            };
+            application.pending_tab_focus_transition = Some(BrowserTask::new(
+                generation,
+                BrowserTaskEvent::FocusTransition {
+                    previous_target: None,
+                    next_target: None,
+                    focus_visible: false,
+                    owner_focus_revision: application.model.focus_owner_revision,
+                },
+            ));
+
+            ApplicationHandler::event(&mut application, resize);
+            ApplicationHandler::event(&mut application, latest_resize);
+
+            assert_eq!(application.model.metrics, Some(previous_metrics));
+            assert_eq!(
+                application
+                    .deferred_focus_events
+                    .iter()
+                    .copied()
+                    .collect::<Vec<_>>(),
+                vec![resize, latest_resize]
+            );
+            application.pending_tab_focus_transition = None;
+            application.replay_deferred_focus_events();
+            assert_eq!(application.model.metrics, Some(latest_metrics));
+            assert!(application.deferred_focus_events.is_empty());
+            assert!(matches!(
+                application.page_worker.take().unwrap().worker.shutdown(),
+                Ok(PageWorkerExit::Shutdown { .. })
+            ));
+        }
+
+        #[test]
         fn focus_transition_retries_after_both_page_queues_are_full() {
             let mut model = rendered_model(800.0);
             let generation = model.document_generation().unwrap();
@@ -18545,6 +18608,9 @@ mod demo {
             .expect("the page worker starts");
             let mut application = InteractiveDemo {
                 model,
+                font: Some(
+                    super::SystemFont::load_default().expect("the system font is available"),
+                ),
                 page_worker: Some(LivePageWorker {
                     generation,
                     external_document: false,
@@ -18615,6 +18681,17 @@ mod demo {
                 !application.submit_owner_focus_transition(Some(generation), previous_focus_state)
             );
             assert!(application.pending_tab_focus_transition.is_some());
+            let previous_metrics = application.model.metrics.unwrap();
+            let resized_metrics = metrics_with_width(700.0, 640.0);
+            ApplicationHandler::event(
+                &mut application,
+                PlatformEvent::Resized {
+                    window: WindowId::new(1),
+                    metrics: resized_metrics,
+                },
+            );
+            assert_eq!(application.model.metrics, Some(previous_metrics));
+            assert_eq!(application.deferred_focus_events.len(), 1);
 
             release_sender.send(()).expect("the worker remains active");
             let deadline = Instant::now() + Duration::from_secs(5);
@@ -18641,6 +18718,7 @@ mod demo {
                 } if previous == button && next == checkbox
             ));
             assert!(application.pending_tab_focus_transition.is_none());
+            assert_eq!(application.model.metrics, Some(resized_metrics));
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown { .. })
