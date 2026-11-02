@@ -3809,22 +3809,12 @@ fn build_selection_rects_with_policy(
                 let leading_spacing = region.leading_collapsed_spacing.max(0.0);
                 let trailing_spacing =
                     region.trailing_spacing.max(0.0) + region.collapsed_spacing.max(0.0);
-                let (origin_x, width) = if region.direction == TextDirection::RightToLeft {
-                    if leading_spacing > 0.0 {
-                        (region.rect.origin.x, leading_spacing)
-                    } else {
-                        (
-                            region.rect.origin.x + region.rect.size.width - trailing_spacing,
-                            trailing_spacing,
-                        )
-                    }
-                } else if trailing_spacing > 0.0 {
-                    (
+                let (origin_x, width) = match region.direction {
+                    TextDirection::RightToLeft => (region.rect.origin.x, leading_spacing),
+                    TextDirection::LeftToRight => (
                         region.rect.origin.x + region.rect.size.width - trailing_spacing,
                         trailing_spacing,
-                    )
-                } else {
-                    (region.rect.origin.x, leading_spacing)
+                    ),
                 };
                 if width > 0.0 {
                     let rect = Rect::new(
@@ -6801,6 +6791,74 @@ mod tests {
 
         assert!(rects.contains(&Rect::new(25.0, 0.0, 5.0, 10.0)));
         assert!(!rects.contains(&Rect::new(40.0, 0.0, 5.0, 10.0)));
+    }
+
+    #[test]
+    fn selection_at_logical_end_ignores_an_opposite_side_gap() {
+        let rects_for = |direction, leading_spacing, collapsed_spacing| {
+            let mut display =
+                text_display_list(&[(1, "a אב א a", Rect::new(0.0, 0.0, 10.0, 10.0), 0)]);
+            let source = display.copy_text_nodes[0].source;
+            let node = display.copy_text_nodes[0].node;
+            let template = display.text_hit_regions[0];
+            let region_for = |start, len, rect, direction| TextHitRegion {
+                range: TextRange { start, len },
+                rendered_range: TextRange { start, len },
+                rect,
+                direction,
+                ..template
+            };
+            let mut current = region_for(2, 4, Rect::new(25.0, 0.0, 20.0, 10.0), direction);
+            current.leading_collapsed_spacing = leading_spacing;
+            current.collapsed_spacing = collapsed_spacing;
+            display.text_hit_regions = vec![
+                region_for(
+                    0,
+                    1,
+                    Rect::new(0.0, 0.0, 10.0, 10.0),
+                    TextDirection::LeftToRight,
+                ),
+                region_for(
+                    7,
+                    2,
+                    Rect::new(15.0, 0.0, 10.0, 10.0),
+                    TextDirection::RightToLeft,
+                ),
+                current,
+                region_for(
+                    10,
+                    1,
+                    Rect::new(50.0, 0.0, 10.0, 10.0),
+                    TextDirection::LeftToRight,
+                ),
+            ];
+            let mut scene = Scene::default();
+            scene.replace(&display);
+
+            let selection = TextSelection {
+                anchor: TextPosition {
+                    node,
+                    source,
+                    offset: 6,
+                    scene_generation: scene.generation(),
+                },
+                focus: TextPosition {
+                    node,
+                    source,
+                    offset: 9,
+                    scene_generation: scene.generation(),
+                },
+            };
+            let mut rects = Vec::new();
+            let mut clips = Vec::new();
+            build_selection_rects(&scene, selection, None, &mut rects, &mut clips);
+            rects
+        };
+
+        let rtl = rects_for(TextDirection::RightToLeft, 0.0, 5.0);
+        assert!(!rtl.contains(&Rect::new(40.0, 0.0, 5.0, 10.0)));
+        let ltr = rects_for(TextDirection::LeftToRight, 5.0, 0.0);
+        assert!(!ltr.contains(&Rect::new(25.0, 0.0, 5.0, 10.0)));
     }
 
     #[test]
