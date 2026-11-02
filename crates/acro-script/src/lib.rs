@@ -14456,8 +14456,66 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
 
         assert_eq!(
-            runtime.evaluate(r#"const action = document.getElementById('action'); const pointer = new PointerEvent('pointermove', { detail: 4294967297, ctrlKey: 1, shiftKey: 0, altKey: '', metaKey: {}, modifierAltGraph: true, modifierCapsLock: true, modifierFn: true, modifierFnLock: true, modifierHyper: true, modifierNumLock: true, modifierScrollLock: true, modifierSuper: true, modifierSymbol: true, modifierSymbolLock: true, screenX: 4294967297, screenY: -4294967297, clientX: 4294967295, clientY: -1, button: 65535, buttons: -1, relatedTarget: action, pointerId: 4294967295, width: 1.25, height: 2.5, pressure: 0.1, tangentialPressure: -0.25, tiltX: 4294967295, tiltY: 4294967297, twist: 4294967295, altitudeAngle: Math.PI / 4, azimuthAngle: Math.PI, pointerType: { toString() { return 'pen'; } }, isPrimary: 1 }); const state = ['AltGraph','CapsLock','Fn','FnLock','Hyper','NumLock','ScrollLock','Super','Symbol','SymbolLock']; const order = []; const init = {}; for (const key of ['bubbles','cancelable','composed','view','detail','ctrlKey','shiftKey','altKey','metaKey','modifierAltGraph','modifierCapsLock','modifierFn','modifierFnLock','modifierHyper','modifierNumLock','modifierScrollLock','modifierSuper','modifierSymbol','modifierSymbolLock','screenX','screenY','clientX','clientY','button','buttons','relatedTarget','pointerId','width','height','pressure','tangentialPressure','tiltX','tiltY','twist','altitudeAngle','azimuthAngle','pointerType','isPrimary']) Object.defineProperty(init, key, { get() { order.push(key); return key === 'relatedTarget' ? null : key === 'pointerType' ? '' : key === 'view' ? null : key === 'width' || key === 'height' ? 1 : key === 'altitudeAngle' ? Math.PI / 2 : key === 'bubbles' || key === 'cancelable' || key === 'composed' ? false : 0; } }); new PointerEvent('ordered', init); const rejects = (key, value) => { try { new PointerEvent('bad', { [key]: value }); return false; } catch (error) { return error instanceof TypeError; } }; [pointer.detail === 1, pointer.ctrlKey && !pointer.shiftKey && !pointer.altKey && pointer.metaKey, pointer.getModifierState('Control') && pointer.getModifierState('Meta') && state.every(key => pointer.getModifierState(key)), !pointer.getModifierState('Shift') && !pointer.getModifierState('Alt') && !pointer.getModifierState('unknown'), pointer.screenX === 1 && pointer.screenY === -1 && pointer.clientX === -1 && pointer.clientY === -1, pointer.button === -1 && pointer.buttons === 65535, pointer.relatedTarget === action, pointer.pointerId === -1 && pointer.width === 1.25 && pointer.height === 2.5 && pointer.pressure === Math.fround(0.1) && pointer.tangentialPressure === -0.25 && pointer.tiltX === -1 && pointer.tiltY === 1 && pointer.twist === -1, pointer.altitudeAngle === Math.PI / 4 && pointer.azimuthAngle === Math.PI && pointer.pointerType === 'pen' && pointer.isPrimary, order.join(','), rejects('view', {}), rejects('relatedTarget', {}), rejects('width', Infinity), rejects('height', NaN), rejects('pressure', 1e100), rejects('tangentialPressure', NaN), rejects('altitudeAngle', Infinity), rejects('azimuthAngle', NaN), rejects('pointerType', Symbol()), rejects('screenX', Symbol()), rejects('button', Symbol()), (() => { try { pointer.getModifierState(); return false; } catch (error) { return error instanceof TypeError; } })(), (() => { try { pointer.getModifierState(Symbol()); return false; } catch (error) { return error instanceof TypeError; } })()].join('|')"#),
-            Ok(ScriptValue::String("true|true|true|true|true|true|true|true|true|bubbles,cancelable,composed,view,detail,ctrlKey,shiftKey,altKey,metaKey,modifierAltGraph,modifierCapsLock,modifierFn,modifierFnLock,modifierHyper,modifierNumLock,modifierScrollLock,modifierSuper,modifierSymbol,modifierSymbolLock,screenX,screenY,clientX,clientY,button,buttons,relatedTarget,pointerId,width,height,pressure,tangentialPressure,tiltX,tiltY,twist,altitudeAngle,azimuthAngle,pointerType,isPrimary|true|true|true|true|true|true|true|true|true|true|true|true|true".into()))
+            runtime.evaluate(r#"
+              const action = document.getElementById('action');
+              const pointer = new PointerEvent('pointermove', {
+                detail: 4294967297, ctrlKey: 1, shiftKey: 0, altKey: '', metaKey: {},
+                modifierAltGraph: true, modifierCapsLock: true, modifierFn: true, modifierFnLock: true,
+                modifierHyper: true, modifierNumLock: true, modifierScrollLock: true, modifierSuper: true,
+                modifierSymbol: true, modifierSymbolLock: true, screenX: 4294967297,
+                screenY: -4294967297, clientX: 4294967295, clientY: -1, button: 65535, buttons: -1,
+                relatedTarget: action, pointerId: 4294967295, width: 1.25, height: 2.5,
+                pressure: 0.1, tangentialPressure: -0.25, tiltX: 4294967295, tiltY: 4294967297,
+                twist: 4294967295, altitudeAngle: Math.PI / 4, azimuthAngle: Math.PI,
+                pointerType: { toString() { return 'pen'; } }, isPrimary: 1
+              });
+              const state = ['AltGraph','CapsLock','Fn','FnLock','Hyper','NumLock','ScrollLock','Super','Symbol','SymbolLock'];
+              const order = [];
+              const init = {};
+              const orderedKeys = [
+                'bubbles','cancelable','composed','detail','view',
+                'altKey','ctrlKey','metaKey','modifierAltGraph','modifierCapsLock','modifierFn','modifierFnLock',
+                'modifierHyper','modifierNumLock','modifierScrollLock','modifierSuper','modifierSymbol','modifierSymbolLock','shiftKey',
+                'button','buttons','clientX','clientY','relatedTarget','screenX','screenY',
+                'altitudeAngle','azimuthAngle','height','isPrimary','pointerId','pointerType','pressure',
+                'tangentialPressure','tiltX','tiltY','twist','width'
+              ];
+              for (const key of orderedKeys) Object.defineProperty(init, key, { get() {
+                order.push(key);
+                return key === 'relatedTarget' || key === 'view' ? null : key === 'pointerType' ? '' :
+                  key === 'width' || key === 'height' ? 1 : key === 'altitudeAngle' ? Math.PI / 2 :
+                  key === 'bubbles' || key === 'cancelable' || key === 'composed' ? false : 0;
+              } });
+              new PointerEvent('ordered', init);
+              const errorOrder = [];
+              const marker = {};
+              const failingInit = {};
+              Object.defineProperty(failingInit, 'detail', { get() { errorOrder.push('detail'); return 4; } });
+              Object.defineProperty(failingInit, 'view', { get() { errorOrder.push('view'); throw marker; } });
+              let getterError;
+              try { new UIEvent('ordered-error', failingInit); } catch (error) { getterError = error; }
+              const rejects = (key, value) => {
+                try { new PointerEvent('bad', { [key]: value }); return false; }
+                catch (error) { return error instanceof TypeError; }
+              };
+              [pointer.detail === 1, pointer.ctrlKey && !pointer.shiftKey && !pointer.altKey && pointer.metaKey,
+                pointer.getModifierState('Control') && pointer.getModifierState('Meta') && state.every(key => pointer.getModifierState(key)),
+                !pointer.getModifierState('Shift') && !pointer.getModifierState('Alt') && !pointer.getModifierState('unknown'),
+                pointer.screenX === 1 && pointer.screenY === -1 && pointer.clientX === -1 && pointer.clientY === -1,
+                pointer.button === -1 && pointer.buttons === 65535, pointer.relatedTarget === action,
+                pointer.pointerId === -1 && pointer.width === 1.25 && pointer.height === 2.5 && pointer.pressure === Math.fround(0.1) &&
+                  pointer.tangentialPressure === -0.25 && pointer.tiltX === -1 && pointer.tiltY === 1 && pointer.twist === -1,
+                pointer.altitudeAngle === Math.PI / 4 && pointer.azimuthAngle === Math.PI && pointer.pointerType === 'pen' && pointer.isPrimary,
+                order.join(','), getterError === marker && errorOrder.join(',') === 'detail,view',
+                rejects('view', {}), rejects('relatedTarget', {}), rejects('width', Infinity), rejects('height', NaN),
+                rejects('pressure', 1e100), rejects('tangentialPressure', NaN), rejects('altitudeAngle', Infinity),
+                rejects('azimuthAngle', NaN), rejects('pointerType', Symbol()), rejects('screenX', Symbol()),
+                rejects('button', Symbol()),
+                (() => { try { pointer.getModifierState(); return false; } catch (error) { return error instanceof TypeError; } })(),
+                (() => { try { pointer.getModifierState(Symbol()); return false; } catch (error) { return error instanceof TypeError; } })()
+              ].join('|')
+            "#),
+            Ok(ScriptValue::String("true|true|true|true|true|true|true|true|true|bubbles,cancelable,composed,detail,view,altKey,ctrlKey,metaKey,modifierAltGraph,modifierCapsLock,modifierFn,modifierFnLock,modifierHyper,modifierNumLock,modifierScrollLock,modifierSuper,modifierSymbol,modifierSymbolLock,shiftKey,button,buttons,clientX,clientY,relatedTarget,screenX,screenY,altitudeAngle,azimuthAngle,height,isPrimary,pointerId,pointerType,pressure,tangentialPressure,tiltX,tiltY,twist,width|true|true|true|true|true|true|true|true|true|true|true|true|true|true".into()))
         );
     }
 

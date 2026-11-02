@@ -3661,14 +3661,14 @@ const DOM_BOOTSTRAP: &str = r#"
       if (arguments.length === 0) throw new TypeErrorCtor("UIEvent requires a type");
       super(type, eventInitDict);
       const dictionary = eventInitDictionary(eventInitDict);
+      const state = objectCreate(null);
+      state.interfaceLevel = 1;
+      state.detail = toLong(eventInitMember(dictionary, "detail", 0));
       const view = eventInitMember(dictionary, "view", null);
       if (view !== null) {
         throw new TypeErrorCtor("UIEvent view requires an unsupported Window object");
       }
-      const state = objectCreate(null);
-      state.interfaceLevel = 1;
       state.view = null;
-      state.detail = toLong(eventInitMember(dictionary, "detail", 0));
       apply(weakMapSet, specializedEventStates, [this, state]);
     }
   }
@@ -3684,9 +3684,8 @@ const DOM_BOOTSTRAP: &str = r#"
       const dictionary = eventInitDictionary(eventInitDict);
       const state = uiEventStateFor(this);
       state.interfaceLevel = 2;
-      state.ctrlKey = !!eventInitMember(dictionary, "ctrlKey", false);
-      state.shiftKey = !!eventInitMember(dictionary, "shiftKey", false);
       state.altKey = !!eventInitMember(dictionary, "altKey", false);
+      state.ctrlKey = !!eventInitMember(dictionary, "ctrlKey", false);
       state.metaKey = !!eventInitMember(dictionary, "metaKey", false);
       state.modifierAltGraph = !!eventInitMember(dictionary, "modifierAltGraph", false);
       state.modifierCapsLock = !!eventInitMember(dictionary, "modifierCapsLock", false);
@@ -3698,12 +3697,11 @@ const DOM_BOOTSTRAP: &str = r#"
       state.modifierSuper = !!eventInitMember(dictionary, "modifierSuper", false);
       state.modifierSymbol = !!eventInitMember(dictionary, "modifierSymbol", false);
       state.modifierSymbolLock = !!eventInitMember(dictionary, "modifierSymbolLock", false);
-      state.screenX = toLong(eventInitMember(dictionary, "screenX", 0));
-      state.screenY = toLong(eventInitMember(dictionary, "screenY", 0));
-      state.clientX = toLong(eventInitMember(dictionary, "clientX", 0));
-      state.clientY = toLong(eventInitMember(dictionary, "clientY", 0));
+      state.shiftKey = !!eventInitMember(dictionary, "shiftKey", false);
       state.button = (toLong(eventInitMember(dictionary, "button", 0)) << 16) >> 16;
       state.buttons = toUnsignedLong(eventInitMember(dictionary, "buttons", 0)) & 0xFFFF;
+      state.clientX = toLong(eventInitMember(dictionary, "clientX", 0));
+      state.clientY = toLong(eventInitMember(dictionary, "clientY", 0));
       state.relatedTarget = null;
       const relatedTarget = eventInitMember(dictionary, "relatedTarget", null);
       if (relatedTarget !== null) {
@@ -3717,6 +3715,8 @@ const DOM_BOOTSTRAP: &str = r#"
         }
         state.relatedTarget = relatedTarget;
       }
+      state.screenX = toLong(eventInitMember(dictionary, "screenX", 0));
+      state.screenY = toLong(eventInitMember(dictionary, "screenY", 0));
     }
   }
   objectDefineProperties(MouseEvent.prototype, {
@@ -3767,18 +3767,18 @@ const DOM_BOOTSTRAP: &str = r#"
       const dictionary = eventInitDictionary(eventInitDict);
       const state = mouseEventStateFor(this);
       state.interfaceLevel = 3;
-      state.pointerId = toLong(eventInitMember(dictionary, "pointerId", 0));
-      state.width = toWebIdlDouble(eventInitMember(dictionary, "width", 1));
+      state.altitudeAngle = toWebIdlDouble(eventInitMember(dictionary, "altitudeAngle", mathPi / 2));
+      state.azimuthAngle = toWebIdlDouble(eventInitMember(dictionary, "azimuthAngle", 0));
       state.height = toWebIdlDouble(eventInitMember(dictionary, "height", 1));
+      state.isPrimary = !!eventInitMember(dictionary, "isPrimary", false);
+      state.pointerId = toLong(eventInitMember(dictionary, "pointerId", 0));
+      state.pointerType = toDOMString(eventInitMember(dictionary, "pointerType", ""));
       state.pressure = toWebIdlFloat(eventInitMember(dictionary, "pressure", 0));
       state.tangentialPressure = toWebIdlFloat(eventInitMember(dictionary, "tangentialPressure", 0));
       state.tiltX = toLong(eventInitMember(dictionary, "tiltX", 0));
       state.tiltY = toLong(eventInitMember(dictionary, "tiltY", 0));
       state.twist = toLong(eventInitMember(dictionary, "twist", 0));
-      state.altitudeAngle = toWebIdlDouble(eventInitMember(dictionary, "altitudeAngle", mathPi / 2));
-      state.azimuthAngle = toWebIdlDouble(eventInitMember(dictionary, "azimuthAngle", 0));
-      state.pointerType = toDOMString(eventInitMember(dictionary, "pointerType", ""));
-      state.isPrimary = !!eventInitMember(dictionary, "isPrimary", false);
+      state.width = toWebIdlDouble(eventInitMember(dictionary, "width", 1));
     }
   }
   objectDefineProperties(PointerEvent.prototype, {
