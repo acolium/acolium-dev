@@ -2976,6 +2976,7 @@ mod tests {
             shaped_text: None,
             letter_spacing: 0.0,
             trailing_spacing: 0.0,
+            collapsed_spacing: 0.0,
             rect,
             clip_rect: None,
             clip_context_id: NO_CLIP_CONTEXT_ID,
@@ -3122,6 +3123,7 @@ mod tests {
                 shaped_text: None,
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
+                collapsed_spacing: 0.0,
                 rect: acro_geometry::Rect::new(10.0, 20.0, 60.0, 16.0),
                 clip_rect: Some(AxisClip::both(visible_clip)),
                 clip_context_id: NO_CLIP_CONTEXT_ID,
@@ -3217,6 +3219,7 @@ mod tests {
                 shaped_text: None,
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
+                collapsed_spacing: 0.0,
                 rect: Rect::new(10.0, 0.0, 20.0, 100.0),
                 clip_rect: Some(AxisClip::new(clip_rect, acro_geometry::ClipAxes::X)),
                 clip_context_id: 0,
@@ -3268,6 +3271,7 @@ mod tests {
                 shaped_text: None,
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
+                collapsed_spacing: 0.0,
                 rect: Rect::new(10.0, 20.0, 24.0, 16.0),
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
@@ -3458,6 +3462,7 @@ mod tests {
                 shaped_text: None,
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
+                collapsed_spacing: 0.0,
                 rect,
                 clip_rect: None,
                 clip_context_id: 2,
@@ -3795,6 +3800,7 @@ mod tests {
                 shaped_text: None,
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
+                collapsed_spacing: 0.0,
                 rect: text_rect,
                 clip_rect: None,
                 clip_context_id: NO_CLIP_CONTEXT_ID,
@@ -3990,7 +3996,7 @@ mod tests {
         let mut scene = Scene::default();
         scene.replace(&build_display_list(&layout));
         let gap_point = Point::new(
-            first.origin.x + first.size.width + 8.0,
+            first.origin.x + first.size.width - layout.text[0].collapsed_spacing * 0.5,
             first.origin.y + 1.0,
         );
         let (link, cursor) = scene.hit_test_link_and_cursor(gap_point, Point::default());

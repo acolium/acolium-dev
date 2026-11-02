@@ -293,6 +293,8 @@ pub struct TextHitRegion {
     pub letter_spacing: f32,
     /// Extra advance after the final cluster at a supported inline text boundary.
     pub trailing_spacing: f32,
+    /// Advance of a collapsed whitespace gap following this region.
+    pub collapsed_spacing: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -972,7 +974,8 @@ pub fn build_display_list_with_images(
                 // Rendered fallback text belongs to the atomic image hit target.
                 let mut fragment_hit_rect = fragment.rect;
                 fragment_hit_rect.size.width = (f64::from(fragment_hit_rect.size.width)
-                    + f64::from(fragment.trailing_spacing.max(0.0)))
+                    + f64::from(fragment.trailing_spacing.max(0.0))
+                    + f64::from(fragment.collapsed_spacing.max(0.0)))
                 .min(f64::from(f32::MAX)) as f32;
                 let region_index = if fragment.selectable
                     && !image_alt_text
@@ -998,6 +1001,7 @@ pub fn build_display_list_with_images(
                                 selection_enabled: fragment.selection_enabled,
                                 letter_spacing: fragment.letter_spacing,
                                 trailing_spacing: fragment.trailing_spacing,
+                                collapsed_spacing: fragment.collapsed_spacing,
                             });
                             text_hit_regions.len() - 1
                         })
@@ -2334,7 +2338,12 @@ mod tests {
                 .all(|(region, fragment)| region.node == fragment.node
                     && region.source == fragment.source
                     && region.rendered_range == fragment.range
-                    && region.rect == fragment.rect)
+                    && region.rect.origin == fragment.rect.origin
+                    && region.rect.size.height == fragment.rect.size.height
+                    && region.rect.size.width
+                        == fragment.rect.size.width
+                            + fragment.trailing_spacing.max(0.0)
+                            + fragment.collapsed_spacing.max(0.0))
         );
         assert_eq!(display.copy_text_nodes, layout.copy_text_nodes);
         let emitted_baselines = display
@@ -2471,17 +2480,19 @@ mod tests {
         assert_eq!(link.rect.size.width, painted.rect.size.width);
         assert!(link.rect.origin.x + 16.0 < 19.0);
         assert!(19.0 < link.rect.origin.x + link.rect.size.width);
-        assert_eq!(
+        assert!(
             display
                 .text_hit_regions
                 .iter()
-                .map(|region| region.rect)
-                .collect::<Vec<_>>(),
-            layout
-                .text
-                .iter()
-                .map(|fragment| fragment.rect)
-                .collect::<Vec<_>>()
+                .zip(&layout.text)
+                .all(|(region, fragment)| {
+                    region.rect.origin == fragment.rect.origin
+                        && region.rect.size.height == fragment.rect.size.height
+                        && region.rect.size.width
+                            == fragment.rect.size.width
+                                + fragment.trailing_spacing.max(0.0)
+                                + fragment.collapsed_spacing.max(0.0)
+                })
         );
     }
 

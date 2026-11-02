@@ -2367,7 +2367,34 @@ mod tests {
         selection.pointer_up(&scene, viewport, PointerButton::Primary, end, false);
 
         assert_eq!(selection.copy_selection(&scene).as_deref(), Some("x x"));
-        assert!(!selection.selection_rects().is_empty());
+        let collapsed_gap_midpoint = regions[0].rect.origin.x + regions[0].rect.size.width
+            - regions[0].collapsed_spacing * 0.5;
+        assert!(selection.selection_rects().iter().any(|rect| {
+            collapsed_gap_midpoint >= rect.origin.x
+                && collapsed_gap_midpoint < rect.origin.x + rect.size.width
+        }));
+
+        let mut selection_from_gap = TextSelectionController::default();
+        selection_from_gap.pointer_down(
+            &scene,
+            viewport,
+            PointerButton::Primary,
+            Point::new(collapsed_gap_midpoint, regions[0].rect.origin.y + 5.0),
+            false,
+        );
+        selection_from_gap.pointer_moved(&scene, viewport, end);
+        selection_from_gap.pointer_up(&scene, viewport, PointerButton::Primary, end, false);
+        assert_eq!(
+            selection_from_gap.copy_selection(&scene).as_deref(),
+            Some("x")
+        );
+        let anchor = selection_from_gap.selection().unwrap().anchor;
+        assert_eq!(anchor.source, regions[0].source);
+        assert_eq!(anchor.offset, 1);
+        assert!(selection_from_gap.selection_rects().iter().any(|rect| {
+            collapsed_gap_midpoint >= rect.origin.x
+                && collapsed_gap_midpoint < rect.origin.x + rect.size.width
+        }));
     }
 
     #[test]
@@ -2406,7 +2433,7 @@ mod tests {
             selection.copy_selection(&scene).as_deref(),
             Some("before inside bold עברית mixed tail")
         );
-        assert!(selection.selection_rects().len() >= 4);
+        assert_eq!(selection.selection_rects().len(), 2);
     }
 
     #[test]

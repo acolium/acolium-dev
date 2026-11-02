@@ -146,6 +146,8 @@ pub struct TextFragment {
     pub letter_spacing: f32,
     /// Extra advance after the final cluster at a supported inline text boundary.
     pub trailing_spacing: f32,
+    /// Advance of a collapsed whitespace gap following this fragment.
+    pub collapsed_spacing: f32,
     pub text_decoration_line: TextDecorationLine,
     pub text_decoration_style: TextDecorationStyle,
     pub text_decoration_color: Color,
@@ -2252,6 +2254,7 @@ fn layout_document_with_tab_refinement_limit(
                                         italic: style.italic,
                                         letter_spacing: 0.0,
                                         trailing_spacing: 0.0,
+                                        collapsed_spacing: 0.0,
                                         link_target: link_target
                                             .as_ref()
                                             .map(|link| Arc::clone(&link.target)),
@@ -4319,6 +4322,7 @@ fn append_text_input_fragment(
                 italic: context.style.italic,
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
+                collapsed_spacing: 0.0,
                 link_target: None,
                 link_node: None,
             });
@@ -4371,6 +4375,7 @@ fn append_text_input_fragment(
         italic: context.style.italic,
         letter_spacing: 0.0,
         trailing_spacing: 0.0,
+        collapsed_spacing: 0.0,
         link_target: None,
         link_node: None,
     });
@@ -5506,6 +5511,7 @@ fn append_image_alt_text(
         italic: style.italic,
         letter_spacing: 0.0,
         trailing_spacing: 0.0,
+        collapsed_spacing: 0.0,
         link_target: None,
         link_node: None,
     });
@@ -7407,6 +7413,47 @@ fn emit_directional_word(
         flow.text_boundary_tail = Some(TextBoundaryTail { end_x, ..tail });
     }
     if flow.pending_space && flow.x > flow.line_start_x {
+        if space_width > 0.0 {
+            if let Some(fragment_index) = fragments.len().checked_sub(1) {
+                if flow
+                    .line_text_start
+                    .is_some_and(|line_start| fragment_index >= line_start)
+                {
+                    let next_word_start = segments.iter().map(|segment| segment.start).min();
+                    if let (Some(previous), Some(next_word_start)) =
+                        (fragments.get_mut(fragment_index), next_word_start)
+                    {
+                        let previous_end = previous.range.start.saturating_add(previous.range.len);
+                        let source_order_matches = if previous.source == source {
+                            previous_end as usize <= next_word_start
+                        } else {
+                            previous.source.index() < source.index()
+                        };
+                        let interaction_owner_matches = previous.link_node
+                            == link_target.map(|link| link.node)
+                            && previous.link_target.as_deref()
+                                == link_target.map(|link| link.target.as_ref())
+                            && previous.cursor == cursor
+                            && previous.pointer_events == pointer_events
+                            && previous.selection_enabled == selection_enabled;
+                        let previous_right = previous.rect.origin.x
+                            + previous.rect.size.width
+                            + previous.trailing_spacing
+                            + previous.collapsed_spacing;
+                        if source_order_matches
+                            && interaction_owner_matches
+                            && previous_right.to_bits() == flow.x.to_bits()
+                        {
+                            let collapsed_spacing = previous.collapsed_spacing + space_width;
+                            if !collapsed_spacing.is_finite() {
+                                return Err(LayoutError::InvalidTextMetrics);
+                            }
+                            previous.collapsed_spacing = collapsed_spacing;
+                        }
+                    }
+                }
+            }
+        }
         flow.x += space_width;
         flow.note_justify_opportunity();
     }
@@ -7458,6 +7505,7 @@ fn emit_directional_word(
                 0.0
             },
             trailing_spacing: 0.0,
+            collapsed_spacing: 0.0,
             text_decoration_line,
             text_decoration_style,
             link_target: link_target.map(|link| Arc::clone(&link.target)),
