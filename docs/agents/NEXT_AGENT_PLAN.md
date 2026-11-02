@@ -25,6 +25,8 @@ Trusted-fixture `Element.focus()` and `Element.blur()` now dispatch the ordinary
 
 - `3b0ab9f65e90443f72da47de5fe48073fd04aa34` — `docs: hand over native keyboard focus target`. Exact-SHA GPT-6 Luna High review REJECTED one P2 because this handover omitted whether a PR already existed; the GitHub head search returned no PR and local branch tracking is absent. This correction records that status.
 
+- `8125b702ae16b7873966d899caeece4456d0a627` — `docs: record branch pull request status`. Exact-SHA GPT-6 Luna High review REJECTED one P2 because the handover omitted an explicit stop reason; this update states why the previous checkpoint ended and clarifies that the native app limitation is not a blocker.
+
 ### Verification performed
 
 - Test-first evidence: the redirect-then-blur assertion failed against `ddd5a314`; after the correction, `CARGO_NET_OFFLINE=true cargo +1.95.0 test --locked -p acro-script element_focus_and_blur_update_worker_state_synchronously -- --nocapture` passed.
@@ -38,6 +40,10 @@ Trusted-fixture `Element.focus()` and `Element.blur()` now dispatch the ordinary
 - The user confirmed the Mac was unlocked. App inventory showed Acrolium Preview running, but the CUA bridge returned `Invalid app` for its display name and timed out attaching by bundle ID. No native pointer/keyboard interaction, screenshot, accessibility-tree capture or pixel comparison was obtained. Keep native acceptance unresolved.
 - The new events cover programmatic focus only. Native owner focus changes still do not dispatch FocusEvents; focus options, scroll-to-view, shadow focus, accessibility focus and full HTML focus conformance remain unsupported.
 - The broad CSS and JavaScript conformance goals remain active. This slice does not establish full CSS 3.0, ES2026 JavaScript or production-browser readiness.
+
+### Why work stopped
+
+The previous checkpoint ended after the bounded programmatic focus-event target was implemented, verified and reviewed. The next bounded source target is native Tab focus-event delivery. The CUA attachment failure limits native acceptance evidence but does not block the deterministic worker-side work.
 
 ### Next bounded target — trusted focus events after native keyboard Tab
 
