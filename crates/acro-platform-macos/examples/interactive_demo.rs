@@ -1381,6 +1381,7 @@ mod demo {
     struct PendingRadioDefaultClick {
         generation: NavigationGeneration,
         event: BrowserTaskEvent,
+        dispatch_result_id: Option<u64>,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1784,6 +1785,23 @@ mod demo {
             event_matches,
             allowed,
         })
+    }
+
+    fn take_completed_radio_default_click(
+        pending_click: &mut Option<PendingRadioDefaultClick>,
+        generation: NavigationGeneration,
+        result: PageWorkerDispatchResult,
+    ) -> Option<bool> {
+        let dispatch_result_id = result.task.dispatch_result_id()?;
+        let pending = pending_click.as_ref()?;
+        if pending.dispatch_result_id != Some(dispatch_result_id) {
+            return None;
+        }
+        let event_matches = pending.generation == generation
+            && result.task.generation() == pending.generation
+            && result.task.event() == pending.event;
+        *pending_click = None;
+        Some(event_matches)
     }
 
     fn take_completed_textarea_navigation(
@@ -10141,7 +10159,8 @@ mod demo {
                 }
                 return;
             }
-            if self.pending_tab_focus_transition.is_some()
+            if (self.pending_tab_focus_transition.is_some()
+                || self.pending_radio_default_click.is_some())
                 && !matches!(
                     event,
                     PlatformEvent::CloseRequested { .. } | PlatformEvent::RedrawRequested { .. }
@@ -11258,22 +11277,39 @@ mod demo {
             let Some(pending) = self.pending_radio_default_click else {
                 return true;
             };
+            if pending.dispatch_result_id.is_some() {
+                return false;
+            }
             if self.model.document_generation() != Some(pending.generation) {
                 self.pending_radio_default_click = None;
                 return true;
             }
-            let Some(submission) =
-                self.submit_browser_task(BrowserTask::new(pending.generation, pending.event))
-            else {
+            if self.pending_tab_focus_transition.is_none()
+                && self
+                    .pending_page_tasks
+                    .as_ref()
+                    .is_some_and(|tasks| tasks.len() == acro_browser::BROWSER_TASK_QUEUE_CAPACITY)
+            {
+                return false;
+            }
+            if !self.has_pending_default_capacity(1) {
+                return false;
+            }
+            let Some(dispatch_result_id) = self.reserve_dispatch_result_id() else {
+                return false;
+            };
+            let task = BrowserTask::new(pending.generation, pending.event)
+                .with_dispatch_result_id(dispatch_result_id);
+            let Some(submission) = self.submit_browser_task(task) else {
                 self.pending_radio_default_click = None;
                 return true;
             };
             if submission.accepted {
-                self.pending_radio_default_click = None;
-                true
-            } else {
-                false
+                if let Some(pending) = self.pending_radio_default_click.as_mut() {
+                    pending.dispatch_result_id = Some(dispatch_result_id);
+                }
             }
+            false
         }
 
         fn reserve_dispatch_result_id(&mut self) -> Option<u64> {
@@ -11295,6 +11331,10 @@ mod demo {
                     .iter()
                     .map(|pending| 1 + usize::from(pending.click_result_id.is_some()))
                     .sum::<usize>()
+                + usize::from(
+                    self.pending_radio_default_click
+                        .is_some_and(|pending| pending.dispatch_result_id.is_some()),
+                )
         }
 
         fn has_pending_default_capacity(&self, additional: usize) -> bool {
@@ -11745,6 +11785,7 @@ mod demo {
             let mut completed_single_select_menu_default = None;
             let mut completed_implicit_submission_keydown = None;
             let mut completed_implicit_submission_click = false;
+            let mut radio_default_click_result_matches = None;
             let mut ready_navigation_default = None;
             let mut script_focus_request = None;
             let model = &self.model;
@@ -11759,6 +11800,7 @@ mod demo {
             let pending_textarea_navigations = &mut self.pending_textarea_navigations;
             let pending_label_defaults = &mut self.pending_label_defaults;
             let pending_single_select_menu_defaults = &mut self.pending_single_select_menu_defaults;
+            let pending_radio_default_click = &mut self.pending_radio_default_click;
             let update = worker.worker.take_updates(generation, |result| {
                 if result.task.generation() == generation {
                     script_focus_request = result.focus_request.or(script_focus_request);
@@ -11825,6 +11867,13 @@ mod demo {
                         completed_radio_default = Some(completed);
                     }
                 }
+                if let Some(event_matches) = take_completed_radio_default_click(
+                    pending_radio_default_click,
+                    generation,
+                    result,
+                ) {
+                    radio_default_click_result_matches = Some(event_matches);
+                }
                 if let Some(completed) = take_completed_textarea_navigation(
                     pending_textarea_navigations,
                     generation,
@@ -11851,6 +11900,10 @@ mod demo {
                     }
                 }
             });
+            if radio_default_click_result_matches == Some(false) {
+                self.error =
+                    Some("page worker returned a mismatched radio activation result".into());
+            }
             let mut fixture_form_submissions = Vec::new();
             worker.worker.take_form_submissions(|submission| {
                 if submission.task.generation() == generation {
@@ -12164,6 +12217,7 @@ mod demo {
                                             Some(PendingRadioDefaultClick {
                                                 generation,
                                                 event: click,
+                                                dispatch_result_id: None,
                                             });
                                         focus_transition_ready &=
                                             self.retry_pending_radio_default_click();
@@ -12342,22 +12396,26 @@ mod demo {
             }
             self.flush_pending_page_tasks();
             let focus_transition_was_pending = self.pending_tab_focus_transition.is_some();
-            if focus_transition_was_pending
-                && self.retry_pending_tab_focus_transition()
+            if focus_transition_was_pending {
+                self.retry_pending_tab_focus_transition();
+            }
+            let radio_click_ready = self.retry_pending_radio_default_click();
+            if radio_click_ready
                 && self.pending_tab_focus_transition.is_none()
                 && self.model.document_generation() == Some(generation)
             {
-                if self.pending_tab_defaults.is_empty() {
-                    self.replay_deferred_tab_events(font);
-                }
-                if self.pending_label_defaults.is_empty()
-                    && self.deferred_label_activation.is_none()
-                {
-                    self.replay_deferred_label_events(font);
+                if focus_transition_was_pending {
+                    if self.pending_tab_defaults.is_empty() {
+                        self.replay_deferred_tab_events(font);
+                    }
+                    if self.pending_label_defaults.is_empty()
+                        && self.deferred_label_activation.is_none()
+                    {
+                        self.replay_deferred_label_events(font);
+                    }
                 }
                 self.replay_deferred_focus_events();
             }
-            let radio_click_ready = self.retry_pending_radio_default_click();
             if radio_click_ready
                 && self.pending_tab_focus_transition.is_none()
                 && self.pending_radio_defaults.is_empty()
@@ -18723,6 +18781,7 @@ mod demo {
             let (started_sender, started_receiver) = std::sync::mpsc::sync_channel(1);
             let (release_sender, release_receiver) = std::sync::mpsc::sync_channel(1);
             let (processed_sender, processed_receiver) = std::sync::mpsc::channel();
+            let (update_sender, update_receiver) = std::sync::mpsc::sync_channel(1);
             let worker = PageWorker::spawn_with_update_wakeup(
                 generation,
                 document,
@@ -18736,7 +18795,9 @@ mod demo {
                     let _ = processed_sender.send(task.event());
                     PageTaskDispatchOutcome::default()
                 },
-                || {},
+                move || {
+                    let _ = update_sender.try_send(());
+                },
             )
             .expect("the page worker starts");
             let mut application = InteractiveDemo {
@@ -18754,6 +18815,7 @@ mod demo {
                 ..InteractiveDemo::default()
             };
             application.sync_page_worker().unwrap();
+            application.next_dispatch_result_id = Some(0);
             assert_eq!(
                 application.submit_page_task_for_generation(generation, blocking_event),
                 Some(PageWorkerSubmitOutcome::Queued)
@@ -18817,6 +18879,7 @@ mod demo {
             application.pending_radio_default_click = Some(PendingRadioDefaultClick {
                 generation,
                 event: BrowserTaskEvent::Click { target: checkbox },
+                dispatch_result_id: None,
             });
             assert!(!application.retry_pending_radio_default_click());
             assert!(application.pending_radio_default_click.is_some());
@@ -18829,25 +18892,70 @@ mod demo {
                     metrics: resized_metrics,
                 },
             );
+            ApplicationHandler::event(
+                &mut application,
+                PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::Escape,
+                    shift: false,
+                },
+            );
             assert_eq!(application.model.metrics, Some(previous_metrics));
-            assert_eq!(application.deferred_focus_events.len(), 1);
+            assert_eq!(application.deferred_focus_events.len(), 2);
 
             release_sender.send(()).expect("the worker remains active");
-            let deadline = Instant::now() + Duration::from_secs(5);
-            let focus_transition = loop {
-                let remaining = deadline.saturating_duration_since(Instant::now());
-                assert!(
-                    !remaining.is_zero(),
-                    "the retained focus transition is retried"
+            let deadline = Instant::now() + Duration::from_secs(15);
+            assert_eq!(
+                processed_receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("the worker finishes its active task"),
+                blocking_event
+            );
+            for index in 0..acro_browser::PAGE_WORKER_QUEUE_CAPACITY {
+                assert_eq!(
+                    processed_receiver
+                        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                        .expect("the worker drains its queued page tasks"),
+                    BrowserTaskEvent::Click {
+                        target: NodeId::from_index(index + 1000).unwrap(),
+                    }
                 );
-                let event = processed_receiver
-                    .recv_timeout(remaining)
-                    .expect("the worker processes its queued page tasks");
+            }
+            application.consume_page_updates(Some(&TestMeasurer));
+            while application.pending_page_tasks.is_some() {
+                update_receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("worker capacity wakes the retained task queue");
                 application.consume_page_updates(Some(&TestMeasurer));
-                if matches!(event, BrowserTaskEvent::FocusTransition { .. }) {
-                    break event;
+            }
+            for index in 0..acro_browser::BROWSER_TASK_QUEUE_CAPACITY {
+                assert_eq!(
+                    processed_receiver
+                        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                        .expect("the owner queue drains after its retry"),
+                    BrowserTaskEvent::Click {
+                        target: NodeId::from_index(index + 2000).unwrap(),
+                    }
+                );
+            }
+            application.consume_page_updates(Some(&TestMeasurer));
+            loop {
+                application.consume_page_updates(Some(&TestMeasurer));
+                let focus_pending = application.pending_tab_focus_transition.is_some();
+                let page_tasks_pending = application.pending_page_tasks.is_some();
+                let radio_click_unsubmitted = application
+                    .pending_radio_default_click
+                    .is_some_and(|pending| pending.dispatch_result_id.is_none());
+                if !focus_pending && !page_tasks_pending && !radio_click_unsubmitted {
+                    break;
                 }
-            };
+                update_receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("worker capacity wakes the focus and activation tasks");
+            }
+            let focus_transition = processed_receiver
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .expect("the focus transition follows retained page input");
             assert!(matches!(
                 focus_transition,
                 BrowserTaskEvent::FocusTransition {
@@ -18857,13 +18965,35 @@ mod demo {
                 } if previous == button && next == checkbox
             ));
             assert!(application.pending_tab_focus_transition.is_none());
+            let activation = loop {
+                let event = processed_receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("the activation follows the queued focus transition");
+                assert!(!matches!(event, BrowserTaskEvent::KeyDown { .. }));
+                if event == (BrowserTaskEvent::Click { target: checkbox }) {
+                    break event;
+                }
+            };
+            assert_eq!(activation, BrowserTaskEvent::Click { target: checkbox });
+            assert_eq!(application.pending_default_count(), 1);
+            while application.pending_radio_default_click.is_some() {
+                update_receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("the click dispatch result wakes its owner");
+                application.consume_page_updates(Some(&TestMeasurer));
+            }
+            assert!(application.pending_radio_default_click.is_none());
+            assert!(application.error.is_none());
             assert_eq!(
                 processed_receiver
                     .recv_timeout(Duration::from_secs(5))
-                    .expect("the activation follows the queued focus transition"),
-                BrowserTaskEvent::Click { target: checkbox }
+                    .expect("deferred input follows radio activation"),
+                BrowserTaskEvent::KeyDown {
+                    target: checkbox,
+                    key: BrowserKey::Escape,
+                    shift: false,
+                }
             );
-            assert!(application.pending_radio_default_click.is_none());
             assert_eq!(application.model.metrics, Some(resized_metrics));
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
