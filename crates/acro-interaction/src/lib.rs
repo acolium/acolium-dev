@@ -3806,21 +3806,27 @@ fn build_selection_rects_with_policy(
                     || region.collapsed_spacing > 0.0
                     || region.trailing_spacing > 0.0)
             {
+                let leading_spacing = region.leading_collapsed_spacing.max(0.0);
                 let trailing_spacing =
                     region.trailing_spacing.max(0.0) + region.collapsed_spacing.max(0.0);
-                for (origin_x, width) in [
-                    (
-                        region.rect.origin.x,
-                        region.leading_collapsed_spacing.max(0.0),
-                    ),
+                let (origin_x, width) = if region.direction == TextDirection::RightToLeft {
+                    if leading_spacing > 0.0 {
+                        (region.rect.origin.x, leading_spacing)
+                    } else {
+                        (
+                            region.rect.origin.x + region.rect.size.width - trailing_spacing,
+                            trailing_spacing,
+                        )
+                    }
+                } else if trailing_spacing > 0.0 {
                     (
                         region.rect.origin.x + region.rect.size.width - trailing_spacing,
                         trailing_spacing,
-                    ),
-                ] {
-                    if width <= 0.0 {
-                        continue;
-                    }
+                    )
+                } else {
+                    (region.rect.origin.x, leading_spacing)
+                };
+                if width > 0.0 {
                     let rect = Rect::new(
                         origin_x,
                         region.rect.origin.y,
@@ -4163,6 +4169,7 @@ mod tests {
                     trailing_spacing: 0.0,
                     collapsed_spacing: 0.0,
                     leading_collapsed_spacing: 0.0,
+                    direction: TextDirection::RightToLeft,
                 });
             }
         }
@@ -4208,6 +4215,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -4247,6 +4255,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             })
             .collect();
         let mut scene = Scene::default();
@@ -4902,6 +4911,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: image_node,
@@ -5570,6 +5580,7 @@ mod tests {
                 trailing_spacing: 2.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -5667,6 +5678,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -6060,6 +6072,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
@@ -6170,6 +6183,7 @@ mod tests {
                     trailing_spacing: 0.0,
                     collapsed_spacing: 0.0,
                     leading_collapsed_spacing: 0.0,
+                    direction: acro_text::TextDirection::LeftToRight,
                 },
                 TextHitRegion {
                     node,
@@ -6186,6 +6200,7 @@ mod tests {
                     trailing_spacing: 0.0,
                     collapsed_spacing: 0.0,
                     leading_collapsed_spacing: 0.0,
+                    direction: acro_text::TextDirection::LeftToRight,
                 },
             ],
             copy_text_nodes: vec![CopyTextNode {
@@ -6267,6 +6282,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node: NodeId::from_index(0).unwrap(),
@@ -6365,6 +6381,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -6462,6 +6479,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -6531,6 +6549,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -6606,6 +6625,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -6675,6 +6695,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             copy_text_nodes: vec![CopyTextNode {
                 node,
@@ -6715,6 +6736,71 @@ mod tests {
             selection.selection_rects(),
             &[Rect::new(0.0, 0.0, 60.0, 10.0)]
         );
+    }
+
+    #[test]
+    fn rtl_selection_after_fragment_includes_only_its_logical_end_gap() {
+        let mut display = text_display_list(&[(1, "a אב א a", Rect::new(0.0, 0.0, 10.0, 10.0), 0)]);
+        let source = display.copy_text_nodes[0].source;
+        let node = display.copy_text_nodes[0].node;
+        let template = display.text_hit_regions[0];
+        let region_for = |start, len, rect, direction| TextHitRegion {
+            range: TextRange { start, len },
+            rendered_range: TextRange { start, len },
+            rect,
+            direction,
+            ..template
+        };
+        let preceding = region_for(
+            0,
+            1,
+            Rect::new(0.0, 0.0, 10.0, 10.0),
+            TextDirection::LeftToRight,
+        );
+        let following = region_for(
+            7,
+            2,
+            Rect::new(15.0, 0.0, 10.0, 10.0),
+            TextDirection::RightToLeft,
+        );
+        let mut current = region_for(
+            2,
+            4,
+            Rect::new(25.0, 0.0, 20.0, 10.0),
+            TextDirection::RightToLeft,
+        );
+        current.leading_collapsed_spacing = 5.0;
+        current.collapsed_spacing = 5.0;
+        let later = region_for(
+            10,
+            1,
+            Rect::new(50.0, 0.0, 10.0, 10.0),
+            TextDirection::LeftToRight,
+        );
+        display.text_hit_regions = vec![preceding, following, current, later];
+        let mut scene = Scene::default();
+        scene.replace(&display);
+
+        let selection = TextSelection {
+            anchor: TextPosition {
+                node,
+                source,
+                offset: 6,
+                scene_generation: scene.generation(),
+            },
+            focus: TextPosition {
+                node,
+                source,
+                offset: 9,
+                scene_generation: scene.generation(),
+            },
+        };
+        let mut rects = Vec::new();
+        let mut clips = Vec::new();
+        build_selection_rects(&scene, selection, None, &mut rects, &mut clips);
+
+        assert!(rects.contains(&Rect::new(25.0, 0.0, 5.0, 10.0)));
+        assert!(!rects.contains(&Rect::new(40.0, 0.0, 5.0, 10.0)));
     }
 
     #[test]
@@ -7677,6 +7763,7 @@ mod tests {
                 trailing_spacing: 0.0,
                 collapsed_spacing: 0.0,
                 leading_collapsed_spacing: 0.0,
+                direction: acro_text::TextDirection::LeftToRight,
             }],
             image_hit_regions: vec![ImageHitRegion {
                 node: NodeId::from_index(2).unwrap(),

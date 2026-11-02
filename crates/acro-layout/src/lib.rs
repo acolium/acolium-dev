@@ -125,6 +125,8 @@ pub struct BoxFragment {
 pub struct TextFragment {
     pub node: NodeId,
     pub source: TextResourceId,
+    /// Bidi direction for source-order selection geometry.
+    pub direction: TextDirection,
     pub range: TextRange,
     pub shaped_text: Option<ShapedTextId>,
     pub rect: Rect,
@@ -2229,6 +2231,7 @@ fn layout_document_with_tab_refinement_limit(
                                     output.text.push(TextFragment {
                                         node: node_id,
                                         source,
+                                        direction: TextDirection::LeftToRight,
                                         range: TextRange {
                                             start: 0,
                                             len: range_len,
@@ -4301,6 +4304,7 @@ fn append_text_input_fragment(
             fragments.push(TextFragment {
                 node: context.node,
                 source: source.expect("non-empty textarea rows have a text resource"),
+                direction: TextDirection::LeftToRight,
                 range: row.range,
                 shaped_text,
                 rect: Rect::new(
@@ -4357,6 +4361,7 @@ fn append_text_input_fragment(
     fragments.push(TextFragment {
         node: context.node,
         source,
+        direction: TextDirection::LeftToRight,
         range: TextRange {
             start: 0,
             len: range_len,
@@ -5494,6 +5499,7 @@ fn append_image_alt_text(
     fragments.push(TextFragment {
         node,
         source,
+        direction: TextDirection::LeftToRight,
         range: TextRange {
             start: 0,
             len: range_len,
@@ -7511,6 +7517,7 @@ fn emit_directional_word(
         fragments.push(TextFragment {
             node,
             source,
+            direction: pending.direction,
             range: TextRange {
                 start: range_start,
                 len: range_len,
@@ -12707,7 +12714,10 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let text_for = |fragment: &super::TextFragment| {
-            let source = layout.text_sources.source(fragment.source).unwrap();
+            let source = layout
+                .text_sources
+                .rendered_source(fragment.source)
+                .unwrap();
             let start = fragment.range.start as usize;
             let end = start + fragment.range.len as usize;
             assert!(source.is_char_boundary(start));
@@ -13885,9 +13895,9 @@ mod tests {
     }
 
     #[test]
-    fn full_width_rtl_collapsed_gap_follows_visual_word_order() {
+    fn full_width_mixed_bidi_collapsed_gap_follows_visual_word_order() {
         let document =
-            parse("<a href='/target' style='text-transform:full-width'>אב גב</a>").unwrap();
+            parse("<a href='/target' style='text-transform:full-width'>a אב א a</a>").unwrap();
         let styles = compute_styles(&document);
         let layout = layout_document(
             &document,
@@ -13900,15 +13910,41 @@ mod tests {
             .text
             .iter()
             .map(|fragment| {
-                let source = layout.text_sources.source(fragment.source).unwrap();
+                let source = layout
+                    .text_sources
+                    .rendered_source(fragment.source)
+                    .unwrap();
                 let start = fragment.range.start as usize;
                 let end = start + fragment.range.len as usize;
                 &source[start..end]
             })
             .collect::<Vec<_>>();
 
-        assert_eq!(rendered_words, ["גב", "אב"]);
-        assert_eq!(layout.text[1].leading_collapsed_spacing, 16.0);
+        assert_eq!(rendered_words, ["ａ", "א", "אב", "ａ"]);
+        assert_eq!(
+            layout
+                .text
+                .iter()
+                .map(|fragment| fragment.direction)
+                .collect::<Vec<_>>(),
+            [
+                TextDirection::LeftToRight,
+                TextDirection::RightToLeft,
+                TextDirection::RightToLeft,
+                TextDirection::LeftToRight,
+            ]
+        );
+        let gaps = layout
+            .text
+            .iter()
+            .map(|fragment| {
+                (
+                    fragment.leading_collapsed_spacing,
+                    fragment.collapsed_spacing,
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(gaps, [(0.0, 16.0), (0.0, 0.0), (16.0, 16.0), (0.0, 0.0)]);
     }
 
     #[test]

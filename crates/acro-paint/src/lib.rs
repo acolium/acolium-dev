@@ -13,7 +13,7 @@ use acro_layout::{
 use acro_style::{
     Color, LengthPercentage, ObjectPosition, TextDecorationLine, TextDecorationStyle,
 };
-use acro_text::{ShapedTextId, TextResourceId, TextResources};
+use acro_text::{ShapedTextId, TextDirection, TextResourceId, TextResources};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum DisplayCommand {
@@ -279,6 +279,8 @@ pub struct LinkHitRegion {
 pub struct TextHitRegion {
     pub node: NodeId,
     pub source: TextResourceId,
+    /// Bidi direction for source-order selection geometry.
+    pub direction: TextDirection,
     /// Original-source byte range used for selection, accessibility labels and copy.
     pub range: TextRange,
     /// Rendered-source byte range used to address shaped clusters and glyphs.
@@ -998,6 +1000,7 @@ pub fn build_display_list_with_images(
                             text_hit_regions.push(TextHitRegion {
                                 node: fragment.node,
                                 source: fragment.source,
+                                direction: fragment.direction,
                                 range: source_range,
                                 rendered_range: fragment.range,
                                 shaped_text: fragment.shaped_text,
@@ -2345,6 +2348,7 @@ mod tests {
                 .zip(&layout.text)
                 .all(|(region, fragment)| region.node == fragment.node
                     && region.source == fragment.source
+                    && region.direction == fragment.direction
                     && region.rendered_range == fragment.range
                     && region.rect.origin.x
                         == fragment.rect.origin.x - fragment.leading_collapsed_spacing.max(0.0)
@@ -2497,8 +2501,9 @@ mod tests {
                 .iter()
                 .zip(&layout.text)
                 .all(|(region, fragment)| {
-                    region.rect.origin.x
-                        == fragment.rect.origin.x - fragment.leading_collapsed_spacing.max(0.0)
+                    region.direction == fragment.direction
+                        && region.rect.origin.x
+                            == fragment.rect.origin.x - fragment.leading_collapsed_spacing.max(0.0)
                         && region.rect.origin.y == fragment.rect.origin.y
                         && region.rect.size.height == fragment.rect.size.height
                         && region.rect.size.width
