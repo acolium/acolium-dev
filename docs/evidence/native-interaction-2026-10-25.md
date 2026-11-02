@@ -63,3 +63,10 @@ Repeat on the packaged preview with `--verify-interactions`, raise the native wi
 - A temporary package copy at `/private/tmp/AcroliumPreviewDiagnostic.app` received the unique bundle identifier `dev.acrolium.codex.diagnostic` and was ad-hoc signed. LaunchServices started it with `--verify-interactions` and CUA inventory reported it running. CUA attachment by bundle ID timed out after 30 seconds and again after 60 seconds; display-name lookup returned `Invalid app`.
 - The exact temporary app binary was then launched directly with `--verify-interactions`. Its terminal output reported the initial `index.html` scene, focus/resize state and logical diagnostic targets. CUA inventory continued to show the app running, but attachment by bundle ID timed out after 30 seconds. No screenshot, accessibility tree or pointer/keyboard input was obtained.
 - The direct diagnostic process was stopped with Ctrl+C and the separate LaunchServices process was stopped after the attachment failure. No product source changed. Successful build/startup and printed targets do not establish a visible window, native interaction, physical text input, clipboard or IME behavior.
+
+## 2026-11-02 unlocked retry after synthetic Event dispatch
+
+- Source head: `29fa67d9fa3bccf3727afaa4f1b20efe0a2af081` on `codex/product-readiness-css-js-2026-10-23`. `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` rebuilt, validated and ad-hoc signed `target/AcroliumPreview.app`.
+- `/usr/bin/open -n target/AcroliumPreview.app --args --verify-interactions` returned success. CUA app inventory listed `Acrolium Preview` (`dev.acrolium.preview`) as running.
+- CUA attachment by bundle identifier timed out twice after 30 seconds, including after the user confirmed the Mac was unlocked. A System Events accessibility query returned `-10822`.
+- No window accessibility tree, screenshot, pointer action, keyboard action or verification trace was obtained. This package and launch check does not establish native interaction or appearance. The wrapper and browser-task tests remain deterministic model/event-path evidence only.

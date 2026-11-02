@@ -2,6 +2,50 @@
 
 ### Repository state and review ledger
 
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Source commit `29fa67d9fa3bccf3727afaa4f1b20efe0a2af081` (`script: add synthetic Event dispatch`), parent `8b1845c5d542daed8b944f76e6c2c786dbbcdea1`, received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. The reviewer checked bounded event names/listeners, propagation and cancellation, reentry/reuse, stale wrappers, host compatibility and synthetic default isolation. Its independent `acro-script` suite passed 243 tests, `acro-browser` passed 191 unit tests and integration tests, and exact parent-to-commit diff checks passed.
+- The prior source checkpoint `af90034adf5db9a371b23c1fdb0ced159e8241de` (`style: resolve font-relative letter spacing`) remains accepted and is documented in the historical handover immediately below.
+- This is a local-only branch with no pull request. Hosted CI is prohibited; `.github/workflows/` must remain absent. The unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/` remain unstaged and untouched.
+
+### Completed source checkpoint — synthetic `Event` dispatch
+
+The trusted-fixture runtime now exposes a base `Event` constructor and synchronous `Element.dispatchEvent()` over its bounded capture/target/bubble path. Event flags default to false, listener type names are arbitrary case-sensitive strings capped at 128 UTF-8 bytes, and registrations retain the shared 64-listener-per-document-generation bound. Synthetic dispatch is untrusted, supports cancellation and completed-event reuse, and does not run control, form or navigation defaults. See [synthetic Event evidence](../evidence/javascript-synthetic-event-dispatch.md). This is a bounded DOM API slice, not full DOM/WebIDL, ES2026 or browser conformance.
+
+### Verification and observations
+
+- Four new source tests failed in the test-first run before implementation. After implementation, the focused `event_` selection passed 19 tests and `cargo +1.95.0 test --locked -p acro-script` passed all 243 tests.
+- The final serial `./scripts/check-local.sh` run completed workspace all-target checks, workspace unit/doc/example suites, all 292 interactive-demo tests and both native-render example tests without failure output. The terminal exit code was not retained. A direct strict workspace Clippy rerun exited 0. `./scripts/render-smoke.sh`, `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- The exact-SHA reviewer independently ran the locked `acro-script` suite (243 passed), the `acro-browser` suite (191 unit tests plus integration tests) and parent-to-commit diff checks. No browser interoperability run, benchmark or performance improvement claim was made.
+- The Mac was unlocked. `CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` rebuilt and validated the package at source head `29fa67d9fa3bccf3727afaa4f1b20efe0a2af081`; `/usr/bin/open -n target/AcroliumPreview.app --args --verify-interactions` returned success and app inventory listed Acrolium Preview running. CUA app attachment timed out twice after 30 seconds. An AppleScript accessibility query returned macOS error `-10822`. No screenshot, accessibility tree or pointer/keyboard action was obtained, so native interaction/appearance remain unverified. See [native interaction evidence](../evidence/native-interaction-2026-10-25.md).
+- The implementation reuses the current bounded path and storage conventions. It adds no per-node event field or unbounded event-name storage. No allocation or latency benchmark was run.
+
+### Why this is a checkpoint
+
+This bounded JavaScript DOM slice is implemented, locally verified and exact-SHA reviewed. Native window interaction remains unavailable through the desktop bridge. Continue the broad `/goal`; do not claim full CSS 3.0, ES2026 or browser readiness.
+
+### Planned next bounded target — `CustomEvent`
+
+**Target:** add the `CustomEvent` constructor and `detail` property as a small compatible extension of the newly supported `Event` surface, then dispatch it through the existing `Element.dispatchEvent()` path.
+
+**Scope:** implement `new CustomEvent(type, init)` with the existing bounded DOMString conversion and `EventInit` flags, `detail` defaulting to `null`, and a read-only `detail` getter that returns the original JavaScript value. Preserve normal subclass/prototype identity (`CustomEvent.prototype` inherits from `Event.prototype`) and brand checks; keep any private detail storage realm-local. Support primitives and object identity without copying or stringifying. Reuse the existing 128-byte event-name and 64-listener caps and dispatch/default isolation. Update the runtime architecture, testing strategy, roadmap and evidence only for behavior covered by tests.
+
+**Invariants:** custom events remain untrusted and use the same bounded path and listener semantics as base Events; completed events remain reusable, in-progress reentry remains rejected, and synthetic dispatch never triggers host defaults. Do not introduce a per-node cache, per-listener event allocation or unbounded native storage. Do not change host event dispatch, listener ordering, generation ownership, or the runtime interrupt budget.
+
+**Evidence:** add tests first for constructor-required behavior, defaults and all EventInit flags, null/undefined handling, primitive/object `detail` identity, read-only behavior, prototype/`instanceof` relationships, invalid brands, dispatch/cancelation, repeated dispatch, and synthetic activation-default isolation. Run focused `acro-script` and `acro-browser` checks, full local checks, render smoke, formatting, diff and no-CI guards; compare behavior to the base Event path. Inspect the full diff, commit the isolated source slice, then obtain an exact-SHA GPT-6 Luna High review before another commit. No native verification or performance claim is needed for this wrapper-owned contract.
+
+**Non-goals:** `MouseEvent`/`PointerEvent` or other specialized constructors, `Document`/`Window` EventTargets, event-handler attributes, shadow DOM/composed paths, user activation, external-page scripts, full DOM/WebIDL conformance or full ES2026 conformance.
+
+**Stop condition:** complete and exact-SHA review this bounded source slice, then update and commit this handover with its verification/review result and the next bounded target before further implementation.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit human instruction.
+- Keep `.github/workflows/` absent.
+- Preserve the unrelated `.gitignore`, archive and `reference/` state.
+
+## Historical handover — 2026-11-02 (superseded: synthetic Event dispatch plan)
+
+### Repository state and review ledger
+
 - Branch: `codex/product-readiness-css-js-2026-10-23`. Source commit `af90034adf5db9a371b23c1fdb0ced159e8241de` (`style: resolve font-relative letter spacing`), parent `106439600b60767f67bda85288d8099e239a1f0f`, received exact-SHA GPT-6 Luna High ACCEPT with no actionable findings. The reviewer checked parsing/cascade, final font and root bases, bounds/fallback, layout and interaction geometry, tests, docs, performance claims and scope. It independently passed focused `letter_spacing` tests, render smoke, formatting, no-CI, `git show --check` and parent-to-commit diff checks; it did not run native verification.
 - The prior handover correction `106439600b60767f67bda85288d8099e239a1f0f` recorded the rejected evidence gap from `428a5ca5d28604b5365f521d9c348a2b160c2d8c` and received exact GPT-6 Luna High ACCEPT. It requires explicit pointer-to-caret mapping in tracked shaped text and selection source-range geometry across tracked gaps.
 - Handover commit `f1f1901ae623023e92925244afdd5e1f65140f9b` was REJECTED by its exact GPT-6 Luna High review: the trace used a 16px root rather than the claimed 20px root, the next scope did not expand the listener type allowlist for arbitrary event names, and the native package run was not bound to the reviewed source SHA. This correction fixes each finding and adds matching next-slice tests.
