@@ -3460,6 +3460,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const mathPi = Math.PI;
   const maxQuerySelectorCodeUnits = 1024;
   const maxEventTypeBytes = 128;
+  const focusTransitionDispatched = 8;
   const maxClassListArguments = 64;
   const maxClassListTokens = 4096;
   const asciiWhitespace = code =>
@@ -4569,7 +4570,7 @@ const DOM_BOOTSTRAP: &str = r#"
     });
     const state = eventStateFor(event);
     state.isTrusted = true;
-    dispatchScriptEvent(handleFor(target), event, state);
+    return dispatchScriptEvent(handleFor(target), event, state);
   };
   let focusTransitionToken = null;
   const focusedElement = () => {
@@ -4577,6 +4578,60 @@ const DOM_BOOTSTRAP: &str = r#"
     return element !== null && querySelectorTestResult(bridge.matches(handleFor(element), ":focus"))
       ? element
       : null;
+  };
+  const dispatchOwnerFocusTransition = (
+    generationId,
+    hasPreviousTarget,
+    previousNode,
+    hasNextTarget,
+    nextNode,
+    focusVisible,
+    ownerFocusRevision
+  ) => {
+    const previousTarget = hasPreviousTarget
+      ? wrap(bridge.focusTransitionTarget(generationId, previousNode))
+      : null;
+    const nextTarget = hasNextTarget
+      ? wrap(bridge.focusTransitionTarget(generationId, nextNode))
+      : null;
+    if ((hasPreviousTarget && previousTarget === null) ||
+        (hasNextTarget && nextTarget === null) || (focusVisible && nextTarget === null)) return 0;
+    const previousHandle = previousTarget === null ? null : handleFor(previousTarget);
+    const nextHandle = nextTarget === null ? null : handleFor(nextTarget);
+    if (!bridge.beginOwnerFocusTransition(
+      generationId,
+      hasPreviousTarget, previousNode,
+      hasNextTarget, nextNode,
+      ownerFocusRevision
+    )) return 0;
+
+    const transition = {};
+    focusTransitionToken = transition;
+    let outcome = 0;
+    if (previousTarget !== null) {
+      outcome |= dispatchTrustedFocusEvent(previousTarget, "blur", nextTarget);
+      const focusoutTarget = focusTransitionToken === transition &&
+        nextHandle !== null && bridge.canRequestFocus(nextHandle)
+        ? nextTarget
+        : focusedElement();
+      outcome |= dispatchTrustedFocusEvent(previousTarget, "focusout", focusoutTarget, true);
+      if (focusTransitionToken !== transition) {
+        return outcome | focusTransitionDispatched;
+      }
+    }
+    if (!bridge.finishOwnerFocusTransition(
+      generationId,
+      hasNextTarget, nextNode,
+      focusVisible,
+      ownerFocusRevision
+    )) {
+      return previousTarget === null ? outcome : outcome | focusTransitionDispatched;
+    }
+    if (nextTarget !== null) {
+      outcome |= dispatchTrustedFocusEvent(nextTarget, "focus", previousTarget);
+      outcome |= dispatchTrustedFocusEvent(nextTarget, "focusin", previousTarget, true);
+    }
+    return outcome | focusTransitionDispatched;
   };
   const dispatchSyntheticClickForElement = handle =>
     dispatchEvent(
@@ -5458,7 +5513,7 @@ const DOM_BOOTSTRAP: &str = r#"
     value: document,
     writable: false
   });
-  return freeze({ dispatchClick, dispatchDoubleClick, dispatchFixtureEvent, dispatchTextEdit, dispatchPointerEvent, dispatchFormSubmitForActivation, clearDocument, beginFormReset, endFormReset });
+  return freeze({ dispatchClick, dispatchDoubleClick, dispatchFixtureEvent, dispatchTextEdit, dispatchPointerEvent, dispatchOwnerFocusTransition, dispatchFormSubmitForActivation, clearDocument, beginFormReset, endFormReset });
 })();
 "#;
 
@@ -5539,6 +5594,7 @@ pub(crate) struct DomBindingControls {
     dispatch_event: Persistent<Function<'static>>,
     dispatch_text_edit: Persistent<Function<'static>>,
     dispatch_pointer_event: Persistent<Function<'static>>,
+    dispatch_focus_transition: Persistent<Function<'static>>,
     dispatch_form_submit: Persistent<Function<'static>>,
     clear_document: Persistent<Function<'static>>,
     begin_form_reset: Persistent<Function<'static>>,
@@ -5569,6 +5625,8 @@ impl DomBindingControls {
             let dispatch_event: Function = controls.get("dispatchFixtureEvent")?;
             let dispatch_text_edit: Function = controls.get("dispatchTextEdit")?;
             let dispatch_pointer_event: Function = controls.get("dispatchPointerEvent")?;
+            let dispatch_focus_transition: Function =
+                controls.get("dispatchOwnerFocusTransition")?;
             let dispatch_form_submit: Function = controls.get("dispatchFormSubmitForActivation")?;
             let clear_document: Function = controls.get("clearDocument")?;
             let begin_form_reset: Function = controls.get("beginFormReset")?;
@@ -5579,6 +5637,7 @@ impl DomBindingControls {
                 dispatch_event: Persistent::save(&ctx, dispatch_event),
                 dispatch_text_edit: Persistent::save(&ctx, dispatch_text_edit),
                 dispatch_pointer_event: Persistent::save(&ctx, dispatch_pointer_event),
+                dispatch_focus_transition: Persistent::save(&ctx, dispatch_focus_transition),
                 dispatch_form_submit: Persistent::save(&ctx, dispatch_form_submit),
                 clear_document: Persistent::save(&ctx, clear_document),
                 begin_form_reset: Persistent::save(&ctx, begin_form_reset),
@@ -5658,6 +5717,28 @@ impl DomBindingControls {
                 "",
                 false,
                 detail,
+            ))
+        })
+    }
+
+    pub(crate) fn dispatch_focus_transition(
+        &self,
+        context: &Context,
+        generation_id: u64,
+        previous_target: Option<NodeId>,
+        next_target: Option<NodeId>,
+        focus_visible: bool,
+        owner_focus_revision: u64,
+    ) -> JsResult<u32> {
+        context.with(|ctx| {
+            self.dispatch_focus_transition.clone().restore(&ctx)?.call((
+                generation_id,
+                previous_target.is_some(),
+                previous_target.map_or(0, NodeId::index),
+                next_target.is_some(),
+                next_target.map_or(0, NodeId::index),
+                focus_visible,
+                owner_focus_revision,
             ))
         })
     }
@@ -6002,6 +6083,13 @@ impl DomBinding {
         self.state.borrow().generation
     }
 
+    pub(crate) fn focus_transition_generation(&self) -> Option<u64> {
+        self.state
+            .borrow()
+            .generation
+            .map(|generation| generation.sequence)
+    }
+
     pub(crate) fn set_document_target(
         &mut self,
         target: Option<NodeId>,
@@ -6317,6 +6405,22 @@ impl DomBinding {
                     .map(|handle| make_token(ctx.clone(), handle))
                     .transpose()
             })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "focusTransitionTarget",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, generation_id: u64, node_index: usize| {
+                    match focus_transition_target(&state, generation_id, node_index)
+                        .map_err(|error| throw_binding_error(&ctx, error))?
+                    {
+                        Some(handle) => make_token(ctx, handle).map(Value::from),
+                        None => Ok(Value::new_null(ctx)),
+                    }
+                },
+            )?,
         )?;
 
         let state = Rc::clone(&self.state);
@@ -7478,6 +7582,77 @@ impl DomBinding {
                 request_document_blur(&state, handle)
                     .map_err(|error| throw_binding_error(&ctx, error))
             })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "beginOwnerFocusTransition",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      generation_id: u64,
+                      has_previous_target: bool,
+                      previous_node_index: usize,
+                      has_next_target: bool,
+                      next_node_index: usize,
+                      owner_focus_revision: u64| {
+                    let previous_target = if has_previous_target {
+                        let Some(node_id) = NodeId::from_index(previous_node_index) else {
+                            return Ok(false);
+                        };
+                        Some(node_id)
+                    } else {
+                        None
+                    };
+                    let next_target = if has_next_target {
+                        let Some(node_id) = NodeId::from_index(next_node_index) else {
+                            return Ok(false);
+                        };
+                        Some(node_id)
+                    } else {
+                        None
+                    };
+                    begin_owner_focus_transition(
+                        &state,
+                        generation_id,
+                        previous_target,
+                        next_target,
+                        owner_focus_revision,
+                    )
+                    .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "finishOwnerFocusTransition",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      generation_id: u64,
+                      has_next_target: bool,
+                      next_node_index: usize,
+                      focus_visible: bool,
+                      owner_focus_revision: u64| {
+                    let next_target = if has_next_target {
+                        let Some(node_id) = NodeId::from_index(next_node_index) else {
+                            return Ok(false);
+                        };
+                        Some(node_id)
+                    } else {
+                        None
+                    };
+                    finish_owner_focus_transition(
+                        &state,
+                        generation_id,
+                        next_target,
+                        focus_visible,
+                        owner_focus_revision,
+                    )
+                    .map_err(|error| throw_binding_error(&ctx, error))
+                },
+            )?,
         )?;
 
         let state = Rc::clone(&self.state);
@@ -9198,6 +9373,93 @@ fn request_document_blur(
         return Ok(());
     }
     queue_focus_request(&mut state, None)
+}
+
+fn focus_transition_target(
+    state: &Rc<RefCell<BindingState>>,
+    generation_id: u64,
+    node_index: usize,
+) -> Result<Option<NodeHandle>, DocumentBindingError> {
+    let state = state.borrow();
+    let Some(generation) = state
+        .generation
+        .filter(|generation| generation.sequence == generation_id)
+    else {
+        return Ok(None);
+    };
+    let Some(node_id) = NodeId::from_index(node_index) else {
+        return Ok(None);
+    };
+    let document = bound_document(&state)?;
+    let is_connected_element = matches!(
+        document.node(node_id).map(Node::kind),
+        Some(NodeKind::Element(_))
+    ) && query_selector_node_is_connected(document, node_id);
+    Ok(is_connected_element.then_some(NodeHandle {
+        generation,
+        node_id,
+        _owner_thread_bound: PhantomData,
+    }))
+}
+
+fn begin_owner_focus_transition(
+    state: &Rc<RefCell<BindingState>>,
+    generation_id: u64,
+    previous_target: Option<NodeId>,
+    next_target: Option<NodeId>,
+    owner_focus_revision: u64,
+) -> Result<bool, DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    if state.generation.is_none_or(|generation| {
+        generation.sequence != generation_id || state.owner_focus_revision != owner_focus_revision
+    }) || previous_target == next_target
+        || state.focus_target != next_target
+        || state.outstanding_focus_request_sequence.is_some()
+    {
+        return Ok(false);
+    }
+    let document = bound_document(&state)?;
+    for target in [previous_target, next_target].into_iter().flatten() {
+        if !matches!(
+            document.node(target).map(Node::kind),
+            Some(NodeKind::Element(_))
+        ) || !query_selector_node_is_connected(document, target)
+        {
+            return Ok(false);
+        }
+    }
+    state.focus_target = None;
+    state.focus_visible_target = None;
+    Ok(true)
+}
+
+fn finish_owner_focus_transition(
+    state: &Rc<RefCell<BindingState>>,
+    generation_id: u64,
+    next_target: Option<NodeId>,
+    focus_visible: bool,
+    owner_focus_revision: u64,
+) -> Result<bool, DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    if state.generation.is_none_or(|generation| {
+        generation.sequence != generation_id || state.owner_focus_revision != owner_focus_revision
+    }) || state.focus_target.is_some()
+        || state.outstanding_focus_request_sequence.is_some()
+    {
+        return Ok(false);
+    }
+    if let Some(target) = next_target {
+        let document = bound_document(&state)?;
+        if !is_programmatically_focusable(document, target) {
+            return Ok(false);
+        }
+    }
+    if focus_visible && next_target.is_none() {
+        return Ok(false);
+    }
+    state.focus_target = next_target;
+    state.focus_visible_target = focus_visible.then_some(next_target).flatten();
+    Ok(true)
 }
 
 fn queue_focus_request(

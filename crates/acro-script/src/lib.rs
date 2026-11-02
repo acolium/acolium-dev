@@ -347,6 +347,15 @@ pub struct ScriptKeyDownDispatchOutcome {
     pub listener_error: bool,
 }
 
+/// Result of dispatching a trusted owner-driven focus transition.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScriptFocusTransitionDispatchOutcome {
+    /// Whether at least one event from the focus transition was dispatched.
+    pub dispatched: bool,
+    /// Whether one or more focus listeners threw while dispatching.
+    pub listener_error: bool,
+}
+
 /// Result of dispatching one cancelable `beforeinput` event.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScriptBeforeInputDispatchOutcome {
@@ -397,6 +406,7 @@ pub struct ScriptFormSubmitDispatchOutcome {
 const EVENT_DISPATCH_LISTENERS_INVOKED: u32 = 1;
 const EVENT_DISPATCH_DEFAULT_PREVENTED: u32 = 2;
 const EVENT_DISPATCH_LISTENER_ERROR: u32 = 4;
+const FOCUS_TRANSITION_DISPATCHED: u32 = 8;
 // Keep these bits aligned with the private keydown outcome encoding in DOM_BOOTSTRAP.
 const KEY_DOWN_DISPATCH_LISTENERS_INVOKED: u32 = 1;
 const KEY_DOWN_DISPATCH_DEFAULT_PREVENTED: u32 = 2;
@@ -687,6 +697,53 @@ impl ScriptRuntime {
             focus_visible_target,
             owner_focus_revision,
         )
+    }
+
+    /// Dispatches one trusted owner-driven focus transition when its owner revision is current.
+    ///
+    /// The runtime temporarily clears focus before old-target events and installs the accepted
+    /// focus state before new-target events. A stale revision, disconnected target or no-op
+    /// transition dispatches nothing.
+    pub fn dispatch_owner_focus_transition(
+        &mut self,
+        previous_target: Option<NodeId>,
+        next_target: Option<NodeId>,
+        focus_visible: bool,
+        owner_focus_revision: u64,
+    ) -> Result<ScriptFocusTransitionDispatchOutcome, ScriptError> {
+        let Some(generation_id) = self.dom_binding.focus_transition_generation() else {
+            return Ok(ScriptFocusTransitionDispatchOutcome::default());
+        };
+        self.interrupt_state.set(InterruptState {
+            remaining_checks: self.limits.max_interrupt_checks,
+            tripped: false,
+        });
+        let result = self.dom_controls.dispatch_focus_transition(
+            &self.context,
+            generation_id,
+            previous_target,
+            next_target,
+            focus_visible,
+            owner_focus_revision,
+        );
+        let interrupted = self.interrupt_state.get().tripped;
+        if result.is_err() {
+            self.clear_active_dispatch_after_error();
+        }
+        let outcome = result.map_err(|_| {
+            if interrupted {
+                ScriptError::Interrupted
+            } else {
+                ScriptError::EvaluationFailed
+            }
+        })?;
+        if interrupted {
+            return Err(ScriptError::Interrupted);
+        }
+        Ok(ScriptFocusTransitionDispatchOutcome {
+            dispatched: outcome & FOCUS_TRANSITION_DISPATCHED != 0,
+            listener_error: outcome & EVENT_DISPATCH_LISTENER_ERROR != 0,
+        })
     }
 
     /// Takes the latest focus request made during the current task checkpoint.
@@ -5492,6 +5549,195 @@ mod tests {
             Ok(ScriptValue::Boolean(true)),
             "a document without a focused area or document element returns null"
         );
+    }
+
+    #[test]
+    fn owner_focus_transitions_dispatch_trusted_events_for_the_current_revision() {
+        let mut document = Document::new();
+        let html = document.create_element("html", Vec::new()).unwrap();
+        let body = document.create_element("body", Vec::new()).unwrap();
+        let old = document
+            .create_element("button", vec![Attribute::new("id", "old")])
+            .unwrap();
+        let new = document
+            .create_element("input", vec![Attribute::new("id", "new")])
+            .unwrap();
+        document.append_child(document.root(), html).unwrap();
+        document.append_child(html, body).unwrap();
+        document.append_child(body, old).unwrap();
+        document.append_child(body, new).unwrap();
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).unwrap();
+        runtime.bind_document(document).unwrap();
+        runtime
+            .set_document_focus_owner_state(Some(old), Some(old), 1)
+            .unwrap();
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const old = document.getElementById('old');
+                  const next = document.getElementById('new');
+                  const body = document.querySelector('body');
+                  const events = [];
+                  const name = target => target === old ? 'old' : target === next ? 'new' :
+                    target === body ? 'body' : '-';
+                  const record = event => events.push([
+                    event.type, name(event.target),
+                    event.relatedTarget === null ? '-' : name(event.relatedTarget),
+                    event.isTrusted, event.bubbles, event.cancelable, event.composed,
+                    document.activeElement === body, document.activeElement === next
+                  ].join(':'));
+                  for (const target of [old, next]) {
+                    for (const type of ['blur', 'focusout', 'focus', 'focusin']) {
+                      target.addEventListener(type, record, true);
+                    }
+                  }
+                  globalThis.focusTransitionEvents = events;
+                  return document.activeElement === old;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        runtime
+            .set_document_focus_owner_state(Some(new), Some(new), 2)
+            .unwrap();
+        let moved = runtime
+            .dispatch_owner_focus_transition(Some(old), Some(new), true, 2)
+            .expect("current owner transition dispatches");
+        assert!(moved.dispatched);
+        assert!(!moved.listener_error);
+        assert_eq!(
+            runtime.evaluate("focusTransitionEvents.join(',')"),
+            Ok(ScriptValue::String(
+                "blur:old:new:true:false:false:true:true:false,focusout:old:new:true:true:false:true:true:false,focus:new:old:true:false:false:true:false:true,focusin:new:old:true:true:false:true:false:true".into()
+            ))
+        );
+        assert_eq!(runtime.take_focus_request(), None);
+        let stale = runtime
+            .dispatch_owner_focus_transition(Some(old), Some(new), true, 1)
+            .expect("stale owner revision is rejected without dispatch");
+        assert!(!stale.dispatched);
+        assert_eq!(
+            runtime.evaluate("focusTransitionEvents.length"),
+            Ok(ScriptValue::Number(4.0))
+        );
+
+        runtime
+            .set_document_focus_owner_state(None, None, 3)
+            .unwrap();
+        let exited = runtime
+            .dispatch_owner_focus_transition(Some(new), None, false, 3)
+            .expect("owner transition to browser chrome dispatches");
+        assert!(exited.dispatched);
+        assert_eq!(
+            runtime.evaluate("focusTransitionEvents.slice(4).join(',')"),
+            Ok(ScriptValue::String(
+                "blur:new:-:true:false:false:true:true:false,focusout:new:-:true:true:false:true:true:false".into()
+            ))
+        );
+
+        runtime
+            .set_document_focus_owner_state(Some(old), Some(old), 4)
+            .unwrap();
+        let entered = runtime
+            .dispatch_owner_focus_transition(None, Some(old), true, 4)
+            .expect("owner transition from browser chrome dispatches");
+        assert!(entered.dispatched);
+        assert_eq!(
+            runtime.evaluate("focusTransitionEvents.slice(6).join(',')"),
+            Ok(ScriptValue::String(
+                "focus:old:-:true:false:false:true:false:false,focusin:old:-:true:true:false:true:false:false".into()
+            ))
+        );
+        let unchanged = runtime
+            .dispatch_owner_focus_transition(Some(old), Some(old), true, 4)
+            .expect("same-target transition is ignored");
+        assert!(!unchanged.dispatched);
+        assert_eq!(
+            runtime.evaluate("focusTransitionEvents.length"),
+            Ok(ScriptValue::Number(8.0))
+        );
+    }
+
+    #[test]
+    fn owner_focus_transition_preserves_reentrant_focus_redirects() {
+        let mut document = Document::new();
+        let html = document.create_element("html", Vec::new()).unwrap();
+        let body = document.create_element("body", Vec::new()).unwrap();
+        let old = document
+            .create_element("button", vec![Attribute::new("id", "old")])
+            .unwrap();
+        let next = document
+            .create_element("input", vec![Attribute::new("id", "next")])
+            .unwrap();
+        let redirect = document
+            .create_element(
+                "div",
+                vec![
+                    Attribute::new("id", "redirect"),
+                    Attribute::new("tabindex", "0"),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), html).unwrap();
+        document.append_child(html, body).unwrap();
+        document.append_child(body, old).unwrap();
+        document.append_child(body, next).unwrap();
+        document.append_child(body, redirect).unwrap();
+
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).unwrap();
+        runtime.bind_document(document).unwrap();
+        runtime
+            .set_document_focus_owner_state(Some(old), Some(old), 1)
+            .unwrap();
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const old = document.getElementById('old');
+                  const next = document.getElementById('next');
+                  const redirect = document.getElementById('redirect');
+                  const events = [];
+                  const name = target => target === old ? 'old' :
+                    target === next ? 'next' : target === redirect ? 'redirect' : '-';
+                  old.addEventListener('blur', event => {
+                    events.push('blur:' + name(event.relatedTarget));
+                    redirect.focus();
+                  });
+                  old.addEventListener('focusout', event =>
+                    events.push('focusout:' + name(event.relatedTarget)));
+                  redirect.addEventListener('focus', event =>
+                    events.push('focus:redirect:' + name(event.relatedTarget)));
+                  redirect.addEventListener('focusin', event =>
+                    events.push('focusin:redirect:' + name(event.relatedTarget)));
+                  globalThis.redirectEvents = events;
+                  return true;
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        runtime
+            .set_document_focus_owner_state(Some(next), Some(next), 2)
+            .unwrap();
+
+        let outcome = runtime
+            .dispatch_owner_focus_transition(Some(old), Some(next), true, 2)
+            .expect("current transition permits reentrant focus");
+        assert!(outcome.dispatched);
+        assert!(!outcome.listener_error);
+        assert_eq!(
+            runtime.evaluate(
+                "redirectEvents.join(',') + '|' + (document.activeElement === document.getElementById('redirect'))"
+            ),
+            Ok(ScriptValue::String(
+                "blur:next,focus:redirect:-,focusin:redirect:-,focusout:redirect|true".into()
+            ))
+        );
+        let request = runtime
+            .take_focus_request()
+            .expect("the reentrant request is retained");
+        assert_eq!(request.target, Some(redirect));
+        assert_eq!(request.owner_focus_revision, 2);
     }
 
     #[test]
