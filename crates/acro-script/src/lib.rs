@@ -1009,11 +1009,12 @@ impl ScriptRuntime {
         })
     }
 
-    /// Dispatches one non-cancelable keyup synchronously on an existing element.
+    /// Dispatches one cancelable keyup synchronously on an existing element.
     ///
-    /// The event bubbles through the target's ancestors and exposes only the bounded key set in
-    /// [`ScriptKey`] plus the supplied shift state. It does not provide `preventDefault`, keypress,
-    /// composition or text input.
+    /// The cancelable event bubbles through the target's ancestors and exposes only the bounded
+    /// key set in [`ScriptKey`] plus the supplied shift state. Listeners may call `preventDefault`,
+    /// but this method reports listener presence only; it does not generate keypress, composition
+    /// or text input.
     pub fn dispatch_key_up(
         &mut self,
         target: NodeId,
@@ -14175,7 +14176,7 @@ mod tests {
 
         assert_eq!(
             runtime.evaluate(
-                "globalThis.events = []; globalThis.lastDown = null; globalThis.lastUp = null; const action = document.getElementById('action'); action.addEventListener('keydown', event => { lastDown = event; event.preventDefault(); events.push(event.type === 'keydown' && event instanceof KeyboardEvent && event instanceof UIEvent && event instanceof Event && !(event instanceof MouseEvent) && event.isTrusted && event.bubbles && event.cancelable && event.composed && event.key === 'ArrowDown' && event.shiftKey && event.getModifierState('Shift') && event.code === '' && event.location === 0 && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && !event.isComposing && event.defaultPrevented && Object.isFrozen(event)); }); action.addEventListener('keyup', event => { lastUp = event; event.preventDefault(); events.push(event.type === 'keyup' && event instanceof KeyboardEvent && event instanceof UIEvent && event instanceof Event && !(event instanceof MouseEvent) && event.isTrusted && event.bubbles && !event.cancelable && event.composed && event.key === 'Enter' && !event.shiftKey && !event.getModifierState('Shift') && event.code === '' && event.location === 0 && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && !event.isComposing && !event.defaultPrevented && Object.isFrozen(event)); });"
+                "globalThis.events = []; globalThis.lastDown = null; globalThis.lastUp = null; const action = document.getElementById('action'); action.addEventListener('keydown', event => { lastDown = event; event.preventDefault(); events.push(event.type === 'keydown' && event instanceof KeyboardEvent && event instanceof UIEvent && event instanceof Event && !(event instanceof MouseEvent) && event.isTrusted && event.bubbles && event.cancelable && event.composed && event.key === 'ArrowDown' && event.shiftKey && event.getModifierState('Shift') && event.code === '' && event.location === 0 && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && !event.isComposing && event.defaultPrevented && Object.isFrozen(event)); }); action.addEventListener('keyup', event => { lastUp = event; event.preventDefault(); events.push(event.type === 'keyup' && event instanceof KeyboardEvent && event instanceof UIEvent && event instanceof Event && !(event instanceof MouseEvent) && event.isTrusted && event.bubbles && event.cancelable && event.composed && event.key === 'Enter' && !event.shiftKey && !event.getModifierState('Shift') && event.code === '' && event.location === 0 && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && !event.isComposing && event.defaultPrevented && Object.isFrozen(event)); });"
             ),
             Ok(ScriptValue::Undefined)
         );

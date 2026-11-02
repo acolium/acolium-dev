@@ -6,7 +6,7 @@
 
 The constructor follows the bounded UI Events dictionary inheritance chain: `KeyboardEventInit` inherits `EventModifierInit`, which inherits `UIEventInit`, which inherits `EventInit`. Members are converted from least-derived to most-derived dictionaries and in lexicographical order within each dictionary. A field conversion failure prevents reads of later members. `detail` is converted as a signed long; `view` accepts only null because Window objects are unsupported. Missing `detail` defaults to zero, `view` to null, key/code to empty strings, location to zero, and modifiers/repeat/composition to false. `bubbles`, `cancelable` and `composed` use ordinary Event defaults.
 
-Constructed keyboard events remain untrusted and dispatch through `Element.dispatchEvent()` as the original KeyboardEvent instance. Host fixture keydown and keyup are frozen trusted KeyboardEvent instances. They preserve the current bounded key and Shift values, bubble and compose, use an empty `code`, standard `location`, and false defaults for modifiers other than Shift, `repeat` and `isComposing`. Keydown is cancelable; keyup is not. The host task record and routing are unchanged.
+Constructed keyboard events remain untrusted and dispatch through `Element.dispatchEvent()` as the original KeyboardEvent instance. Host fixture keydown and keyup are frozen trusted KeyboardEvent instances. They preserve the current bounded key and Shift values, bubble and compose, use an empty `code`, standard `location`, and false defaults for modifiers other than Shift, `repeat` and `isComposing`. Both keydown and keyup are cancelable, and `preventDefault()` sets `defaultPrevented` on each. The host task record and routing are unchanged.
 
 ## Tests
 

@@ -4283,7 +4283,7 @@ const DOM_BOOTSTRAP: &str = r#"
           : bridge.eventTargetFor(identityToken, node));
       if (target === null) return 0;
       const hostKeyboardEvent = isHostKeyboardEvent
-        ? new KeyboardEvent(type, { bubbles: true, cancelable: isKeyDown, composed: true, key, shiftKey })
+        ? new KeyboardEvent(type, { bubbles: true, cancelable: true, composed: true, key, shiftKey })
         : null;
       let dispatchState = isScriptEvent ? scriptEventState : hostKeyboardEvent === null ? {
         currentTarget: target,
