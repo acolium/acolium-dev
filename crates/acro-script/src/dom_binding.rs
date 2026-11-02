@@ -3392,9 +3392,11 @@ const DOM_BOOTSTRAP: &str = r#"
   const wrappers = new Map();
   const eventListeners = new Map();
   const eventStates = new WeakMap();
+  const customEventDetails = new WeakMap();
   const weakRef = WeakRef;
   const weakRefDeref = WeakRef.prototype.deref;
   const weakMapGet = WeakMap.prototype.get;
+  const weakMapHas = WeakMap.prototype.has;
   const weakMapSet = WeakMap.prototype.set;
   const objectHasOwn = Object.hasOwn;
   const objectKeys = Object.keys;
@@ -3598,8 +3600,34 @@ const DOM_BOOTSTRAP: &str = r#"
     },
     [Symbol.toStringTag]: { configurable: true, value: "Event" },
   });
+  class CustomEvent extends Event {
+    constructor(type, eventInitDict = undefined) {
+      if (arguments.length === 0) throw new TypeErrorCtor("CustomEvent requires a type");
+      super(type, eventInitDict);
+      let detail = null;
+      if (eventInitDict != null) {
+        const candidate = eventInitDict.detail;
+        if (candidate !== undefined) detail = candidate;
+      }
+      apply(weakMapSet, customEventDetails, [this, detail]);
+    }
+  }
+  objectDefineProperties(CustomEvent.prototype, {
+    detail: {
+      enumerable: true,
+      configurable: true,
+      get() {
+        if (!apply(weakMapHas, customEventDetails, [this])) {
+          throw new TypeErrorCtor("Invalid CustomEvent receiver");
+        }
+        return apply(weakMapGet, customEventDetails, [this]);
+      },
+    },
+    [Symbol.toStringTag]: { configurable: true, value: "CustomEvent" },
+  });
   objectDefineProperties(globalThis, {
     Event: { configurable: true, writable: true, value: Event },
+    CustomEvent: { configurable: true, writable: true, value: CustomEvent },
   });
   const toUnsignedLong = value => value >>> 0;
   const toLong = value => value | 0;

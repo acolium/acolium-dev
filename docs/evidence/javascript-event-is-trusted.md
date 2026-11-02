@@ -6,9 +6,9 @@ The DOM Standard defines `Event.isTrusted` as a read-only Boolean initialized by
 
 ## Shipped fixture behavior
 
-The trusted-fixture host dispatcher creates frozen event records. Host/user-agent click, double-click, keyboard, pointer, text-edit, paste, reset and submit paths explicitly set `isTrusted` to `true`. Programmatic `HTMLElement.click()` dispatches an untrusted synthetic click, while a successful submit default dispatches a separate trusted `submit` event. The frozen record makes the value immutable during and after dispatch. Public `Event` instances have their own WeakMap-backed state and always report `isTrusted === false`; details are in [synthetic Event evidence](javascript-synthetic-event-dispatch.md).
+The trusted-fixture host dispatcher creates frozen event records. Host/user-agent click, double-click, keyboard, pointer, text-edit, paste, reset and submit paths explicitly set `isTrusted` to `true`. Programmatic `HTMLElement.click()` dispatches an untrusted synthetic click, while a successful submit default dispatches a separate trusted `submit` event. The frozen record makes the value immutable during and after dispatch. Public `Event` and `CustomEvent` instances have realm-local WeakMap-backed state and always report `isTrusted === false`; details are in [synthetic Event evidence](javascript-synthetic-event-dispatch.md) and [CustomEvent evidence](javascript-custom-event.md).
 
-This does not add specialized event constructors or a user-activation model. The `true` value identifies the current host/user-agent fixture path; it does not prove that a physical operating-system input event reached the application.
+Other specialized event constructors and a user-activation model remain unsupported. The `true` value identifies the current host/user-agent fixture path; it does not prove that a physical operating-system input event reached the application.
 
 ## Deterministic checks
 

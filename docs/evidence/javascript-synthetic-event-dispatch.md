@@ -2,7 +2,7 @@
 
 ## Contract and supported surface
 
-The [DOM Standard](https://dom.spec.whatwg.org/#dom-eventtarget-dispatchevent) defines synchronous `EventTarget.dispatchEvent()` and its dispatch-state checks. This implementation adds the base `Event` constructor and `Element.dispatchEvent()` to the existing trusted-fixture QuickJS realm. It does not add `CustomEvent`, specialized event constructors, `Document` or `Window` EventTargets, shadow DOM, or user activation.
+The [DOM Standard](https://dom.spec.whatwg.org/#dom-eventtarget-dispatchevent) defines synchronous `EventTarget.dispatchEvent()` and its dispatch-state checks. This evidence covers the base `Event` constructor and `Element.dispatchEvent()` in the trusted-fixture QuickJS realm. The later `CustomEvent` extension reuses this dispatch path; see [CustomEvent evidence](javascript-custom-event.md). Other specialized event constructors, `Document` or `Window` EventTargets, shadow DOM, and user activation remain unsupported.
 
 `new Event(type, init)` converts `type` using the runtime's DOMString subset and accepts an empty string. The three initialization flags default to false. Instances keep private state in a realm-local `WeakMap`; their `isTrusted` value is always false. The runtime's current UTF-8 DOM storage constraint rejects unpaired surrogates, and event type strings are capped at 128 UTF-8 bytes. Listener types are arbitrary and case-sensitive, including the empty string, and share the existing 64-active-listener cap per document generation.
 

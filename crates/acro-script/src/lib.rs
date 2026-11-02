@@ -14363,6 +14363,42 @@ mod tests {
     }
 
     #[test]
+    fn custom_event_inherits_event_and_preserves_read_only_detail() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const order = []; const detail = { value: 7 }; const event = new CustomEvent('ready', { get bubbles() { order.push('bubbles'); return true; }, get cancelable() { order.push('cancelable'); return true; }, get composed() { order.push('composed'); return true; }, get detail() { order.push('detail'); return detail; } }); const primitive = new CustomEvent('primitive', { detail: 23 }); const marker = Symbol('detail'); const symbolEvent = new CustomEvent('symbol', { detail: marker }); const missingNew = (() => { try { CustomEvent('ready'); return false; } catch (error) { return error instanceof TypeError; } })(); const missingType = (() => { try { new CustomEvent(); return false; } catch (error) { return error instanceof TypeError; } })(); const detailDescriptor = Object.getOwnPropertyDescriptor(CustomEvent.prototype, 'detail'); const invalidBrand = (() => { try { detailDescriptor.get.call({}); return false; } catch (error) { return error instanceof TypeError; } })(); const readOnly = (() => { try { (() => { 'use strict'; event.detail = null; })(); return false; } catch (error) { return error instanceof TypeError; } })(); class DerivedCustomEvent extends CustomEvent {} const derived = new DerivedCustomEvent('derived'); const defaults = new CustomEvent('default').detail === null && new CustomEvent('undefined', { detail: undefined }).detail === null; [event instanceof CustomEvent, event instanceof Event, Object.getPrototypeOf(CustomEvent.prototype) === Event.prototype, Object.prototype.toString.call(event), event.detail === detail, event.detail.value, event.bubbles, event.cancelable, event.composed, event.isTrusted, order.join(','), primitive.detail === 23, symbolEvent.detail === marker, defaults, readOnly && detailDescriptor.set === undefined && event.detail === detail, missingNew, missingType, invalidBrand, derived instanceof DerivedCustomEvent && derived instanceof CustomEvent && derived instanceof Event].join('|')"#),
+            Ok(ScriptValue::String("true|true|true|[object CustomEvent]|true|7|true|true|true|false|bubbles,cancelable,composed,detail|true|true|true|true|true|true|true|true".into()))
+        );
+    }
+
+    #[test]
+    fn custom_event_dispatches_detail_and_keeps_click_default_isolated() {
+        let mut document = Document::new();
+        let checkbox = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("id", "checkbox"),
+                    Attribute::new("type", "checkbox"),
+                ],
+            )
+            .expect("checkbox fits default document limits");
+        document
+            .append_child(document.root(), checkbox)
+            .expect("checkbox is detached");
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const checkbox = document.getElementById('checkbox'); const detail = { source: 'custom' }; let observed = ''; const listener = event => { observed = [event.detail === detail, event.isTrusted, event.target === checkbox, event.currentTarget === checkbox, event.eventPhase, event.bubbles, event.composed].join(':'); event.preventDefault(); }; checkbox.addEventListener('click', listener); const event = new CustomEvent('click', { detail, bubbles: true, cancelable: true, composed: true }); const dispatched = checkbox.dispatchEvent(event); checkbox.removeEventListener('click', listener); const reused = checkbox.dispatchEvent(event); const uncanceled = checkbox.dispatchEvent(new CustomEvent('click')); [dispatched, reused, uncanceled, checkbox.checked, observed, event.isTrusted, event.target === checkbox, event.currentTarget === null, event.eventPhase, event.defaultPrevented].join('|')"#),
+            Ok(ScriptValue::String("false|false|true|false|true:false:true:true:2:true:true|false|true|true|0|true".into()))
+        );
+    }
+
+    #[test]
     fn custom_event_listener_types_share_the_document_cap_and_free_slots_on_remove() {
         let (document, _) = document_with_click_target();
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
