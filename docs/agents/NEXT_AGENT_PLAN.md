@@ -1,61 +1,93 @@
-## Latest handover — 2026-11-03
+# Next Agent Plan
 
-### Repository state
+## Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; source tip before this handover is `9cac63f0e84367d455c931d661e06e3a326b0662` (`interaction: clear redirected focusout targets`). GitHub search found no pull request for head `acolium:codex/product-readiness-css-js-2026-10-23`, and the local branch has no upstream. No push or new pull request is authorized.
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- Existing PR: none found for head `acolium:codex/product-readiness-css-js-2026-10-23` in connected GitHub search; local branch has no upstream.
+- Head commit before this handover correction: `ae3becd15b7c25d65604cbce5722150de5582ebb` (`docs: record focus handover stop reason`).
 - Preserve the existing `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`; they remain untouched.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent.
 
-### Target completed — bubbling programmatic focus transitions
+## Target pursued
 
-Trusted-fixture `Element.focus()` and `Element.blur()` now dispatch the ordinary four-event focus sequence: `blur`, bubbling `focusout`, `focus`, bubbling `focusin`. Tests cover initial entry, movement, leaving, related targets, trusted event flags, capture/bubble phases, body fallback during old-target events, no-op/rejected requests and reentrant focus. If a blur listener redirects focus and immediately blurs that redirect, the old target's `focusout.relatedTarget` is `null`; a persistent redirect is reported as the related target. Native owner focus events remain unsupported.
+Implement trusted focus events for programmatic focus changes in the trusted-fixture DOM runtime, preserving synchronous owner focus state and reentrant focus behavior.
 
-### Commits and exact-SHA review
+## Completed
 
-- `487f0eaeaae1e5afb3682e22575cc4b51970b270` — `docs: correct render trace handover ledger`. Exact-SHA GPT-6 Luna High review ACCEPTED; it correctly recorded `69e80c5c` as the prior HEAD and corrected the trace field summary.
-- `af88a92c09e99e2b6b6029fd6dad4197d6c2bf2a` — `text: support bounded Unicode lowercase rendering`. Exact-SHA GPT-6 Luna High review ACCEPTED.
-- `c5df3a06608fe92983bfdc5090976023f3d2fc87` — `test: capture lowercase native rendering`. GPT-6 Luna High REJECTED one P3 because the render evidence README metadata was stale.
-- `5e0b6b2675e2bb7b3aa9f9549ac542a2439ade3f` — `docs: refresh native author css capture summary`. Exact-SHA GPT-6 Luna High review ACCEPTED; the stale render metadata was corrected.
-- `774183b39b2ae9bb9de4ee68061bbc20edd9d611` — `interaction: dispatch trusted programmatic focus events`. GPT-6 Luna High REJECTED one P2 about exposing the incoming `document.activeElement` during the old-target `blur` handler.
-- `9db9e7982e285aef3f29bf227bc5b563292e8215` — `interaction: order focus state around blur events`. It cleared the old target before `blur`, installed the new target before `focus`, and added reentrancy/focusability coverage. GPT-6 Luna High REJECTED one P2 because the dedicated DOM focus evidence still described programmatic focus events as unsupported.
-- `fea83a7c69f226f9f4cccb6e8d63ebe4e4d18910` — `docs: align focus evidence with trusted dispatch`. Exact-SHA GPT-6 Luna High review ACCEPTED; the stale claims were removed and the remaining native-owner limitation was retained.
-- `ddd5a314250d8cf3277f969bd378c7d7af530188` — `interaction: dispatch bubbling focus transitions`. The first review request used a nonexistent full SHA; the reviewer resolved the actual commit from its short ID and returned REJECT with a reentrant redirect-then-blur related-target finding. The correction below addresses it.
-- `9cac63f0e84367d455c931d661e06e3a326b0662` — `interaction: clear redirected focusout targets`. Exact-SHA GPT-6 Luna High review ACCEPTED. `focusout.relatedTarget` uses the original destination only while the outer transition remains current and the destination remains focusable; a superseding transition uses its actual focused element or `null`.
-- Review each new commit against its exact SHA before making the next commit. The handover commit itself requires exact-SHA GPT-6 Luna High review before starting the next source commit.
+Trusted-fixture `Element.focus()` and `Element.blur()` dispatch the ordinary four-event focus sequence: `blur`, bubbling `focusout`, `focus`, bubbling `focusin`. Coverage includes initial entry, movement, leaving, related targets, trusted flags, capture/bubble phases, body fallback during old-target events, rejected/no-op requests and reentrant focus. If a blur listener redirects focus and immediately blurs the redirect, the old target's `focusout.relatedTarget` is `null`; a persistent redirect is reported as the related target. Native owner focus events remain unsupported.
 
-- `3b0ab9f65e90443f72da47de5fe48073fd04aa34` — `docs: hand over native keyboard focus target`. Exact-SHA GPT-6 Luna High review REJECTED one P2 because this handover omitted whether a PR already existed; the GitHub head search returned no PR and local branch tracking is absent. This correction records that status.
+## Commits created
 
-- `8125b702ae16b7873966d899caeece4456d0a627` — `docs: record branch pull request status`. Exact-SHA GPT-6 Luna High review REJECTED one P2 because the handover omitted an explicit stop reason; this update states why the previous checkpoint ended and clarifies that the native app limitation is not a blocker.
+- `487f0eaeaae1e5afb3682e22575cc4b51970b270` — `docs: correct render trace handover ledger`; exact-SHA GPT-6 Luna High review ACCEPTED.
+- `af88a92c09e99e2b6b6029fd6dad4197d6c2bf2a` — `text: support bounded Unicode lowercase rendering`; exact-SHA review ACCEPTED.
+- `c5df3a06608fe92983bfdc5090976023f3d2fc87` — `test: capture lowercase native rendering`; review REJECTED one P3 for stale render README metadata.
+- `5e0b6b2675e2bb7b3aa9f9549ac542a2439ade3f` — `docs: refresh native author css capture summary`; exact-SHA review ACCEPTED and corrected that metadata.
+- `774183b39b2ae9bb9de4ee68061bbc20edd9d611` — `interaction: dispatch trusted programmatic focus events`; review REJECTED one P2 about `document.activeElement` during the old-target blur handler.
+- `9db9e7982e285aef3f29bf227bc5b563292e8215` — `interaction: order focus state around blur events`; review REJECTED one P2 because dedicated DOM focus evidence still said these events were unsupported.
+- `fea83a7c69f226f9f4cccb6e8d63ebe4e4d18910` — `docs: align focus evidence with trusted dispatch`; exact-SHA review ACCEPTED and removed the stale claim.
+- `ddd5a314250d8cf3277f969bd378c7d7af530188` — `interaction: dispatch bubbling focus transitions`; its review request initially used an invalid full SHA, then the reviewer resolved this exact commit from its short ID and REJECTED one reentrant redirect-then-blur related-target issue.
+- `9cac63f0e84367d455c931d661e06e3a326b0662` — `interaction: clear redirected focusout targets`; exact-SHA review ACCEPTED and added the redirect-then-blur regression.
+- `3b0ab9f65e90443f72da47de5fe48073fd04aa34` — `docs: hand over native keyboard focus target`; exact-SHA review REJECTED one P2 because it omitted existing-PR status.
+- `8125b702ae16b7873966d899caeece4456d0a627` — `docs: record branch pull request status`; exact-SHA review REJECTED one P2 because it omitted an explicit stop reason.
+- `ae3becd15b7c25d65604cbce5722150de5582ebb` — `docs: record focus handover stop reason`; exact-SHA review REJECTED three P2 handover omissions: current HEAD/commit record, checks for the handover commits, and before/after observations. This correction records them.
 
-### Verification performed
+## Verification actually performed
 
-- Test-first evidence: the redirect-then-blur assertion failed against `ddd5a314`; after the correction, `CARGO_NET_OFFLINE=true cargo +1.95.0 test --locked -p acro-script element_focus_and_blur_update_worker_state_synchronously -- --nocapture` passed.
-- After `9cac63f0`, `RUST_TEST_THREADS=1 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0. Workspace checks, unit/doc tests, 292 interactive-demo tests, two native-render tests, example targets and strict Clippy passed. An earlier run hit a timing-sensitive unrelated worker wakeup test; it passed in isolation and in the completed full run.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed: render traces match fixtures.
+- Test-first regression for redirect-then-blur failed against `ddd5a314`; after correction, `CARGO_NET_OFFLINE=true cargo +1.95.0 test --locked -p acro-script element_focus_and_blur_update_worker_state_synchronously -- --nocapture` passed.
+- After `9cac63f0`, `RUST_TEST_THREADS=1 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0. Workspace checks, unit/doc tests, 292 interactive-demo tests, two native-render tests, example targets and strict Clippy passed. An earlier run hit an unrelated timing-sensitive worker wakeup test; isolated and final full reruns passed.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; render traces match fixtures.
 - `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
+- The three handover correction commits (`3b0ab9f`, `8125b70`, `ae3becd`) changed only `docs/agents/NEXT_AGENT_PLAN.md`; staged diff checks passed before each commit. No tests/build/render checks were run for those documentation-only commits.
+- Exact-SHA review outcomes are listed above. Reviewer evidence for `3b0ab9f`, `8125b70` and `ae3becd` also confirmed the focus source claims and PR search result.
+
+## Verification not performed
+
+- The user confirmed the Mac was unlocked. Acrolium Preview appeared in app inventory, but the CUA bridge returned `Invalid app` by display name and timed out attaching by bundle ID. No native pointer/keyboard interaction, screenshot, accessibility-tree capture or pixel comparison was obtained.
 - No allocation, latency or RSS benchmark was run; no performance improvement is claimed.
 
-### Verification not performed and known limits
+## Before/after observations
 
-- The user confirmed the Mac was unlocked. App inventory showed Acrolium Preview running, but the CUA bridge returned `Invalid app` for its display name and timed out attaching by bundle ID. No native pointer/keyboard interaction, screenshot, accessibility-tree capture or pixel comparison was obtained. Keep native acceptance unresolved.
-- The new events cover programmatic focus only. Native owner focus changes still do not dispatch FocusEvents; focus options, scroll-to-view, shadow focus, accessibility focus and full HTML focus conformance remain unsupported.
+- Before the focus source slice, trusted-fixture `Element.focus()` and `Element.blur()` updated owner focus state without dispatching FocusEvents. After it, those methods synchronously dispatch the bounded trusted four-event transition and preserve the body fallback while old-target events run; redirect-then-blur reports a null related target.
+- Before the handover corrections, the plan omitted pull-request existence, a stop reason, the pre-correction head, checks for the documentation commits and an explicit before/after record. This version records the GitHub search/local upstream result, stop reason, current pre-correction head, actual documentation checks and source behavior comparison. No source behavior changed in the handover commits.
+
+## Known limitations / risks
+
+- Programmatic focus events are covered; native owner focus changes still do not dispatch FocusEvents. Focus options, scroll-to-view, shadow focus, accessibility focus and full HTML focus conformance remain unsupported.
 - The broad CSS and JavaScript conformance goals remain active. This slice does not establish full CSS 3.0, ES2026 JavaScript or production-browser readiness.
+- Native visual/input acceptance remains unverified because the CUA bridge could not attach, although the Mac was unlocked.
 
-### Why work stopped
+## Why this agent stopped
 
-The previous checkpoint ended after the bounded programmatic focus-event target was implemented, verified and reviewed. The next bounded source target is native Tab focus-event delivery. The CUA attachment failure limits native acceptance evidence but does not block the deterministic worker-side work.
+- Completed target: the bounded programmatic focus-event slice was implemented, verified and reviewed.
+- Details: this checkpoint ended before the next bounded source slice, native Tab focus-event delivery. The CUA attachment failure limits native acceptance evidence but does not block deterministic worker-side work.
 
-### Next bounded target — trusted focus events after native keyboard Tab
+## Next bounded target
 
-**First inspection:** confirm this handover matches HEAD after its exact-SHA review. Recheck the `PendingTabDefault`/`CompletedTabDefault` flow in `crates/acro-platform-macos/examples/interactive_demo.rs`, the browser worker task queue and task runner, and the trusted focus dispatch path in `crates/acro-script`. Preserve the current generation, owner-revision, cancellation and deferred-Tab-event contracts.
+Implement trusted focus events after an accepted native keyboard Tab default changes focus. Cover page-element movement and entry/exit from browser chrome with null related targets. Queue the focus transition before replaying deferred Tab input. Exclude native pointer focus, radio-arrow focus, application-deactivation events and focus options.
 
-**Target and scope:** when an uncancelled, current-generation native Tab default changes focus between page elements, deliver trusted `blur`/`focusout` for the previous page target and `focus`/`focusin` for the new page target through the page worker. Cover entry from or exit to browser chrome with a `null` related target. Queue the transition before replaying deferred Tab input so the receiving key events see the new focus. Do not add native pointer-driven focus, radio-arrow focus, application-deactivation events, or focus options in this slice.
+## Invariants to preserve
 
-**Invariants:** canceled, stale, invalid and no-op Tab defaults dispatch no focus transition. Events remain generation-bound and ordered before deferred keyup; `blur`/`focusout` see the fixture's body fallback, and `focus`/`focusin` see the accepted page target. Programmatic `Element.focus()` remains synchronous and its owner acknowledgement must not duplicate events. Keep transition queue growth bounded and do not dispatch from a stale task or owner revision.
+- Canceled, stale, invalid and no-op Tab defaults dispatch no focus transition.
+- Keep transitions bound to the current document generation and owner focus revision; never dispatch from a stale task.
+- Queue blur/focus events before deferred keyup so receiving key events observe the accepted focus.
+- `blur`/`focusout` see the fixture body's focus fallback; `focus`/`focusin` see the accepted page target.
+- Programmatic `Element.focus()` remains synchronous, and the owner acknowledgement must not duplicate events.
+- Keep transition/task storage bounded and preserve cancellation, reentrancy and worker shutdown semantics.
 
-**Evidence:** add failing deterministic coverage for ordinary Tab movement, page entry/exit, cancellation, stale completion, related targets, event flags and ordering relative to deferred key input. Run focused `acro-script`, `acro-browser` and interactive-demo tests, then the full local checks, render smoke, formatting, diff checks and no-CI guard. Native pointer/keyboard acceptance remains unverified until the app bridge can attach; do not claim it from platform-neutral tests. Review every commit with GPT-6 Luna High before making the next one.
+## Recommended first actions
 
-### PR / CI constraints
+1. Confirm that HEAD is the documented handover correction, then obtain its exact-SHA GPT-6 Luna High review before creating another commit.
+2. Recheck `PendingTabDefault`/`CompletedTabDefault` in `crates/acro-platform-macos/examples/interactive_demo.rs`, the browser worker task queue/runner and trusted focus dispatch in `crates/acro-script`.
+3. Add deterministic failing tests for Tab movement, page entry/exit, cancellation, stale completion, related targets, event flags and ordering against deferred input.
+4. Run focused `acro-script`, `acro-browser` and interactive-demo checks, then the local gate, render smoke, formatting, diff and no-CI checks.
+
+## Do not assume
+
+- Do not assume native interaction or pixel/accessibility behavior was tested.
+- Do not assume CSS 3.0, ES2026 JavaScript or production-browser readiness is complete.
+- Do not assume the three documentation commits received tests/build/render checks; only staged diff checks and exact-SHA review were performed.
+
+## PR / CI constraints
 
 - Do not push or create a pull request without explicit human instruction.
 - Keep `.github/workflows/` absent.
