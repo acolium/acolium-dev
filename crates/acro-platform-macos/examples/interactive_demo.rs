@@ -9238,6 +9238,19 @@ mod demo {
                             shift,
                         ))
                     }
+                    BrowserTaskEvent::FocusTransition {
+                        previous_target,
+                        next_target,
+                        focus_visible,
+                        owner_focus_revision,
+                    } => PageTaskDispatchOutcome::from(
+                        runtime.dispatch_owner_focus_transition(
+                            previous_target,
+                            next_target,
+                            focus_visible,
+                            owner_focus_revision,
+                        ),
+                    ),
                     BrowserTaskEvent::PointerDown {
                         target,
                         client_position,

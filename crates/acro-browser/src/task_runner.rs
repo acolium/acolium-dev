@@ -8,8 +8,8 @@ use acro_foundation::{MAX_TEXT_INPUT_COMMIT_BYTES, NodeId};
 use acro_script::{
     DocumentBindingError, JobPumpStopReason, MAX_JOBS_PER_PUMP, MAX_PENDING_FORM_SUBMISSIONS,
     ScriptBeforeInputDispatchOutcome, ScriptClickDispatchOutcome, ScriptError, ScriptFocusRequest,
-    ScriptFormSubmissionRequest, ScriptInputType, ScriptKeyDownDispatchOutcome, ScriptLimits,
-    ScriptPasteDispatchOutcome, ScriptRuntime,
+    ScriptFocusTransitionDispatchOutcome, ScriptFormSubmissionRequest, ScriptInputType,
+    ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptPasteDispatchOutcome, ScriptRuntime,
 };
 
 use crate::{
@@ -244,6 +244,8 @@ pub struct PageTaskDispatchOutcome {
     pub click: Option<ScriptClickDispatchOutcome>,
     /// Detailed keydown result when the callback dispatched a cancelable keydown.
     pub keydown: Option<ScriptKeyDownDispatchOutcome>,
+    /// Result when the runner dispatched an owner focus transition.
+    pub focus_transition: Option<ScriptFocusTransitionDispatchOutcome>,
     /// Script dispatch error, separate from detailed click/keydown listener-error bits;
     /// interruption retires the task, while other errors do not imply cancellation.
     pub script_error: Option<ScriptError>,
@@ -720,11 +722,13 @@ impl From<Result<ScriptClickDispatchOutcome, ScriptError>> for PageTaskDispatchO
             Ok(click) => Self {
                 click: Some(click),
                 keydown: None,
+                focus_transition: None,
                 script_error: None,
             },
             Err(script_error) => Self {
                 click: None,
                 keydown: None,
+                focus_transition: None,
                 script_error: Some(script_error),
             },
         }
@@ -737,11 +741,13 @@ impl From<Result<ScriptKeyDownDispatchOutcome, ScriptError>> for PageTaskDispatc
             Ok(keydown) => Self {
                 click: None,
                 keydown: Some(keydown),
+                focus_transition: None,
                 script_error: None,
             },
             Err(script_error) => Self {
                 click: None,
                 keydown: None,
+                focus_transition: None,
                 script_error: Some(script_error),
             },
         }
@@ -753,7 +759,23 @@ impl From<Result<bool, ScriptError>> for PageTaskDispatchOutcome {
         Self {
             click: None,
             keydown: None,
+            focus_transition: None,
             script_error: result.err(),
+        }
+    }
+}
+
+impl From<Result<ScriptFocusTransitionDispatchOutcome, ScriptError>> for PageTaskDispatchOutcome {
+    fn from(result: Result<ScriptFocusTransitionDispatchOutcome, ScriptError>) -> Self {
+        match result {
+            Ok(focus_transition) => Self {
+                focus_transition: Some(focus_transition),
+                ..Self::default()
+            },
+            Err(script_error) => Self {
+                script_error: Some(script_error),
+                ..Self::default()
+            },
         }
     }
 }
@@ -1242,6 +1264,17 @@ impl PageTaskRunner {
                         script_error: Some(error),
                         ..PageTaskDispatchOutcome::default()
                     }),
+                BrowserTaskEvent::FocusTransition {
+                    previous_target,
+                    next_target,
+                    focus_visible,
+                    owner_focus_revision,
+                } => PageTaskDispatchOutcome::from(runtime.dispatch_owner_focus_transition(
+                    previous_target,
+                    next_target,
+                    focus_visible,
+                    owner_focus_revision,
+                )),
                 _ if suppress_keyboard_activation
                     || is_text_input_task
                     || is_select_typeahead_task
@@ -1257,9 +1290,13 @@ impl PageTaskRunner {
             let keydown_listener_error = dispatch_outcome
                 .keydown
                 .is_some_and(|keydown| keydown.listener_error);
+            let focus_listener_error = dispatch_outcome
+                .focus_transition
+                .is_some_and(|transition| transition.listener_error);
             if dispatch_outcome.script_error.is_some()
                 || click_listener_error
                 || keydown_listener_error
+                || focus_listener_error
             {
                 self.dispatch_diagnostics.record_error(
                     task.event(),
@@ -2687,6 +2724,128 @@ mod tests {
     fn runner(generation: crate::NavigationGeneration) -> PageTaskRunner {
         PageTaskRunner::new(generation, document(), ScriptLimits::default())
             .expect("page task runner starts")
+    }
+
+    #[test]
+    fn owner_focus_transition_tasks_dispatch_only_for_the_current_revision() {
+        let generation = generation();
+        let mut document = Document::new();
+        let html = document.create_element("html", Vec::new()).unwrap();
+        let body = document.create_element("body", Vec::new()).unwrap();
+        let old = document
+            .create_element("button", vec![Attribute::new("id", "old")])
+            .unwrap();
+        let next = document
+            .create_element("input", vec![Attribute::new("id", "next")])
+            .unwrap();
+        document.append_child(document.root(), html).unwrap();
+        document.append_child(html, body).unwrap();
+        document.append_child(body, old).unwrap();
+        document.append_child(body, next).unwrap();
+
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        runner.set_document_focus_owner_state(Some(old), Some(old), 1);
+        let setup_task = click(generation, old.index());
+        enqueue(&mut runner, setup_task);
+        assert_eq!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        r#"(() => {
+                          const old = document.getElementById('old');
+                          const next = document.getElementById('next');
+                          const name = target => target === old ? 'old' :
+                            target === next ? 'next' : '-';
+                          const events = [];
+                          for (const target of [old, next]) {
+                            for (const type of ['blur', 'focusout', 'focus', 'focusin']) {
+                              target.addEventListener(type, event => events.push(
+                                event.type + ':' + name(event.target) + ':' +
+                                (event.relatedTarget === null ? '-' : name(event.relatedTarget))
+                              ));
+                            }
+                          }
+                          next.addEventListener('focus', () => { throw new Error('focus'); });
+                          globalThis.ownerFocusEvents = events;
+                          return document.activeElement === old;
+                        })()"#
+                    ),
+                    Ok(ScriptValue::Boolean(true))
+                );
+                PageTaskDispatchOutcome::default()
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: setup_task,
+                jobs_attempted: 0,
+            }
+        );
+
+        runner.set_document_focus_owner_state(Some(next), Some(next), 2);
+        let current = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::FocusTransition {
+                previous_target: Some(old),
+                next_target: Some(next),
+                focus_visible: true,
+                owner_focus_revision: 2,
+            },
+        );
+        enqueue(&mut runner, current);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> PageTaskDispatchOutcome {
+                panic!("focus transition tasks dispatch through the script runtime")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: current,
+                jobs_attempted: 0,
+            }
+        );
+
+        let stale = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::FocusTransition {
+                previous_target: Some(next),
+                next_target: Some(old),
+                focus_visible: true,
+                owner_focus_revision: 1,
+            },
+        );
+        enqueue(&mut runner, stale);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> PageTaskDispatchOutcome {
+                panic!("stale focus transitions must be discarded before host dispatch")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: stale,
+                jobs_attempted: 0,
+            }
+        );
+
+        let inspect_task = click(generation, old.index());
+        enqueue(&mut runner, inspect_task);
+        assert_eq!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate("ownerFocusEvents.join(',')"),
+                    Ok(ScriptValue::String(
+                        "blur:old:next,focusout:old:next,focus:next:old,focusin:next:old".into()
+                    ))
+                );
+                PageTaskDispatchOutcome::default()
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: inspect_task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.dispatch_diagnostics(),
+            PageDispatchDiagnostics {
+                other_dispatch_errors: 1,
+                ..PageDispatchDiagnostics::default()
+            }
+        );
     }
 
     #[test]
