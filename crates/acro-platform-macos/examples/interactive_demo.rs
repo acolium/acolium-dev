@@ -60,7 +60,7 @@ mod demo {
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, drag across an image, or drag within the text input to select its value.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
-        <p><a id=\"focus-order-link\" href=\"#picture\">Jump to the image on this page</a>.</p>\
+        <p><a href=\"#picture\">Jump to the image on this page</a>.</p>\
         <p><a id=\"run-script\" href=\"#script-action\">Run the trusted JavaScript fixture</a>.</p>\
         <p><button id=\"fixture-button\">Run the fixture from the keyboard</button></p>\
         <p><input id=\"fixture-checkbox\" type=\"checkbox\"><label id=\"fixture-checkbox-label\" for=\"fixture-checkbox\">Toggle the fixture checkbox with a click or Space.</label></p>\
@@ -9265,7 +9265,7 @@ mod demo {
                                 "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('focusout', function(event) { if (event.currentTarget !== fixturePage) return; globalThis.__acroliumFocusEventCount = (globalThis.__acroliumFocusEventCount || 0) + 1; status.firstChild.data = 'Fixture focus events: ' + __acroliumFocusEventCount + '.'; }); fixturePage.addEventListener('focusin', function(event) { if (event.currentTarget !== fixturePage) return; globalThis.__acroliumFocusEventCount = (globalThis.__acroliumFocusEventCount || 0) + 1; status.firstChild.data = 'Fixture focus events: ' + __acroliumFocusEventCount + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget === fixturePage && (event.key === 'Tab' || ((event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') && (event.target === document.getElementById('fixture-radio-one') || event.target === document.getElementById('fixture-radio-two'))))) status.firstChild.data += ' Focus events: ' + (globalThis.__acroliumFocusEventCount || 0) + '.'; });",
                             );
                             let focus_trace_registration_result = runtime.evaluate(
-                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); var focusOrderLink = document.getElementById('focus-order-link'); fixturePage.addEventListener('pointerdown', function(event) { if (event.target === focusOrderLink) status.setAttribute('data-focus-trace', ''); }); fixturePage.addEventListener('click', function(event) { if (event.target !== focusOrderLink) return; var trace = status.getAttribute('data-focus-trace') || ''; status.setAttribute('data-focus-trace', (trace ? trace + ',' : '') + 'click:' + focusOrderLink.getAttribute('id')); }); fixturePage.addEventListener('focusout', function(event) { var trace = status.getAttribute('data-focus-trace'); if (trace !== null) status.setAttribute('data-focus-trace', trace + (trace ? ',' : '') + 'focusout:' + event.target.getAttribute('id')); }); fixturePage.addEventListener('focusin', function(event) { var trace = status.getAttribute('data-focus-trace'); if (trace !== null) status.setAttribute('data-focus-trace', trace + (trace ? ',' : '') + 'focusin:' + event.target.getAttribute('id')); });",
+                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); var focusOrderLink = document.getElementById('focus-order-link'); if (focusOrderLink !== null) { fixturePage.addEventListener('pointerdown', function(event) { if (event.target === focusOrderLink) status.setAttribute('data-focus-trace', ''); }); fixturePage.addEventListener('click', function(event) { if (event.target !== focusOrderLink) return; var trace = status.getAttribute('data-focus-trace') || ''; status.setAttribute('data-focus-trace', (trace ? trace + ',' : '') + 'click:' + focusOrderLink.getAttribute('id')); }); fixturePage.addEventListener('focusout', function(event) { var trace = status.getAttribute('data-focus-trace'); if (trace !== null) status.setAttribute('data-focus-trace', trace + (trace ? ',' : '') + 'focusout:' + event.target.getAttribute('id')); }); fixturePage.addEventListener('focusin', function(event) { var trace = status.getAttribute('data-focus-trace'); if (trace !== null) status.setAttribute('data-focus-trace', trace + (trace ? ',' : '') + 'focusin:' + event.target.getAttribute('id')); }); }",
                             );
                             listener_registration_attempted = registration_result.is_ok()
                                 && focus_registration_result.is_ok()
@@ -18882,6 +18882,22 @@ mod demo {
             application.event_loop_waker = Some(Arc::new(move || {
                 let _ = wake_sender.try_send(());
             }));
+            let document = &mut application.model.retained_document.as_mut().unwrap().1;
+            assert!(element_with_id(document, "focus-order-link").is_none());
+            let focus_order_link = document
+                .node_ids()
+                .find(|node_id| {
+                    document
+                        .get_element_attribute_value(*node_id, "href")
+                        .ok()
+                        .flatten()
+                        .as_deref()
+                        == Some("#picture")
+                })
+                .expect("the same-document fixture link is in the retained document");
+            document
+                .set_element_attribute_value(focus_order_link, "id", "focus-order-link")
+                .unwrap();
             let previous = focus_fixture_keyboard_button(&mut application.model);
             application.model.test_page_coordinates = false;
             application.sync_page_worker().unwrap();
