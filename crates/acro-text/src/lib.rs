@@ -7,6 +7,13 @@ use std::sync::Arc;
 use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_segmentation::UnicodeSegmentation;
 
+mod unicode_uppercase_data;
+
+const TEXT_TRANSFORM_CHECKPOINT_GRAPHEMES: usize = 64;
+pub const MAX_RENDERED_TEXT_BYTES_PER_RESOURCE: usize = 4 * 1024 * 1024;
+pub const MAX_RENDERED_TEXT_BYTES_PER_COLLECTION: usize = 16 * 1024 * 1024;
+pub const MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION: usize = 1024 * 1024;
+
 /// A source string slot scoped to one immutable `TextResources` collection.
 /// Renderers that cache derived resources across scene replacements must also
 /// key those caches by the owning scene generation.
@@ -32,6 +39,93 @@ impl TextResourceId {
 pub struct TextRange {
     pub start: u32,
     pub len: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TextTransformCheckpoint {
+    source_offset: u32,
+    rendered_offset: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct TextMappingSpan {
+    source_start: usize,
+    source_end: usize,
+    rendered_start: usize,
+    rendered_end: usize,
+}
+
+/// Maps monotonically visited rendered grapheme ranges to original source graphemes.
+pub struct TextRangeMapper<'a> {
+    source: &'a str,
+    rendered: &'a str,
+    crosswalk: &'a [TextTransformCheckpoint],
+    source_graphemes: unicode_segmentation::Graphemes<'a>,
+    source_cursor: usize,
+    rendered_cursor: usize,
+    pending: Option<TextMappingSpan>,
+}
+
+impl TextRangeMapper<'_> {
+    #[must_use]
+    pub fn source_range_for_rendered(&mut self, range: TextRange) -> Option<TextRange> {
+        let start = usize::try_from(range.start).ok()?;
+        let end = start.checked_add(usize::try_from(range.len).ok()?)?;
+        self.rendered.get(start..end)?;
+        if self.crosswalk.is_empty() {
+            return Some(range);
+        }
+        if start < self.rendered_cursor
+            && !self
+                .pending
+                .is_some_and(|span| span.rendered_start <= start && end <= span.rendered_end)
+        {
+            return map_rendered_range_to_source(self.source, self.rendered, self.crosswalk, range);
+        }
+        if start == end {
+            return map_rendered_range_to_source(self.source, self.rendered, self.crosswalk, range);
+        }
+
+        let mut mapped_start = None;
+        let mut mapped_end = None;
+        loop {
+            let span = match self.pending {
+                Some(span) => span,
+                None => {
+                    let grapheme = self.source_graphemes.next()?;
+                    let source_start = self.source_cursor;
+                    let source_end = source_start.checked_add(grapheme.len())?;
+                    let rendered_start = self.rendered_cursor;
+                    let rendered_end =
+                        rendered_start.checked_add(uppercase_grapheme_metrics(grapheme).0)?;
+                    let span = TextMappingSpan {
+                        source_start,
+                        source_end,
+                        rendered_start,
+                        rendered_end,
+                    };
+                    self.source_cursor = source_end;
+                    self.rendered_cursor = rendered_end;
+                    self.pending = Some(span);
+                    span
+                }
+            };
+            if span.rendered_end > start && span.rendered_start < end {
+                mapped_start.get_or_insert(span.source_start);
+                mapped_end = Some(span.source_end);
+            }
+            if span.rendered_end >= end {
+                break;
+            }
+            self.pending = None;
+        }
+        let mapped_start = mapped_start?;
+        let mapped_end = mapped_end?;
+        Some(TextRange {
+            start: u32::try_from(mapped_start).ok()?,
+            len: u32::try_from(mapped_end.checked_sub(mapped_start)?).ok()?,
+        })
+    }
 }
 
 /// Whether a Unicode line-break position is permitted or required.
@@ -1475,6 +1569,7 @@ enum TextSource {
     TransformedShared {
         source: Arc<str>,
         rendered: Arc<str>,
+        crosswalk: Arc<[TextTransformCheckpoint]>,
     },
 }
 
@@ -1516,6 +1611,79 @@ impl TextSource {
             Self::TransformedShared { source, .. } => source.len(),
         }
     }
+
+    fn crosswalk_bytes(&self) -> usize {
+        match self {
+            Self::TransformedShared { crosswalk, .. } => crosswalk
+                .len()
+                .saturating_mul(std::mem::size_of::<TextTransformCheckpoint>()),
+            Self::Owned(_) | Self::Shared(_) => 0,
+        }
+    }
+
+    fn source_range_for_rendered(&self, range: TextRange) -> Option<TextRange> {
+        let start = usize::try_from(range.start).ok()?;
+        let end = start.checked_add(usize::try_from(range.len).ok()?)?;
+        let source = self.as_str();
+        let rendered = self.rendered_str();
+        rendered.get(start..end)?;
+        let crosswalk = match self {
+            Self::TransformedShared { crosswalk, .. } => crosswalk.as_ref(),
+            Self::Owned(_) | Self::Shared(_) => &[],
+        };
+        map_rendered_range_to_source(source, rendered, crosswalk, range)
+    }
+
+    fn rendered_range_for_source(&self, range: TextRange) -> Option<TextRange> {
+        let start = usize::try_from(range.start).ok()?;
+        let end = start.checked_add(usize::try_from(range.len).ok()?)?;
+        self.as_str().get(start..end)?;
+        let crosswalk = match self {
+            Self::TransformedShared { crosswalk, .. } => crosswalk.as_ref(),
+            Self::Owned(_) | Self::Shared(_) => &[],
+        };
+        map_source_range_to_rendered(self.as_str(), self.rendered_str(), crosswalk, range)
+    }
+
+    fn range_mapper(&self, rendered_offset: u32) -> Option<TextRangeMapper<'_>> {
+        let crosswalk = match self {
+            Self::TransformedShared { crosswalk, .. } => crosswalk.as_ref(),
+            Self::Owned(_) | Self::Shared(_) => &[],
+        };
+        TextRangeMapper::new(
+            self.as_str(),
+            self.rendered_str(),
+            crosswalk,
+            rendered_offset as usize,
+        )
+    }
+}
+
+impl<'a> TextRangeMapper<'a> {
+    fn new(
+        source: &'a str,
+        rendered: &'a str,
+        crosswalk: &'a [TextTransformCheckpoint],
+        rendered_offset: usize,
+    ) -> Option<Self> {
+        rendered.get(rendered_offset..)?;
+        let checkpoint = crosswalk
+            .partition_point(|checkpoint| checkpoint.rendered_offset as usize <= rendered_offset)
+            .checked_sub(1)
+            .and_then(|index| crosswalk.get(index))
+            .copied();
+        let source_cursor = checkpoint.map_or(0, |value| value.source_offset as usize);
+        let rendered_cursor = checkpoint.map_or(0, |value| value.rendered_offset as usize);
+        Some(Self {
+            source,
+            rendered,
+            crosswalk,
+            source_graphemes: source.get(source_cursor..)?.graphemes(true),
+            source_cursor,
+            rendered_cursor,
+            pending: None,
+        })
+    }
 }
 
 impl TextResources {
@@ -1527,6 +1695,44 @@ impl TextResources {
     #[must_use]
     pub fn rendered_source(&self, id: TextResourceId) -> Option<&str> {
         self.sources.get(id.index()).map(TextSource::rendered_str)
+    }
+
+    #[must_use]
+    pub fn source_range_for_rendered(
+        &self,
+        id: TextResourceId,
+        range: TextRange,
+    ) -> Option<TextRange> {
+        self.sources
+            .get(id.index())?
+            .source_range_for_rendered(range)
+    }
+
+    #[must_use]
+    pub fn has_crosswalk(&self, id: TextResourceId) -> bool {
+        self.sources.get(id.index()).is_some_and(|source| {
+            matches!(source, TextSource::TransformedShared { crosswalk, .. } if !crosswalk.is_empty())
+        })
+    }
+
+    #[must_use]
+    pub fn rendered_range_for_source(
+        &self,
+        id: TextResourceId,
+        range: TextRange,
+    ) -> Option<TextRange> {
+        self.sources
+            .get(id.index())?
+            .rendered_range_for_source(range)
+    }
+
+    #[must_use]
+    pub fn range_mapper_for_rendered(
+        &self,
+        id: TextResourceId,
+        rendered_offset: u32,
+    ) -> Option<TextRangeMapper<'_>> {
+        self.sources.get(id.index())?.range_mapper(rendered_offset)
     }
 
     #[must_use]
@@ -1556,6 +1762,18 @@ impl TextResources {
                 .sources
                 .iter()
                 .map(TextSource::rendered_capacity_bytes)
+                .fold(0usize, usize::saturating_add),
+            crosswalk_checkpoint_count: self
+                .sources
+                .iter()
+                .map(|source| {
+                    source.crosswalk_bytes() / std::mem::size_of::<TextTransformCheckpoint>()
+                })
+                .fold(0usize, usize::saturating_add),
+            crosswalk_bytes: self
+                .sources
+                .iter()
+                .map(TextSource::crosswalk_bytes)
                 .fold(0usize, usize::saturating_add),
             shaped_text_count: self.shaped_text.len(),
             shaped_glyph_count: self
@@ -1589,6 +1807,11 @@ impl TextResources {
                 .sources
                 .iter()
                 .map(TextSource::rendered_capacity_bytes)
+                .fold(0usize, usize::saturating_add),
+            crosswalk_capacity_bytes: self
+                .sources
+                .iter()
+                .map(TextSource::crosswalk_bytes)
                 .fold(0usize, usize::saturating_add),
             shared_source_bytes: self
                 .sources
@@ -1634,6 +1857,8 @@ pub struct TextResourceStats {
     pub source_bytes: usize,
     pub source_capacity_bytes: usize,
     pub rendered_source_bytes: usize,
+    pub crosswalk_checkpoint_count: usize,
+    pub crosswalk_bytes: usize,
     pub shaped_text_count: usize,
     pub shaped_glyph_count: usize,
 }
@@ -1643,6 +1868,7 @@ pub struct TextResourceMemoryStats {
     pub source_table_capacity_bytes: usize,
     pub source_string_capacity_bytes: usize,
     pub rendered_source_capacity_bytes: usize,
+    pub crosswalk_capacity_bytes: usize,
     /// Source payload bytes shared with another owner such as the DOM document.
     pub shared_source_bytes: usize,
     pub shaped_text_table_capacity_bytes: usize,
@@ -1657,6 +1883,7 @@ impl TextResourceMemoryStats {
         self.source_table_capacity_bytes
             .saturating_add(self.source_string_capacity_bytes)
             .saturating_add(self.rendered_source_capacity_bytes)
+            .saturating_add(self.crosswalk_capacity_bytes)
             .saturating_add(self.shaped_text_table_capacity_bytes)
             .saturating_add(self.shaped_text_allocation_bytes)
             .saturating_add(self.shaped_run_capacity_bytes)
@@ -1671,6 +1898,8 @@ pub struct TextResourceError;
 pub struct TextResourcesBuilder {
     sources: Vec<TextSource>,
     shaped_text: Vec<Arc<ShapedText>>,
+    rendered_source_bytes: usize,
+    crosswalk_bytes: usize,
 }
 
 impl TextResourcesBuilder {
@@ -1690,19 +1919,102 @@ impl TextResourcesBuilder {
         Ok(id)
     }
 
-    /// Retains an original source and a byte-identical-offset rendering for display only.
+    /// Adds a bounded Unicode 17 per-scalar uppercase rendering when its budgets permit.
+    ///
+    /// The returned rendering is absent when no character changes or the whole transformation
+    /// would exceed the retained rendered-text or range-crosswalk budget.
+    pub fn push_uppercase_shared(
+        &mut self,
+        source: Arc<str>,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
+        let transformed = prepare_unicode_uppercase(
+            &source,
+            MAX_RENDERED_TEXT_BYTES_PER_RESOURCE,
+            MAX_RENDERED_TEXT_BYTES_PER_COLLECTION.saturating_sub(self.rendered_source_bytes),
+            MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION.saturating_sub(self.crosswalk_bytes),
+        );
+        if let Some((rendered, crosswalk)) = transformed {
+            self.rendered_source_bytes = self.rendered_source_bytes.saturating_add(rendered.len());
+            self.crosswalk_bytes = self.crosswalk_bytes.saturating_add(
+                crosswalk
+                    .len()
+                    .saturating_mul(std::mem::size_of::<TextTransformCheckpoint>()),
+            );
+            self.sources.push(TextSource::TransformedShared {
+                source,
+                rendered: Arc::clone(&rendered),
+                crosswalk,
+            });
+            Ok((id, Some(rendered)))
+        } else {
+            self.sources.push(TextSource::Shared(source));
+            Ok((id, None))
+        }
+    }
+
+    /// Retains a source and its exact Unicode 17 per-scalar uppercase rendering.
     pub fn push_transformed_shared(
         &mut self,
         source: Arc<str>,
         rendered: Arc<str>,
     ) -> Result<TextResourceId, TextResourceError> {
-        if !is_ascii_uppercase_rendering(&source, &rendered) {
+        let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
+        let Some((expected, crosswalk)) = prepare_unicode_uppercase(
+            &source,
+            MAX_RENDERED_TEXT_BYTES_PER_RESOURCE,
+            MAX_RENDERED_TEXT_BYTES_PER_COLLECTION.saturating_sub(self.rendered_source_bytes),
+            MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION.saturating_sub(self.crosswalk_bytes),
+        ) else {
+            return Err(TextResourceError);
+        };
+        if expected.as_ref() != rendered.as_ref() {
             return Err(TextResourceError);
         }
-        let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
-        self.sources
-            .push(TextSource::TransformedShared { source, rendered });
+        self.rendered_source_bytes = self.rendered_source_bytes.saturating_add(rendered.len());
+        self.crosswalk_bytes = self.crosswalk_bytes.saturating_add(
+            crosswalk
+                .len()
+                .saturating_mul(std::mem::size_of::<TextTransformCheckpoint>()),
+        );
+        self.sources.push(TextSource::TransformedShared {
+            source,
+            rendered,
+            crosswalk,
+        });
         Ok(id)
+    }
+
+    #[must_use]
+    pub fn rendered_source(&self, id: TextResourceId) -> Option<&str> {
+        self.sources.get(id.index()).map(TextSource::rendered_str)
+    }
+
+    #[must_use]
+    pub fn source_range_for_rendered(
+        &self,
+        id: TextResourceId,
+        range: TextRange,
+    ) -> Option<TextRange> {
+        self.sources
+            .get(id.index())?
+            .source_range_for_rendered(range)
+    }
+
+    #[must_use]
+    pub fn range_mapper_for_rendered(
+        &self,
+        id: TextResourceId,
+        rendered_offset: u32,
+    ) -> Option<TextRangeMapper<'_>> {
+        self.sources.get(id.index())?.range_mapper(rendered_offset)
+    }
+
+    #[must_use]
+    pub fn has_crosswalk(&self, id: TextResourceId) -> bool {
+        self.sources.get(id.index()).is_some_and(|source| {
+            matches!(source, TextSource::TransformedShared { crosswalk, .. } if !crosswalk.is_empty())
+        })
     }
 
     pub fn push_shaped(
@@ -1723,18 +2035,237 @@ impl TextResourcesBuilder {
     }
 }
 
-fn is_ascii_uppercase_rendering(source: &str, rendered: &str) -> bool {
-    source.len() == rendered.len()
-        && source
-            .bytes()
-            .zip(rendered.bytes())
-            .all(|(source, rendered)| {
-                if source.is_ascii_lowercase() {
-                    rendered == source.to_ascii_uppercase()
-                } else {
-                    rendered == source
-                }
-            })
+fn uppercase_mapping(character: char) -> Option<&'static str> {
+    unicode_uppercase_data::UNICODE_17_UPPERCASE
+        .binary_search_by_key(&(character as u32), |(code_point, _)| *code_point)
+        .ok()
+        .map(|index| unicode_uppercase_data::UNICODE_17_UPPERCASE[index].1)
+}
+
+fn uppercase_grapheme_metrics(grapheme: &str) -> (usize, usize, bool) {
+    let mut rendered_bytes = 0usize;
+    let mut rendered_scalars = 0usize;
+    let mut changed = false;
+    for character in grapheme.chars() {
+        if let Some(mapping) = uppercase_mapping(character) {
+            rendered_bytes = rendered_bytes.saturating_add(mapping.len());
+            rendered_scalars = rendered_scalars.saturating_add(mapping.chars().count());
+            changed = true;
+        } else {
+            rendered_bytes = rendered_bytes.saturating_add(character.len_utf8());
+            rendered_scalars = rendered_scalars.saturating_add(1);
+        }
+    }
+    (rendered_bytes, rendered_scalars, changed)
+}
+
+fn append_uppercase_grapheme(grapheme: &str, rendered: &mut String) {
+    for character in grapheme.chars() {
+        if let Some(mapping) = uppercase_mapping(character) {
+            rendered.push_str(mapping);
+        } else {
+            rendered.push(character);
+        }
+    }
+}
+
+fn prepare_unicode_uppercase(
+    source: &str,
+    maximum_resource_bytes: usize,
+    remaining_collection_bytes: usize,
+    remaining_crosswalk_bytes: usize,
+) -> Option<(Arc<str>, Arc<[TextTransformCheckpoint]>)> {
+    let source_len = u32::try_from(source.len()).ok()?;
+    let mut grapheme_count = 0usize;
+    let mut rendered_bytes = 0usize;
+    let mut changed = false;
+    let mut requires_crosswalk = false;
+    for grapheme in source.graphemes(true) {
+        grapheme_count = grapheme_count.saturating_add(1);
+        let (grapheme_bytes, grapheme_scalars, grapheme_changed) =
+            uppercase_grapheme_metrics(grapheme);
+        rendered_bytes = rendered_bytes.checked_add(grapheme_bytes)?;
+        changed |= grapheme_changed;
+        requires_crosswalk |=
+            grapheme_bytes != grapheme.len() || grapheme_scalars != grapheme.chars().count();
+        if rendered_bytes > maximum_resource_bytes || rendered_bytes > remaining_collection_bytes {
+            return None;
+        }
+    }
+    if !changed {
+        return None;
+    }
+    let checkpoint_count = if requires_crosswalk {
+        1 + grapheme_count / TEXT_TRANSFORM_CHECKPOINT_GRAPHEMES
+    } else {
+        0
+    };
+    let checkpoint_bytes =
+        checkpoint_count.checked_mul(std::mem::size_of::<TextTransformCheckpoint>())?;
+    if checkpoint_bytes > remaining_crosswalk_bytes {
+        return None;
+    }
+
+    let mut rendered = String::with_capacity(rendered_bytes);
+    let mut crosswalk = Vec::with_capacity(checkpoint_count);
+    if requires_crosswalk {
+        crosswalk.push(TextTransformCheckpoint {
+            source_offset: 0,
+            rendered_offset: 0,
+        });
+    }
+    let mut source_offset = 0usize;
+    for (index, grapheme) in source.graphemes(true).enumerate() {
+        append_uppercase_grapheme(grapheme, &mut rendered);
+        source_offset = source_offset.checked_add(grapheme.len())?;
+        if requires_crosswalk && (index + 1) % TEXT_TRANSFORM_CHECKPOINT_GRAPHEMES == 0 {
+            crosswalk.push(TextTransformCheckpoint {
+                source_offset: u32::try_from(source_offset).ok()?,
+                rendered_offset: u32::try_from(rendered.len()).ok()?,
+            });
+        }
+    }
+    if rendered.len() != rendered_bytes || source_offset != source_len as usize {
+        return None;
+    }
+    Some((Arc::from(rendered), crosswalk.into()))
+}
+
+fn map_rendered_range_to_source(
+    source: &str,
+    rendered: &str,
+    crosswalk: &[TextTransformCheckpoint],
+    range: TextRange,
+) -> Option<TextRange> {
+    let start = usize::try_from(range.start).ok()?;
+    let end = start.checked_add(usize::try_from(range.len).ok()?)?;
+    rendered.get(start..end)?;
+    if crosswalk.is_empty() {
+        return Some(range);
+    }
+    if start == end {
+        let source_offset = source_offset_for_rendered(source, crosswalk, start)?;
+        return Some(TextRange {
+            start: u32::try_from(source_offset).ok()?,
+            len: 0,
+        });
+    }
+
+    let checkpoint_index =
+        crosswalk.partition_point(|checkpoint| checkpoint.rendered_offset as usize <= start);
+    let checkpoint = checkpoint_index
+        .checked_sub(1)
+        .and_then(|index| crosswalk.get(index))
+        .copied();
+    let source_cursor = checkpoint.map_or(0, |value| value.source_offset as usize);
+    let mut rendered_cursor = checkpoint.map_or(0, |value| value.rendered_offset as usize);
+    let mut mapped_start = None;
+    let mut mapped_end = None;
+    let source_base = source_cursor;
+    for (relative_start, grapheme) in source[source_base..].grapheme_indices(true) {
+        let grapheme_start = source_base + relative_start;
+        let grapheme_end = grapheme_start.checked_add(grapheme.len())?;
+        let rendered_end = rendered_cursor.checked_add(uppercase_grapheme_metrics(grapheme).0)?;
+        if rendered_end > start && rendered_cursor < end {
+            mapped_start.get_or_insert(grapheme_start);
+            mapped_end = Some(grapheme_end);
+        }
+        rendered_cursor = rendered_end;
+        if rendered_cursor >= end {
+            break;
+        }
+    }
+    let mapped_start = mapped_start?;
+    let mapped_end = mapped_end?;
+    Some(TextRange {
+        start: u32::try_from(mapped_start).ok()?,
+        len: u32::try_from(mapped_end.checked_sub(mapped_start)?).ok()?,
+    })
+}
+
+fn map_source_range_to_rendered(
+    source: &str,
+    rendered: &str,
+    crosswalk: &[TextTransformCheckpoint],
+    range: TextRange,
+) -> Option<TextRange> {
+    let start = usize::try_from(range.start).ok()?;
+    let end = start.checked_add(usize::try_from(range.len).ok()?)?;
+    source.get(start..end)?;
+    if crosswalk.is_empty() {
+        return Some(range);
+    }
+    let rendered_start = rendered_offset_for_source(source, crosswalk, start)?;
+    let rendered_end = rendered_offset_for_source(source, crosswalk, end)?;
+    let rendered_range = TextRange {
+        start: u32::try_from(rendered_start).ok()?,
+        len: u32::try_from(rendered_end.checked_sub(rendered_start)?).ok()?,
+    };
+    let rendered_start = usize::try_from(rendered_range.start).ok()?;
+    let rendered_end = rendered_start.checked_add(rendered_range.len as usize)?;
+    rendered.get(rendered_start..rendered_end)?;
+    Some(rendered_range)
+}
+
+fn source_offset_for_rendered(
+    source: &str,
+    crosswalk: &[TextTransformCheckpoint],
+    offset: usize,
+) -> Option<usize> {
+    let checkpoint_index =
+        crosswalk.partition_point(|checkpoint| checkpoint.rendered_offset as usize <= offset);
+    let checkpoint = checkpoint_index
+        .checked_sub(1)
+        .and_then(|index| crosswalk.get(index))
+        .copied();
+    let mut source_cursor = checkpoint.map_or(0, |value| value.source_offset as usize);
+    let mut rendered_cursor = checkpoint.map_or(0, |value| value.rendered_offset as usize);
+    if offset == rendered_cursor {
+        return Some(source_cursor);
+    }
+    for grapheme in source[source_cursor..].graphemes(true) {
+        let source_end = source_cursor.checked_add(grapheme.len())?;
+        let rendered_end = rendered_cursor.checked_add(uppercase_grapheme_metrics(grapheme).0)?;
+        if offset == rendered_end {
+            return Some(source_end);
+        }
+        if offset < rendered_end {
+            return None;
+        }
+        source_cursor = source_end;
+        rendered_cursor = rendered_end;
+    }
+    None
+}
+
+fn rendered_offset_for_source(
+    source: &str,
+    crosswalk: &[TextTransformCheckpoint],
+    offset: usize,
+) -> Option<usize> {
+    let checkpoint_index =
+        crosswalk.partition_point(|checkpoint| checkpoint.source_offset as usize <= offset);
+    let checkpoint = checkpoint_index
+        .checked_sub(1)
+        .and_then(|index| crosswalk.get(index))
+        .copied();
+    let mut source_cursor = checkpoint.map_or(0, |value| value.source_offset as usize);
+    let mut rendered_cursor = checkpoint.map_or(0, |value| value.rendered_offset as usize);
+    if offset == source_cursor {
+        return Some(rendered_cursor);
+    }
+    for grapheme in source[source_cursor..].graphemes(true) {
+        let source_end = source_cursor.checked_add(grapheme.len())?;
+        rendered_cursor = rendered_cursor.checked_add(uppercase_grapheme_metrics(grapheme).0)?;
+        if offset == source_end {
+            return Some(rendered_cursor);
+        }
+        if offset < source_end {
+            return None;
+        }
+        source_cursor = source_end;
+    }
+    None
 }
 
 #[cfg(test)]
@@ -1834,39 +2365,93 @@ mod tests {
     }
 
     #[test]
-    fn transformed_sources_keep_original_offsets_and_account_rendered_bytes() {
-        let original: Arc<str> = Arc::from("aﬀ");
-        let rendered: Arc<str> = Arc::from("Aﬀ");
+    fn transformed_sources_map_expansions_and_account_crosswalk_bytes() {
+        let original: Arc<str> = Arc::from("aßﬀé");
         let mut builder = TextResourcesBuilder::default();
-        let source = builder
-            .push_transformed_shared(Arc::clone(&original), Arc::clone(&rendered))
+        let (source, rendered) = builder
+            .push_uppercase_shared(Arc::clone(&original))
             .unwrap();
+        assert_eq!(rendered.as_deref(), Some("ASSFFÉ"));
         let resources = builder.finish();
 
-        assert_eq!(resources.source(source), Some("aﬀ"));
-        assert_eq!(resources.rendered_source(source), Some("Aﬀ"));
-        assert_eq!(resources.stats().source_bytes, "aﬀ".len());
-        assert_eq!(resources.stats().rendered_source_bytes, "Aﬀ".len());
+        assert_eq!(resources.source(source), Some("aßﬀé"));
+        assert_eq!(resources.rendered_source(source), Some("ASSFFÉ"));
+        assert_eq!(resources.stats().source_bytes, "aßﬀé".len());
+        assert_eq!(resources.stats().rendered_source_bytes, "ASSFFÉ".len());
+        assert!(resources.stats().crosswalk_checkpoint_count >= 1);
         let memory = resources.memory_stats();
-        assert_eq!(memory.source_string_capacity_bytes, "aﬀ".len());
-        assert_eq!(memory.rendered_source_capacity_bytes, "Aﬀ".len());
-        assert_eq!(memory.shared_source_bytes, "aﬀ".len());
-        assert!(memory.accounted_bytes() >= "aﬀAﬀ".len());
+        assert_eq!(memory.source_string_capacity_bytes, "aßﬀé".len());
+        assert_eq!(memory.rendered_source_capacity_bytes, "ASSFFÉ".len());
+        assert_eq!(memory.shared_source_bytes, "aßﬀé".len());
+        assert_eq!(
+            memory.crosswalk_capacity_bytes,
+            resources.stats().crosswalk_bytes
+        );
+        assert!(memory.accounted_bytes() >= "aßﬀéASSFFÉ".len());
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 1, len: 1 }),
+            Some(TextRange { start: 1, len: 2 })
+        );
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 2, len: 1 }),
+            Some(TextRange { start: 1, len: 2 })
+        );
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 3, len: 3 }),
+            Some(TextRange { start: 3, len: 2 })
+        );
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 3, len: 2 }),
+            Some(TextRange { start: 3, len: 3 })
+        );
     }
 
     #[test]
-    fn transformed_sources_reject_non_ascii_or_length_changing_mappings() {
+    fn transformed_sources_validate_unicode_17_uppercase_mappings() {
         let mut builder = TextResourcesBuilder::default();
         assert!(
             builder
-                .push_transformed_shared(Arc::from("aé"), Arc::from("Aß"))
+                .push_transformed_shared(Arc::from("aß"), Arc::from("AS"))
                 .is_err()
         );
         assert!(
             builder
                 .push_transformed_shared(Arc::from("ﬀ"), Arc::from("FF"))
-                .is_err()
+                .is_ok()
         );
+    }
+
+    #[test]
+    fn uppercase_crosswalk_uses_bounded_sparse_checkpoints() {
+        let original: Arc<str> = Arc::from(format!("{}ß{}", "a".repeat(64), "b".repeat(64)));
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_uppercase_shared(Arc::clone(&original))
+            .unwrap();
+        let expected = format!("{}SS{}", "A".repeat(64), "B".repeat(64));
+        assert_eq!(rendered.as_deref(), Some(expected.as_str()));
+        assert_eq!(
+            builder.source_range_for_rendered(source, TextRange { start: 64, len: 1 }),
+            Some(TextRange { start: 64, len: 2 })
+        );
+        let resources = builder.finish();
+        assert_eq!(resources.stats().crosswalk_checkpoint_count, 3);
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 129, len: 1 }),
+            Some(TextRange { start: 129, len: 1 })
+        );
+    }
+
+    #[test]
+    fn uppercase_crosswalk_budget_exhaustion_keeps_the_original_source() {
+        let source: Arc<str> = Arc::from("aß");
+        let mut builder = TextResourcesBuilder {
+            crosswalk_bytes: super::MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+        let (id, rendered) = builder.push_uppercase_shared(Arc::clone(&source)).unwrap();
+        assert_eq!(rendered, None);
+        assert_eq!(builder.rendered_source(id), Some("aß"));
     }
 
     #[test]

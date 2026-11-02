@@ -279,7 +279,10 @@ pub struct LinkHitRegion {
 pub struct TextHitRegion {
     pub node: NodeId,
     pub source: TextResourceId,
+    /// Original-source byte range used for selection, accessibility labels and copy.
     pub range: TextRange,
+    /// Rendered-source byte range used to address shaped clusters and glyphs.
+    pub rendered_range: TextRange,
     pub shaped_text: Option<ShapedTextId>,
     pub rect: Rect,
     pub clip_rect: Option<AxisClip>,
@@ -978,20 +981,26 @@ pub fn build_display_list_with_images(
                         clip_rect,
                         !active_block_scroll_ports.is_empty(),
                     ) {
-                    text_hit_regions.push(TextHitRegion {
-                        node: fragment.node,
-                        source: fragment.source,
-                        range: fragment.range,
-                        shaped_text: fragment.shaped_text,
-                        rect: fragment_hit_rect,
-                        clip_rect,
-                        clip_context_id: encoded_clip_context_id(clip_state.context_id),
-                        cursor: fragment.cursor,
-                        selection_enabled: fragment.selection_enabled,
-                        letter_spacing: fragment.letter_spacing,
-                        trailing_spacing: fragment.trailing_spacing,
-                    });
-                    Some(text_hit_regions.len() - 1)
+                    layout
+                        .text_sources
+                        .source_range_for_rendered(fragment.source, fragment.range)
+                        .map(|source_range| {
+                            text_hit_regions.push(TextHitRegion {
+                                node: fragment.node,
+                                source: fragment.source,
+                                range: source_range,
+                                rendered_range: fragment.range,
+                                shaped_text: fragment.shaped_text,
+                                rect: fragment_hit_rect,
+                                clip_rect,
+                                clip_context_id: encoded_clip_context_id(clip_state.context_id),
+                                cursor: fragment.cursor,
+                                selection_enabled: fragment.selection_enabled,
+                                letter_spacing: fragment.letter_spacing,
+                                trailing_spacing: fragment.trailing_spacing,
+                            });
+                            text_hit_regions.len() - 1
+                        })
                 } else {
                     None
                 };
@@ -2324,7 +2333,7 @@ mod tests {
                 .zip(&layout.text)
                 .all(|(region, fragment)| region.node == fragment.node
                     && region.source == fragment.source
-                    && region.range == fragment.range
+                    && region.rendered_range == fragment.range
                     && region.rect == fragment.rect)
         );
         assert_eq!(display.copy_text_nodes, layout.copy_text_nodes);

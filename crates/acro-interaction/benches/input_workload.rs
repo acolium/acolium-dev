@@ -62,6 +62,7 @@ fn build_scene(fragments: usize, overlap_links: bool) -> Scene {
             node,
             source,
             range: TextRange { start: 0, len: 1 },
+            rendered_range: TextRange { start: 0, len: 1 },
             shaped_text: None,
             letter_spacing: 0.0,
             trailing_spacing: 0.0,
@@ -166,6 +167,10 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
             node: NodeId::from_index(0).unwrap(),
             source: source_id,
             range: TextRange {
+                start: 0,
+                len: source.len() as u32,
+            },
+            rendered_range: TextRange {
                 start: 0,
                 len: source.len() as u32,
             },

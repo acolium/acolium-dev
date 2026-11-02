@@ -1,27 +1,26 @@
-# CSS `text-transform` — bounded ASCII uppercase evidence
+# CSS `text-transform` — bounded Unicode 17 uppercase evidence
 
 ## Scope
 
 The current [CSS Text Level 3 Candidate Recommendation Draft](https://www.w3.org/TR/css-text-3/#text-transform-property) defines `text-transform` as inherited, with initial value `none`. The property is presentational: it does not alter underlying content and must not change plain-text copy. The W3C's current published version is the 2026-08-14 Candidate Recommendation Draft.
 
-Acrolium currently supports a narrower subset:
+Acrolium supports a bounded subset:
 
 - `none` and `uppercase`, plus CSS-wide `initial`, `inherit` and `unset`.
-- Uppercase maps only ASCII `a` through `z` to `A` through `Z` in ordinary DOM text before shaping and line planning. Every non-ASCII byte remains unchanged.
-- Original DOM text remains the source for source ranges, selection/copy lookup, and script-visible content. A distinct rendered source is used for display; the unshaped WGPU fallback reads that rendered source.
-- The mapping preserves byte length and every non-ASCII byte. `TextResourcesBuilder::push_transformed_shared()` rejects any rendered string outside that exact mapping, so existing byte offsets remain valid.
-- Retained rendered bytes are reported in `TextResourceStats::rendered_source_bytes` and `TextResourceMemoryStats::rendered_source_capacity_bytes`, and included in `accounted_bytes()`.
-- Text-state input and textarea values and placeholders are not transformed by layout.
+- Ordinary DOM text uses generated Unicode 17.0.0 default per-scalar full uppercase mappings before shaping and line planning. The table is generated with Rust 1.95.0, checks `char::UNICODE_VERSION`, and is checked in so runtime output does not vary with the compiler's Unicode tables. The official [Unicode 17.0.0 UCD](https://www.unicode.org/Public/17.0.0/ucd/) includes `UnicodeData.txt` and `SpecialCasing.txt`; the latter records both multi-character and conditional mappings.
+- Original DOM text remains the source for script-visible content, copy and source selection. Text hit regions carry separate original-source and rendered-source byte ranges. Shaped and fallback caret/selection geometry maps rendered clusters or graphemes back to original source graphemes; several rendered cells from one expansion remain one caret and selection unit. Copy reads the original text.
+- Expansion cells remain atomic at emergency wrapping boundaries such as `overflow-wrap:anywhere` and `word-break:break-all`.
+- A transformed resource retains a rendered string only when the full mapping fits the 4 MiB per-resource and 16 MiB per-collection rendered-byte budgets. Sparse source/rendered checkpoints are retained only when byte mapping requires them and are capped at 1 MiB per collection. If a transformation would exceed any budget, that resource keeps its original source and is not transformed.
+- Text-control values and placeholders are not transformed by layout.
 
-This does not provide full CSS Text Level 3 casing. Non-ASCII Unicode case mappings, conditional or language-specific rules, length-changing mappings, `lowercase`, `capitalize`, `full-width` and `full-size-kana` remain unsupported.
+This is not full CSS Text Level 3 casing. Contextual or language-specific casing and `lowercase`, `capitalize`, `full-width` and `full-size-kana` remain unsupported. The implementation does not claim full CSS Text conformance.
 
 ## Deterministic evidence
 
-- `acro-style` parser coverage accepts the supported keywords case-insensitively and omits unsupported transforms. Cascade coverage checks inherited values, CSS-wide behavior, source order, invalid values and `!important`.
-- `acro-text` coverage verifies original/rendered source access, byte-identical offsets, mapping rejection and retained rendered-byte accounting.
-- `acro-scene` coverage uses a deterministic measurer to prove that uppercase changes measured width, while the original `aﬀ` source remains available to the copy node and link hit geometry remains interactive.
-- The focused scene regression failed before implementation: untransformed width was 16px where the ASCII-uppercase display width was 24px. It passes after implementation.
-- The full local check script passed workspace checks, tests, examples and strict Clippy on Rust 1.95.0. Focused style, text-resource and scene regressions passed. Rust 1.87 was not run for this slice.
+- `acro-style` parser coverage accepts the supported keywords case-insensitively and omits unsupported transforms. Cascade coverage checks inheritance, CSS-wide behavior, source order, invalid values and `!important`.
+- `acro-text` verifies `aßﬀé` → `ASSFFÉ`, source/rendered range mapping, Unicode 17 mapping validation, sparse checkpoints, memory accounting and atomic fallback on crosswalk budget exhaustion.
+- `acro-layout` verifies that an expanded grapheme stays together for both emergency wrap modes. `acro-interaction`, `acro-scene` and `acro-engine` verify shaped and unshaped source caret offsets, selection geometry, original-text copy, rendered display and hit geometry.
+- The targeted six-crate suite passed on Rust 1.87.0 and 1.95.0. `cargo check --workspace --all-targets`, the workspace unit tests, and example tests passed on Rust 1.95.0. Two example tests timed out in one rerun under concurrent load and passed when rerun individually with one test thread. Strict workspace Clippy with `-D warnings` passed.
 - Formatting, `git diff --check` and the no-hosted-CI guard passed. No native screenshot or pixel comparison was obtained, and no allocation, latency or RSS benchmark was run.
 
-The test suite covers the bounded source and interaction contracts; it does not establish full CSS Text conformance or native rendered pixels.
+These tests establish the bounded source and interaction contracts; they do not establish full CSS Text conformance, native rendered pixels or performance improvements.

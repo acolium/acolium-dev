@@ -354,6 +354,34 @@ impl Scene {
     }
 
     #[must_use]
+    pub fn source_range_for_rendered(
+        &self,
+        id: TextResourceId,
+        range: acro_text::TextRange,
+    ) -> Option<acro_text::TextRange> {
+        self.text_sources.source_range_for_rendered(id, range)
+    }
+
+    #[must_use]
+    pub fn rendered_range_for_source(
+        &self,
+        id: TextResourceId,
+        range: acro_text::TextRange,
+    ) -> Option<acro_text::TextRange> {
+        self.text_sources.rendered_range_for_source(id, range)
+    }
+
+    #[must_use]
+    pub fn text_range_mapper_for_rendered(
+        &self,
+        id: TextResourceId,
+        rendered_offset: u32,
+    ) -> Option<acro_text::TextRangeMapper<'_>> {
+        self.text_sources
+            .range_mapper_for_rendered(id, rendered_offset)
+    }
+
+    #[must_use]
     pub fn shaped_text(&self, id: ShapedTextId) -> Option<&ShapedText> {
         self.text_sources.shaped_text(id)
     }
@@ -2927,6 +2955,7 @@ mod tests {
             node: target,
             source,
             range: acro_layout::TextRange { start: 0, len: 6 },
+            rendered_range: acro_layout::TextRange { start: 0, len: 6 },
             shaped_text: None,
             letter_spacing: 0.0,
             trailing_spacing: 0.0,
@@ -3072,6 +3101,7 @@ mod tests {
                 node: target_node,
                 source,
                 range: acro_layout::TextRange { start: 0, len: 12 },
+                rendered_range: acro_layout::TextRange { start: 0, len: 12 },
                 shaped_text: None,
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
@@ -3166,6 +3196,7 @@ mod tests {
                 node: target_node,
                 source,
                 range: acro_layout::TextRange { start: 0, len: 12 },
+                rendered_range: acro_layout::TextRange { start: 0, len: 12 },
                 shaped_text: None,
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
@@ -3216,6 +3247,7 @@ mod tests {
                 node: target_node,
                 source,
                 range: acro_layout::TextRange { start: 0, len: 6 },
+                rendered_range: acro_layout::TextRange { start: 0, len: 6 },
                 shaped_text: None,
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
@@ -3405,6 +3437,7 @@ mod tests {
                 node: NodeId::from_index(5).unwrap(),
                 source,
                 range: acro_layout::TextRange { start: 0, len: 6 },
+                rendered_range: acro_layout::TextRange { start: 0, len: 6 },
                 shaped_text: None,
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
@@ -3741,6 +3774,7 @@ mod tests {
                 node: NodeId::from_index(0).unwrap(),
                 source,
                 range: acro_layout::TextRange { start: 0, len: 4 },
+                rendered_range: acro_layout::TextRange { start: 0, len: 4 },
                 shaped_text: None,
                 letter_spacing: 0.0,
                 trailing_spacing: 0.0,
@@ -3883,13 +3917,13 @@ mod tests {
         .unwrap();
         let fragment = layout.text.first().expect("text fragment exists");
 
-        assert_eq!(fragment.rect.size.width, 24.0);
+        assert_eq!(fragment.rect.size.width, 32.0);
         assert_eq!(fragment.range.start, 0);
-        assert_eq!(fragment.range.len, 4);
+        assert_eq!(fragment.range.len, 3);
         assert_eq!(layout.text_sources.source(fragment.source), Some("aﬀ"));
         assert_eq!(
             layout.text_sources.rendered_source(fragment.source),
-            Some("Aﬀ")
+            Some("AFF")
         );
         let copy = layout
             .copy_text_nodes
@@ -3899,9 +3933,12 @@ mod tests {
         assert_eq!(layout.text_sources.source(copy.source), Some("aﬀ"));
 
         let mut scene = Scene::default();
-        scene.replace(&build_display_list(&layout));
+        let display = build_display_list(&layout);
+        assert_eq!(display.text_hit_regions[0].range.len, 4);
+        assert_eq!(display.text_hit_regions[0].rendered_range.len, 3);
+        scene.replace(&display);
         assert_eq!(scene.text_source(fragment.source), Some("aﬀ"));
-        assert_eq!(scene.rendered_text_source(fragment.source), Some("Aﬀ"));
+        assert_eq!(scene.rendered_text_source(fragment.source), Some("AFF"));
         let point = Point::new(
             fragment.rect.origin.x + fragment.rect.size.width * 0.75,
             fragment.rect.origin.y + 1.0,

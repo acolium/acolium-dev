@@ -2312,19 +2312,15 @@ fn layout_document_with_tab_refinement_limit(
                             flow.flush_pending_margin();
                             flow.mark_block_content();
                         }
-                        let rendered_text = (style.text_transform
-                            == acro_style::TextTransform::Uppercase
-                            && text.bytes().any(|byte| byte.is_ascii_lowercase()))
-                        .then(|| Arc::<str>::from(text.to_ascii_uppercase()));
-                        let source = if let Some(rendered_text) = &rendered_text {
-                            text_sources.push_transformed_shared(
-                                Arc::clone(text),
-                                Arc::clone(rendered_text),
-                            )
-                        } else {
-                            text_sources.push_shared(Arc::clone(text))
-                        }
-                        .map_err(|_| LayoutError::TooManyTextResources)?;
+                        let (source, rendered_text) =
+                            if style.text_transform == acro_style::TextTransform::Uppercase {
+                                text_sources.push_uppercase_shared(Arc::clone(text))
+                            } else {
+                                text_sources
+                                    .push_shared(Arc::clone(text))
+                                    .map(|source| (source, None))
+                            }
+                            .map_err(|_| LayoutError::TooManyTextResources)?;
                         if style.visibility == Visibility::Visible {
                             output.copy_text_nodes.push(CopyTextNode {
                                 node: node_id,
@@ -5894,6 +5890,9 @@ fn layout_text(
         &mut scratch.prepared_segments,
         &mut scratch.space_width,
     )?;
+    if text_resources.has_crosswalk(source) {
+        merge_case_expansion_clusters(source, text_resources, &mut scratch.cluster_metrics)?;
+    }
 
     let first_boundary_unit = first_letter_spacing_unit(text, &scratch.cluster_metrics, &bidi);
     if preserves_whitespace || flow.pending_space || starts_with_collapsible_text(text) {
@@ -7451,6 +7450,67 @@ fn find_prepared_segment(
                 && prepared.end == segment.end
                 && prepared.direction == segment.direction
         })
+}
+
+fn merge_case_expansion_clusters(
+    source: TextResourceId,
+    text_resources: &TextResourcesBuilder,
+    metrics: &mut Vec<ShapedClusterMetric>,
+) -> Result<(), LayoutError> {
+    if metrics.len() < 2 {
+        return Ok(());
+    }
+    let mut mapper = text_resources
+        .range_mapper_for_rendered(source, metrics[0].range.start)
+        .ok_or(LayoutError::InvalidTextMetrics)?;
+    let mut write = 0usize;
+    let mut previous_source_range = None;
+    let mut previous_rendered_end = 0u32;
+    for read in 0..metrics.len() {
+        let current = metrics[read];
+        let source_range = mapper
+            .source_range_for_rendered(current.range)
+            .ok_or(LayoutError::InvalidTextMetrics)?;
+        let can_merge = write.checked_sub(1).is_some_and(|index| {
+            let previous = metrics[index];
+            current.range.len > 0
+                && current.range.start == previous_rendered_end
+                && previous_source_range == Some(source_range)
+                && current.advance.is_finite()
+                && previous.advance.is_finite()
+        });
+        if can_merge {
+            let previous_index = write
+                .checked_sub(1)
+                .ok_or(LayoutError::InvalidTextMetrics)?;
+            let previous = &mut metrics[previous_index];
+            let combined_advance = previous.advance + current.advance;
+            let combined_end = current
+                .range
+                .start
+                .checked_add(current.range.len)
+                .ok_or(LayoutError::InvalidTextMetrics)?;
+            let combined_len = combined_end
+                .checked_sub(previous.range.start)
+                .ok_or(LayoutError::InvalidTextMetrics)?;
+            if !combined_advance.is_finite() {
+                return Err(LayoutError::InvalidTextMetrics);
+            }
+            previous.range.len = combined_len;
+            previous.advance = combined_advance;
+        } else {
+            metrics[write] = current;
+            write += 1;
+            previous_source_range = Some(source_range);
+        }
+        previous_rendered_end = current
+            .range
+            .start
+            .checked_add(current.range.len)
+            .ok_or(LayoutError::InvalidTextMetrics)?;
+    }
+    metrics.truncate(write);
+    Ok(())
 }
 
 fn first_letter_spacing_unit(
@@ -13520,6 +13580,27 @@ mod tests {
                 TextRange { start: 3, len: 2 }
             ]
         );
+    }
+
+    #[test]
+    fn uppercase_expansions_remain_atomic_for_anywhere_and_break_all_wrapping() {
+        for wrapping in ["overflow-wrap:anywhere", "word-break:break-all"] {
+            let markup =
+                format!("<div style='width:8px;text-transform:uppercase;{wrapping}'>ﬀ</div>");
+            let document = parse(&markup).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(40.0, 40.0), &FixedMeasurer).unwrap();
+
+            assert_eq!(layout.text.len(), 1, "{wrapping}");
+            let fragment = &layout.text[0];
+            assert_eq!(fragment.range, TextRange { start: 0, len: 2 });
+            assert_eq!(layout.text_sources.source(fragment.source), Some("ﬀ"));
+            assert_eq!(
+                layout.text_sources.rendered_source(fragment.source),
+                Some("FF")
+            );
+        }
     }
 
     #[test]

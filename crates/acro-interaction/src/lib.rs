@@ -2627,7 +2627,7 @@ fn text_caret_for_region_with_policy(
     let source = scene.text_source(region.source)?;
     let start = region.range.start as usize;
     let end = start.checked_add(region.range.len as usize)?;
-    let text = source.get(start..end)?;
+    source.get(start..end)?;
     let local_x = (point.x - region.rect.origin.x).clamp(0.0, region.rect.size.width);
     let offset = if region.trailing_spacing != 0.0 && local_x >= region.rect.size.width {
         Some(end)
@@ -2635,17 +2635,16 @@ fn text_caret_for_region_with_policy(
         region
             .shaped_text
             .and_then(|shaped_id| scene.shaped_text(shaped_id))
-            .and_then(|shaped| shaped_caret_offset(shaped, region.range, local_x))
-            .or_else(|| {
-                fallback_caret_offset(
-                    text,
-                    start,
-                    region.rect.size.width,
+            .and_then(|shaped| {
+                shaped_source_caret_offset(
+                    scene,
+                    region.source,
+                    region.rendered_range,
+                    shaped,
                     local_x,
-                    region.letter_spacing,
-                    region.trailing_spacing,
                 )
             })
+            .or_else(|| fallback_source_caret_offset(scene, region, local_x))
     }?;
     let offset = nearest_grapheme_boundary(source, offset, start, end)?;
     let offset = u32::try_from(offset).ok()?;
@@ -2658,6 +2657,54 @@ fn text_caret_for_region_with_policy(
         },
         region.rect.origin.y,
     ))
+}
+
+fn shaped_source_caret_offset(
+    scene: &Scene,
+    source: acro_text::TextResourceId,
+    rendered_range: TextRange,
+    shaped: &ShapedText,
+    x: f32,
+) -> Option<usize> {
+    let mut nearest = None;
+    visit_shaped_source_cells(scene, source, rendered_range, shaped, |cell| {
+        let start = cell.range.start as usize;
+        let end = start.saturating_add(cell.range.len as usize);
+        let (left_offset, right_offset) = if cell.rtl { (end, start) } else { (start, end) };
+        consider_caret(&mut nearest, cell.left, left_offset, x);
+        consider_caret(&mut nearest, cell.right, right_offset, x);
+        false
+    });
+    nearest.map(|(_, offset)| offset)
+}
+
+fn fallback_source_caret_offset(
+    scene: &Scene,
+    region: &acro_paint::TextHitRegion,
+    x: f32,
+) -> Option<usize> {
+    let mut nearest = None;
+    visit_fallback_source_cells(
+        scene,
+        region.source,
+        region.range,
+        region.rendered_range,
+        region.rect.size.width - region.trailing_spacing.max(0.0),
+        region.letter_spacing,
+        |range, left, right, is_end| {
+            let start = range.start as usize;
+            let end = start.saturating_add(range.len as usize);
+            consider_caret(&mut nearest, left, start, x);
+            consider_caret(
+                &mut nearest,
+                right + if is_end { region.trailing_spacing } else { 0.0 },
+                end,
+                x,
+            );
+            false
+        },
+    );
+    nearest.map(|(_, offset)| offset)
 }
 
 fn nearest_grapheme_boundary(
@@ -2787,6 +2834,228 @@ fn visit_caret_stops(scene: &Scene, mut visit: impl FnMut(CaretStop) -> bool) ->
     false
 }
 
+#[derive(Clone, Copy)]
+struct ShapedSourceCell {
+    range: TextRange,
+    left: f32,
+    right: f32,
+    rtl: bool,
+    rendered_end: usize,
+}
+
+fn visit_shaped_source_cells(
+    scene: &Scene,
+    source: acro_text::TextResourceId,
+    rendered_range: TextRange,
+    shaped: &ShapedText,
+    mut visit: impl FnMut(ShapedSourceCell) -> bool,
+) -> bool {
+    let rendered_start = rendered_range.start as usize;
+    let Some(rendered_end) = rendered_start.checked_add(rendered_range.len as usize) else {
+        return false;
+    };
+    let mut pending: Option<ShapedSourceCell> = None;
+    let mut run_origin = 0.0;
+    for run in &shaped.runs {
+        let run_advance = run
+            .glyphs
+            .iter()
+            .map(|glyph| glyph.x_advance.abs())
+            .sum::<f32>();
+        let rtl = run.direction == TextDirection::RightToLeft;
+        let mut cursor = if rtl {
+            run_origin + run_advance
+        } else {
+            run_origin
+        };
+        let mut index = 0;
+        while index < run.glyphs.len() {
+            let cluster = run.glyphs[index].cluster;
+            let mut advance = 0.0;
+            while index < run.glyphs.len()
+                && run.glyphs[index].cluster.start == cluster.start
+                && run.glyphs[index].cluster.len == cluster.len
+            {
+                advance += run.glyphs[index].x_advance.abs();
+                index += 1;
+            }
+            if cluster.len == 0 {
+                cursor += if rtl { -advance } else { advance };
+                continue;
+            }
+            let (left, right) = if rtl {
+                let right = cursor;
+                cursor -= advance;
+                (cursor, right)
+            } else {
+                let left = cursor;
+                cursor += advance;
+                (left, cursor)
+            };
+            let local_start = cluster.start as usize;
+            let local_end = local_start.checked_add(cluster.len as usize);
+            let Some(local_end) = local_end.filter(|end| *end <= rendered_range.len as usize)
+            else {
+                continue;
+            };
+            let absolute_start = rendered_start.checked_add(local_start);
+            let absolute_end = rendered_start.checked_add(local_end);
+            let (Some(absolute_start), Some(absolute_end)) = (absolute_start, absolute_end) else {
+                continue;
+            };
+            if absolute_start < rendered_start || absolute_end > rendered_end {
+                continue;
+            }
+            let Ok(absolute_start) = u32::try_from(absolute_start) else {
+                continue;
+            };
+            let Some(source_range) = scene.source_range_for_rendered(
+                source,
+                TextRange {
+                    start: absolute_start,
+                    len: cluster.len,
+                },
+            ) else {
+                continue;
+            };
+            let current = ShapedSourceCell {
+                range: source_range,
+                left,
+                right,
+                rtl,
+                rendered_end: absolute_end,
+            };
+            match pending {
+                Some(previous)
+                    if previous.range == current.range && previous.rtl == current.rtl =>
+                {
+                    pending = Some(ShapedSourceCell {
+                        left: previous.left.min(current.left),
+                        right: previous.right.max(current.right),
+                        rendered_end: previous.rendered_end.max(current.rendered_end),
+                        ..previous
+                    });
+                }
+                Some(previous) => {
+                    if visit(previous) {
+                        return true;
+                    }
+                    pending = Some(current);
+                }
+                None => pending = Some(current),
+            }
+        }
+        run_origin += run_advance;
+    }
+    pending.is_some_and(visit)
+}
+
+#[derive(Clone, Copy)]
+struct FallbackSourceCell {
+    range: TextRange,
+    left: f32,
+    right: f32,
+    rendered_end: usize,
+}
+
+fn visit_fallback_source_cells(
+    scene: &Scene,
+    source: acro_text::TextResourceId,
+    source_range: TextRange,
+    rendered_range: TextRange,
+    width: f32,
+    letter_spacing: f32,
+    mut visit: impl FnMut(TextRange, f32, f32, bool) -> bool,
+) -> bool {
+    let Some(rendered) = scene.rendered_text_source(source) else {
+        return false;
+    };
+    let rendered_start = rendered_range.start as usize;
+    let Some(rendered_end) = rendered_start.checked_add(rendered_range.len as usize) else {
+        return false;
+    };
+    let Some(text) = rendered.get(rendered_start..rendered_end) else {
+        return false;
+    };
+    let Some(mut mapper) = scene.text_range_mapper_for_rendered(source, rendered_range.start)
+    else {
+        return false;
+    };
+    let visible_count = text
+        .graphemes(true)
+        .filter(|grapheme| !is_zero_width_formatting_text(grapheme))
+        .count();
+    if visible_count == 0 {
+        return false;
+    }
+    let spacing = if letter_spacing.is_finite() {
+        letter_spacing
+    } else {
+        0.0
+    };
+    let base_width = ((width - spacing * visible_count.saturating_sub(1) as f32)
+        / visible_count as f32)
+        .max(0.0);
+    let mut x = 0.0;
+    let mut visible_index = 0usize;
+    let mut rendered_cursor = rendered_start;
+    let mut pending: Option<FallbackSourceCell> = None;
+    for grapheme in text.graphemes(true) {
+        let rendered_cell_start = rendered_cursor;
+        let rendered_cell_end = rendered_cell_start + grapheme.len();
+        rendered_cursor = rendered_cell_end;
+        let Some(source_cell) = mapper.source_range_for_rendered(TextRange {
+            start: u32::try_from(rendered_cell_start).unwrap_or(u32::MAX),
+            len: u32::try_from(grapheme.len()).unwrap_or(u32::MAX),
+        }) else {
+            continue;
+        };
+        let (left, right) = if is_zero_width_formatting_text(grapheme) {
+            (x, x)
+        } else {
+            let left = x;
+            let mut right = left + base_width;
+            if visible_index + 1 < visible_count {
+                right += spacing;
+            }
+            x = right;
+            visible_index += 1;
+            (left, right)
+        };
+        let current = FallbackSourceCell {
+            range: source_cell,
+            left,
+            right,
+            rendered_end: rendered_cell_end,
+        };
+        match pending {
+            Some(previous) if previous.range == current.range => {
+                pending = Some(FallbackSourceCell {
+                    left: previous.left.min(current.left),
+                    right: previous.right.max(current.right),
+                    rendered_end: current.rendered_end,
+                    ..previous
+                });
+            }
+            Some(previous) => {
+                let is_end = previous.rendered_end == rendered_end;
+                if visit(previous.range, previous.left, previous.right, is_end) {
+                    return true;
+                }
+                pending = Some(current);
+            }
+            None => pending = Some(current),
+        }
+    }
+    if let Some(pending) = pending {
+        let source_end = source_range.start as usize + source_range.len as usize;
+        let is_end = pending.rendered_end == rendered_end
+            && pending.range.start as usize + pending.range.len as usize == source_end;
+        return visit(pending.range, pending.left, pending.right, is_end);
+    }
+    false
+}
+
 fn visit_caret_stops_in_region(
     scene: &Scene,
     region_index: usize,
@@ -2806,65 +3075,35 @@ fn visit_caret_stops_in_region(
     if source.get(range_start..range_end).is_none() {
         return false;
     }
+    let rendered_start = region.rendered_range.start as usize;
+    let Some(rendered_end) = rendered_start.checked_add(region.rendered_range.len as usize) else {
+        return false;
+    };
+    let Some(rendered_source) = scene.rendered_text_source(region.source) else {
+        return false;
+    };
+    if rendered_source.get(rendered_start..rendered_end).is_none() {
+        return false;
+    }
     if let Some(shaped) = region.shaped_text.and_then(|id| scene.shaped_text(id)) {
-        let mut run_origin = 0.0;
-        for run in &shaped.runs {
-            let run_advance = run
-                .glyphs
-                .iter()
-                .map(|glyph| glyph.x_advance.abs())
-                .sum::<f32>();
-            let rtl = run.direction == TextDirection::RightToLeft;
-            let mut cursor = if rtl {
-                run_origin + run_advance
-            } else {
-                run_origin
-            };
-            let mut index = 0;
-            while index < run.glyphs.len() {
-                let cluster = run.glyphs[index].cluster;
-                let mut advance = 0.0;
-                while index < run.glyphs.len()
-                    && run.glyphs[index].cluster.start == cluster.start
-                    && run.glyphs[index].cluster.len == cluster.len
-                {
-                    advance += run.glyphs[index].x_advance.abs();
-                    index += 1;
+        visit_shaped_source_cells(
+            scene,
+            region.source,
+            region.rendered_range,
+            shaped,
+            |cell| {
+                let start = cell.range.start as usize;
+                let end = start.saturating_add(cell.range.len as usize);
+                if start < range_start || end > range_end || start >= end {
+                    return false;
                 }
-                if cluster.len == 0 {
-                    cursor += if rtl { -advance } else { advance };
-                    continue;
-                }
-                let (left, right) = if rtl {
-                    let right = cursor;
-                    cursor -= advance;
-                    (cursor, right)
-                } else {
-                    let left = cursor;
-                    cursor += advance;
-                    (left, cursor)
-                };
-                let raw_start = range_start.saturating_add(cluster.start as usize);
-                let raw_end = raw_start.saturating_add(cluster.len as usize);
-                if raw_start < range_start
-                    || raw_end > range_end
-                    || !source.is_char_boundary(raw_start)
-                    || !source.is_char_boundary(raw_end)
-                {
-                    continue;
-                }
-                // Shaping clusters are the caret unit here and must be grapheme-safe.
-                let (start, end) = (raw_start, raw_end);
-                if start >= end {
-                    continue;
-                }
-                let start_x = region.rect.origin.x + if rtl { right } else { left };
+                let start_x = region.rect.origin.x + if cell.rtl { cell.right } else { cell.left };
                 let end_x = region.rect.origin.x
-                    + if rtl {
-                        left
+                    + if cell.rtl {
+                        cell.left
                     } else {
-                        right
-                            + if raw_end == range_end {
+                        cell.right
+                            + if cell.rendered_end == rendered_end {
                                 region.trailing_spacing
                             } else {
                                 0.0
@@ -2894,23 +3133,21 @@ fn visit_caret_stops_in_region(
                         return true;
                     }
                 }
-            }
-            run_origin += run_advance;
-        }
+                false
+            },
+        )
     } else {
-        let text = &source[range_start..range_end];
-        return visit_fallback_grapheme_cells(
-            text,
-            range_start,
+        visit_fallback_source_cells(
+            scene,
+            region.source,
+            region.range,
+            region.rendered_range,
             region.rect.size.width - region.trailing_spacing.max(0.0),
             region.letter_spacing,
-            |start, end, left, right| {
-                let right = right
-                    + if end == range_end {
-                        region.trailing_spacing
-                    } else {
-                        0.0
-                    };
+            |cell_range, left, right, is_end| {
+                let start = cell_range.start as usize;
+                let end = start.saturating_add(cell_range.len as usize);
+                let right = right + if is_end { region.trailing_spacing } else { 0.0 };
                 for (offset, x) in [(start, left), (end, right)] {
                     let x = region.rect.origin.x + x;
                     if x.is_finite()
@@ -2938,9 +3175,8 @@ fn visit_caret_stops_in_region(
                 }
                 false
             },
-        );
+        )
     }
-    false
 }
 
 fn caret_stop_is_visible(region: &acro_paint::TextHitRegion, x: f32) -> bool {
@@ -3604,79 +3840,54 @@ fn selection_rect_for_region(
     selected_start: usize,
     selected_end: usize,
 ) -> Option<Rect> {
-    let source = scene.text_source(region.source)?;
-    let start = region.range.start as usize;
-    let end = start.checked_add(region.range.len as usize)?;
-    let text = source.get(start..end)?;
+    let rendered = scene.rendered_text_source(region.source)?;
+    let rendered_start = region.rendered_range.start as usize;
+    let rendered_end = rendered_start.checked_add(region.rendered_range.len as usize)?;
+    rendered.get(rendered_start..rendered_end)?;
     let mut min_x = f32::INFINITY;
     let mut max_x = f32::NEG_INFINITY;
     if let Some(shaped) = region.shaped_text.and_then(|id| scene.shaped_text(id)) {
-        let mut run_origin = 0.0;
-        for run in &shaped.runs {
-            let run_advance = run
-                .glyphs
-                .iter()
-                .map(|glyph| glyph.x_advance.abs())
-                .sum::<f32>();
-            let rtl = run.direction == TextDirection::RightToLeft;
-            let mut cursor = if rtl {
-                run_origin + run_advance
-            } else {
-                run_origin
-            };
-            let mut index = 0;
-            while index < run.glyphs.len() {
-                let glyph = run.glyphs[index];
-                let cluster = glyph.cluster;
-                let mut advance = 0.0;
-                while index < run.glyphs.len()
-                    && run.glyphs[index].cluster.start == cluster.start
-                    && run.glyphs[index].cluster.len == cluster.len
-                {
-                    advance += run.glyphs[index].x_advance.abs();
-                    index += 1;
-                }
-                if cluster.len == 0 {
-                    cursor += if rtl { -advance } else { advance };
-                    continue;
-                }
-                let (left, right) = if rtl {
-                    let right = cursor;
-                    cursor -= advance;
-                    (cursor, right)
-                } else {
-                    let left = cursor;
-                    cursor += advance;
-                    (left, cursor)
-                };
-                let cluster_start = start + cluster.start as usize;
-                let cluster_end = cluster_start.saturating_add(cluster.len as usize);
-                if cluster_start < selected_end && selected_start < cluster_end {
-                    min_x = min_x.min(left);
+        visit_shaped_source_cells(
+            scene,
+            region.source,
+            region.rendered_range,
+            shaped,
+            |cell| {
+                let source_start = cell.range.start as usize;
+                let source_end = source_start.saturating_add(cell.range.len as usize);
+                if source_start < selected_end && selected_start < source_end {
+                    min_x = min_x.min(cell.left);
                     max_x = max_x.max(
-                        right
-                            + if cluster_end == end {
+                        cell.right
+                            + if cell.rendered_end == rendered_end
+                                && source_end
+                                    == region.range.start as usize + region.range.len as usize
+                            {
                                 region.trailing_spacing.max(0.0)
                             } else {
                                 0.0
                             },
                     );
                 }
-            }
-            run_origin += run_advance;
-        }
+                false
+            },
+        );
     } else {
-        visit_fallback_grapheme_cells(
-            text,
-            start,
+        visit_fallback_source_cells(
+            scene,
+            region.source,
+            region.range,
+            region.rendered_range,
             region.rect.size.width - region.trailing_spacing.max(0.0),
             region.letter_spacing,
-            |cell_start, cell_end, left, right| {
+            |cell_range, left, right, is_end| {
+                let cell_start = cell_range.start as usize;
+                let cell_end = cell_start.saturating_add(cell_range.len as usize);
                 if cell_start < selected_end && selected_start < cell_end {
                     min_x = min_x.min(left);
                     max_x = max_x.max(
                         right
-                            + if cell_end == end {
+                            + if is_end && cell_end == selected_end {
                                 region.trailing_spacing.max(0.0)
                             } else {
                                 0.0
@@ -3840,6 +4051,10 @@ mod tests {
                         start: 0,
                         len: u32::try_from(text.len()).unwrap(),
                     },
+                    rendered_range: TextRange {
+                        start: 0,
+                        len: u32::try_from(text.len()).unwrap(),
+                    },
                     shaped_text: None,
                     rect: *rect,
                     clip_rect: None,
@@ -3879,6 +4094,10 @@ mod tests {
                     start: 0,
                     len: text.len() as u32,
                 },
+                rendered_range: TextRange {
+                    start: 0,
+                    len: text.len() as u32,
+                },
                 shaped_text: None,
                 rect: Rect::new(0.0, 0.0, width, 10.0),
                 clip_rect: None,
@@ -3909,6 +4128,10 @@ mod tests {
                 node,
                 source,
                 range: TextRange {
+                    start: *start,
+                    len: *len,
+                },
+                rendered_range: TextRange {
                     start: *start,
                     len: *len,
                 },
@@ -4564,6 +4787,7 @@ mod tests {
                 node: text_node,
                 source: text_source,
                 range: TextRange { start: 0, len: 5 },
+                rendered_range: TextRange { start: 0, len: 5 },
                 shaped_text: None,
                 rect: text_rect,
                 clip_rect: None,
@@ -5229,6 +5453,7 @@ mod tests {
                 node,
                 source,
                 range: TextRange { start: 0, len: 1 },
+                rendered_range: TextRange { start: 0, len: 1 },
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 12.0, 10.0),
                 clip_rect: None,
@@ -5323,6 +5548,7 @@ mod tests {
                 node,
                 source,
                 range: TextRange { start: 0, len: 2 },
+                rendered_range: TextRange { start: 0, len: 2 },
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 24.0, 10.0),
                 clip_rect: None,
@@ -5713,6 +5939,7 @@ mod tests {
                 node: NodeId::from_index(0).unwrap(),
                 source,
                 range: TextRange { start: 0, len: 4 },
+                rendered_range: TextRange { start: 0, len: 4 },
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
                 clip_rect: None,
@@ -5820,6 +6047,7 @@ mod tests {
                     node,
                     source,
                     range: TextRange { start: 5, len: 2 },
+                    rendered_range: TextRange { start: 5, len: 2 },
                     shaped_text: Some(ltr_shaped),
                     rect: Rect::new(0.0, 0.0, 20.0, 10.0),
                     clip_rect: None,
@@ -5833,6 +6061,7 @@ mod tests {
                     node,
                     source,
                     range: TextRange { start: 0, len: 4 },
+                    rendered_range: TextRange { start: 0, len: 4 },
                     shaped_text: Some(rtl_shaped),
                     rect: Rect::new(20.0, 0.0, 40.0, 10.0),
                     clip_rect: None,
@@ -5911,6 +6140,7 @@ mod tests {
                 node: NodeId::from_index(0).unwrap(),
                 source,
                 range: TextRange { start: 0, len: 2 },
+                rendered_range: TextRange { start: 0, len: 2 },
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
                 clip_rect: None,
@@ -5957,6 +6187,107 @@ mod tests {
         assert!(controller.move_caret(&scene, TextNavigationKey::ArrowRight, false));
         assert_eq!(controller.focused_position().unwrap().offset, 2);
         assert!(!controller.move_caret(&scene, TextNavigationKey::ArrowRight, false));
+    }
+
+    #[test]
+    fn shaped_uppercase_expansion_keeps_source_caret_and_selection_atomic() {
+        let original: Arc<str> = Arc::from("ﬀ");
+        let mut resources = TextResourcesBuilder::default();
+        let (source, rendered) = resources
+            .push_uppercase_shared(Arc::clone(&original))
+            .unwrap();
+        assert_eq!(rendered.as_deref(), Some("FF"));
+        let shaped = resources
+            .push_shaped(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1).unwrap(),
+                    direction: TextDirection::LeftToRight,
+                    source_range: TextRange { start: 0, len: 2 },
+                    glyphs: vec![
+                        ShapedGlyph {
+                            glyph_id: 3,
+                            cluster: TextRange { start: 0, len: 1 },
+                            x_advance: 10.0,
+                            x_offset: 0.0,
+                            y_offset: 0.0,
+                        },
+                        ShapedGlyph {
+                            glyph_id: 4,
+                            cluster: TextRange { start: 1, len: 1 },
+                            x_advance: 10.0,
+                            x_offset: 0.0,
+                            y_offset: 0.0,
+                        },
+                    ],
+                }],
+                advance: 20.0,
+                line_height: 10.0,
+                ascent: 8.0,
+                descent: 2.0,
+                primary_ascent: 8.0,
+                primary_descent: 2.0,
+            }))
+            .unwrap();
+        let node = NodeId::from_index(0).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node,
+                source,
+                range: TextRange { start: 0, len: 3 },
+                rendered_range: TextRange { start: 0, len: 2 },
+                shaped_text: Some(shaped),
+                rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                cursor: Cursor::Auto,
+                selection_enabled: true,
+                letter_spacing: 0.0,
+                trailing_spacing: 0.0,
+            }],
+            copy_text_nodes: vec![CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: 0,
+                selection_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+
+        let offsets = [
+            hit_text_position(&scene, viewport(), Point::new(1.0, 5.0))
+                .unwrap()
+                .offset,
+            hit_text_position(&scene, viewport(), Point::new(19.0, 5.0))
+                .unwrap()
+                .offset,
+        ];
+        assert_eq!(offsets, [0, 3]);
+
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+        );
+        controller.pointer_moved(&scene, viewport(), Point::new(19.0, 5.0));
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(19.0, 5.0),
+            false,
+        );
+        assert_eq!(controller.selection().unwrap().anchor.offset, 0);
+        assert_eq!(controller.selection().unwrap().focus.offset, 3);
+        assert_eq!(controller.copy_selection(&scene).as_deref(), Some("ﬀ"));
+        assert_eq!(
+            controller.selection_rects(),
+            &[Rect::new(0.0, 0.0, 20.0, 10.0)]
+        );
     }
 
     #[test]
@@ -6908,6 +7239,7 @@ mod tests {
                 node,
                 source,
                 range: TextRange { start: 0, len: 4 },
+                rendered_range: TextRange { start: 0, len: 4 },
                 shaped_text: None,
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
                 clip_rect: None,
