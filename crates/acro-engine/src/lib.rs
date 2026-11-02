@@ -2225,6 +2225,46 @@ mod tests {
     }
 
     #[test]
+    fn uppercase_grapheme_boundary_change_keeps_source_selection_and_copy() {
+        let original = "α\u{0345}";
+        let output = render_html(
+            &format!("<p style='text-transform:uppercase'>{original}</p>"),
+            Size::new(80.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let region = scene.text_hit_regions().first().unwrap();
+        assert_eq!(scene.text_source(region.source), Some(original));
+        assert_eq!(scene.rendered_text_source(region.source), Some("ΑΙ"));
+        assert_eq!(region.range, acro_layout::TextRange { start: 0, len: 4 });
+        assert_eq!(
+            region.rendered_range,
+            acro_layout::TextRange { start: 0, len: 4 }
+        );
+
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 80.0, 40.0), Point::default());
+        let start = Point::new(region.rect.origin.x + 1.0, region.rect.origin.y + 5.0);
+        let end = Point::new(
+            region.rect.origin.x + region.rect.size.width - 1.0,
+            region.rect.origin.y + 5.0,
+        );
+        let mut selection = TextSelectionController::default();
+        selection.pointer_down(&scene, viewport, PointerButton::Primary, start, false);
+        selection.pointer_moved(&scene, viewport, end);
+        selection.pointer_up(&scene, viewport, PointerButton::Primary, end, false);
+
+        let selection_range = selection.selection().expect("text selected");
+        assert_eq!(selection_range.anchor.offset, 0);
+        assert_eq!(selection_range.focus.offset, 4);
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some(original));
+        let rects = selection.selection_rects();
+        assert_eq!(rects.len(), 1);
+        assert_eq!(rects[0].size.width, region.rect.size.width);
+    }
+
+    #[test]
     fn retained_scene_selection_crosses_inline_wrappers_and_mixed_direction_text() {
         let output = render_html(
             "<p>before <span>inside <b>bold</b></span> עברית mixed <i>tail</i></p>",

@@ -13583,23 +13583,33 @@ mod tests {
     }
 
     #[test]
-    fn uppercase_expansions_remain_atomic_for_anywhere_and_break_all_wrapping() {
-        for wrapping in ["overflow-wrap:anywhere", "word-break:break-all"] {
-            let markup =
-                format!("<div style='width:8px;text-transform:uppercase;{wrapping}'>ﬀ</div>");
-            let document = parse(&markup).unwrap();
-            let styles = compute_styles(&document);
-            let layout =
-                layout_document(&document, &styles, Size::new(40.0, 40.0), &FixedMeasurer).unwrap();
+    fn uppercase_grapheme_changes_remain_atomic_for_anywhere_and_break_all_wrapping() {
+        for (original, rendered, rendered_len) in [("ﬀ", "FF", 2), ("α\u{0345}", "ΑΙ", 4)] {
+            for wrapping in ["overflow-wrap:anywhere", "word-break:break-all"] {
+                let markup = format!(
+                    "<div style='width:8px;text-transform:uppercase;{wrapping}'>{original}</div>"
+                );
+                let document = parse(&markup).unwrap();
+                let styles = compute_styles(&document);
+                let layout =
+                    layout_document(&document, &styles, Size::new(40.0, 40.0), &FixedMeasurer)
+                        .unwrap();
 
-            assert_eq!(layout.text.len(), 1, "{wrapping}");
-            let fragment = &layout.text[0];
-            assert_eq!(fragment.range, TextRange { start: 0, len: 2 });
-            assert_eq!(layout.text_sources.source(fragment.source), Some("ﬀ"));
-            assert_eq!(
-                layout.text_sources.rendered_source(fragment.source),
-                Some("FF")
-            );
+                assert_eq!(layout.text.len(), 1, "{original}, {wrapping}");
+                let fragment = &layout.text[0];
+                assert_eq!(
+                    fragment.range,
+                    TextRange {
+                        start: 0,
+                        len: rendered_len
+                    }
+                );
+                assert_eq!(layout.text_sources.source(fragment.source), Some(original));
+                assert_eq!(
+                    layout.text_sources.rendered_source(fragment.source),
+                    Some(rendered)
+                );
+            }
         }
     }
 

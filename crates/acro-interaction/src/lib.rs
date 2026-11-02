@@ -6190,30 +6190,30 @@ mod tests {
     }
 
     #[test]
-    fn shaped_uppercase_expansion_keeps_source_caret_and_selection_atomic() {
-        let original: Arc<str> = Arc::from("ﬀ");
+    fn shaped_uppercase_grapheme_boundary_changes_keep_selection_atomic() {
+        let original: Arc<str> = Arc::from("α\u{0345}");
         let mut resources = TextResourcesBuilder::default();
         let (source, rendered) = resources
             .push_uppercase_shared(Arc::clone(&original))
             .unwrap();
-        assert_eq!(rendered.as_deref(), Some("FF"));
+        assert_eq!(rendered.as_deref(), Some("ΑΙ"));
         let shaped = resources
             .push_shaped(Arc::new(ShapedText {
                 runs: vec![ShapedRun {
                     font_face: FontFaceId::new(1).unwrap(),
                     direction: TextDirection::LeftToRight,
-                    source_range: TextRange { start: 0, len: 2 },
+                    source_range: TextRange { start: 0, len: 4 },
                     glyphs: vec![
                         ShapedGlyph {
                             glyph_id: 3,
-                            cluster: TextRange { start: 0, len: 1 },
+                            cluster: TextRange { start: 0, len: 2 },
                             x_advance: 10.0,
                             x_offset: 0.0,
                             y_offset: 0.0,
                         },
                         ShapedGlyph {
                             glyph_id: 4,
-                            cluster: TextRange { start: 1, len: 1 },
+                            cluster: TextRange { start: 2, len: 2 },
                             x_advance: 10.0,
                             x_offset: 0.0,
                             y_offset: 0.0,
@@ -6235,8 +6235,8 @@ mod tests {
             text_hit_regions: vec![TextHitRegion {
                 node,
                 source,
-                range: TextRange { start: 0, len: 3 },
-                rendered_range: TextRange { start: 0, len: 2 },
+                range: TextRange { start: 0, len: 4 },
+                rendered_range: TextRange { start: 0, len: 4 },
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
                 clip_rect: None,
@@ -6263,7 +6263,7 @@ mod tests {
                 .unwrap()
                 .offset,
         ];
-        assert_eq!(offsets, [0, 3]);
+        assert_eq!(offsets, [0, 4]);
 
         let mut controller = TextSelectionController::default();
         controller.pointer_down(
@@ -6282,8 +6282,84 @@ mod tests {
             false,
         );
         assert_eq!(controller.selection().unwrap().anchor.offset, 0);
-        assert_eq!(controller.selection().unwrap().focus.offset, 3);
-        assert_eq!(controller.copy_selection(&scene).as_deref(), Some("ﬀ"));
+        assert_eq!(controller.selection().unwrap().focus.offset, 4);
+        assert_eq!(
+            controller.copy_selection(&scene).as_deref(),
+            Some("α\u{0345}")
+        );
+        assert_eq!(
+            controller.selection_rects(),
+            &[Rect::new(0.0, 0.0, 20.0, 10.0)]
+        );
+    }
+
+    #[test]
+    fn fallback_uppercase_grapheme_boundary_changes_keep_selection_atomic() {
+        let original: Arc<str> = Arc::from("α\u{0345}");
+        let mut resources = TextResourcesBuilder::default();
+        let (source, rendered) = resources
+            .push_uppercase_shared(Arc::clone(&original))
+            .unwrap();
+        assert_eq!(rendered.as_deref(), Some("ΑΙ"));
+        let node = NodeId::from_index(0).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node,
+                source,
+                range: TextRange { start: 0, len: 4 },
+                rendered_range: TextRange { start: 0, len: 4 },
+                shaped_text: None,
+                rect: Rect::new(0.0, 0.0, 20.0, 10.0),
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                cursor: Cursor::Auto,
+                selection_enabled: true,
+                letter_spacing: 0.0,
+                trailing_spacing: 0.0,
+            }],
+            copy_text_nodes: vec![CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: 0,
+                selection_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+
+        let offsets = [
+            hit_text_position(&scene, viewport(), Point::new(1.0, 5.0))
+                .unwrap()
+                .offset,
+            hit_text_position(&scene, viewport(), Point::new(19.0, 5.0))
+                .unwrap()
+                .offset,
+        ];
+        assert_eq!(offsets, [0, 4]);
+
+        let mut controller = TextSelectionController::default();
+        controller.pointer_down(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(1.0, 5.0),
+            false,
+        );
+        controller.pointer_moved(&scene, viewport(), Point::new(19.0, 5.0));
+        controller.pointer_up(
+            &scene,
+            viewport(),
+            PointerButton::Primary,
+            Point::new(19.0, 5.0),
+            false,
+        );
+        assert_eq!(controller.selection().unwrap().anchor.offset, 0);
+        assert_eq!(controller.selection().unwrap().focus.offset, 4);
+        assert_eq!(
+            controller.copy_selection(&scene).as_deref(),
+            Some("α\u{0345}")
+        );
         assert_eq!(
             controller.selection_rects(),
             &[Rect::new(0.0, 0.0, 20.0, 10.0)]

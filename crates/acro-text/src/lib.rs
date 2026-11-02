@@ -2042,21 +2042,28 @@ fn uppercase_mapping(character: char) -> Option<&'static str> {
         .map(|index| unicode_uppercase_data::UNICODE_17_UPPERCASE[index].1)
 }
 
-fn uppercase_grapheme_metrics(grapheme: &str) -> (usize, usize, bool) {
+fn uppercase_grapheme_metrics(grapheme: &str) -> (usize, usize, bool, bool) {
     let mut rendered_bytes = 0usize;
     let mut rendered_scalars = 0usize;
     let mut changed = false;
+    let mut has_non_ascii_mapping = false;
     for character in grapheme.chars() {
         if let Some(mapping) = uppercase_mapping(character) {
             rendered_bytes = rendered_bytes.saturating_add(mapping.len());
             rendered_scalars = rendered_scalars.saturating_add(mapping.chars().count());
             changed = true;
+            has_non_ascii_mapping |= !character.is_ascii();
         } else {
             rendered_bytes = rendered_bytes.saturating_add(character.len_utf8());
             rendered_scalars = rendered_scalars.saturating_add(1);
         }
     }
-    (rendered_bytes, rendered_scalars, changed)
+    (
+        rendered_bytes,
+        rendered_scalars,
+        changed,
+        has_non_ascii_mapping,
+    )
 }
 
 fn append_uppercase_grapheme(grapheme: &str, rendered: &mut String) {
@@ -2082,12 +2089,13 @@ fn prepare_unicode_uppercase(
     let mut requires_crosswalk = false;
     for grapheme in source.graphemes(true) {
         grapheme_count = grapheme_count.saturating_add(1);
-        let (grapheme_bytes, grapheme_scalars, grapheme_changed) =
+        let (grapheme_bytes, grapheme_scalars, grapheme_changed, has_non_ascii_mapping) =
             uppercase_grapheme_metrics(grapheme);
         rendered_bytes = rendered_bytes.checked_add(grapheme_bytes)?;
         changed |= grapheme_changed;
-        requires_crosswalk |=
-            grapheme_bytes != grapheme.len() || grapheme_scalars != grapheme.chars().count();
+        requires_crosswalk |= grapheme_bytes != grapheme.len()
+            || grapheme_scalars != grapheme.chars().count()
+            || has_non_ascii_mapping;
         if rendered_bytes > maximum_resource_bytes || rendered_bytes > remaining_collection_bytes {
             return None;
         }
@@ -2403,6 +2411,35 @@ mod tests {
         assert_eq!(
             resources.source_range_for_rendered(source, TextRange { start: 3, len: 2 }),
             Some(TextRange { start: 3, len: 3 })
+        );
+    }
+
+    #[test]
+    fn uppercase_non_ascii_mapping_keeps_changed_grapheme_boundaries_mapped() {
+        let original: Arc<str> = Arc::from("α\u{0345}");
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_uppercase_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some("ΑΙ"));
+        assert_eq!(original.len(), "ΑΙ".len());
+        assert_eq!(original.chars().count(), "ΑΙ".chars().count());
+        assert_eq!(original.graphemes(true).count(), 1);
+        assert_eq!("ΑΙ".graphemes(true).count(), 2);
+        assert!(builder.has_crosswalk(source));
+        assert_eq!(
+            builder.source_range_for_rendered(source, TextRange { start: 0, len: 2 }),
+            Some(TextRange { start: 0, len: 4 })
+        );
+        assert_eq!(
+            builder.source_range_for_rendered(source, TextRange { start: 2, len: 2 }),
+            Some(TextRange { start: 0, len: 4 })
+        );
+        let resources = builder.finish();
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 0, len: 4 }),
+            Some(TextRange { start: 0, len: 4 })
         );
     }
 
