@@ -1754,6 +1754,7 @@ mod tests {
     };
 
     struct FixedMeasurer;
+    struct FullWidthMeasurer;
     struct UppercaseMeasurer;
 
     impl TextMeasurer for UppercaseMeasurer {
@@ -1775,6 +1776,22 @@ mod tests {
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {
             Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
+
+    impl TextMeasurer for FullWidthMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            let width = text
+                .chars()
+                .map(|character| {
+                    if character.is_ascii() {
+                        font_size * 0.5
+                    } else {
+                        font_size
+                    }
+                })
+                .sum();
+            Size::new(width, font_size)
         }
     }
 
@@ -3969,6 +3986,34 @@ mod tests {
         let first = word_rect("aa");
         let second = word_rect("bb");
         assert_eq!(second.origin.x - first.origin.x, 32.0);
+
+        let mut scene = Scene::default();
+        scene.replace(&build_display_list(&layout));
+        let gap_point = Point::new(
+            first.origin.x + first.size.width + 8.0,
+            first.origin.y + 1.0,
+        );
+        let (link, cursor) = scene.hit_test_link_and_cursor(gap_point, Point::default());
+        assert_eq!(link.map(|region| region.target.as_ref()), Some("/target"));
+        assert_eq!(cursor, Cursor::Pointer);
+    }
+
+    #[test]
+    fn full_width_collapsed_space_keeps_the_expanded_link_gap_interactive() {
+        let document =
+            parse("<a href='/target'>x<span style='text-transform:full-width'> </span>x</a>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(100.0, 40.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+        let first = &layout.text[0].rect;
+        let second = &layout.text[1].rect;
+        assert_eq!(second.origin.x - first.origin.x, 24.0);
 
         let mut scene = Scene::default();
         scene.replace(&build_display_list(&layout));

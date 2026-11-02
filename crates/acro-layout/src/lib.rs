@@ -1058,6 +1058,7 @@ fn layout_document_with_tab_refinement_limit(
                                 style.font_weight,
                                 style.italic,
                                 style.word_spacing,
+                                style.text_transform == acro_style::TextTransform::FullWidth,
                             )?
                         } else {
                             0.0
@@ -2308,6 +2309,8 @@ fn layout_document_with_tab_refinement_limit(
                     }
                     NodeKind::Text(text) => {
                         let has_in_flow_content = has_in_flow_text_content(text, style.white_space);
+                        let full_width_transform =
+                            style.text_transform == acro_style::TextTransform::FullWidth;
                         if has_in_flow_content {
                             flow.flush_pending_margin();
                             flow.mark_block_content();
@@ -2362,6 +2365,7 @@ fn layout_document_with_tab_refinement_limit(
                             style.font_weight,
                             style.italic,
                             style.word_spacing,
+                            full_width_transform,
                             style.letter_spacing,
                             style.white_space,
                             style.tab_size,
@@ -5531,6 +5535,7 @@ fn place_inline_image(
             style.font_weight,
             style.italic,
             style.word_spacing,
+            style.text_transform == acro_style::TextTransform::FullWidth,
         )?
     } else {
         0.0
@@ -5627,12 +5632,19 @@ fn measured_collapsed_space_width(
     font_weight: u16,
     italic: bool,
     word_spacing: f32,
+    full_width_space: bool,
 ) -> Result<f32, LayoutError> {
+    let word_spacing = if full_width_space { 0.0 } else { word_spacing };
     if !word_spacing.is_finite() || word_spacing.abs() > MAX_WORD_SPACING_PX {
         return Err(LayoutError::InvalidTextMetrics);
     }
     let font_space_width = measurer
-        .measure_styled(" ", font_size, font_weight, italic)
+        .measure_styled(
+            if full_width_space { "\u{3000}" } else { " " },
+            font_size,
+            font_weight,
+            italic,
+        )
         .width;
     if !font_space_width.is_finite() || font_space_width < 0.0 {
         return Err(LayoutError::InvalidTextMetrics);
@@ -5652,6 +5664,7 @@ fn pending_collapsed_space_width(
     font_weight: u16,
     italic: bool,
     word_spacing: f32,
+    full_width_space: bool,
 ) -> Result<f32, LayoutError> {
     if let Some(width) = pending_width {
         if !width.is_finite() || width < 0.0 {
@@ -5659,7 +5672,14 @@ fn pending_collapsed_space_width(
         }
         return Ok(width);
     }
-    measured_collapsed_space_width(measurer, font_size, font_weight, italic, word_spacing)
+    measured_collapsed_space_width(
+        measurer,
+        font_size,
+        font_weight,
+        italic,
+        word_spacing,
+        full_width_space,
+    )
 }
 
 fn list_marker_label(
@@ -5788,6 +5808,7 @@ fn layout_text(
     font_weight: u16,
     italic: bool,
     word_spacing: f32,
+    full_width_transform: bool,
     letter_spacing: f32,
     white_space: WhiteSpace,
     tab_size: TabSize,
@@ -5829,6 +5850,7 @@ fn layout_text(
                 font_weight,
                 italic,
                 word_spacing,
+                full_width_transform,
             )?;
             if !pending_space.is_finite() || pending_space < 0.0 {
                 return Err(LayoutError::InvalidTextMetrics);
@@ -5891,6 +5913,7 @@ fn layout_text(
         font_weight,
         italic,
         word_spacing,
+        full_width_transform,
         letter_spacing,
         measurer,
         &mut scratch.cluster_metrics,
@@ -5945,7 +5968,14 @@ fn layout_text(
                 .measure_styled(" ", font_size, font_weight, italic)
                 .width
         } else {
-            measured_collapsed_space_width(measurer, font_size, font_weight, italic, word_spacing)?
+            measured_collapsed_space_width(
+                measurer,
+                font_size,
+                font_weight,
+                italic,
+                word_spacing,
+                full_width_transform,
+            )?
         };
         if !width.is_finite() || width < 0.0 {
             return Err(LayoutError::InvalidTextMetrics);
@@ -5964,6 +5994,7 @@ fn layout_text(
                 font_weight,
                 italic,
                 word_spacing,
+                full_width_transform,
             )?
         } else {
             0.0
@@ -6149,6 +6180,7 @@ fn layout_text(
                     font_weight,
                     italic,
                     word_spacing,
+                    full_width_transform,
                 )?
             } else {
                 0.0
@@ -6458,6 +6490,7 @@ fn collect_cluster_metrics(
     font_weight: u16,
     italic: bool,
     word_spacing: f32,
+    full_width_transform: bool,
     letter_spacing: f32,
     measurer: &dyn TextMeasurer,
     metrics: &mut Vec<ShapedClusterMetric>,
@@ -6470,6 +6503,7 @@ fn collect_cluster_metrics(
     prepared_segments.clear();
     *space_width = None;
     let preserves_whitespace = preserves_whitespace(white_space);
+    let mut collapsed_space_widths = [None, None];
     let mut offset = 0usize;
     let mut line_advance = initial_line_advance;
     while offset < text.len() {
@@ -6524,7 +6558,10 @@ fn collect_cluster_metrics(
                     .ok_or(LayoutError::InvalidTextMetrics)?
                     .len_utf8();
             }
-            let space_advance = if let Some(width) = *space_width {
+            let full_width_space = full_width_transform
+                && !(white_space == WhiteSpace::PreLine && text[run_start..offset].contains('\n'));
+            let width_cache = &mut collapsed_space_widths[usize::from(full_width_space)];
+            let space_advance = if let Some(width) = *width_cache {
                 width
             } else {
                 let width = measured_collapsed_space_width(
@@ -6533,10 +6570,12 @@ fn collect_cluster_metrics(
                     font_weight,
                     italic,
                     word_spacing,
+                    full_width_space,
                 )?;
-                *space_width = Some(width);
+                *width_cache = Some(width);
                 width
             };
+            *space_width = Some(space_advance);
             if !space_advance.is_finite() || space_advance < 0.0 {
                 return Err(LayoutError::InvalidTextMetrics);
             }
@@ -8738,6 +8777,7 @@ impl Flow {
                     style.font_weight,
                     style.italic,
                     style.word_spacing,
+                    style.text_transform == acro_style::TextTransform::FullWidth,
                 )?;
                 self.x += space_width;
                 consumed_space = true;
@@ -13254,6 +13294,7 @@ mod tests {
             400,
             false,
             0.0,
+            false,
             0.0,
             &FixedMeasurer,
             &mut cluster_metrics,
@@ -13709,6 +13750,55 @@ mod tests {
                 "white-space: {white_space}"
             );
         }
+    }
+
+    #[test]
+    fn full_width_transforms_only_the_surviving_collapsed_space() {
+        let document = parse(
+            "<div id='normal'>x<span style='text-transform:full-width'> </span>x</div><div id='nowrap' style='white-space:nowrap'>x<span style='text-transform:full-width'> </span>x</div><div id='preline' style='white-space:pre-line'>x<span style='text-transform:full-width'> </span>x</div><div id='multi'>x<span style='text-transform:full-width'>   </span>x</div><div id='cross-node'>x<span style='text-transform:full-width'> </span><span>  </span>x</div><div id='inherited' style='text-transform:full-width'>x x</div><div id='spacing' style='word-spacing:6px'>x<span style='text-transform:full-width'> </span>x</div><div id='spacing-baseline' style='word-spacing:6px'>x x</div><div id='wrap' style='width:24px'>x<span style='text-transform:full-width'> </span>x</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 120.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+        let fragments_for = |container_id: &str| {
+            let container = node_with_id(&document, container_id);
+            layout
+                .text
+                .iter()
+                .filter(|fragment| {
+                    let mut ancestor = Some(fragment.node);
+                    while let Some(node) = ancestor {
+                        if node == container {
+                            return true;
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    false
+                })
+                .collect::<Vec<_>>()
+        };
+        let second_word_delta = |container_id: &str| {
+            let fragments = fragments_for(container_id);
+            assert_eq!(fragments.len(), 2, "{container_id}");
+            fragments[1].rect.origin.x - fragments[0].rect.origin.x
+        };
+
+        for container_id in ["normal", "nowrap", "preline", "multi", "cross-node"] {
+            assert_eq!(second_word_delta(container_id), 24.0, "{container_id}");
+        }
+        assert_eq!(second_word_delta("inherited"), 32.0);
+        assert_eq!(second_word_delta("spacing"), 24.0);
+        assert_eq!(second_word_delta("spacing-baseline"), 22.0);
+
+        let wrapped = fragments_for("wrap");
+        assert_eq!(wrapped.len(), 2);
+        assert!(wrapped[1].rect.origin.y > wrapped[0].rect.origin.y);
     }
 
     #[test]

@@ -2337,6 +2337,40 @@ mod tests {
     }
 
     #[test]
+    fn collapsed_full_width_space_keeps_selection_and_original_copy_source() {
+        let output = render_html(
+            "<a href='/target'>x<span style='text-transform:full-width'> </span>x</a>",
+            Size::new(100.0, 40.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let regions = scene.text_hit_regions();
+        assert_eq!(regions.len(), 2);
+        assert_eq!(scene.text_source(regions[0].source), Some("x"));
+        assert_eq!(scene.text_source(regions[1].source), Some("x"));
+        assert_eq!(regions[1].rect.origin.x - regions[0].rect.origin.x, 24.0);
+
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 100.0, 40.0), Point::default());
+        let start = Point::new(
+            regions[0].rect.origin.x + 1.0,
+            regions[0].rect.origin.y + 5.0,
+        );
+        let end = Point::new(
+            regions[1].rect.origin.x + regions[1].rect.size.width - 1.0,
+            regions[1].rect.origin.y + 5.0,
+        );
+        let mut selection = TextSelectionController::default();
+        selection.pointer_down(&scene, viewport, PointerButton::Primary, start, false);
+        selection.pointer_moved(&scene, viewport, end);
+        selection.pointer_up(&scene, viewport, PointerButton::Primary, end, false);
+
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("x x"));
+        assert!(!selection.selection_rects().is_empty());
+    }
+
+    #[test]
     fn retained_scene_selection_crosses_inline_wrappers_and_mixed_direction_text() {
         let output = render_html(
             "<p>before <span>inside <b>bold</b></span> עברית mixed <i>tail</i></p>",
