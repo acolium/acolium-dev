@@ -2868,7 +2868,9 @@ mod tests {
                     BrowserTaskEvent::SetTextInputSelection { .. } => {
                         PageTaskDispatchOutcome::default()
                     }
-                    BrowserTaskEvent::Select { .. } | BrowserTaskEvent::Timer { .. } => {
+                    BrowserTaskEvent::Select { .. }
+                    | BrowserTaskEvent::FocusTransition { .. }
+                    | BrowserTaskEvent::Timer { .. } => {
                         PageTaskDispatchOutcome::default()
                     }
                 }

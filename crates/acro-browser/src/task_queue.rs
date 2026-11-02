@@ -126,6 +126,13 @@ pub enum BrowserTaskEvent {
         key: BrowserKey,
         shift: bool,
     },
+    /// Dispatches an accepted owner focus transition within the current page generation.
+    FocusTransition {
+        previous_target: Option<NodeId>,
+        next_target: Option<NodeId>,
+        focus_visible: bool,
+        owner_focus_revision: u64,
+    },
     /// One bounded chunk of a native text commit routed to a focused trusted-fixture single-select.
     SelectTypeahead {
         target: NodeId,
@@ -1024,6 +1031,48 @@ mod tests {
 
         assert_eq!(queue.push(task), BrowserTaskPushOutcome::Queued);
         assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(task));
+    }
+
+    #[test]
+    fn owner_focus_transition_queue_record_preserves_targets_and_revision() {
+        let generation = generation();
+        let previous = NodeId::from_index(3).expect("test node ID fits");
+        let next = NodeId::from_index(4).expect("test node ID fits");
+        let moved = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::FocusTransition {
+                previous_target: Some(previous),
+                next_target: Some(next),
+                focus_visible: true,
+                owner_focus_revision: 29,
+            },
+        );
+        let exited = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::FocusTransition {
+                previous_target: Some(next),
+                next_target: None,
+                focus_visible: false,
+                owner_focus_revision: 30,
+            },
+        );
+        let entered = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::FocusTransition {
+                previous_target: None,
+                next_target: Some(previous),
+                focus_visible: true,
+                owner_focus_revision: 31,
+            },
+        );
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(queue.push(moved), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.push(exited), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.push(entered), BrowserTaskPushOutcome::Queued);
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(moved));
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(exited));
+        assert_eq!(queue.pop(generation), BrowserTaskPopOutcome::Task(entered));
     }
 
     #[test]

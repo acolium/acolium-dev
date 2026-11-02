@@ -106,6 +106,7 @@ impl PageDispatchDiagnosticsHandle {
             | BrowserTaskEvent::SetTextInputSelection { .. }
             | BrowserTaskEvent::TextareaScroll { .. }
             | BrowserTaskEvent::Select { .. }
+            | BrowserTaskEvent::FocusTransition { .. }
             | BrowserTaskEvent::Timer { .. } => &mut counters.other_dispatch_errors,
         };
         let category_changed = increment_saturating(category);
@@ -974,7 +975,9 @@ impl PageTaskRunner {
                 | BrowserTaskEvent::PasteText { target, .. }
                 | BrowserTaskEvent::Paste { target }
                 | BrowserTaskEvent::SelectTypeahead { target, .. } => Some(target),
-                BrowserTaskEvent::Select { .. } | BrowserTaskEvent::Timer { .. } => None,
+                BrowserTaskEvent::Select { .. }
+                | BrowserTaskEvent::FocusTransition { .. }
+                | BrowserTaskEvent::Timer { .. } => None,
             };
             let disabled_form_control_task = form_control_target.is_some_and(|target| {
                 matches!(
