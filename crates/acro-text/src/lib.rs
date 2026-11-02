@@ -1472,6 +1472,10 @@ pub struct TextResources {
 enum TextSource {
     Owned(String),
     Shared(Arc<str>),
+    TransformedShared {
+        source: Arc<str>,
+        rendered: Arc<str>,
+    },
 }
 
 impl TextSource {
@@ -1479,6 +1483,14 @@ impl TextSource {
         match self {
             Self::Owned(source) => source,
             Self::Shared(source) => source,
+            Self::TransformedShared { source, .. } => source,
+        }
+    }
+
+    fn rendered_str(&self) -> &str {
+        match self {
+            Self::TransformedShared { rendered, .. } => rendered,
+            _ => self.as_str(),
         }
     }
 
@@ -1486,6 +1498,14 @@ impl TextSource {
         match self {
             Self::Owned(source) => source.capacity(),
             Self::Shared(source) => source.len(),
+            Self::TransformedShared { source, .. } => source.len(),
+        }
+    }
+
+    fn rendered_capacity_bytes(&self) -> usize {
+        match self {
+            Self::TransformedShared { rendered, .. } => rendered.len(),
+            _ => 0,
         }
     }
 
@@ -1493,6 +1513,7 @@ impl TextSource {
         match self {
             Self::Owned(_) => 0,
             Self::Shared(source) => source.len(),
+            Self::TransformedShared { source, .. } => source.len(),
         }
     }
 }
@@ -1501,6 +1522,11 @@ impl TextResources {
     #[must_use]
     pub fn source(&self, id: TextResourceId) -> Option<&str> {
         self.sources.get(id.index()).map(TextSource::as_str)
+    }
+
+    #[must_use]
+    pub fn rendered_source(&self, id: TextResourceId) -> Option<&str> {
+        self.sources.get(id.index()).map(TextSource::rendered_str)
     }
 
     #[must_use]
@@ -1520,7 +1546,16 @@ impl TextResources {
             source_capacity_bytes: self
                 .sources
                 .iter()
-                .map(TextSource::capacity_bytes)
+                .map(|source| {
+                    source
+                        .capacity_bytes()
+                        .saturating_add(source.rendered_capacity_bytes())
+                })
+                .fold(0usize, usize::saturating_add),
+            rendered_source_bytes: self
+                .sources
+                .iter()
+                .map(TextSource::rendered_capacity_bytes)
                 .fold(0usize, usize::saturating_add),
             shaped_text_count: self.shaped_text.len(),
             shaped_glyph_count: self
@@ -1549,6 +1584,11 @@ impl TextResources {
                 .sources
                 .iter()
                 .map(TextSource::capacity_bytes)
+                .fold(0usize, usize::saturating_add),
+            rendered_source_capacity_bytes: self
+                .sources
+                .iter()
+                .map(TextSource::rendered_capacity_bytes)
                 .fold(0usize, usize::saturating_add),
             shared_source_bytes: self
                 .sources
@@ -1593,6 +1633,7 @@ pub struct TextResourceStats {
     pub resource_count: usize,
     pub source_bytes: usize,
     pub source_capacity_bytes: usize,
+    pub rendered_source_bytes: usize,
     pub shaped_text_count: usize,
     pub shaped_glyph_count: usize,
 }
@@ -1601,6 +1642,7 @@ pub struct TextResourceStats {
 pub struct TextResourceMemoryStats {
     pub source_table_capacity_bytes: usize,
     pub source_string_capacity_bytes: usize,
+    pub rendered_source_capacity_bytes: usize,
     /// Source payload bytes shared with another owner such as the DOM document.
     pub shared_source_bytes: usize,
     pub shaped_text_table_capacity_bytes: usize,
@@ -1614,6 +1656,7 @@ impl TextResourceMemoryStats {
     pub fn accounted_bytes(self) -> usize {
         self.source_table_capacity_bytes
             .saturating_add(self.source_string_capacity_bytes)
+            .saturating_add(self.rendered_source_capacity_bytes)
             .saturating_add(self.shaped_text_table_capacity_bytes)
             .saturating_add(self.shaped_text_allocation_bytes)
             .saturating_add(self.shaped_run_capacity_bytes)
@@ -1647,6 +1690,21 @@ impl TextResourcesBuilder {
         Ok(id)
     }
 
+    /// Retains an original source and a byte-identical-offset rendering for display only.
+    pub fn push_transformed_shared(
+        &mut self,
+        source: Arc<str>,
+        rendered: Arc<str>,
+    ) -> Result<TextResourceId, TextResourceError> {
+        if !is_ascii_uppercase_rendering(&source, &rendered) {
+            return Err(TextResourceError);
+        }
+        let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
+        self.sources
+            .push(TextSource::TransformedShared { source, rendered });
+        Ok(id)
+    }
+
     pub fn push_shaped(
         &mut self,
         shaped_text: Arc<ShapedText>,
@@ -1663,6 +1721,20 @@ impl TextResourcesBuilder {
             shaped_text: self.shaped_text.into(),
         }
     }
+}
+
+fn is_ascii_uppercase_rendering(source: &str, rendered: &str) -> bool {
+    source.len() == rendered.len()
+        && source
+            .bytes()
+            .zip(rendered.bytes())
+            .all(|(source, rendered)| {
+                if source.is_ascii_lowercase() {
+                    rendered == source.to_ascii_uppercase()
+                } else {
+                    rendered == source
+                }
+            })
 }
 
 #[cfg(test)]
@@ -1758,6 +1830,42 @@ mod tests {
                 shared_source_bytes: "complete display source".len(),
                 ..TextResourceMemoryStats::default()
             }
+        );
+    }
+
+    #[test]
+    fn transformed_sources_keep_original_offsets_and_account_rendered_bytes() {
+        let original: Arc<str> = Arc::from("aﬀ");
+        let rendered: Arc<str> = Arc::from("Aﬀ");
+        let mut builder = TextResourcesBuilder::default();
+        let source = builder
+            .push_transformed_shared(Arc::clone(&original), Arc::clone(&rendered))
+            .unwrap();
+        let resources = builder.finish();
+
+        assert_eq!(resources.source(source), Some("aﬀ"));
+        assert_eq!(resources.rendered_source(source), Some("Aﬀ"));
+        assert_eq!(resources.stats().source_bytes, "aﬀ".len());
+        assert_eq!(resources.stats().rendered_source_bytes, "Aﬀ".len());
+        let memory = resources.memory_stats();
+        assert_eq!(memory.source_string_capacity_bytes, "aﬀ".len());
+        assert_eq!(memory.rendered_source_capacity_bytes, "Aﬀ".len());
+        assert_eq!(memory.shared_source_bytes, "aﬀ".len());
+        assert!(memory.accounted_bytes() >= "aﬀAﬀ".len());
+    }
+
+    #[test]
+    fn transformed_sources_reject_non_ascii_or_length_changing_mappings() {
+        let mut builder = TextResourcesBuilder::default();
+        assert!(
+            builder
+                .push_transformed_shared(Arc::from("aé"), Arc::from("Aß"))
+                .is_err()
+        );
+        assert!(
+            builder
+                .push_transformed_shared(Arc::from("ﬀ"), Arc::from("FF"))
+                .is_err()
         );
     }
 

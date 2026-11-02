@@ -2993,7 +2993,7 @@ impl WgpuRenderer {
                         )?;
                     } else {
                         let text = scene
-                            .text_source(*source)
+                            .rendered_text_source(*source)
                             .ok_or(WgpuRendererError::MissingTextResource)?;
                         let start = usize::try_from(range.start)
                             .map_err(|_| WgpuRendererError::InvalidTextRange)?;

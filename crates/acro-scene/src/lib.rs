@@ -349,6 +349,11 @@ impl Scene {
     }
 
     #[must_use]
+    pub fn rendered_text_source(&self, id: TextResourceId) -> Option<&str> {
+        self.text_sources.rendered_source(id)
+    }
+
+    #[must_use]
     pub fn shaped_text(&self, id: ShapedTextId) -> Option<&ShapedText> {
         self.text_sources.shaped_text(id)
     }
@@ -1721,6 +1726,23 @@ mod tests {
     };
 
     struct FixedMeasurer;
+    struct UppercaseMeasurer;
+
+    impl TextMeasurer for UppercaseMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            let width = text
+                .chars()
+                .map(|character| {
+                    if character == 'A' {
+                        font_size
+                    } else {
+                        font_size * 0.5
+                    }
+                })
+                .sum();
+            Size::new(width, font_size)
+        }
+    }
 
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {
@@ -3846,6 +3868,47 @@ mod tests {
             scene.hit_test_cursor(input_point, Point::default()),
             Cursor::Text
         );
+    }
+
+    #[test]
+    fn uppercase_text_transform_changes_display_and_keeps_original_copy_interactive() {
+        let document = parse("<a href='/target' style='text-transform:uppercase'>aﬀ</a>").unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(100.0, 40.0),
+            &UppercaseMeasurer,
+        )
+        .unwrap();
+        let fragment = layout.text.first().expect("text fragment exists");
+
+        assert_eq!(fragment.rect.size.width, 24.0);
+        assert_eq!(fragment.range.start, 0);
+        assert_eq!(fragment.range.len, 4);
+        assert_eq!(layout.text_sources.source(fragment.source), Some("aﬀ"));
+        assert_eq!(
+            layout.text_sources.rendered_source(fragment.source),
+            Some("Aﬀ")
+        );
+        let copy = layout
+            .copy_text_nodes
+            .iter()
+            .find(|copy| copy.node == fragment.node)
+            .expect("copy source exists");
+        assert_eq!(layout.text_sources.source(copy.source), Some("aﬀ"));
+
+        let mut scene = Scene::default();
+        scene.replace(&build_display_list(&layout));
+        assert_eq!(scene.text_source(fragment.source), Some("aﬀ"));
+        assert_eq!(scene.rendered_text_source(fragment.source), Some("Aﬀ"));
+        let point = Point::new(
+            fragment.rect.origin.x + fragment.rect.size.width * 0.75,
+            fragment.rect.origin.y + 1.0,
+        );
+        let (link, cursor) = scene.hit_test_link_and_cursor(point, Point::default());
+        assert_eq!(link.map(|region| region.target.as_ref()), Some("/target"));
+        assert_eq!(cursor, Cursor::Pointer);
     }
 
     #[test]

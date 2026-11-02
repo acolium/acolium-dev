@@ -2312,9 +2312,19 @@ fn layout_document_with_tab_refinement_limit(
                             flow.flush_pending_margin();
                             flow.mark_block_content();
                         }
-                        let source = text_sources
-                            .push_shared(Arc::clone(text))
-                            .map_err(|_| LayoutError::TooManyTextResources)?;
+                        let rendered_text = (style.text_transform
+                            == acro_style::TextTransform::Uppercase
+                            && text.bytes().any(|byte| byte.is_ascii_lowercase()))
+                        .then(|| Arc::<str>::from(text.to_ascii_uppercase()));
+                        let source = if let Some(rendered_text) = &rendered_text {
+                            text_sources.push_transformed_shared(
+                                Arc::clone(text),
+                                Arc::clone(rendered_text),
+                            )
+                        } else {
+                            text_sources.push_shared(Arc::clone(text))
+                        }
+                        .map_err(|_| LayoutError::TooManyTextResources)?;
                         if style.visibility == Visibility::Visible {
                             output.copy_text_nodes.push(CopyTextNode {
                                 node: node_id,
@@ -2335,7 +2345,7 @@ fn layout_document_with_tab_refinement_limit(
                         layout_text(
                             node_id,
                             source,
-                            text,
+                            rendered_text.as_deref().unwrap_or(text),
                             style.font_size,
                             style.line_height,
                             style.color,

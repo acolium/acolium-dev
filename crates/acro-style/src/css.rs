@@ -11,7 +11,8 @@ use crate::{
     MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
     OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, ScrollbarColorValue,
     ScrollbarWidth, ScrollbarWidthValue, TextAlign, TextAlignLast, TextDecorationLine,
-    TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    TextDecorationStyle, TextTransform, UserSelect, VerticalAlign, Visibility, WhiteSpace,
+    WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -156,6 +157,8 @@ pub(super) enum Property {
     WordSpacing(WordSpacingValue),
     LetterSpacing(LetterSpacingValue),
     WhiteSpace(WhiteSpace),
+    TextTransform(TextTransform),
+    TextTransformInherit,
     TabSize(TabSizeValue),
     OverflowWrap(OverflowWrap),
     WordBreak(WordBreak),
@@ -4253,6 +4256,24 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             }
             .into_iter()
             .collect(),
+            "text-transform" => {
+                let value = trim_css_whitespace(value);
+                if value.eq_ignore_ascii_case("initial") {
+                    vec![Property::TextTransform(TextTransform::None)]
+                } else if value.eq_ignore_ascii_case("inherit")
+                    || value.eq_ignore_ascii_case("unset")
+                {
+                    vec![Property::TextTransformInherit]
+                } else {
+                    match value.to_ascii_lowercase().as_str() {
+                        "none" => Some(Property::TextTransform(TextTransform::None)),
+                        "uppercase" => Some(Property::TextTransform(TextTransform::Uppercase)),
+                        _ => None,
+                    }
+                    .into_iter()
+                    .collect()
+                }
+            }
             "tab-size" => parse_tab_size(value)
                 .map(Property::TabSize)
                 .into_iter()
@@ -6880,7 +6901,8 @@ mod tests {
         MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
         OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, ScrollbarColorValue,
         ScrollbarWidth, ScrollbarWidthValue, TextAlign, TextAlignLast, TextDecorationLine,
-        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        TextDecorationStyle, TextTransform, UserSelect, VerticalAlign, Visibility, WhiteSpace,
+        WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -9985,6 +10007,23 @@ mod tests {
                 Property::WhiteSpace(WhiteSpace::Normal),
                 Property::WhiteSpace(WhiteSpace::PreWrap),
                 Property::WhiteSpace(WhiteSpace::BreakSpaces),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_text_transform_values_and_ignores_unsupported_values() {
+        assert_eq!(
+            parse_declarations(
+                "text-transform:none;text-transform:uppercase;text-transform:UPPERCASE;text-transform:initial;text-transform:inherit;text-transform:unset;text-transform:capitalize;text-transform:lowercase;text-transform:full-width;text-transform:revert"
+            ),
+            [
+                Property::TextTransform(TextTransform::None),
+                Property::TextTransform(TextTransform::Uppercase),
+                Property::TextTransform(TextTransform::Uppercase),
+                Property::TextTransform(TextTransform::None),
+                Property::TextTransformInherit,
+                Property::TextTransformInherit,
             ]
         );
     }

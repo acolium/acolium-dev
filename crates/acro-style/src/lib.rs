@@ -792,6 +792,13 @@ pub enum WhiteSpace {
     BreakSpaces,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextTransform {
+    #[default]
+    None,
+    Uppercase,
+}
+
 /// A finite non-negative CSS `tab-size` value.
 // The sign bit records the unit because accepted values are finite and non-negative.
 #[repr(transparent)]
@@ -1008,6 +1015,7 @@ pub struct ComputedStyle {
     pub word_spacing: f32,
     pub letter_spacing: f32,
     pub white_space: WhiteSpace,
+    pub text_transform: TextTransform,
     pub tab_size: TabSize,
     pub overflow_wrap: OverflowWrap,
     pub word_break: WordBreak,
@@ -1090,6 +1098,7 @@ impl Default for ComputedStyle {
             word_spacing: 0.0,
             letter_spacing: 0.0,
             white_space: WhiteSpace::Normal,
+            text_transform: TextTransform::None,
             tab_size: TabSize::default(),
             overflow_wrap: OverflowWrap::Normal,
             word_break: WordBreak::Normal,
@@ -1832,6 +1841,7 @@ fn compute_styles_with_resolver(
                         line_height: inherited.line_height,
                         font_weight: inherited.font_weight,
                         italic: inherited.italic,
+                        text_transform: inherited.text_transform,
                         display: if has_element_parent {
                             inherited.display
                         } else {
@@ -1959,6 +1969,7 @@ fn compute_styles_with_resolver(
                                 line_height: computed.line_height,
                                 font_weight: computed.font_weight,
                                 italic: computed.italic,
+                                text_transform: computed.text_transform,
                                 display: computed.display,
                                 order: computed.order,
                                 flex_basis: computed.flex_basis,
@@ -2543,6 +2554,7 @@ struct InheritedValueBasis {
     line_height: LineHeight,
     font_weight: u16,
     italic: bool,
+    text_transform: TextTransform,
     display: Display,
     order: i32,
     flex_basis: FlexBasis,
@@ -3376,6 +3388,8 @@ fn apply_property(
             }
         }
         Property::WhiteSpace(value) => style.white_space = value,
+        Property::TextTransform(value) => style.text_transform = value,
+        Property::TextTransformInherit => style.text_transform = inherited_values.text_transform,
         Property::TabSize(value) => {
             if let Some(value) = resolve_tab_size(value, style.font_size, inherited_values) {
                 style.tab_size = value;
@@ -3718,6 +3732,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         word_spacing: inherited.word_spacing,
         letter_spacing: inherited.letter_spacing,
         white_space: inherited.white_space,
+        text_transform: inherited.text_transform,
         tab_size: inherited.tab_size,
         overflow_wrap: inherited.overflow_wrap,
         word_break: inherited.word_break,
@@ -3873,8 +3888,8 @@ mod tests {
         Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorAxes, PointerEvents,
         Position, RadiusPair, ScrollbarColor, ScrollbarStyle, ScrollbarWidth,
         StyleInteractionState, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
-        TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
-        author_styles, compute_styles, compute_styles_with_hover_target,
+        TextDecorationStyle, TextTransform, UserSelect, VerticalAlign, Visibility, WhiteSpace,
+        WordBreak, author_styles, compute_styles, compute_styles_with_hover_target,
         compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
@@ -11189,6 +11204,27 @@ mod tests {
         assert_eq!(display_for("invalid"), Display::Block);
         assert_eq!(display_for("hidden-parent"), Display::None);
         assert_eq!(display_for("hidden-child"), Display::None);
+    }
+
+    #[test]
+    fn text_transform_inherits_and_resolves_css_wide_values() {
+        let document = parse(
+            "<style>#important { text-transform:none!important }</style><div id='parent' style='text-transform:uppercase'><span id='implicit'>child</span><span id='inherit' style='text-transform:inherit'>child</span><span id='unset' style='text-transform:unset'>child</span><span id='initial' style='text-transform:initial'>child</span><span id='reset' style='text-transform:initial;text-transform:uppercase'>child</span><span id='invalid' style='text-transform:none;text-transform:capitalize'>child</span><span id='important' style='text-transform:none'>child</span></div><p id='default'>child</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let transform_for =
+            |target: &str| styles.get(node_with_id(&document, target)).text_transform;
+
+        assert_eq!(transform_for("parent"), TextTransform::Uppercase);
+        assert_eq!(transform_for("implicit"), TextTransform::Uppercase);
+        assert_eq!(transform_for("inherit"), TextTransform::Uppercase);
+        assert_eq!(transform_for("unset"), TextTransform::Uppercase);
+        assert_eq!(transform_for("initial"), TextTransform::None);
+        assert_eq!(transform_for("reset"), TextTransform::Uppercase);
+        assert_eq!(transform_for("invalid"), TextTransform::None);
+        assert_eq!(transform_for("important"), TextTransform::None);
+        assert_eq!(transform_for("default"), TextTransform::None);
     }
 
     #[test]
