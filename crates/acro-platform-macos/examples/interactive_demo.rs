@@ -60,7 +60,7 @@ mod demo {
         <h1 id=\"top\">Acrolium interactive demo</h1>\
         <p>Move over a link, select text, drag across an image, or drag within the text input to select its value.</p>\
         <p><a href=\"details.html#destination\">Open the local details page</a>.</p>\
-        <p><a href=\"#picture\">Jump to the image on this page</a>.</p>\
+        <p><a id=\"focus-order-link\" href=\"#picture\">Jump to the image on this page</a>.</p>\
         <p><a id=\"run-script\" href=\"#script-action\">Run the trusted JavaScript fixture</a>.</p>\
         <p><button id=\"fixture-button\">Run the fixture from the keyboard</button></p>\
         <p><input id=\"fixture-checkbox\" type=\"checkbox\"><label id=\"fixture-checkbox-label\" for=\"fixture-checkbox\">Toggle the fixture checkbox with a click or Space.</label></p>\
@@ -9264,8 +9264,12 @@ mod demo {
                             let focus_registration_result = runtime.evaluate(
                                 "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); fixturePage.addEventListener('focusout', function(event) { if (event.currentTarget !== fixturePage) return; globalThis.__acroliumFocusEventCount = (globalThis.__acroliumFocusEventCount || 0) + 1; status.firstChild.data = 'Fixture focus events: ' + __acroliumFocusEventCount + '.'; }); fixturePage.addEventListener('focusin', function(event) { if (event.currentTarget !== fixturePage) return; globalThis.__acroliumFocusEventCount = (globalThis.__acroliumFocusEventCount || 0) + 1; status.firstChild.data = 'Fixture focus events: ' + __acroliumFocusEventCount + '.'; }); fixturePage.addEventListener('keyup', function(event) { if (event.currentTarget === fixturePage && (event.key === 'Tab' || ((event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') && (event.target === document.getElementById('fixture-radio-one') || event.target === document.getElementById('fixture-radio-two'))))) status.firstChild.data += ' Focus events: ' + (globalThis.__acroliumFocusEventCount || 0) + '.'; });",
                             );
+                            let focus_trace_registration_result = runtime.evaluate(
+                                "var fixturePage = document.getElementById('fixture-page'); var status = document.getElementById('script-status'); var focusOrderLink = document.getElementById('focus-order-link'); fixturePage.addEventListener('pointerdown', function(event) { if (event.target === focusOrderLink) status.setAttribute('data-focus-trace', ''); }); fixturePage.addEventListener('click', function(event) { if (event.target !== focusOrderLink) return; var trace = status.getAttribute('data-focus-trace') || ''; status.setAttribute('data-focus-trace', (trace ? trace + ',' : '') + 'click:' + focusOrderLink.getAttribute('id')); }); fixturePage.addEventListener('focusout', function(event) { var trace = status.getAttribute('data-focus-trace'); if (trace !== null) status.setAttribute('data-focus-trace', trace + (trace ? ',' : '') + 'focusout:' + event.target.getAttribute('id')); }); fixturePage.addEventListener('focusin', function(event) { var trace = status.getAttribute('data-focus-trace'); if (trace !== null) status.setAttribute('data-focus-trace', trace + (trace ? ',' : '') + 'focusin:' + event.target.getAttribute('id')); });",
+                            );
                             listener_registration_attempted = registration_result.is_ok()
-                                && focus_registration_result.is_ok();
+                                && focus_registration_result.is_ok()
+                                && focus_trace_registration_result.is_ok();
                         }
                         _ => {}
                     }
@@ -18816,6 +18820,7 @@ mod demo {
             let rect = fixture_checkbox_rect(&application.model);
             application.model.test_page_coordinates = false;
             application.sync_page_worker().unwrap();
+            assert_eq!(application.model.focus_target(), Some(previous));
             let position = test_window_position_for_page_point(
                 &application.model,
                 Point::new(
@@ -18877,8 +18882,10 @@ mod demo {
             application.event_loop_waker = Some(Arc::new(move || {
                 let _ = wake_sender.try_send(());
             }));
+            let previous = focus_fixture_keyboard_button(&mut application.model);
             application.model.test_page_coordinates = false;
             application.sync_page_worker().unwrap();
+            assert_eq!(application.model.focus_target(), Some(previous));
             let link = application
                 .model
                 .scene
@@ -18902,15 +18909,32 @@ mod demo {
                 shift: false,
                 alt: false,
             });
-            assert_eq!(application.model.focus_target(), None);
             application.event(PlatformEvent::PointerUp {
                 window: WindowId::new(1),
                 button: PointerButton::Primary,
                 position,
             });
+            assert_eq!(
+                application.deferred_focus_events,
+                VecDeque::from([PlatformEvent::PointerUp {
+                    window: WindowId::new(1),
+                    button: PointerButton::Primary,
+                    position,
+                }])
+            );
             pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
-                fixture_status_text(&application.model) == "Fixture focus events: 1."
+                let document = &application.model.retained_document.as_ref().unwrap().1;
+                let status = element_with_id(document, "script-status").unwrap();
+                let focus_trace = document
+                    .get_element_attribute_value(status, "data-focus-trace")
+                    .unwrap();
+                fixture_status_text(&application.model) == "Fixture focus events: 2."
+                    && focus_trace.as_deref()
+                        == Some(
+                            "focusout:fixture-button,click:focus-order-link,focusin:focus-order-link",
+                        )
                     && application.pending_focus_transition_result_id.is_none()
+                    && application.deferred_focus_events.is_empty()
             });
 
             assert_eq!(application.model.focus_target(), Some(link_target));
