@@ -14,7 +14,7 @@ Acrolium supports a bounded subset:
 - A transformed resource retains a rendered string only when the full mapping fits the 4 MiB per-resource and 16 MiB per-collection rendered-byte budgets. Sparse source/rendered checkpoints are retained when byte lengths change or a non-ASCII mapping could change grapheme boundaries; they are capped at 1 MiB per collection. If a transformation would exceed any budget, that resource keeps its original source and is not transformed.
 - Text-control values and placeholders are not transformed by layout.
 
-This is not full CSS Text Level 3 conformance. Contextual or language-specific casing, `lowercase`, `capitalize`, preserved-space transformation, `full-size-kana`, combined transform keywords and other CSS Text behavior remain unsupported.
+This is not full CSS Text Level 3 conformance. Contextual or language-specific casing, `lowercase`, `capitalize`, transforming the U+0020 survivor after collapsing in `normal|nowrap|pre-line`, `full-size-kana`, combined transform keywords and other CSS Text behavior remain unsupported.
 
 The generated mapping table comes from Unicode 17.0.0 UCD `UnicodeData.txt` at [the official download](https://www.unicode.org/Public/17.0.0/ucd/UnicodeData.txt), SHA-256 `2e1efc1dcb59c575eedf5ccae60f95229f706ee6d031835247d843c11d96470c`. Reproduce it by downloading that file, checking the hash with `shasum -a 256`, compiling `scripts/generate_unicode_full_width.rs` with Rust 1.95.0, and passing the file path to the resulting executable. The generator rejects duplicate or multi-scalar mappings. The derived Unicode data's copyright and permission notice is in [UNICODE_LICENSE_V3.txt](../../LICENSES/UNICODE_LICENSE_V3.txt).
 
