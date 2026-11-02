@@ -5585,7 +5585,9 @@ mod tests {
                 r#"(() => {
                   const button = document.getElementById('button');
                   let initialFocusEvent = null;
+                  let initialFocusInEvent = null;
                   button.addEventListener('focus', event => { initialFocusEvent = event; });
+                  button.addEventListener('focusin', event => { initialFocusInEvent = event; });
                   return button.focus instanceof Function && button.focus.length === 0 &&
                     button.focus() === undefined && document.activeElement === button &&
                     button.matches(':focus') && !button.matches(':focus-visible') &&
@@ -5593,7 +5595,12 @@ mod tests {
                     initialFocusEvent.relatedTarget === null && !initialFocusEvent.bubbles &&
                     !initialFocusEvent.cancelable && initialFocusEvent.composed &&
                     initialFocusEvent.detail === 0 && initialFocusEvent.view === null &&
-                    initialFocusEvent.currentTarget === null && initialFocusEvent.eventPhase === 0;
+                    initialFocusEvent.currentTarget === null && initialFocusEvent.eventPhase === 0 &&
+                    initialFocusInEvent instanceof FocusEvent && initialFocusInEvent.isTrusted &&
+                    initialFocusInEvent.relatedTarget === null && initialFocusInEvent.bubbles &&
+                    !initialFocusInEvent.cancelable && initialFocusInEvent.composed &&
+                    initialFocusInEvent.detail === 0 && initialFocusInEvent.view === null &&
+                    initialFocusInEvent.currentTarget === null && initialFocusInEvent.eventPhase === 0;
                 })()"#
             ),
             Ok(ScriptValue::Boolean(true)),
@@ -5634,16 +5641,28 @@ mod tests {
                   const body = document.querySelector('body');
                   const focusEvents = [];
                   const activeDuringFocusEvents = [];
+                  const targetName = target => target === button ? 'button' :
+                    target === input ? 'input' : '?';
+                  const capturedBubblingEvents = [];
+                  const bubbledEvents = [];
                   const observeFocus = event => {
                     focusEvents.push(event);
                     activeDuringFocusEvents.push(document.activeElement === button ? 'button' :
                       document.activeElement === input ? 'input' :
                       document.activeElement === body ? 'body' : 'other');
                   };
-                  button.addEventListener('blur', observeFocus);
-                  button.addEventListener('focus', observeFocus);
-                  input.addEventListener('blur', observeFocus);
-                  input.addEventListener('focus', observeFocus);
+                  for (const type of ['blur', 'focus', 'focusout', 'focusin']) {
+                    button.addEventListener(type, observeFocus);
+                    input.addEventListener(type, observeFocus);
+                  }
+                  const recordCaptured = event => capturedBubblingEvents.push(
+                    event.type + ':' + targetName(event.target) + ':' + event.eventPhase);
+                  const recordBubbled = event => bubbledEvents.push(
+                    event.type + ':' + targetName(event.target) + ':' + event.eventPhase);
+                  body.addEventListener('focusout', recordCaptured, true);
+                  body.addEventListener('focusin', recordCaptured, true);
+                  body.addEventListener('focusout', recordBubbled);
+                  body.addEventListener('focusin', recordBubbled);
                   button.focus();
                   const sameTargetIsNoop = document.activeElement === button;
                   input.focus();
@@ -5661,18 +5680,20 @@ mod tests {
                     event.detail, event.view === null, event.currentTarget === null,
                     event.eventPhase === 0
                   ].join(':')).join(',');
-                  const trustedFocusEvents = focusEvents.length === 3 &&
+                  const trustedFocusEvents = focusEvents.length === 6 &&
                     focusEvents.every(event => event instanceof FocusEvent && event.isTrusted &&
-                      !event.bubbles && !event.cancelable && event.composed && event.detail === 0 &&
+                      event.bubbles === (event.type === 'focusin' || event.type === 'focusout') &&
+                      !event.cancelable && event.composed && event.detail === 0 &&
                       event.view === null && event.currentTarget === null && event.eventPhase === 0);
                   return [sameTargetIsNoop, movedSynchronously, otherBlurIsNoop,
                     trustedFocusEvents, eventSummary, activeDuringFocusEvents.join(','),
+                    capturedBubblingEvents.join(','), bubbledEvents.join(','),
                     document.activeElement === document.querySelector('body'),
                     document.querySelectorAll(':focus').length].join('|');
                 })()"#
             ),
             Ok(ScriptValue::String(
-                "true|true|true|true|blur:button:input:true:false:false:true:0:true:true:true,focus:input:button:true:false:false:true:0:true:true:true,blur:input:-:true:false:false:true:0:true:true:true|body,input,body|true|0".into()
+                "true|true|true|true|blur:button:input:true:false:false:true:0:true:true:true,focusout:button:input:true:true:false:true:0:true:true:true,focus:input:button:true:false:false:true:0:true:true:true,focusin:input:button:true:true:false:true:0:true:true:true,blur:input:-:true:false:false:true:0:true:true:true,focusout:input:-:true:true:false:true:0:true:true:true|body,body,input,input,body,body|focusout:button:1,focusin:input:1,focusout:input:1|focusout:button:3,focusin:input:3,focusout:input:3|true|0".into()
             )),
             "focus and blur are visible in the same JavaScript task"
         );
@@ -5768,18 +5789,20 @@ mod tests {
                   const record = event => events.push([
                     event.type, name(event.target),
                     event.relatedTarget === null ? '-' : name(event.relatedTarget),
-                    event.isTrusted, event.currentTarget === body, event.eventPhase === 1,
+                    event.isTrusted, event.bubbles, event.currentTarget === body, event.eventPhase,
                     document.activeElement === body
                   ].join(':'));
                   body.addEventListener('blur', record, true);
                   body.addEventListener('focus', record, true);
+                  body.addEventListener('focusout', record, true);
+                  body.addEventListener('focusin', record, true);
                   generic.addEventListener('blur', () => input.focus());
                   button.focus();
                   return events.join(',') + '|' + (document.activeElement === input);
                 })()"#
             ),
             Ok(ScriptValue::String(
-                "blur:generic:button:true:true:true:true,focus:input:-:true:true:true:false|true"
+                "blur:generic:button:true:false:true:1:true,focus:input:-:true:false:true:1:false,focusin:input:-:true:true:true:1:false,focusout:generic:input:true:true:true:1:false|true"
                     .into()
             )),
             "a reentrant focus change does not dispatch focus for a target that lost focus during blur"

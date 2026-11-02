@@ -4560,9 +4560,9 @@ const DOM_BOOTSTRAP: &str = r#"
     state,
     event
   );
-  const dispatchTrustedFocusEvent = (target, type, relatedTarget) => {
+  const dispatchTrustedFocusEvent = (target, type, relatedTarget, bubbles = false) => {
     const event = new FocusEvent(type, {
-      bubbles: false,
+      bubbles,
       cancelable: false,
       composed: true,
       relatedTarget,
@@ -5238,11 +5238,13 @@ const DOM_BOOTSTRAP: &str = r#"
       if (previousTarget !== null) {
         bridge.requestBlur(handleFor(previousTarget));
         dispatchTrustedFocusEvent(previousTarget, "blur", this);
+        dispatchTrustedFocusEvent(previousTarget, "focusout", focusedElement() || this, true);
         if (focusTransitionToken !== transition) return;
       }
       bridge.requestFocus(handle);
       if (focusTransitionToken === transition && focusedElement() === this) {
         dispatchTrustedFocusEvent(this, "focus", previousTarget);
+        dispatchTrustedFocusEvent(this, "focusin", previousTarget, true);
       }
     } },
     blur: { value() {
@@ -5254,6 +5256,7 @@ const DOM_BOOTSTRAP: &str = r#"
       focusTransitionToken = {};
       bridge.requestBlur(handle);
       dispatchTrustedFocusEvent(this, "blur", null);
+      dispatchTrustedFocusEvent(this, "focusout", null, true);
     } },
     append: { value() { insertElementChild(this, arguments, false); } },
     prepend: { value() { insertElementChild(this, arguments, true); } },
