@@ -14494,6 +14494,12 @@ mod tests {
               Object.defineProperty(failingInit, 'view', { get() { errorOrder.push('view'); throw marker; } });
               let getterError;
               try { new UIEvent('ordered-error', failingInit); } catch (error) { getterError = error; }
+              const conversionOrder = [];
+              const conversionInit = {};
+              Object.defineProperty(conversionInit, 'detail', { get() { conversionOrder.push('detail'); return Symbol('detail'); } });
+              Object.defineProperty(conversionInit, 'view', { get() { conversionOrder.push('view'); return null; } });
+              let conversionError;
+              try { new UIEvent('conversion-error', conversionInit); } catch (error) { conversionError = error; }
               const rejects = (key, value) => {
                 try { new PointerEvent('bad', { [key]: value }); return false; }
                 catch (error) { return error instanceof TypeError; }
@@ -14507,6 +14513,7 @@ mod tests {
                   pointer.tangentialPressure === -0.25 && pointer.tiltX === -1 && pointer.tiltY === 1 && pointer.twist === -1,
                 pointer.altitudeAngle === Math.PI / 4 && pointer.azimuthAngle === Math.PI && pointer.pointerType === 'pen' && pointer.isPrimary,
                 order.join(','), getterError === marker && errorOrder.join(',') === 'detail,view',
+                conversionError instanceof TypeError && conversionOrder.join(',') === 'detail',
                 rejects('view', {}), rejects('relatedTarget', {}), rejects('width', Infinity), rejects('height', NaN),
                 rejects('pressure', 1e100), rejects('tangentialPressure', NaN), rejects('altitudeAngle', Infinity),
                 rejects('azimuthAngle', NaN), rejects('pointerType', Symbol()), rejects('screenX', Symbol()),
@@ -14515,7 +14522,7 @@ mod tests {
                 (() => { try { pointer.getModifierState(Symbol()); return false; } catch (error) { return error instanceof TypeError; } })()
               ].join('|')
             "#),
-            Ok(ScriptValue::String("true|true|true|true|true|true|true|true|true|bubbles,cancelable,composed,detail,view,altKey,ctrlKey,metaKey,modifierAltGraph,modifierCapsLock,modifierFn,modifierFnLock,modifierHyper,modifierNumLock,modifierScrollLock,modifierSuper,modifierSymbol,modifierSymbolLock,shiftKey,button,buttons,clientX,clientY,relatedTarget,screenX,screenY,altitudeAngle,azimuthAngle,height,isPrimary,pointerId,pointerType,pressure,tangentialPressure,tiltX,tiltY,twist,width|true|true|true|true|true|true|true|true|true|true|true|true|true|true".into()))
+            Ok(ScriptValue::String("true|true|true|true|true|true|true|true|true|bubbles,cancelable,composed,detail,view,altKey,ctrlKey,metaKey,modifierAltGraph,modifierCapsLock,modifierFn,modifierFnLock,modifierHyper,modifierNumLock,modifierScrollLock,modifierSuper,modifierSymbol,modifierSymbolLock,shiftKey,button,buttons,clientX,clientY,relatedTarget,screenX,screenY,altitudeAngle,azimuthAngle,height,isPrimary,pointerId,pointerType,pressure,tangentialPressure,tiltX,tiltY,twist,width|true|true|true|true|true|true|true|true|true|true|true|true|true|true|true".into()))
         );
     }
 
