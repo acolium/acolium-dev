@@ -6090,6 +6090,11 @@ impl DomBinding {
             .map(|generation| generation.sequence)
     }
 
+    pub(crate) fn is_focus_owner_revision_current(&self, owner_focus_revision: u64) -> bool {
+        let state = self.state.borrow();
+        state.generation.is_some() && state.owner_focus_revision == owner_focus_revision
+    }
+
     pub(crate) fn set_document_target(
         &mut self,
         target: Option<NodeId>,

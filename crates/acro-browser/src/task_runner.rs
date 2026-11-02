@@ -1265,16 +1265,11 @@ impl PageTaskRunner {
                         ..PageTaskDispatchOutcome::default()
                     }),
                 BrowserTaskEvent::FocusTransition {
-                    previous_target,
-                    next_target,
-                    focus_visible,
                     owner_focus_revision,
-                } => PageTaskDispatchOutcome::from(runtime.dispatch_owner_focus_transition(
-                    previous_target,
-                    next_target,
-                    focus_visible,
-                    owner_focus_revision,
-                )),
+                    ..
+                } if !runtime.is_document_focus_owner_revision_current(owner_focus_revision) => {
+                    PageTaskDispatchOutcome::default()
+                }
                 _ if suppress_keyboard_activation
                     || is_text_input_task
                     || is_select_typeahead_task
@@ -2746,41 +2741,6 @@ mod tests {
         let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
             .expect("page task runner starts");
         runner.set_document_focus_owner_state(Some(old), Some(old), 1);
-        let setup_task = click(generation, old.index());
-        enqueue(&mut runner, setup_task);
-        assert_eq!(
-            runner.run_next(generation, |_, runtime| {
-                assert_eq!(
-                    runtime.evaluate(
-                        r#"(() => {
-                          const old = document.getElementById('old');
-                          const next = document.getElementById('next');
-                          const name = target => target === old ? 'old' :
-                            target === next ? 'next' : '-';
-                          const events = [];
-                          for (const target of [old, next]) {
-                            for (const type of ['blur', 'focusout', 'focus', 'focusin']) {
-                              target.addEventListener(type, event => events.push(
-                                event.type + ':' + name(event.target) + ':' +
-                                (event.relatedTarget === null ? '-' : name(event.relatedTarget))
-                              ));
-                            }
-                          }
-                          next.addEventListener('focus', () => { throw new Error('focus'); });
-                          globalThis.ownerFocusEvents = events;
-                          return document.activeElement === old;
-                        })()"#
-                    ),
-                    Ok(ScriptValue::Boolean(true))
-                );
-                PageTaskDispatchOutcome::default()
-            }),
-            PageTaskRunOutcome::CheckpointComplete {
-                task: setup_task,
-                jobs_attempted: 0,
-            }
-        );
-
         runner.set_document_focus_owner_state(Some(next), Some(next), 2);
         let current = BrowserTask::new(
             generation,
@@ -2792,15 +2752,60 @@ mod tests {
             },
         );
         enqueue(&mut runner, current);
+        let mut listeners_registered = false;
+        let mut focus_callback_count = 0;
         assert_eq!(
-            runner.run_next(generation, |_, _| -> PageTaskDispatchOutcome {
-                panic!("focus transition tasks dispatch through the script runtime")
+            runner.run_next(generation, |task, runtime| {
+                focus_callback_count += 1;
+                assert_eq!(task, current);
+                if !listeners_registered {
+                    assert_eq!(
+                        runtime.evaluate(
+                            r#"(() => {
+                              const old = document.getElementById('old');
+                              const next = document.getElementById('next');
+                              const name = target => target === old ? 'old' :
+                                target === next ? 'next' : '-';
+                              const events = [];
+                              for (const target of [old, next]) {
+                                for (const type of ['blur', 'focusout', 'focus', 'focusin']) {
+                                  target.addEventListener(type, event => events.push(
+                                    event.type + ':' + name(event.target) + ':' +
+                                    (event.relatedTarget === null ? '-' : name(event.relatedTarget))
+                                  ));
+                                }
+                              }
+                              next.addEventListener('focus', () => { throw new Error('focus'); });
+                              globalThis.ownerFocusEvents = events;
+                              return document.activeElement === next;
+                            })()"#
+                        ),
+                        Ok(ScriptValue::Boolean(true))
+                    );
+                    listeners_registered = true;
+                }
+                let BrowserTaskEvent::FocusTransition {
+                    previous_target,
+                    next_target,
+                    focus_visible,
+                    owner_focus_revision,
+                } = task.event()
+                else {
+                    panic!("the callback only handles the queued focus transition")
+                };
+                PageTaskDispatchOutcome::from(runtime.dispatch_owner_focus_transition(
+                    previous_target,
+                    next_target,
+                    focus_visible,
+                    owner_focus_revision,
+                ))
             }),
             PageTaskRunOutcome::CheckpointComplete {
                 task: current,
                 jobs_attempted: 0,
             }
         );
+        assert_eq!(focus_callback_count, 1);
 
         let stale = BrowserTask::new(
             generation,
@@ -2814,7 +2819,7 @@ mod tests {
         enqueue(&mut runner, stale);
         assert_eq!(
             runner.run_next(generation, |_, _| -> PageTaskDispatchOutcome {
-                panic!("stale focus transitions must be discarded before host dispatch")
+                panic!("stale focus transitions must be discarded before callback setup")
             }),
             PageTaskRunOutcome::CheckpointComplete {
                 task: stale,

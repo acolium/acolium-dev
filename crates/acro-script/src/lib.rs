@@ -699,6 +699,13 @@ impl ScriptRuntime {
         )
     }
 
+    /// Returns whether a page task carries the current owner focus revision.
+    #[must_use]
+    pub fn is_document_focus_owner_revision_current(&self, owner_focus_revision: u64) -> bool {
+        self.dom_binding
+            .is_focus_owner_revision_current(owner_focus_revision)
+    }
+
     /// Dispatches one trusted owner-driven focus transition when its owner revision is current.
     ///
     /// The runtime temporarily clears focus before old-target events and installs the accepted
