@@ -3583,6 +3583,13 @@ const DOM_BOOTSTRAP: &str = r#"
     }
     return state;
   };
+  const focusEventStateFor = event => {
+    const state = apply(weakMapGet, specializedEventStates, [event]);
+    if (state === undefined || state.isFocusEvent !== true) {
+      throw new TypeErrorCtor("Invalid FocusEvent receiver");
+    }
+    return state;
+  };
   const keyboardEventStateFor = event => {
     const state = apply(weakMapGet, specializedEventStates, [event]);
     if (state === undefined || state.isKeyboardEvent !== true) {
@@ -3702,6 +3709,32 @@ const DOM_BOOTSTRAP: &str = r#"
     view: { enumerable: true, configurable: true, get() { return uiEventStateFor(this).view; } },
     detail: { enumerable: true, configurable: true, get() { return uiEventStateFor(this).detail; } },
     [Symbol.toStringTag]: { configurable: true, value: "UIEvent" },
+  });
+  class FocusEvent extends UIEvent {
+    constructor(type, eventInitDict = undefined) {
+      if (arguments.length === 0) throw new TypeErrorCtor("FocusEvent requires a type");
+      super(type, eventInitDict);
+      const dictionary = eventInitDictionary(eventInitDict);
+      const state = uiEventStateFor(this);
+      state.isFocusEvent = true;
+      state.relatedTarget = null;
+      const relatedTarget = eventInitMember(dictionary, "relatedTarget", null);
+      if (relatedTarget !== null) {
+        const handle = handleFor(relatedTarget);
+        if (bridge.nodeType(handle) !== 1
+          || wrapperRuntime === null
+          || wrapperGeneration === null
+          || stringify(handle.runtime) !== wrapperRuntime
+          || stringify(handle.generation) !== wrapperGeneration) {
+          throw new TypeErrorCtor("FocusEvent relatedTarget must be a live Element");
+        }
+        state.relatedTarget = relatedTarget;
+      }
+    }
+  }
+  objectDefineProperties(FocusEvent.prototype, {
+    relatedTarget: { enumerable: true, configurable: true, get() { return focusEventStateFor(this).relatedTarget; } },
+    [Symbol.toStringTag]: { configurable: true, value: "FocusEvent" },
   });
   class KeyboardEvent extends UIEvent {
     constructor(type, eventInitDict = undefined) {
@@ -3906,6 +3939,7 @@ const DOM_BOOTSTRAP: &str = r#"
   objectDefineProperties(globalThis, {
     Event: { configurable: true, writable: true, value: Event },
     UIEvent: { configurable: true, writable: true, value: UIEvent },
+    FocusEvent: { configurable: true, writable: true, value: FocusEvent },
     KeyboardEvent: { configurable: true, writable: true, value: KeyboardEvent },
     MouseEvent: { configurable: true, writable: true, value: MouseEvent },
     PointerEvent: { configurable: true, writable: true, value: PointerEvent },

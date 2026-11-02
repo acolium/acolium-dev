@@ -14519,8 +14519,8 @@ mod tests {
         runtime.bind_document(document).expect("document binds");
 
         assert_eq!(
-            runtime.evaluate(r#"const primitives = [0, false, 'options', 1n, Symbol('options')]; const rejects = Constructor => primitives.every(value => { try { new Constructor('event', value); return false; } catch (error) { return error instanceof TypeError; } }); const callable = function() {}; callable.bubbles = true; callable.detail = 23; callable.view = null; callable.pointerId = 9; const constructors = [Event, UIEvent, KeyboardEvent, MouseEvent, PointerEvent, CustomEvent]; const nullDefaults = constructors.every(Constructor => { try { new Constructor('null', null); new Constructor('undefined', undefined); return true; } catch (_) { return false; } }); const baseCallable = new Event('base', callable); const customCallable = new CustomEvent('custom', callable); const mouseCallable = new MouseEvent('mouse', callable); const pointerCallable = new PointerEvent('pointer', callable); const nullBase = new Event('base-null', null); const undefinedBase = new Event('base-undefined', undefined); const nullCustom = new CustomEvent('custom-null', null); const undefinedCustom = new CustomEvent('custom-undefined', undefined); [constructors.every(rejects), baseCallable.bubbles, customCallable.bubbles, customCallable.detail, mouseCallable.bubbles, mouseCallable.detail, pointerCallable.bubbles, pointerCallable.detail, pointerCallable.pointerId, nullBase.bubbles, undefinedBase.bubbles, nullCustom.detail === null, undefinedCustom.detail === null, nullDefaults].join('|')"#),
-            Ok(ScriptValue::String("true|true|true|23|true|23|true|23|9|false|false|true|true|true".into()))
+            runtime.evaluate(r#"const primitives = [0, false, 'options', 1n, Symbol('options')]; const rejects = Constructor => primitives.every(value => { try { new Constructor('event', value); return false; } catch (error) { return error instanceof TypeError; } }); const callable = function() {}; callable.bubbles = true; callable.detail = 23; callable.view = null; callable.pointerId = 9; const constructors = [Event, UIEvent, KeyboardEvent, FocusEvent, MouseEvent, PointerEvent, CustomEvent]; const nullDefaults = constructors.every(Constructor => { try { new Constructor('null', null); new Constructor('undefined', undefined); return true; } catch (_) { return false; } }); const baseCallable = new Event('base', callable); const customCallable = new CustomEvent('custom', callable); const mouseCallable = new MouseEvent('mouse', callable); const pointerCallable = new PointerEvent('pointer', callable); const focusCallable = new FocusEvent('focus', callable); const nullBase = new Event('base-null', null); const undefinedBase = new Event('base-undefined', undefined); const nullCustom = new CustomEvent('custom-null', null); const undefinedCustom = new CustomEvent('custom-undefined', undefined); [constructors.every(rejects), baseCallable.bubbles, customCallable.bubbles, customCallable.detail, mouseCallable.bubbles, mouseCallable.detail, pointerCallable.bubbles, pointerCallable.detail, pointerCallable.pointerId, focusCallable.bubbles, focusCallable.detail, focusCallable.relatedTarget === null, nullBase.bubbles, undefinedBase.bubbles, nullCustom.detail === null, undefinedCustom.detail === null, nullDefaults].join('|')"#),
+            Ok(ScriptValue::String("true|true|true|23|true|23|true|23|9|true|23|true|false|false|true|true|true".into()))
         );
     }
 
@@ -14704,6 +14704,97 @@ mod tests {
                   modifierFields.every(([, key]) => booleanEvent.getModifierState(key))].join('|')
             "#),
             Ok(ScriptValue::String("true|true|true|true|true".into()))
+        );
+    }
+
+    #[test]
+    fn focus_event_constructor_matches_bounded_webidl_surface() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"
+              const action = document.getElementById('action');
+              const defaults = new FocusEvent('default');
+              const event = new FocusEvent('focus', {
+                bubbles: true, cancelable: true, composed: true,
+                detail: 9, view: null, relatedTarget: action
+              });
+              const order = [];
+              const init = {};
+              for (const key of ['bubbles','cancelable','composed','detail','view','relatedTarget']) {
+                Object.defineProperty(init, key, { get() { order.push(key); return key === 'detail' ? 7 : null; } });
+              }
+              const ordered = new FocusEvent('ordered', init);
+              const conversionOrder = [];
+              const conversionInit = {};
+              for (const key of ['detail','view','relatedTarget']) Object.defineProperty(conversionInit, key, {
+                get() { conversionOrder.push(key); return key === 'detail' ? Symbol('detail') : null; }
+              });
+              let conversionError;
+              try { new FocusEvent('conversion-error', conversionInit); }
+              catch (error) { conversionError = error; }
+              const rejects = value => {
+                try { new FocusEvent('invalid-related-target', { relatedTarget: value }); return false; }
+                catch (error) { return error instanceof TypeError; }
+              };
+              const descriptor = Object.getOwnPropertyDescriptor(FocusEvent.prototype, 'relatedTarget');
+              const invalidBrand = (() => { try { descriptor.get.call({}); return false; }
+                catch (error) { return error instanceof TypeError; } })();
+              const missingNew = (() => { try { FocusEvent('focus'); return false; }
+                catch (error) { return error instanceof TypeError; } })();
+              const missingType = (() => { try { new FocusEvent(); return false; }
+                catch (error) { return error instanceof TypeError; } })();
+              class DerivedFocusEvent extends FocusEvent {}
+              const derived = new DerivedFocusEvent('derived');
+              const dispatched = new FocusEvent('custom-focus', { bubbles: true, cancelable: true });
+              let observedDispatch = false;
+              action.addEventListener('custom-focus', received => {
+                observedDispatch = received === dispatched && received instanceof FocusEvent
+                  && !received.isTrusted && received.relatedTarget === null;
+                received.preventDefault();
+              });
+              const dispatchResult = action.dispatchEvent(dispatched);
+              [typeof FocusEvent === 'function', event instanceof FocusEvent && event instanceof UIEvent
+                && !(event instanceof MouseEvent), Object.getPrototypeOf(FocusEvent.prototype) === UIEvent.prototype,
+                Object.prototype.toString.call(event), event.type, event.bubbles, event.cancelable, event.composed,
+                event.detail, event.view === null, event.relatedTarget === action,
+                defaults.relatedTarget === null && new FocusEvent('undefined', { relatedTarget: undefined }).relatedTarget === null,
+                ordered.relatedTarget === null, order.join(','), conversionError instanceof TypeError,
+                conversionOrder.join(','), rejects(document), invalidBrand && descriptor.set === undefined,
+                missingNew, missingType, derived instanceof DerivedFocusEvent && derived instanceof FocusEvent
+                  && derived instanceof UIEvent, dispatchResult, observedDispatch, dispatched.defaultPrevented,
+                dispatched.target === action && dispatched.currentTarget === null && !dispatched.isTrusted].join('|')
+            "#),
+            Ok(ScriptValue::String("true|true|true|[object FocusEvent]|focus|true|true|true|9|true|true|true|true|bubbles,cancelable,composed,detail,view,relatedTarget|true|detail|true|true|true|true|true|false|true|true|true".into()))
+        );
+    }
+
+    #[test]
+    fn focus_event_related_target_rejects_stale_generation_wrappers() {
+        let (document, _) = document_with_click_target();
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime.bind_document(document).expect("document binds");
+        assert_eq!(
+            runtime.evaluate("globalThis.staleTarget = document.getElementById('action'); true"),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        let mut replacement = Document::new();
+        let element = replacement
+            .create_element("button", vec![Attribute::new("id", "current")])
+            .expect("replacement element fits default document limits");
+        replacement
+            .append_child(replacement.root(), element)
+            .expect("replacement element is detached");
+        runtime
+            .bind_document(replacement)
+            .expect("replacement binds");
+
+        assert_eq!(
+            runtime.evaluate(r#"const currentTarget = document.getElementById('current'); try { new FocusEvent('stale', { relatedTarget: staleTarget }); false; } catch (error) { error instanceof TypeError; }"#),
+            Ok(ScriptValue::Boolean(true))
         );
     }
 
