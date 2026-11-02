@@ -5631,11 +5631,14 @@ mod tests {
                 r#"(() => {
                   const button = document.getElementById('button');
                   const input = document.getElementById('input');
+                  const body = document.querySelector('body');
                   const focusEvents = [];
                   const activeDuringFocusEvents = [];
                   const observeFocus = event => {
                     focusEvents.push(event);
-                    activeDuringFocusEvents.push(document.activeElement === input ? 'input' : 'none');
+                    activeDuringFocusEvents.push(document.activeElement === button ? 'button' :
+                      document.activeElement === input ? 'input' :
+                      document.activeElement === body ? 'body' : 'other');
                   };
                   button.addEventListener('blur', observeFocus);
                   button.addEventListener('focus', observeFocus);
@@ -5669,14 +5672,14 @@ mod tests {
                 })()"#
             ),
             Ok(ScriptValue::String(
-                "true|true|true|true|blur:button:input:true:false:false:true:0:true:true:true,focus:input:button:true:false:false:true:0:true:true:true,blur:input:-:true:false:false:true:0:true:true:true|input,input,none|true|0".into()
+                "true|true|true|true|blur:button:input:true:false:false:true:0:true:true:true,focus:input:button:true:false:false:true:0:true:true:true,blur:input:-:true:false:false:true:0:true:true:true|body,input,body|true|0".into()
             )),
             "focus and blur are visible in the same JavaScript task"
         );
         let latest_request = runtime
             .take_focus_request()
             .expect("the latest request in the task is retained");
-        assert_eq!(latest_request.sequence, 3);
+        assert_eq!(latest_request.sequence, 4);
         assert_eq!(latest_request.target, None);
         assert_eq!(latest_request.previous_target, Some(input));
         assert_eq!(
@@ -5749,7 +5752,7 @@ mod tests {
         let generic_request = runtime
             .take_focus_request()
             .expect("explicit negative tabindex is programmatically focusable");
-        assert_eq!(generic_request.sequence, 4);
+        assert_eq!(generic_request.sequence, 5);
         assert_eq!(generic_request.target, Some(generic));
 
         assert_eq!(
@@ -5765,7 +5768,8 @@ mod tests {
                   const record = event => events.push([
                     event.type, name(event.target),
                     event.relatedTarget === null ? '-' : name(event.relatedTarget),
-                    event.isTrusted, event.currentTarget === body, event.eventPhase === 1
+                    event.isTrusted, event.currentTarget === body, event.eventPhase === 1,
+                    document.activeElement === body
                   ].join(':'));
                   body.addEventListener('blur', record, true);
                   body.addEventListener('focus', record, true);
@@ -5775,7 +5779,8 @@ mod tests {
                 })()"#
             ),
             Ok(ScriptValue::String(
-                "blur:generic:button:true:true:true,blur:button:input:true:true:true,focus:input:button:true:true:true|true".into()
+                "blur:generic:button:true:true:true:true,focus:input:-:true:true:true:false|true"
+                    .into()
             )),
             "a reentrant focus change does not dispatch focus for a target that lost focus during blur"
         );
@@ -5783,7 +5788,7 @@ mod tests {
             .take_focus_request()
             .expect("the reentrant transition publishes the latest owner target");
         assert_eq!(reentrant_request.target, Some(input));
-        assert_eq!(reentrant_request.previous_target, Some(button));
+        assert_eq!(reentrant_request.previous_target, None);
 
         assert_eq!(
             runtime.evaluate(
@@ -5809,6 +5814,26 @@ mod tests {
                 .target,
             Some(button)
         );
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                  const body = document.querySelector('body');
+                  const button = document.getElementById('button');
+                  let eventCount = 0;
+                  body.addEventListener('blur', () => eventCount++, true);
+                  body.addEventListener('focus', () => eventCount++, true);
+                  button.addEventListener('blur', () => eventCount++);
+                  document.getElementById('unfocusable').focus();
+                  document.getElementById('disabled').focus();
+                  document.getElementById('hidden-input').focus();
+                  return eventCount === 0 && document.activeElement === button &&
+                    button.matches(':focus');
+                })()"#
+            ),
+            Ok(ScriptValue::Boolean(true)),
+            "a rejected focus request leaves the current target focused without events"
+        );
+        assert_eq!(runtime.take_focus_request(), None);
     }
 
     #[test]

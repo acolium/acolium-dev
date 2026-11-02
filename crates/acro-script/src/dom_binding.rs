@@ -4571,17 +4571,12 @@ const DOM_BOOTSTRAP: &str = r#"
     state.isTrusted = true;
     dispatchScriptEvent(handleFor(target), event, state);
   };
+  let focusTransitionToken = null;
   const focusedElement = () => {
     const element = document.activeElement;
     return element !== null && querySelectorTestResult(bridge.matches(handleFor(element), ":focus"))
       ? element
       : null;
-  };
-  const dispatchFocusTransition = (previousTarget, target) => {
-    if (previousTarget !== null) dispatchTrustedFocusEvent(previousTarget, "blur", target);
-    if (target !== null && focusedElement() === target) {
-      dispatchTrustedFocusEvent(target, "focus", previousTarget);
-    }
   };
   const dispatchSyntheticClickForElement = handle =>
     dispatchEvent(
@@ -5231,16 +5226,34 @@ const DOM_BOOTSTRAP: &str = r#"
       }
     } },
     focus: { value() {
+      const handle = handleFor(this);
       const previousTarget = focusedElement();
-      bridge.requestFocus(handleFor(this));
-      const target = focusedElement();
-      if (previousTarget !== target) dispatchFocusTransition(previousTarget, target);
+      if (previousTarget === this) {
+        bridge.requestFocus(handle);
+        return;
+      }
+      if (!bridge.canRequestFocus(handle)) return;
+      const transition = {};
+      focusTransitionToken = transition;
+      if (previousTarget !== null) {
+        bridge.requestBlur(handleFor(previousTarget));
+        dispatchTrustedFocusEvent(previousTarget, "blur", this);
+        if (focusTransitionToken !== transition) return;
+      }
+      bridge.requestFocus(handle);
+      if (focusTransitionToken === transition && focusedElement() === this) {
+        dispatchTrustedFocusEvent(this, "focus", previousTarget);
+      }
     } },
     blur: { value() {
-      const previousTarget = focusedElement();
-      bridge.requestBlur(handleFor(this));
-      const target = focusedElement();
-      if (previousTarget !== target) dispatchFocusTransition(previousTarget, target);
+      const handle = handleFor(this);
+      if (focusedElement() !== this) {
+        bridge.requestBlur(handle);
+        return;
+      }
+      focusTransitionToken = {};
+      bridge.requestBlur(handle);
+      dispatchTrustedFocusEvent(this, "blur", null);
     } },
     append: { value() { insertElementChild(this, arguments, false); } },
     prepend: { value() { insertElementChild(this, arguments, true); } },
@@ -7430,6 +7443,17 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
+            "canRequestFocus",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                can_request_document_focus(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
             "requestFocus",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
                 let handle =
@@ -9146,6 +9170,16 @@ fn request_document_focus(
         return Ok(());
     }
     queue_focus_request(&mut state, Some(handle.node_id))
+}
+
+fn can_request_document_focus(
+    state: &Rc<RefCell<BindingState>>,
+    handle: NodeHandle,
+) -> Result<bool, DocumentBindingError> {
+    let state = state.borrow();
+    let document = checked_document(&state, handle)?;
+    Ok(state.focus_target != Some(handle.node_id)
+        && is_programmatically_focusable(document, handle.node_id))
 }
 
 fn request_document_blur(

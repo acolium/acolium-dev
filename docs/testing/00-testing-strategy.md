@@ -326,7 +326,7 @@ Parser and cascade coverage verifies mixed case-insensitive `em`/`rem` values an
 
 ## Trusted-fixture script focus methods
 
-`element_focus_and_blur_update_worker_state_synchronously` verifies zero-argument Element `focus()`/`blur()`, same-task `document.activeElement` and `:focus` state, supported and rejected receivers, default-type text input eligibility, and request coalescing. Browser worker tests cover published request identity, accepted acknowledgement before the next task, duplicate rejection, owner-revision supersession and shutdown while waiting. `script_focus_requests_use_rendered_owner_validation_and_native_revisions` covers rendered-candidate acceptance, native focus supersession, restyle and stale request handling in the demo's platform-neutral model. These deterministic tests do not establish physical keyboard behavior, focus/blur event dispatch or full HTML focus processing.
+`element_focus_and_blur_update_worker_state_synchronously` verifies zero-argument Element `focus()`/`blur()`, same-task `document.activeElement` and `:focus` state, supported and rejected receivers, default-type text input eligibility, and request coalescing. Browser worker tests cover published request identity, accepted acknowledgement before the next task, duplicate rejection, owner-revision supersession and shutdown while waiting. `script_focus_requests_use_rendered_owner_validation_and_native_revisions` covers rendered-candidate acceptance, native focus supersession, restyle and stale request handling in the demo's platform-neutral model. These deterministic tests do not establish physical keyboard behavior, native owner focus-event dispatch or full HTML focus processing.
 
 ## Trusted-fixture `Event.isTrusted`
 
@@ -338,7 +338,7 @@ Parser and cascade coverage verifies mixed case-insensitive `em`/`rem` values an
 
 ## Trusted-fixture FocusEvent
 
-`focus_event_constructor_matches_bounded_webidl_surface` covers `UIEvent` inheritance, branding, defaults, nullable `relatedTarget`, same-generation Element validation, inherited dictionary getter/conversion order, required arguments, and same-instance untrusted synthetic dispatch. A separate test rejects stale-generation Element wrappers. `element_focus_and_blur_update_worker_state_synchronously` covers trusted programmatic blur/focus transitions, event order and fields, no-op calls, capture delivery, and reentrant redirection. Synthetic FocusEvent dispatch remains untrusted and does not change focus state; native owner focus-event dispatch and full UI Events or DOM/WebIDL conformance remain outside these tests. See [FocusEvent evidence](../evidence/javascript-focus-events.md).
+`focus_event_constructor_matches_bounded_webidl_surface` covers `UIEvent` inheritance, branding, defaults, nullable `relatedTarget`, same-generation Element validation, inherited dictionary getter/conversion order, required arguments, and same-instance untrusted synthetic dispatch. A separate test rejects stale-generation Element wrappers. `element_focus_and_blur_update_worker_state_synchronously` covers trusted programmatic blur/focus transitions, event order and fields, the body fallback during blur, no-op and rejected calls, capture delivery, and reentrant redirection. Synthetic FocusEvent dispatch remains untrusted and does not change focus state; native owner focus-event dispatch and full UI Events or DOM/WebIDL conformance remain outside these tests. See [FocusEvent evidence](../evidence/javascript-focus-events.md).
 
 ## Trusted-fixture InputEvent
 
