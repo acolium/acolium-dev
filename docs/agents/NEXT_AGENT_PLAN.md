@@ -34,7 +34,7 @@ This bounded JavaScript DOM slice is implemented, locally verified and exact-SHA
 
 **Non-goals:** `MouseEvent`/`PointerEvent` or other specialized constructors, `Document`/`Window` EventTargets, event-handler attributes, shadow DOM/composed paths, user activation, external-page scripts, full DOM/WebIDL conformance or full ES2026 conformance.
 
-**Stop condition:** complete and exact-SHA review this bounded source slice, then update and commit this handover with its verification/review result and the next bounded target before further implementation.
+**Stop condition:** complete and exact-SHA review this bounded source slice, then update and commit this handover with its verification/review result and the next bounded target before further implementation. That next handover must also record this handover commit's exact SHA and its review/check result.
 
 ### PR / CI constraints
 
