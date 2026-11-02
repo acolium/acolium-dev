@@ -2320,7 +2320,7 @@ fn layout_document_with_tab_refinement_limit(
                                 text_sources.push_uppercase_shared(Arc::clone(text))
                             }
                             acro_style::TextTransform::FullWidth => {
-                                text_sources.push_full_width_ascii_shared(Arc::clone(text))
+                                text_sources.push_full_width_shared(Arc::clone(text))
                             }
                         }
                         .map_err(|_| LayoutError::TooManyTextResources)?;
@@ -13618,9 +13618,9 @@ mod tests {
     }
 
     #[test]
-    fn full_width_ascii_layout_measures_rendered_text_and_keeps_source_ranges() {
+    fn full_width_unicode_layout_measures_rendered_text_and_keeps_source_ranges() {
         let document = parse(
-            "<div style='width:16px;text-transform:full-width;overflow-wrap:anywhere'>!~</div>",
+            "<div style='width:16px;text-transform:full-width;overflow-wrap:anywhere'>¢!~</div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -13632,22 +13632,23 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(layout.text.len(), 2);
+        assert_eq!(layout.text.len(), 3);
         let fragment = &layout.text[0];
         assert_eq!(fragment.range, TextRange { start: 0, len: 3 });
         assert_eq!(layout.text[1].range, TextRange { start: 3, len: 3 });
+        assert_eq!(layout.text[2].range, TextRange { start: 6, len: 3 });
         assert_eq!(fragment.rect.size.width, 16.0);
-        assert_eq!(layout.text_sources.source(fragment.source), Some("!~"));
+        assert_eq!(layout.text_sources.source(fragment.source), Some("¢!~"));
         assert_eq!(
             layout.text_sources.rendered_source(fragment.source),
-            Some("！～")
+            Some("￠！～")
         );
         assert_ne!(layout.text[0].rect.origin.y, layout.text[1].rect.origin.y);
         assert_eq!(
             layout
                 .text_sources
                 .source_range_for_rendered(fragment.source, layout.text[1].range),
-            Some(TextRange { start: 1, len: 1 })
+            Some(TextRange { start: 2, len: 1 })
         );
     }
 

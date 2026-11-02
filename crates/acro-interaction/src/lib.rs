@@ -6294,22 +6294,22 @@ mod tests {
     }
 
     #[test]
-    fn shaped_ascii_full_width_mapping_keeps_caret_and_selection_in_source_bytes() {
-        let original: Arc<str> = Arc::from("A");
+    fn shaped_unicode_full_width_mapping_keeps_grapheme_carets_and_copy_in_source() {
+        let original: Arc<str> = Arc::from("ｶﾞ");
         let mut resources = TextResourcesBuilder::default();
         let (source, rendered) = resources
-            .push_full_width_ascii_shared(Arc::clone(&original))
+            .push_full_width_shared(Arc::clone(&original))
             .unwrap();
-        assert_eq!(rendered.as_deref(), Some("Ａ"));
+        assert_eq!(rendered.as_deref(), Some("カ\u{3099}"));
         let shaped = resources
             .push_shaped(Arc::new(ShapedText {
                 runs: vec![ShapedRun {
                     font_face: FontFaceId::new(1).unwrap(),
                     direction: TextDirection::LeftToRight,
-                    source_range: TextRange { start: 0, len: 3 },
+                    source_range: TextRange { start: 0, len: 6 },
                     glyphs: vec![ShapedGlyph {
                         glyph_id: 3,
-                        cluster: TextRange { start: 0, len: 3 },
+                        cluster: TextRange { start: 0, len: 6 },
                         x_advance: 20.0,
                         x_offset: 0.0,
                         y_offset: 0.0,
@@ -6330,8 +6330,8 @@ mod tests {
             text_hit_regions: vec![TextHitRegion {
                 node,
                 source,
-                range: TextRange { start: 0, len: 1 },
-                rendered_range: TextRange { start: 0, len: 3 },
+                range: TextRange { start: 0, len: 6 },
+                rendered_range: TextRange { start: 0, len: 6 },
                 shaped_text: Some(shaped),
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
                 clip_rect: None,
@@ -6358,7 +6358,7 @@ mod tests {
                 .unwrap()
                 .offset,
         ];
-        assert_eq!(offsets, [0, 1]);
+        assert_eq!(offsets, [0, 6]);
         let mut selection = TextSelectionController::default();
         selection.pointer_down(
             &scene,
@@ -6375,7 +6375,7 @@ mod tests {
             Point::new(19.0, 5.0),
             false,
         );
-        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("A"));
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("ｶﾞ"));
         assert_eq!(
             selection.selection_rects(),
             &[Rect::new(0.0, 0.0, 20.0, 10.0)]
@@ -6456,13 +6456,13 @@ mod tests {
     }
 
     #[test]
-    fn fallback_ascii_full_width_mapping_keeps_caret_and_copy_in_source_bytes() {
-        let original: Arc<str> = Arc::from("A");
+    fn fallback_unicode_full_width_mapping_keeps_caret_and_copy_in_source_bytes() {
+        let original: Arc<str> = Arc::from("¢");
         let mut resources = TextResourcesBuilder::default();
         let (source, rendered) = resources
-            .push_full_width_ascii_shared(Arc::clone(&original))
+            .push_full_width_shared(Arc::clone(&original))
             .unwrap();
-        assert_eq!(rendered.as_deref(), Some("Ａ"));
+        assert_eq!(rendered.as_deref(), Some("￠"));
         let node = NodeId::from_index(0).unwrap();
         let mut scene = Scene::default();
         scene.replace(&acro_paint::DisplayList {
@@ -6470,7 +6470,7 @@ mod tests {
             text_hit_regions: vec![TextHitRegion {
                 node,
                 source,
-                range: TextRange { start: 0, len: 1 },
+                range: TextRange { start: 0, len: 2 },
                 rendered_range: TextRange { start: 0, len: 3 },
                 shaped_text: None,
                 rect: Rect::new(0.0, 0.0, 20.0, 10.0),
@@ -6498,7 +6498,7 @@ mod tests {
                 .unwrap()
                 .offset,
         ];
-        assert_eq!(offsets, [0, 1]);
+        assert_eq!(offsets, [0, 2]);
         let mut selection = TextSelectionController::default();
         selection.pointer_down(
             &scene,
@@ -6515,7 +6515,7 @@ mod tests {
             Point::new(19.0, 5.0),
             false,
         );
-        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("A"));
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("¢"));
         assert_eq!(
             selection.selection_rects(),
             &[Rect::new(0.0, 0.0, 20.0, 10.0)]

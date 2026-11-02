@@ -2282,23 +2282,23 @@ mod tests {
     }
 
     #[test]
-    fn full_width_ascii_rendering_keeps_link_selection_and_copy_source() {
+    fn full_width_unicode_rendering_keeps_link_selection_and_copy_source() {
         let output = render_html(
-            "<a href='/target' style='text-transform:full-width'>A!~</a>",
+            "<a href='/target' style='text-transform:full-width'>¢!</a>",
             Size::new(120.0, 40.0),
             &FullWidthMeasurer,
         )
         .unwrap();
         let fragment = &output.layout.text[0];
-        assert_eq!(fragment.rect.size.width, 48.0);
-        assert_eq!(fragment.range, acro_layout::TextRange { start: 0, len: 9 });
+        assert_eq!(fragment.rect.size.width, 32.0);
+        assert_eq!(fragment.range, acro_layout::TextRange { start: 0, len: 6 });
         assert_eq!(
             output.layout.text_sources.source(fragment.source),
-            Some("A!~")
+            Some("¢!")
         );
         assert_eq!(
             output.layout.text_sources.rendered_source(fragment.source),
-            Some("Ａ！～")
+            Some("￠！")
         );
 
         let mut scene = Scene::default();
@@ -2307,10 +2307,10 @@ mod tests {
         assert_eq!(region.range, acro_layout::TextRange { start: 0, len: 3 });
         assert_eq!(
             region.rendered_range,
-            acro_layout::TextRange { start: 0, len: 9 }
+            acro_layout::TextRange { start: 0, len: 6 }
         );
-        assert_eq!(scene.text_source(region.source), Some("A!~"));
-        assert_eq!(scene.rendered_text_source(region.source), Some("Ａ！～"));
+        assert_eq!(scene.text_source(region.source), Some("¢!"));
+        assert_eq!(scene.rendered_text_source(region.source), Some("￠！"));
         let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 120.0, 40.0), Point::default());
         let start = Point::new(region.rect.origin.x + 1.0, region.rect.origin.y + 5.0);
         let end = Point::new(
@@ -2322,7 +2322,7 @@ mod tests {
         selection.pointer_moved(&scene, viewport, end);
         selection.pointer_up(&scene, viewport, PointerButton::Primary, end, false);
 
-        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("A!~"));
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("¢!"));
         let point = Point::new(
             region.rect.origin.x + region.rect.size.width * 0.75,
             region.rect.origin.y + 1.0,

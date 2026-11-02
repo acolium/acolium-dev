@@ -7,6 +7,7 @@ use std::sync::Arc;
 use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_segmentation::UnicodeSegmentation;
 
+mod unicode_full_width_data;
 mod unicode_uppercase_data;
 
 const TEXT_TRANSFORM_CHECKPOINT_GRAPHEMES: usize = 64;
@@ -51,7 +52,7 @@ struct TextTransformCheckpoint {
 enum TextTransformKind {
     Identity,
     UnicodeUppercase,
-    PrintableAsciiFullWidth,
+    FullWidth,
 }
 
 #[derive(Clone, Copy)]
@@ -1979,15 +1980,15 @@ impl TextResourcesBuilder {
         self.push_transform_shared(source, TextTransformKind::UnicodeUppercase)
     }
 
-    /// Adds the bounded printable-ASCII full-width mapping when its budgets permit.
+    /// Adds bounded Unicode full-width mappings when the existing budgets permit.
     ///
     /// The returned rendering is absent when no character changes or the whole transformation
     /// would exceed the retained rendered-text or range-crosswalk budget.
-    pub fn push_full_width_ascii_shared(
+    pub fn push_full_width_shared(
         &mut self,
         source: Arc<str>,
     ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
-        self.push_transform_shared(source, TextTransformKind::PrintableAsciiFullWidth)
+        self.push_transform_shared(source, TextTransformKind::FullWidth)
     }
 
     fn push_transform_shared(
@@ -2121,17 +2122,20 @@ fn map_character(character: char, transform: TextTransformKind) -> CharacterMapp
         TextTransformKind::UnicodeUppercase => uppercase_mapping(character)
             .map(CharacterMapping::String)
             .unwrap_or(CharacterMapping::Identity),
-        TextTransformKind::PrintableAsciiFullWidth => {
-            if ('!'..='~').contains(&character) {
-                let code_point = u32::from(character) + 0xfee0;
-                char::from_u32(code_point)
-                    .map(CharacterMapping::Scalar)
-                    .unwrap_or(CharacterMapping::Identity)
-            } else {
-                CharacterMapping::Identity
-            }
-        }
+        TextTransformKind::FullWidth => full_width_mapping(character)
+            .map(CharacterMapping::Scalar)
+            .unwrap_or(CharacterMapping::Identity),
     }
+}
+
+fn full_width_mapping(character: char) -> Option<char> {
+    if ('!'..='~').contains(&character) {
+        return char::from_u32(u32::from(character) + 0xfee0);
+    }
+    unicode_full_width_data::UNICODE_17_FULL_WIDTH
+        .binary_search_by_key(&(character as u32), |(code_point, _)| *code_point)
+        .ok()
+        .map(|index| unicode_full_width_data::UNICODE_17_FULL_WIDTH[index].1)
 }
 
 fn transformed_grapheme_metrics(
@@ -2394,16 +2398,17 @@ fn rendered_offset_for_source(
 
 #[cfg(test)]
 mod tests {
+    use super::unicode_full_width_data;
     use super::{
         FontFaceId, LetterSpacingMetric, LineBreakKind, LineBreakPlanError, PlannedTextLine,
         ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, TextDirection,
         TextLinePlanScratch, TextRange, TextResourceMemoryStats, TextResourcesBuilder, TextSource,
-        TextWrapMode, WordBreakMode, apply_shaped_letter_spacing, is_break_spaces_separator,
-        is_keep_all_unit, keep_all_fallback_opportunities, line_break_opportunities,
-        line_break_opportunities_for_mode, plan_text_lines, plan_text_lines_with_edge_widths,
-        plan_text_lines_with_edge_widths_and_modes, plan_text_lines_with_edge_widths_and_wrap_mode,
-        plan_text_lines_with_first_line_width, plan_text_lines_with_letter_spacing,
-        plan_text_lines_with_scratch,
+        TextWrapMode, WordBreakMode, apply_shaped_letter_spacing, full_width_mapping,
+        is_break_spaces_separator, is_keep_all_unit, keep_all_fallback_opportunities,
+        line_break_opportunities, line_break_opportunities_for_mode, plan_text_lines,
+        plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_modes,
+        plan_text_lines_with_edge_widths_and_wrap_mode, plan_text_lines_with_first_line_width,
+        plan_text_lines_with_letter_spacing, plan_text_lines_with_scratch,
     };
     use std::sync::Arc;
     use unicode_segmentation::UnicodeSegmentation;
@@ -2535,7 +2540,7 @@ mod tests {
         let original: Arc<str> = Arc::from(" !~Ａé");
         let mut builder = TextResourcesBuilder::default();
         let (source, rendered) = builder
-            .push_full_width_ascii_shared(Arc::clone(&original))
+            .push_full_width_shared(Arc::clone(&original))
             .unwrap();
 
         assert_eq!(rendered.as_deref(), Some(" ！～Ａé"));
@@ -2566,11 +2571,79 @@ mod tests {
             .map(|code_point| char::from_u32(code_point).unwrap())
             .collect();
         let mut builder = TextResourcesBuilder::default();
-        let (_, rendered) = builder
-            .push_full_width_ascii_shared(Arc::from(source))
-            .unwrap();
+        let (_, rendered) = builder.push_full_width_shared(Arc::from(source)).unwrap();
 
         assert_eq!(rendered.as_deref(), Some(expected.as_str()));
+    }
+
+    #[test]
+    fn unicode_full_width_table_is_sorted_and_pinned_to_generated_mappings() {
+        let mappings = unicode_full_width_data::UNICODE_17_FULL_WIDTH;
+        assert_eq!(mappings.len(), 131);
+        assert!(mappings.iter().all(|(source, _)| *source >= 0x80));
+        assert!(mappings.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        assert!(mappings.iter().all(|(source, expected)| {
+            char::from_u32(*source)
+                .is_some_and(|source| full_width_mapping(source) == Some(*expected))
+        }));
+        assert_eq!(full_width_mapping('ﾡ'), Some('ㄱ'));
+        assert_eq!(full_width_mapping('￨'), Some('│'));
+        assert_eq!(full_width_mapping('Ａ'), None);
+        assert_eq!(full_width_mapping(' '), None);
+    }
+
+    #[test]
+    fn unicode_full_width_mappings_preserve_source_ranges() {
+        let original: Arc<str> = Arc::from("¢ｶﾞ￨é Ａ");
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_full_width_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some("￠カ\u{3099}│é Ａ"));
+        let resources = builder.finish();
+        assert_eq!(resources.source(source), Some("¢ｶﾞ￨é Ａ"));
+        assert_eq!(resources.rendered_source(source), Some("￠カ\u{3099}│é Ａ"));
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 0, len: 2 }),
+            Some(TextRange { start: 0, len: 3 })
+        );
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 6, len: 3 }),
+            Some(TextRange { start: 2, len: 6 })
+        );
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 2, len: 6 }),
+            Some(TextRange { start: 3, len: 6 })
+        );
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 14, len: 3 }),
+            Some(TextRange { start: 15, len: 3 })
+        );
+    }
+
+    #[test]
+    fn unicode_full_width_budget_exhaustion_keeps_the_original_source() {
+        let original: Arc<str> = Arc::from("¢");
+        let mut rendered_limited = TextResourcesBuilder {
+            rendered_source_bytes: super::MAX_RENDERED_TEXT_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+        let (source, rendered) = rendered_limited
+            .push_full_width_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered, None);
+        assert_eq!(rendered_limited.rendered_source(source), Some("¢"));
+
+        let mut crosswalk_limited = TextResourcesBuilder {
+            crosswalk_bytes: super::MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+        let (source, rendered) = crosswalk_limited.push_full_width_shared(original).unwrap();
+
+        assert_eq!(rendered, None);
+        assert_eq!(crosswalk_limited.rendered_source(source), Some("¢"));
     }
 
     #[test]
@@ -2581,7 +2654,7 @@ mod tests {
             ..TextResourcesBuilder::default()
         };
         let (source, rendered) = crosswalk_limited
-            .push_full_width_ascii_shared(Arc::clone(&original))
+            .push_full_width_shared(Arc::clone(&original))
             .unwrap();
 
         assert_eq!(rendered, None);
@@ -2595,7 +2668,7 @@ mod tests {
             ..TextResourcesBuilder::default()
         };
         let (source, rendered) = rendered_limited
-            .push_full_width_ascii_shared(Arc::clone(&original))
+            .push_full_width_shared(Arc::clone(&original))
             .unwrap();
 
         assert_eq!(rendered, None);
