@@ -124,6 +124,36 @@ fn math_functions_follow_ieee_and_int32_rules() {
 }
 
 #[test]
+fn read_only_array_length_refuses_growth_and_redefinition() {
+    assert_eq!(
+        text(
+            "var a = []; Object.defineProperty(a, 'length', {writable: false}); a.length = 5; a.length"
+        ),
+        "0"
+    );
+    assert_eq!(
+        text(
+            "var b = [1]; Object.defineProperty(b, 'length', {writable: false}); b[3] = 1; b.length + ':' + Object.keys(b).length"
+        ),
+        "1:1"
+    );
+    assert_eq!(
+        text(
+            "var c = []; Object.defineProperty(c, 'length', {writable: false}); [Object.getOwnPropertyDescriptor(c, 'length').writable, [].length].join()"
+        ),
+        "false,0"
+    );
+    assert_eq!(
+        thrown("var c = []; Object.defineProperty(c, 'length', {writable: false}); Object.defineProperty(c, 'length', {writable: true})").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("var c = []; Object.defineProperty(c, 'length', {writable: false}); c.push(1)").0,
+        "TypeError"
+    );
+}
+
+#[test]
 fn array_length_stops_at_a_non_configurable_index_and_assign_refuses_read_only() {
     assert_eq!(
         text(

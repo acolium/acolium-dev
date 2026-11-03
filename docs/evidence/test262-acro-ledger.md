@@ -35,14 +35,14 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 | `test/built-ins/Boolean` | 51 | 50 | 27 | `new Boolean` wrappers (TypeError), `for-of`, `Symbol`. |
 | `test/language/statements/switch` | 111 | 108 | 24 | Async functions, generators and classes (Unsupported). |
 | `test/built-ins/Math` | 327 | 327 | 212 | `Math.random` and `Math.f16round` missing. |
-| `test/built-ins/Array` | 3083 | 3067 | 623 | `Symbol` and `for-of`, generic receivers, missing methods, writable array `length`. |
-| `test/built-ins/Object` | 3411 | 3410 | 2036 | `Symbol`, `Date`, `RegExp`, `Proxy`, `JSON`, `freeze`/`seal` (no extensibility flag), writable array `length`. |
+| `test/built-ins/Array` | 3083 | 3067 | 623 | `Symbol` and `for-of`, generic receivers, missing methods. |
+| `test/built-ins/Object` | 3411 | 3410 | 2052 | `Symbol`, `Date`, `RegExp`, `Proxy`, `JSON`, `freeze`/`seal` (no extensibility flag). |
 
-Union of the five subsets: 6983 tests, oracle passes 6962, acro-ecma passes 2922, parity gap 4040.
+Union of the five subsets: 6983 tests, oracle passes 6962, acro-ecma passes 2938, parity gap 4024.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 2922 paths acro-ecma passes across the five subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 2938 paths acro-ecma passes across the five subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
 
-Five `defineProperties` tests are not in the baseline. They had passed only because `Object.defineProperties` was missing, so the `TypeError` they assert came from the missing function. They need a writable array `length`, which is the next target: `15.2.3.7-6-a-119`, `-158`, `-160`, `-184` and `-185`.
+Five `defineProperties` tests (`15.2.3.7-6-a-119`, `-158`, `-160`, `-184`, `-185`) had passed only because `Object.defineProperties` was missing; they now pass for the right reason, after array `length` gained a writability flag.
 
 Blocker counts in the `Object` subset, from the ledger's error messages (current run):
 

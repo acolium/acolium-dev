@@ -835,7 +835,12 @@ fn own_descriptor(vm: &mut Vm, target: ObjRef, key: Key) -> VmResult<Option<Prop
         Key::Atom(atom) => {
             if atom == names::LENGTH && record.kind == Kind::Array {
                 let length = f64::from(Heap::element_len(&record));
-                return Ok(Some(data_descriptor(Value::number(length), ATTR_WRITABLE)));
+                let attrs = if vm.array_length_writable(&record) {
+                    ATTR_WRITABLE
+                } else {
+                    0
+                };
+                return Ok(Some(data_descriptor(Value::number(length), attrs)));
             }
             let Some((slot, attrs)) = vm.heap.own_property(&record, atom) else {
                 return Ok(None);
@@ -950,8 +955,11 @@ fn own_keys_array(vm: &mut Vm, subject: Value, enumerable_only: bool) -> VmResul
     let array = new_array(vm)?;
     let mut count = 0u32;
     if let Some(target) = subject.as_object() {
-        let is_array = vm.heap.object(target)?.kind == Kind::Array;
-        let mut pending_length = is_array && !enumerable_only;
+        let record = *vm.heap.object(target)?;
+        // A stored `length` entry (a read-only length) is listed among the named keys instead.
+        let has_length_entry = vm.heap.own_property(&record, names::LENGTH).is_some();
+        let is_array = record.kind == Kind::Array;
+        let mut pending_length = is_array && !enumerable_only && !has_length_entry;
         for (key, attrs) in vm.own_property_keys(target)? {
             if enumerable_only && attrs & ATTR_ENUMERABLE == 0 {
                 continue;
@@ -1170,6 +1178,12 @@ pub fn call_native(
         }
         Native::ArrayPush => {
             let array = this_array(vm, this)?;
+            if !args.is_empty() && !vm.array_length_writable(vm.heap.object(array)?) {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Cannot assign to read only property 'length' of array",
+                ));
+            }
             for &value in args {
                 let length = Heap::element_len(vm.heap.object(array)?);
                 if length == u32::MAX || !vm.heap.set_element(array, length, value)? {

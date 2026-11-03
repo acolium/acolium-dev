@@ -3,7 +3,7 @@
 use crate::bytecode::Compare;
 use crate::heap::{
     ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Atom, Fault,
-    Heap, Kind, NO_OBJECT, names,
+    Heap, Kind, NO_OBJECT, Object, names,
 };
 use crate::string::{IdMap, JsStr, number_to_string, parse_array_index, string_to_number};
 use crate::value::{ObjRef, StrRef, Value};
@@ -603,7 +603,13 @@ impl Vm {
         let mut current = start;
         for depth in 0..MAX_PROTO_DEPTH {
             let record = *self.heap.object(current)?;
-            if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
+            // An array's length is virtual, so a stored `length` entry only carries its flags.
+            let virtual_length = atom == names::LENGTH && record.kind == Kind::Array;
+            if let Some((slot, attrs)) = self
+                .heap
+                .own_property(&record, atom)
+                .filter(|_| !virtual_length)
+            {
                 let value = self.heap.slot_value(&record, slot)?;
                 if attrs & ATTR_ACCESSOR != 0 {
                     return self.call_accessor_getter(target, value);
@@ -842,6 +848,14 @@ impl Vm {
             );
         }
         Ok((target, bound_this, args))
+    }
+
+    /// Whether an array's length may change. A stored `length` entry records that it may not.
+    pub(crate) fn array_length_writable(&self, record: &Object) -> bool {
+        match self.heap.own_property(record, names::LENGTH) {
+            Some((_, attrs)) => attrs & ATTR_WRITABLE != 0,
+            None => true,
+        }
     }
 
     /// The index that an atom names, when it is an array index.
@@ -1137,6 +1151,13 @@ impl Vm {
         match key {
             Key::Index(index) => {
                 let record = *self.heap.object(target)?;
+                // A read-only array length refuses a new index at or beyond it.
+                if record.kind == Kind::Array
+                    && index >= Heap::element_len(&record)
+                    && !self.array_length_writable(&record)
+                {
+                    return Ok(false);
+                }
                 let element = self.heap.element(&record, index)?;
                 let named = match self.index_atom(index, false)? {
                     Some(atom) => self.heap.own_property(&record, atom).is_some(),
@@ -1184,10 +1205,29 @@ impl Vm {
                     {
                         return Ok(false);
                     }
-                    return match new_length {
-                        Some(length) => self.resize_array(target, length),
-                        None => Ok(true),
+                    let writable = self.array_length_writable(&record);
+                    let current = Heap::element_len(&record);
+                    if !writable
+                        && (desc.writable == Some(true)
+                            || new_length.is_some_and(|length| length != current))
+                    {
+                        return Ok(false);
+                    }
+                    let resized = match new_length {
+                        Some(length) => self.resize_array(target, length)?,
+                        None => true,
                     };
+                    if desc.writable == Some(false) && writable {
+                        // Stored only when the length is read-only, so the common case has none.
+                        match self.heap.own_property(&record, atom) {
+                            Some(_) => self.heap.set_attributes(target, atom, 0)?,
+                            None => {
+                                self.heap
+                                    .add_property_with(target, atom, Value::UNDEFINED, 0)?;
+                            }
+                        }
+                    }
+                    return Ok(resized);
                 }
                 self.define_named(target, atom, desc)
             }
@@ -1389,6 +1429,14 @@ impl Vm {
         };
         match key {
             Key::Index(index) => {
+                let record = *self.heap.object(object)?;
+                if record.kind == Kind::Array
+                    && index >= Heap::element_len(&record)
+                    && !self.array_length_writable(&record)
+                {
+                    // A read-only length refuses growth, and the assignment is ignored.
+                    return Ok(());
+                }
                 if !self.heap.set_element(object, index, value)? {
                     // Too sparse for dense elements: keep it as a named property.
                     let atom = self
