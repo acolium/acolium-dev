@@ -188,6 +188,11 @@ const PROGRAMS: &[&str] = &[
     "[1, 2].concat(3, [4, [5]]).join('|') + ':' + [1, 2, 3, 4].slice(1, -1).join() + ':' + [1, 2, 3].fill(7, 1).join()",
     "[Array.of(4, 5).join(), Array.of().length, Object.prototype.isPrototypeOf.call(Array.prototype, []), Object.prototype.isPrototypeOf(1)].join()",
     "[[1, , 3].length, [, ].length, [1, , ].length, [, , ].length, [, 1].join('|'), [1, , 3].indexOf(undefined), [1, , 3].includes(undefined)].join()",
+    "var o = {a: 1, b: 2}; delete o.a; Object.keys(o).join()",
+    "var o = {}; Object.defineProperty(o, 'x', {value: 7}); [o.x, Object.keys(o).length, delete o.x, o.x].join()",
+    "var d = Object.getOwnPropertyDescriptor({x: 1}, 'x'); [d.value, d.writable, d.enumerable, d.configurable].join()",
+    "var o = {}; for (var i = 0; i < 70; i++) { o['p' + i] = i; } delete o.p5; Object.keys(o)[4]",
+    "var o = {a: 1, b: 2, c: 3}; delete o.b; o.b = 9; Object.keys(o).join()",
 ];
 
 #[test]

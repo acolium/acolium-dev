@@ -53,6 +53,7 @@ pub enum UnaryOp {
     BitNot,
     TypeOf,
     Void,
+    Delete,
 }
 
 #[derive(Debug)]

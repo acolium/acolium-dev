@@ -1,13 +1,48 @@
 //! ECMA-262 abstract operations and property access for the interpreter.
 
 use crate::bytecode::Compare;
-use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, names};
+use crate::heap::{
+    ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Atom, Fault,
+    Heap, Kind, NO_OBJECT, names,
+};
 use crate::string::{JsStr, number_to_string, parse_array_index, string_to_number};
 use crate::value::{ObjRef, StrRef, Value};
 use crate::vm::{ADD_TRANSITION, ErrorKind, Exn, Ic, Vm, VmResult};
 
 /// Bounds prototype-chain walks so a corrupted chain cannot spin forever.
 const MAX_PROTO_DEPTH: usize = 100_000;
+
+/// What an inherited property does to an assignment to an absent own property.
+enum InheritedProperty {
+    Writable,
+    ReadOnly,
+    Accessor(Value),
+}
+
+/// A property descriptor after ToPropertyDescriptor. An absent field is `None`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PropertyDescriptor {
+    pub value: Option<Value>,
+    pub writable: Option<bool>,
+    pub get: Option<Value>,
+    pub set: Option<Value>,
+    pub enumerable: Option<bool>,
+    pub configurable: Option<bool>,
+}
+
+impl PropertyDescriptor {
+    /// Whether the descriptor names a getter or a setter.
+    #[must_use]
+    pub fn is_accessor(&self) -> bool {
+        self.get.is_some() || self.set.is_some()
+    }
+
+    /// Whether the descriptor names a value or a writable flag.
+    #[must_use]
+    pub fn is_data(&self) -> bool {
+        self.value.is_some() || self.writable.is_some()
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -397,7 +432,7 @@ impl Vm {
         Ok(Key::Atom(self.heap.intern(owned)?))
     }
 
-    fn index_atom(&mut self, index: u32, intern: bool) -> VmResult<Option<Atom>> {
+    pub(crate) fn index_atom(&mut self, index: u32, intern: bool) -> VmResult<Option<Atom>> {
         let text = JsStr::from_str_lossless(&index.to_string());
         if intern {
             Ok(Some(self.heap.intern(text)?))
@@ -548,8 +583,11 @@ impl Vm {
         let mut current = start;
         for depth in 0..MAX_PROTO_DEPTH {
             let record = *self.heap.object(current)?;
-            if let Some(slot) = self.heap.own_slot(&record, atom) {
+            if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
                 let value = self.heap.slot_value(&record, slot)?;
+                if attrs & ATTR_ACCESSOR != 0 {
+                    return self.call_accessor_getter(target, value);
+                }
                 if let Some((code, ic)) = site {
                     if Heap::cacheable_shape(receiver.shape) && Heap::cacheable_shape(record.shape)
                     {
@@ -696,7 +734,15 @@ impl Vm {
             return Ok(());
         };
         let record = *self.heap.object(object)?;
-        if let Some(slot) = self.heap.own_slot(&record, atom) {
+        if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
+            if attrs & ATTR_ACCESSOR != 0 {
+                let accessor = self.heap.slot_value(&record, slot)?;
+                return self.call_accessor_setter(target, accessor, value);
+            }
+            // A read-only property ignores the assignment; a strict-mode TypeError is not modeled.
+            if attrs & ATTR_WRITABLE == 0 {
+                return Ok(());
+            }
             self.heap.set_slot_value(object, slot, value)?;
             if let Some((code, ic)) = site {
                 if Heap::cacheable_shape(record.shape) {
@@ -716,6 +762,13 @@ impl Vm {
         }
         if atom == names::LENGTH && record.kind == Kind::Array {
             return self.set_array_length(object, value);
+        }
+        match self.inherited_property(object, atom)? {
+            InheritedProperty::Writable => {}
+            InheritedProperty::ReadOnly => return Ok(()),
+            InheritedProperty::Accessor(accessor) => {
+                return self.call_accessor_setter(target, accessor, value);
+            }
         }
         let (old_shape, slot) = self.heap.add_property(object, atom, value)?;
         let new_shape = self.heap.object(object)?.shape;
@@ -750,6 +803,306 @@ impl Vm {
             return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
         }
         Ok(())
+    }
+
+    /// Own property keys in specification order: element indices ascending, then named keys in
+    /// insertion order. Each key carries its attribute bits; elements are always default.
+    pub fn own_property_keys(&mut self, target: ObjRef) -> VmResult<Vec<(Key, u8)>> {
+        let record = *self.heap.object(target)?;
+        let named = self.heap.own_named(&record)?;
+        let mut keys = Vec::new();
+        keys.try_reserve_exact(Heap::element_len(&record) as usize + named.len())
+            .map_err(|_| Exn::OutOfMemory)?;
+        for index in 0..Heap::element_len(&record) {
+            if self.heap.element(&record, index)?.is_some() {
+                keys.push((Key::Index(index), ATTR_DEFAULT));
+            }
+        }
+        keys.extend(
+            named
+                .into_iter()
+                .map(|(atom, attrs)| (Key::Atom(atom), attrs)),
+        );
+        Ok(keys)
+    }
+
+    /// The getter and setter stored in an accessor pair. `None` stands for undefined.
+    pub(crate) fn accessor_functions(
+        &self,
+        accessor: Value,
+    ) -> VmResult<(Option<Value>, Option<Value>)> {
+        let Some(pair) = accessor.as_object() else {
+            return Ok((None, None));
+        };
+        let function = |index: u32| (index != NO_OBJECT).then(|| Value::object(ObjRef(index)));
+        match self.heap.object(pair)?.kind {
+            Kind::Accessor { get, set } => Ok((function(get), function(set))),
+            _ => Ok((None, None)),
+        }
+    }
+
+    fn accessor_pair(&mut self, get: Option<Value>, set: Option<Value>) -> VmResult<ObjRef> {
+        let index = |function: Option<Value>| {
+            function
+                .and_then(|value| value.as_object())
+                .map_or(NO_OBJECT, |object| object.0)
+        };
+        let kind = Kind::Accessor {
+            get: index(get),
+            set: index(set),
+        };
+        Ok(self.heap.alloc_object(Value::NULL, kind)?)
+    }
+
+    fn call_accessor_getter(&mut self, receiver: Value, accessor: Value) -> VmResult<Value> {
+        match self.accessor_functions(accessor)?.0 {
+            Some(getter) => self.call_value(getter, receiver, &[]),
+            None => Ok(Value::UNDEFINED),
+        }
+    }
+
+    fn call_accessor_setter(
+        &mut self,
+        receiver: Value,
+        accessor: Value,
+        value: Value,
+    ) -> VmResult<()> {
+        match self.accessor_functions(accessor)?.1 {
+            Some(setter) => self.call_value(setter, receiver, &[value]).map(|_| ()),
+            None => Ok(()),
+        }
+    }
+
+    /// Finds `atom` on the prototypes of `object` for an assignment to an absent own property.
+    fn inherited_property(&mut self, object: ObjRef, atom: Atom) -> VmResult<InheritedProperty> {
+        let mut current = self.heap.object(object)?.proto.as_object();
+        for _ in 0..MAX_PROTO_DEPTH {
+            let Some(handle) = current else {
+                break;
+            };
+            let record = *self.heap.object(handle)?;
+            if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
+                if attrs & ATTR_ACCESSOR != 0 {
+                    return Ok(InheritedProperty::Accessor(
+                        self.heap.slot_value(&record, slot)?,
+                    ));
+                }
+                return Ok(if attrs & ATTR_WRITABLE == 0 {
+                    InheritedProperty::ReadOnly
+                } else {
+                    InheritedProperty::Writable
+                });
+            }
+            current = record.proto.as_object();
+        }
+        Ok(InheritedProperty::Writable)
+    }
+
+    /// SameValue: `NaN` equals `NaN`, and `+0` differs from `-0`.
+    pub fn same_value(&mut self, left: Value, right: Value) -> VmResult<bool> {
+        if let (Some(x), Some(y)) = (left.as_number(), right.as_number()) {
+            return Ok(if x.is_nan() {
+                y.is_nan()
+            } else {
+                x == y && x.is_sign_negative() == y.is_sign_negative()
+            });
+        }
+        self.strict_equals(left, right)
+    }
+
+    /// ValidateAndApplyPropertyDescriptor for a named key on an ordinary object. Returns false
+    /// when a non-configurable property refuses the change.
+    pub fn define_named(
+        &mut self,
+        target: ObjRef,
+        key: Atom,
+        desc: PropertyDescriptor,
+    ) -> VmResult<bool> {
+        let record = *self.heap.object(target)?;
+        let Some((slot, attrs)) = self.heap.own_property(&record, key) else {
+            let mut flags = 0;
+            if desc.enumerable == Some(true) {
+                flags |= ATTR_ENUMERABLE;
+            }
+            if desc.configurable == Some(true) {
+                flags |= ATTR_CONFIGURABLE;
+            }
+            let value = if desc.is_accessor() {
+                flags |= ATTR_ACCESSOR;
+                Value::object(self.accessor_pair(desc.get, desc.set)?)
+            } else {
+                if desc.writable == Some(true) {
+                    flags |= ATTR_WRITABLE;
+                }
+                desc.value.unwrap_or(Value::UNDEFINED)
+            };
+            self.heap.add_property_with(target, key, value, flags)?;
+            return Ok(true);
+        };
+        let current = self.heap.slot_value(&record, slot)?;
+        let current_accessor = attrs & ATTR_ACCESSOR != 0;
+        let enumerable = attrs & ATTR_ENUMERABLE != 0;
+        let configurable = attrs & ATTR_CONFIGURABLE != 0;
+        if !configurable {
+            let kind_change =
+                (desc.is_accessor() && !current_accessor) || (desc.is_data() && current_accessor);
+            if desc.configurable == Some(true)
+                || kind_change
+                || desc.enumerable.is_some_and(|flag| flag != enumerable)
+            {
+                return Ok(false);
+            }
+            if current_accessor {
+                let (get, set) = self.accessor_functions(current)?;
+                let undefined = Value::UNDEFINED;
+                if let Some(wanted) = desc.get {
+                    if !self.same_value(wanted, get.unwrap_or(undefined))? {
+                        return Ok(false);
+                    }
+                }
+                if let Some(wanted) = desc.set {
+                    if !self.same_value(wanted, set.unwrap_or(undefined))? {
+                        return Ok(false);
+                    }
+                }
+            } else if attrs & ATTR_WRITABLE == 0 {
+                if desc.writable == Some(true) {
+                    return Ok(false);
+                }
+                if let Some(wanted) = desc.value {
+                    if !self.same_value(wanted, current)? {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+        let enumerable = desc.enumerable.unwrap_or(enumerable);
+        let configurable = desc.configurable.unwrap_or(configurable);
+        let mut flags = 0;
+        if enumerable {
+            flags |= ATTR_ENUMERABLE;
+        }
+        if configurable {
+            flags |= ATTR_CONFIGURABLE;
+        }
+        let value = if desc.is_accessor() || (current_accessor && !desc.is_data()) {
+            flags |= ATTR_ACCESSOR;
+            let (get, set) = self.accessor_functions(current)?;
+            Value::object(self.accessor_pair(desc.get.or(get), desc.set.or(set))?)
+        } else {
+            let writable = desc
+                .writable
+                .unwrap_or(!current_accessor && attrs & ATTR_WRITABLE != 0);
+            if writable {
+                flags |= ATTR_WRITABLE;
+            }
+            match desc.value {
+                Some(value) => value,
+                None if current_accessor => Value::UNDEFINED,
+                None => current,
+            }
+        };
+        if flags != attrs {
+            self.heap.set_attributes(target, key, flags)?;
+        }
+        self.heap.set_slot_value(target, slot, value)?;
+        Ok(true)
+    }
+
+    /// [[DefineOwnProperty]] for any property key. A plain writable, enumerable, configurable
+    /// data index stays in the element store; any other index becomes a named property.
+    pub fn define_property(
+        &mut self,
+        target: ObjRef,
+        key: Key,
+        desc: PropertyDescriptor,
+    ) -> VmResult<bool> {
+        match key {
+            Key::Index(index) => {
+                let record = *self.heap.object(target)?;
+                let element = self.heap.element(&record, index)?;
+                let named = match self.index_atom(index, false)? {
+                    Some(atom) => self.heap.own_property(&record, atom).is_some(),
+                    None => false,
+                };
+                let plain = !desc.is_accessor()
+                    && desc.writable == Some(true)
+                    && desc.enumerable == Some(true)
+                    && desc.configurable == Some(true);
+                if plain && !named {
+                    let value = desc.value.or(element).unwrap_or(Value::UNDEFINED);
+                    if self.heap.set_element(target, index, value)? {
+                        return Ok(true);
+                    }
+                }
+                let atom = self
+                    .index_atom(index, true)?
+                    .ok_or(Exn::Internal("index atom"))?;
+                let mut desc = desc;
+                if let Some(value) = element {
+                    // The element moves to the named property, keeping its current attributes
+                    // for every field the descriptor leaves out.
+                    self.heap.set_element(target, index, Value::HOLE)?;
+                    if !desc.is_accessor() {
+                        desc.value.get_or_insert(value);
+                        desc.writable.get_or_insert(true);
+                    }
+                    desc.enumerable.get_or_insert(true);
+                    desc.configurable.get_or_insert(true);
+                }
+                self.define_named(target, atom, desc)
+            }
+            Key::Atom(atom) => {
+                let record = *self.heap.object(target)?;
+                if atom == names::LENGTH && record.kind == Kind::Array {
+                    if let Some(value) = desc.value {
+                        self.set_array_length(target, value)?;
+                    }
+                    return Ok(true);
+                }
+                self.define_named(target, atom, desc)
+            }
+            Key::Absent => Err(Exn::Internal("interned key reported absent")),
+        }
+    }
+
+    /// [[Delete]] for a named key. A non-configurable property is kept and reports false.
+    pub fn delete_named(&mut self, target: ObjRef, key: Atom) -> VmResult<bool> {
+        let record = *self.heap.object(target)?;
+        match self.heap.own_property(&record, key) {
+            None => Ok(true),
+            Some((_, attrs)) if attrs & ATTR_CONFIGURABLE == 0 => Ok(false),
+            Some(_) => Ok(self.heap.remove_property(target, key)?),
+        }
+    }
+
+    /// The `delete` operator on a property reference. Primitives have no own properties here.
+    pub fn delete_property(&mut self, target: Value, key: Value) -> VmResult<bool> {
+        let Some(object) = target.as_object() else {
+            return Ok(true);
+        };
+        match self.property_key(key, false)? {
+            Key::Index(index) => {
+                let record = *self.heap.object(object)?;
+                if self.heap.element(&record, index)?.is_some() {
+                    // Deleting an element leaves a hole, so the length does not change.
+                    self.heap.set_element(object, index, Value::HOLE)?;
+                    return Ok(true);
+                }
+                match self.index_atom(index, false)? {
+                    Some(atom) => self.delete_named(object, atom),
+                    None => Ok(true),
+                }
+            }
+            Key::Atom(atom) => {
+                let record = *self.heap.object(object)?;
+                if atom == names::LENGTH && record.kind == Kind::Array {
+                    return Ok(false);
+                }
+                self.delete_named(object, atom)
+            }
+            Key::Absent => Ok(true),
+        }
     }
 
     // ------------------------------------------------------------------ keyed access
@@ -799,8 +1152,12 @@ impl Vm {
                         return Ok(value);
                     }
                     if let Some(atom) = atom {
-                        if let Some(slot) = self.heap.own_slot(&record, atom) {
-                            return Ok(self.heap.slot_value(&record, slot)?);
+                        if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
+                            let value = self.heap.slot_value(&record, slot)?;
+                            if attrs & ATTR_ACCESSOR != 0 {
+                                return self.call_accessor_getter(target, value);
+                            }
+                            return Ok(value);
                         }
                     }
                     current = record.proto.as_object();

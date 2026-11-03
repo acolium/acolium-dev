@@ -969,7 +969,7 @@ impl<'a> Parser<'a> {
             Tok::Punct(P::Tilde) => Some(UnaryOp::BitNot),
             Tok::Keyword(Kw::Typeof) => Some(UnaryOp::TypeOf),
             Tok::Keyword(Kw::Void) => Some(UnaryOp::Void),
-            Tok::Keyword(Kw::Delete) => return Err(self.unsupported("delete operator")),
+            Tok::Keyword(Kw::Delete) => Some(UnaryOp::Delete),
             Tok::Punct(P::PlusPlus | P::MinusMinus) => {
                 let increment = self.at_punct(P::PlusPlus);
                 self.advance();
@@ -1383,7 +1383,6 @@ mod tests {
             "let [a] = b",
             "for (x of y) {}",
             "a?.b",
-            "delete a.b",
         ] {
             let error = parse(source).expect_err(source);
             assert_eq!(error.kind, SourceErrorKind::Unsupported, "{source}");

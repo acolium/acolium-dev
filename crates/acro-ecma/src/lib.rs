@@ -205,7 +205,13 @@ impl Runtime {
         for template in &templates {
             for &atom in &template.globals {
                 if self.vm.heap.get_own(global, atom)?.is_none() {
-                    self.vm.heap.add_property(global, atom, Value::UNDEFINED)?;
+                    // A script-level declaration is not configurable, so `delete` cannot remove it.
+                    self.vm.heap.add_property_with(
+                        global,
+                        atom,
+                        Value::UNDEFINED,
+                        heap::ATTR_WRITABLE | heap::ATTR_ENUMERABLE,
+                    )?;
                 }
             }
         }

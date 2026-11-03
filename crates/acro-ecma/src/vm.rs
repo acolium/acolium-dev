@@ -1327,6 +1327,22 @@ impl Vm {
                     let target = tri!(self.reg(base, obj));
                     acc = tri!(self.get_keyed(target, acc));
                 }
+                Instr::DeleteKeyed(obj) => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    acc = Value::bool(tri!(self.delete_property(target, acc)));
+                }
+                Instr::DeleteGlobal { name } => {
+                    save_pc!();
+                    let atom = tri!(
+                        code.names
+                            .get(usize::from(name))
+                            .copied()
+                            .ok_or(Exn::Internal("bad name"))
+                    );
+                    let global = self.realm.global;
+                    acc = Value::bool(tri!(self.delete_named(global, atom)));
+                }
                 Instr::SetKeyed { obj, key } => {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));

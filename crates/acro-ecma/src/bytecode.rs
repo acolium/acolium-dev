@@ -47,6 +47,13 @@ pub enum Instr {
         name: u16,
         ic: u16,
     },
+    /// `delete target[key]`: the target is in the register and the key in the accumulator, which
+    /// receives the result.
+    DeleteKeyed(Reg),
+    /// `delete name` for a global name. The result is left in the accumulator.
+    DeleteGlobal {
+        name: u16,
+    },
     StaGlobal {
         name: u16,
         ic: u16,

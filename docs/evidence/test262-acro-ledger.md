@@ -32,17 +32,18 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
-| `test/built-ins/Boolean` | 51 | 50 | 18 | `new Boolean` wrappers (TypeError), `delete`, `for-in`/`for-of`, missing properties. |
+| `test/built-ins/Boolean` | 51 | 50 | 18 | `new Boolean` wrappers (TypeError), `for-in`/`for-of`, missing properties. |
 | `test/language/statements/switch` | 111 | 108 | 24 | Async functions, generators and classes (Unsupported). |
-| `test/built-ins/Math` | 327 | 327 | 174 | `delete` (Unsupported), `Math.random` and `Math.f16round` missing. |
-| `test/built-ins/Array` | 3083 | 3067 | 498 | `delete` (269), `Symbol` (102), generic receivers (77), for-in/of (72), async (61). |
+| `test/built-ins/Math` | 327 | 327 | 174 | `Math.random` and `Math.f16round` missing. |
+| `test/built-ins/Array` | 3083 | 3067 | 582 | `Symbol` and `for-in`/`for-of`, generic receivers, missing methods. |
+| `test/built-ins/Object` | 3411 | 3410 | 867 | `for-in`/`for-of` (1116), missing `Object` statics and prototype methods (580), `Symbol`, `Date`, `arguments`, `RegExp`, `Proxy`, `JSON`, `Function` globals. |
 
-Union of the four subsets: 3572 tests, oracle passes 3552, acro-ecma passes 714, parity gap 2838.
+Union of the five subsets: 6983 tests, oracle passes 6962, acro-ecma passes 1665, parity gap 5297.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 714 paths acro-ecma passes across the four subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 1665 paths acro-ecma passes across the five subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
 
-Blocker counts in the Array subset, from the ledger's error messages:
+Blocker counts in the `Object` subset, from the ledger's error messages (current run):
 
-- `TypeError: value is not a function` (1013): missing built-in methods, mostly `Object` and `Object.prototype` reflection and the remaining `Array.prototype` methods.
-- `Cannot read properties of undefined (reading 'call')` (426): `Object.prototype.hasOwnProperty.call` style helper calls against missing members.
-- `delete` (269), `Symbol` (102), `arguments` (39), `Proxy` (25).
+- `Unsupported: for-in and for-of loops` (1116): the largest single blocker, and the next target. `for-in` needs no `Symbol`.
+- `TypeError: value is not a function` (580): missing built-ins, such as `Object.create`, `Object.getPrototypeOf` and `Object.freeze`.
+- `TypeError: value is not a constructor` (117), and missing globals `Date` (92), `Symbol` (69), `arguments` (54), `RegExp` (51), `Proxy` (39), `JSON` (36), `Function` (33).

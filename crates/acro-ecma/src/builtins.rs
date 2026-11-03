@@ -1,7 +1,10 @@
 //! Realm creation and the staged built-in library.
 
-use crate::heap::{Fault, Heap, Kind, MAX_STRING_UNITS, names};
-use crate::ops::Key;
+use crate::heap::{
+    ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Fault, Heap,
+    Kind, MAX_STRING_UNITS, names,
+};
+use crate::ops::{Key, PropertyDescriptor};
 use crate::string::{JsStr, number_to_string};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Realm, Vm, VmResult};
@@ -98,9 +101,14 @@ enum Native {
     ArrayOf,
     ObjectIsPrototypeOf,
     ObjectToLocaleString,
+    ObjectKeys,
+    ObjectGetOwnPropertyNames,
+    ObjectGetOwnPropertyDescriptor,
+    ObjectDefineProperty,
+    ObjectPropertyIsEnumerable,
 }
 
-const ALL: [Native; 89] = [
+const ALL: [Native; 94] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -190,6 +198,11 @@ const ALL: [Native; 89] = [
     Native::ArrayOf,
     Native::ObjectIsPrototypeOf,
     Native::ObjectToLocaleString,
+    Native::ObjectKeys,
+    Native::ObjectGetOwnPropertyNames,
+    Native::ObjectGetOwnPropertyDescriptor,
+    Native::ObjectDefineProperty,
+    Native::ObjectPropertyIsEnumerable,
 ];
 
 const _: () = {
@@ -215,9 +228,25 @@ impl Builder<'_> {
             .alloc_object(Value::object(self.function_proto), Kind::Native(id as u16))
     }
 
+    /// A built-in data property: writable and configurable, but not enumerable.
     fn define(&mut self, target: ObjRef, name: &str, value: Value) -> Result<(), Fault> {
+        self.define_with(target, name, value, ATTR_WRITABLE | ATTR_CONFIGURABLE)
+    }
+
+    /// A built-in constant, which is neither writable, enumerable nor configurable.
+    fn constant(&mut self, target: ObjRef, name: &str, value: Value) -> Result<(), Fault> {
+        self.define_with(target, name, value, 0)
+    }
+
+    fn define_with(
+        &mut self,
+        target: ObjRef,
+        name: &str,
+        value: Value,
+        attrs: u8,
+    ) -> Result<(), Fault> {
         let atom = self.heap.intern_str(name)?;
-        self.heap.add_property(target, atom, value)?;
+        self.heap.add_property_with(target, atom, value, attrs)?;
         Ok(())
     }
 
@@ -242,9 +271,13 @@ impl Builder<'_> {
     ) -> Result<ObjRef, Fault> {
         let constructor = self.method(global, name, id)?;
         self.heap
-            .add_property(constructor, names::PROTOTYPE, Value::object(proto))?;
-        self.heap
-            .add_property(proto, names::CONSTRUCTOR, Value::object(constructor))?;
+            .add_property_with(constructor, names::PROTOTYPE, Value::object(proto), 0)?;
+        self.heap.add_property_with(
+            proto,
+            names::CONSTRUCTOR,
+            Value::object(constructor),
+            ATTR_WRITABLE | ATTR_CONFIGURABLE,
+        )?;
         Ok(constructor)
     }
 }
@@ -275,11 +308,28 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let object_ctor = b.constructor(global, "Object", Native::ObjectCtor, object_proto)?;
     b.method(object_ctor, "hasOwn", Native::ObjectHasOwn)?;
     b.method(object_ctor, "is", Native::ObjectIs)?;
+    b.method(object_ctor, "keys", Native::ObjectKeys)?;
+    b.method(
+        object_ctor,
+        "getOwnPropertyNames",
+        Native::ObjectGetOwnPropertyNames,
+    )?;
+    b.method(
+        object_ctor,
+        "getOwnPropertyDescriptor",
+        Native::ObjectGetOwnPropertyDescriptor,
+    )?;
+    b.method(object_ctor, "defineProperty", Native::ObjectDefineProperty)?;
     b.method(object_proto, "toString", Native::ObjectToString)?;
     b.method(object_proto, "valueOf", Native::ObjectValueOf)?;
     b.method(object_proto, "hasOwnProperty", Native::ObjectHasOwnProperty)?;
     b.method(object_proto, "isPrototypeOf", Native::ObjectIsPrototypeOf)?;
     b.method(object_proto, "toLocaleString", Native::ObjectToLocaleString)?;
+    b.method(
+        object_proto,
+        "propertyIsEnumerable",
+        Native::ObjectPropertyIsEnumerable,
+    )?;
     b.method(function_proto, "call", Native::FunctionCall)?;
     b.method(function_proto, "apply", Native::FunctionApply)?;
 
@@ -343,12 +393,12 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     ] {
         b.method(number_ctor, name, id)?;
     }
-    b.define(
+    b.constant(
         number_ctor,
         "MAX_SAFE_INTEGER",
         Value::number(9_007_199_254_740_991.0),
     )?;
-    b.define(
+    b.constant(
         number_ctor,
         "MIN_SAFE_INTEGER",
         Value::number(-9_007_199_254_740_991.0),
@@ -397,8 +447,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     ] {
         b.method(math, name, id)?;
     }
-    b.define(math, "PI", Value::number(core::f64::consts::PI))?;
-    b.define(math, "E", Value::number(core::f64::consts::E))?;
+    b.constant(math, "PI", Value::number(core::f64::consts::PI))?;
+    b.constant(math, "E", Value::number(core::f64::consts::E))?;
 
     Ok(Realm {
         global,
@@ -593,6 +643,183 @@ fn array_find(
     } else {
         Value::UNDEFINED
     })
+}
+
+/// A data descriptor for a property whose attribute bits are `attrs`.
+fn data_descriptor(value: Value, attrs: u8) -> PropertyDescriptor {
+    PropertyDescriptor {
+        value: Some(value),
+        writable: Some(attrs & ATTR_WRITABLE != 0),
+        enumerable: Some(attrs & ATTR_ENUMERABLE != 0),
+        configurable: Some(attrs & ATTR_CONFIGURABLE != 0),
+        ..PropertyDescriptor::default()
+    }
+}
+
+/// [[GetOwnProperty]] as a complete descriptor, or `None` when the property is absent.
+fn own_descriptor(vm: &mut Vm, target: ObjRef, key: Key) -> VmResult<Option<PropertyDescriptor>> {
+    let record = *vm.heap.object(target)?;
+    match key {
+        Key::Absent => Ok(None),
+        Key::Index(index) => {
+            if let Some(value) = vm.heap.element(&record, index)? {
+                return Ok(Some(data_descriptor(value, ATTR_DEFAULT)));
+            }
+            match vm.index_atom(index, false)? {
+                Some(atom) => own_descriptor(vm, target, Key::Atom(atom)),
+                None => Ok(None),
+            }
+        }
+        Key::Atom(atom) => {
+            if atom == names::LENGTH && record.kind == Kind::Array {
+                let length = f64::from(Heap::element_len(&record));
+                return Ok(Some(data_descriptor(Value::number(length), ATTR_WRITABLE)));
+            }
+            let Some((slot, attrs)) = vm.heap.own_property(&record, atom) else {
+                return Ok(None);
+            };
+            let value = vm.heap.slot_value(&record, slot)?;
+            if attrs & ATTR_ACCESSOR != 0 {
+                let (get, set) = vm.accessor_functions(value)?;
+                return Ok(Some(PropertyDescriptor {
+                    get: Some(get.unwrap_or(Value::UNDEFINED)),
+                    set: Some(set.unwrap_or(Value::UNDEFINED)),
+                    enumerable: Some(attrs & ATTR_ENUMERABLE != 0),
+                    configurable: Some(attrs & ATTR_CONFIGURABLE != 0),
+                    ..PropertyDescriptor::default()
+                }));
+            }
+            Ok(Some(data_descriptor(value, attrs)))
+        }
+    }
+}
+
+/// FromPropertyDescriptor: a fresh object holding only the fields the descriptor names.
+fn descriptor_object(vm: &mut Vm, desc: PropertyDescriptor) -> VmResult<Value> {
+    let proto = Value::object(vm.realm.object_proto);
+    let object = vm.heap.alloc_object(proto, Kind::Ordinary)?;
+    if let Some(value) = desc.value {
+        put_field(vm, object, "value", value)?;
+    }
+    if let Some(writable) = desc.writable {
+        put_field(vm, object, "writable", Value::bool(writable))?;
+    }
+    if let Some(get) = desc.get {
+        put_field(vm, object, "get", get)?;
+    }
+    if let Some(set) = desc.set {
+        put_field(vm, object, "set", set)?;
+    }
+    if let Some(enumerable) = desc.enumerable {
+        put_field(vm, object, "enumerable", Value::bool(enumerable))?;
+    }
+    if let Some(configurable) = desc.configurable {
+        put_field(vm, object, "configurable", Value::bool(configurable))?;
+    }
+    Ok(Value::object(object))
+}
+
+fn put_field(vm: &mut Vm, object: ObjRef, name: &str, value: Value) -> VmResult<()> {
+    let atom = vm.heap.intern_str(name)?;
+    vm.heap.add_property(object, atom, value)?;
+    Ok(())
+}
+
+/// ToPropertyDescriptor for an object argument, reading the fields in specification order.
+fn to_property_descriptor(vm: &mut Vm, attributes: Value) -> VmResult<PropertyDescriptor> {
+    let mut desc = PropertyDescriptor::default();
+    if let Some(value) = descriptor_field(vm, attributes, "enumerable")? {
+        desc.enumerable = Some(vm.to_boolean(value)?);
+    }
+    if let Some(value) = descriptor_field(vm, attributes, "configurable")? {
+        desc.configurable = Some(vm.to_boolean(value)?);
+    }
+    if let Some(value) = descriptor_field(vm, attributes, "value")? {
+        desc.value = Some(value);
+    }
+    if let Some(value) = descriptor_field(vm, attributes, "writable")? {
+        desc.writable = Some(vm.to_boolean(value)?);
+    }
+    if let Some(value) = descriptor_field(vm, attributes, "get")? {
+        if !value.is_undefined() && !vm.is_callable(value) {
+            return Err(vm.throw_error(ErrorKind::Type, "Getter must be a function"));
+        }
+        desc.get = Some(value);
+    }
+    if let Some(value) = descriptor_field(vm, attributes, "set")? {
+        if !value.is_undefined() && !vm.is_callable(value) {
+            return Err(vm.throw_error(ErrorKind::Type, "Setter must be a function"));
+        }
+        desc.set = Some(value);
+    }
+    if desc.is_accessor() && desc.is_data() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Invalid property descriptor. Cannot both specify accessors and a value or writable attribute",
+        ));
+    }
+    Ok(desc)
+}
+
+/// Reads one descriptor field when the object has it, including through its prototype chain.
+fn descriptor_field(vm: &mut Vm, attributes: Value, name: &'static str) -> VmResult<Option<Value>> {
+    let key = vm.intern_value(name)?;
+    if vm.has_property_op(key, attributes)?.as_bool() != Some(true) {
+        return Ok(None);
+    }
+    vm.get_keyed(attributes, key).map(Some)
+}
+
+fn push_key_text(vm: &mut Vm, array: ObjRef, count: &mut u32, text: &str) -> VmResult<()> {
+    let value = vm.alloc_string_value(JsStr::from_str_lossless(text))?;
+    store_element(vm, array, *count, value)?;
+    *count += 1;
+    Ok(())
+}
+
+/// Object.keys and Object.getOwnPropertyNames: the own string keys of `subject` in order.
+fn own_keys_array(vm: &mut Vm, subject: Value, enumerable_only: bool) -> VmResult<Value> {
+    if subject.is_nullish() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Cannot convert undefined or null to object",
+        ));
+    }
+    let array = new_array(vm)?;
+    let mut count = 0u32;
+    if let Some(target) = subject.as_object() {
+        let is_array = vm.heap.object(target)?.kind == Kind::Array;
+        let mut pending_length = is_array && !enumerable_only;
+        for (key, attrs) in vm.own_property_keys(target)? {
+            if enumerable_only && attrs & ATTR_ENUMERABLE == 0 {
+                continue;
+            }
+            let named = matches!(key, Key::Atom(_));
+            let text = match key {
+                Key::Index(index) => index.to_string(),
+                Key::Atom(atom) => vm.atom_text(atom),
+                Key::Absent => continue,
+            };
+            // An array's virtual `length` follows its indices and precedes its named keys.
+            if pending_length && named {
+                push_key_text(vm, array, &mut count, "length")?;
+                pending_length = false;
+            }
+            push_key_text(vm, array, &mut count, &text)?;
+        }
+        if pending_length {
+            push_key_text(vm, array, &mut count, "length")?;
+        }
+    } else if let Some(string) = subject.as_string() {
+        let length = vm.heap.string_len(string)?;
+        for index in 0..length {
+            push_key_text(vm, array, &mut count, &index.to_string())?;
+        }
+        if !enumerable_only {
+            push_key_text(vm, array, &mut count, "length")?;
+        }
+    }
+    Ok(Value::object(array))
 }
 
 fn this_array(vm: &mut Vm, this: Value) -> VmResult<ObjRef> {
@@ -1579,6 +1806,62 @@ pub fn call_native(
                 return Err(vm.throw_error(ErrorKind::Type, "toString is not a function"));
             }
             vm.call_value(to_string, this, &[])
+        }
+        Native::ObjectKeys => own_keys_array(vm, arg(args, 0), true),
+        Native::ObjectGetOwnPropertyNames => own_keys_array(vm, arg(args, 0), false),
+        Native::ObjectGetOwnPropertyDescriptor => {
+            let subject = arg(args, 0);
+            if subject.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Cannot convert undefined or null to object",
+                ));
+            }
+            let key = vm.property_key(arg(args, 1), false)?;
+            let found = match subject.as_object() {
+                Some(target) => own_descriptor(vm, target, key)?,
+                None => None,
+            };
+            match found {
+                Some(desc) => descriptor_object(vm, desc),
+                None => Ok(Value::UNDEFINED),
+            }
+        }
+        Native::ObjectDefineProperty => {
+            let Some(target) = arg(args, 0).as_object() else {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object.defineProperty called on non-object",
+                ));
+            };
+            let key = vm.property_key(arg(args, 1), true)?;
+            let attributes = arg(args, 2);
+            if attributes.as_object().is_none() {
+                return Err(
+                    vm.throw_error(ErrorKind::Type, "Property description must be an object")
+                );
+            }
+            let desc = to_property_descriptor(vm, attributes)?;
+            if !vm.define_property(target, key, desc)? {
+                return Err(vm.throw_error(ErrorKind::Type, "Cannot redefine property"));
+            }
+            Ok(Value::object(target))
+        }
+        Native::ObjectPropertyIsEnumerable => {
+            let key = vm.property_key(arg(args, 0), false)?;
+            if this.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object.prototype.propertyIsEnumerable called on null or undefined",
+                ));
+            }
+            let found = match this.as_object() {
+                Some(target) => own_descriptor(vm, target, key)?,
+                None => None,
+            };
+            Ok(Value::bool(
+                found.is_some_and(|desc| desc.enumerable == Some(true)),
+            ))
         }
     }
 }

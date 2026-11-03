@@ -124,6 +124,117 @@ fn math_functions_follow_ieee_and_int32_rules() {
 }
 
 #[test]
+fn property_attributes_control_delete_and_reflection() {
+    assert_eq!(
+        text("var o = {a: 1, b: 2}; delete o.a; Object.keys(o).join()"),
+        "b"
+    );
+    assert_eq!(
+        text("var o = {a: 1}; [delete o.a, delete o.a, delete o.zz].join()"),
+        "true,true,true"
+    );
+    assert_eq!(
+        text(
+            "var o = {}; Object.defineProperty(o, 'x', {value: 7}); [o.x, Object.keys(o).length, delete o.x, o.x].join()"
+        ),
+        "7,0,false,7"
+    );
+    assert_eq!(
+        text(
+            "var o = {}; Object.defineProperty(o, 'g', {get: function () { return 4; }, enumerable: true}); [o.g, Object.keys(o).join()].join('|')"
+        ),
+        "4|g"
+    );
+    assert_eq!(
+        text(
+            "var o = {}; var log = ''; Object.defineProperty(o, 'v', {set: function (x) { log = 'set' + x; }}); o.v = 3; log"
+        ),
+        "set3"
+    );
+    assert_eq!(
+        text("var o = {}; Object.defineProperty(o, 'w', {value: 1, writable: true}); o.w = 2; o.w"),
+        "2"
+    );
+    assert_eq!(
+        text("var o = {}; Object.defineProperty(o, 'r', {value: 1}); o.r = 5; o.r"),
+        "1"
+    );
+    assert_eq!(
+        text(
+            "var d = Object.getOwnPropertyDescriptor({x: 1}, 'x'); [d.value, d.writable, d.enumerable, d.configurable].join()"
+        ),
+        "1,true,true,true"
+    );
+    assert_eq!(
+        text(
+            "var d = Object.getOwnPropertyDescriptor(Math, 'PI'); [d.writable, d.enumerable, d.configurable].join()"
+        ),
+        "false,false,false"
+    );
+    assert_eq!(
+        text("Object.getOwnPropertyDescriptor({}, 'nope') === undefined"),
+        "true"
+    );
+    assert_eq!(
+        text(
+            "[Object.prototype.propertyIsEnumerable.call({a: 1}, 'a'), ({}).propertyIsEnumerable('toString')].join()"
+        ),
+        "true,false"
+    );
+    assert_eq!(
+        text("Object.getOwnPropertyNames([1, 2]).join()"),
+        "0,1,length"
+    );
+    assert_eq!(
+        text(
+            "var o = {}; Object.defineProperty(o, 'k', {value: 1}); Object.getOwnPropertyNames(o).join()"
+        ),
+        "k"
+    );
+    assert_eq!(
+        text(
+            "var o = {a: 1}; Object.defineProperty(o, 'a', {enumerable: false}); Object.keys(o).length"
+        ),
+        "0"
+    );
+    assert_eq!(
+        text(
+            "var o = {}; for (var i = 0; i < 70; i++) { o['p' + i] = i; } delete o.p5; delete o.p0; Object.keys(o).length + ':' + o.p69"
+        ),
+        "68:69"
+    );
+    assert_eq!(
+        text(
+            "var o = {}; for (var i = 0; i < 70; i++) { o['p' + i] = i; } delete o.p5; Object.keys(o)[4]"
+        ),
+        "p4"
+    );
+    assert_eq!(
+        text("var o = {a: 1, b: 2, c: 3}; delete o.b; o.b = 9; Object.keys(o).join()"),
+        "a,c,b"
+    );
+    assert_eq!(
+        text("var a = [1, 2, 3]; delete a[1]; [a.length, Object.keys(a).join()].join('|')"),
+        "3|0,2"
+    );
+    assert_eq!(text("var z = 1; [delete z, z].join()"), "false,1");
+    assert_eq!(text("[delete notDeclared123].join()"), "true");
+    assert_eq!(
+        text("[delete NaN, delete Math.PI, delete [].length].join()"),
+        "false,false,false"
+    );
+    assert_eq!(thrown("Object.defineProperty(1, 'x', {})").0, "TypeError");
+    assert_eq!(
+        thrown("Object.defineProperty({}, 'x', {get: 1})").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("var o = {}; Object.defineProperty(o, 'x', {value: 1}); Object.defineProperty(o, 'x', {value: 2})").0,
+        "TypeError"
+    );
+}
+
+#[test]
 fn array_literal_elisions_create_holes() {
     assert_eq!(text("[1, , 3].length"), "3");
     assert_eq!(text("[, ].length"), "1");

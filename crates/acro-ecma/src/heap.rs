@@ -171,6 +171,16 @@ impl AtomTable {
 }
 
 pub const NO_OBJECT: u32 = u32::MAX;
+
+/// Property attribute bits. Shapes only hold properties with `ATTR_DEFAULT`; any other
+/// attributes live in a dictionary, which is where non-default properties are stored.
+pub const ATTR_WRITABLE: u8 = 1;
+pub const ATTR_ENUMERABLE: u8 = 2;
+pub const ATTR_CONFIGURABLE: u8 = 4;
+/// The slot holds an accessor pair object (`Kind::Accessor`) rather than a data value.
+pub const ATTR_ACCESSOR: u8 = 8;
+pub const ATTR_DEFAULT: u8 = ATTR_WRITABLE | ATTR_ENUMERABLE | ATTR_CONFIGURABLE;
+
 const DICT_FLAG: u32 = 1 << 31;
 const ROOT_SHAPE: u32 = 0;
 /// Objects with more named properties switch to a per-object dictionary.
@@ -181,9 +191,19 @@ const MIN_GC_THRESHOLD: usize = 512 * 1024;
 pub enum Kind {
     Ordinary,
     Array,
-    Closure { code: u32, env: u32 },
+    Closure {
+        code: u32,
+        env: u32,
+    },
     Native(u16),
-    Env { parent: u32 },
+    Env {
+        parent: u32,
+    },
+    /// The getter and setter of an accessor property; `NO_OBJECT` stands for undefined.
+    Accessor {
+        get: u32,
+        set: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -215,6 +235,8 @@ struct Shape {
 
 struct Dict {
     keys: Vec<Atom>,
+    /// Attribute bits for each key, parallel to `keys`.
+    attrs: Vec<u8>,
     index: IdMap<Atom, u32>,
 }
 
@@ -364,7 +386,7 @@ fn transition_bytes(transitions: &Transitions) -> usize {
 
 /// Bytes owned by a dictionary beyond its `Dict` record.
 fn dict_bytes(dict: &Dict) -> usize {
-    vec_bytes(&dict.keys) + table_bytes(dict.index.capacity(), ENTRY_BYTES)
+    vec_bytes(&dict.keys) + vec_bytes(&dict.attrs) + table_bytes(dict.index.capacity(), ENTRY_BYTES)
 }
 
 fn vec_bytes<T>(vec: &Vec<T>) -> usize {
@@ -886,6 +908,111 @@ impl Heap {
         Ok(next)
     }
 
+    /// Own named properties in insertion order, with their attribute bits.
+    pub fn own_named(&self, object: &Object) -> HeapResult<Vec<(Atom, u8)>> {
+        let count = self.property_count(object) as usize;
+        let mut out = Vec::new();
+        out.try_reserve_exact(count)
+            .map_err(|_| Fault::OutOfMemory)?;
+        if object.shape & DICT_FLAG != 0 {
+            let dict = self
+                .dicts
+                .get((object.shape & !DICT_FLAG) as usize)
+                .ok_or(Fault::Internal("bad dictionary"))?;
+            out.extend(dict.keys.iter().copied().zip(dict.attrs.iter().copied()));
+        } else {
+            out.resize(count, (Atom(0), ATTR_DEFAULT));
+            let mut shape = object.shape;
+            while shape != ROOT_SHAPE {
+                let node = self
+                    .shapes
+                    .get(shape as usize)
+                    .ok_or(Fault::Internal("bad shape"))?;
+                if let Some(entry) = out.get_mut(node.count as usize - 1) {
+                    entry.0 = node.key;
+                }
+                shape = node.parent;
+            }
+        }
+        Ok(out)
+    }
+
+    /// The slot and attribute bits of an own property, if present.
+    #[inline]
+    pub fn own_property(&self, object: &Object, key: Atom) -> Option<(u32, u8)> {
+        if object.shape & DICT_FLAG != 0 {
+            let dict = self.dicts.get((object.shape & !DICT_FLAG) as usize)?;
+            let slot = *dict.index.get(&key)?;
+            Some((slot, *dict.attrs.get(slot as usize)?))
+        } else {
+            self.shape_lookup(object.shape, key)
+                .map(|slot| (slot, ATTR_DEFAULT))
+        }
+    }
+
+    /// Changes the attribute bits of an existing own property. The object becomes a dictionary
+    /// unless every property keeps its default attributes.
+    pub fn set_attributes(&mut self, handle: ObjRef, key: Atom, attrs: u8) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        if object.shape & DICT_FLAG == 0 {
+            if attrs == ATTR_DEFAULT {
+                return Ok(());
+            }
+            self.convert_to_dictionary(handle)?;
+        }
+        let object = *self.object(handle)?;
+        let dict = self
+            .dicts
+            .get_mut((object.shape & !DICT_FLAG) as usize)
+            .ok_or(Fault::Internal("bad dictionary"))?;
+        let slot = *dict
+            .index
+            .get(&key)
+            .ok_or(Fault::Internal("attributes set on an absent property"))?;
+        let cell = dict
+            .attrs
+            .get_mut(slot as usize)
+            .ok_or(Fault::Internal("bad dictionary"))?;
+        *cell = attrs;
+        Ok(())
+    }
+
+    /// Removes an own property and reports whether it was present. Later properties keep their
+    /// order and move down one slot.
+    pub fn remove_property(&mut self, handle: ObjRef, key: Atom) -> HeapResult<bool> {
+        let object = *self.object(handle)?;
+        if self.own_slot(&object, key).is_none() {
+            return Ok(false);
+        }
+        if object.shape & DICT_FLAG == 0 {
+            self.convert_to_dictionary(handle)?;
+        }
+        let object = *self.object(handle)?;
+        let start = object.slots as usize;
+        let old_count = {
+            let dict = self
+                .dicts
+                .get_mut((object.shape & !DICT_FLAG) as usize)
+                .ok_or(Fault::Internal("bad dictionary"))?;
+            let removed =
+                dict.index
+                    .remove(&key)
+                    .ok_or(Fault::Internal("missing dictionary key"))? as usize;
+            let old_count = dict.keys.len();
+            dict.keys.remove(removed);
+            dict.attrs.remove(removed);
+            for (slot, later) in dict.keys.iter().enumerate().skip(removed) {
+                dict.index.insert(*later, slot as u32);
+            }
+            self.slots
+                .copy_within(start + removed + 1..start + old_count, start + removed);
+            old_count
+        };
+        // The vacated last slot must not keep the moved value alive.
+        self.slots[start + old_count - 1] = Value::UNDEFINED;
+        Ok(true)
+    }
+
     /// Own-property slot index for `key`, if present.
     #[inline]
     pub fn own_slot(&self, object: &Object, key: Atom) -> Option<u32> {
@@ -972,10 +1099,23 @@ impl Heap {
         key: Atom,
         value: Value,
     ) -> HeapResult<(u32, u32)> {
+        self.add_property_with(handle, key, value, ATTR_DEFAULT)
+    }
+
+    /// Adds a new own property with the given attribute bits. Non-default attributes make the
+    /// object a dictionary, because shapes cannot record them.
+    pub fn add_property_with(
+        &mut self,
+        handle: ObjRef,
+        key: Atom,
+        value: Value,
+        attrs: u8,
+    ) -> HeapResult<(u32, u32)> {
         self.allocated = true;
         let object = *self.object(handle)?;
         let count = self.property_count(&object);
-        if object.shape & DICT_FLAG == 0 && count >= DICTIONARY_THRESHOLD {
+        if object.shape & DICT_FLAG == 0 && (count >= DICTIONARY_THRESHOLD || attrs != ATTR_DEFAULT)
+        {
             self.convert_to_dictionary(handle)?;
         }
         let object = *self.object(handle)?;
@@ -992,7 +1132,7 @@ impl Heap {
             } else {
                 dict.keys.capacity().saturating_mul(2).max(4)
             };
-            let after = keys_cap * core::mem::size_of::<Atom>()
+            let after = keys_cap * (core::mem::size_of::<Atom>() + core::mem::size_of::<u8>())
                 + table_bytes_after_insert(dict.index.len(), dict.index.capacity(), ENTRY_BYTES);
             self.charge(after - before)?;
             let dict = self
@@ -1003,8 +1143,12 @@ impl Heap {
             dict.keys
                 .try_reserve_exact(keys_cap - len)
                 .map_err(|_| Fault::OutOfMemory)?;
+            dict.attrs
+                .try_reserve_exact(keys_cap - len)
+                .map_err(|_| Fault::OutOfMemory)?;
             dict.index.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
             dict.keys.push(key);
+            dict.attrs.push(attrs);
             dict.index.insert(key, count);
             let now = dict_bytes(dict);
             debug_assert!(now <= after, "dictionary outgrew its charge");
@@ -1046,7 +1190,7 @@ impl Heap {
         // The dictionary payload and any growth of the dictionary list are one allocation.
         // Check before building the key table, so a failing conversion allocates nothing.
         let bytes = count
-            .checked_mul(core::mem::size_of::<Atom>())
+            .checked_mul(core::mem::size_of::<Atom>() + core::mem::size_of::<u8>())
             .and_then(|keys| keys.checked_add(layout_bytes(buckets_for(count), ENTRY_BYTES)))
             .ok_or(Fault::OutOfMemory)?;
         let used_with_payload = self.charged_total(bytes)?;
@@ -1054,6 +1198,11 @@ impl Heap {
         keys.try_reserve_exact(count)
             .map_err(|_| Fault::OutOfMemory)?;
         keys.resize(count, Atom(0));
+        let mut attrs = Vec::new();
+        attrs
+            .try_reserve_exact(count)
+            .map_err(|_| Fault::OutOfMemory)?;
+        attrs.resize(count, ATTR_DEFAULT);
         let mut shape = object.shape;
         while shape != ROOT_SHAPE {
             let node = self
@@ -1072,7 +1221,7 @@ impl Heap {
                 .enumerate()
                 .map(|(slot, &key)| (key, slot as u32)),
         );
-        let dict = Dict { keys, index };
+        let dict = Dict { keys, attrs, index };
         debug_assert!(dict_bytes(&dict) <= bytes, "dictionary outgrew its charge");
         let bytes = dict_bytes(&dict);
         self.accounted += reserve(&mut self.dicts, 1, used_with_payload, self.limit)?;
@@ -1288,6 +1437,18 @@ impl Heap {
             }
             mark(object.proto, &mut stack, &mut object_live, &mut string_live);
             match object.kind {
+                Kind::Accessor { get, set } => {
+                    for target in [get, set] {
+                        if target != NO_OBJECT {
+                            mark(
+                                Value::object(ObjRef(target)),
+                                &mut stack,
+                                &mut object_live,
+                                &mut string_live,
+                            );
+                        }
+                    }
+                }
                 Kind::Closure { env, .. } | Kind::Env { parent: env } if env != NO_OBJECT => {
                     mark(
                         Value::object(ObjRef(env)),
@@ -1395,6 +1556,10 @@ impl Heap {
                 Kind::Env { parent } => Kind::Env {
                     parent: forward_object(parent),
                 },
+                Kind::Accessor { get, set } => Kind::Accessor {
+                    get: forward_object(get),
+                    set: forward_object(set),
+                },
                 other => other,
             };
             if object.shape & DICT_FLAG != 0 {
@@ -1406,6 +1571,7 @@ impl Heap {
                         dict,
                         Dict {
                             keys: Vec::new(),
+                            attrs: Vec::new(),
                             index: IdMap::default(),
                         },
                     ));

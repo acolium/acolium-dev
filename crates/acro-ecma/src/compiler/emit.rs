@@ -836,6 +836,44 @@ impl Compiler<'_> {
     }
 
     fn unary(&mut self, op: UnaryOp, operand: &Expr) -> CResult<()> {
+        if op == UnaryOp::Delete {
+            match operand {
+                Expr::Member(object, name) => {
+                    let mark = self.f().next_reg;
+                    let target = self.temp(ORIGIN)?;
+                    self.expr(object)?;
+                    self.emit(Instr::Star(target));
+                    let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                    self.string(&units, ORIGIN)?;
+                    self.emit(Instr::DeleteKeyed(target));
+                    self.release(mark);
+                    return Ok(());
+                }
+                Expr::Index(object, key) => {
+                    let mark = self.f().next_reg;
+                    let target = self.temp(ORIGIN)?;
+                    self.expr(object)?;
+                    self.emit(Instr::Star(target));
+                    self.expr(key)?;
+                    self.emit(Instr::DeleteKeyed(target));
+                    self.release(mark);
+                    return Ok(());
+                }
+                Expr::Ident(name, pos) => {
+                    // A declared binding cannot be deleted; an undeclared global can, except
+                    // for the non-configurable globals the compiler folds into constants.
+                    let foldable = matches!(&**name, "undefined" | "NaN" | "Infinity");
+                    if !foldable && matches!(self.resolve(name, *pos)?, Resolved::Global) {
+                        let name = self.name_slot(name, *pos)?;
+                        self.emit(Instr::DeleteGlobal { name });
+                    } else {
+                        self.emit(Instr::LdaFalse);
+                    }
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
         if op == UnaryOp::TypeOf {
             if let Expr::Ident(name, pos) = operand {
                 if matches!(self.resolve(name, *pos)?, Resolved::Global)
@@ -856,6 +894,8 @@ impl Compiler<'_> {
             UnaryOp::BitNot => Instr::BitNot,
             UnaryOp::TypeOf => Instr::TypeOf,
             UnaryOp::Void => Instr::LdaUndefined,
+            // Any other operand has been evaluated for its effects, and `delete` yields true.
+            UnaryOp::Delete => Instr::LdaTrue,
         });
         Ok(())
     }
