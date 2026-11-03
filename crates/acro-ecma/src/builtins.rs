@@ -229,6 +229,32 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     })
 }
 
+/// Batches native loop work so the tick budget is charged once per `BATCH` units.
+struct Work {
+    pending: u64,
+}
+
+impl Work {
+    const BATCH: u64 = 4096;
+
+    const fn new() -> Self {
+        Self { pending: 0 }
+    }
+
+    fn add(&mut self, vm: &mut Vm, units: usize) -> VmResult<()> {
+        self.pending = self.pending.saturating_add(units as u64);
+        if self.pending >= Self::BATCH {
+            vm.charge_native_work(self.pending)?;
+            self.pending = 0;
+        }
+        Ok(())
+    }
+
+    fn finish(self, vm: &mut Vm) -> VmResult<()> {
+        vm.charge_native_work(self.pending)
+    }
+}
+
 fn arg(args: &[Value], index: usize) -> Value {
     args.get(index).copied().unwrap_or(Value::UNDEFINED)
 }
@@ -408,16 +434,20 @@ pub fn call_native(
             };
             let length = Heap::element_len(vm.heap.object(array)?);
             let mut units: Vec<u16> = Vec::new();
+            let mut work = Work::new();
             for index in 0..length {
                 if index > 0 {
                     separator.push_units_to(&mut units);
                 }
                 let record = *vm.heap.object(array)?;
                 let element = vm.heap.element(&record, index)?.unwrap_or(Value::UNDEFINED);
+                let before = units.len();
                 if !element.is_nullish() {
                     vm.coerce_js_string(element)?.push_units_to(&mut units);
                 }
+                work.add(vm, 1 + units.len() - before)?;
             }
+            work.finish(vm)?;
             vm.alloc_string_value(JsStr::from_units(&units))
         }
         Native::ArrayIndexOf => {
@@ -432,13 +462,17 @@ pub fn call_native(
             let start = relative_index(number_arg(vm, args, 1)?, length as usize) as u32;
             // fromIndex's valueOf may have moved or shrunk the elements; re-read the record.
             let record = *vm.heap.object(array)?;
+            let mut work = Work::new();
             for index in start..length {
+                work.add(vm, 1)?;
                 if let Some(element) = vm.heap.element(&record, index)? {
                     if vm.strict_equals(element, needle)? {
+                        work.finish(vm)?;
                         return Ok(Value::number(f64::from(index)));
                     }
                 }
             }
+            work.finish(vm)?;
             Ok(Value::number(-1.0))
         }
         Native::FunctionCall => {
@@ -527,13 +561,21 @@ pub fn call_native(
             if needle.is_empty() {
                 return Ok(Value::number(start as f64));
             }
-            let found = haystack.get(start..).and_then(|tail| {
-                tail.windows(needle.len())
-                    .position(|window| window == needle.as_slice())
-            });
-            Ok(Value::number(
-                found.map_or(-1.0, |offset| (start + offset) as f64),
-            ))
+            // Naive search costs up to one needle-length comparison per window, so each window
+            // is charged as needle-length work.
+            let mut work = Work::new();
+            let mut found = None;
+            if let Some(tail) = haystack.get(start..) {
+                for (offset, window) in tail.windows(needle.len()).enumerate() {
+                    work.add(vm, needle.len())?;
+                    if window == needle.as_slice() {
+                        found = Some(start + offset);
+                        break;
+                    }
+                }
+            }
+            work.finish(vm)?;
+            Ok(Value::number(found.map_or(-1.0, |index| index as f64)))
         }
         Native::StringSlice => {
             let string = this_string(vm, this)?;

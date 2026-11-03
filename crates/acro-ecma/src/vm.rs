@@ -16,6 +16,8 @@ use crate::value::{ObjRef, Value};
 
 /// Ticks between deadline/termination checks; each back-edge and call is one tick.
 const TICK_CHUNK: u64 = 4096;
+/// Native work units (an element visited or a code unit compared or copied) per tick.
+pub const NATIVE_UNITS_PER_TICK: u64 = 64;
 pub const ADD_TRANSITION: u32 = u32::MAX - 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,6 +260,22 @@ impl Vm {
             self.refill_ticks()?;
         }
         self.ticks_left -= 1;
+        Ok(())
+    }
+
+    /// Charges native built-in work to the tick budget, at `NATIVE_UNITS_PER_TICK` units per
+    /// tick (rounded up). Refills along the way check termination and the deadline, so a long
+    /// native loop is cancellable with the same latency as an interpreted one.
+    pub fn charge_native_work(&mut self, units: u64) -> VmResult<()> {
+        let mut ticks = units.div_ceil(NATIVE_UNITS_PER_TICK);
+        while ticks > 0 {
+            if self.ticks_left == 0 {
+                self.refill_ticks()?;
+            }
+            let taken = ticks.min(self.ticks_left);
+            self.ticks_left -= taken;
+            ticks -= taken;
+        }
         Ok(())
     }
 
