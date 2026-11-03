@@ -321,9 +321,16 @@ impl Heap {
     fn push_string(&mut self, entry: StrEntry) -> HeapResult<StrRef> {
         self.allocated = true;
         let bytes = entry.payload_bytes();
-        self.charge(bytes)?;
-        let used = self.used_bytes();
-        self.accounted += reserve(&mut self.strings, 1, used, self.limit)?;
+        // The payload and any string-table growth are one transaction: the table may only
+        // grow into headroom that remains after the payload is charged.
+        let used_with_payload = self
+            .used_bytes()
+            .checked_add(bytes)
+            .ok_or(Fault::OutOfMemory)?;
+        if used_with_payload > self.limit {
+            return Err(Fault::OutOfMemory);
+        }
+        self.accounted += reserve(&mut self.strings, 1, used_with_payload, self.limit)?;
         if self.strings.len() >= u32::MAX as usize {
             return Err(Fault::OutOfMemory);
         }
@@ -1268,6 +1275,19 @@ mod tests {
         assert_eq!(heap.accounted, heap.recount());
         heap.collect(&mut VecRoots(roots));
         assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn string_payload_and_table_capacity_share_one_heap_limit() {
+        let mut heap = Heap::new(1 << 20);
+        let used = heap.used_bytes();
+        let entry = StrEntry::Flat(JsStr::from_str_lossless(&"a".repeat(256)));
+        let payload = entry.payload_bytes();
+        assert!(payload >= core::mem::size_of::<StrEntry>());
+        heap.limit = used + payload;
+        assert!(matches!(heap.push_string(entry), Err(Fault::OutOfMemory)));
+        assert_eq!(heap.used_bytes(), used);
+        assert!(heap.used_bytes() <= heap.limit);
     }
 
     #[test]
