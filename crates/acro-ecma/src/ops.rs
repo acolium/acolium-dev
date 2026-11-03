@@ -1,8 +1,8 @@
 //! ECMA-262 abstract operations and property access for the interpreter.
 
-use crate::heap::{Atom, Heap, Kind, NO_OBJECT, names};
+use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, names};
 use crate::string::{JsStr, number_to_string, parse_array_index, string_to_number};
-use crate::value::{ObjRef, Value};
+use crate::value::{ObjRef, StrRef, Value};
 use crate::vm::{ADD_TRANSITION, ErrorKind, Exn, Ic, Vm, VmResult};
 
 /// Bounds prototype-chain walks so a corrupted chain cannot spin forever.
@@ -88,7 +88,7 @@ impl Vm {
             return Ok(boolean);
         }
         if let Some(string) = value.as_string() {
-            return Ok(!self.heap.string(string)?.is_empty());
+            return Ok(self.heap.string_len(string)? != 0);
         }
         Ok(value.as_object().is_some())
     }
@@ -125,7 +125,7 @@ impl Vm {
             return Ok(0.0);
         }
         if let Some(string) = value.as_string() {
-            return Ok(string_to_number(self.heap.string(string)?));
+            return Ok(string_to_number(self.heap.flat(string)?));
         }
         if value.as_object().is_some() {
             let primitive = self.coerce_primitive(value, false)?;
@@ -137,7 +137,7 @@ impl Vm {
     /// ToString, returning an owned copy of the result's code units.
     pub fn coerce_js_string(&mut self, value: Value) -> VmResult<JsStr> {
         if let Some(string) = value.as_string() {
-            return Ok(self.heap.string(string)?.clone());
+            return Ok(self.heap.flat(string)?.clone());
         }
         if let Some(number) = value.as_number() {
             return Ok(JsStr::from_str_lossless(&number_to_string(number)));
@@ -195,19 +195,25 @@ impl Vm {
             let b = self.coerce_number(right)?;
             return Ok(Value::number(a + b));
         }
-        let joined = match (left.as_string(), right.as_string()) {
-            (Some(a), Some(b)) => self.heap.string(a)?.concat(self.heap.string(b)?),
-            (Some(a), None) => {
-                let b = self.coerce_js_string(right)?;
-                self.heap.string(a)?.concat(&b)
-            }
-            (None, Some(b)) => {
-                let a = self.coerce_js_string(left)?;
-                a.concat(self.heap.string(b)?)
-            }
-            (None, None) => return Err(Exn::Internal("string concatenation without string")),
+        let left = self.coerce_string_value(left)?;
+        let right = self.coerce_string_value(right)?;
+        let (Some(a), Some(b)) = (left.as_string(), right.as_string()) else {
+            return Err(Exn::Internal("string concatenation without strings"));
         };
-        self.alloc_string_value(joined)
+        match self.heap.concat(a, b) {
+            Ok(joined) => Ok(Value::string(joined)),
+            Err(Fault::StringTooLong) => {
+                Err(self.throw_error(ErrorKind::Range, "Invalid string length"))
+            }
+            Err(fault) => Err(fault.into()),
+        }
+    }
+
+    /// Flattens both strings and compares their code units.
+    fn string_order(&mut self, a: StrRef, b: StrRef) -> VmResult<core::cmp::Ordering> {
+        self.heap.flat(a)?;
+        self.heap.flat(b)?;
+        Ok(self.heap.string(a)?.cmp_units(self.heap.string(b)?))
     }
 
     /// IsLessThan: `Some(x < y)`, or `None` when the comparison is undefined (NaN).
@@ -220,8 +226,7 @@ impl Vm {
             (self.coerce_primitive(x, false)?, py)
         };
         if let (Some(a), Some(b)) = (px.as_string(), py.as_string()) {
-            let ordering = self.heap.string(a)?.cmp_units(self.heap.string(b)?);
-            return Ok(Some(ordering.is_lt()));
+            return Ok(Some(self.string_order(a, b)?.is_lt()));
         }
         let a = self.coerce_number(px)?;
         let b = self.coerce_number(py)?;
@@ -231,12 +236,18 @@ impl Vm {
         Ok(Some(a < b))
     }
 
-    pub fn strict_equals(&self, a: Value, b: Value) -> VmResult<bool> {
+    pub fn strict_equals(&mut self, a: Value, b: Value) -> VmResult<bool> {
         if let (Some(x), Some(y)) = (a.as_number(), b.as_number()) {
             return Ok(x == y);
         }
         if let (Some(x), Some(y)) = (a.as_string(), b.as_string()) {
-            return Ok(x == y || self.heap.string(x)? == self.heap.string(y)?);
+            if x == y {
+                return Ok(true);
+            }
+            if self.heap.string_len(x)? != self.heap.string_len(y)? {
+                return Ok(false);
+            }
+            return Ok(self.string_order(x, y)?.is_eq());
         }
         Ok(a == b)
     }
@@ -354,6 +365,7 @@ impl Vm {
         let handle = key
             .as_string()
             .ok_or(Exn::Internal("property key is not a string"))?;
+        self.heap.flat(handle)?;
         let string = self.heap.string(handle)?;
         if let Some(index) = parse_array_index(string) {
             return Ok(Key::Index(index));
@@ -505,7 +517,7 @@ impl Vm {
             None => {
                 if let Some(string) = target.as_string() {
                     if atom == names::LENGTH {
-                        let length = self.heap.string(string)?.len();
+                        let length = self.heap.string_len(string)?;
                         return Ok(Value::number(length as f64));
                     }
                 }
@@ -731,7 +743,7 @@ impl Vm {
             }
             Key::Index(index) => {
                 if let Some(string) = target.as_string() {
-                    let unit = self.heap.string(string)?.unit(index as usize);
+                    let unit = self.heap.flat(string)?.unit(index as usize);
                     return match unit {
                         Some(unit) => self.alloc_string_value(JsStr::from_units(&[unit])),
                         None => Ok(Value::UNDEFINED),

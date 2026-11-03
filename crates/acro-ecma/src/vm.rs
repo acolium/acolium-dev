@@ -30,7 +30,8 @@ pub enum Exn {
 impl From<Fault> for Exn {
     fn from(fault: Fault) -> Self {
         match fault {
-            Fault::OutOfMemory => Self::OutOfMemory,
+            // Only concatenation creates long strings, and it reports a RangeError itself.
+            Fault::OutOfMemory | Fault::StringTooLong => Self::OutOfMemory,
             Fault::Internal(message) => Self::Internal(message),
         }
     }

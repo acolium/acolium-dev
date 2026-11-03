@@ -586,7 +586,7 @@ pub fn describe_thrown(vm: &mut Vm, value: Value) -> (String, String) {
             vm.get_named_uncached(value, atom)
                 .ok()
                 .and_then(|text| text.as_string())
-                .and_then(|text| vm.heap.string(text).ok().map(JsStr::to_rust_string))
+                .and_then(|text| vm.heap.flat(text).ok().map(JsStr::to_rust_string))
                 .unwrap_or_default()
         };
         let name = read(names::NAME);

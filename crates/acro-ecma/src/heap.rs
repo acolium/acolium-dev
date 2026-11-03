@@ -37,7 +37,42 @@ pub mod names {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     OutOfMemory,
+    /// A string would exceed the maximum length; script sees a `RangeError`.
+    StringTooLong,
     Internal(&'static str),
+}
+
+/// Maximum string length in UTF-16 code units (2^30 - 1, as in common engines).
+pub const MAX_STRING_UNITS: usize = (1 << 30) - 1;
+/// Concatenations shorter than this are copied; longer ones become rope nodes.
+const MIN_ROPE_UNITS: usize = 64;
+/// Accounted size of a rope node's payload.
+const ROPE_NODE_BYTES: usize = 16;
+
+enum StrEntry {
+    Flat(JsStr),
+    Rope {
+        left: StrRef,
+        right: StrRef,
+        len: u32,
+        latin1: bool,
+    },
+}
+
+impl StrEntry {
+    fn payload_bytes(&self) -> usize {
+        match self {
+            Self::Flat(string) => string.payload_bytes(),
+            Self::Rope { .. } => ROPE_NODE_BYTES,
+        }
+    }
+
+    fn is_latin1(&self) -> bool {
+        match self {
+            Self::Flat(string) => matches!(string, JsStr::Latin1(_)),
+            Self::Rope { latin1, .. } => *latin1,
+        }
+    }
 }
 
 pub type HeapResult<T> = Result<T, Fault>;
@@ -155,7 +190,7 @@ pub struct Heap {
     objects: Vec<Object>,
     slots: Vec<Value>,
     elems: Vec<Value>,
-    strings: Vec<JsStr>,
+    strings: Vec<StrEntry>,
     string_bytes: usize,
     shapes: Vec<Shape>,
     dicts: Vec<Dict>,
@@ -265,21 +300,138 @@ impl Heap {
 
     // ------------------------------------------------------------------ strings
 
-    pub fn alloc_string(&mut self, string: JsStr) -> HeapResult<StrRef> {
+    fn push_string(&mut self, entry: StrEntry) -> HeapResult<StrRef> {
         self.allocated = true;
-        self.charge(string.payload_bytes())?;
+        let bytes = entry.payload_bytes();
+        self.charge(bytes)?;
         let used = self.used_bytes();
         reserve(&mut self.strings, 1, used, self.limit)?;
+        if self.strings.len() >= u32::MAX as usize {
+            return Err(Fault::OutOfMemory);
+        }
         let handle = StrRef(self.strings.len() as u32);
-        self.string_bytes += string.payload_bytes();
-        self.strings.push(string);
+        self.string_bytes += bytes;
+        self.strings.push(entry);
         Ok(handle)
     }
 
-    pub fn string(&self, handle: StrRef) -> HeapResult<&JsStr> {
+    pub fn alloc_string(&mut self, string: JsStr) -> HeapResult<StrRef> {
+        self.push_string(StrEntry::Flat(string))
+    }
+
+    fn entry(&self, handle: StrRef) -> HeapResult<&StrEntry> {
         self.strings
             .get(handle.0 as usize)
             .ok_or(Fault::Internal("dangling string handle"))
+    }
+
+    /// Contents of a flat string. Callers flatten ropes first with [`Self::flat`].
+    pub fn string(&self, handle: StrRef) -> HeapResult<&JsStr> {
+        match self.entry(handle)? {
+            StrEntry::Flat(string) => Ok(string),
+            StrEntry::Rope { .. } => Err(Fault::Internal("string read without flattening")),
+        }
+    }
+
+    /// Length in UTF-16 code units, without flattening.
+    pub fn string_len(&self, handle: StrRef) -> HeapResult<usize> {
+        Ok(match self.entry(handle)? {
+            StrEntry::Flat(string) => string.len(),
+            StrEntry::Rope { len, .. } => *len as usize,
+        })
+    }
+
+    /// Contents of any string, flattening a rope in place first.
+    pub fn flat(&mut self, handle: StrRef) -> HeapResult<&JsStr> {
+        self.flatten(handle)?;
+        self.string(handle)
+    }
+
+    /// Joins two strings. Long results become O(1) rope nodes, flattened on first read.
+    pub fn concat(&mut self, left: StrRef, right: StrRef) -> HeapResult<StrRef> {
+        let left_len = self.string_len(left)?;
+        let right_len = self.string_len(right)?;
+        let len = left_len
+            .checked_add(right_len)
+            .filter(|&len| len <= MAX_STRING_UNITS)
+            .ok_or(Fault::StringTooLong)?;
+        if right_len == 0 {
+            return Ok(left);
+        }
+        if left_len == 0 {
+            return Ok(right);
+        }
+        if len < MIN_ROPE_UNITS {
+            let joined = self.flat(left)?.clone().concat(self.flat(right)?);
+            return self.alloc_string(joined);
+        }
+        let latin1 = self.entry(left)?.is_latin1() && self.entry(right)?.is_latin1();
+        self.push_string(StrEntry::Rope {
+            left,
+            right,
+            len: len as u32,
+            latin1,
+        })
+    }
+
+    /// Replaces a rope with its flat contents. Traversal uses an explicit stack, so deep
+    /// left-leaning ropes from repeated appends cannot exhaust the native stack.
+    fn flatten(&mut self, handle: StrRef) -> HeapResult<()> {
+        let &StrEntry::Rope { len, latin1, .. } = self.entry(handle)? else {
+            return Ok(());
+        };
+        let len = len as usize;
+        let payload = if latin1 { len } else { len * 2 };
+        self.charge(payload)?;
+        let mut latin1_units: Vec<u8> = Vec::new();
+        let mut utf16_units: Vec<u16> = Vec::new();
+        if latin1 {
+            latin1_units
+                .try_reserve_exact(len)
+                .map_err(|_| Fault::OutOfMemory)?;
+        } else {
+            utf16_units
+                .try_reserve_exact(len)
+                .map_err(|_| Fault::OutOfMemory)?;
+        }
+        let mut pending = vec![handle];
+        while let Some(next) = pending.pop() {
+            match self.entry(next)? {
+                StrEntry::Rope { left, right, .. } => {
+                    pending.push(*right);
+                    pending.push(*left);
+                }
+                StrEntry::Flat(JsStr::Latin1(bytes)) => {
+                    if latin1 {
+                        latin1_units.extend_from_slice(bytes);
+                    } else {
+                        utf16_units.extend(bytes.iter().map(|&byte| u16::from(byte)));
+                    }
+                }
+                StrEntry::Flat(JsStr::Utf16(units)) => {
+                    if latin1 {
+                        return Err(Fault::Internal("rope Latin-1 flag is wrong"));
+                    }
+                    utf16_units.extend_from_slice(units);
+                }
+            }
+        }
+        let flat = if latin1 {
+            JsStr::Latin1(latin1_units.into())
+        } else {
+            JsStr::Utf16(utf16_units.into())
+        };
+        if flat.len() != len {
+            return Err(Fault::Internal("rope length mismatch"));
+        }
+        let entry = self
+            .strings
+            .get_mut(handle.0 as usize)
+            .ok_or(Fault::Internal("dangling string handle"))?;
+        let old_bytes = entry.payload_bytes();
+        *entry = StrEntry::Flat(flat);
+        self.string_bytes = self.string_bytes - old_bytes + payload;
+        Ok(())
     }
 
     // ------------------------------------------------------------------ objects
@@ -754,6 +906,27 @@ impl Heap {
                 }
             }
         }
+        // Strings reference only strings (rope children), so they are traced after objects.
+        let mut pending: Vec<u32> = string_live
+            .iter()
+            .enumerate()
+            .filter(|&(index, &live)| {
+                live && matches!(self.strings.get(index), Some(StrEntry::Rope { .. }))
+            })
+            .map(|(index, _)| index as u32)
+            .collect();
+        while let Some(index) = pending.pop() {
+            if let Some(&StrEntry::Rope { left, right, .. }) = self.strings.get(index as usize) {
+                for child in [left, right] {
+                    if let Some(live) = string_live.get_mut(child.0 as usize) {
+                        if !*live {
+                            *live = true;
+                            pending.push(child.0);
+                        }
+                    }
+                }
+            }
+        }
 
         let mut object_map = vec![NO_OBJECT; object_count];
         let mut next = 0_u32;
@@ -869,7 +1042,21 @@ impl Heap {
             live
         });
         self.strings.shrink_to_fit();
-        self.string_bytes = self.strings.iter().map(JsStr::payload_bytes).sum();
+        let forward_string = |handle: StrRef| {
+            StrRef(
+                string_map
+                    .get(handle.0 as usize)
+                    .copied()
+                    .unwrap_or(u32::MAX),
+            )
+        };
+        for entry in &mut self.strings {
+            if let StrEntry::Rope { left, right, .. } = entry {
+                *left = forward_string(*left);
+                *right = forward_string(*right);
+            }
+        }
+        self.string_bytes = self.strings.iter().map(StrEntry::payload_bytes).sum();
         self.dict_bytes = dicts.iter().map(|dict: &Dict| dict.keys.len() * 16).sum();
         self.objects = objects;
         self.slots = slots;
@@ -972,6 +1159,52 @@ mod tests {
                 .expect("live");
             assert_eq!(text.to_rust_string(), format!("s{}", position * 10));
         }
+    }
+
+    #[test]
+    fn deep_ropes_flatten_iteratively_and_mix_encodings() {
+        let mut heap = Heap::new(64 << 20);
+        let piece = heap
+            .alloc_string(JsStr::from_str_lossless(&"a".repeat(70)))
+            .expect("piece");
+        let mut rope = piece;
+        for _ in 0..100_000 {
+            rope = heap.concat(rope, piece).expect("append");
+        }
+        assert_eq!(heap.string_len(rope).expect("len"), 70 * 100_001);
+        assert!(
+            heap.string(rope).is_err(),
+            "unflattened rope reads fail loudly"
+        );
+        assert_eq!(heap.flat(rope).expect("flat").len(), 70 * 100_001);
+        let euro = heap
+            .alloc_string(JsStr::from_str_lossless(&"€".repeat(40)))
+            .expect("euro");
+        let mixed = heap.concat(piece, euro).expect("mixed");
+        let text = heap.flat(mixed).expect("flat").to_rust_string();
+        assert_eq!(text, format!("{}{}", "a".repeat(70), "€".repeat(40)));
+    }
+
+    #[test]
+    fn collection_keeps_rope_children_and_rewrites_them() {
+        let mut heap = Heap::new(16 << 20);
+        let left = heap
+            .alloc_string(JsStr::from_str_lossless(&"x".repeat(50)))
+            .expect("left");
+        for _ in 0..100 {
+            heap.alloc_string(JsStr::from_str_lossless("garbage"))
+                .expect("garbage");
+        }
+        let right = heap
+            .alloc_string(JsStr::from_str_lossless(&"y".repeat(50)))
+            .expect("right");
+        let rope = heap.concat(left, right).expect("rope");
+        let mut roots = VecRoots(vec![Value::string(rope)]);
+        heap.collect(&mut roots);
+        assert_eq!(heap.stats().strings, 3);
+        let rope = roots.0[0].as_string().expect("string root");
+        let text = heap.flat(rope).expect("flat").to_rust_string();
+        assert_eq!(text, format!("{}{}", "x".repeat(50), "y".repeat(50)));
     }
 
     #[test]

@@ -157,7 +157,7 @@ impl Runtime {
 
     fn map_fault(fault: heap::Fault) -> EvalError {
         match fault {
-            heap::Fault::OutOfMemory => EvalError::OutOfMemory,
+            heap::Fault::OutOfMemory | heap::Fault::StringTooLong => EvalError::OutOfMemory,
             heap::Fault::Internal(message) => EvalError::Internal(message),
         }
     }
@@ -217,7 +217,7 @@ impl Runtime {
             return Completion::String(
                 self.vm
                     .heap
-                    .string(string)
+                    .flat(string)
                     .map(string::JsStr::to_rust_string)
                     .unwrap_or_default(),
             );
