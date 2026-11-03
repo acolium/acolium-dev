@@ -77,8 +77,10 @@ impl StrEntry {
 
 pub type HeapResult<T> = Result<T, Fault>;
 
-/// Accounted per-atom cost beyond the name payload.
-const ATOM_OVERHEAD_BYTES: usize = 48;
+/// Bytes of one atom's `Rc` block: two reference counts and the string header.
+const ATOM_RC_BYTES: usize = 2 * core::mem::size_of::<usize>() + core::mem::size_of::<JsStr>();
+/// Bytes of one entry in the atom index.
+const ATOM_ENTRY_BYTES: usize = core::mem::size_of::<(Rc<JsStr>, Atom)>();
 
 pub struct AtomTable {
     names: Vec<Rc<JsStr>>,
@@ -100,10 +102,28 @@ impl AtomTable {
         table
     }
 
-    /// Accounted cost of one atom: its payload plus the name vector, `Rc` header and map
-    /// entry, estimated as 48 bytes.
-    fn cost(name: &JsStr) -> usize {
-        name.payload_bytes().saturating_add(ATOM_OVERHEAD_BYTES)
+    /// Bytes of the name list and index.
+    fn table_bytes(&self) -> usize {
+        vec_bytes(&self.names) + table_bytes(self.map.capacity(), ATOM_ENTRY_BYTES)
+    }
+
+    /// Name-list capacity after adding one new name.
+    fn names_capacity_after_insert(&self) -> usize {
+        if self.names.len() < self.names.capacity() {
+            self.names.capacity()
+        } else {
+            self.names.capacity().saturating_mul(2).max(4)
+        }
+    }
+
+    /// Accounted cost of interning `name` as a new atom: its payload and `Rc` block, plus any
+    /// growth of the name list and index that adding it causes.
+    fn cost(&self, name: &JsStr) -> usize {
+        let tables = self.names_capacity_after_insert() * core::mem::size_of::<Rc<JsStr>>()
+            + table_bytes_after_insert(self.map.len(), self.map.capacity(), ATOM_ENTRY_BYTES);
+        name.payload_bytes()
+            .saturating_add(ATOM_RC_BYTES)
+            .saturating_add(tables - self.table_bytes())
     }
 
     /// Interns `name` if its accounted cost fits in `available` bytes. Existing names are
@@ -112,17 +132,24 @@ impl AtomTable {
         if let Some(&atom) = self.map.get(&name) {
             return Ok(atom);
         }
-        let cost = Self::cost(&name);
+        let cost = self.cost(&name);
         if cost > available {
             return Err(Fault::OutOfMemory);
         }
         let atom = Atom(u32::try_from(self.names.len()).map_err(|_| Fault::OutOfMemory)?);
-        self.names.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
+        let before = self.table_bytes();
+        let names_cap = self.names_capacity_after_insert();
+        self.names
+            .try_reserve_exact(names_cap - self.names.len())
+            .map_err(|_| Fault::OutOfMemory)?;
         self.map.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
-        self.bytes += cost;
+        let payload = name.payload_bytes() + ATOM_RC_BYTES;
         let name = Rc::new(name);
         self.names.push(Rc::clone(&name));
         self.map.insert(name, atom);
+        let charged = payload + self.table_bytes() - before;
+        debug_assert!(charged <= cost, "atom table outgrew its charge");
+        self.bytes += charged;
         Ok(atom)
     }
 
@@ -261,7 +288,6 @@ pub struct Heap {
     string_bytes: usize,
     shapes: Vec<Shape>,
     dicts: Vec<Dict>,
-    dict_bytes: usize,
     pub atoms: AtomTable,
     limit: usize,
     gc_threshold: usize,
@@ -278,10 +304,68 @@ pub struct Heap {
     external: usize,
 }
 
-/// Accounted per-shape cost of transition tables beyond the `Shape` record itself.
-const SHAPE_EXTRA_BYTES: usize = 16;
-/// Accounted cost of one dictionary entry: its key in the ordered list and its index entry.
-const DICT_ENTRY_BYTES: usize = 16;
+/// Bytes of one `Atom -> u32` table entry.
+const ENTRY_BYTES: usize = core::mem::size_of::<(Atom, u32)>();
+/// Control-group width and alignment of std's hash tables: 16 with SSE2, 8 elsewhere, so 16
+/// is an upper bound.
+const TABLE_GROUP: usize = 16;
+
+/// Buckets std's hash table allocates to hold `items` entries: power-of-two counts at most
+/// 7/8 full, with a minimum of four.
+fn buckets_for(items: usize) -> usize {
+    match items {
+        0 => 0,
+        1..4 => 4,
+        4..8 => 8,
+        _ => (items * 8 / 7).next_power_of_two(),
+    }
+}
+
+/// Bytes allocated by a hash table with `capacity` usable entries: entry storage padded to the
+/// group alignment, one control byte per bucket and a trailing group. This follows std's
+/// table layout rather than a documented API; `table_growth_predictions_match_std` pins it.
+fn table_bytes(capacity: usize, entry: usize) -> usize {
+    layout_bytes(
+        match capacity {
+            0 => 0,
+            1..8 => capacity + 1,
+            _ => capacity / 7 * 8,
+        },
+        entry,
+    )
+}
+
+fn layout_bytes(buckets: usize, entry: usize) -> usize {
+    if buckets == 0 {
+        return 0;
+    }
+    (buckets * entry).next_multiple_of(TABLE_GROUP) + buckets + TABLE_GROUP
+}
+
+/// Table bytes after inserting one new key into a table of `capacity` holding `len` keys.
+/// Nothing is ever removed from these tables, so a table grows exactly when it is full.
+fn table_bytes_after_insert(len: usize, capacity: usize, entry: usize) -> usize {
+    if len < capacity {
+        table_bytes(capacity, entry)
+    } else {
+        layout_bytes(buckets_for(len + 1), entry)
+    }
+}
+
+/// Bytes owned by a shape's transition table beyond its `Shape` record.
+fn transition_bytes(transitions: &Transitions) -> usize {
+    match transitions {
+        Transitions::Many(map) => {
+            core::mem::size_of::<IdMap<Atom, u32>>() + table_bytes(map.capacity(), ENTRY_BYTES)
+        }
+        Transitions::None | Transitions::One(..) => 0,
+    }
+}
+
+/// Bytes owned by a dictionary beyond its `Dict` record.
+fn dict_bytes(dict: &Dict) -> usize {
+    vec_bytes(&dict.keys) + table_bytes(dict.index.capacity(), ENTRY_BYTES)
+}
 
 fn vec_bytes<T>(vec: &Vec<T>) -> usize {
     vec.capacity() * core::mem::size_of::<T>()
@@ -329,7 +413,6 @@ impl Heap {
                 transitions: Transitions::None,
             }],
             dicts: Vec::new(),
-            dict_bytes: 0,
             atoms: AtomTable::new(),
             limit,
             gc_threshold: MIN_GC_THRESHOLD.min(limit),
@@ -382,9 +465,13 @@ impl Heap {
             + vec_bytes(&self.strings)
             + self.string_bytes
             + vec_bytes(&self.shapes)
-            + self.shapes.len() * SHAPE_EXTRA_BYTES
+            + self
+                .shapes
+                .iter()
+                .map(|shape| transition_bytes(&shape.transitions))
+                .sum::<usize>()
             + vec_bytes(&self.dicts)
-            + self.dict_bytes
+            + self.dicts.iter().map(dict_bytes).sum::<usize>()
     }
 
     #[must_use]
@@ -427,7 +514,7 @@ impl Heap {
     /// Whether interning `name` as a new atom would fit within the limit.
     #[must_use]
     pub fn atom_fits(&self, name: &JsStr) -> bool {
-        AtomTable::cost(name) <= self.available_bytes()
+        self.atoms.cost(name) <= self.available_bytes()
     }
 
     pub fn intern_str(&mut self, name: &str) -> HeapResult<Atom> {
@@ -743,10 +830,28 @@ impl Heap {
         if let Some(next) = existing {
             return Ok(next);
         }
-        // The shape record and its accounted transition-table extra are one allocation: the
-        // vector may only grow into headroom left after the extra is charged.
-        let used_with_extra = self.charged_total(SHAPE_EXTRA_BYTES)?;
-        self.accounted += reserve(&mut self.shapes, 1, used_with_extra, self.limit)?;
+        // The shape record and the parent's transition-table growth are one allocation: the
+        // vector may only grow into headroom left after the table growth is charged.
+        let parent = &self
+            .shapes
+            .get(shape as usize)
+            .ok_or(Fault::Internal("bad shape"))?
+            .transitions;
+        let table_before = transition_bytes(parent);
+        let table_after = match parent {
+            Transitions::None => 0,
+            // The first key allocates the minimum table, which the second key fits.
+            Transitions::One(..) => {
+                core::mem::size_of::<IdMap<Atom, u32>>()
+                    + table_bytes_after_insert(0, 0, ENTRY_BYTES)
+            }
+            Transitions::Many(map) => {
+                core::mem::size_of::<IdMap<Atom, u32>>()
+                    + table_bytes_after_insert(map.len(), map.capacity(), ENTRY_BYTES)
+            }
+        };
+        let used_with_table = self.charged_total(table_after - table_before)?;
+        self.accounted += reserve(&mut self.shapes, 1, used_with_table, self.limit)?;
         let next = u32::try_from(self.shapes.len()).map_err(|_| Fault::OutOfMemory)?;
         let count = self.shapes.get(shape as usize).map_or(0, |node| node.count) + 1;
         self.shapes.push(Shape {
@@ -755,7 +860,6 @@ impl Heap {
             count,
             transitions: Transitions::None,
         });
-        self.accounted += SHAPE_EXTRA_BYTES;
         let node = self
             .shapes
             .get_mut(shape as usize)
@@ -773,6 +877,12 @@ impl Heap {
                 Transitions::Many(map)
             }
         };
+        let table_now = transition_bytes(&node.transitions);
+        debug_assert!(
+            table_now <= table_after,
+            "transition table outgrew its charge"
+        );
+        self.accounted = self.accounted + table_now - table_before;
         Ok(next)
     }
 
@@ -872,15 +982,33 @@ impl Heap {
         self.ensure_slot_capacity(handle, count + 1)?;
         if object.shape & DICT_FLAG != 0 {
             let index = (object.shape & !DICT_FLAG) as usize;
-            self.charge(DICT_ENTRY_BYTES)?;
+            let dict = self
+                .dicts
+                .get(index)
+                .ok_or(Fault::Internal("bad dictionary"))?;
+            let before = dict_bytes(dict);
+            let keys_cap = if dict.keys.len() < dict.keys.capacity() {
+                dict.keys.capacity()
+            } else {
+                dict.keys.capacity().saturating_mul(2).max(4)
+            };
+            let after = keys_cap * core::mem::size_of::<Atom>()
+                + table_bytes_after_insert(dict.index.len(), dict.index.capacity(), ENTRY_BYTES);
+            self.charge(after - before)?;
             let dict = self
                 .dicts
                 .get_mut(index)
                 .ok_or(Fault::Internal("bad dictionary"))?;
+            let len = dict.keys.len();
+            dict.keys
+                .try_reserve_exact(keys_cap - len)
+                .map_err(|_| Fault::OutOfMemory)?;
+            dict.index.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
             dict.keys.push(key);
             dict.index.insert(key, count);
-            self.dict_bytes += DICT_ENTRY_BYTES;
-            self.accounted += DICT_ENTRY_BYTES;
+            let now = dict_bytes(dict);
+            debug_assert!(now <= after, "dictionary outgrew its charge");
+            self.accounted = self.accounted + now - before;
         } else {
             let next = self.shape_transition(object.shape, key)?;
             self.object_mut(handle)?.shape = next;
@@ -918,10 +1046,14 @@ impl Heap {
         // The dictionary payload and any growth of the dictionary list are one allocation.
         // Check before building the key table, so a failing conversion allocates nothing.
         let bytes = count
-            .checked_mul(DICT_ENTRY_BYTES)
+            .checked_mul(core::mem::size_of::<Atom>())
+            .and_then(|keys| keys.checked_add(layout_bytes(buckets_for(count), ENTRY_BYTES)))
             .ok_or(Fault::OutOfMemory)?;
         let used_with_payload = self.charged_total(bytes)?;
-        let mut keys = vec![Atom(0); count];
+        let mut keys = Vec::new();
+        keys.try_reserve_exact(count)
+            .map_err(|_| Fault::OutOfMemory)?;
+        keys.resize(count, Atom(0));
         let mut shape = object.shape;
         while shape != ROOT_SHAPE {
             let node = self
@@ -933,16 +1065,20 @@ impl Heap {
             }
             shape = node.parent;
         }
-        let index: IdMap<Atom, u32> = keys
-            .iter()
-            .enumerate()
-            .map(|(slot, &key)| (key, slot as u32))
-            .collect();
+        let mut index = IdMap::default();
+        index.try_reserve(count).map_err(|_| Fault::OutOfMemory)?;
+        index.extend(
+            keys.iter()
+                .enumerate()
+                .map(|(slot, &key)| (key, slot as u32)),
+        );
+        let dict = Dict { keys, index };
+        debug_assert!(dict_bytes(&dict) <= bytes, "dictionary outgrew its charge");
+        let bytes = dict_bytes(&dict);
         self.accounted += reserve(&mut self.dicts, 1, used_with_payload, self.limit)?;
-        self.dict_bytes += bytes;
         self.accounted += bytes;
         let dict_index = u32::try_from(self.dicts.len()).map_err(|_| Fault::OutOfMemory)?;
-        self.dicts.push(Dict { keys, index });
+        self.dicts.push(dict);
         self.object_mut(handle)?.shape = DICT_FLAG | dict_index;
         Ok(())
     }
@@ -1330,10 +1466,6 @@ impl Heap {
         );
         self.strings = strings;
         self.string_bytes = self.strings.iter().map(StrEntry::payload_bytes).sum();
-        self.dict_bytes = dicts
-            .iter()
-            .map(|dict: &Dict| dict.keys.len() * DICT_ENTRY_BYTES)
-            .sum();
         self.objects = objects;
         self.slots = slots;
         self.elems = elems;
@@ -1351,6 +1483,40 @@ impl Heap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The growth predictions charge exactly what std's tables then allocate, so a change in
+    /// std's table policy fails here instead of drifting the accounting silently.
+    #[test]
+    fn table_growth_predictions_match_std() {
+        let mut map: IdMap<Atom, u32> = IdMap::default();
+        for key in 0..5000 {
+            let predicted = table_bytes_after_insert(map.len(), map.capacity(), ENTRY_BYTES);
+            map.try_reserve(1).expect("reserve");
+            map.insert(Atom(key), key);
+            assert_eq!(
+                table_bytes(map.capacity(), ENTRY_BYTES),
+                predicted,
+                "key {key}"
+            );
+        }
+        for count in 0..2000 {
+            let mut map: IdMap<Atom, u32> = IdMap::default();
+            map.try_reserve(count).expect("reserve");
+            assert_eq!(
+                table_bytes(map.capacity(), ENTRY_BYTES),
+                layout_bytes(buckets_for(count), ENTRY_BYTES),
+                "count {count}"
+            );
+        }
+        let mut atoms = AtomTable::new();
+        for index in 0..5000 {
+            let name = JsStr::from_str_lossless(&format!("name{index}"));
+            let cost = atoms.cost(&name);
+            let before = atoms.bytes();
+            atoms.intern_within(name, usize::MAX).expect("intern");
+            assert_eq!(atoms.bytes() - before, cost, "atom {index}");
+        }
+    }
 
     struct VecRoots(Vec<Value>);
 
@@ -1793,7 +1959,7 @@ mod tests {
     fn interning_is_charged_and_stops_exactly_at_the_limit() {
         let mut heap = Heap::new(1 << 20);
         let name = JsStr::from_str_lossless("fits");
-        heap.limit = heap.used_bytes() + AtomTable::cost(&name);
+        heap.limit = heap.used_bytes() + heap.atoms.cost(&name);
         let atom = heap.intern(name).expect("exact fit is accepted");
         assert_eq!(heap.used_bytes(), heap.limit);
         let before = heap.used_bytes();
