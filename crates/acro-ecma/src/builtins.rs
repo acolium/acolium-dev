@@ -190,9 +190,15 @@ enum Native {
     ObjectIsSealed,
     ReflectPreventExtensions,
     ReflectIsExtensible,
+    ObjectProtoGet,
+    ObjectProtoSet,
+    ObjectDefineGetter,
+    ObjectDefineSetter,
+    ObjectLookupGetter,
+    ObjectLookupSetter,
 }
 
-const ALL: [Native; 178] = [
+const ALL: [Native; 184] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -371,6 +377,12 @@ const ALL: [Native; 178] = [
     Native::ObjectIsSealed,
     Native::ReflectPreventExtensions,
     Native::ReflectIsExtensible,
+    Native::ObjectProtoGet,
+    Native::ObjectProtoSet,
+    Native::ObjectDefineGetter,
+    Native::ObjectDefineSetter,
+    Native::ObjectLookupGetter,
+    Native::ObjectLookupSetter,
 ];
 
 const _: () = {
@@ -408,6 +420,7 @@ fn native_length(native: Native) -> u8 {
         | Native::StringToWellFormed
         | Native::NumberValueOf
         | Native::MathRandom
+        | Native::ObjectProtoGet
         | Native::SymbolCtor
         | Native::SymbolToString
         | Native::SymbolValueOf
@@ -440,7 +453,9 @@ fn native_length(native: Native) -> u8 {
         | Native::ReflectGetOwnPropertyDescriptor
         | Native::ReflectHas
         | Native::ReflectSetPrototypeOf
-        | Native::JsonParse => 2,
+        | Native::JsonParse
+        | Native::ObjectDefineGetter
+        | Native::ObjectDefineSetter => 2,
         Native::ObjectDefineProperty
         | Native::ReflectApply
         | Native::ReflectDefineProperty
@@ -561,7 +576,10 @@ fn native_length(native: Native) -> u8 {
         | Native::ObjectSeal
         | Native::ObjectIsSealed
         | Native::ReflectPreventExtensions
-        | Native::ReflectIsExtensible => 1,
+        | Native::ReflectIsExtensible
+        | Native::ObjectProtoSet
+        | Native::ObjectLookupGetter
+        | Native::ObjectLookupSetter => 1,
     }
 }
 
@@ -604,11 +622,30 @@ impl Builder<'_> {
 
     /// Defines a built-in accessor with only a getter, named `get name`.
     fn getter(&mut self, target: ObjRef, name: &str, id: Native) -> Result<(), Fault> {
-        let function = self.native(id)?;
-        self.function_properties(function, &format!("get {name}"), native_length(id))?;
+        self.accessor(target, name, id, None)
+    }
+
+    /// Defines a built-in accessor with a getter and, when given, a setter.
+    fn accessor(
+        &mut self,
+        target: ObjRef,
+        name: &str,
+        get: Native,
+        set: Option<Native>,
+    ) -> Result<(), Fault> {
+        let function = self.native(get)?;
+        self.function_properties(function, &format!("get {name}"), native_length(get))?;
+        let setter = match set {
+            Some(id) => {
+                let function = self.native(id)?;
+                self.function_properties(function, &format!("set {name}"), native_length(id))?;
+                function.0
+            }
+            None => NO_OBJECT,
+        };
         let kind = Kind::Accessor {
             get: function.0,
-            set: NO_OBJECT,
+            set: setter,
         };
         let pair = self.heap.alloc_object(Value::NULL, kind)?;
         self.define_with(
@@ -731,10 +768,16 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     ] {
         b.method(reflect, name, id)?;
     }
+    let tag = b.string("Reflect")?;
+    b.heap
+        .add_property_with(reflect, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
     let json = b.object(object_proto)?;
     b.define(global, "JSON", Value::object(json))?;
     b.method(json, "parse", Native::JsonParse)?;
     b.method(json, "stringify", Native::JsonStringify)?;
+    let tag = b.string("JSON")?;
+    b.heap
+        .add_property_with(json, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
     let symbol_proto = b.object(object_proto)?;
     let symbol_ctor = b.constructor(global, "Symbol", Native::SymbolCtor, symbol_proto)?;
     b.method(symbol_ctor, "for", Native::SymbolFor)?;
@@ -782,6 +825,16 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(object_ctor, "isFrozen", Native::ObjectIsFrozen)?;
     b.method(object_ctor, "seal", Native::ObjectSeal)?;
     b.method(object_ctor, "isSealed", Native::ObjectIsSealed)?;
+    b.accessor(
+        object_proto,
+        "__proto__",
+        Native::ObjectProtoGet,
+        Some(Native::ObjectProtoSet),
+    )?;
+    b.method(object_proto, "__defineGetter__", Native::ObjectDefineGetter)?;
+    b.method(object_proto, "__defineSetter__", Native::ObjectDefineSetter)?;
+    b.method(object_proto, "__lookupGetter__", Native::ObjectLookupGetter)?;
+    b.method(object_proto, "__lookupSetter__", Native::ObjectLookupSetter)?;
     b.method(object_ctor, "keys", Native::ObjectKeys)?;
     b.method(
         object_ctor,
@@ -1012,6 +1065,9 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         Value::number(core::f64::consts::FRAC_1_SQRT_2),
     )?;
     b.constant(math, "SQRT2", Value::number(core::f64::consts::SQRT_2))?;
+    let tag = b.string("Math")?;
+    b.heap
+        .add_property_with(math, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
 
     Ok(Realm {
         global,
@@ -3903,6 +3959,94 @@ pub fn call_native(
             }
             Ok(Value::object(array))
         }
+        Native::ObjectProtoGet => {
+            if this.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Cannot convert undefined or null to object",
+                ));
+            }
+            let object = array_receiver(vm, this)?
+                .as_object()
+                .ok_or(Exn::Internal("receiver object"))?;
+            Ok(vm.heap.object(object)?.proto)
+        }
+        Native::ObjectProtoSet => {
+            if this.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object.prototype.__proto__ setter called on null or undefined",
+                ));
+            }
+            let proto = arg(args, 0);
+            if let (true, Some(object)) = (
+                proto.is_null() || proto.as_object().is_some(),
+                this.as_object(),
+            ) {
+                if object == vm.realm.object_proto && vm.heap.object(object)?.proto != proto {
+                    return Err(vm.throw_error(
+                        ErrorKind::Type,
+                        "Immutable prototype object cannot change its prototype",
+                    ));
+                }
+                // A chain that would contain `object` again is refused.
+                let mut current = proto.as_object();
+                while let Some(handle) = current {
+                    if handle == object {
+                        return Err(vm.throw_error(ErrorKind::Type, "Cyclic __proto__ value"));
+                    }
+                    current = vm.heap.object(handle)?.proto.as_object();
+                }
+                vm.heap.object_mut(object)?.proto = proto;
+            }
+            Ok(Value::UNDEFINED)
+        }
+        Native::ObjectDefineGetter | Native::ObjectDefineSetter => {
+            let object = array_receiver(vm, this)?
+                .as_object()
+                .ok_or(Exn::Internal("receiver object"))?;
+            let function = arg(args, 1);
+            if !vm.is_callable(function) {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object.prototype.__defineGetter__ expects a function",
+                ));
+            }
+            let key = vm.property_key(arg(args, 0), true)?;
+            let mut desc = PropertyDescriptor {
+                enumerable: Some(true),
+                configurable: Some(true),
+                ..PropertyDescriptor::default()
+            };
+            if native == Native::ObjectDefineGetter {
+                desc.get = Some(function);
+            } else {
+                desc.set = Some(function);
+            }
+            if !vm.define_property(object, key, desc)? {
+                return Err(vm.throw_error(ErrorKind::Type, "Cannot redefine property"));
+            }
+            Ok(Value::UNDEFINED)
+        }
+        Native::ObjectLookupGetter | Native::ObjectLookupSetter => {
+            let mut current = array_receiver(vm, this)?.as_object();
+            let key = vm.property_key(arg(args, 0), false)?;
+            while let Some(handle) = current {
+                if let Some(desc) = own_descriptor(vm, handle, key)? {
+                    if !desc.is_accessor() {
+                        return Ok(Value::UNDEFINED);
+                    }
+                    let found = if native == Native::ObjectLookupGetter {
+                        desc.get
+                    } else {
+                        desc.set
+                    };
+                    return Ok(found.unwrap_or(Value::UNDEFINED));
+                }
+                current = vm.heap.object(handle)?.proto.as_object();
+            }
+            Ok(Value::UNDEFINED)
+        }
         Native::ObjectPreventExtensions => {
             let subject = arg(args, 0);
             if let Some(object) = subject.as_object() {
@@ -3995,6 +4139,10 @@ pub fn call_native(
                     ErrorKind::Type,
                     "Object prototype may only be an Object or null",
                 ));
+            }
+            // Object.prototype is an immutable prototype exotic object.
+            if target == vm.realm.object_proto && vm.heap.object(target)?.proto != proto {
+                return Ok(Value::bool(false));
             }
             // A chain that would contain `target` again is refused.
             let mut current = proto.as_object();
@@ -4176,6 +4324,13 @@ pub fn call_native(
                 ));
             }
             if let Some(object) = target.as_object() {
+                // Object.prototype is an immutable prototype exotic object.
+                if object == vm.realm.object_proto && vm.heap.object(object)?.proto != proto {
+                    return Err(vm.throw_error(
+                        ErrorKind::Type,
+                        "Immutable prototype object cannot change its prototype",
+                    ));
+                }
                 // A chain that would contain `object` again is cyclic and is refused.
                 let mut current = proto.as_object();
                 while let Some(handle) = current {

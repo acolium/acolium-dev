@@ -1904,6 +1904,34 @@ fn object_integrity_levels() {
 }
 
 #[test]
+fn annex_b_object_accessors_and_tags() {
+    assert_eq!(text("var o = {}; o.__proto__ === Object.prototype"), "true");
+    assert_eq!(
+        text("var p = {x: 1}; var o = {}; o.__proto__ = p; o.x"),
+        "1"
+    );
+    assert_eq!(
+        text("var o = {}; o.__proto__ = 5; o.__proto__ === Object.prototype"),
+        "true"
+    );
+    assert_eq!(
+        text(
+            "var o = {}; o.__defineGetter__('g', function () { return 7; }); o.g + ' ' + typeof o.__lookupGetter__('g') + ' ' + typeof o.__lookupSetter__('g')"
+        ),
+        "7 function undefined"
+    );
+    assert_eq!(
+        text("Math[Symbol.toStringTag] + ' ' + Object.prototype.toString.call(JSON)"),
+        "Math [object JSON]"
+    );
+    assert_eq!(text("Reflect[Symbol.toStringTag]"), "Reflect");
+    assert_eq!(
+        thrown("var o = {}; var p = Object.create(o); o.__proto__ = p").0,
+        "TypeError"
+    );
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",
