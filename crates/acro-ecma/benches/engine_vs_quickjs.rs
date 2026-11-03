@@ -10,7 +10,14 @@ use std::time::{Duration, Instant};
 
 include!("support/workloads.rs");
 
-const RUNS: usize = 5;
+/// Samples per engine and workload; `BENCH_RUNS` overrides it, e.g. for profiling.
+fn runs() -> usize {
+    std::env::var("BENCH_RUNS")
+        .ok()
+        .and_then(|runs| runs.parse().ok())
+        .filter(|&runs| runs > 0)
+        .unwrap_or(5)
+}
 
 fn median(mut samples: Vec<Duration>) -> Duration {
     samples.sort();
@@ -21,7 +28,7 @@ fn run_acro(source: &str) -> (String, Duration, usize) {
     let mut samples = Vec::new();
     let mut result = String::new();
     let mut heap = 0;
-    for _ in 0..RUNS {
+    for _ in 0..runs() {
         let mut runtime = acro_ecma::Runtime::new(acro_ecma::Limits {
             heap_bytes: 256 * 1024 * 1024,
             ..acro_ecma::Limits::default()
@@ -43,7 +50,7 @@ fn run_quickjs(source: &str) -> (String, Duration, usize) {
     let mut samples = Vec::new();
     let mut result = String::new();
     let mut heap = 0;
-    for _ in 0..RUNS {
+    for _ in 0..runs() {
         let runtime = rquickjs::Runtime::new().expect("quickjs runtime");
         runtime.set_memory_limit(256 * 1024 * 1024);
         let context = rquickjs::Context::full(&runtime).expect("quickjs context");
@@ -85,6 +92,11 @@ fn main() {
         let (acro_result, acro_time, acro_heap) = run_acro(&source);
         print!("{:<22} {:>10.2}ms", name, acro_time.as_secs_f64() * 1e3);
         let _ = std::io::stdout().flush();
+        // `BENCH_ENGINE=acro` skips the oracle, for profiling acro-ecma alone.
+        if std::env::var("BENCH_ENGINE").is_ok_and(|engine| engine == "acro") {
+            println!();
+            continue;
+        }
         let (qjs_result, qjs_time, qjs_heap) = run_quickjs(&source);
         assert_eq!(acro_result, qjs_result, "{name}: engines disagree");
         let speedup = qjs_time.as_secs_f64() / acro_time.as_secs_f64();
@@ -100,8 +112,9 @@ fn main() {
     }
     if count > 0 {
         println!(
-            "geometric-mean speedup: {:.2}x over {count} workloads ({RUNS} runs each, median)",
+            "geometric-mean speedup: {:.2}x over {count} workloads ({} runs each, median)",
             (log_sum / f64::from(count)).exp(),
+            runs(),
         );
     }
 }
