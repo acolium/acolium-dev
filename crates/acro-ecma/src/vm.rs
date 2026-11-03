@@ -471,7 +471,11 @@ impl Vm {
         let window = self.stack.len();
         self.stack.push(Value::object(self.realm.global));
         let frame = Self::new_frame(code_index, window, NO_OBJECT, Value::UNDEFINED, true);
-        self.push_frame(frame, 0)?;
+        if let Err(error) = self.push_frame(frame, 0) {
+            // A rejected entry frame must not leave its `this` value on the stack.
+            self.stack.truncate(window);
+            return Err(error);
+        }
         let depth = self.frames.len() - 1;
         self.run(depth)
     }
@@ -1153,5 +1157,28 @@ impl Vm {
                 },
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejected_script_entry_restores_stack() {
+        let mut heap = Heap::new(1024 * 1024);
+        let realm = crate::builtins::create_realm(&mut heap).expect("realm");
+        let limits = VmLimits {
+            max_stack_values: 128,
+            max_frames: 1,
+            max_native_depth: 1,
+            tick_budget: 10,
+        };
+        let mut vm = Vm::new(heap, realm, limits);
+        assert_eq!(
+            vm.run_script(u32::MAX),
+            Err(Exn::Internal("bad code index"))
+        );
+        assert!(vm.stack.is_empty());
     }
 }
