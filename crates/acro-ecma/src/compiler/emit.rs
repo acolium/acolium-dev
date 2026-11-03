@@ -672,25 +672,8 @@ impl Compiler<'_> {
                 prefix,
                 target,
             } => self.update(*increment, *prefix, true, target)?,
-            Expr::Binary(op, left, right) => {
-                let (reg, temp) = self.operand(left, &[right])?;
-                self.expr(right)?;
-                self.emit(binary_instr(*op, reg));
-                if temp {
-                    self.release(reg);
-                }
-            }
-            Expr::Logical(op, left, right) => {
-                self.expr(left)?;
-                let jump = self.emit(match op {
-                    LogicOp::And => Instr::JumpIfFalse(0),
-                    LogicOp::Or => Instr::JumpIfTrue(0),
-                    LogicOp::Nullish => Instr::JumpIfNotNullish(0),
-                });
-                self.expr(right)?;
-                let end = self.pc();
-                self.patch(jump, end);
-            }
+            Expr::Binary(..) => self.binary_chain(expr)?,
+            Expr::Logical(..) => self.logical_chain(expr)?,
             Expr::Conditional(test, consequent, alternate) => {
                 let to_else = self.branch_unless(test)?;
                 self.expr(consequent)?;
@@ -726,6 +709,63 @@ impl Compiler<'_> {
             }
             Expr::Call(callee, args, pos) => self.call(callee, args, *pos, false)?,
             Expr::New(callee, args, pos) => self.call(callee, args, *pos, true)?,
+        }
+        Ok(())
+    }
+
+    /// Emits a left-associative binary chain such as `a + b - c + d` along its left spine
+    /// without recursing per operator: the parser builds these chains iteratively, so their
+    /// depth is bounded only by source size. Evaluation order and register use match the
+    /// nested emission this replaces.
+    fn binary_chain(&mut self, root: &Expr) -> CResult<()> {
+        let mut spine: Vec<(BinOp, &Expr)> = Vec::new();
+        let mut leaf = root;
+        while let Expr::Binary(op, left, right) = leaf {
+            spine.push((*op, right));
+            leaf = left;
+        }
+        let mut levels = spine.iter().rev();
+        let Some(&(op, right)) = levels.next() else {
+            return Err(syntax(
+                "internal compiler error: empty binary chain",
+                ORIGIN,
+            ));
+        };
+        // Only the innermost left operand can be a register used in place.
+        let (reg, temp) = self.operand(leaf, &[right])?;
+        self.expr(right)?;
+        self.emit(binary_instr(op, reg));
+        if temp {
+            self.release(reg);
+        }
+        for &(op, right) in levels {
+            let reg = self.temp(ORIGIN)?;
+            self.emit(Instr::Star(reg));
+            self.expr(right)?;
+            self.emit(binary_instr(op, reg));
+            self.release(reg);
+        }
+        Ok(())
+    }
+
+    /// Emits a left-associative `&&`, `||` or `??` chain along its left spine iteratively.
+    fn logical_chain(&mut self, root: &Expr) -> CResult<()> {
+        let mut spine: Vec<(LogicOp, &Expr)> = Vec::new();
+        let mut leaf = root;
+        while let Expr::Logical(op, left, right) = leaf {
+            spine.push((*op, right));
+            leaf = left;
+        }
+        self.expr(leaf)?;
+        for &(op, right) in spine.iter().rev() {
+            let jump = self.emit(match op {
+                LogicOp::And => Instr::JumpIfFalse(0),
+                LogicOp::Or => Instr::JumpIfTrue(0),
+                LogicOp::Nullish => Instr::JumpIfNotNullish(0),
+            });
+            self.expr(right)?;
+            let end = self.pc();
+            self.patch(jump, end);
         }
         Ok(())
     }
