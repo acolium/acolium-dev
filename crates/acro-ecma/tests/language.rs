@@ -1652,6 +1652,39 @@ fn index_attributes_follow_their_named_property() {
 }
 
 #[test]
+fn math_random_f16round_and_from_entries() {
+    assert_eq!(text("Math.f16round(1.337) === 1.3369140625"), "true");
+    assert_eq!(
+        text("String(Math.f16round(65519)) + ' ' + Math.f16round(65520)"),
+        "65504 Infinity"
+    );
+    assert_eq!(text("Math.f16round(-0.1) === -0.0999755859375"), "true");
+    assert_eq!(
+        text("Math.f16round(2 ** -25) + ' ' + Math.f16round(1 + 2 ** -11)"),
+        "0 1"
+    );
+    assert_eq!(text("Math.f16round(1.5 * 2 ** -24) === 2 ** -23"), "true");
+    assert_eq!(
+        text("String(Math.f16round(NaN) !== Math.f16round(NaN))"),
+        "true"
+    );
+    assert_eq!(
+        text("var r = Math.random(); typeof r + ' ' + (r >= 0 && r < 1)"),
+        "number true"
+    );
+    assert_eq!(text("Object.fromEntries([['a', 1], ['b', 2]]).b"), "2");
+    assert_eq!(
+        text("Object.keys(Object.fromEntries([['x', 1]])).join()"),
+        "x"
+    );
+    assert_eq!(
+        text("Math.random.length + ' ' + Math.f16round.length + ' ' + Object.fromEntries.length"),
+        "0 1 1"
+    );
+    assert_eq!(thrown("Object.fromEntries([1])").0, "TypeError");
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",

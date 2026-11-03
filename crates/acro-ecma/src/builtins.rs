@@ -159,9 +159,12 @@ enum Native {
     ArrayToReversed,
     ArrayToSpliced,
     ArrayWith,
+    MathRandom,
+    MathF16Round,
+    ObjectFromEntries,
 }
 
-const ALL: [Native; 147] = [
+const ALL: [Native; 150] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -309,6 +312,9 @@ const ALL: [Native; 147] = [
     Native::ArrayToReversed,
     Native::ArrayToSpliced,
     Native::ArrayWith,
+    Native::MathRandom,
+    Native::MathF16Round,
+    Native::ObjectFromEntries,
 ];
 
 const _: () = {
@@ -344,7 +350,8 @@ fn native_length(native: Native) -> u8 {
         | Native::StringToUpperCase
         | Native::StringIsWellFormed
         | Native::StringToWellFormed
-        | Native::NumberValueOf => 0,
+        | Native::NumberValueOf
+        | Native::MathRandom => 0,
         Native::StringSlice
         | Native::ObjectHasOwn
         | Native::ObjectIs
@@ -468,7 +475,9 @@ fn native_length(native: Native) -> u8 {
         | Native::ArraySort
         | Native::ArrayFlatMap
         | Native::ArrayFrom
-        | Native::ArrayToSorted => 1,
+        | Native::ArrayToSorted
+        | Native::MathF16Round
+        | Native::ObjectFromEntries => 1,
     }
 }
 
@@ -607,6 +616,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let object_ctor = b.constructor(global, "Object", Native::ObjectCtor, object_proto)?;
     b.method(object_ctor, "hasOwn", Native::ObjectHasOwn)?;
     b.method(object_ctor, "is", Native::ObjectIs)?;
+    b.method(object_ctor, "fromEntries", Native::ObjectFromEntries)?;
     b.method(object_ctor, "keys", Native::ObjectKeys)?;
     b.method(
         object_ctor,
@@ -820,6 +830,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         ("fround", Native::MathFround),
         ("imul", Native::MathImul),
         ("clz32", Native::MathClz32),
+        ("random", Native::MathRandom),
+        ("f16round", Native::MathF16Round),
     ] {
         b.method(math, name, id)?;
     }
@@ -1646,6 +1658,82 @@ fn flatten_into(
         }
     }
     work.finish(vm)
+}
+
+thread_local! {
+    /// The state of the generator behind Math.random, seeded from the clock on first use.
+    static RANDOM_STATE: core::cell::Cell<u64> = core::cell::Cell::new(seed_from_clock());
+}
+
+fn seed_from_clock() -> u64 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos() as u64);
+    // xorshift must not start at zero.
+    nanos | 1
+}
+
+/// A value in [0, 1) from an xorshift64* generator, which is enough for Math.random.
+fn random_unit() -> f64 {
+    RANDOM_STATE.with(|state| {
+        let mut x = state.get();
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        state.set(x);
+        let bits = x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11;
+        bits as f64 / (1u64 << 53) as f64
+    })
+}
+
+/// Math.f16round: the nearest IEEE 754 half-precision value, ties to even. Values at or above
+/// 65520 round to infinity.
+fn round_to_f16(value: f64) -> f64 {
+    if !value.is_finite() || value == 0.0 {
+        return value;
+    }
+    let magnitude = value.abs();
+    // The exponent of the leading bit, corrected for log2's rounding. Subnormal values share the
+    // exponent -14, so their quantum is 2^-24.
+    let mut exponent = magnitude.log2().floor();
+    if 2f64.powf(exponent) > magnitude {
+        exponent -= 1.0;
+    }
+    if 2f64.powf(exponent + 1.0) <= magnitude {
+        exponent += 1.0;
+    }
+    let quantum = 2f64.powf(exponent.max(-14.0) - 10.0);
+    let rounded = (magnitude / quantum).round_ties_even() * quantum;
+    let result = if rounded > 65504.0 {
+        f64::INFINITY
+    } else {
+        rounded
+    };
+    result.copysign(value)
+}
+
+/// Object.fromEntries over an array-like of [key, value] pairs.
+fn object_from_entries(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let entries = array_receiver(vm, arg(args, 0))?;
+    let length = array_index_length(vm, entries)?;
+    let proto = Value::object(vm.realm.object_proto);
+    let result = vm.heap.alloc_object(proto, Kind::Ordinary)?;
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        let entry = vm.get_by_key(entries, Key::Index(index))?;
+        if entry.as_object().is_none() {
+            return Err(vm.throw_error(ErrorKind::Type, "Iterator value is not an entry object"));
+        }
+        let key = vm.get_by_key(entry, Key::Index(0))?;
+        let value = vm.get_by_key(entry, Key::Index(1))?;
+        let key = vm.property_key(key, true)?;
+        if !vm.define_property(result, key, data_descriptor(value, ATTR_DEFAULT))? {
+            return Err(vm.throw_error(ErrorKind::Type, "Cannot define property"));
+        }
+    }
+    work.finish(vm)?;
+    Ok(Value::object(result))
 }
 
 /// Array.prototype.flat.
@@ -3427,6 +3515,9 @@ pub fn call_native(
         Native::ArrayToReversed => array_to_reversed(vm, this),
         Native::ArrayToSpliced => array_to_spliced(vm, this, args),
         Native::ArrayWith => array_with(vm, this, args),
+        Native::MathRandom => Ok(Value::number(random_unit())),
+        Native::MathF16Round => Ok(Value::number(round_to_f16(number_arg(vm, args, 0)?))),
+        Native::ObjectFromEntries => object_from_entries(vm, args),
         Native::ArrayFill => {
             let length = array_index_length(vm, this)?;
             let start = relative_index(number_arg(vm, args, 1)?, length as usize);
