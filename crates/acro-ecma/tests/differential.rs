@@ -202,6 +202,9 @@ const PROGRAMS: &[&str] = &[
     "Object.prototype.toString.call(new String('')) + Object.prototype.toString.call(Object(1)) + String(Object(1) instanceof Number)",
     "(255).toString(16) + ' ' + (-255).toString(2) + ' ' + (12345).toString(36) + ' ' + (0.5).toString(2)",
     "[(3.14159).toFixed(2), (1.005).toFixed(2), (2.5).toFixed(0), (-1.5).toFixed(0), (0.5).toFixed(0), (-0.0000001).toFixed(2), (1e21).toFixed(2)].join()",
+    "[1, 2, 3].map(x => x * 2).join() + ' ' + [1, 2, 3, 4].filter(x => x % 2).join() + ' ' + [1, , 3].reduce((a, b) => a + b)",
+    "String([3, 4].some(x => x > 3)) + String([3, 4].every(x => x > 3)) + ' ' + [, 2, , 4].reduceRight((a, b) => a * 10 + b, 0)",
+    "String(Number.POSITIVE_INFINITY) + ' ' + Number.MIN_VALUE + ' ' + Number.EPSILON + ' ' + Number.NaN",
 ];
 
 #[test]

@@ -139,9 +139,16 @@ enum Native {
     NumberValueOf,
     NumberToString,
     NumberToFixed,
+    ArrayForEach,
+    ArrayMap,
+    ArrayFilter,
+    ArraySome,
+    ArrayEvery,
+    ArrayReduce,
+    ArrayReduceRight,
 }
 
-const ALL: [Native; 127] = [
+const ALL: [Native; 134] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -269,6 +276,13 @@ const ALL: [Native; 127] = [
     Native::NumberValueOf,
     Native::NumberToString,
     Native::NumberToFixed,
+    Native::ArrayForEach,
+    Native::ArrayMap,
+    Native::ArrayFilter,
+    Native::ArraySome,
+    Native::ArrayEvery,
+    Native::ArrayReduce,
+    Native::ArrayReduceRight,
 ];
 
 const _: () = {
@@ -452,6 +466,13 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(array_proto, "findIndex", Native::ArrayFindIndex)?;
     b.method(array_proto, "findLast", Native::ArrayFindLast)?;
     b.method(array_proto, "findLastIndex", Native::ArrayFindLastIndex)?;
+    b.method(array_proto, "forEach", Native::ArrayForEach)?;
+    b.method(array_proto, "map", Native::ArrayMap)?;
+    b.method(array_proto, "filter", Native::ArrayFilter)?;
+    b.method(array_proto, "some", Native::ArraySome)?;
+    b.method(array_proto, "every", Native::ArrayEvery)?;
+    b.method(array_proto, "reduce", Native::ArrayReduce)?;
+    b.method(array_proto, "reduceRight", Native::ArrayReduceRight)?;
     b.method(array_proto, "fill", Native::ArrayFill)?;
     b.method(array_ctor, "of", Native::ArrayOf)?;
     // Array.prototype.toString looks up the current `join` method on each call.
@@ -508,6 +529,21 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(string_proto, "codePointAt", Native::StringCodePointAt)?;
     b.method(string_proto, "at", Native::StringAt)?;
     let number_ctor = b.constructor(global, "Number", Native::NumberCtor, number_proto)?;
+    b.constant(number_ctor, "NaN", Value::number(f64::NAN))?;
+    b.constant(
+        number_ctor,
+        "POSITIVE_INFINITY",
+        Value::number(f64::INFINITY),
+    )?;
+    b.constant(
+        number_ctor,
+        "NEGATIVE_INFINITY",
+        Value::number(f64::NEG_INFINITY),
+    )?;
+    b.constant(number_ctor, "MAX_VALUE", Value::number(f64::MAX))?;
+    // The smallest positive subnormal value.
+    b.constant(number_ctor, "MIN_VALUE", Value::number(f64::from_bits(1)))?;
+    b.constant(number_ctor, "EPSILON", Value::number(f64::EPSILON))?;
     b.method(number_proto, "valueOf", Native::NumberValueOf)?;
     b.method(number_proto, "toString", Native::NumberToString)?;
     b.method(number_proto, "toFixed", Native::NumberToFixed)?;
@@ -936,6 +972,151 @@ fn array_find(
     } else {
         Value::UNDEFINED
     })
+}
+
+/// The callback argument of an array iteration method, which each of them checks first.
+fn callback_arg(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let callback = arg(args, 0);
+    if vm.is_callable(callback) {
+        return Ok(callback);
+    }
+    Err(vm.throw_error(ErrorKind::Type, "callback is not a function"))
+}
+
+/// ArraySpeciesCreate without @@species, which this engine does not have yet. The result is a
+/// plain array of `length`. An array receiver whose `constructor` is neither undefined nor an
+/// object is a TypeError, as ECMA-262 requires for a value that is not a constructor.
+fn species_array(vm: &mut Vm, original: Value, length: u32) -> VmResult<ObjRef> {
+    let is_array = match original.as_object() {
+        Some(object) => vm.heap.object(object)?.kind == Kind::Array,
+        None => false,
+    };
+    if is_array {
+        let constructor = vm.get_by_key(original, Key::Atom(names::CONSTRUCTOR))?;
+        if !constructor.is_undefined() && constructor.as_object().is_none() {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "array species constructor is not a constructor",
+            ));
+        }
+    }
+    let array = new_array(vm)?;
+    extend_length(vm, array, length)?;
+    Ok(array)
+}
+
+/// Array.prototype.forEach, which skips holes and returns undefined.
+fn array_for_each(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let length = array_index_length(vm, this)?;
+    let callback = callback_arg(vm, args)?;
+    let this_arg = arg(args, 1);
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        if let Some(value) = present_element(vm, this, index)? {
+            let position = Value::number(f64::from(index));
+            vm.call_value(callback, this_arg, &[value, position, this])?;
+        }
+    }
+    work.finish(vm)?;
+    Ok(Value::UNDEFINED)
+}
+
+/// Array.prototype.map. The result has the same length, and holes stay holes.
+fn array_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let length = array_index_length(vm, this)?;
+    let callback = callback_arg(vm, args)?;
+    let this_arg = arg(args, 1);
+    let mapped = species_array(vm, this, length)?;
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        if let Some(value) = present_element(vm, this, index)? {
+            let position = Value::number(f64::from(index));
+            let result = vm.call_value(callback, this_arg, &[value, position, this])?;
+            store_element(vm, mapped, index, result)?;
+        }
+    }
+    work.finish(vm)?;
+    Ok(Value::object(mapped))
+}
+
+/// Array.prototype.filter, which keeps the present elements whose verdict is truthy.
+fn array_filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let length = array_index_length(vm, this)?;
+    let callback = callback_arg(vm, args)?;
+    let this_arg = arg(args, 1);
+    let kept = species_array(vm, this, 0)?;
+    let mut count = 0;
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        let Some(value) = present_element(vm, this, index)? else {
+            continue;
+        };
+        let position = Value::number(f64::from(index));
+        let verdict = vm.call_value(callback, this_arg, &[value, position, this])?;
+        if vm.to_boolean(verdict)? {
+            store_element(vm, kept, count, value)?;
+            count += 1;
+        }
+    }
+    work.finish(vm)?;
+    Ok(Value::object(kept))
+}
+
+/// Shared body of some and every. Some stops at the first truthy verdict, every at the first
+/// falsy one.
+fn array_some_every(vm: &mut Vm, this: Value, args: &[Value], every: bool) -> VmResult<Value> {
+    let length = array_index_length(vm, this)?;
+    let callback = callback_arg(vm, args)?;
+    let this_arg = arg(args, 1);
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        let Some(value) = present_element(vm, this, index)? else {
+            continue;
+        };
+        let position = Value::number(f64::from(index));
+        let verdict = vm.call_value(callback, this_arg, &[value, position, this])?;
+        if vm.to_boolean(verdict)? != every {
+            work.finish(vm)?;
+            return Ok(Value::bool(!every));
+        }
+    }
+    work.finish(vm)?;
+    Ok(Value::bool(every))
+}
+
+/// Shared body of reduce and reduceRight. Without an initial value, the first present element
+/// seeds the accumulator, and an array with no present element is a TypeError.
+fn array_reduce(vm: &mut Vm, this: Value, args: &[Value], from_right: bool) -> VmResult<Value> {
+    let length = array_index_length(vm, this)?;
+    let callback = callback_arg(vm, args)?;
+    let mut accumulator = args.get(1).copied();
+    let mut work = Work::new();
+    for step in 0..length {
+        let index = if from_right { length - 1 - step } else { step };
+        work.add(vm, 1)?;
+        let Some(value) = present_element(vm, this, index)? else {
+            continue;
+        };
+        accumulator = Some(match accumulator {
+            None => value,
+            Some(sum) => {
+                let position = Value::number(f64::from(index));
+                vm.call_value(callback, Value::UNDEFINED, &[sum, value, position, this])?
+            }
+        });
+    }
+    work.finish(vm)?;
+    match accumulator {
+        Some(result) => Ok(result),
+        None => Err(vm.throw_error(
+            ErrorKind::Type,
+            "Reduce of empty array with no initial value",
+        )),
+    }
 }
 
 /// The string value of an own key, as script code sees the property name.
@@ -2426,6 +2607,13 @@ pub fn call_native(
         Native::ArrayFindIndex => array_find(vm, this, args, false, true),
         Native::ArrayFindLast => array_find(vm, this, args, true, false),
         Native::ArrayFindLastIndex => array_find(vm, this, args, true, true),
+        Native::ArrayForEach => array_for_each(vm, this, args),
+        Native::ArrayMap => array_map(vm, this, args),
+        Native::ArrayFilter => array_filter(vm, this, args),
+        Native::ArraySome => array_some_every(vm, this, args, false),
+        Native::ArrayEvery => array_some_every(vm, this, args, true),
+        Native::ArrayReduce => array_reduce(vm, this, args, false),
+        Native::ArrayReduceRight => array_reduce(vm, this, args, true),
         Native::ArrayFill => {
             let length = array_index_length(vm, this)?;
             let start = relative_index(number_arg(vm, args, 1)?, length as usize);

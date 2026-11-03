@@ -1363,6 +1363,71 @@ fn number_prototype_to_string_and_to_fixed() {
 }
 
 #[test]
+fn array_callback_methods() {
+    assert_eq!(text("[1, 2, 3].map(x => x * 2).join()"), "2,4,6");
+    assert_eq!(text("[1, 2, 3, 4].filter(x => x % 2).join()"), "1,3");
+    assert_eq!(text("[1, 2, 3].reduce((a, b) => a + b)"), "6");
+    assert_eq!(text("[1, 2, 3].reduce((a, b) => a + b, 10)"), "16");
+    assert_eq!(
+        text("[1, 2, 3].reduceRight((a, b) => a + ',' + b)"),
+        "3,2,1"
+    );
+    assert_eq!(text("[1, , 3].map(x => x * 2).length"), "3");
+    assert_eq!(text("String(2 in [1, , 3].map(x => x * 2))"), "true");
+    assert_eq!(
+        text(
+            "var out = []; [5, 6].forEach((v, i, arr) => out.push(v + i + arr.length)); out.join()"
+        ),
+        "7,9"
+    );
+    assert_eq!(text("[1, 2, 3].some(x => x > 2)"), "true");
+    assert_eq!(text("[1, 2, 3].every(x => x > 0)"), "true");
+    assert_eq!(text("[1, 2, 3].every(x => x < 2)"), "false");
+    assert_eq!(text("[].every(x => false)"), "true");
+    assert_eq!(text("[].some(x => true)"), "false");
+    assert_eq!(
+        text("[1].map(function () { return this.v; }, { v: 9 }).join()"),
+        "9"
+    );
+    assert_eq!(text("[1, , 3].reduce((a, b) => a + b)"), "4");
+    assert_eq!(text("[, , 5].reduce((a, b) => a + b)"), "5");
+    assert_eq!(
+        text("[, 2, , 4].reduceRight((a, b) => a * 10 + b, 0)"),
+        "42"
+    );
+    assert_eq!(
+        text("[1, 2, 3].reduce((a, b, i, arr) => a + i + arr.length, 0)"),
+        "12"
+    );
+    assert_eq!(text("[3, 4].filter(() => true).length"), "2");
+    for source in [
+        "[].reduce((a, b) => a)",
+        "[, ].reduce((a, b) => a)",
+        "[1].forEach(1)",
+        "[1].map()",
+        "[1].some({})",
+        "var a = [1]; a.constructor = null; a.map(x => x)",
+        "var a = [1]; a.constructor = 'string'; a.filter(x => x)",
+    ] {
+        assert_eq!(thrown(source).0, "TypeError", "{source}");
+    }
+}
+
+#[test]
+fn number_constants() {
+    assert_eq!(
+        text("String(Number.POSITIVE_INFINITY) + ' ' + Number.NEGATIVE_INFINITY"),
+        "Infinity -Infinity"
+    );
+    assert_eq!(
+        text("String(Number.MAX_VALUE) + ' ' + Number.MIN_VALUE + ' ' + Number.EPSILON"),
+        "1.7976931348623157e+308 5e-324 2.220446049250313e-16"
+    );
+    assert_eq!(text("Number.NaN !== Number.NaN"), "true");
+    assert_eq!(text("Boolean(Number.POSITIVE_INFINITY)"), "true");
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",
