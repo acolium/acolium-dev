@@ -48,6 +48,16 @@ or example tests when the change crosses their boundaries. These focused command
 do not replace the workspace and rendering checks below. Keep Cargo's existing
 `target/` directory between runs so it can reuse compiled artifacts.
 
+On Apple silicon macOS, if GPU tests take a long time before printing their test
+names, AppKit may be scanning a large Cargo `target/debug/deps` directory. Run
+workspace tests with the optional runner below to launch the GPU test binary from
+a temporary directory; other test binaries run normally. This changes the GPU
+test executable's path and falls back to its original path if isolation fails.
+
+```sh
+CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$PWD/scripts/macos-gpu-test-runner.sh" cargo test --workspace --locked
+```
+
 Hosted CI is intentionally disabled unless the user explicitly authorizes it. Run the platform-neutral checks locally:
 
 ```sh
