@@ -839,6 +839,66 @@ impl TextTransform {
     }
 }
 
+/// The independently composable parts of a computed CSS text transform.
+///
+/// [`ComputedStyle::text_transform`] retains its compact legacy projection. Query this value from
+/// [`StyleTree::text_transform_components`] when the exact combination is required.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TextTransformComponents {
+    case: TextTransformCase,
+    full_width: bool,
+    full_size_kana: bool,
+}
+
+impl TextTransformComponents {
+    #[must_use]
+    pub const fn new(case: TextTransformCase, full_width: bool, full_size_kana: bool) -> Self {
+        Self {
+            case,
+            full_width,
+            full_size_kana,
+        }
+    }
+
+    #[must_use]
+    pub const fn case(self) -> TextTransformCase {
+        self.case
+    }
+
+    #[must_use]
+    pub const fn has_full_width(self) -> bool {
+        self.full_width
+    }
+
+    #[must_use]
+    pub const fn has_full_size_kana(self) -> bool {
+        self.full_size_kana
+    }
+
+    const fn from_legacy(transform: TextTransform) -> Self {
+        Self::new(
+            transform.case(),
+            transform.has_full_width(),
+            transform.has_full_size_kana(),
+        )
+    }
+
+    const fn legacy_projection(self) -> TextTransform {
+        match self.case {
+            TextTransformCase::Lowercase if self.full_width => TextTransform::LowercaseFullWidth,
+            TextTransformCase::Uppercase if self.full_width => TextTransform::UppercaseFullWidth,
+            TextTransformCase::Lowercase => TextTransform::Lowercase,
+            TextTransformCase::Uppercase => TextTransform::Uppercase,
+            TextTransformCase::None => match (self.full_width, self.full_size_kana) {
+                (true, true) => TextTransform::FullWidthFullSizeKana,
+                (true, false) => TextTransform::FullWidth,
+                (false, true) => TextTransform::FullSizeKana,
+                (false, false) => TextTransform::None,
+            },
+        }
+    }
+}
+
 /// A finite non-negative CSS `tab-size` value.
 // The sign bit records the unit because accepted values are finite and non-negative.
 #[repr(transparent)]
@@ -1218,12 +1278,19 @@ impl Default for ViewportOverflow {
 #[derive(Clone, Debug, PartialEq)]
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
+    text_transform_overrides: Vec<TextTransformOverride>,
     placeholder_colors: Vec<(NodeId, Color)>,
     placeholder_decorations: Vec<(NodeId, TextDecorationLine, TextDecorationStyle, Color)>,
     scrollbar_overrides: Vec<ScrollbarStyleOverride>,
     overscroll_overrides: Vec<OverscrollBehaviorOverride>,
     absolute_inset_overrides: Vec<AbsoluteInsetOverride>,
     focus_target: Option<NodeId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TextTransformOverride {
+    node: NodeId,
+    components: TextTransformComponents,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1261,6 +1328,8 @@ pub struct AbsoluteInsetEdges {
 pub struct StyleMemoryStats {
     pub record_count: usize,
     pub record_buffer_capacity_bytes: usize,
+    pub text_transform_override_count: usize,
+    pub text_transform_override_buffer_capacity_bytes: usize,
     pub placeholder_color_count: usize,
     pub placeholder_color_buffer_capacity_bytes: usize,
     pub placeholder_decoration_count: usize,
@@ -1277,6 +1346,7 @@ impl StyleMemoryStats {
     #[must_use]
     pub fn accounted_bytes(self) -> usize {
         self.record_buffer_capacity_bytes
+            .saturating_add(self.text_transform_override_buffer_capacity_bytes)
             .saturating_add(self.placeholder_color_buffer_capacity_bytes)
             .saturating_add(self.placeholder_decoration_buffer_capacity_bytes)
             .saturating_add(self.scrollbar_override_buffer_capacity_bytes)
@@ -1304,6 +1374,11 @@ impl StyleTree {
                 .styles
                 .capacity()
                 .saturating_mul(std::mem::size_of::<ComputedStyle>()),
+            text_transform_override_count: self.text_transform_overrides.len(),
+            text_transform_override_buffer_capacity_bytes: self
+                .text_transform_overrides
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TextTransformOverride>()),
             placeholder_color_count: self.placeholder_colors.len(),
             placeholder_color_buffer_capacity_bytes: self
                 .placeholder_colors
@@ -1340,6 +1415,19 @@ impl StyleTree {
     #[must_use]
     pub fn get(&self, node: NodeId) -> ComputedStyle {
         self.styles[node.index()]
+    }
+
+    /// Returns the exact case, full-width and full-size-kana operations for a node.
+    #[must_use]
+    pub fn text_transform_components(&self, node: NodeId) -> TextTransformComponents {
+        self.text_transform_overrides
+            .binary_search_by_key(&node.index(), |value| value.node.index())
+            .ok()
+            .and_then(|index| self.text_transform_overrides.get(index).copied())
+            .map_or_else(
+                || TextTransformComponents::from_legacy(self.get(node).text_transform),
+                |value| value.components,
+            )
     }
 
     /// Returns whether a supported absolute block is anchored to its right or bottom inset.
@@ -1767,6 +1855,7 @@ fn compute_styles_with_resolver(
     general_sibling_prefix_index: &css::GeneralSiblingPrefixIndex<'_>,
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
+    let mut text_transform_overrides = Vec::new();
     let mut placeholder_colors = Vec::new();
     let mut placeholder_decorations = Vec::new();
     let mut scrollbar_overrides = Vec::new();
@@ -1781,12 +1870,26 @@ fn compute_styles_with_resolver(
     };
     let root_element = document_element(resolver_document);
     let mut root_font_size = MEDIUM_FONT_SIZE_PX;
-    let mut stack: Vec<(NodeId, ComputedStyle, bool, Option<NodeId>, bool)> =
-        vec![(resolver_document.root(), root_style, false, None, false)];
+    let mut stack: Vec<(
+        NodeId,
+        ComputedStyle,
+        TextTransformComponents,
+        bool,
+        Option<NodeId>,
+        bool,
+    )> = vec![(
+        resolver_document.root(),
+        root_style,
+        TextTransformComponents::default(),
+        false,
+        None,
+        false,
+    )];
 
     while let Some((
         node_id,
         inherited,
+        inherited_text_transform_components,
         hidden_by_ancestor,
         parent_summary,
         parent_details_closed,
@@ -1795,6 +1898,7 @@ fn compute_styles_with_resolver(
         let Some(node) = resolver_document.node(node_id) else {
             continue;
         };
+        let mut computed_text_transform_components = inherited_text_transform_components;
         let hidden_by_details = parent_details_closed && parent_summary != Some(node_id);
         let hidden = hidden_by_ancestor || hidden_by_details;
         let mut computed = match node.kind() {
@@ -1874,6 +1978,7 @@ fn compute_styles_with_resolver(
                 }
                 apply_sorted_candidates(
                     &mut computed,
+                    &mut computed_text_transform_components,
                     InheritedValueBasis {
                         font_size: inherited.font_size,
                         root_font_size,
@@ -1882,6 +1987,7 @@ fn compute_styles_with_resolver(
                         font_weight: inherited.font_weight,
                         italic: inherited.italic,
                         text_transform: inherited.text_transform,
+                        text_transform_components: inherited_text_transform_components,
                         display: if has_element_parent {
                             inherited.display
                         } else {
@@ -2000,8 +2106,11 @@ fn compute_styles_with_resolver(
                             inherited_background_clip: placeholder.background_clip,
                             ..CandidateScratch::default()
                         };
+                        let mut placeholder_text_transform_components =
+                            computed_text_transform_components;
                         apply_sorted_candidates(
                             &mut placeholder,
+                            &mut placeholder_text_transform_components,
                             InheritedValueBasis {
                                 font_size: computed.font_size,
                                 root_font_size,
@@ -2010,6 +2119,7 @@ fn compute_styles_with_resolver(
                                 font_weight: computed.font_weight,
                                 italic: computed.italic,
                                 text_transform: computed.text_transform,
+                                text_transform_components: computed_text_transform_components,
                                 display: computed.display,
                                 order: computed.order,
                                 flex_basis: computed.flex_basis,
@@ -2059,11 +2169,20 @@ fn compute_styles_with_resolver(
             root_font_size = computed.font_size;
         }
         styles[node_id.index()] = computed;
+        if computed_text_transform_components
+            != TextTransformComponents::from_legacy(computed.text_transform)
+        {
+            text_transform_overrides.push(TextTransformOverride {
+                node: node_id,
+                components: computed_text_transform_components,
+            });
+        }
 
         if let Some(next) = node.next_sibling() {
             stack.push((
                 next,
                 inherited,
+                inherited_text_transform_components,
                 hidden_by_ancestor,
                 parent_summary,
                 parent_details_closed,
@@ -2073,6 +2192,7 @@ fn compute_styles_with_resolver(
             stack.push((
                 child,
                 computed,
+                computed_text_transform_components,
                 hidden,
                 resolver_document.details_summary(node_id),
                 resolver_document.details_is_open(node_id) == Some(false),
@@ -2081,6 +2201,7 @@ fn compute_styles_with_resolver(
     }
 
     absolute_inset_overrides.sort_unstable_by_key(|inset| inset.node.index());
+    text_transform_overrides.sort_unstable_by_key(|value| value.node.index());
     sanitize_absolute_positions(
         resolver_document,
         &mut styles,
@@ -2092,6 +2213,7 @@ fn compute_styles_with_resolver(
     overscroll_overrides.sort_unstable_by_key(|style| style.node.index());
     StyleTree {
         styles,
+        text_transform_overrides,
         placeholder_colors,
         placeholder_decorations,
         scrollbar_overrides,
@@ -2595,6 +2717,7 @@ struct InheritedValueBasis {
     font_weight: u16,
     italic: bool,
     text_transform: TextTransform,
+    text_transform_components: TextTransformComponents,
     display: Display,
     order: i32,
     flex_basis: FlexBasis,
@@ -2610,6 +2733,7 @@ struct InheritedValueBasis {
 
 fn apply_sorted_candidates(
     style: &mut ComputedStyle,
+    text_transform_components: &mut TextTransformComponents,
     inherited_values: InheritedValueBasis,
     candidates: &mut [CascadeCandidate],
     scratch: &mut CandidateScratch,
@@ -2637,7 +2761,13 @@ fn apply_sorted_candidates(
             last_line_height_candidate = Some(index);
             continue;
         }
-        apply_property(style, inherited_values, candidate.property, scratch);
+        apply_property(
+            style,
+            text_transform_components,
+            inherited_values,
+            candidate.property,
+            scratch,
+        );
     }
     if let Some(index) = last_line_height_candidate {
         if let Some(value) = candidates[..=index]
@@ -3089,6 +3219,7 @@ fn append_matching_rule_candidates(
 
 fn apply_property(
     style: &mut ComputedStyle,
+    text_transform_components: &mut TextTransformComponents,
     inherited_values: InheritedValueBasis,
     property: css::Property,
     scratch: &mut CandidateScratch,
@@ -3428,8 +3559,18 @@ fn apply_property(
             }
         }
         Property::WhiteSpace(value) => style.white_space = value,
-        Property::TextTransform(value) => style.text_transform = value,
-        Property::TextTransformInherit => style.text_transform = inherited_values.text_transform,
+        Property::TextTransform(value) => {
+            style.text_transform = value;
+            *text_transform_components = TextTransformComponents::from_legacy(value);
+        }
+        Property::TextTransformComponents(value) => {
+            style.text_transform = value.legacy_projection();
+            *text_transform_components = value;
+        }
+        Property::TextTransformInherit => {
+            style.text_transform = inherited_values.text_transform;
+            *text_transform_components = inherited_values.text_transform_components;
+        }
         Property::TabSize(value) => {
             if let Some(value) = resolve_tab_size(value, style.font_size, inherited_values) {
                 style.tab_size = value;
@@ -3928,8 +4069,8 @@ mod tests {
         Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorAxes, PointerEvents,
         Position, RadiusPair, ScrollbarColor, ScrollbarStyle, ScrollbarWidth,
         StyleInteractionState, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
-        TextDecorationStyle, TextTransform, TextTransformCase, UserSelect, VerticalAlign,
-        Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
+        TextDecorationStyle, TextTransform, TextTransformCase, TextTransformComponents, UserSelect,
+        VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
         compute_styles_with_hover_target, compute_styles_with_interaction_state,
         compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
@@ -11250,12 +11391,14 @@ mod tests {
     #[test]
     fn text_transform_inherits_and_resolves_css_wide_values() {
         let document = parse(
-            "<style>#important { text-transform:none!important }</style><div id='parent' style='text-transform:uppercase'><span id='implicit'>child</span><span id='inherit' style='text-transform:inherit'>child</span><span id='unset' style='text-transform:unset'>child</span><span id='initial' style='text-transform:initial'>child</span><span id='reset' style='text-transform:initial;text-transform:uppercase'>child</span><span id='invalid' style='text-transform:none;text-transform:capitalize'>child</span><span id='important' style='text-transform:none'>child</span></div><div id='lower-parent' style='text-transform:lowercase'><span id='lower-implicit'>CHILD</span><span id='lower-inherit' style='text-transform:inherit'>CHILD</span><span id='lower-unset' style='text-transform:unset'>CHILD</span><span id='lower-initial' style='text-transform:initial'>CHILD</span></div><div id='width-parent' style='text-transform:full-width'><span id='width-implicit'>child</span><span id='width-inherit' style='text-transform:inherit'>child</span><span id='width-unset' style='text-transform:unset'>child</span><span id='width-initial' style='text-transform:initial'>child</span></div><div id='kana-parent' style='text-transform:full-size-kana'><span id='kana-implicit'>ぁ</span><span id='kana-inherit' style='text-transform:inherit'>ぁ</span><span id='kana-unset' style='text-transform:unset'>ぁ</span><span id='kana-initial' style='text-transform:initial'>ぁ</span></div><p id='combo' style='text-transform:full-width full-size-kana'>ｧ</p><p id='reverse-combo' style='text-transform:full-size-kana full-width'>ｧ</p><p id='unsupported-combo' style='text-transform:uppercase full-size-kana'>ｧ</p><p id='default'>child</p>",
+            "<style>#important { text-transform:none!important }</style><div id='parent' style='text-transform:uppercase'><span id='implicit'>child</span><span id='inherit' style='text-transform:inherit'>child</span><span id='unset' style='text-transform:unset'>child</span><span id='initial' style='text-transform:initial'>child</span><span id='reset' style='text-transform:initial;text-transform:uppercase'>child</span><span id='invalid' style='text-transform:none;text-transform:capitalize'>child</span><span id='important' style='text-transform:none'>child</span></div><div id='lower-parent' style='text-transform:lowercase'><span id='lower-implicit'>CHILD</span><span id='lower-inherit' style='text-transform:inherit'>CHILD</span><span id='lower-unset' style='text-transform:unset'>CHILD</span><span id='lower-initial' style='text-transform:initial'>CHILD</span></div><div id='width-parent' style='text-transform:full-width'><span id='width-implicit'>child</span><span id='width-inherit' style='text-transform:inherit'>child</span><span id='width-unset' style='text-transform:unset'>child</span><span id='width-initial' style='text-transform:initial'>child</span></div><div id='kana-parent' style='text-transform:full-size-kana'><span id='kana-implicit'>ぁ</span><span id='kana-inherit' style='text-transform:inherit'>ぁ</span><span id='kana-unset' style='text-transform:unset'>ぁ</span><span id='kana-initial' style='text-transform:initial'>ぁ</span></div><p id='combo' style='text-transform:full-width full-size-kana'>ｧ</p><p id='reverse-combo' style='text-transform:full-size-kana full-width'>ｧ</p><p id='upper-kana-combo' style='text-transform:uppercase full-size-kana'>ｧ</p><p id='default'>child</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
         let transform_for =
             |target: &str| styles.get(node_with_id(&document, target)).text_transform;
+        let components_for =
+            |target: &str| styles.text_transform_components(node_with_id(&document, target));
 
         assert_eq!(transform_for("parent"), TextTransform::Uppercase);
         assert_eq!(transform_for("implicit"), TextTransform::Uppercase);
@@ -11285,7 +11428,11 @@ mod tests {
             transform_for("reverse-combo"),
             TextTransform::FullWidthFullSizeKana
         );
-        assert_eq!(transform_for("unsupported-combo"), TextTransform::None);
+        assert_eq!(transform_for("upper-kana-combo"), TextTransform::Uppercase);
+        assert_eq!(
+            components_for("upper-kana-combo"),
+            TextTransformComponents::new(TextTransformCase::Uppercase, false, true)
+        );
         assert_eq!(transform_for("default"), TextTransform::None);
     }
 
@@ -11324,6 +11471,91 @@ mod tests {
         assert_eq!(forward.case(), TextTransformCase::Lowercase);
         assert!(forward.has_full_width());
         assert!(!forward.has_full_size_kana());
+    }
+
+    #[test]
+    fn lowercase_full_size_kana_composes_case_and_kana_independent_of_keyword_order() {
+        let document = parse(
+            "<div id='parent' style='text-transform:lowercase full-size-kana'><p id='forward'>Aぁ</p><p id='reverse' style='text-transform:full-size-kana lowercase'>Aぁ</p><p id='inherit' style='text-transform:inherit'>Aぁ</p><p id='initial' style='text-transform:initial'>Aぁ</p></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let node_for = |target: &str| node_with_id(&document, target);
+        let exact = TextTransformComponents::new(TextTransformCase::Lowercase, false, true);
+
+        assert_eq!(
+            styles.get(node_for("forward")).text_transform,
+            TextTransform::Lowercase
+        );
+        assert_eq!(
+            styles.get(node_for("reverse")).text_transform,
+            TextTransform::Lowercase
+        );
+        assert_eq!(
+            styles.get(node_for("initial")).text_transform,
+            TextTransform::None
+        );
+        assert_eq!(styles.text_transform_components(node_for("parent")), exact);
+        assert_eq!(styles.text_transform_components(node_for("forward")), exact);
+        assert_eq!(styles.text_transform_components(node_for("reverse")), exact);
+        assert_eq!(styles.text_transform_components(node_for("inherit")), exact);
+        assert_eq!(
+            styles.text_transform_components(node_for("initial")),
+            TextTransformComponents::default()
+        );
+        let memory = styles.memory_stats();
+        assert_eq!(memory.text_transform_override_count, 7);
+        assert_eq!(
+            memory.text_transform_override_buffer_capacity_bytes,
+            styles.text_transform_overrides.capacity()
+                * std::mem::size_of::<super::TextTransformOverride>()
+        );
+    }
+
+    #[test]
+    fn case_width_kana_combinations_preserve_exact_components_and_legacy_projection() {
+        let document = parse(
+            "<div id='parent' style='text-transform:lowercase full-width full-size-kana'><p id='triple' style='text-transform:uppercase full-size-kana full-width'>Aｧ</p><p id='inherit' style='text-transform:inherit'>Aｧ</p><p id='initial' style='text-transform:initial'>Aｧ</p></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let node_for = |target: &str| node_with_id(&document, target);
+
+        assert_eq!(
+            styles.get(node_for("parent")).text_transform,
+            TextTransform::LowercaseFullWidth
+        );
+        assert_eq!(
+            styles.get(node_for("triple")).text_transform,
+            TextTransform::UppercaseFullWidth
+        );
+        assert_eq!(
+            styles.get(node_for("inherit")).text_transform,
+            TextTransform::LowercaseFullWidth
+        );
+        assert_eq!(
+            styles.text_transform_components(node_for("parent")),
+            TextTransformComponents::new(TextTransformCase::Lowercase, true, true)
+        );
+        assert_eq!(
+            styles.text_transform_components(node_for("triple")),
+            TextTransformComponents::new(TextTransformCase::Uppercase, true, true)
+        );
+        assert_eq!(
+            styles.text_transform_components(node_for("inherit")),
+            TextTransformComponents::new(TextTransformCase::Lowercase, true, true)
+        );
+        assert_eq!(
+            styles.text_transform_components(node_for("initial")),
+            TextTransformComponents::default()
+        );
+        let memory = styles.memory_stats();
+        assert!(memory.text_transform_override_count > 0);
+        assert_eq!(
+            memory.text_transform_override_buffer_capacity_bytes,
+            styles.text_transform_overrides.capacity()
+                * std::mem::size_of::<super::TextTransformOverride>()
+        );
     }
 
     #[test]

@@ -18,9 +18,10 @@ use acro_style::{
 };
 use acro_text::{
     LetterSpacingMetric, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText,
-    ShapedTextId, TextDirection, TextLinePlanScratch, TextResourceId, TextResources,
-    TextResourcesBuilder, TextWrapMode, WordBreakMode, effective_letter_spacing,
-    is_break_spaces_separator, is_zero_width_formatting_text, plan_text_lines_with_letter_spacing,
+    ShapedTextId, TextCaseOperation, TextDirection, TextLinePlanScratch, TextResourceId,
+    TextResources, TextResourcesBuilder, TextTransformOptions, TextWrapMode, WordBreakMode,
+    effective_letter_spacing, is_break_spaces_separator, is_zero_width_formatting_text,
+    plan_text_lines_with_letter_spacing,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -2318,74 +2319,37 @@ fn layout_document_with_tab_refinement_limit(
                     }
                     NodeKind::Text(text) => {
                         let has_in_flow_content = has_in_flow_text_content(text, style.white_space);
-                        let text_transform = style.text_transform;
+                        let text_transform = styles.text_transform_components(node_id);
                         let full_width_transform = text_transform.has_full_width();
+                        let full_size_kana_transform = text_transform.has_full_size_kana();
                         if has_in_flow_content {
                             flow.flush_pending_margin();
                             flow.mark_block_content();
                         }
-                        let (source, rendered_text) = match text_transform.case() {
-                            acro_style::TextTransformCase::None => match (
-                                text_transform.has_full_width(),
-                                text_transform.has_full_size_kana(),
-                            ) {
-                                (false, false) => text_sources
-                                    .push_shared(Arc::clone(text))
-                                    .map(|source| (source, None)),
-                                (true, false) => {
-                                    if preserves_whitespace(style.white_space) {
-                                        text_sources.push_full_width_preserved_spaces_shared(
-                                            Arc::clone(text),
-                                        )
-                                    } else {
-                                        text_sources.push_full_width_shared(Arc::clone(text))
-                                    }
-                                }
-                                (false, true) => {
-                                    text_sources.push_full_size_kana_shared(Arc::clone(text))
-                                }
-                                (true, true) => {
-                                    if preserves_whitespace(style.white_space) {
-                                        text_sources
-                                            .push_full_width_full_size_kana_preserved_spaces_shared(
-                                                Arc::clone(text),
-                                            )
-                                    } else {
-                                        text_sources
-                                            .push_full_width_full_size_kana_shared(Arc::clone(text))
-                                    }
-                                }
-                            },
+                        let case = match text_transform.case() {
+                            acro_style::TextTransformCase::None => TextCaseOperation::None,
                             acro_style::TextTransformCase::Lowercase => {
-                                if text_transform.has_full_width() {
-                                    if preserves_whitespace(style.white_space) {
-                                        text_sources
-                                            .push_lowercase_full_width_preserved_spaces_shared(
-                                                Arc::clone(text),
-                                            )
-                                    } else {
-                                        text_sources
-                                            .push_lowercase_full_width_shared(Arc::clone(text))
-                                    }
-                                } else {
-                                    text_sources.push_lowercase_shared(Arc::clone(text))
-                                }
+                                TextCaseOperation::Lowercase
                             }
                             acro_style::TextTransformCase::Uppercase => {
-                                if text_transform.has_full_width() {
-                                    if preserves_whitespace(style.white_space) {
-                                        text_sources
-                                            .push_uppercase_full_width_preserved_spaces_shared(
-                                                Arc::clone(text),
-                                            )
-                                    } else {
-                                        text_sources
-                                            .push_uppercase_full_width_shared(Arc::clone(text))
-                                    }
-                                } else {
-                                    text_sources.push_uppercase_shared(Arc::clone(text))
-                                }
+                                TextCaseOperation::Uppercase
                             }
+                        };
+                        let options = TextTransformOptions::new(
+                            case,
+                            text_transform.has_full_width(),
+                            full_size_kana_transform,
+                            full_width_transform && preserves_whitespace(style.white_space),
+                        );
+                        let (source, rendered_text) = if case == TextCaseOperation::None
+                            && !full_width_transform
+                            && !full_size_kana_transform
+                        {
+                            text_sources
+                                .push_shared(Arc::clone(text))
+                                .map(|source| (source, None))
+                        } else {
+                            text_sources.push_text_transform_shared(Arc::clone(text), options)
                         }
                         .map_err(|_| LayoutError::TooManyTextResources)?;
                         if style.visibility == Visibility::Visible {
@@ -14011,6 +13975,60 @@ mod tests {
                 .text_sources
                 .rendered_source(collapsed_layout.text[0].source),
             Some("ｉ\u{307} ａ")
+        );
+    }
+
+    #[test]
+    fn lowercase_full_size_kana_layout_uses_case_then_kana_rendering() {
+        let document = parse(
+            "<div style='width:16px;text-transform:full-size-kana lowercase;overflow-wrap:anywhere'>Aぁ</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(80.0, 40.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(
+            layout.text_sources.source(layout.text[0].source),
+            Some("Aぁ")
+        );
+        assert_eq!(
+            layout.text_sources.rendered_source(layout.text[0].source),
+            Some("aあ")
+        );
+    }
+
+    #[test]
+    fn case_width_kana_layout_applies_all_phases_in_spec_order() {
+        let document =
+            parse("<div style='text-transform:full-size-kana uppercase full-width'>aｧ</div>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(80.0, 40.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+
+        let text = layout.text.first().unwrap();
+        assert_eq!(layout.text_sources.source(text.source), Some("aｧ"));
+        assert_eq!(
+            layout.text_sources.rendered_source(text.source),
+            Some("Ａア")
+        );
+        assert_eq!(
+            layout
+                .text_sources
+                .source_range_for_rendered(text.source, TextRange { start: 3, len: 3 }),
+            Some(TextRange { start: 1, len: 3 })
         );
     }
 
