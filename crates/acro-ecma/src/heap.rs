@@ -199,39 +199,48 @@ pub struct Heap {
     limit: usize,
     gc_threshold: usize,
     collections: u64,
-    /// Set by allocation paths; lets non-allocating loops skip the byte-total recomputation.
+    /// Set by allocation paths; lets non-allocating loops skip the threshold check.
     allocated: bool,
+    /// Running total of [`Heap::recount`], updated at every capacity or payload change.
+    accounted: usize,
 }
+
+/// Accounted per-shape cost of transition tables beyond the `Shape` record itself.
+const SHAPE_EXTRA_BYTES: usize = 16;
 
 fn vec_bytes<T>(vec: &Vec<T>) -> usize {
     vec.capacity() * core::mem::size_of::<T>()
 }
 
-/// Grows `vec` for `additional` items without exceeding the heap limit.
-fn reserve<T>(vec: &mut Vec<T>, additional: usize, used: usize, limit: usize) -> HeapResult<()> {
+/// Grows `vec` for `additional` items without exceeding the heap limit, returning the bytes of
+/// capacity added so the caller can keep the running total exact.
+fn reserve<T>(vec: &mut Vec<T>, additional: usize, used: usize, limit: usize) -> HeapResult<usize> {
     let needed = vec
         .len()
         .checked_add(additional)
         .ok_or(Fault::OutOfMemory)?;
     if needed <= vec.capacity() {
-        return Ok(());
+        return Ok(0);
     }
-    let size = core::mem::size_of::<T>().max(1);
-    let mut target = needed.max(vec.capacity() + vec.capacity() / 2).max(8);
-    if used + (target - vec.capacity()) * size > limit {
+    let size = core::mem::size_of::<T>();
+    let before = vec.capacity();
+    let mut target = needed.max(before + before / 2).max(8);
+    if used + (target - before) * size > limit {
         target = needed;
-        if used + (target - vec.capacity()) * size > limit {
+        if used + (target - before) * size > limit {
             return Err(Fault::OutOfMemory);
         }
     }
     vec.try_reserve_exact(target - vec.len())
-        .map_err(|_| Fault::OutOfMemory)
+        .map_err(|_| Fault::OutOfMemory)?;
+    Ok((vec.capacity() - before) * size)
 }
 
 impl Heap {
     #[must_use]
     pub fn new(limit: usize) -> Self {
-        Self {
+        let mut heap = Self {
+            accounted: 0,
             objects: Vec::new(),
             slots: Vec::new(),
             elems: Vec::new(),
@@ -250,21 +259,30 @@ impl Heap {
             gc_threshold: MIN_GC_THRESHOLD.min(limit),
             collections: 0,
             allocated: false,
-        }
+        };
+        heap.accounted = heap.recount();
+        heap
     }
 
+    /// Engine heap bytes: arena capacities, string and dictionary payloads, shapes and atoms.
+    /// Maintained incrementally; [`Self::recount`] is the reference definition.
+    #[inline]
     #[must_use]
     pub fn used_bytes(&self) -> usize {
+        self.accounted + self.atoms.bytes
+    }
+
+    /// Recomputes `accounted` from scratch (everything in `used_bytes` except atoms).
+    fn recount(&self) -> usize {
         vec_bytes(&self.objects)
             + vec_bytes(&self.slots)
             + vec_bytes(&self.elems)
             + vec_bytes(&self.strings)
             + self.string_bytes
             + vec_bytes(&self.shapes)
-            + self.shapes.len() * 16
+            + self.shapes.len() * SHAPE_EXTRA_BYTES
             + vec_bytes(&self.dicts)
             + self.dict_bytes
-            + self.atoms.bytes
     }
 
     #[must_use]
@@ -305,12 +323,13 @@ impl Heap {
         let bytes = entry.payload_bytes();
         self.charge(bytes)?;
         let used = self.used_bytes();
-        reserve(&mut self.strings, 1, used, self.limit)?;
+        self.accounted += reserve(&mut self.strings, 1, used, self.limit)?;
         if self.strings.len() >= u32::MAX as usize {
             return Err(Fault::OutOfMemory);
         }
         let handle = StrRef(self.strings.len() as u32);
         self.string_bytes += bytes;
+        self.accounted += bytes;
         self.strings.push(entry);
         Ok(handle)
     }
@@ -431,6 +450,7 @@ impl Heap {
         let old_bytes = entry.payload_bytes();
         *entry = StrEntry::Flat(flat);
         self.string_bytes = self.string_bytes - old_bytes + payload;
+        self.accounted = self.accounted - old_bytes + payload;
         Ok(())
     }
 
@@ -439,7 +459,7 @@ impl Heap {
     pub fn alloc_object(&mut self, proto: Value, kind: Kind) -> HeapResult<ObjRef> {
         self.allocated = true;
         let used = self.used_bytes();
-        reserve(&mut self.objects, 1, used, self.limit)?;
+        self.accounted += reserve(&mut self.objects, 1, used, self.limit)?;
         if self.objects.len() >= NO_OBJECT as usize {
             return Err(Fault::OutOfMemory);
         }
@@ -479,7 +499,7 @@ impl Heap {
         let copy = self.alloc_object(Value::NULL, Kind::Env { parent })?;
         if size > 0 {
             let used = self.used_bytes();
-            reserve(&mut self.slots, size, used, self.limit)?;
+            self.accounted += reserve(&mut self.slots, size, used, self.limit)?;
             let start = self.slots.len();
             let from = source.slots as usize;
             self.slots.extend_from_within(from..from + size);
@@ -512,7 +532,7 @@ impl Heap {
         } else {
             &mut self.elems
         };
-        reserve(slab, size, used, self.limit)?;
+        self.accounted += reserve(slab, size, used, self.limit)?;
         let start = slab.len();
         if start + size > u32::MAX as usize {
             return Err(Fault::OutOfMemory);
@@ -582,7 +602,7 @@ impl Heap {
             return Ok(next);
         }
         let used = self.used_bytes();
-        reserve(&mut self.shapes, 1, used, self.limit)?;
+        self.accounted += reserve(&mut self.shapes, 1, used, self.limit)?;
         let next = self.shapes.len() as u32;
         let count = self.shapes.get(shape as usize).map_or(0, |node| node.count) + 1;
         self.shapes.push(Shape {
@@ -591,6 +611,7 @@ impl Heap {
             count,
             transitions: Transitions::None,
         });
+        self.accounted += SHAPE_EXTRA_BYTES;
         let node = self
             .shapes
             .get_mut(shape as usize)
@@ -676,7 +697,7 @@ impl Heap {
         self.allocated = true;
         let new_cap = needed.max(object.slot_cap * 2).max(4);
         let used = self.used_bytes();
-        reserve(&mut self.slots, new_cap as usize, used, self.limit)?;
+        self.accounted += reserve(&mut self.slots, new_cap as usize, used, self.limit)?;
         let start = self.slots.len();
         let live = self.property_count(&object) as usize;
         let from = object.slots as usize;
@@ -715,6 +736,7 @@ impl Heap {
             dict.keys.push(key);
             dict.index.insert(key, count);
             self.dict_bytes += 16;
+            self.accounted += 16;
         } else {
             let next = self.shape_transition(object.shape, key)?;
             self.object_mut(handle)?.shape = next;
@@ -768,8 +790,9 @@ impl Heap {
             .collect();
         self.charge(count * 16)?;
         let used = self.used_bytes();
-        reserve(&mut self.dicts, 1, used, self.limit)?;
+        self.accounted += reserve(&mut self.dicts, 1, used, self.limit)?;
         self.dict_bytes += count * 16;
+        self.accounted += count * 16;
         let dict_index = self.dicts.len() as u32;
         self.dicts.push(Dict { keys, index });
         self.object_mut(handle)?.shape = DICT_FLAG | dict_index;
@@ -815,7 +838,7 @@ impl Heap {
             self.allocated = true;
             let new_cap = new_len.max(object.elem_cap.saturating_mul(2)).max(4);
             let used = self.used_bytes();
-            reserve(&mut self.elems, new_cap as usize, used, self.limit)?;
+            self.accounted += reserve(&mut self.elems, new_cap as usize, used, self.limit)?;
             let start = self.elems.len();
             let from = object.elems as usize;
             self.elems
@@ -850,6 +873,7 @@ impl Heap {
 
     /// Marks from `roots`, compacts every arena and rewrites all handles.
     pub fn collect(&mut self, roots: &mut dyn Roots) {
+        debug_assert_eq!(self.accounted, self.recount(), "heap accounting drifted");
         let object_count = self.objects.len();
         let mut object_live = vec![false; object_count];
         let mut string_live = vec![false; self.strings.len()];
@@ -1062,6 +1086,7 @@ impl Heap {
         self.slots = slots;
         self.elems = elems;
         self.dicts = dicts;
+        self.accounted = self.recount();
         roots.visit(&mut |value| *value = value.forwarded(&object_map, &string_map));
         self.collections += 1;
         let used = self.used_bytes();
@@ -1205,6 +1230,44 @@ mod tests {
         let rope = roots.0[0].as_string().expect("string root");
         let text = heap.flat(rope).expect("flat").to_rust_string();
         assert_eq!(text, format!("{}{}", "x".repeat(50), "y".repeat(50)));
+    }
+
+    #[test]
+    fn incremental_accounting_matches_a_full_recount() {
+        let mut heap = Heap::new(64 << 20);
+        let mut roots = Vec::new();
+        for index in 0..3000_u32 {
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("object");
+            let key = heap.atoms.intern_str(&format!("p{}", index % 90));
+            heap.add_property(object, key, Value::number(f64::from(index)))
+                .expect("property");
+            heap.set_element(object, index % 50, Value::TRUE)
+                .expect("element");
+            let text = heap
+                .alloc_string(JsStr::from_str_lossless(&"s".repeat(index as usize % 100)))
+                .expect("string");
+            let rope = heap.concat(text, text).expect("concat");
+            if index % 7 == 0 {
+                heap.flat(rope).expect("flatten");
+                roots.push(Value::object(object));
+            }
+            let env = heap.alloc_env(NO_OBJECT, 3).expect("env");
+            heap.clone_env(env).expect("clone");
+            assert_eq!(heap.accounted, heap.recount(), "after allocation {index}");
+        }
+        let dictionary = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("dict");
+        for index in 0..200 {
+            let key = heap.atoms.intern_str(&format!("d{index}"));
+            heap.add_property(dictionary, key, Value::NULL)
+                .expect("dict add");
+        }
+        assert_eq!(heap.accounted, heap.recount());
+        heap.collect(&mut VecRoots(roots));
+        assert_eq!(heap.accounted, heap.recount());
     }
 
     #[test]
