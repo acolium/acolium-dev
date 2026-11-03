@@ -2245,6 +2245,34 @@ impl TextResourcesBuilder {
         self.push_validated_uppercase_shared(source, rendered)
     }
 
+    /// Replaces a transformed resource's rendered source with its original source text.
+    ///
+    /// Layout uses this when a shaper returns a range that cannot be mapped safely. The returned
+    /// shared source remains valid while the builder is updated to use identity rendering.
+    pub fn fallback_to_source(&mut self, id: TextResourceId) -> Option<Arc<str>> {
+        let index = id.index();
+        let (source, rendered_bytes, crosswalk_bytes) = match self.sources.get(index)? {
+            TextSource::TransformedShared {
+                source,
+                rendered,
+                crosswalk,
+                ..
+            } => (
+                Arc::clone(source),
+                rendered.len(),
+                crosswalk
+                    .len()
+                    .saturating_mul(std::mem::size_of::<TextTransformCheckpoint>()),
+            ),
+            TextSource::Shared(source) => return Some(Arc::clone(source)),
+            TextSource::Owned(source) => return Some(Arc::from(source.as_str())),
+        };
+        self.sources[index] = TextSource::Shared(Arc::clone(&source));
+        self.rendered_source_bytes = self.rendered_source_bytes.saturating_sub(rendered_bytes);
+        self.crosswalk_bytes = self.crosswalk_bytes.saturating_sub(crosswalk_bytes);
+        Some(source)
+    }
+
     #[must_use]
     pub fn rendered_source(&self, id: TextResourceId) -> Option<&str> {
         self.sources.get(id.index()).map(TextSource::rendered_str)
@@ -3318,6 +3346,22 @@ mod tests {
             resources.memory_stats().crosswalk_capacity_bytes,
             resources.stats().crosswalk_bytes
         );
+    }
+
+    #[test]
+    fn fallback_to_source_releases_transformed_rendering_and_crosswalk() {
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder.push_lowercase_shared(Arc::from("İ")).unwrap();
+
+        assert_eq!(rendered.as_deref(), Some("i\u{307}"));
+        assert!(builder.rendered_source_bytes > 0);
+        assert!(builder.crosswalk_bytes > 0);
+
+        assert_eq!(builder.fallback_to_source(source).as_deref(), Some("İ"));
+        assert_eq!(builder.sources[source.index()].as_str(), "İ");
+        assert_eq!(builder.rendered_source(source), Some("İ"));
+        assert_eq!(builder.rendered_source_bytes, 0);
+        assert_eq!(builder.crosswalk_bytes, 0);
     }
 
     #[test]

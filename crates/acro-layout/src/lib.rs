@@ -106,6 +106,41 @@ pub trait TextMeasurer {
     }
 }
 
+struct UnshapedTextMeasurer<'a>(&'a dyn TextMeasurer);
+
+impl TextMeasurer for UnshapedTextMeasurer<'_> {
+    fn measure(&self, text: &str, font_size: f32) -> Size {
+        self.0.measure(text, font_size)
+    }
+
+    fn measure_styled(&self, text: &str, font_size: f32, font_weight: u16, italic: bool) -> Size {
+        self.0.measure_styled(text, font_size, font_weight, italic)
+    }
+
+    fn measure_unshaped_styled(
+        &self,
+        text: &str,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+    ) -> Size {
+        self.0
+            .measure_unshaped_styled(text, font_size, font_weight, italic)
+    }
+
+    fn measure_unshaped_caret_advance(
+        &self,
+        text: &str,
+        byte_offset: usize,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+    ) -> f32 {
+        self.0
+            .measure_unshaped_caret_advance(text, byte_offset, font_size, font_weight, italic)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoxFragment {
     pub node: NodeId,
@@ -3988,7 +4023,7 @@ fn plan_textarea_visual_rows(
 
         scratch.cluster_metrics.clear();
         scratch.prepared_segments.clear();
-        append_segment_cluster_metrics(
+        let invalid_shaped_range = append_segment_cluster_metrics(
             source_line,
             0..source_line.len(),
             TextDirection::LeftToRight,
@@ -4001,6 +4036,26 @@ fn plan_textarea_visual_rows(
             &mut scratch.letter_spacing_metrics,
             &mut scratch.prepared_segments,
         )?;
+        if invalid_shaped_range {
+            scratch.cluster_metrics.clear();
+            scratch.letter_spacing_metrics.clear();
+            scratch.prepared_segments.clear();
+            let fallback_measurer = UnshapedTextMeasurer(measurer);
+            let still_invalid = append_segment_cluster_metrics(
+                source_line,
+                0..source_line.len(),
+                TextDirection::LeftToRight,
+                style.font_size,
+                style.font_weight,
+                style.italic,
+                0.0,
+                &fallback_measurer,
+                &mut scratch.cluster_metrics,
+                &mut scratch.letter_spacing_metrics,
+                &mut scratch.prepared_segments,
+            )?;
+            debug_assert!(!still_invalid);
+        }
         let planned_lines = plan_layout_text_lines(
             source_line,
             &scratch.cluster_metrics,
@@ -5931,7 +5986,7 @@ fn layout_text(
     } else {
         None
     };
-    collect_cluster_metrics(
+    let invalid_shaped_range = collect_cluster_metrics(
         bidi_text,
         &bidi,
         &scratch.logical_runs,
@@ -5950,8 +6005,49 @@ fn layout_text(
         &mut scratch.prepared_segments,
         &mut scratch.space_width,
     )?;
-    if text_resources.has_crosswalk(source) {
-        merge_case_expansion_clusters(source, text_resources, &mut scratch.cluster_metrics)?;
+    let range_mapping_valid = if invalid_shaped_range || !text_resources.has_crosswalk(source) {
+        true
+    } else {
+        merge_case_expansion_clusters(source, text_resources, &mut scratch.cluster_metrics)?
+    };
+    if invalid_shaped_range || !range_mapping_valid {
+        let fallback_text = text_resources
+            .fallback_to_source(source)
+            .ok_or(LayoutError::InvalidTextMetrics)?;
+        let fallback_measurer = UnshapedTextMeasurer(measurer);
+        return layout_text(
+            node,
+            source,
+            &fallback_text,
+            font_size,
+            line_height,
+            color,
+            text_decoration_line,
+            text_decoration_style,
+            text_decoration_color,
+            cursor,
+            pointer_events,
+            selection_enabled,
+            font_weight,
+            italic,
+            word_spacing,
+            false,
+            letter_spacing,
+            white_space,
+            tab_size,
+            overflow_wrap,
+            word_break,
+            link_target,
+            &fallback_measurer,
+            text_resources,
+            flow,
+            fragments,
+            boxes,
+            images,
+            scratch,
+            closing_edge_width,
+            tab_plan_refinement_limit,
+        );
     }
 
     let first_boundary_unit = first_letter_spacing_unit(text, &scratch.cluster_metrics, &bidi);
@@ -6526,7 +6622,7 @@ fn collect_cluster_metrics(
     letter_spacing_metrics: &mut Vec<LetterSpacingMetric>,
     prepared_segments: &mut Vec<PreparedTextSegment>,
     space_width: &mut Option<f32>,
-) -> Result<(), LayoutError> {
+) -> Result<bool, LayoutError> {
     metrics.clear();
     letter_spacing_metrics.clear();
     prepared_segments.clear();
@@ -6667,8 +6763,8 @@ fn collect_cluster_metrics(
         {
             let segment_start = covered_end.max(run.start).max(token_start);
             let segment_end = run.end.min(token_end);
-            if segment_start > covered_end {
-                append_segment_cluster_metrics(
+            if segment_start > covered_end
+                && append_segment_cluster_metrics(
                     text,
                     covered_end..segment_start,
                     text_direction_at(bidi, covered_end),
@@ -6680,10 +6776,12 @@ fn collect_cluster_metrics(
                     metrics,
                     letter_spacing_metrics,
                     prepared_segments,
-                )?;
+                )?
+            {
+                return Ok(true);
             }
             if segment_end > segment_start {
-                append_segment_cluster_metrics(
+                if append_segment_cluster_metrics(
                     text,
                     segment_start..segment_end,
                     run.direction,
@@ -6695,12 +6793,14 @@ fn collect_cluster_metrics(
                     metrics,
                     letter_spacing_metrics,
                     prepared_segments,
-                )?;
+                )? {
+                    return Ok(true);
+                }
                 covered_end = segment_end;
             }
         }
-        if covered_end < token_end {
-            append_segment_cluster_metrics(
+        if covered_end < token_end
+            && append_segment_cluster_metrics(
                 text,
                 covered_end..token_end,
                 text_direction_at(bidi, covered_end),
@@ -6712,7 +6812,9 @@ fn collect_cluster_metrics(
                 metrics,
                 letter_spacing_metrics,
                 prepared_segments,
-            )?;
+            )?
+        {
+            return Ok(true);
         }
         if preserves_whitespace {
             line_advance += metrics[first_metric..]
@@ -6725,7 +6827,7 @@ fn collect_cluster_metrics(
         }
     }
     letter_spacing_metrics.sort_unstable_by_key(|metric| (metric.range.start, metric.range.len));
-    Ok(())
+    Ok(false)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -6741,7 +6843,7 @@ fn append_segment_cluster_metrics(
     metrics: &mut Vec<ShapedClusterMetric>,
     letter_spacing_metrics: &mut Vec<LetterSpacingMetric>,
     prepared_segments: &mut Vec<PreparedTextSegment>,
-) -> Result<(), LayoutError> {
+) -> Result<bool, LayoutError> {
     let source = text
         .get(range.clone())
         .ok_or(LayoutError::InvalidTextMetrics)?;
@@ -6756,6 +6858,12 @@ fn append_segment_cluster_metrics(
             apply_to_glyphs: false,
         },
     );
+    if shaped
+        .as_ref()
+        .is_some_and(|shaped| !shaped_ranges_are_valid(shaped, source))
+    {
+        return Ok(true);
+    }
     let size = shaped.as_ref().map_or_else(
         || measurer.measure_styled(source, font_size, font_weight, italic),
         |shaped| Size::new(shaped.advance, shaped.line_height),
@@ -6920,7 +7028,7 @@ fn append_segment_cluster_metrics(
                 }
                 previous_range = Some(start);
             }
-            return Ok(());
+            return Ok(false);
         }
         let total_weight = source.chars().count();
         let mut remaining_weight = total_weight;
@@ -6943,7 +7051,19 @@ fn append_segment_cluster_metrics(
             });
         }
     }
-    Ok(())
+    Ok(false)
+}
+
+fn shaped_ranges_are_valid(shaped: &ShapedText, source: &str) -> bool {
+    shaped.runs.iter().all(|run| {
+        run.glyphs.iter().all(|glyph| {
+            let start = glyph.cluster.start as usize;
+            let Some(end) = start.checked_add(glyph.cluster.len as usize) else {
+                return false;
+            };
+            glyph.cluster.len > 0 && source.get(start..end).is_some()
+        })
+    })
 }
 
 fn cluster_range(start: usize, end: usize) -> Result<TextRange, LayoutError> {
@@ -7604,21 +7724,25 @@ fn merge_case_expansion_clusters(
     source: TextResourceId,
     text_resources: &TextResourcesBuilder,
     metrics: &mut Vec<ShapedClusterMetric>,
-) -> Result<(), LayoutError> {
-    if metrics.len() < 2 {
-        return Ok(());
+) -> Result<bool, LayoutError> {
+    if metrics.is_empty() {
+        return Ok(true);
     }
-    let mut mapper = text_resources
-        .range_mapper_for_rendered(source, metrics[0].range.start)
-        .ok_or(LayoutError::InvalidTextMetrics)?;
+    let Some(mut mapper) = text_resources.range_mapper_for_rendered(source, metrics[0].range.start)
+    else {
+        return Ok(false);
+    };
     let mut write = 0usize;
     let mut previous_source_range = None;
     let mut previous_rendered_end = 0u32;
     for read in 0..metrics.len() {
         let current = metrics[read];
-        let source_range = mapper
-            .source_range_for_rendered(current.range)
-            .ok_or(LayoutError::InvalidTextMetrics)?;
+        if current.range.len == 0 {
+            return Ok(false);
+        }
+        let Some(source_range) = mapper.source_range_for_rendered(current.range) else {
+            return Ok(false);
+        };
         let can_merge = write.checked_sub(1).is_some_and(|index| {
             let previous = metrics[index];
             current.range.len > 0
@@ -7633,14 +7757,12 @@ fn merge_case_expansion_clusters(
                 .ok_or(LayoutError::InvalidTextMetrics)?;
             let previous = &mut metrics[previous_index];
             let combined_advance = previous.advance + current.advance;
-            let combined_end = current
-                .range
-                .start
-                .checked_add(current.range.len)
-                .ok_or(LayoutError::InvalidTextMetrics)?;
-            let combined_len = combined_end
-                .checked_sub(previous.range.start)
-                .ok_or(LayoutError::InvalidTextMetrics)?;
+            let Some(combined_end) = current.range.start.checked_add(current.range.len) else {
+                return Ok(false);
+            };
+            let Some(combined_len) = combined_end.checked_sub(previous.range.start) else {
+                return Ok(false);
+            };
             if !combined_advance.is_finite() {
                 return Err(LayoutError::InvalidTextMetrics);
             }
@@ -7651,14 +7773,13 @@ fn merge_case_expansion_clusters(
             write += 1;
             previous_source_range = Some(source_range);
         }
-        previous_rendered_end = current
-            .range
-            .start
-            .checked_add(current.range.len)
-            .ok_or(LayoutError::InvalidTextMetrics)?;
+        let Some(rendered_end) = current.range.start.checked_add(current.range.len) else {
+            return Ok(false);
+        };
+        previous_rendered_end = rendered_end;
     }
     metrics.truncate(write);
-    Ok(())
+    Ok(true)
 }
 
 fn first_letter_spacing_unit(
@@ -9548,7 +9669,10 @@ mod tests {
         TextDecorationLine, WhiteSpace, compute_styles, compute_styles_with_interaction_state,
         compute_styles_with_linked_stylesheets_for_viewport,
     };
-    use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
+    use acro_text::{
+        FontFaceId, ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, TextDirection,
+        TextRange, TextResourcesBuilder,
+    };
     use unicode_bidi::BidiInfo;
     use unicode_segmentation::UnicodeSegmentation;
 
@@ -12031,6 +12155,16 @@ mod tests {
     struct KanaMeasurer;
     struct ZeroWidthFormatMeasurer;
     struct TabBoundaryMeasurer;
+    #[derive(Clone, Copy)]
+    enum TransformShapeMode {
+        MidCodepoint,
+        ExpandedLigature,
+    }
+    struct TransformRangeMeasurer {
+        mode: TransformShapeMode,
+        shaped_sources: RefCell<Vec<String>>,
+        measured_sources: RefCell<Vec<String>>,
+    }
     struct LigatureMeasurer {
         prefix_width: f32,
     }
@@ -13786,6 +13920,77 @@ mod tests {
     }
 
     #[test]
+    fn malformed_transformed_shaper_range_falls_back_to_original_text() {
+        let document = parse("<div style='text-transform:lowercase'>İ</div>").unwrap();
+        let styles = compute_styles(&document);
+        let measurer = TransformRangeMeasurer::new(TransformShapeMode::MidCodepoint);
+        let layout = layout_document(&document, &styles, Size::new(80.0, 40.0), &measurer)
+            .expect("malformed transformed ranges use the original source fallback");
+
+        let fragment = &layout.text[0];
+        assert_eq!(fragment.range, TextRange { start: 0, len: 2 });
+        assert_eq!(layout.text_sources.source(fragment.source), Some("İ"));
+        assert_eq!(
+            layout.text_sources.rendered_source(fragment.source),
+            Some("İ")
+        );
+        assert!(
+            measurer
+                .shaped_sources
+                .borrow()
+                .contains(&"i\u{307}".into())
+        );
+        assert!(measurer.measured_sources.borrow().contains(&"İ".into()));
+    }
+
+    #[test]
+    fn ligature_shaped_range_maps_to_the_complete_expanded_source_grapheme() {
+        let document = parse("<div style='text-transform:uppercase'>ß</div>").unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(80.0, 40.0),
+            &TransformRangeMeasurer::new(TransformShapeMode::ExpandedLigature),
+        )
+        .unwrap();
+
+        let fragment = &layout.text[0];
+        assert_eq!(fragment.range, TextRange { start: 0, len: 2 });
+        assert_eq!(layout.text_sources.source(fragment.source), Some("ß"));
+        assert_eq!(
+            layout.text_sources.rendered_source(fragment.source),
+            Some("SS")
+        );
+        assert_eq!(
+            layout
+                .text_sources
+                .source_range_for_rendered(fragment.source, TextRange { start: 0, len: 2 }),
+            Some(TextRange { start: 0, len: 2 })
+        );
+    }
+
+    #[test]
+    fn empty_and_unmappable_transformed_ranges_request_source_fallback() {
+        let mut resources = TextResourcesBuilder::default();
+        let (source, _) = resources.push_lowercase_shared(Arc::from("İ")).unwrap();
+
+        for range in [
+            TextRange { start: 0, len: 0 },
+            TextRange { start: 2, len: 1 },
+            TextRange { start: 3, len: 1 },
+        ] {
+            let mut metrics = vec![ShapedClusterMetric {
+                range,
+                advance: 1.0,
+            }];
+            assert!(
+                !super::merge_case_expansion_clusters(source, &resources, &mut metrics,).unwrap()
+            );
+        }
+    }
+
+    #[test]
     fn full_size_kana_layout_measures_rendered_text_and_keeps_source_ranges() {
         let document = parse("<div style='text-transform:full-size-kana'>𛄲</div>").unwrap();
         let styles = compute_styles(&document);
@@ -15414,6 +15619,65 @@ mod tests {
                 })
                 .sum();
             Size::new(width, font_size)
+        }
+    }
+
+    impl TransformRangeMeasurer {
+        fn new(mode: TransformShapeMode) -> Self {
+            Self {
+                mode,
+                shaped_sources: RefCell::new(Vec::new()),
+                measured_sources: RefCell::new(Vec::new()),
+            }
+        }
+    }
+
+    impl TextMeasurer for TransformRangeMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            self.measured_sources.borrow_mut().push(text.to_owned());
+            Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+
+        fn shape_styled(
+            &self,
+            text: &str,
+            font_size: f32,
+            _font_weight: u16,
+            _italic: bool,
+            direction: TextDirection,
+        ) -> Option<Arc<ShapedText>> {
+            self.shaped_sources.borrow_mut().push(text.to_owned());
+            let (expected, cluster) = match self.mode {
+                TransformShapeMode::MidCodepoint => ("i\u{307}", TextRange { start: 2, len: 1 }),
+                TransformShapeMode::ExpandedLigature => ("SS", TextRange { start: 0, len: 2 }),
+            };
+            if text != expected {
+                return None;
+            }
+            let source_range = TextRange {
+                start: 0,
+                len: u32::try_from(text.len()).ok()?,
+            };
+            Some(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1)?,
+                    direction,
+                    source_range,
+                    glyphs: vec![ShapedGlyph {
+                        glyph_id: 1,
+                        cluster,
+                        x_advance: 8.0,
+                        x_offset: 0.0,
+                        y_offset: 0.0,
+                    }],
+                }],
+                advance: 8.0,
+                line_height: font_size,
+                ascent: font_size * 0.75,
+                descent: font_size * 0.25,
+                primary_ascent: font_size * 0.75,
+                primary_descent: font_size * 0.25,
+            }))
         }
     }
 
