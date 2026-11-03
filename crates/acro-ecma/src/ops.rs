@@ -448,7 +448,9 @@ impl Vm {
         let object = *self.heap.object(handle)?;
         match key {
             Key::Index(index) => {
-                if self.heap.element(&object, index)?.is_some() {
+                if self.heap.element(&object, index)?.is_some()
+                    || self.string_wrapper_unit(&object, index)?.is_some()
+                {
                     return Ok(true);
                 }
                 Ok(match self.index_atom(index, false)? {
@@ -850,6 +852,47 @@ impl Vm {
         Ok((target, bound_this, args))
     }
 
+    /// The wrapper object of a String, Number or Boolean primitive, with `proto` as its
+    /// prototype. A String wrapper's `length` is read-only, like its characters.
+    pub fn wrap_primitive(&mut self, proto: ObjRef, value: Value) -> VmResult<ObjRef> {
+        let object = self
+            .heap
+            .alloc_object(Value::object(proto), Kind::Wrapper { value })?;
+        if let Some(string) = value.as_string() {
+            let length = self.heap.string_len(string)?;
+            self.heap
+                .add_property_with(object, names::LENGTH, Value::number(length as f64), 0)?;
+        }
+        Ok(object)
+    }
+
+    /// The character a String wrapper exposes at `index`, or `None` when `record` is not a String
+    /// wrapper or `index` is past the end of its string.
+    pub(crate) fn string_wrapper_unit(
+        &mut self,
+        record: &Object,
+        index: u32,
+    ) -> VmResult<Option<u16>> {
+        let Kind::Wrapper { value } = record.kind else {
+            return Ok(None);
+        };
+        let Some(string) = value.as_string() else {
+            return Ok(None);
+        };
+        Ok(self.heap.flat(string)?.unit(index as usize))
+    }
+
+    /// The length of the string a String wrapper exposes, or `None` when `record` is not one.
+    fn string_wrapper_length(&self, record: &Object) -> VmResult<Option<usize>> {
+        let Kind::Wrapper { value } = record.kind else {
+            return Ok(None);
+        };
+        let Some(string) = value.as_string() else {
+            return Ok(None);
+        };
+        Ok(Some(self.heap.string_len(string)?))
+    }
+
     /// Whether an array's length may change. A stored `length` entry records that it may not.
     pub(crate) fn array_length_writable(&self, record: &Object) -> bool {
         match self.heap.own_property(record, names::LENGTH) {
@@ -947,6 +990,13 @@ impl Vm {
         for index in 0..Heap::element_len(&record) {
             if self.heap.element(&record, index)?.is_some() {
                 keys.push((Key::Index(index), ATTR_DEFAULT));
+            }
+        }
+        // A String wrapper lists its characters as enumerable, read-only indices.
+        if let Some(length) = self.string_wrapper_length(&record)? {
+            keys.try_reserve(length).map_err(|_| Exn::OutOfMemory)?;
+            for index in 0..length {
+                keys.push((Key::Index(index as u32), ATTR_ENUMERABLE));
             }
         }
         keys.extend(
@@ -1397,6 +1447,9 @@ impl Vm {
                     if let Some(value) = self.heap.element(&record, index)? {
                         return Ok(value);
                     }
+                    if let Some(unit) = self.string_wrapper_unit(&record, index)? {
+                        return self.alloc_string_value(JsStr::from_units(&[unit]));
+                    }
                     if let Some(atom) = atom {
                         if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
                             let value = self.heap.slot_value(&record, slot)?;
@@ -1435,6 +1488,10 @@ impl Vm {
                     && !self.array_length_writable(&record)
                 {
                     // A read-only length refuses growth, and the assignment is ignored.
+                    return Ok(());
+                }
+                if self.string_wrapper_unit(&record, index)?.is_some() {
+                    // A String wrapper's characters are read-only, so the assignment is ignored.
                     return Ok(());
                 }
                 if !self.heap.set_element(object, index, value)? {

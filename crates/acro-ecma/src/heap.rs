@@ -212,6 +212,10 @@ pub enum Kind {
     /// An unmapped arguments object: elements hold the argument values, and its `length` and
     /// `callee` are ordinary properties.
     Arguments,
+    /// A String, Number or Boolean wrapper object, whose `value` is the primitive it wraps.
+    Wrapper {
+        value: Value,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1445,6 +1449,9 @@ impl Heap {
             }
             mark(object.proto, &mut stack, &mut object_live, &mut string_live);
             match object.kind {
+                Kind::Wrapper { value } => {
+                    mark(value, &mut stack, &mut object_live, &mut string_live);
+                }
                 Kind::Bound { data } => {
                     mark(
                         Value::object(ObjRef(data)),
@@ -1578,6 +1585,9 @@ impl Heap {
                 },
                 Kind::Bound { data } => Kind::Bound {
                     data: forward_object(data),
+                },
+                Kind::Wrapper { value } => Kind::Wrapper {
+                    value: value.forwarded(&object_map, &string_map),
                 },
                 other => other,
             };

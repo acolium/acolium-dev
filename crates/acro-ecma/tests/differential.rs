@@ -197,6 +197,11 @@ const PROGRAMS: &[&str] = &[
     "var out = ''; var o = {a: 1, b: 2, c: 3}; for (var k in o) { if (k === 'a') { delete o.b; } out += k; } out",
     "var out = ''; for (var i in [7, 8]) { out += i; } out",
     "var out = ''; for (var k in {a: 1, b: 2, c: 3}) { if (k === 'b') { continue; } if (k === 'c') { break; } out += k; } out",
+    "new String('ab')[1] + new String('ab').length + typeof new Number(1) + new Boolean(false).valueOf()",
+    "Object.keys(new String('xy')).join() + ' ' + Object.getOwnPropertyNames(new String('xy')).join()",
+    "Object.prototype.toString.call(new String('')) + Object.prototype.toString.call(Object(1)) + String(Object(1) instanceof Number)",
+    "(255).toString(16) + ' ' + (-255).toString(2) + ' ' + (12345).toString(36) + ' ' + (0.5).toString(2)",
+    "[(3.14159).toFixed(2), (1.005).toFixed(2), (2.5).toFixed(0), (-1.5).toFixed(0), (0.5).toFixed(0), (-0.0000001).toFixed(2), (1e21).toFixed(2)].join()",
 ];
 
 #[test]

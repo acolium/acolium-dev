@@ -1271,15 +1271,104 @@ fn instruction_budget_interrupts_and_runtime_recovers() {
 }
 
 #[test]
+fn boxed_primitives_wrap_and_unwrap() {
+    assert_eq!(text("typeof new Number(1)"), "object");
+    assert_eq!(text("new Number(1) + 1"), "2");
+    assert_eq!(text("new Number(1).valueOf()"), "1");
+    assert_eq!(text("Number(new Number(7))"), "7");
+    assert_eq!(text("new String('ab').length"), "2");
+    assert_eq!(text("new String('ab').toUpperCase()"), "AB");
+    assert_eq!(text("new String('ab').charAt(1)"), "b");
+    assert_eq!(text("new Number(1.5).toFixed(1)"), "1.5");
+    assert_eq!(text("new String('ab')[1]"), "b");
+    assert_eq!(text("String(new String('ab')[5])"), "undefined");
+    assert_eq!(text("Object.keys(new String('ab')).join()"), "0,1");
+    assert_eq!(
+        text("Object.getOwnPropertyNames(new String('ab')).join()"),
+        "0,1,length"
+    );
+    assert_eq!(text("'1' in new String('ab')"), "true");
+    assert_eq!(text("new String('ab').hasOwnProperty(1)"), "true");
+    assert_eq!(
+        text("Object.getOwnPropertyDescriptor(new String('ab'), 0).value"),
+        "a"
+    );
+    assert_eq!(text("String(new String('x'))"), "x");
+    assert_eq!(text("new String('x') + 'y'"), "xy");
+    assert_eq!(text("Object('a') == 'a'"), "true");
+    assert_eq!(text("new String().length"), "0");
+    assert_eq!(text("new String(5).valueOf()"), "5");
+    assert_eq!(text("new Boolean(false) ? 1 : 2"), "1");
+    assert_eq!(text("new Boolean(false).valueOf()"), "false");
+    assert_eq!(text("Boolean(new Boolean(false))"), "true");
+    assert_eq!(
+        text("Object.prototype.toString.call(new String(''))"),
+        "[object String]"
+    );
+    assert_eq!(
+        text("Object.prototype.toString.call(new Boolean(true))"),
+        "[object Boolean]"
+    );
+    assert_eq!(
+        text("Object.prototype.toString.call(Object(1))"),
+        "[object Number]"
+    );
+    assert_eq!(text("Object(1) instanceof Number"), "true");
+    assert_eq!(text("Object(null) === null"), "false");
+    assert_eq!(text("Boolean.prototype.valueOf()"), "false");
+    assert_eq!(text("Boolean.prototype.toString()"), "false");
+    assert_eq!(text("Number.prototype.toString()"), "0");
+    assert_eq!(text("String.prototype.length"), "0");
+    assert_eq!(text("String.prototype.toString()"), "");
+    assert_eq!(
+        text("Object.prototype.toString.call(Number.prototype)"),
+        "[object Number]"
+    );
+}
+
+#[test]
+fn number_prototype_to_string_and_to_fixed() {
+    assert_eq!(text("(255).toString(16)"), "ff");
+    assert_eq!(text("(-255).toString(2)"), "-11111111");
+    assert_eq!(text("(0.5).toString(2)"), "0.1");
+    assert_eq!(text("(12345).toString(36)"), "9ix");
+    assert_eq!(text("(-7).toString()"), "-7");
+    assert_eq!(text("(0/0).toString(2)"), "NaN");
+    assert_eq!(text("(1).toString(2)"), "1");
+    assert_eq!(text("Number.prototype.toString.call(new Number(1))"), "1");
+    assert_eq!(text("(3.14159).toFixed(2)"), "3.14");
+    assert_eq!(text("(1.005).toFixed(2)"), "1.00");
+    assert_eq!(text("(2.5).toFixed(0)"), "3");
+    assert_eq!(text("(-1.5).toFixed(0)"), "-2");
+    assert_eq!(text("(0.5).toFixed(0)"), "1");
+    assert_eq!(text("(0).toFixed(2)"), "0.00");
+    assert_eq!(text("(-0).toFixed(2)"), "0.00");
+    assert_eq!(text("(-0.0000001).toFixed(2)"), "-0.00");
+    assert_eq!(text("(99.995).toFixed(2)"), "100.00");
+    assert_eq!(text("(123.456).toFixed(10)"), "123.4560000000");
+    assert_eq!(text("(1e20).toFixed(2)"), "100000000000000000000.00");
+    assert_eq!(text("(1e21).toFixed(2)"), "1e+21");
+    assert_eq!(text("(0/0).toFixed(2)"), "NaN");
+    for (source, name) in [
+        ("Number.prototype.toFixed.call('1', 2)", "TypeError"),
+        ("Number.prototype.toString.call('1')", "TypeError"),
+        ("Number.prototype.valueOf.call(true)", "TypeError"),
+        ("Boolean.prototype.valueOf.call(new Number(1))", "TypeError"),
+        ("String.prototype.toString.call(new Number(1))", "TypeError"),
+        ("(1).toString(1)", "RangeError"),
+        ("(1).toFixed(101)", "RangeError"),
+    ] {
+        assert_eq!(thrown(source).0, name, "{source}");
+    }
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",
         "new isNaN(1)",
         "new Object.prototype.toString()",
         "new [].push()",
-        // Boxed String and Number objects are not implemented in this staged engine.
-        "new Number(1)",
-        "new String('x')",
     ] {
         let (name, _) = thrown(source);
         assert_eq!(name, "TypeError", "{source}");

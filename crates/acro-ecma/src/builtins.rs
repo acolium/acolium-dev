@@ -136,9 +136,12 @@ enum Native {
     StringLocaleCompare,
     StringIsWellFormed,
     StringToWellFormed,
+    NumberValueOf,
+    NumberToString,
+    NumberToFixed,
 }
 
-const ALL: [Native; 124] = [
+const ALL: [Native; 127] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -263,6 +266,9 @@ const ALL: [Native; 124] = [
     Native::StringLocaleCompare,
     Native::StringIsWellFormed,
     Native::StringToWellFormed,
+    Native::NumberValueOf,
+    Native::NumberToString,
+    Native::NumberToFixed,
 ];
 
 const _: () = {
@@ -356,7 +362,13 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let array_proto = b
         .heap
         .alloc_object(Value::object(object_proto), Kind::Array)?;
-    let string_proto = b.object(object_proto)?;
+    // String.prototype, Number.prototype and Boolean.prototype are wrappers of "", 0 and false.
+    let empty = b.string("")?;
+    let string_proto = b
+        .heap
+        .alloc_object(Value::object(object_proto), Kind::Wrapper { value: empty })?;
+    b.heap
+        .add_property_with(string_proto, names::LENGTH, Value::number(0.0), 0)?;
     let error_proto = b.object(object_proto)?;
     let type_error_proto = b.object(error_proto)?;
     let range_error_proto = b.object(error_proto)?;
@@ -364,8 +376,18 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let syntax_error_proto = b.object(error_proto)?;
     let eval_error_proto = b.object(error_proto)?;
     let uri_error_proto = b.object(error_proto)?;
-    let number_proto = b.object(object_proto)?;
-    let boolean_proto = b.object(object_proto)?;
+    let number_proto = b.heap.alloc_object(
+        Value::object(object_proto),
+        Kind::Wrapper {
+            value: Value::number(0.0),
+        },
+    )?;
+    let boolean_proto = b.heap.alloc_object(
+        Value::object(object_proto),
+        Kind::Wrapper {
+            value: Value::bool(false),
+        },
+    )?;
     let global = b.object(object_proto)?;
 
     b.define(global, "globalThis", Value::object(global))?;
@@ -486,6 +508,9 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(string_proto, "codePointAt", Native::StringCodePointAt)?;
     b.method(string_proto, "at", Native::StringAt)?;
     let number_ctor = b.constructor(global, "Number", Native::NumberCtor, number_proto)?;
+    b.method(number_proto, "valueOf", Native::NumberValueOf)?;
+    b.method(number_proto, "toString", Native::NumberToString)?;
+    b.method(number_proto, "toFixed", Native::NumberToFixed)?;
     for (name, id) in [
         ("isFinite", Native::NumberIsFinite),
         ("isNaN", Native::NumberIsNaN),
@@ -634,6 +659,9 @@ fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
             Kind::Array => "[object Array]",
             Kind::Arguments => "[object Arguments]",
             Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => "[object Function]",
+            Kind::Wrapper { value } if value.as_string().is_some() => "[object String]",
+            Kind::Wrapper { value } if value.as_number().is_some() => "[object Number]",
+            Kind::Wrapper { value } if value.as_bool().is_some() => "[object Boolean]",
             _ => "[object Object]",
         }
     } else {
@@ -706,6 +734,101 @@ fn is_js_whitespace(unit: u16) -> bool {
             | 0x3000
             | 0xFEFF
     )
+}
+
+/// The primitive a receiver holds: the value itself, or what a wrapper object wraps.
+fn primitive_data(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    if let Some(object) = this.as_object() {
+        if let Kind::Wrapper { value } = vm.heap.object(object)?.kind {
+            return Ok(value);
+        }
+    }
+    Ok(this)
+}
+
+/// thisNumberValue: the number a receiver holds, or a TypeError for any other receiver.
+fn this_number(vm: &mut Vm, this: Value) -> VmResult<f64> {
+    match primitive_data(vm, this)?.as_number() {
+        Some(number) => Ok(number),
+        None => Err(vm.throw_error(
+            ErrorKind::Type,
+            "Number.prototype method requires that 'this' be a Number",
+        )),
+    }
+}
+
+/// Number.prototype.toString for a radix other than 10. The integer part is exact to the value's
+/// precision. The fraction ends at its first zero digit or after 52 digits.
+fn number_radix_string(value: f64, radix: u32) -> String {
+    if !value.is_finite() {
+        return number_to_string(value);
+    }
+    const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let base = f64::from(radix);
+    let magnitude = value.abs();
+    let mut integer = magnitude.trunc();
+    let mut fraction = magnitude - integer;
+    let mut units = Vec::new();
+    loop {
+        let digit = integer % base;
+        units.push(DIGITS[digit as usize]);
+        integer = (integer - digit) / base;
+        if integer < 1.0 {
+            break;
+        }
+    }
+    units.reverse();
+    if fraction > 0.0 {
+        units.push(b'.');
+        for _ in 0..52 {
+            fraction *= base;
+            let digit = fraction.trunc().min(base - 1.0);
+            units.push(DIGITS[digit as usize]);
+            fraction -= digit;
+            if fraction == 0.0 {
+                break;
+            }
+        }
+    }
+    let text: String = units.iter().map(|&unit| char::from(unit)).collect();
+    if value < 0.0 {
+        format!("-{text}")
+    } else {
+        text
+    }
+}
+
+/// Number.prototype.toFixed for a finite magnitude below 1e21. The exact binary value is rounded
+/// half up, the tie rule ECMA-262 specifies, which Rust's own formatting does not use.
+fn fixed_string(magnitude: f64, digits: usize) -> String {
+    // Every finite f64 has at most 1074 fractional digits, so this expansion is exact.
+    let exact = format!("{magnitude:.1074}");
+    let (whole, fraction) = exact.split_once('.').unwrap_or((exact.as_str(), ""));
+    let mut units: Vec<u8> = whole.bytes().chain(fraction.bytes().take(digits)).collect();
+    if fraction
+        .as_bytes()
+        .get(digits)
+        .is_some_and(|&next| next >= b'5')
+    {
+        let mut carry = true;
+        for unit in units.iter_mut().rev() {
+            if *unit == b'9' {
+                *unit = b'0';
+            } else {
+                *unit += 1;
+                carry = false;
+                break;
+            }
+        }
+        if carry {
+            units.insert(0, b'1');
+        }
+    }
+    let mut text: String = units.iter().map(|&unit| char::from(unit)).collect();
+    if digits > 0 {
+        text.insert(text.len() - digits, '.');
+    }
+    text
 }
 
 fn this_string(vm: &mut Vm, this: Value) -> VmResult<JsStr> {
@@ -937,6 +1060,10 @@ fn own_descriptor(vm: &mut Vm, target: ObjRef, key: Key) -> VmResult<Option<Prop
         Key::Index(index) => {
             if let Some(value) = vm.heap.element(&record, index)? {
                 return Ok(Some(data_descriptor(value, ATTR_DEFAULT)));
+            }
+            if let Some(unit) = vm.string_wrapper_unit(&record, index)? {
+                let value = vm.alloc_string_value(JsStr::from_units(&[unit]))?;
+                return Ok(Some(data_descriptor(value, ATTR_ENUMERABLE)));
             }
             match vm.index_atom(index, false)? {
                 Some(atom) => own_descriptor(vm, target, Key::Atom(atom)),
@@ -1176,12 +1303,13 @@ pub fn call_native(
     let Some(&native) = ALL.get(usize::from(id)) else {
         return Err(Exn::Internal("unknown native function"));
     };
-    // Only these natives have [[Construct]]. String and Number are constructors in ECMA-262,
-    // but `new` must create wrapper objects, which this staged engine does not have yet;
-    // rejecting is preferable to returning a primitive.
+    // Only these natives have [[Construct]].
     let constructible = matches!(
         native,
         Native::ObjectCtor
+            | Native::StringCtor
+            | Native::NumberCtor
+            | Native::BooleanCtor
             | Native::ArrayCtor
             | Native::ErrorCtor
             | Native::TypeErrorCtor
@@ -1201,8 +1329,12 @@ pub fn call_native(
             if value.as_object().is_some() {
                 return Ok(value);
             }
-            let proto = Value::object(vm.realm.object_proto);
-            Ok(Value::object(vm.heap.alloc_object(proto, Kind::Ordinary)?))
+            if value.is_nullish() {
+                let proto = Value::object(vm.realm.object_proto);
+                return Ok(Value::object(vm.heap.alloc_object(proto, Kind::Ordinary)?));
+            }
+            let proto = vm.primitive_proto(value, None)?;
+            Ok(Value::object(vm.wrap_primitive(proto, value)?))
         }
         Native::ObjectToString => object_to_string(vm, this),
         Native::ObjectValueOf => Ok(this),
@@ -1562,10 +1694,16 @@ pub fn call_native(
             vm.alloc_string_value(joined)
         }
         Native::StringCtor => {
-            if args.is_empty() {
-                return vm.intern_value("");
+            let string = if args.is_empty() {
+                vm.intern_value("")?
+            } else {
+                vm.coerce_string_value(arg(args, 0))?
+            };
+            if !construct {
+                return Ok(string);
             }
-            vm.coerce_string_value(arg(args, 0))
+            let proto = vm.realm.string_proto;
+            Ok(Value::object(vm.wrap_primitive(proto, string)?))
         }
         Native::StringFromCharCode | Native::StringFromCodePoint => {
             let capacity = args.len().checked_mul(2).ok_or(Exn::OutOfMemory)?;
@@ -1776,13 +1914,16 @@ pub fn call_native(
             } as usize;
             substring_value(vm, &string, start, start + count)
         }
-        Native::StringToString => match this.as_string() {
-            Some(_) => Ok(this),
-            None => Err(vm.throw_error(
-                ErrorKind::Type,
-                "String.prototype.toString requires that 'this' be a String",
-            )),
-        },
+        Native::StringToString => {
+            let data = primitive_data(vm, this)?;
+            match data.as_string() {
+                Some(_) => Ok(data),
+                None => Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "String.prototype.toString requires that 'this' be a String",
+                )),
+            }
+        }
         Native::StringTrim | Native::StringTrimStart | Native::StringTrimEnd => {
             let string = this_string(vm, this)?;
             let mut units = Vec::new();
@@ -1967,10 +2108,60 @@ pub fn call_native(
             vm.alloc_string_value(JsStr::from_units(&units))
         }
         Native::NumberCtor => {
-            if args.is_empty() {
-                return Ok(Value::number(0.0));
+            let number = if args.is_empty() {
+                0.0
+            } else {
+                number_arg(vm, args, 0)?
+            };
+            if !construct {
+                return Ok(Value::number(number));
             }
-            Ok(Value::number(number_arg(vm, args, 0)?))
+            let proto = vm.realm.number_proto;
+            Ok(Value::object(
+                vm.wrap_primitive(proto, Value::number(number))?,
+            ))
+        }
+        Native::NumberValueOf => Ok(Value::number(this_number(vm, this)?)),
+        Native::NumberToString => {
+            let number = this_number(vm, this)?;
+            let radix = if arg(args, 0).is_undefined() {
+                10.0
+            } else {
+                integer_arg(vm, args, 0)?
+            };
+            if !(2.0..=36.0).contains(&radix) {
+                return Err(vm.throw_error(
+                    ErrorKind::Range,
+                    "toString() radix must be between 2 and 36",
+                ));
+            }
+            let text = if radix == 10.0 {
+                number_to_string(number)
+            } else {
+                number_radix_string(number, radix as u32)
+            };
+            vm.alloc_string_value(JsStr::from_str_lossless(&text))
+        }
+        Native::NumberToFixed => {
+            let number = this_number(vm, this)?;
+            let digits = integer_arg(vm, args, 0)?;
+            if !(0.0..=100.0).contains(&digits) {
+                return Err(vm.throw_error(
+                    ErrorKind::Range,
+                    "toFixed() digits argument must be between 0 and 100",
+                ));
+            }
+            let text = if number.is_finite() && number.abs() < 1e21 {
+                let fixed = fixed_string(number.abs(), digits as usize);
+                if number < 0.0 {
+                    format!("-{fixed}")
+                } else {
+                    fixed
+                }
+            } else {
+                number_to_string(number)
+            };
+            vm.alloc_string_value(JsStr::from_str_lossless(&text))
         }
         Native::NumberIsFinite => Ok(Value::bool(
             arg(args, 0).as_number().is_some_and(f64::is_finite),
@@ -1992,8 +2183,15 @@ pub fn call_native(
         ))),
         Native::IsNaN => Ok(Value::bool(number_arg(vm, args, 0)?.is_nan())),
         Native::GlobalIsFinite => Ok(Value::bool(number_arg(vm, args, 0)?.is_finite())),
-        Native::BooleanCtor => Ok(Value::bool(vm.to_boolean(arg(args, 0))?)),
-        Native::BooleanToString => match this.as_bool() {
+        Native::BooleanCtor => {
+            let boolean = Value::bool(vm.to_boolean(arg(args, 0))?);
+            if !construct {
+                return Ok(boolean);
+            }
+            let proto = vm.realm.boolean_proto;
+            Ok(Value::object(vm.wrap_primitive(proto, boolean)?))
+        }
+        Native::BooleanToString => match primitive_data(vm, this)?.as_bool() {
             Some(value) => {
                 let text = if value { "true" } else { "false" };
                 vm.alloc_string_value(JsStr::from_str_lossless(text))
@@ -2003,8 +2201,8 @@ pub fn call_native(
                 "Boolean.prototype.toString requires that 'this' be a Boolean",
             )),
         },
-        Native::BooleanValueOf => match this.as_bool() {
-            Some(_) => Ok(this),
+        Native::BooleanValueOf => match primitive_data(vm, this)?.as_bool() {
+            Some(value) => Ok(Value::bool(value)),
             None => Err(vm.throw_error(
                 ErrorKind::Type,
                 "Boolean.prototype.valueOf requires that 'this' be a Boolean",
