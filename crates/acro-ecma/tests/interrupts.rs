@@ -101,6 +101,51 @@ fn a_deadline_stops_compilation_of_many_declarations_promptly() {
 }
 
 #[test]
+fn large_declaration_lists_compile_without_quadratic_work() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime");
+    let globals: Vec<String> = (0..100_000).map(|i| format!("g{i}")).collect();
+    let locals: Vec<String> = (0..20_000).map(|i| format!("l{i} = {i}")).collect();
+    let source = format!(
+        "var {}; function f() {{ let {}; return l0 + l19999; }} f()",
+        globals.join(","),
+        locals.join(",")
+    );
+    let start = Instant::now();
+    let result = runtime.eval(&source);
+    let elapsed = start.elapsed();
+    assert_eq!(result, Ok(Completion::Number(19_999.0)));
+    // Debug build: the quadratic version took about a minute for the globals alone.
+    assert!(elapsed < Duration::from_secs(5), "took {elapsed:?}");
+}
+
+#[test]
+fn indexed_scopes_still_detect_duplicates() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime");
+    let names: Vec<String> = (0..20).map(|i| format!("d{i}")).collect();
+    // Duplicate var names in a large scope are merged.
+    assert_eq!(
+        runtime.eval(&format!(
+            "var {}, d3, d17; d3 = 1; d3 + (d17 === undefined ? 10 : 0)",
+            names.join(",")
+        )),
+        Ok(Completion::Number(11.0))
+    );
+    assert!(matches!(
+        runtime.eval(&format!(
+            "function f() {{ var {}, d3, d17; d3 = 2; return d3; }} f()",
+            names.join(",")
+        )),
+        Ok(Completion::Number(value)) if value == 2.0
+    ));
+    // A duplicate let in a large scope is still a redeclaration error.
+    let lets: Vec<String> = (0..20).map(|i| format!("e{i} = 0")).collect();
+    assert!(matches!(
+        runtime.eval(&format!("function g() {{ let {}, e12 = 1; }}", lets.join(","))),
+        Err(EvalError::Source(error)) if error.message == "identifier has already been declared"
+    ));
+}
+
+#[test]
 fn termination_from_another_thread_stops_compilation_and_is_consumed() {
     let mut runtime = Runtime::new(Limits::default()).expect("runtime");
     let names: Vec<String> = (0..100_000).map(|i| format!("w{i}")).collect();

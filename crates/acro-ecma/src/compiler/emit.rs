@@ -12,6 +12,7 @@ use crate::ast::{
 };
 use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg};
 use crate::error::{SourceError, SourceErrorKind};
+use crate::string::FastMap;
 
 fn syntax(message: &'static str, pos: Pos) -> SourceError {
     SourceError {
@@ -42,10 +43,11 @@ impl Compiler<'_> {
                 }
             }
         }
+        let mut seen_globals = FastMap::default();
         for (name, pos) in vars {
             self.poll(pos)?;
             let atom = self.intern(&name, pos)?;
-            if !self.f().globals.contains(&atom) {
+            if seen_globals.insert(atom, ()).is_none() {
                 self.f().globals.push(atom);
             }
             decls.push(Decl::new(name, BindingKind::Var, pos, Source::Global));

@@ -394,10 +394,55 @@ impl Decl {
 }
 
 struct Scope {
+    /// Unique by name: `open_scope` skips or rejects duplicates.
     bindings: Vec<Binding>,
+    /// Name index, built once the scope is large enough that linear search would make
+    /// declaration and resolution quadratic.
+    index: Option<FastMap<Name, u32>>,
     env_level: Option<u32>,
     env_size: u16,
     reg_start: Reg,
+}
+
+/// Scopes up to this many bindings are searched linearly.
+const SCOPE_INDEX_THRESHOLD: usize = 8;
+
+impl Scope {
+    fn new(reg_start: Reg) -> Self {
+        Self {
+            bindings: Vec::new(),
+            index: None,
+            env_level: None,
+            env_size: 0,
+            reg_start,
+        }
+    }
+
+    fn find(&self, name: &str) -> Option<&Binding> {
+        match &self.index {
+            Some(index) => index
+                .get(name)
+                .and_then(|&position| self.bindings.get(position as usize)),
+            None => self.bindings.iter().find(|binding| &*binding.name == name),
+        }
+    }
+
+    fn push(&mut self, binding: Binding) {
+        let position = self.bindings.len() as u32;
+        if let Some(index) = &mut self.index {
+            index.insert(Rc::clone(&binding.name), position);
+        }
+        self.bindings.push(binding);
+        if self.index.is_none() && self.bindings.len() > SCOPE_INDEX_THRESHOLD {
+            self.index = Some(
+                self.bindings
+                    .iter()
+                    .enumerate()
+                    .map(|(position, binding)| (Rc::clone(&binding.name), position as u32))
+                    .collect(),
+            );
+        }
+    }
 }
 
 struct JumpContext {
@@ -734,17 +779,12 @@ impl Compiler<'_> {
     /// Opens a scope declaring `bindings`, placing captured names in a new environment.
     fn open_scope(&mut self, bindings: Vec<Decl>, pos: Pos) -> CResult<()> {
         let reg_start = self.f().next_reg;
-        let mut scope = Scope {
-            bindings: Vec::new(),
-            env_level: None,
-            env_size: 0,
-            reg_start,
-        };
+        let mut scope = Scope::new(reg_start);
         let level = self.current_level() + 1;
         let mut copies: Vec<(Source, u16)> = Vec::new();
         for decl in bindings {
             self.poll(decl.pos)?;
-            if let Some(existing) = scope.bindings.iter().find(|b| b.name == decl.name) {
+            if let Some(existing) = scope.find(&decl.name) {
                 let var_like = |kind| matches!(kind, BindingKind::Var | BindingKind::Callee);
                 if var_like(existing.kind) && var_like(decl.kind) {
                     continue;
@@ -764,7 +804,7 @@ impl Compiler<'_> {
                 }
                 _ => Loc::Reg(self.temp(pos)?),
             };
-            scope.bindings.push(Binding {
+            scope.push(Binding {
                 name: decl.name,
                 loc,
                 kind: decl.kind,
@@ -830,7 +870,7 @@ impl Compiler<'_> {
         for (fn_index, state) in self.fns.iter().enumerate().rev() {
             let same_fn = fn_index + 1 == fn_count;
             for scope in state.scopes.iter().rev() {
-                let Some(binding) = scope.bindings.iter().rev().find(|b| &*b.name == name) else {
+                let Some(binding) = scope.find(name) else {
                     continue;
                 };
                 let lexical = matches!(binding.kind, BindingKind::Let | BindingKind::Const);
@@ -859,7 +899,7 @@ impl Compiler<'_> {
     fn binding_kind(&self, name: &str) -> Option<BindingKind> {
         for state in self.fns.iter().rev() {
             for scope in state.scopes.iter().rev() {
-                if let Some(binding) = scope.bindings.iter().rev().find(|b| &*b.name == name) {
+                if let Some(binding) = scope.find(name) {
                     return Some(binding.kind);
                 }
             }
