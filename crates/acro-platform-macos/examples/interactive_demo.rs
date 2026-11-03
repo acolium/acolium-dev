@@ -11532,9 +11532,7 @@ mod demo {
                         });
                     }
                     BrowserTaskPushOutcome::QueueFull => {
-                        eprintln!(
-                            "interactive demo: deferred page input queue full; dropping {task:?}"
-                        );
+                        eprintln!("interactive demo: deferred page input queue full: {task:?}");
                         return Some(PageTaskSubmission {
                             outcome: PageWorkerSubmitOutcome::QueueFull,
                             accepted: false,
@@ -19202,9 +19200,18 @@ mod demo {
         #[test]
         fn focus_transition_retries_after_both_page_queues_are_full() {
             let mut model = rendered_model(800.0);
+            model.test_page_coordinates = false;
             let generation = model.document_generation().unwrap();
             let button = focus_fixture_keyboard_button(&mut model);
             let checkbox = model.fixture_keyboard_checkbox().unwrap();
+            let checkbox_rect = fixture_checkbox_rect(&model);
+            let checkbox_position = test_window_position_for_page_point(
+                &model,
+                Point::new(
+                    checkbox_rect.origin.x + checkbox_rect.size.width * 0.5,
+                    checkbox_rect.origin.y + checkbox_rect.size.height * 0.5,
+                ),
+            );
             let document = model.worker_document().unwrap();
             let blocking_event = BrowserTaskEvent::Click {
                 target: NodeId::from_index(90).unwrap(),
@@ -19299,23 +19306,15 @@ mod demo {
                 Some(acro_browser::BROWSER_TASK_QUEUE_CAPACITY)
             );
 
-            let previous_focus_state = (
-                application.model.focus_target(),
-                application.model.focus_visible_target(),
+            assert_eq!(application.model.focus_target(), Some(button));
+            ApplicationHandler::event(
+                &mut application,
+                PlatformEvent::FocusChanged {
+                    window: WindowId::new(1),
+                    focused: false,
+                },
             );
-            assert!(
-                application
-                    .model
-                    .keyboard
-                    .set_focused_target(&application.model.scene, Some(checkbox))
-            );
-            application
-                .model
-                .advance_focus_owner_revision(previous_focus_state);
-            application.sync_page_worker().unwrap();
-            assert!(
-                !application.submit_owner_focus_transition(Some(generation), previous_focus_state)
-            );
+            assert_eq!(application.model.focus_target(), None);
             assert!(application.pending_tab_focus_transition.is_some());
             application.pending_radio_default_click = Some(PendingRadioDefaultClick {
                 generation,
@@ -19325,24 +19324,40 @@ mod demo {
             assert!(!application.retry_pending_radio_default_click());
             assert!(application.pending_radio_default_click.is_some());
             let previous_metrics = application.model.metrics.unwrap();
+            let reactivated = PlatformEvent::FocusChanged {
+                window: WindowId::new(1),
+                focused: true,
+            };
+            let pointer_down = PlatformEvent::PointerDown {
+                window: WindowId::new(1),
+                button: PointerButton::Primary,
+                position: checkbox_position,
+                shift: false,
+                alt: false,
+            };
+            ApplicationHandler::event(&mut application, reactivated);
+            ApplicationHandler::event(&mut application, pointer_down);
             let resized_metrics = metrics_with_width(700.0, 640.0);
-            ApplicationHandler::event(
-                &mut application,
-                PlatformEvent::Resized {
-                    window: WindowId::new(1),
-                    metrics: resized_metrics,
-                },
-            );
-            ApplicationHandler::event(
-                &mut application,
-                PlatformEvent::KeyDown {
-                    window: WindowId::new(1),
-                    key: KeyboardKey::Escape,
-                    shift: false,
-                },
-            );
+            let resize = PlatformEvent::Resized {
+                window: WindowId::new(1),
+                metrics: resized_metrics,
+            };
+            let keydown = PlatformEvent::KeyDown {
+                window: WindowId::new(1),
+                key: KeyboardKey::Escape,
+                shift: false,
+            };
+            ApplicationHandler::event(&mut application, resize);
+            ApplicationHandler::event(&mut application, keydown);
             assert_eq!(application.model.metrics, Some(previous_metrics));
-            assert_eq!(application.deferred_focus_events.len(), 2);
+            assert_eq!(
+                application
+                    .deferred_focus_events
+                    .iter()
+                    .copied()
+                    .collect::<Vec<_>>(),
+                vec![reactivated, pointer_down, resize, keydown]
+            );
 
             release_sender.send(()).expect("the worker remains active");
             let deadline = Instant::now() + Duration::from_secs(15);
@@ -19402,9 +19417,9 @@ mod demo {
                 focus_transition,
                 BrowserTaskEvent::FocusTransition {
                     previous_target: Some(previous),
-                    next_target: Some(next),
+                    next_target: None,
                     ..
-                } if previous == button && next == checkbox
+                } if previous == button
             ));
             assert!(application.pending_tab_focus_transition.is_none());
             activation_started_receiver
@@ -19428,6 +19443,31 @@ mod demo {
             }
             assert!(application.pending_radio_default_click.is_none());
             assert!(application.error.is_none());
+            assert!(matches!(
+                processed_receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("the later pointer down follows the window focus transition"),
+                BrowserTaskEvent::PointerDown {
+                    target,
+                    ..
+                } if target == checkbox
+            ));
+            assert!(matches!(
+                processed_receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("focus restoration follows the pointer default"),
+                BrowserTaskEvent::FocusTransition {
+                    previous_target: None,
+                    next_target: Some(target),
+                    ..
+                } if target == checkbox
+            ));
+            while application.pending_focus_transition_result_id.is_some() {
+                update_receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("the restored focus transition wakes its owner");
+                application.consume_page_updates(Some(&TestMeasurer));
+            }
             assert_eq!(
                 processed_receiver
                     .recv_timeout(Duration::from_secs(5))

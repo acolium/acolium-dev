@@ -4,12 +4,12 @@
 
 ### Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; the preceding accepted source commit is `8a02a2e173c4586c419c54e3ce1274b1c5d26de5` (`text: support CSS full-size kana transform`). Commit `4c9e0b93c83d4cd847bc4bd584a0cb8fb04e1460` added the combined transform and this handover, then received a GPT-6 Luna High REJECT with two P2 findings. The enum-compatibility source correction and this updated handover are in the working tree; the test-first regression failed against `4c9e0b93` as expected and now passes with the restored enum.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; latest reviewed source commit is `0c9ff415986a225c703bf1e52d7296626e7f4e43` (`style: preserve TextTransform enum API`). That commit restores the public enum form and has no source-code findings; GPT-6 Luna High REJECTED one P2 because its handover still described the correction as pending and failed to list the commit. This handover correction and the queued focus-transition queue-pressure regression are the active change.
 - This is a local-only branch with no upstream. No push or new pull request is authorized.
 - Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent.
 
-### Target — compatibility follow-up for combined CSS Text Level 3 `full-width full-size-kana`
+### Completed target — combined CSS Text Level 3 `full-width full-size-kana`
 
 CSS parsing and cascade accept `text-transform: full-width full-size-kana` in either keyword order, with output always applying the full-width mapping before the full-size-kana mapping. Thus `ｧ` becomes `ア`. The composed per-scalar path creates one rendered resource, maps preserved U+0020 to U+3000, and reuses existing rendered-text/crosswalk budgets and identity fallback. Layout measures the rendered output and applies the U+3000 advance to collapsed spaces. Original DOM text remains the source for script-visible content, selection offsets and copy.
 
@@ -26,6 +26,7 @@ Before this slice, standalone full-width and full-size-kana worked, but their su
 - `3e60292a1f2e24a734d9093e2ee6b96cf1a847a7` — `docs: hand over full-size kana transform`; GPT-6 Luna High REJECTED one P2 because the handover omitted its own commit and docs-only verification record. This revision records that review outcome.
 - `5c7b78e089ea8d352b2d569dd5ebf6348b48a725` — `docs: record handover review evidence`; GPT-6 Luna High REJECTED one P2 because it used `HEAD` instead of recording its exact commit SHA. The docs-only checks (`cargo +1.95.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh`) passed before that commit; no tests, build, render or native interaction checks were run.
 - `4c9e0b93c83d4cd847bc4bd584a0cb8fb04e1460` — `css: compose full-width and full-size-kana transforms`; GPT-6 Luna High REJECTED two P2 findings: replacing the public enum with a private-field newtype breaks enum variant imports and downstream matches, and the included handover incorrectly said the commit was uncommitted/future. The reviewer found no transform-behavior issue. This follow-up must preserve the exact review outcome and correct the handover state.
+- `0c9ff415986a225c703bf1e52d7296626e7f4e43` — `style: preserve TextTransform enum API`; GPT-6 Luna High REJECTED one P2 because the handover still called the correction pending and did not list this commit. The reviewer found no source-code issues: the public enum shape, existing variants, one-byte size, stable Debug output, parser behavior and compatibility regression were verified. This handover update records the exact SHA and review outcome.
 
 ### Verification actually performed
 
@@ -33,6 +34,8 @@ Before this slice, standalone full-width and full-size-kana worked, but their su
 - `./scripts/check-local.sh` was attempted twice with Rust 1.95.0, offline dependencies and serial test threads. Both attempts passed workspace all-target checking and all workspace unit/doc tests, then stopped in the interactive-demo example suite on a different timing-sensitive test: first `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` timed out waiting for a worker snapshot; second `deferred_input_retries_in_order_and_preserves_final_text_selection` observed `Contended` where the test expected `Queued`. Each test passed in isolation. A separate `cargo test --workspace --examples --locked --quiet` passed (302 interactive-demo and 2 native-render tests); one live HTTPS workspace test was ignored.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings` passed on Rust 1.95.0. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; render traces match fixtures.
 - `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed after the correction. The aggregate `./scripts/check-local.sh` did not pass because of the two example-test failures described above.
+- The new `focus_transition_retries_after_both_page_queues_are_full` regression passed after driving window deactivation, reactivation, pointer input, resize and key input through queue saturation. It verified the deactivation transition and later pointer-driven restoration transition execute in order, and that the deferred platform events replay in their original order. The test output exposed a misleading `dropping` diagnostic for a focus task retained in the pending retry slot; the queue-full message now describes submission pressure without claiming loss.
+- After this regression and diagnostic update, `cargo test --workspace --examples --locked --quiet` passed all 302 interactive-demo tests and 2 native-render tests. `cargo clippy --locked -p acro-platform-macos --example interactive_demo -- -D warnings`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh` also passed. No render smoke was run because rendered output did not change.
 - The 58-entry kana mapping is recorded as verified against the current [CSS Text Level 3 Appendix G](https://www.w3.org/TR/css-text-3/) in the preceding accepted source review. The phase order is recorded in the text-transform evidence.
 
 ### Verification not performed
@@ -40,38 +43,32 @@ Before this slice, standalone full-width and full-size-kana worked, but their su
 - The Mac is unlocked and CUA inventory shows Acrolium Preview running, but app attachment by bundle ID timed out again. `open -b dev.acrolium.preview` also could not resolve the app bundle. No native pointer/keyboard interaction, screenshot, accessibility-tree capture or pixel comparison was obtained.
 - No allocation, latency or RSS benchmark was run; no performance claim is made.
 
-### Known limitations and checkpoint reason
+### Known limitations
 
 - This is a bounded CSS Text feature, not full CSS Text Level 3 or CSS 3.0 conformance. Other transform combinations, `capitalize`, language-specific casing and remaining CSS behavior are still open. Preserving the enum shape will retain legacy variant-import/pattern syntax; adding the combined enum variant may still require downstream exhaustive matches to handle it.
 - Native UI acceptance remains unverified because CUA could not attach to Acrolium Preview after unlock.
-- The exact-SHA review rejected commit `4c9e0b93c83d4cd847bc4bd584a0cb8fb04e1460`; complete the enum-shape correction and record its verification and review before moving to the next bounded source target. Continue the active CSS 3.0 and ES2026 product-readiness goal; do not claim full browser readiness.
+- Adding `FullWidthFullSizeKana` to the public enum may require downstream exhaustive matches to handle the new variant. Continue the active CSS 3.0 and ES2026 product-readiness goal; do not claim full browser readiness.
 
-### Next bounded target — preserve the public `TextTransform` enum API
+### Completed target — preserve queued owner focus transitions
 
-`TextTransform` is restored as a public enum with a `FullWidthFullSizeKana` unit variant. The existing five unit variants, `TextTransformCase` access, width-flag helpers and one-byte size remain. The test-first regression `text_transform_keeps_public_enum_variant_glob_imports` failed against commit `4c9e0b93` and passes with the restored enum. Adding the combined enum variant can require downstream exhaustive matches to handle it.
-
-**Invariants:** preserve all existing variant names and enum import/pattern form; preserve the combined variant's stable debug name and computed-style size; keep unsupported CSS combinations rejected; preserve CSS phase order, source/rendered ranges, space layout, budget fallback, selection and original copy. Record that adding a variant may require downstream exhaustive-match updates.
-
-**Recommended first actions:**
-
-1. The failing enum-glob regression is preserved as before-state evidence.
-2. Review the corrected source diff, especially `TextTransform` variants, helper methods, parser pair mapping, and the one-byte assertion.
-3. Commit the compatibility correction with this exact-SHA rejection record and current verification; do not create a separate self-referential handover commit.
-4. Obtain GPT-6 Luna High review of that exact follow-up commit before the focus-queue target.
-
-### Following bounded target — audit and preserve queued owner focus transitions
-
-Audit and repair owner focus-transition backpressure and event ordering across native pointer, Tab, label, radio and window activation paths. `InteractiveDemo` has one `pending_tab_focus_transition: Option<BrowserTask>` slot for the generic owner-focus transition at `crates/acro-platform-macos/examples/interactive_demo.rs:10134`; `submit_owner_focus_transition` may retain/retry the task at `:11599`, while focus events can be deferred behind its dispatch result. Existing tests cover queue saturation, pointer replay and ordinary window-focus loss, but not deactivation while the transition is pending under queue pressure. First trace every caller and generation/revision check; then add the smallest deterministic regression and fix that it justifies. Extract queue behavior into a testable crate when the contract naturally permits, without moving unrelated demo state.
+`pending_tab_focus_transition` is a generic owner-focus retry slot. The queue-pressure regression now drives native window deactivation while page-worker and owner-task queues are full, then defers reactivation, pointer input, resize and key input. It asserts that the retained transition to no focus is acknowledged before later inputs replay, that the pointer default's focus restoration follows the pointer event, and that reactivation/input events replay in arrival order. A shared queue-pressure diagnostic no longer labels tasks as dropped because the owner-focus caller may retain and retry them.
 
 **Invariants:** never silently lose or reorder an accepted focus transition when worker or owner queues are full. Deferred window deactivation/reactivation and later input must follow the accepted transition result. Reject stale transitions against document generation and owner-focus revision; clear pending work only when the corresponding generation has ended or its result proves it obsolete. Keep queue storage bounded and backpressure explicit. Preserve focus-visible state, related targets, and page-worker shutdown behavior.
 
+**Before/after:** before this regression, queue pressure coverage exercised a manually changed focus target but did not cover a real window-deactivation transition followed by reactivation and subsequent inputs while retry was pending. After it, the test proves transition/result ordering, deferred-event order and successful draining for that path. Source behavior otherwise remains unchanged.
+
+### Next bounded target — CSS case transformation combined with full-width
+
+The current W3C [CSS Text Level 3 §2.1](https://www.w3.org/TR/css-text-3/#text-transform-property) grammar allows a case transform together with `full-width`; §2.1.2 orders case conversion before full-width. Implement `text-transform: uppercase full-width` as one bounded slice, preserving keyword-order independence, case-expansion crosswalks, original DOM text, source byte ranges, selection and copy. Reuse the existing rendered-text and crosswalk budgets, with deterministic identity fallback when a complete mapping cannot be represented. First read the transform/parser/layout contracts and verify the spec details against the current checkout, then add a failing parser/render/layout regression before implementation.
+
+**Invariants:** spec-defined transform phase ordering; no partial text mutation on budget or mapping failure; preserve source-to-rendered ranges for expansions and full-width mapping; measure transformed glyphs and spaces consistently; keep existing `TextTransform` enum variants and parser rejection behavior compatible; preserve original script-visible/copy text.
+
 **Recommended first actions:**
 
-1. Confirm exact-SHA review acceptance of the enum-compatibility follow-up.
-2. Trace all callers to `submit_owner_focus_transition`, `Focused(false/true)` handling, deferred-focus gating, retry/result handling, and `acro-browser` task-queue semantics. Distinguish stale cancellation from unexpected task loss.
-3. Add a deterministic queue-pressure test for window deactivation followed by reactivation and the next input event, asserting transition/result order, bounded retained work and current generation/revision. Reproduce a drop before fixing it.
-4. Run focused tests, workspace and example gates as available, render smoke if output changes, formatting, diff and no-CI checks. Review the complete diff and commit one coherent concern.
-5. Obtain GPT-6 Luna High review of the exact commit before creating another commit.
+1. Reconfirm `0c9ff415986a225c703bf1e52d7296626e7f4e43` is the latest reviewed source commit and audit the just-added queue regression diff before committing this focus-transition concern.
+2. Verify the CSS Text specification’s exact allowed combination/order and transform interaction before coding; do not infer it from the existing `full-width full-size-kana` implementation.
+3. Add test-first parser, rendered-text mapping, budget-fallback, layout-space, selection and copy coverage for representative expansion and full-width characters.
+4. Run focused crate tests, the example suite, local checks available, strict Clippy, formatting, diff and no-CI checks. Inspect the full diff, commit one coherent concern, then obtain exact-SHA GPT-6 Luna High review before another commit.
 
 ### Additional confirmed risks and deferred audits
 
@@ -81,6 +78,7 @@ Audit and repair owner focus-transition backpressure and event ordering across n
 - `pointer_focus_waits_for_transition_result_before_replaying_input` has previously shown intermittent timing failure; it passed in the last aggregate test run, so no failure is claimed for this slice.
 - `crates/acro-platform-macos/examples/interactive_demo.rs` is about 38,400 lines. Keep the next change scoped and extract only a directly testable queue contract.
 - `NEXT_AGENT_PLAN.md` is roughly 3,300 lines / 584 KiB, mostly superseded handovers. Plan a separate documentation-only archival change that preserves the historical text and repairs relative links; do not combine it with the next focus fix.
+- The native application remains unverified: the Mac is unlocked and Acrolium Preview is in CUA inventory, but attachment by bundle ID timed out and `open -b dev.acrolium.preview` could not resolve the bundle. Retry only if a reliable native launch/attach path becomes available; deterministic event tests remain available.
 
 **Do not assume:** combined casing transforms, full CSS Text/CSS 3.0, full ES2026, native interaction or comparative performance have been established.
 
