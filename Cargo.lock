@@ -30,6 +30,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "acro-ecma"
+version = "0.0.1"
+
+[[package]]
 name = "acro-engine"
 version = "0.0.1"
 dependencies = [

@@ -1,0 +1,249 @@
+#![forbid(unsafe_code)]
+//! `acro-ecma`: Acrolium's pure-Rust ECMAScript engine.
+//!
+//! This is a staged engine. It runs a deliberately bounded language subset; anything outside it
+//! is rejected before execution with [`SourceErrorKind::Unsupported`] instead of misbehaving.
+//! Values are 8-byte NaN-boxed words, heap handles are 32-bit indices into a data-oriented heap
+//! with shared shapes and contiguous slot slabs, property access uses per-site inline caches,
+//! and a compacting collector reclaims memory exactly within an enforced byte limit.
+
+mod ast;
+mod builtins;
+mod bytecode;
+mod compiler;
+mod error;
+mod heap;
+mod lexer;
+mod ops;
+mod parser;
+mod string;
+mod value;
+mod vm;
+
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+pub use error::{EvalError, InterruptReason, SourceError, SourceErrorKind};
+pub use heap::HeapStats;
+
+use bytecode::{Code, Constant};
+use heap::{Heap, Kind};
+use string::number_to_string;
+use value::Value;
+use vm::{EMPTY_IC, Exn, Vm, VmLimits};
+
+/// Execution and memory limits for one runtime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// Engine heap bytes: objects, slots, elements, strings, shapes and atoms.
+    pub heap_bytes: usize,
+    /// Maximum register-stack values across all active frames.
+    pub stack_values: usize,
+    /// Maximum active script frames.
+    pub frames: usize,
+    /// Maximum nested native-to-script re-entries.
+    pub native_depth: u32,
+    /// Back-edge and call ticks allowed per [`Runtime::eval`].
+    pub tick_budget: u64,
+    /// Maximum UTF-8 source bytes per evaluation.
+    pub source_bytes: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            heap_bytes: 16 * 1024 * 1024,
+            stack_values: 128 * 1024,
+            frames: 10_000,
+            native_depth: 32,
+            tick_budget: 1 << 32,
+            source_bytes: 1024 * 1024,
+        }
+    }
+}
+
+/// A value copied out of the engine.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Completion {
+    Undefined,
+    Null,
+    Bool(bool),
+    Number(f64),
+    String(String),
+    Object,
+    Function,
+}
+
+/// Requests termination of the running script from any thread.
+#[derive(Clone, Debug)]
+pub struct TerminateHandle(Arc<AtomicBool>);
+
+impl TerminateHandle {
+    pub fn terminate(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+pub struct Runtime {
+    vm: Vm,
+    limits: Limits,
+}
+
+impl Runtime {
+    /// Creates a runtime with its own heap and realm.
+    pub fn new(limits: Limits) -> Result<Self, EvalError> {
+        let mut heap = Heap::new(limits.heap_bytes);
+        let realm = builtins::create_realm(&mut heap).map_err(|_| EvalError::OutOfMemory)?;
+        let vm = Vm::new(
+            heap,
+            realm,
+            VmLimits {
+                max_stack_values: limits.stack_values,
+                max_frames: limits.frames,
+                max_native_depth: limits.native_depth,
+                tick_budget: limits.tick_budget,
+            },
+        );
+        Ok(Self { vm, limits })
+    }
+
+    #[must_use]
+    pub fn terminate_handle(&self) -> TerminateHandle {
+        TerminateHandle(Arc::clone(&self.vm.terminate))
+    }
+
+    /// Sets or clears a wall-clock deadline for subsequent evaluations.
+    pub fn set_deadline(&mut self, deadline: Option<Instant>) {
+        self.vm.deadline = deadline;
+    }
+
+    #[must_use]
+    pub fn heap_stats(&self) -> HeapStats {
+        self.vm.heap.stats()
+    }
+
+    /// Runs a full compacting collection now.
+    pub fn collect_garbage(&mut self) {
+        let mut acc = Value::UNDEFINED;
+        self.vm.collect_now(&mut acc);
+    }
+
+    /// Parses, compiles and runs a script, returning its completion value.
+    pub fn eval(&mut self, source: &str) -> Result<Completion, EvalError> {
+        if source.len() > self.limits.source_bytes {
+            return Err(EvalError::SourceTooLarge);
+        }
+        let body = parser::Parser::new(source)?.parse_script()?;
+        let templates = compiler::compile_script(&body, &mut self.vm.heap.atoms)?;
+        drop(body);
+        let script = self.register(templates).map_err(Self::map_fault)?;
+        self.vm.reset_budget();
+        let result = self.vm.run_script(script);
+        match result {
+            Ok(value) => Ok(self.completion(value)),
+            Err(Exn::Thrown) => {
+                let thrown = self.vm.exception;
+                self.vm.exception = Value::UNDEFINED;
+                let (name, message) = builtins::describe_thrown(&mut self.vm, thrown);
+                Err(EvalError::Thrown { name, message })
+            }
+            Err(Exn::OutOfMemory) => Err(EvalError::OutOfMemory),
+            Err(Exn::Interrupted(reason)) => Err(EvalError::Interrupted(reason)),
+            Err(Exn::Internal(message)) => Err(EvalError::Internal(message)),
+        }
+    }
+
+    fn map_fault(fault: heap::Fault) -> EvalError {
+        match fault {
+            heap::Fault::OutOfMemory => EvalError::OutOfMemory,
+            heap::Fault::Internal(message) => EvalError::Internal(message),
+        }
+    }
+
+    /// Installs compiled templates, returning the runtime index of the script code.
+    fn register(&mut self, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, heap::Fault> {
+        let offset = self.vm.codes.len();
+        let global = self.vm.realm.global;
+        for template in &templates {
+            for &atom in &template.globals {
+                if self.vm.heap.get_own(global, atom)?.is_none() {
+                    self.vm.heap.add_property(global, atom, Value::UNDEFINED)?;
+                }
+            }
+        }
+        for template in templates {
+            let mut constants = Vec::with_capacity(template.constants.len());
+            for constant in template.constants {
+                constants.push(match constant {
+                    Constant::Number(number) => Value::number(number),
+                    Constant::String(string) => Value::string(self.vm.heap.alloc_string(string)?),
+                });
+            }
+            let children = template
+                .children
+                .iter()
+                .map(|&child| (offset + child) as u32)
+                .collect();
+            self.vm.constants.push(constants.into());
+            self.vm
+                .feedback
+                .push(vec![EMPTY_IC; usize::from(template.ic_count)]);
+            self.vm.codes.push(Rc::new(Code {
+                instrs: template.instrs.into(),
+                names: template.names.into(),
+                children,
+                handlers: template.handlers.into(),
+                frame_size: template.frame_size,
+                param_count: template.param_count,
+                is_arrow: template.is_arrow,
+            }));
+        }
+        Ok(offset as u32)
+    }
+
+    fn completion(&mut self, value: Value) -> Completion {
+        if let Some(number) = value.as_number() {
+            return Completion::Number(number);
+        }
+        if let Some(boolean) = value.as_bool() {
+            return Completion::Bool(boolean);
+        }
+        if value.is_null() {
+            return Completion::Null;
+        }
+        if let Some(string) = value.as_string() {
+            return Completion::String(
+                self.vm
+                    .heap
+                    .string(string)
+                    .map(string::JsStr::to_rust_string)
+                    .unwrap_or_default(),
+            );
+        }
+        if let Some(object) = value.as_object() {
+            return match self.vm.heap.object(object).map(|record| record.kind) {
+                Ok(Kind::Closure { .. } | Kind::Native(_)) => Completion::Function,
+                _ => Completion::Object,
+            };
+        }
+        Completion::Undefined
+    }
+}
+
+impl Completion {
+    /// JavaScript `String(value)` for primitive completions, used by tests and tools.
+    #[must_use]
+    pub fn to_js_string(&self) -> String {
+        match self {
+            Self::Undefined => "undefined".into(),
+            Self::Null => "null".into(),
+            Self::Bool(value) => value.to_string(),
+            Self::Number(value) => number_to_string(*value),
+            Self::String(value) => value.clone(),
+            Self::Object => "[object]".into(),
+            Self::Function => "[function]".into(),
+        }
+    }
+}

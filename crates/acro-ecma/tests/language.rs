@@ -1,0 +1,511 @@
+//! Semantic tests for the staged ECMAScript subset.
+
+use acro_ecma::{Completion, EvalError, InterruptReason, Limits, Runtime, SourceErrorKind};
+
+fn runtime() -> Runtime {
+    Runtime::new(Limits::default()).expect("runtime starts")
+}
+
+fn eval(source: &str) -> Completion {
+    runtime()
+        .eval(source)
+        .unwrap_or_else(|error| panic!("{source}\n=> {error}"))
+}
+
+fn text(source: &str) -> String {
+    eval(source).to_js_string()
+}
+
+fn thrown(source: &str) -> (String, String) {
+    match runtime().eval(source) {
+        Err(EvalError::Thrown { name, message }) => (name, message),
+        other => panic!("{source}\n=> expected a throw, got {other:?}"),
+    }
+}
+
+#[test]
+fn arithmetic_and_number_formatting() {
+    assert_eq!(eval("1 + 2 * 3"), Completion::Number(7.0));
+    assert_eq!(text("0.1 + 0.2"), "0.30000000000000004");
+    assert_eq!(text("2 ** 10"), "1024");
+    assert_eq!(text("-7 % 3"), "-1");
+    assert_eq!(
+        text("(5 >>> 1) + (1 << 31) + (-8 >> 1) + (6 & 3) + (6 | 1) + (6 ^ 3)"),
+        "-2147483636"
+    );
+    assert_eq!(text("1 / 0"), "Infinity");
+    assert_eq!(text("typeof (0 / 0)"), "number");
+    assert_eq!(text("~5"), "-6");
+}
+
+#[test]
+fn strings_coercion_and_comparison() {
+    assert_eq!(text("'a' + 1 + 2"), "a12");
+    assert_eq!(text("1 + 2 + 'a'"), "3a");
+    assert_eq!(text("'abc'.length"), "3");
+    assert_eq!(text("'abc'[1]"), "b");
+    assert_eq!(
+        eval("'a' < 'b' && 'B' < 'a' && '10' < '9' && 10 > 9"),
+        Completion::Bool(true)
+    );
+    assert_eq!(text("'€'.length + '€'.charCodeAt(0)"), "8365");
+    assert_eq!(
+        text("'hello world'.slice(-5) + 'hello'.indexOf('l')"),
+        "world2"
+    );
+    assert_eq!(
+        text("String(null) + String(undefined) + String(true) + String(1e21)"),
+        "nullundefinedtrue1e+21"
+    );
+    assert_eq!(text("Number('  0x10 ') + Number('') + +'3'"), "19");
+}
+
+#[test]
+fn equality_semantics() {
+    assert_eq!(eval("NaN === NaN"), Completion::Bool(false));
+    assert_eq!(eval("0 === -0"), Completion::Bool(true));
+    assert_eq!(
+        eval("null == undefined && null !== undefined"),
+        Completion::Bool(true)
+    );
+    assert_eq!(
+        eval("'1' == 1 && true == 1 && !(null == 0)"),
+        Completion::Bool(true)
+    );
+    assert_eq!(eval("'ab' === 'a' + 'b'"), Completion::Bool(true));
+    assert_eq!(eval("({}) == '[object Object]'"), Completion::Bool(true));
+    assert_eq!(
+        eval("const o = {}; o === o && o !== {}"),
+        Completion::Bool(true)
+    );
+}
+
+#[test]
+fn closures_capture_and_share_bindings() {
+    assert_eq!(
+        text(
+            "function counter() { let n = 0; return () => ++n; } const c = counter(); c(); c(); c()"
+        ),
+        "3"
+    );
+    assert_eq!(
+        text(
+            "function make() { var x = 1; function get() { return x; } x = 5; return get; } make()()"
+        ),
+        "5"
+    );
+    assert_eq!(
+        text(
+            "function outer(a) { return function (b) { return function (c) { return a + b + c; }; }; } outer(1)(2)(3)"
+        ),
+        "6"
+    );
+}
+
+#[test]
+fn let_bindings_are_fresh_per_loop_iteration() {
+    assert_eq!(
+        text(
+            "const fs = []; for (let i = 0; i < 3; i++) { fs.push(() => i); } fs[0]() + fs[1]() + fs[2]()"
+        ),
+        "3"
+    );
+    assert_eq!(
+        text(
+            "var fs = []; for (var i = 0; i < 3; i++) { fs.push(function () { return i; }); } fs[0]() + fs[1]()"
+        ),
+        "6"
+    );
+    assert_eq!(
+        text(
+            "const out = []; for (let i = 0; i < 3; i++) { let j = i * 2; out.push(() => j); } out[2]()"
+        ),
+        "4"
+    );
+}
+
+#[test]
+fn hoisting_and_temporal_dead_zone() {
+    assert_eq!(
+        text("typeof hoisted; function hoisted() {} typeof hoisted"),
+        "function"
+    );
+    assert_eq!(
+        text("function f() { return v; var v = 1; } String(f())"),
+        "undefined"
+    );
+    let (name, message) = thrown("function f() { return x; } f(); let x = 1;");
+    assert_eq!(name, "ReferenceError");
+    assert!(message.contains("before initialization"), "{message}");
+    let (name, _) = thrown("{ x = 2; let x; }");
+    assert_eq!(name, "ReferenceError");
+    let (name, message) = thrown("const k = 1; k = 2;");
+    assert_eq!(name, "TypeError");
+    assert_eq!(message, "Assignment to constant variable.");
+    let (name, message) = thrown("missingName");
+    assert_eq!(name, "ReferenceError");
+    assert_eq!(message, "missingName is not defined");
+    assert_eq!(text("typeof missingName"), "undefined");
+}
+
+#[test]
+fn objects_prototypes_and_constructors() {
+    assert_eq!(
+        text("const o = { a: 1, 'b': 2, ['c'.length]: 3 }; o.a + o.b + o[1]"),
+        "6"
+    );
+    assert_eq!(
+        text(
+            "function P(x) { this.x = x; } P.prototype.twice = function () { return this.x * 2; }; new P(21).twice()"
+        ),
+        "42"
+    );
+    assert_eq!(
+        eval(
+            "function A() {} const a = new A(); a instanceof A && a instanceof Object && !(a instanceof Array)"
+        ),
+        Completion::Bool(true)
+    );
+    assert_eq!(
+        text(
+            "const proto = { greet() { return 'hi ' + this.name; } }; const o = Object(); o.name = 'x'; proto.greet.call(o)"
+        ),
+        "hi x"
+    );
+    assert_eq!(
+        eval("'x' in { x: 1 } && !('y' in { x: 1 }) && 'toString' in {}"),
+        Completion::Bool(true)
+    );
+    assert_eq!(
+        eval("({ a: 1 }).hasOwnProperty('a') && !({}).hasOwnProperty('toString')"),
+        Completion::Bool(true)
+    );
+    assert_eq!(
+        text("function C() { return { replaced: true }; } String(new C().replaced)"),
+        "true"
+    );
+    assert_eq!(
+        text("const o = {}; for (let i = 0; i < 200; i++) { o['k' + i] = i; } o.k150 + o['k7']"),
+        "157"
+    );
+}
+
+#[test]
+fn arrays() {
+    assert_eq!(
+        text("const a = [1, 2, 3]; a.push(4, 5); a.length + a[4]"),
+        "10"
+    );
+    assert_eq!(text("const a = [1, 2, 3]; a.pop() + a.length"), "5");
+    assert_eq!(
+        text("[1, 'x', null, undefined, [2, 3]].join('-')"),
+        "1-x---2,3"
+    );
+    assert_eq!(text("String([1, 2])"), "1,2");
+    assert_eq!(
+        text("const a = []; a[3] = 'd'; a.length + String(a[1])"),
+        "4undefined"
+    );
+    assert_eq!(
+        text("const a = [1, 2, 3, 4]; a.length = 2; a.join()"),
+        "1,2"
+    );
+    assert_eq!(text("new Array(3).length + Array(1, 2).length"), "5");
+    assert_eq!(text("[5, 6, 7].indexOf(7)"), "2");
+}
+
+#[test]
+fn this_binding_rules() {
+    assert_eq!(
+        eval("function f() { return this; } f() === globalThis"),
+        Completion::Bool(true)
+    );
+    assert_eq!(
+        text("const o = { v: 7, m() { return [1].indexOf(1) + this.v; } }; o.m()"),
+        "7"
+    );
+    assert_eq!(
+        text("const o = { v: 3, m() { const g = () => this.v; return g(); } }; o.m()"),
+        "3"
+    );
+    assert_eq!(text("this === globalThis"), "true");
+}
+
+#[test]
+fn named_function_expressions_bind_themselves() {
+    assert_eq!(
+        text("const fact = function f(n) { return n <= 1 ? 1 : n * f(n - 1); }; fact(10)"),
+        "3628800"
+    );
+    assert_eq!(
+        text("const g = function h() { return typeof h; }; g() + typeof h"),
+        "functionundefined"
+    );
+}
+
+#[test]
+fn control_flow_labels_and_exceptions() {
+    assert_eq!(
+        text(
+            "let s = 0; outer: for (let i = 0; i < 5; i++) { for (let j = 0; j < 5; j++) { if (j === 3) continue outer; if (i === 3) break outer; s += j; } } s"
+        ),
+        "9"
+    );
+    assert_eq!(text("let n = 0; do { n++; } while (n < 10); n"), "10");
+    assert_eq!(
+        text("let i = 0; while (true) { if (++i > 4) break; } i"),
+        "5"
+    );
+    assert_eq!(
+        text(
+            "function f() { try { throw new Error('boom'); } catch (e) { return e.message + ':' + e.name; } } f()"
+        ),
+        "boom:Error"
+    );
+    assert_eq!(
+        text(
+            "let log = ''; try { try { null.x; } catch (e) { log += e.name; throw 'again'; } } catch (e) { log += ':' + e; } log"
+        ),
+        "TypeError:again"
+    );
+    assert_eq!(
+        text("function thrower() { throw 7; } try { thrower(); } catch (e) { e * 6 }"),
+        "42"
+    );
+    assert_eq!(
+        text(
+            "const fs = []; for (let i = 0; i < 3; i++) { try { if (i === 1) throw i; fs.push(() => i); } catch (e) { fs.push(() => 10); } } fs[0]() + fs[1]() + fs[2]()"
+        ),
+        "12"
+    );
+    let (name, message) = thrown("throw new TypeError('bad')");
+    assert_eq!((name.as_str(), message.as_str()), ("TypeError", "bad"));
+    assert_eq!(text("String(new RangeError('r'))"), "RangeError: r");
+    let (name, message) = thrown("undefined.x");
+    assert_eq!(name, "TypeError");
+    assert!(message.contains("reading 'x'"), "{message}");
+    let (name, _) = thrown("(1)()");
+    assert_eq!(name, "TypeError");
+}
+
+#[test]
+fn to_primitive_calls_script_methods() {
+    assert_eq!(text("const o = { valueOf() { return 40; } }; o + 2"), "42");
+    assert_eq!(
+        text("const o = { toString() { return 'S'; } }; 'x' + o"),
+        "xS"
+    );
+    assert_eq!(text("const o = { valueOf() { return 1; } }; o < 2"), "true");
+    let (name, _) =
+        thrown("const o = { valueOf() { return {}; }, toString() { return {}; } }; o + 1");
+    assert_eq!(name, "TypeError");
+}
+
+#[test]
+fn math_builtins() {
+    assert_eq!(
+        text("Math.floor(-1.5) + Math.ceil(1.2) + Math.abs(-3) + Math.sqrt(16)"),
+        "7"
+    );
+    assert_eq!(text("Math.max(1, 5, 3) - Math.min(4, -2)"), "7");
+    assert_eq!(
+        text("Math.round(2.5) + Math.round(-2.5) + Math.pow(2, 8)"),
+        "257"
+    );
+    assert_eq!(text("1 / Math.round(-0.4)"), "-Infinity");
+    assert_eq!(text("String(Math.max())"), "-Infinity");
+}
+
+#[test]
+fn globals_persist_across_evaluations() {
+    let mut runtime = runtime();
+    runtime
+        .eval("var counter = 1; function bump() { counter++; return counter; }")
+        .expect("define");
+    assert_eq!(
+        runtime.eval("bump(); bump()").expect("call"),
+        Completion::Number(3.0)
+    );
+    assert_eq!(
+        runtime.eval("counter").expect("read"),
+        Completion::Number(3.0)
+    );
+    runtime
+        .eval("implicitGlobal = 'yes'")
+        .expect("sloppy assignment");
+    assert_eq!(
+        runtime.eval("globalThis.implicitGlobal").expect("read"),
+        Completion::String("yes".into())
+    );
+}
+
+#[test]
+fn source_errors_are_deterministic() {
+    let mut runtime = runtime();
+    for (source, kind) in [
+        ("let = ;", SourceErrorKind::Syntax),
+        ("let a; let a;", SourceErrorKind::Syntax),
+        ("break;", SourceErrorKind::Syntax),
+        ("class A {}", SourceErrorKind::Unsupported),
+        ("x => { yield }", SourceErrorKind::Syntax),
+    ] {
+        match runtime.eval(source) {
+            Err(EvalError::Source(error)) => assert_eq!(error.kind, kind, "{source}"),
+            other => panic!("{source} => {other:?}"),
+        }
+    }
+    assert_eq!(
+        runtime.eval("1 + 1").expect("still usable"),
+        Completion::Number(2.0)
+    );
+}
+
+#[test]
+fn instruction_budget_interrupts_and_runtime_recovers() {
+    let mut runtime = Runtime::new(Limits {
+        tick_budget: 100_000,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    assert_eq!(
+        runtime.eval("while (true) {}"),
+        Err(EvalError::Interrupted(InterruptReason::Budget))
+    );
+    assert_eq!(
+        runtime.eval("try { for (;;) {} } catch (e) { 'caught' }"),
+        Err(EvalError::Interrupted(InterruptReason::Budget))
+    );
+    assert_eq!(
+        runtime.eval("6 * 7").expect("recovers"),
+        Completion::Number(42.0)
+    );
+}
+
+#[test]
+fn terminate_handle_stops_a_running_script_from_another_thread() {
+    let mut runtime = runtime();
+    let handle = runtime.terminate_handle();
+    let stopper = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        handle.terminate();
+    });
+    let result = runtime.eval("let n = 0; while (true) { n++; }");
+    stopper.join().expect("stopper thread");
+    assert_eq!(
+        result,
+        Err(EvalError::Interrupted(InterruptReason::Terminated))
+    );
+}
+
+#[test]
+fn deadline_interrupts() {
+    let mut runtime = runtime();
+    runtime.set_deadline(Some(
+        std::time::Instant::now() + std::time::Duration::from_millis(20),
+    ));
+    assert_eq!(
+        runtime.eval("for (;;) {}"),
+        Err(EvalError::Interrupted(InterruptReason::Deadline))
+    );
+}
+
+#[test]
+fn deep_recursion_is_a_catchable_range_error() {
+    let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
+    assert_eq!(name, "RangeError");
+    assert_eq!(message, "Maximum call stack size exceeded");
+    assert_eq!(
+        text("function f(n) { return f(n + 1); } let r; try { f(0); } catch (e) { r = e.name; } r"),
+        "RangeError"
+    );
+    let source = "const o = { valueOf() { return o + 1; } }; o + 1";
+    let (name, _) = thrown(source);
+    assert_eq!(name, "RangeError");
+}
+
+#[test]
+fn heap_limit_is_enforced_and_garbage_is_reclaimed() {
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: 2 * 1024 * 1024,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    // Allocates far more than the limit in total, but keeps little alive.
+    assert_eq!(
+        runtime
+            .eval("let keep = 0; for (let i = 0; i < 200000; i++) { const o = { a: i, b: [i, i + 1] }; keep = o.b[1]; } keep")
+            .expect("garbage is collected"),
+        Completion::Number(200_000.0)
+    );
+    let stats = runtime.heap_stats();
+    assert!(stats.collections > 0);
+    assert!(stats.used_bytes <= stats.limit_bytes);
+    assert_eq!(
+        runtime.eval("const all = []; for (;;) { all.push({ x: all.length }); }"),
+        Err(EvalError::OutOfMemory)
+    );
+    runtime.collect_garbage();
+    assert_eq!(
+        runtime.eval("'ok'").expect("usable after OOM"),
+        Completion::String("ok".into())
+    );
+}
+
+#[test]
+fn growing_arrays_and_dictionaries_collect_logarithmically() {
+    // Compaction keeps growth headroom; shrinking runs to their exact length made every append
+    // after a collection copy the whole run and trigger another collection.
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: 64 * 1024 * 1024,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    assert_eq!(
+        runtime
+            .eval("const a = []; for (let i = 0; i < 100000; i++) { a.push(i); } a.length")
+            .expect("push"),
+        Completion::Number(100_000.0)
+    );
+    let after_push = runtime.heap_stats().collections;
+    assert!(
+        after_push < 64,
+        "{after_push} collections for 100000 pushes"
+    );
+    assert_eq!(
+        runtime
+            .eval("const d = {}; for (let i = 0; i < 20000; i++) { d['k' + i] = i; } d.k19999")
+            .expect("dictionary"),
+        Completion::Number(19_999.0)
+    );
+    let after_dict = runtime.heap_stats().collections - after_push;
+    assert!(
+        after_dict < 64,
+        "{after_dict} collections for 20000 dictionary adds"
+    );
+}
+
+#[test]
+fn collection_preserves_reachable_graphs() {
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: 4 * 1024 * 1024,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    runtime
+        .eval("var head = null; for (let i = 0; i < 2000; i++) { head = { value: 'v' + i, next: head }; }")
+        .expect("build list");
+    runtime
+        .eval("for (let i = 0; i < 100000; i++) { const junk = { a: [i], s: 'x' + i }; }")
+        .expect("churn");
+    runtime.collect_garbage();
+    assert_eq!(
+        runtime
+            .eval("let n = 0, s = ''; for (let c = head; c !== null; c = c.next) { n++; if (n === 2000) s = c.value; } n + ':' + s")
+            .expect("walk"),
+        Completion::String("2000:v0".into())
+    );
+    let before = runtime.heap_stats();
+    runtime.eval("head = null").expect("drop");
+    runtime.collect_garbage();
+    assert!(runtime.heap_stats().objects < before.objects);
+}

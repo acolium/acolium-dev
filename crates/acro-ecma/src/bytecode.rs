@@ -1,0 +1,163 @@
+//! Accumulator/register bytecode.
+//!
+//! Binary operators compute `acc = reg <op> acc`. Call argument windows hold `this` followed by
+//! the arguments, so the callee frame starts at the window without copying.
+
+use crate::heap::Atom;
+
+pub type Reg = u16;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Instr {
+    LdaUndefined,
+    LdaNull,
+    LdaTrue,
+    LdaFalse,
+    LdaHole,
+    LdaConst(u16),
+    LdaSmi(i32),
+    Ldar(Reg),
+    Star(Reg),
+    LdaEnv {
+        depth: u16,
+        slot: u16,
+    },
+    StaEnv {
+        depth: u16,
+        slot: u16,
+    },
+    ThrowIfHole(u16),
+    ThrowConstAssign(u16),
+    LdaGlobal {
+        name: u16,
+        ic: u16,
+    },
+    TypeofGlobal {
+        name: u16,
+        ic: u16,
+    },
+    StaGlobal {
+        name: u16,
+        ic: u16,
+    },
+    Add(Reg),
+    Sub(Reg),
+    Mul(Reg),
+    Div(Reg),
+    Mod(Reg),
+    Exp(Reg),
+    Shl(Reg),
+    Shr(Reg),
+    UShr(Reg),
+    BitAnd(Reg),
+    BitOr(Reg),
+    BitXor(Reg),
+    Lt(Reg),
+    Gt(Reg),
+    Le(Reg),
+    Ge(Reg),
+    Eq(Reg),
+    Ne(Reg),
+    StrictEq(Reg),
+    StrictNe(Reg),
+    In(Reg),
+    InstanceOf(Reg),
+    Neg,
+    ToNumber,
+    Not,
+    BitNot,
+    TypeOf,
+    Inc,
+    Dec,
+    Jump(u32),
+    JumpIfTrue(u32),
+    JumpIfFalse(u32),
+    JumpIfNotNullish(u32),
+    /// Backward jump; the interpreter's budget, interrupt and collection safepoint.
+    Loop(u32),
+    CreateObject,
+    CreateArray {
+        start: Reg,
+        count: u16,
+    },
+    GetNamed {
+        obj: Reg,
+        name: u16,
+        ic: u16,
+    },
+    SetNamed {
+        obj: Reg,
+        name: u16,
+        ic: u16,
+    },
+    GetKeyed(Reg),
+    SetKeyed {
+        obj: Reg,
+        key: Reg,
+    },
+    Call {
+        callee: Reg,
+        args: Reg,
+        argc: u16,
+    },
+    New {
+        callee: Reg,
+        args: Reg,
+        argc: u16,
+    },
+    Closure(u16),
+    Return,
+    Throw,
+    PushEnv(u16),
+    PopEnv,
+    CloneEnv,
+    GetEnv(Reg),
+    /// Loads the running function, for a named function expression's own binding.
+    LdaCallee,
+}
+
+const _: () = assert!(core::mem::size_of::<Instr>() == 8);
+
+#[derive(Clone, Copy, Debug)]
+pub struct Handler {
+    pub start: u32,
+    pub end: u32,
+    pub target: u32,
+    /// Register holding the environment to restore before the catch block runs.
+    pub env_reg: Reg,
+}
+
+#[derive(Clone, Debug)]
+pub enum Constant {
+    Number(f64),
+    String(crate::string::JsStr),
+}
+
+/// Compiled function, owned by the runtime for its lifetime. Its heap constants live in the
+/// VM's constant table, where the collector can rewrite them while the code is running.
+pub struct Code {
+    pub instrs: Box<[Instr]>,
+    pub names: Box<[Atom]>,
+    /// Runtime code indices of nested functions, addressed by `Closure`.
+    pub children: Box<[u32]>,
+    pub handlers: Box<[Handler]>,
+    pub frame_size: u16,
+    pub param_count: u16,
+    pub is_arrow: bool,
+}
+
+/// Compiler output before constants are materialised in the heap.
+/// `globals` lists the script's top-level `var` and function names.
+pub struct CodeTemplate {
+    pub instrs: Vec<Instr>,
+    pub constants: Vec<Constant>,
+    pub names: Vec<Atom>,
+    /// Indices into the same compilation unit's template list.
+    pub children: Vec<usize>,
+    pub handlers: Vec<Handler>,
+    pub frame_size: u16,
+    pub param_count: u16,
+    pub ic_count: u16,
+    pub is_arrow: bool,
+    pub globals: Vec<Atom>,
+}

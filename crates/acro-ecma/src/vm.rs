@@ -1,0 +1,1084 @@
+//! Interpreter core: frames, dispatch loop, calls and exception unwinding.
+//!
+//! JavaScript-to-JavaScript calls never recurse on the native stack: frames live in `frames`
+//! and registers in one contiguous `stack`. Only host or builtin code calling back into script
+//! re-enters [`Vm::run`], bounded by `max_native_depth`.
+
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+use crate::bytecode::{Code, Instr};
+use crate::error::InterruptReason;
+use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
+use crate::value::{ObjRef, Value};
+
+/// Ticks between deadline/termination checks; each back-edge and call is one tick.
+const TICK_CHUNK: u64 = 4096;
+pub const ADD_TRANSITION: u32 = u32::MAX - 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Exn {
+    /// A JavaScript exception; the value is in `Vm::exception`.
+    Thrown,
+    OutOfMemory,
+    Interrupted(InterruptReason),
+    Internal(&'static str),
+}
+
+impl From<Fault> for Exn {
+    fn from(fault: Fault) -> Self {
+        match fault {
+            Fault::OutOfMemory => Self::OutOfMemory,
+            Fault::Internal(message) => Self::Internal(message),
+        }
+    }
+}
+
+pub type VmResult<T> = Result<T, Exn>;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Ic {
+    pub shape: u32,
+    pub slot: u32,
+    /// `NO_OBJECT` for an own property, `ADD_TRANSITION` for a cached add, else the holder.
+    pub holder: u32,
+    /// Holder shape, or the post-transition shape for `ADD_TRANSITION`.
+    pub holder_shape: u32,
+}
+
+pub const EMPTY_IC: Ic = Ic {
+    shape: u32::MAX,
+    slot: 0,
+    holder: NO_OBJECT,
+    holder_shape: u32::MAX,
+};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Frame {
+    pub code: u32,
+    pub pc: u32,
+    pub base: u32,
+    pub env: u32,
+    pub callee: Value,
+    /// The object allocated by `new`, returned unless the constructor returns an object.
+    pub construct: Value,
+    /// Set on frames entered from native code; returning from it leaves [`Vm::run`].
+    pub entry: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Realm {
+    pub global: ObjRef,
+    pub object_proto: ObjRef,
+    pub function_proto: ObjRef,
+    pub array_proto: ObjRef,
+    pub string_proto: ObjRef,
+    pub error_proto: ObjRef,
+    pub type_error_proto: ObjRef,
+    pub range_error_proto: ObjRef,
+    pub reference_error_proto: ObjRef,
+    pub syntax_error_proto: ObjRef,
+}
+
+impl Realm {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 10] {
+        [
+            &mut self.global,
+            &mut self.object_proto,
+            &mut self.function_proto,
+            &mut self.array_proto,
+            &mut self.string_proto,
+            &mut self.error_proto,
+            &mut self.type_error_proto,
+            &mut self.range_error_proto,
+            &mut self.reference_error_proto,
+            &mut self.syntax_error_proto,
+        ]
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum ErrorKind {
+    Type,
+    Range,
+    Reference,
+}
+
+pub struct VmLimits {
+    pub max_stack_values: usize,
+    pub max_frames: usize,
+    pub max_native_depth: u32,
+    pub tick_budget: u64,
+}
+
+pub struct Vm {
+    pub heap: Heap,
+    pub codes: Vec<Rc<Code>>,
+    /// Heap constants per code index; collector roots.
+    pub constants: Vec<Box<[Value]>>,
+    pub feedback: Vec<Vec<Ic>>,
+    pub stack: Vec<Value>,
+    pub frames: Vec<Frame>,
+    pub realm: Realm,
+    pub exception: Value,
+    pub limits: VmLimits,
+    ticks_left: u64,
+    budget_left: u64,
+    pub deadline: Option<Instant>,
+    pub terminate: Arc<AtomicBool>,
+    pub native_depth: u32,
+    gc_inhibit: u32,
+    /// Shared heap strings for fixed text such as `typeof` results; collector roots.
+    pub common_strings: Vec<(&'static str, Value)>,
+}
+
+struct VmRoots<'a> {
+    common_strings: &'a mut [(&'static str, Value)],
+    stack: &'a mut [Value],
+    frames: &'a mut [Frame],
+    realm: &'a mut Realm,
+    exception: &'a mut Value,
+    constants: &'a mut [Box<[Value]>],
+    feedback: &'a mut [Vec<Ic>],
+    acc: &'a mut Value,
+}
+
+impl Roots for VmRoots<'_> {
+    fn visit(&mut self, visitor: &mut dyn FnMut(&mut Value)) {
+        for value in self.stack.iter_mut() {
+            visitor(value);
+        }
+        for (_, value) in self.common_strings.iter_mut() {
+            visitor(value);
+        }
+        for frame in self.frames.iter_mut() {
+            visitor(&mut frame.callee);
+            visitor(&mut frame.construct);
+            if frame.env != NO_OBJECT {
+                let mut env = Value::object(ObjRef(frame.env));
+                visitor(&mut env);
+                frame.env = env.as_object().map_or(NO_OBJECT, |env| env.0);
+            }
+        }
+        for handle in self.realm.handles_mut() {
+            let mut value = Value::object(*handle);
+            visitor(&mut value);
+            if let Some(object) = value.as_object() {
+                *handle = object;
+            }
+        }
+        visitor(self.exception);
+        visitor(self.acc);
+        for table in self.constants.iter_mut() {
+            for constant in table.iter_mut() {
+                visitor(constant);
+            }
+        }
+        for entries in self.feedback.iter_mut() {
+            for entry in entries.iter_mut() {
+                if entry.holder != NO_OBJECT && entry.holder != ADD_TRANSITION {
+                    let mut holder = Value::object(ObjRef(entry.holder));
+                    visitor(&mut holder);
+                    match holder.as_object() {
+                        Some(holder) => entry.holder = holder.0,
+                        None => *entry = EMPTY_IC,
+                    }
+                }
+            }
+        }
+    }
+}
+
+enum Exit {
+    Reload,
+    Return(Value),
+    Error(Exn),
+}
+
+impl Vm {
+    pub fn new(heap: Heap, realm: Realm, limits: VmLimits) -> Self {
+        let budget = limits.tick_budget;
+        Self {
+            heap,
+            codes: Vec::new(),
+            constants: Vec::new(),
+            feedback: Vec::new(),
+            stack: Vec::new(),
+            frames: Vec::new(),
+            realm,
+            exception: Value::UNDEFINED,
+            limits,
+            ticks_left: TICK_CHUNK.min(budget),
+            budget_left: budget,
+            deadline: None,
+            terminate: Arc::new(AtomicBool::new(false)),
+            native_depth: 0,
+            gc_inhibit: 0,
+            common_strings: Vec::new(),
+        }
+    }
+
+    pub fn reset_budget(&mut self) {
+        self.budget_left = self.limits.tick_budget;
+        self.ticks_left = TICK_CHUNK.min(self.budget_left);
+    }
+
+    #[cold]
+    fn refill_ticks(&mut self) -> VmResult<()> {
+        if self.terminate.swap(false, Ordering::Relaxed) {
+            return Err(Exn::Interrupted(InterruptReason::Terminated));
+        }
+        if self
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            return Err(Exn::Interrupted(InterruptReason::Deadline));
+        }
+        if self.budget_left == 0 {
+            return Err(Exn::Interrupted(InterruptReason::Budget));
+        }
+        self.ticks_left = TICK_CHUNK.min(self.budget_left);
+        self.budget_left -= self.ticks_left;
+        Ok(())
+    }
+
+    #[inline]
+    fn tick(&mut self) -> VmResult<()> {
+        if self.ticks_left == 0 {
+            self.refill_ticks()?;
+        }
+        self.ticks_left -= 1;
+        Ok(())
+    }
+
+    /// Runs a collection when the heap asks for one and no native frame holds raw values.
+    #[inline]
+    fn safepoint(&mut self, acc: &mut Value) {
+        if self.gc_inhibit == 0 && self.heap.should_collect() {
+            self.collect_now(acc);
+        }
+    }
+
+    pub fn collect_now(&mut self, acc: &mut Value) {
+        let mut roots = VmRoots {
+            common_strings: &mut self.common_strings,
+            stack: &mut self.stack,
+            frames: &mut self.frames,
+            realm: &mut self.realm,
+            exception: &mut self.exception,
+            constants: &mut self.constants,
+            feedback: &mut self.feedback,
+            acc,
+        };
+        self.heap.collect(&mut roots);
+    }
+
+    // ------------------------------------------------------------------ errors
+
+    pub fn throw_value(&mut self, value: Value) -> Exn {
+        self.exception = value;
+        Exn::Thrown
+    }
+
+    pub fn throw_error(&mut self, kind: ErrorKind, message: &str) -> Exn {
+        let proto = match kind {
+            ErrorKind::Type => self.realm.type_error_proto,
+            ErrorKind::Range => self.realm.range_error_proto,
+            ErrorKind::Reference => self.realm.reference_error_proto,
+        };
+        match self.make_error(proto, message) {
+            Ok(error) => self.throw_value(Value::object(error)),
+            Err(fault) => fault.into(),
+        }
+    }
+
+    pub fn make_error(&mut self, proto: ObjRef, message: &str) -> Result<ObjRef, Fault> {
+        let error = self
+            .heap
+            .alloc_object(Value::object(proto), Kind::Ordinary)?;
+        let text = self
+            .heap
+            .alloc_string(crate::string::JsStr::from_str_lossless(message))?;
+        self.heap
+            .add_property(error, crate::heap::names::MESSAGE, Value::string(text))?;
+        Ok(error)
+    }
+
+    pub fn atom_text(&self, atom: Atom) -> String {
+        self.heap
+            .atoms
+            .name(atom)
+            .map(crate::string::JsStr::to_rust_string)
+            .unwrap_or_default()
+    }
+
+    // ------------------------------------------------------------------ registers
+
+    #[inline]
+    fn reg(&self, base: usize, reg: u16) -> VmResult<Value> {
+        self.stack
+            .get(base + usize::from(reg))
+            .copied()
+            .ok_or(Exn::Internal("register out of range"))
+    }
+
+    #[inline]
+    fn set_reg(&mut self, base: usize, reg: u16, value: Value) -> VmResult<()> {
+        let cell = self
+            .stack
+            .get_mut(base + usize::from(reg))
+            .ok_or(Exn::Internal("register out of range"))?;
+        *cell = value;
+        Ok(())
+    }
+
+    fn current_env(&self) -> u32 {
+        self.frames.last().map_or(NO_OBJECT, |frame| frame.env)
+    }
+
+    fn set_current_env(&mut self, env: u32) {
+        if let Some(frame) = self.frames.last_mut() {
+            frame.env = env;
+        }
+    }
+
+    fn env_at(&self, depth: u16) -> VmResult<ObjRef> {
+        let mut env = self.current_env();
+        for _ in 0..depth {
+            if env == NO_OBJECT {
+                return Err(Exn::Internal("environment chain too short"));
+            }
+            env = self.heap.env_parent(ObjRef(env))?;
+        }
+        if env == NO_OBJECT {
+            return Err(Exn::Internal("environment chain too short"));
+        }
+        Ok(ObjRef(env))
+    }
+
+    // ------------------------------------------------------------------ calls
+
+    /// Pushes `frame`, whose `this` and `argc` arguments already occupy the stack from
+    /// `frame.base`.
+    fn push_frame(&mut self, frame: Frame, argc: usize) -> VmResult<()> {
+        let window = frame.base as usize;
+        let code = Rc::clone(
+            self.codes
+                .get(frame.code as usize)
+                .ok_or(Exn::Internal("bad code index"))?,
+        );
+        let frame_size =
+            usize::from(code.frame_size).max(1 + argc.min(usize::from(code.param_count)));
+        let needed = window + frame_size;
+        if needed > self.limits.max_stack_values || self.frames.len() >= self.limits.max_frames {
+            return Err(self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
+        }
+        if needed > self.stack.len() {
+            self.stack
+                .try_reserve(needed - self.stack.len())
+                .map_err(|_| Exn::OutOfMemory)?;
+        }
+        self.stack.resize(needed, Value::UNDEFINED);
+        let first_local = window + 1 + argc.min(usize::from(code.param_count));
+        if let Some(locals) = self.stack.get_mut(first_local..needed) {
+            locals.fill(Value::UNDEFINED);
+        }
+        if !code.is_arrow {
+            // Sloppy-mode functions see the global object for a nullish `this`.
+            let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
+            if this.is_nullish() {
+                if let Some(cell) = self.stack.get_mut(window) {
+                    *cell = Value::object(self.realm.global);
+                }
+            }
+        }
+        self.frames.push(frame);
+        Ok(())
+    }
+
+    fn new_frame(code: u32, window: usize, env: u32, callee: Value, entry: bool) -> Frame {
+        Frame {
+            code,
+            pc: 0,
+            base: window as u32,
+            env,
+            callee,
+            construct: Value::UNDEFINED,
+            entry,
+        }
+    }
+
+    /// Calls `callee` from native code and runs it to completion.
+    pub fn call_value(&mut self, callee: Value, this: Value, args: &[Value]) -> VmResult<Value> {
+        if self.native_depth >= self.limits.max_native_depth {
+            return Err(self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
+        }
+        let Some(object) = callee.as_object() else {
+            return Err(self.throw_error(ErrorKind::Type, "value is not a function"));
+        };
+        let kind = self.heap.object(object)?.kind;
+        match kind {
+            Kind::Closure { code, env } => {
+                let window = self.stack.len();
+                self.stack
+                    .try_reserve(args.len() + 1)
+                    .map_err(|_| Exn::OutOfMemory)?;
+                self.stack.push(this);
+                self.stack.extend_from_slice(args);
+                self.native_depth += 1;
+                self.gc_inhibit += 1;
+                let frame = Self::new_frame(code, window, env, callee, true);
+                let result = match self.push_frame(frame, args.len()) {
+                    Ok(()) => {
+                        let depth = self.frames.len() - 1;
+                        self.run(depth)
+                    }
+                    Err(error) => {
+                        self.stack.truncate(window);
+                        Err(error)
+                    }
+                };
+                self.gc_inhibit -= 1;
+                self.native_depth -= 1;
+                result
+            }
+            Kind::Native(id) => {
+                self.native_depth += 1;
+                self.gc_inhibit += 1;
+                let result = crate::builtins::call_native(self, id, this, args, false);
+                self.gc_inhibit -= 1;
+                self.native_depth -= 1;
+                result
+            }
+            _ => Err(self.throw_error(ErrorKind::Type, "value is not a function")),
+        }
+    }
+
+    /// Runs a fresh top-level script frame.
+    pub fn run_script(&mut self, code_index: u32) -> VmResult<Value> {
+        let window = self.stack.len();
+        self.stack.push(Value::object(self.realm.global));
+        let frame = Self::new_frame(code_index, window, NO_OBJECT, Value::UNDEFINED, true);
+        self.push_frame(frame, 0)?;
+        let depth = self.frames.len() - 1;
+        self.run(depth)
+    }
+
+    /// Pops frames above `depth` after an uncaught failure.
+    fn abandon(&mut self, depth: usize) {
+        if let Some(frame) = self.frames.get(depth) {
+            self.stack.truncate(frame.base as usize);
+        }
+        self.frames.truncate(depth);
+    }
+
+    /// Finds the innermost handler for the instruction that just failed, unwinding frames down to
+    /// the entry frame at `depth`. Returns `false` when the exception escapes that frame.
+    fn unwind(&mut self, depth: usize) -> VmResult<bool> {
+        loop {
+            let Some(frame) = self.frames.last().copied() else {
+                return Ok(false);
+            };
+            let code = self
+                .codes
+                .get(frame.code as usize)
+                .ok_or(Exn::Internal("bad code index"))?;
+            let failed_at = frame.pc.saturating_sub(1);
+            if let Some(handler) = code
+                .handlers
+                .iter()
+                .find(|handler| handler.start <= failed_at && failed_at < handler.end)
+                .copied()
+            {
+                let env = self
+                    .stack
+                    .get(frame.base as usize + usize::from(handler.env_reg))
+                    .and_then(|value| value.as_object())
+                    .map_or(NO_OBJECT, |env| env.0);
+                if let Some(top) = self.frames.last_mut() {
+                    top.pc = handler.target;
+                    top.env = env;
+                }
+                let frame_end = frame.base as usize + usize::from(code.frame_size);
+                self.stack.truncate(frame_end.max(frame.base as usize + 1));
+                return Ok(true);
+            }
+            if self.frames.len() - 1 <= depth {
+                return Ok(false);
+            }
+            self.frames.pop();
+            self.restore_caller_stack();
+        }
+    }
+
+    fn restore_caller_stack(&mut self) {
+        if let Some(caller) = self.frames.last() {
+            let size = self
+                .codes
+                .get(caller.code as usize)
+                .map_or(0, |code| usize::from(code.frame_size));
+            self.stack
+                .resize(caller.base as usize + size.max(1), Value::UNDEFINED);
+        }
+    }
+
+    // ------------------------------------------------------------------ dispatch
+
+    /// Executes until the frame at index `depth` returns.
+    pub fn run(&mut self, depth: usize) -> VmResult<Value> {
+        let mut acc = Value::UNDEFINED;
+        loop {
+            let exit = self.dispatch(&mut acc);
+            match exit {
+                Exit::Reload => {}
+                Exit::Return(value) => {
+                    let Some(frame) = self.frames.pop() else {
+                        return Err(Exn::Internal("return without frame"));
+                    };
+                    let value = if !frame.construct.is_undefined() && value.as_object().is_none() {
+                        frame.construct
+                    } else {
+                        value
+                    };
+                    if frame.entry || self.frames.len() <= depth {
+                        self.stack.truncate(frame.base as usize);
+                        return Ok(value);
+                    }
+                    self.restore_caller_stack();
+                    acc = value;
+                }
+                Exit::Error(Exn::Thrown) => {
+                    if self.unwind(depth)? {
+                        acc = self.exception;
+                    } else {
+                        self.abandon(depth);
+                        return Err(Exn::Thrown);
+                    }
+                }
+                Exit::Error(other) => {
+                    self.abandon(depth);
+                    return Err(other);
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn dispatch(&mut self, acc_slot: &mut Value) -> Exit {
+        let Some(frame) = self.frames.last().copied() else {
+            return Exit::Error(Exn::Internal("dispatch without frame"));
+        };
+        let Some(code) = self.codes.get(frame.code as usize).map(Rc::clone) else {
+            return Exit::Error(Exn::Internal("bad code index"));
+        };
+        let code_index = frame.code as usize;
+        let base = frame.base as usize;
+        let mut pc = frame.pc as usize;
+        let mut acc = *acc_slot;
+
+        macro_rules! tri {
+            ($expression:expr) => {
+                match $expression {
+                    Ok(value) => value,
+                    Err(error) => {
+                        if let Some(top) = self.frames.last_mut() {
+                            top.pc = pc as u32;
+                        }
+                        *acc_slot = acc;
+                        return Exit::Error(error);
+                    }
+                }
+            };
+        }
+        macro_rules! save_pc {
+            () => {
+                if let Some(top) = self.frames.last_mut() {
+                    top.pc = pc as u32;
+                }
+            };
+        }
+        macro_rules! binary {
+            ($reg:expr, $method:ident) => {{
+                let left = tri!(self.reg(base, $reg));
+                acc = tri!(self.$method(left, acc));
+            }};
+        }
+        macro_rules! numeric {
+            ($reg:expr, |$a:ident, $b:ident| $body:expr) => {{
+                let left = tri!(self.reg(base, $reg));
+                if let (Some($a), Some($b)) = (left.as_number(), acc.as_number()) {
+                    acc = Value::number($body);
+                } else {
+                    let $a = tri!(self.coerce_number(left));
+                    let $b = tri!(self.coerce_number(acc));
+                    acc = Value::number($body);
+                }
+            }};
+        }
+
+        loop {
+            let Some(&instr) = code.instrs.get(pc) else {
+                return Exit::Error(Exn::Internal("pc out of range"));
+            };
+            pc += 1;
+            match instr {
+                Instr::LdaUndefined => acc = Value::UNDEFINED,
+                Instr::LdaNull => acc = Value::NULL,
+                Instr::LdaTrue => acc = Value::TRUE,
+                Instr::LdaFalse => acc = Value::FALSE,
+                Instr::LdaHole => acc = Value::HOLE,
+                Instr::LdaSmi(value) => acc = Value::number(f64::from(value)),
+                Instr::LdaConst(index) => {
+                    acc = tri!(
+                        self.constants
+                            .get(code_index)
+                            .and_then(|table| table.get(usize::from(index)))
+                            .copied()
+                            .ok_or(Exn::Internal("bad constant"))
+                    );
+                }
+                Instr::Ldar(reg) => acc = tri!(self.reg(base, reg)),
+                Instr::Star(reg) => tri!(self.set_reg(base, reg, acc)),
+                Instr::LdaEnv { depth, slot } => {
+                    let env = tri!(self.env_at(depth));
+                    acc = tri!(self.heap.env_get(env, slot).map_err(Exn::from));
+                }
+                Instr::StaEnv { depth, slot } => {
+                    let env = tri!(self.env_at(depth));
+                    tri!(self.heap.env_set(env, slot, acc).map_err(Exn::from));
+                }
+                Instr::ThrowIfHole(name) => {
+                    if acc.is_hole() {
+                        let name = code.names.get(usize::from(name)).copied();
+                        let text = name.map(|atom| self.atom_text(atom)).unwrap_or_default();
+                        let message = format!("Cannot access '{text}' before initialization");
+                        tri!(Err(self.throw_error(ErrorKind::Reference, &message)));
+                    }
+                }
+                Instr::ThrowConstAssign(_) => {
+                    tri!(Err(self.throw_error(
+                        ErrorKind::Type,
+                        "Assignment to constant variable."
+                    )));
+                }
+                Instr::LdaGlobal { name, ic } | Instr::TypeofGlobal { name, ic } => {
+                    let atom = tri!(
+                        code.names
+                            .get(usize::from(name))
+                            .copied()
+                            .ok_or(Exn::Internal("bad name"))
+                    );
+                    let global = self.realm.global;
+                    let found = tri!(self.get_global(global, atom, code_index, ic));
+                    acc = match (found, instr) {
+                        (Some(value), Instr::LdaGlobal { .. }) => value,
+                        (Some(value), _) => tri!(self.type_of(value)),
+                        (None, Instr::LdaGlobal { .. }) => {
+                            let message = format!("{} is not defined", self.atom_text(atom));
+                            tri!(Err(self.throw_error(ErrorKind::Reference, &message)))
+                        }
+                        (None, _) => tri!(self.intern_value("undefined")),
+                    };
+                }
+                Instr::StaGlobal { name, ic } => {
+                    let atom = tri!(
+                        code.names
+                            .get(usize::from(name))
+                            .copied()
+                            .ok_or(Exn::Internal("bad name"))
+                    );
+                    let global = Value::object(self.realm.global);
+                    tri!(self.set_named(global, atom, acc, code_index, ic));
+                }
+                Instr::Add(reg) => {
+                    let left = tri!(self.reg(base, reg));
+                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
+                        acc = Value::number(a + b);
+                    } else {
+                        save_pc!();
+                        acc = tri!(self.add(left, acc));
+                    }
+                }
+                Instr::Sub(reg) => numeric!(reg, |a, b| a - b),
+                Instr::Mul(reg) => numeric!(reg, |a, b| a * b),
+                Instr::Div(reg) => numeric!(reg, |a, b| a / b),
+                Instr::Mod(reg) => numeric!(reg, |a, b| a % b),
+                Instr::Exp(reg) => numeric!(reg, |a, b| crate::ops::exponentiate(a, b)),
+                Instr::Shl(reg) => numeric!(reg, |a, b| f64::from(
+                    crate::string::to_int32(a).wrapping_shl(crate::string::to_uint32(b) & 31)
+                )),
+                Instr::Shr(reg) => numeric!(reg, |a, b| f64::from(
+                    crate::string::to_int32(a) >> (crate::string::to_uint32(b) & 31)
+                )),
+                Instr::UShr(reg) => numeric!(reg, |a, b| f64::from(
+                    crate::string::to_uint32(a) >> (crate::string::to_uint32(b) & 31)
+                )),
+                Instr::BitAnd(reg) => numeric!(reg, |a, b| f64::from(
+                    crate::string::to_int32(a) & crate::string::to_int32(b)
+                )),
+                Instr::BitOr(reg) => numeric!(reg, |a, b| f64::from(
+                    crate::string::to_int32(a) | crate::string::to_int32(b)
+                )),
+                Instr::BitXor(reg) => numeric!(reg, |a, b| f64::from(
+                    crate::string::to_int32(a) ^ crate::string::to_int32(b)
+                )),
+                Instr::Lt(reg) => {
+                    let left = tri!(self.reg(base, reg));
+                    acc = match (left.as_number(), acc.as_number()) {
+                        (Some(a), Some(b)) => Value::bool(a < b),
+                        _ => {
+                            save_pc!();
+                            Value::bool(tri!(self.less_than(left, acc, true)) == Some(true))
+                        }
+                    };
+                }
+                Instr::Gt(reg) => {
+                    let left = tri!(self.reg(base, reg));
+                    acc = match (left.as_number(), acc.as_number()) {
+                        (Some(a), Some(b)) => Value::bool(a > b),
+                        _ => {
+                            save_pc!();
+                            Value::bool(tri!(self.less_than(acc, left, false)) == Some(true))
+                        }
+                    };
+                }
+                Instr::Le(reg) => {
+                    let left = tri!(self.reg(base, reg));
+                    acc = match (left.as_number(), acc.as_number()) {
+                        (Some(a), Some(b)) => Value::bool(a <= b),
+                        _ => {
+                            save_pc!();
+                            Value::bool(tri!(self.less_than(acc, left, false)) == Some(false))
+                        }
+                    };
+                }
+                Instr::Ge(reg) => {
+                    let left = tri!(self.reg(base, reg));
+                    acc = match (left.as_number(), acc.as_number()) {
+                        (Some(a), Some(b)) => Value::bool(a >= b),
+                        _ => {
+                            save_pc!();
+                            Value::bool(tri!(self.less_than(left, acc, true)) == Some(false))
+                        }
+                    };
+                }
+                Instr::StrictEq(reg) => {
+                    let left = tri!(self.reg(base, reg));
+                    acc = Value::bool(tri!(self.strict_equals(left, acc)));
+                }
+                Instr::StrictNe(reg) => {
+                    let left = tri!(self.reg(base, reg));
+                    acc = Value::bool(!tri!(self.strict_equals(left, acc)));
+                }
+                Instr::Eq(reg) => {
+                    save_pc!();
+                    let left = tri!(self.reg(base, reg));
+                    acc = Value::bool(tri!(self.loose_equals(left, acc)));
+                }
+                Instr::Ne(reg) => {
+                    save_pc!();
+                    let left = tri!(self.reg(base, reg));
+                    acc = Value::bool(!tri!(self.loose_equals(left, acc)));
+                }
+                Instr::In(reg) => {
+                    save_pc!();
+                    binary!(reg, has_property_op);
+                }
+                Instr::InstanceOf(reg) => {
+                    save_pc!();
+                    binary!(reg, instance_of);
+                }
+                Instr::Neg => {
+                    acc = match acc.as_number() {
+                        Some(number) => Value::number(-number),
+                        None => {
+                            save_pc!();
+                            Value::number(-tri!(self.coerce_number(acc)))
+                        }
+                    };
+                }
+                Instr::ToNumber => {
+                    if !acc.is_number() {
+                        save_pc!();
+                        acc = Value::number(tri!(self.coerce_number(acc)));
+                    }
+                }
+                Instr::Not => acc = Value::bool(!tri!(self.to_boolean(acc))),
+                Instr::BitNot => {
+                    save_pc!();
+                    let number = tri!(self.coerce_number(acc));
+                    acc = Value::number(f64::from(!crate::string::to_int32(number)));
+                }
+                Instr::TypeOf => acc = tri!(self.type_of(acc)),
+                Instr::Inc | Instr::Dec => {
+                    let number = match acc.as_number() {
+                        Some(number) => number,
+                        None => {
+                            save_pc!();
+                            tri!(self.coerce_number(acc))
+                        }
+                    };
+                    acc = Value::number(if instr == Instr::Inc {
+                        number + 1.0
+                    } else {
+                        number - 1.0
+                    });
+                }
+                Instr::Jump(target) => pc = target as usize,
+                Instr::JumpIfTrue(target) => {
+                    if tri!(self.to_boolean(acc)) {
+                        pc = target as usize;
+                    }
+                }
+                Instr::JumpIfFalse(target) => {
+                    if !tri!(self.to_boolean(acc)) {
+                        pc = target as usize;
+                    }
+                }
+                Instr::JumpIfNotNullish(target) => {
+                    if !acc.is_nullish() {
+                        pc = target as usize;
+                    }
+                }
+                Instr::Loop(target) => {
+                    pc = target as usize;
+                    save_pc!();
+                    tri!(self.tick());
+                    self.safepoint(&mut acc);
+                }
+                Instr::CreateObject => {
+                    save_pc!();
+                    self.safepoint(&mut acc);
+                    let proto = Value::object(self.realm.object_proto);
+                    let object = tri!(
+                        self.heap
+                            .alloc_object(proto, Kind::Ordinary)
+                            .map_err(Exn::from)
+                    );
+                    acc = Value::object(object);
+                }
+                Instr::CreateArray { start, count } => {
+                    save_pc!();
+                    self.safepoint(&mut acc);
+                    let proto = Value::object(self.realm.array_proto);
+                    let array = tri!(
+                        self.heap
+                            .alloc_object(proto, Kind::Array)
+                            .map_err(Exn::from)
+                    );
+                    for index in 0..count {
+                        let value = tri!(self.reg(base, start + index));
+                        tri!(
+                            self.heap
+                                .set_element(array, u32::from(index), value)
+                                .map_err(Exn::from)
+                        );
+                    }
+                    acc = Value::object(array);
+                }
+                Instr::GetNamed { obj, name, ic } => {
+                    let target = tri!(self.reg(base, obj));
+                    if let Some(value) = self.get_named_cached(target, code_index, ic) {
+                        acc = value;
+                    } else {
+                        save_pc!();
+                        let atom = tri!(
+                            code.names
+                                .get(usize::from(name))
+                                .copied()
+                                .ok_or(Exn::Internal("bad name"))
+                        );
+                        acc = tri!(self.get_named(target, atom, code_index, ic));
+                    }
+                }
+                Instr::SetNamed { obj, name, ic } => {
+                    let target = tri!(self.reg(base, obj));
+                    if !self.set_named_cached(target, acc, code_index, ic) {
+                        save_pc!();
+                        let atom = tri!(
+                            code.names
+                                .get(usize::from(name))
+                                .copied()
+                                .ok_or(Exn::Internal("bad name"))
+                        );
+                        tri!(self.set_named(target, atom, acc, code_index, ic));
+                    }
+                }
+                Instr::GetKeyed(obj) => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    acc = tri!(self.get_keyed(target, acc));
+                }
+                Instr::SetKeyed { obj, key } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    let key = tri!(self.reg(base, key));
+                    tri!(self.set_keyed(target, key, acc));
+                }
+                Instr::Call { callee, args, argc } | Instr::New { callee, args, argc } => {
+                    save_pc!();
+                    tri!(self.tick());
+                    self.safepoint(&mut acc);
+                    let function = tri!(self.reg(base, callee));
+                    let window = base + usize::from(args);
+                    let argc = usize::from(argc);
+                    let construct = matches!(instr, Instr::New { .. });
+                    match tri!(self.invoke(function, window, argc, construct)) {
+                        Some(value) => acc = value,
+                        None => {
+                            *acc_slot = acc;
+                            return Exit::Reload;
+                        }
+                    }
+                }
+                Instr::Closure(child) => {
+                    save_pc!();
+                    self.safepoint(&mut acc);
+                    let code_ref = tri!(
+                        code.children
+                            .get(usize::from(child))
+                            .copied()
+                            .ok_or(Exn::Internal("bad child"))
+                    );
+                    let env = self.current_env();
+                    let proto = Value::object(self.realm.function_proto);
+                    let closure = tri!(
+                        self.heap
+                            .alloc_object(
+                                proto,
+                                Kind::Closure {
+                                    code: code_ref,
+                                    env
+                                }
+                            )
+                            .map_err(Exn::from)
+                    );
+                    acc = Value::object(closure);
+                }
+                Instr::Return => {
+                    *acc_slot = acc;
+                    return Exit::Return(acc);
+                }
+                Instr::Throw => {
+                    let error = self.throw_value(acc);
+                    tri!(Err(error));
+                }
+                Instr::PushEnv(size) => {
+                    save_pc!();
+                    self.safepoint(&mut acc);
+                    let parent = self.current_env();
+                    let env = tri!(self.heap.alloc_env(parent, size).map_err(Exn::from));
+                    self.set_current_env(env.0);
+                }
+                Instr::PopEnv => {
+                    let env = self.current_env();
+                    if env != NO_OBJECT {
+                        let parent = tri!(self.heap.env_parent(ObjRef(env)).map_err(Exn::from));
+                        self.set_current_env(parent);
+                    }
+                }
+                Instr::CloneEnv => {
+                    let env = self.current_env();
+                    if env != NO_OBJECT {
+                        let copy = tri!(self.heap.clone_env(ObjRef(env)).map_err(Exn::from));
+                        self.set_current_env(copy.0);
+                    }
+                }
+                Instr::GetEnv(reg) => {
+                    let env = self.current_env();
+                    let value = if env == NO_OBJECT {
+                        Value::NULL
+                    } else {
+                        Value::object(ObjRef(env))
+                    };
+                    tri!(self.set_reg(base, reg, value));
+                }
+                Instr::LdaCallee => {
+                    acc = self
+                        .frames
+                        .last()
+                        .map_or(Value::UNDEFINED, |frame| frame.callee);
+                }
+            }
+        }
+    }
+
+    /// Starts a call. Script callees get a new frame and `None`; natives complete immediately.
+    fn invoke(
+        &mut self,
+        function: Value,
+        window: usize,
+        argc: usize,
+        construct: bool,
+    ) -> VmResult<Option<Value>> {
+        let Some(object) = function.as_object() else {
+            return Err(self.throw_error(ErrorKind::Type, "value is not a function"));
+        };
+        let kind = self.heap.object(object)?.kind;
+        match kind {
+            Kind::Closure { code, env } => {
+                let mut new_object = Value::UNDEFINED;
+                if construct {
+                    let is_arrow = self
+                        .codes
+                        .get(code as usize)
+                        .is_some_and(|code| code.is_arrow);
+                    if is_arrow {
+                        return Err(self.throw_error(ErrorKind::Type, "value is not a constructor"));
+                    }
+                    let proto = self.get_named_uncached(function, crate::heap::names::PROTOTYPE)?;
+                    let proto = if proto.as_object().is_some() {
+                        proto
+                    } else {
+                        Value::object(self.realm.object_proto)
+                    };
+                    let created = self.heap.alloc_object(proto, Kind::Ordinary)?;
+                    new_object = Value::object(created);
+                    if let Some(cell) = self.stack.get_mut(window) {
+                        *cell = new_object;
+                    }
+                }
+                let mut frame = Self::new_frame(code, window, env, function, false);
+                frame.construct = new_object;
+                self.push_frame(frame, argc)?;
+                Ok(None)
+            }
+            Kind::Native(id) => {
+                let mut args = [Value::UNDEFINED; 8];
+                let mut spill = Vec::new();
+                let slice: &[Value] = if argc <= args.len() {
+                    for (index, slot) in args.iter_mut().take(argc).enumerate() {
+                        *slot = self
+                            .stack
+                            .get(window + 1 + index)
+                            .copied()
+                            .unwrap_or(Value::UNDEFINED);
+                    }
+                    &args[..argc]
+                } else {
+                    spill.extend_from_slice(
+                        self.stack
+                            .get(window + 1..window + 1 + argc)
+                            .ok_or(Exn::Internal("argument window out of range"))?,
+                    );
+                    &spill
+                };
+                let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
+                self.gc_inhibit += 1;
+                let result = crate::builtins::call_native(self, id, this, slice, construct);
+                self.gc_inhibit -= 1;
+                result.map(Some)
+            }
+            _ => Err(self.throw_error(
+                ErrorKind::Type,
+                if construct {
+                    "value is not a constructor"
+                } else {
+                    "value is not a function"
+                },
+            )),
+        }
+    }
+}

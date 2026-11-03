@@ -1,0 +1,679 @@
+//! Tokenizer for the supported ECMAScript subset.
+
+use crate::error::{SourceError, SourceErrorKind};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tok {
+    Ident(Box<str>),
+    Keyword(Kw),
+    Number(f64),
+    Str(Box<[u16]>),
+    Punct(P),
+    Eof,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kw {
+    Break,
+    Case,
+    Catch,
+    Class,
+    Const,
+    Continue,
+    Debugger,
+    Default,
+    Delete,
+    Do,
+    Else,
+    Export,
+    Extends,
+    False,
+    Finally,
+    For,
+    Function,
+    If,
+    Import,
+    In,
+    Instanceof,
+    Let,
+    New,
+    Null,
+    Return,
+    Super,
+    Switch,
+    This,
+    Throw,
+    True,
+    Try,
+    Typeof,
+    Var,
+    Void,
+    While,
+    With,
+    Yield,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum P {
+    LBrace,
+    RBrace,
+    LParen,
+    RParen,
+    LBracket,
+    RBracket,
+    Dot,
+    Ellipsis,
+    Semicolon,
+    Comma,
+    Lt,
+    Gt,
+    Le,
+    Ge,
+    EqEq,
+    NotEq,
+    EqEqEq,
+    NotEqEq,
+    Plus,
+    Minus,
+    Star,
+    StarStar,
+    Slash,
+    Percent,
+    PlusPlus,
+    MinusMinus,
+    Shl,
+    Shr,
+    UShr,
+    Amp,
+    Pipe,
+    Caret,
+    Bang,
+    Tilde,
+    AmpAmp,
+    PipePipe,
+    QuestionQuestion,
+    Question,
+    QuestionDot,
+    Colon,
+    Assign,
+    PlusAssign,
+    MinusAssign,
+    StarAssign,
+    StarStarAssign,
+    SlashAssign,
+    PercentAssign,
+    ShlAssign,
+    ShrAssign,
+    UShrAssign,
+    AmpAssign,
+    PipeAssign,
+    CaretAssign,
+    AmpAmpAssign,
+    PipePipeAssign,
+    QuestionQuestionAssign,
+    Arrow,
+    Backtick,
+    Hash,
+    At,
+}
+
+#[derive(Clone, Debug)]
+pub struct Token {
+    pub tok: Tok,
+    pub newline_before: bool,
+    pub line: u32,
+    pub column: u32,
+    pub start: u32,
+}
+
+pub struct Lexer<'a> {
+    source: &'a [u8],
+    text: &'a str,
+    position: usize,
+    line: u32,
+    line_start: usize,
+}
+
+fn keyword(word: &str) -> Option<Kw> {
+    Some(match word {
+        "break" => Kw::Break,
+        "case" => Kw::Case,
+        "catch" => Kw::Catch,
+        "class" => Kw::Class,
+        "const" => Kw::Const,
+        "continue" => Kw::Continue,
+        "debugger" => Kw::Debugger,
+        "default" => Kw::Default,
+        "delete" => Kw::Delete,
+        "do" => Kw::Do,
+        "else" => Kw::Else,
+        "export" => Kw::Export,
+        "extends" => Kw::Extends,
+        "false" => Kw::False,
+        "finally" => Kw::Finally,
+        "for" => Kw::For,
+        "function" => Kw::Function,
+        "if" => Kw::If,
+        "import" => Kw::Import,
+        "in" => Kw::In,
+        "instanceof" => Kw::Instanceof,
+        "let" => Kw::Let,
+        "new" => Kw::New,
+        "null" => Kw::Null,
+        "return" => Kw::Return,
+        "super" => Kw::Super,
+        "switch" => Kw::Switch,
+        "this" => Kw::This,
+        "throw" => Kw::Throw,
+        "true" => Kw::True,
+        "try" => Kw::Try,
+        "typeof" => Kw::Typeof,
+        "var" => Kw::Var,
+        "void" => Kw::Void,
+        "while" => Kw::While,
+        "with" => Kw::With,
+        "yield" => Kw::Yield,
+        _ => return None,
+    })
+}
+
+fn is_id_start(character: char) -> bool {
+    character == '$' || character == '_' || character.is_alphabetic()
+}
+
+fn is_id_continue(character: char) -> bool {
+    is_id_start(character)
+        || character.is_numeric()
+        || character == '\u{200C}'
+        || character == '\u{200D}'
+}
+
+impl<'a> Lexer<'a> {
+    #[must_use]
+    pub fn new(text: &'a str) -> Self {
+        Self {
+            source: text.as_bytes(),
+            text,
+            position: 0,
+            line: 1,
+            line_start: 0,
+        }
+    }
+
+    fn error(&self, kind: SourceErrorKind, message: &'static str) -> SourceError {
+        SourceError {
+            kind,
+            message,
+            line: self.line,
+            column: (self.position - self.line_start) as u32 + 1,
+        }
+    }
+
+    fn peek_byte(&self, offset: usize) -> Option<u8> {
+        self.source.get(self.position + offset).copied()
+    }
+
+    fn peek_char(&self) -> Option<char> {
+        self.text.get(self.position..)?.chars().next()
+    }
+
+    fn newline(&mut self, width: usize) {
+        self.position += width;
+        self.line += 1;
+        self.line_start = self.position;
+    }
+
+    /// Skips whitespace and comments, reporting whether a line terminator was crossed.
+    fn skip_trivia(&mut self) -> Result<bool, SourceError> {
+        let mut newline = false;
+        loop {
+            match self.peek_byte(0) {
+                Some(b' ' | b'\t' | 0x0B | 0x0C) => self.position += 1,
+                Some(b'\n') => {
+                    self.newline(1);
+                    newline = true;
+                }
+                Some(b'\r') => {
+                    let width = if self.peek_byte(1) == Some(b'\n') {
+                        2
+                    } else {
+                        1
+                    };
+                    self.newline(width);
+                    newline = true;
+                }
+                Some(b'/') if self.peek_byte(1) == Some(b'/') => {
+                    while let Some(character) = self.peek_char() {
+                        if matches!(character, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
+                            break;
+                        }
+                        self.position += character.len_utf8();
+                    }
+                }
+                Some(b'/') if self.peek_byte(1) == Some(b'*') => {
+                    self.position += 2;
+                    loop {
+                        match self.peek_char() {
+                            None => {
+                                return Err(self
+                                    .error(SourceErrorKind::Syntax, "unterminated block comment"));
+                            }
+                            Some('*') if self.peek_byte(1) == Some(b'/') => {
+                                self.position += 2;
+                                break;
+                            }
+                            Some('\n' | '\u{2028}' | '\u{2029}') => {
+                                let width = self.peek_char().map_or(1, char::len_utf8);
+                                self.newline(width);
+                                newline = true;
+                            }
+                            Some(character) => self.position += character.len_utf8(),
+                        }
+                    }
+                }
+                Some(byte) if byte >= 0x80 => {
+                    let Some(character) = self.peek_char() else {
+                        return Ok(newline);
+                    };
+                    if matches!(character, '\u{2028}' | '\u{2029}') {
+                        self.newline(character.len_utf8());
+                        newline = true;
+                    } else if character == '\u{FEFF}' || character.is_whitespace() {
+                        self.position += character.len_utf8();
+                    } else {
+                        return Ok(newline);
+                    }
+                }
+                _ => return Ok(newline),
+            }
+        }
+    }
+
+    pub fn next_token(&mut self) -> Result<Token, SourceError> {
+        let newline_before = self.skip_trivia()?;
+        let line = self.line;
+        let column = (self.position - self.line_start) as u32 + 1;
+        let start = self.position as u32;
+        let tok = self.scan()?;
+        Ok(Token {
+            tok,
+            newline_before,
+            line,
+            column,
+            start,
+        })
+    }
+
+    fn scan(&mut self) -> Result<Tok, SourceError> {
+        let Some(character) = self.peek_char() else {
+            return Ok(Tok::Eof);
+        };
+        if is_id_start(character) {
+            let begin = self.position;
+            while let Some(next) = self.peek_char() {
+                if !is_id_continue(next) {
+                    break;
+                }
+                self.position += next.len_utf8();
+            }
+            if self.peek_byte(0) == Some(b'\\') {
+                return Err(self.error(
+                    SourceErrorKind::Unsupported,
+                    "unicode escapes in identifiers",
+                ));
+            }
+            let word = self.text.get(begin..self.position).unwrap_or_default();
+            return Ok(keyword(word).map_or_else(|| Tok::Ident(word.into()), Tok::Keyword));
+        }
+        if character.is_ascii_digit()
+            || (character == '.' && self.peek_byte(1).is_some_and(|byte| byte.is_ascii_digit()))
+        {
+            return self.number();
+        }
+        if character == '"' || character == '\'' {
+            return self.string(character as u8);
+        }
+        self.punct()
+    }
+
+    fn digits(&mut self, radix: u32, out: &mut String) -> Result<(), SourceError> {
+        let mut previous_separator = true;
+        while let Some(byte) = self.peek_byte(0) {
+            if byte == b'_' {
+                if previous_separator {
+                    return Err(self.error(SourceErrorKind::Syntax, "invalid numeric separator"));
+                }
+                previous_separator = true;
+                self.position += 1;
+                continue;
+            }
+            if !char::from(byte).is_digit(radix) {
+                break;
+            }
+            out.push(char::from(byte));
+            previous_separator = false;
+            self.position += 1;
+        }
+        if previous_separator && !out.is_empty() {
+            return Err(self.error(SourceErrorKind::Syntax, "invalid numeric separator"));
+        }
+        Ok(())
+    }
+
+    fn number(&mut self) -> Result<Tok, SourceError> {
+        let radix = match (self.peek_byte(0), self.peek_byte(1)) {
+            (Some(b'0'), Some(b'x' | b'X')) => 16,
+            (Some(b'0'), Some(b'o' | b'O')) => 8,
+            (Some(b'0'), Some(b'b' | b'B')) => 2,
+            _ => 10,
+        };
+        let value = if radix == 10 {
+            if self.peek_byte(0) == Some(b'0')
+                && self.peek_byte(1).is_some_and(|b| b.is_ascii_digit())
+            {
+                return Err(self.error(SourceErrorKind::Unsupported, "legacy octal literals"));
+            }
+            let mut text = String::new();
+            self.digits(10, &mut text)?;
+            if self.peek_byte(0) == Some(b'.') {
+                self.position += 1;
+                text.push('.');
+                let mut fraction = String::new();
+                self.digits(10, &mut fraction)?;
+                text.push_str(&fraction);
+            }
+            if matches!(self.peek_byte(0), Some(b'e' | b'E')) {
+                self.position += 1;
+                text.push('e');
+                if let Some(sign @ (b'+' | b'-')) = self.peek_byte(0) {
+                    text.push(char::from(sign));
+                    self.position += 1;
+                }
+                let mut exponent = String::new();
+                self.digits(10, &mut exponent)?;
+                if exponent.is_empty() {
+                    return Err(self.error(SourceErrorKind::Syntax, "missing exponent"));
+                }
+                text.push_str(&exponent);
+            }
+            if text.starts_with('.') {
+                text.insert(0, '0');
+            }
+            text.parse::<f64>()
+                .map_err(|_| self.error(SourceErrorKind::Syntax, "invalid number"))?
+        } else {
+            self.position += 2;
+            let mut text = String::new();
+            self.digits(radix, &mut text)?;
+            if text.is_empty() {
+                return Err(self.error(SourceErrorKind::Syntax, "missing digits"));
+            }
+            text.chars().fold(0.0, |value, digit| {
+                value * f64::from(radix) + f64::from(digit.to_digit(radix).unwrap_or(0))
+            })
+        };
+        if self.peek_byte(0) == Some(b'n') {
+            return Err(self.error(SourceErrorKind::Unsupported, "BigInt literals"));
+        }
+        if self.peek_char().is_some_and(is_id_start)
+            || self.peek_byte(0).is_some_and(|b| b.is_ascii_digit())
+        {
+            return Err(self.error(
+                SourceErrorKind::Syntax,
+                "identifier starts immediately after numeric literal",
+            ));
+        }
+        Ok(Tok::Number(value))
+    }
+
+    fn hex_value(&mut self, count: usize) -> Result<u32, SourceError> {
+        let mut value = 0_u32;
+        for _ in 0..count {
+            let digit = self
+                .peek_byte(0)
+                .and_then(|byte| char::from(byte).to_digit(16))
+                .ok_or_else(|| self.error(SourceErrorKind::Syntax, "invalid hexadecimal escape"))?;
+            value = value * 16 + digit;
+            self.position += 1;
+        }
+        Ok(value)
+    }
+
+    fn string(&mut self, quote: u8) -> Result<Tok, SourceError> {
+        self.position += 1;
+        let mut units: Vec<u16> = Vec::new();
+        loop {
+            let Some(character) = self.peek_char() else {
+                return Err(self.error(SourceErrorKind::Syntax, "unterminated string literal"));
+            };
+            match character {
+                '\n' | '\r' => {
+                    return Err(self.error(SourceErrorKind::Syntax, "unterminated string literal"));
+                }
+                _ if character as u32 == u32::from(quote) => {
+                    self.position += 1;
+                    return Ok(Tok::Str(units.into()));
+                }
+                '\\' => {
+                    self.position += 1;
+                    self.escape(&mut units)?;
+                }
+                _ => {
+                    self.position += character.len_utf8();
+                    let mut buffer = [0_u16; 2];
+                    units.extend_from_slice(character.encode_utf16(&mut buffer));
+                }
+            }
+        }
+    }
+
+    fn escape(&mut self, units: &mut Vec<u16>) -> Result<(), SourceError> {
+        let Some(character) = self.peek_char() else {
+            return Err(self.error(SourceErrorKind::Syntax, "unterminated string literal"));
+        };
+        self.position += character.len_utf8();
+        let unit = match character {
+            'n' => 0x0A,
+            't' => 0x09,
+            'r' => 0x0D,
+            'b' => 0x08,
+            'f' => 0x0C,
+            'v' => 0x0B,
+            '0' if !self.peek_byte(0).is_some_and(|byte| byte.is_ascii_digit()) => 0,
+            '1'..='9' | '0' => {
+                return Err(self.error(SourceErrorKind::Unsupported, "legacy octal escapes"));
+            }
+            'x' => self.hex_value(2)? as u16,
+            'u' => {
+                let code_point = if self.peek_byte(0) == Some(b'{') {
+                    self.position += 1;
+                    let mut value = 0_u32;
+                    let mut count = 0;
+                    while self.peek_byte(0) != Some(b'}') {
+                        value = value
+                            .checked_mul(16)
+                            .and_then(|scaled| scaled.checked_add(self.hex_value(1).ok()?))
+                            .filter(|&value| value <= 0x10_FFFF)
+                            .ok_or_else(|| {
+                                self.error(SourceErrorKind::Syntax, "invalid unicode escape")
+                            })?;
+                        count += 1;
+                    }
+                    self.position += 1;
+                    if count == 0 {
+                        return Err(self.error(SourceErrorKind::Syntax, "invalid unicode escape"));
+                    }
+                    value
+                } else {
+                    self.hex_value(4)?
+                };
+                if code_point > 0xFFFF {
+                    let offset = code_point - 0x1_0000;
+                    units.push(0xD800 + (offset >> 10) as u16);
+                    units.push(0xDC00 + (offset & 0x3FF) as u16);
+                    return Ok(());
+                }
+                code_point as u16
+            }
+            '\r' => {
+                if self.peek_byte(0) == Some(b'\n') {
+                    self.position += 1;
+                }
+                self.line += 1;
+                self.line_start = self.position;
+                return Ok(());
+            }
+            '\n' | '\u{2028}' | '\u{2029}' => {
+                self.line += 1;
+                self.line_start = self.position;
+                return Ok(());
+            }
+            other => {
+                let mut buffer = [0_u16; 2];
+                units.extend_from_slice(other.encode_utf16(&mut buffer));
+                return Ok(());
+            }
+        };
+        units.push(unit);
+        Ok(())
+    }
+
+    fn punct(&mut self) -> Result<Tok, SourceError> {
+        const TABLE: &[(&str, P)] = &[
+            (">>>=", P::UShrAssign),
+            ("...", P::Ellipsis),
+            ("===", P::EqEqEq),
+            ("!==", P::NotEqEq),
+            ("**=", P::StarStarAssign),
+            ("<<=", P::ShlAssign),
+            (">>=", P::ShrAssign),
+            (">>>", P::UShr),
+            ("&&=", P::AmpAmpAssign),
+            ("||=", P::PipePipeAssign),
+            ("??=", P::QuestionQuestionAssign),
+            ("=>", P::Arrow),
+            ("==", P::EqEq),
+            ("!=", P::NotEq),
+            ("<=", P::Le),
+            (">=", P::Ge),
+            ("**", P::StarStar),
+            ("++", P::PlusPlus),
+            ("--", P::MinusMinus),
+            ("<<", P::Shl),
+            (">>", P::Shr),
+            ("&&", P::AmpAmp),
+            ("||", P::PipePipe),
+            ("??", P::QuestionQuestion),
+            ("+=", P::PlusAssign),
+            ("-=", P::MinusAssign),
+            ("*=", P::StarAssign),
+            ("/=", P::SlashAssign),
+            ("%=", P::PercentAssign),
+            ("&=", P::AmpAssign),
+            ("|=", P::PipeAssign),
+            ("^=", P::CaretAssign),
+            ("{", P::LBrace),
+            ("}", P::RBrace),
+            ("(", P::LParen),
+            (")", P::RParen),
+            ("[", P::LBracket),
+            ("]", P::RBracket),
+            (".", P::Dot),
+            (";", P::Semicolon),
+            (",", P::Comma),
+            ("<", P::Lt),
+            (">", P::Gt),
+            ("+", P::Plus),
+            ("-", P::Minus),
+            ("*", P::Star),
+            ("/", P::Slash),
+            ("%", P::Percent),
+            ("&", P::Amp),
+            ("|", P::Pipe),
+            ("^", P::Caret),
+            ("!", P::Bang),
+            ("~", P::Tilde),
+            ("?", P::Question),
+            (":", P::Colon),
+            ("=", P::Assign),
+            ("`", P::Backtick),
+            ("#", P::Hash),
+            ("@", P::At),
+        ];
+        let rest = self.source.get(self.position..).unwrap_or_default();
+        // `?.` followed by a digit is a conditional and a number, not optional chaining.
+        if rest.starts_with(b"?.") && !rest.get(2).is_some_and(u8::is_ascii_digit) {
+            self.position += 2;
+            return Ok(Tok::Punct(P::QuestionDot));
+        }
+        for (text, punct) in TABLE {
+            if rest.starts_with(text.as_bytes()) {
+                self.position += text.len();
+                return Ok(Tok::Punct(*punct));
+            }
+        }
+        Err(self.error(SourceErrorKind::Syntax, "unexpected character"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tokens(source: &str) -> Vec<Tok> {
+        let mut lexer = Lexer::new(source);
+        let mut out = Vec::new();
+        loop {
+            let token = lexer.next_token().expect("lexes");
+            if token.tok == Tok::Eof {
+                return out;
+            }
+            out.push(token.tok);
+        }
+    }
+
+    #[test]
+    fn lexes_numbers_strings_and_punctuators() {
+        assert_eq!(
+            tokens("x >>>= 0x1_0 + .5e1; 'a\\u{1F600}'"),
+            vec![
+                Tok::Ident("x".into()),
+                Tok::Punct(P::UShrAssign),
+                Tok::Number(16.0),
+                Tok::Punct(P::Plus),
+                Tok::Number(5.0),
+                Tok::Punct(P::Semicolon),
+                Tok::Str(vec![0x61, 0xD83D, 0xDE00].into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn records_newlines_for_semicolon_insertion() {
+        let mut lexer = Lexer::new("a /* x\n */ b // c\n c");
+        assert!(!lexer.next_token().expect("a").newline_before);
+        let b = lexer.next_token().expect("b");
+        assert!(b.newline_before);
+        assert_eq!(b.line, 2);
+        assert!(lexer.next_token().expect("c").newline_before);
+    }
+
+    #[test]
+    fn rejects_malformed_input_deterministically() {
+        for source in ["'abc", "1__0", "3in", "/* open", "0x", "1e+"] {
+            let mut lexer = Lexer::new(source);
+            let mut failed = false;
+            for _ in 0..4 {
+                match lexer.next_token() {
+                    Err(_) => {
+                        failed = true;
+                        break;
+                    }
+                    Ok(token) if token.tok == Tok::Eof => break,
+                    Ok(_) => {}
+                }
+            }
+            assert!(failed, "{source}");
+        }
+    }
+}

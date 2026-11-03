@@ -1,0 +1,774 @@
+//! ECMA-262 abstract operations and property access for the interpreter.
+
+use crate::heap::{Atom, Heap, Kind, NO_OBJECT, names};
+use crate::string::{JsStr, number_to_string, parse_array_index, string_to_number};
+use crate::value::{ObjRef, Value};
+use crate::vm::{ADD_TRANSITION, ErrorKind, Exn, Ic, Vm, VmResult};
+
+/// Bounds prototype-chain walks so a corrupted chain cannot spin forever.
+const MAX_PROTO_DEPTH: usize = 100_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Atom(Atom),
+    Index(u32),
+    /// A string key that was never interned, so no object can own it.
+    Absent,
+}
+
+#[must_use]
+pub fn exponentiate(base: f64, exponent: f64) -> f64 {
+    if exponent.is_nan() {
+        return f64::NAN;
+    }
+    if exponent == 0.0 {
+        return 1.0;
+    }
+    if base.abs() == 1.0 && exponent.is_infinite() {
+        return f64::NAN;
+    }
+    base.powf(exponent)
+}
+
+fn index_of_number(number: f64) -> Option<u32> {
+    ((0.0..4_294_967_295.0).contains(&number) && number.fract() == 0.0).then_some(number as u32)
+}
+
+impl Vm {
+    pub fn alloc_string_value(&mut self, string: JsStr) -> VmResult<Value> {
+        Ok(Value::string(self.heap.alloc_string(string)?))
+    }
+
+    /// Returns a cached heap string for short constant text such as `typeof` results.
+    pub fn intern_value(&mut self, text: &'static str) -> VmResult<Value> {
+        if let Some(&(_, value)) = self.common_strings.iter().find(|(name, _)| *name == text) {
+            return Ok(value);
+        }
+        let value = self.alloc_string_value(JsStr::from_str_lossless(text))?;
+        self.common_strings.push((text, value));
+        Ok(value)
+    }
+
+    pub fn is_callable(&self, value: Value) -> bool {
+        value.as_object().is_some_and(|object| {
+            self.heap
+                .object(object)
+                .is_ok_and(|record| matches!(record.kind, Kind::Closure { .. } | Kind::Native(_)))
+        })
+    }
+
+    // ------------------------------------------------------------------ conversions
+
+    pub fn to_boolean(&self, value: Value) -> VmResult<bool> {
+        if let Some(number) = value.as_number() {
+            return Ok(number != 0.0 && !number.is_nan());
+        }
+        if let Some(boolean) = value.as_bool() {
+            return Ok(boolean);
+        }
+        if let Some(string) = value.as_string() {
+            return Ok(!self.heap.string(string)?.is_empty());
+        }
+        Ok(value.as_object().is_some())
+    }
+
+    pub fn coerce_primitive(&mut self, value: Value, prefer_string: bool) -> VmResult<Value> {
+        if value.as_object().is_none() {
+            return Ok(value);
+        }
+        let order = if prefer_string {
+            [names::TO_STRING, names::VALUE_OF]
+        } else {
+            [names::VALUE_OF, names::TO_STRING]
+        };
+        for method in order {
+            let function = self.get_named_uncached(value, method)?;
+            if self.is_callable(function) {
+                let result = self.call_value(function, value, &[])?;
+                if result.as_object().is_none() {
+                    return Ok(result);
+                }
+            }
+        }
+        Err(self.throw_error(ErrorKind::Type, "Cannot convert object to primitive value"))
+    }
+
+    pub fn coerce_number(&mut self, value: Value) -> VmResult<f64> {
+        if let Some(number) = value.as_number() {
+            return Ok(number);
+        }
+        if let Some(boolean) = value.as_bool() {
+            return Ok(if boolean { 1.0 } else { 0.0 });
+        }
+        if value.is_null() {
+            return Ok(0.0);
+        }
+        if let Some(string) = value.as_string() {
+            return Ok(string_to_number(self.heap.string(string)?));
+        }
+        if value.as_object().is_some() {
+            let primitive = self.coerce_primitive(value, false)?;
+            return self.coerce_number(primitive);
+        }
+        Ok(f64::NAN)
+    }
+
+    /// ToString, returning an owned copy of the result's code units.
+    pub fn coerce_js_string(&mut self, value: Value) -> VmResult<JsStr> {
+        if let Some(string) = value.as_string() {
+            return Ok(self.heap.string(string)?.clone());
+        }
+        if let Some(number) = value.as_number() {
+            return Ok(JsStr::from_str_lossless(&number_to_string(number)));
+        }
+        if let Some(boolean) = value.as_bool() {
+            return Ok(JsStr::from_str_lossless(if boolean {
+                "true"
+            } else {
+                "false"
+            }));
+        }
+        if value.is_null() {
+            return Ok(JsStr::from_str_lossless("null"));
+        }
+        if value.as_object().is_some() {
+            let primitive = self.coerce_primitive(value, true)?;
+            return self.coerce_js_string(primitive);
+        }
+        Ok(JsStr::from_str_lossless("undefined"))
+    }
+
+    /// ToString, returning a string value without copying existing strings.
+    pub fn coerce_string_value(&mut self, value: Value) -> VmResult<Value> {
+        if value.as_string().is_some() {
+            return Ok(value);
+        }
+        let string = self.coerce_js_string(value)?;
+        self.alloc_string_value(string)
+    }
+
+    pub fn type_of(&mut self, value: Value) -> VmResult<Value> {
+        let name = if value.is_number() {
+            "number"
+        } else if value.as_string().is_some() {
+            "string"
+        } else if value.as_bool().is_some() {
+            "boolean"
+        } else if value.is_undefined() || value.is_hole() {
+            "undefined"
+        } else if self.is_callable(value) {
+            "function"
+        } else {
+            "object"
+        };
+        self.intern_value(name)
+    }
+
+    // ------------------------------------------------------------------ operators
+
+    pub fn add(&mut self, left: Value, right: Value) -> VmResult<Value> {
+        let left = self.coerce_primitive(left, false)?;
+        let right = self.coerce_primitive(right, false)?;
+        if left.as_string().is_none() && right.as_string().is_none() {
+            let a = self.coerce_number(left)?;
+            let b = self.coerce_number(right)?;
+            return Ok(Value::number(a + b));
+        }
+        let joined = match (left.as_string(), right.as_string()) {
+            (Some(a), Some(b)) => self.heap.string(a)?.concat(self.heap.string(b)?),
+            (Some(a), None) => {
+                let b = self.coerce_js_string(right)?;
+                self.heap.string(a)?.concat(&b)
+            }
+            (None, Some(b)) => {
+                let a = self.coerce_js_string(left)?;
+                a.concat(self.heap.string(b)?)
+            }
+            (None, None) => return Err(Exn::Internal("string concatenation without string")),
+        };
+        self.alloc_string_value(joined)
+    }
+
+    /// IsLessThan: `Some(x < y)`, or `None` when the comparison is undefined (NaN).
+    pub fn less_than(&mut self, x: Value, y: Value, left_first: bool) -> VmResult<Option<bool>> {
+        let (px, py) = if left_first {
+            let px = self.coerce_primitive(x, false)?;
+            (px, self.coerce_primitive(y, false)?)
+        } else {
+            let py = self.coerce_primitive(y, false)?;
+            (self.coerce_primitive(x, false)?, py)
+        };
+        if let (Some(a), Some(b)) = (px.as_string(), py.as_string()) {
+            let ordering = self.heap.string(a)?.cmp_units(self.heap.string(b)?);
+            return Ok(Some(ordering.is_lt()));
+        }
+        let a = self.coerce_number(px)?;
+        let b = self.coerce_number(py)?;
+        if a.is_nan() || b.is_nan() {
+            return Ok(None);
+        }
+        Ok(Some(a < b))
+    }
+
+    pub fn strict_equals(&self, a: Value, b: Value) -> VmResult<bool> {
+        if let (Some(x), Some(y)) = (a.as_number(), b.as_number()) {
+            return Ok(x == y);
+        }
+        if let (Some(x), Some(y)) = (a.as_string(), b.as_string()) {
+            return Ok(x == y || self.heap.string(x)? == self.heap.string(y)?);
+        }
+        Ok(a == b)
+    }
+
+    pub fn loose_equals(&mut self, a: Value, b: Value) -> VmResult<bool> {
+        let mut a = a;
+        let mut b = b;
+        // Each round removes one object or boolean operand, so four rounds always suffice.
+        for _ in 0..4 {
+            let same_type = (a.is_number() && b.is_number())
+                || (a.as_string().is_some() && b.as_string().is_some())
+                || (a.as_bool().is_some() && b.as_bool().is_some())
+                || (a.as_object().is_some() && b.as_object().is_some());
+            if same_type {
+                return self.strict_equals(a, b);
+            }
+            if a.is_nullish() || b.is_nullish() {
+                return Ok(a.is_nullish() && b.is_nullish());
+            }
+            if a.as_bool().is_some() {
+                a = Value::number(self.coerce_number(a)?);
+                continue;
+            }
+            if b.as_bool().is_some() {
+                b = Value::number(self.coerce_number(b)?);
+                continue;
+            }
+            if a.is_number() && b.as_string().is_some() {
+                b = Value::number(self.coerce_number(b)?);
+                continue;
+            }
+            if a.as_string().is_some() && b.is_number() {
+                a = Value::number(self.coerce_number(a)?);
+                continue;
+            }
+            if a.as_object().is_some() {
+                a = self.coerce_primitive(a, false)?;
+                continue;
+            }
+            if b.as_object().is_some() {
+                b = self.coerce_primitive(b, false)?;
+                continue;
+            }
+            return Ok(false);
+        }
+        Ok(false)
+    }
+
+    pub fn instance_of(&mut self, value: Value, constructor: Value) -> VmResult<Value> {
+        if !self.is_callable(constructor) {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Right-hand side of 'instanceof' is not callable",
+            ));
+        }
+        let proto = self.get_named_uncached(constructor, names::PROTOTYPE)?;
+        let Some(proto) = proto.as_object() else {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Function has non-object prototype in instanceof check",
+            ));
+        };
+        let Some(object) = value.as_object() else {
+            return Ok(Value::FALSE);
+        };
+        let mut current = self.heap.object(object)?.proto;
+        for _ in 0..MAX_PROTO_DEPTH {
+            let Some(next) = current.as_object() else {
+                return Ok(Value::FALSE);
+            };
+            if next == proto {
+                return Ok(Value::TRUE);
+            }
+            current = self.heap.object(next)?.proto;
+        }
+        Err(Exn::Internal("prototype chain too long"))
+    }
+
+    pub fn has_property_op(&mut self, key: Value, target: Value) -> VmResult<Value> {
+        let Some(object) = target.as_object() else {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Cannot use 'in' operator to search for a key in a non-object",
+            ));
+        };
+        let key = self.property_key(key, false)?;
+        let mut current = Some(object);
+        for _ in 0..MAX_PROTO_DEPTH {
+            let Some(handle) = current else {
+                return Ok(Value::FALSE);
+            };
+            if self.has_own(handle, key)? {
+                return Ok(Value::TRUE);
+            }
+            current = self.heap.object(handle)?.proto.as_object();
+        }
+        Err(Exn::Internal("prototype chain too long"))
+    }
+
+    // ------------------------------------------------------------------ property keys
+
+    /// ToPropertyKey. With `intern`, unseen string keys are added to the atom table.
+    pub fn property_key(&mut self, key: Value, intern: bool) -> VmResult<Key> {
+        if let Some(number) = key.as_number() {
+            if let Some(index) = index_of_number(number) {
+                return Ok(Key::Index(index));
+            }
+        }
+        let key = if key.as_string().is_some() {
+            key
+        } else {
+            let primitive = self.coerce_primitive(key, true)?;
+            self.coerce_string_value(primitive)?
+        };
+        let handle = key
+            .as_string()
+            .ok_or(Exn::Internal("property key is not a string"))?;
+        let string = self.heap.string(handle)?;
+        if let Some(index) = parse_array_index(string) {
+            return Ok(Key::Index(index));
+        }
+        if let Some(atom) = self.heap.atoms.lookup(string) {
+            return Ok(Key::Atom(atom));
+        }
+        if !intern {
+            return Ok(Key::Absent);
+        }
+        let owned = string.clone();
+        Ok(Key::Atom(self.heap.atoms.intern(owned)))
+    }
+
+    fn index_atom(&mut self, index: u32, intern: bool) -> Option<Atom> {
+        let text = JsStr::from_str_lossless(&index.to_string());
+        if intern {
+            Some(self.heap.atoms.intern(text))
+        } else {
+            self.heap.atoms.lookup(&text)
+        }
+    }
+
+    pub fn has_own(&mut self, handle: ObjRef, key: Key) -> VmResult<bool> {
+        let object = *self.heap.object(handle)?;
+        match key {
+            Key::Index(index) => {
+                if self.heap.element(&object, index)?.is_some() {
+                    return Ok(true);
+                }
+                Ok(match self.index_atom(index, false) {
+                    Some(atom) => self.heap.own_slot(&object, atom).is_some(),
+                    None => false,
+                })
+            }
+            Key::Atom(atom) => Ok(self.heap.own_slot(&object, atom).is_some()
+                || (atom == names::LENGTH && object.kind == Kind::Array)
+                || (atom == names::PROTOTYPE && self.lazy_prototype_applies(&object))),
+            Key::Absent => Ok(false),
+        }
+    }
+
+    fn lazy_prototype_applies(&self, object: &crate::heap::Object) -> bool {
+        match object.kind {
+            Kind::Closure { code, .. } => self
+                .codes
+                .get(code as usize)
+                .is_some_and(|code| !code.is_arrow),
+            _ => false,
+        }
+    }
+
+    /// Properties that exist without a slot: array `length` and a function's lazily created
+    /// `prototype` object.
+    fn special_own(&mut self, handle: ObjRef, atom: Atom) -> VmResult<Option<Value>> {
+        let object = *self.heap.object(handle)?;
+        if atom == names::LENGTH && object.kind == Kind::Array {
+            return Ok(Some(Value::number(f64::from(Heap::element_len(&object)))));
+        }
+        if atom == names::PROTOTYPE && self.lazy_prototype_applies(&object) {
+            let proto = self
+                .heap
+                .alloc_object(Value::object(self.realm.object_proto), Kind::Ordinary)?;
+            self.heap
+                .add_property(proto, names::CONSTRUCTOR, Value::object(handle))?;
+            self.heap
+                .add_property(handle, names::PROTOTYPE, Value::object(proto))?;
+            return Ok(Some(Value::object(proto)));
+        }
+        Ok(None)
+    }
+
+    fn primitive_proto(&mut self, target: Value, atom: Option<Atom>) -> VmResult<ObjRef> {
+        if target.is_nullish() {
+            let property = atom.map(|atom| self.atom_text(atom)).unwrap_or_default();
+            let kind = if target.is_null() {
+                "null"
+            } else {
+                "undefined"
+            };
+            let message = format!("Cannot read properties of {kind} (reading '{property}')");
+            return Err(self.throw_error(ErrorKind::Type, &message));
+        }
+        Ok(if target.as_string().is_some() {
+            self.realm.string_proto
+        } else {
+            self.realm.object_proto
+        })
+    }
+
+    // ------------------------------------------------------------------ named get
+
+    #[inline]
+    pub fn get_named_cached(&self, target: Value, code: usize, ic: u16) -> Option<Value> {
+        let object = target.as_object()?;
+        let record = self.heap.object(object).ok()?;
+        let entry = *self.feedback.get(code)?.get(usize::from(ic))?;
+        if entry.shape != record.shape {
+            return None;
+        }
+        match entry.holder {
+            NO_OBJECT => self.heap.slot_value(record, entry.slot).ok(),
+            ADD_TRANSITION => None,
+            holder => {
+                if record.proto != Value::object(ObjRef(holder)) {
+                    return None;
+                }
+                let holder = self.heap.object(ObjRef(holder)).ok()?;
+                if holder.shape != entry.holder_shape {
+                    return None;
+                }
+                self.heap.slot_value(holder, entry.slot).ok()
+            }
+        }
+    }
+
+    fn update_ic(&mut self, code: usize, ic: u16, entry: Ic) {
+        if let Some(slot) = self
+            .feedback
+            .get_mut(code)
+            .and_then(|entries| entries.get_mut(usize::from(ic)))
+        {
+            *slot = entry;
+        }
+    }
+
+    pub fn get_named(
+        &mut self,
+        target: Value,
+        atom: Atom,
+        code: usize,
+        ic: u16,
+    ) -> VmResult<Value> {
+        self.get_named_with(target, atom, Some((code, ic)))
+    }
+
+    pub fn get_named_uncached(&mut self, target: Value, atom: Atom) -> VmResult<Value> {
+        self.get_named_with(target, atom, None)
+    }
+
+    fn get_named_with(
+        &mut self,
+        target: Value,
+        atom: Atom,
+        site: Option<(usize, u16)>,
+    ) -> VmResult<Value> {
+        let start = match target.as_object() {
+            Some(object) => object,
+            None => {
+                if let Some(string) = target.as_string() {
+                    if atom == names::LENGTH {
+                        let length = self.heap.string(string)?.len();
+                        return Ok(Value::number(length as f64));
+                    }
+                }
+                let proto = self.primitive_proto(target, Some(atom))?;
+                return self.get_named_with(Value::object(proto), atom, None);
+            }
+        };
+        let receiver = *self.heap.object(start)?;
+        let mut current = start;
+        for depth in 0..MAX_PROTO_DEPTH {
+            let record = *self.heap.object(current)?;
+            if let Some(slot) = self.heap.own_slot(&record, atom) {
+                let value = self.heap.slot_value(&record, slot)?;
+                if let Some((code, ic)) = site {
+                    if Heap::cacheable_shape(receiver.shape) && Heap::cacheable_shape(record.shape)
+                    {
+                        if depth == 0 {
+                            self.update_ic(
+                                code,
+                                ic,
+                                Ic {
+                                    shape: receiver.shape,
+                                    slot,
+                                    holder: NO_OBJECT,
+                                    holder_shape: u32::MAX,
+                                },
+                            );
+                        } else if depth == 1 {
+                            self.update_ic(
+                                code,
+                                ic,
+                                Ic {
+                                    shape: receiver.shape,
+                                    slot,
+                                    holder: current.0,
+                                    holder_shape: record.shape,
+                                },
+                            );
+                        }
+                    }
+                }
+                return Ok(value);
+            }
+            if let Some(value) = self.special_own(current, atom)? {
+                return Ok(value);
+            }
+            match record.proto.as_object() {
+                Some(next) => current = next,
+                None => return Ok(Value::UNDEFINED),
+            }
+        }
+        Err(Exn::Internal("prototype chain too long"))
+    }
+
+    pub fn get_global(
+        &mut self,
+        global: ObjRef,
+        atom: Atom,
+        code: usize,
+        ic: u16,
+    ) -> VmResult<Option<Value>> {
+        let target = Value::object(global);
+        if let Some(value) = self.get_named_cached(target, code, ic) {
+            return Ok(Some(value));
+        }
+        let mut current = Some(global);
+        for _ in 0..MAX_PROTO_DEPTH {
+            let Some(handle) = current else {
+                return Ok(None);
+            };
+            if self.has_own(handle, Key::Atom(atom))? {
+                return self.get_named(target, atom, code, ic).map(Some);
+            }
+            current = self.heap.object(handle)?.proto.as_object();
+        }
+        Err(Exn::Internal("prototype chain too long"))
+    }
+
+    // ------------------------------------------------------------------ named set
+
+    #[inline]
+    pub fn set_named_cached(&mut self, target: Value, value: Value, code: usize, ic: u16) -> bool {
+        let Some(object) = target.as_object() else {
+            return false;
+        };
+        let Some(entry) = self
+            .feedback
+            .get(code)
+            .and_then(|entries| entries.get(usize::from(ic)))
+            .copied()
+        else {
+            return false;
+        };
+        let Ok(record) = self.heap.object(object) else {
+            return false;
+        };
+        if entry.shape != record.shape {
+            return false;
+        }
+        match entry.holder {
+            NO_OBJECT => self.heap.set_slot_value(object, entry.slot, value).is_ok(),
+            ADD_TRANSITION => {
+                self.heap
+                    .try_cached_add(object, entry.holder_shape, entry.slot, value)
+            }
+            _ => false,
+        }
+    }
+
+    pub fn set_named(
+        &mut self,
+        target: Value,
+        atom: Atom,
+        value: Value,
+        code: usize,
+        ic: u16,
+    ) -> VmResult<()> {
+        self.set_named_with(target, atom, value, Some((code, ic)))
+    }
+
+    pub fn set_named_with(
+        &mut self,
+        target: Value,
+        atom: Atom,
+        value: Value,
+        site: Option<(usize, u16)>,
+    ) -> VmResult<()> {
+        let Some(object) = target.as_object() else {
+            if target.is_nullish() {
+                let kind = if target.is_null() {
+                    "null"
+                } else {
+                    "undefined"
+                };
+                let message = format!(
+                    "Cannot set properties of {kind} (setting '{}')",
+                    self.atom_text(atom)
+                );
+                return Err(self.throw_error(ErrorKind::Type, &message));
+            }
+            return Ok(());
+        };
+        let record = *self.heap.object(object)?;
+        if let Some(slot) = self.heap.own_slot(&record, atom) {
+            self.heap.set_slot_value(object, slot, value)?;
+            if let Some((code, ic)) = site {
+                if Heap::cacheable_shape(record.shape) {
+                    self.update_ic(
+                        code,
+                        ic,
+                        Ic {
+                            shape: record.shape,
+                            slot,
+                            holder: NO_OBJECT,
+                            holder_shape: u32::MAX,
+                        },
+                    );
+                }
+            }
+            return Ok(());
+        }
+        if atom == names::LENGTH && record.kind == Kind::Array {
+            return self.set_array_length(object, value);
+        }
+        let (old_shape, slot) = self.heap.add_property(object, atom, value)?;
+        let new_shape = self.heap.object(object)?.shape;
+        if let Some((code, ic)) = site {
+            if Heap::cacheable_shape(old_shape) && Heap::cacheable_shape(new_shape) {
+                self.update_ic(
+                    code,
+                    ic,
+                    Ic {
+                        shape: old_shape,
+                        slot,
+                        holder: ADD_TRANSITION,
+                        holder_shape: new_shape,
+                    },
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn set_array_length(&mut self, array: ObjRef, value: Value) -> VmResult<()> {
+        let number = self.coerce_number(value)?;
+        let Some(length) =
+            index_of_number(number).or((number == 4_294_967_295.0).then_some(u32::MAX))
+        else {
+            return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
+        };
+        let current = Heap::element_len(self.heap.object(array)?);
+        if length < current {
+            self.heap.truncate_elements(array, length)?;
+        } else if length > current && !self.heap.set_element(array, length - 1, Value::HOLE)? {
+            return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------ keyed access
+
+    pub fn get_keyed(&mut self, target: Value, key: Value) -> VmResult<Value> {
+        if let (Some(object), Some(number)) = (target.as_object(), key.as_number()) {
+            if let Some(index) = index_of_number(number) {
+                let record = *self.heap.object(object)?;
+                if let Some(value) = self.heap.element(&record, index)? {
+                    return Ok(value);
+                }
+            }
+        }
+        let key = self.property_key(key, false)?;
+        self.get_by_key(target, key)
+    }
+
+    pub fn get_by_key(&mut self, target: Value, key: Key) -> VmResult<Value> {
+        match key {
+            Key::Atom(atom) => self.get_named_uncached(target, atom),
+            Key::Absent => {
+                if target.as_object().is_none() {
+                    self.primitive_proto(target, None)?;
+                }
+                Ok(Value::UNDEFINED)
+            }
+            Key::Index(index) => {
+                if let Some(string) = target.as_string() {
+                    let unit = self.heap.string(string)?.unit(index as usize);
+                    return match unit {
+                        Some(unit) => self.alloc_string_value(JsStr::from_units(&[unit])),
+                        None => Ok(Value::UNDEFINED),
+                    };
+                }
+                let start = match target.as_object() {
+                    Some(object) => object,
+                    None => self.primitive_proto(target, None)?,
+                };
+                let atom = self.index_atom(index, false);
+                let mut current = Some(start);
+                for _ in 0..MAX_PROTO_DEPTH {
+                    let Some(handle) = current else {
+                        return Ok(Value::UNDEFINED);
+                    };
+                    let record = *self.heap.object(handle)?;
+                    if let Some(value) = self.heap.element(&record, index)? {
+                        return Ok(value);
+                    }
+                    if let Some(atom) = atom {
+                        if let Some(slot) = self.heap.own_slot(&record, atom) {
+                            return Ok(self.heap.slot_value(&record, slot)?);
+                        }
+                    }
+                    current = record.proto.as_object();
+                }
+                Err(Exn::Internal("prototype chain too long"))
+            }
+        }
+    }
+
+    pub fn set_keyed(&mut self, target: Value, key: Value, value: Value) -> VmResult<()> {
+        if target.is_nullish() {
+            let kind = if target.is_null() {
+                "null"
+            } else {
+                "undefined"
+            };
+            let message = format!("Cannot set properties of {kind}");
+            return Err(self.throw_error(ErrorKind::Type, &message));
+        }
+        let key = self.property_key(key, true)?;
+        let Some(object) = target.as_object() else {
+            return Ok(());
+        };
+        match key {
+            Key::Index(index) => {
+                if !self.heap.set_element(object, index, value)? {
+                    // Too sparse for dense elements: keep it as a named property.
+                    let atom = self
+                        .index_atom(index, true)
+                        .ok_or(Exn::Internal("index atom"))?;
+                    self.set_named_with(target, atom, value, None)?;
+                }
+                Ok(())
+            }
+            Key::Atom(atom) => self.set_named_with(target, atom, value, None),
+            Key::Absent => Err(Exn::Internal("interned key reported absent")),
+        }
+    }
+}

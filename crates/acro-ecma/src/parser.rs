@@ -1,0 +1,1196 @@
+//! Recursive-descent parser with an explicit nesting budget.
+//!
+//! Every recursive production charges one unit of `depth`, so hostile nesting produces a
+//! deterministic `SyntaxError` instead of exhausting the native stack.
+
+use std::rc::Rc;
+
+use crate::ast::{
+    BinOp, DeclKind, Declarator, Expr, ForInit, FunctionNode, LogicOp, Name, Pos, PropKey, Stmt,
+    UnaryOp,
+};
+use crate::error::{SourceError, SourceErrorKind};
+use crate::lexer::{Kw, Lexer, P, Tok, Token};
+use crate::string::number_to_string;
+
+/// Native-stack budget for one recursive parse or compile, measured from its entry point.
+pub const MAX_RECURSION_STACK_BYTES: usize = 768 * 1024;
+
+/// Bounds recursion by native stack bytes as well as by nesting count, because frame sizes
+/// differ widely between build profiles. Only addresses are compared; nothing is dereferenced.
+#[derive(Clone, Copy)]
+pub struct StackGuard {
+    base: usize,
+}
+
+impl StackGuard {
+    #[inline(never)]
+    #[must_use]
+    pub fn here() -> Self {
+        let marker = 0_u8;
+        Self {
+            base: core::ptr::from_ref(&marker) as usize,
+        }
+    }
+
+    #[inline(never)]
+    #[must_use]
+    pub fn exhausted(self) -> bool {
+        let marker = 0_u8;
+        let here = core::ptr::from_ref(&marker) as usize;
+        here.abs_diff(self.base) > MAX_RECURSION_STACK_BYTES
+    }
+}
+
+pub const MAX_NESTING_DEPTH: u32 = 256;
+
+pub struct Parser {
+    tokens: Vec<Token>,
+    index: usize,
+    depth: u32,
+    stack: StackGuard,
+    in_function: bool,
+    loop_depth: u32,
+    labels: Vec<Name>,
+}
+
+type PResult<T> = Result<T, SourceError>;
+
+fn kw_text(keyword: Kw) -> &'static str {
+    match keyword {
+        Kw::Break => "break",
+        Kw::Case => "case",
+        Kw::Catch => "catch",
+        Kw::Class => "class",
+        Kw::Const => "const",
+        Kw::Continue => "continue",
+        Kw::Debugger => "debugger",
+        Kw::Default => "default",
+        Kw::Delete => "delete",
+        Kw::Do => "do",
+        Kw::Else => "else",
+        Kw::Export => "export",
+        Kw::Extends => "extends",
+        Kw::False => "false",
+        Kw::Finally => "finally",
+        Kw::For => "for",
+        Kw::Function => "function",
+        Kw::If => "if",
+        Kw::Import => "import",
+        Kw::In => "in",
+        Kw::Instanceof => "instanceof",
+        Kw::Let => "let",
+        Kw::New => "new",
+        Kw::Null => "null",
+        Kw::Return => "return",
+        Kw::Super => "super",
+        Kw::Switch => "switch",
+        Kw::This => "this",
+        Kw::Throw => "throw",
+        Kw::True => "true",
+        Kw::Try => "try",
+        Kw::Typeof => "typeof",
+        Kw::Var => "var",
+        Kw::Void => "void",
+        Kw::While => "while",
+        Kw::With => "with",
+        Kw::Yield => "yield",
+    }
+}
+
+fn binary_precedence(tok: &Tok, allow_in: bool) -> Option<(u8, BinOp)> {
+    let Tok::Punct(punct) = tok else {
+        return match tok {
+            Tok::Keyword(Kw::Instanceof) => Some((7, BinOp::InstanceOf)),
+            Tok::Keyword(Kw::In) if allow_in => Some((7, BinOp::In)),
+            _ => None,
+        };
+    };
+    Some(match punct {
+        P::Pipe => (3, BinOp::BitOr),
+        P::Caret => (4, BinOp::BitXor),
+        P::Amp => (5, BinOp::BitAnd),
+        P::EqEq => (6, BinOp::Eq),
+        P::NotEq => (6, BinOp::Ne),
+        P::EqEqEq => (6, BinOp::StrictEq),
+        P::NotEqEq => (6, BinOp::StrictNe),
+        P::Lt => (7, BinOp::Lt),
+        P::Gt => (7, BinOp::Gt),
+        P::Le => (7, BinOp::Le),
+        P::Ge => (7, BinOp::Ge),
+        P::Shl => (8, BinOp::Shl),
+        P::Shr => (8, BinOp::Shr),
+        P::UShr => (8, BinOp::UShr),
+        P::Plus => (9, BinOp::Add),
+        P::Minus => (9, BinOp::Sub),
+        P::Star => (10, BinOp::Mul),
+        P::Slash => (10, BinOp::Div),
+        P::Percent => (10, BinOp::Mod),
+        P::StarStar => (11, BinOp::Exp),
+        _ => return None,
+    })
+}
+
+fn assignment_operator(punct: P) -> Option<Option<BinOp>> {
+    Some(match punct {
+        P::Assign => None,
+        P::PlusAssign => Some(BinOp::Add),
+        P::MinusAssign => Some(BinOp::Sub),
+        P::StarAssign => Some(BinOp::Mul),
+        P::SlashAssign => Some(BinOp::Div),
+        P::PercentAssign => Some(BinOp::Mod),
+        P::StarStarAssign => Some(BinOp::Exp),
+        P::ShlAssign => Some(BinOp::Shl),
+        P::ShrAssign => Some(BinOp::Shr),
+        P::UShrAssign => Some(BinOp::UShr),
+        P::AmpAssign => Some(BinOp::BitAnd),
+        P::PipeAssign => Some(BinOp::BitOr),
+        P::CaretAssign => Some(BinOp::BitXor),
+        _ => return None,
+    })
+}
+
+fn is_assignment_target(expr: &Expr) -> bool {
+    matches!(expr, Expr::Ident(..) | Expr::Member(..) | Expr::Index(..))
+}
+
+impl Parser {
+    pub fn new(source: &str) -> PResult<Self> {
+        let mut lexer = Lexer::new(source);
+        let mut tokens = Vec::new();
+        loop {
+            let token = lexer.next_token()?;
+            let end = token.tok == Tok::Eof;
+            tokens.push(token);
+            if end {
+                break;
+            }
+        }
+        Ok(Self {
+            tokens,
+            index: 0,
+            depth: 0,
+            stack: StackGuard::here(),
+            in_function: false,
+            loop_depth: 0,
+            labels: Vec::new(),
+        })
+    }
+
+    pub fn parse_script(mut self) -> PResult<Vec<Stmt>> {
+        self.stack = StackGuard::here();
+        let mut body = Vec::new();
+        while !self.at(&Tok::Eof) {
+            body.push(self.statement()?);
+        }
+        Ok(body)
+    }
+
+    fn current(&self) -> &Token {
+        let last = self.tokens.len().saturating_sub(1);
+        &self.tokens[self.index.min(last)]
+    }
+
+    fn peek_tok(&self, offset: usize) -> &Tok {
+        let last = self.tokens.len().saturating_sub(1);
+        &self.tokens[(self.index + offset).min(last)].tok
+    }
+
+    fn pos(&self) -> Pos {
+        let token = self.current();
+        Pos {
+            line: token.line,
+            column: token.column,
+            offset: token.start,
+        }
+    }
+
+    fn at(&self, tok: &Tok) -> bool {
+        &self.current().tok == tok
+    }
+
+    fn at_punct(&self, punct: P) -> bool {
+        self.current().tok == Tok::Punct(punct)
+    }
+
+    fn at_kw(&self, keyword: Kw) -> bool {
+        self.current().tok == Tok::Keyword(keyword)
+    }
+
+    fn advance(&mut self) -> Token {
+        let token = self.current().clone();
+        if self.index < self.tokens.len() - 1 {
+            self.index += 1;
+        }
+        token
+    }
+
+    fn eat_punct(&mut self, punct: P) -> bool {
+        if self.at_punct(punct) {
+            self.advance();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn error_at(&self, kind: SourceErrorKind, message: &'static str) -> SourceError {
+        let token = self.current();
+        SourceError {
+            kind,
+            message,
+            line: token.line,
+            column: token.column,
+        }
+    }
+
+    fn syntax(&self, message: &'static str) -> SourceError {
+        self.error_at(SourceErrorKind::Syntax, message)
+    }
+
+    fn unsupported(&self, message: &'static str) -> SourceError {
+        self.error_at(SourceErrorKind::Unsupported, message)
+    }
+
+    fn expect_punct(&mut self, punct: P, message: &'static str) -> PResult<()> {
+        if self.eat_punct(punct) {
+            Ok(())
+        } else {
+            Err(self.syntax(message))
+        }
+    }
+
+    fn enter(&mut self) -> PResult<()> {
+        self.depth += 1;
+        if self.depth > MAX_NESTING_DEPTH || self.stack.exhausted() {
+            return Err(self.syntax("nesting too deep"));
+        }
+        Ok(())
+    }
+
+    fn leave(&mut self) {
+        self.depth -= 1;
+    }
+
+    fn consume_semicolon(&mut self) -> PResult<()> {
+        if self.eat_punct(P::Semicolon) {
+            return Ok(());
+        }
+        if self.at_punct(P::RBrace) || self.at(&Tok::Eof) || self.current().newline_before {
+            return Ok(());
+        }
+        Err(self.syntax("expected ';'"))
+    }
+
+    fn identifier(&mut self) -> PResult<(Name, Pos)> {
+        let pos = self.pos();
+        match &self.current().tok {
+            Tok::Ident(name) => {
+                let name: Name = Rc::from(&**name);
+                self.advance();
+                Ok((name, pos))
+            }
+            _ => Err(self.syntax("expected identifier")),
+        }
+    }
+
+    fn property_name(&mut self) -> PResult<Name> {
+        let name: Name = match &self.current().tok {
+            Tok::Ident(name) => Rc::from(&**name),
+            Tok::Keyword(keyword) => Rc::from(kw_text(*keyword)),
+            Tok::Punct(P::Hash) => return Err(self.unsupported("private names")),
+            _ => return Err(self.syntax("expected property name")),
+        };
+        self.advance();
+        Ok(name)
+    }
+
+    // ---------------------------------------------------------------- statements
+
+    fn statement(&mut self) -> PResult<Stmt> {
+        self.enter()?;
+        let result = self.statement_inner();
+        self.leave();
+        result
+    }
+
+    fn statement_inner(&mut self) -> PResult<Stmt> {
+        let tok = self.current().tok.clone();
+        match tok {
+            Tok::Punct(P::LBrace) => Ok(Stmt::Block(self.block()?)),
+            Tok::Punct(P::Semicolon) => {
+                self.advance();
+                Ok(Stmt::Empty)
+            }
+            Tok::Keyword(Kw::Var) => self.declaration_statement(DeclKind::Var),
+            Tok::Keyword(Kw::Let) => self.declaration_statement(DeclKind::Let),
+            Tok::Keyword(Kw::Const) => self.declaration_statement(DeclKind::Const),
+            Tok::Keyword(Kw::Function) => {
+                let function = self.function(false)?;
+                if function.name.is_none() {
+                    return Err(self.syntax("function declaration requires a name"));
+                }
+                Ok(Stmt::Function(function))
+            }
+            Tok::Keyword(Kw::If) => {
+                self.advance();
+                self.expect_punct(P::LParen, "expected '(' after if")?;
+                let test = self.expression(true)?;
+                self.expect_punct(P::RParen, "expected ')'")?;
+                let consequent = Box::new(self.statement()?);
+                let alternate = if self.at_kw(Kw::Else) {
+                    self.advance();
+                    Some(Box::new(self.statement()?))
+                } else {
+                    None
+                };
+                Ok(Stmt::If(test, consequent, alternate))
+            }
+            Tok::Keyword(Kw::While) => {
+                self.advance();
+                self.expect_punct(P::LParen, "expected '(' after while")?;
+                let test = self.expression(true)?;
+                self.expect_punct(P::RParen, "expected ')'")?;
+                let body = self.loop_body()?;
+                Ok(Stmt::While(test, Box::new(body)))
+            }
+            Tok::Keyword(Kw::Do) => {
+                self.advance();
+                let body = self.loop_body()?;
+                if !self.at_kw(Kw::While) {
+                    return Err(self.syntax("expected 'while'"));
+                }
+                self.advance();
+                self.expect_punct(P::LParen, "expected '('")?;
+                let test = self.expression(true)?;
+                self.expect_punct(P::RParen, "expected ')'")?;
+                self.eat_punct(P::Semicolon);
+                Ok(Stmt::DoWhile(Box::new(body), test))
+            }
+            Tok::Keyword(Kw::For) => self.for_statement(),
+            Tok::Keyword(Kw::Return) => {
+                if !self.in_function {
+                    return Err(self.syntax("return outside function"));
+                }
+                self.advance();
+                let value = if self.at_punct(P::Semicolon)
+                    || self.at_punct(P::RBrace)
+                    || self.at(&Tok::Eof)
+                    || self.current().newline_before
+                {
+                    None
+                } else {
+                    Some(self.expression(true)?)
+                };
+                self.consume_semicolon()?;
+                Ok(Stmt::Return(value))
+            }
+            Tok::Keyword(Kw::Break | Kw::Continue) => {
+                let is_break = matches!(tok, Tok::Keyword(Kw::Break));
+                let pos = self.pos();
+                self.advance();
+                let label = match &self.current().tok {
+                    Tok::Ident(name) if !self.current().newline_before => {
+                        let name: Name = Rc::from(&**name);
+                        if !self.labels.contains(&name) {
+                            return Err(self.syntax("undefined label"));
+                        }
+                        self.advance();
+                        Some(name)
+                    }
+                    _ => None,
+                };
+                if label.is_none() && self.loop_depth == 0 && (!is_break || self.labels.is_empty())
+                {
+                    return Err(self.syntax(if is_break {
+                        "illegal break statement"
+                    } else {
+                        "illegal continue statement"
+                    }));
+                }
+                self.consume_semicolon()?;
+                Ok(if is_break {
+                    Stmt::Break(label, pos)
+                } else {
+                    Stmt::Continue(label, pos)
+                })
+            }
+            Tok::Keyword(Kw::Throw) => {
+                self.advance();
+                if self.current().newline_before {
+                    return Err(self.syntax("illegal newline after throw"));
+                }
+                let value = self.expression(true)?;
+                self.consume_semicolon()?;
+                Ok(Stmt::Throw(value))
+            }
+            Tok::Keyword(Kw::Try) => self.try_statement(),
+            Tok::Keyword(Kw::Debugger) => {
+                self.advance();
+                self.consume_semicolon()?;
+                Ok(Stmt::Empty)
+            }
+            Tok::Keyword(Kw::Class) => Err(self.unsupported("class declarations")),
+            Tok::Keyword(Kw::Switch) => Err(self.unsupported("switch statements")),
+            Tok::Keyword(Kw::With) => Err(self.unsupported("with statements")),
+            Tok::Keyword(Kw::Import | Kw::Export) => Err(self.unsupported("modules")),
+            Tok::Ident(name) if *self.peek_tok(1) == Tok::Punct(P::Colon) => {
+                let name: Name = Rc::from(&*name);
+                self.advance();
+                self.advance();
+                self.labels.push(Rc::clone(&name));
+                let body = self.statement();
+                self.labels.pop();
+                Ok(Stmt::Labeled(name, Box::new(body?)))
+            }
+            _ => {
+                let expr = self.expression(true)?;
+                self.consume_semicolon()?;
+                Ok(Stmt::Expr(expr))
+            }
+        }
+    }
+
+    fn loop_body(&mut self) -> PResult<Stmt> {
+        self.loop_depth += 1;
+        let body = self.statement();
+        self.loop_depth -= 1;
+        body
+    }
+
+    fn block(&mut self) -> PResult<Vec<Stmt>> {
+        self.expect_punct(P::LBrace, "expected '{'")?;
+        let mut body = Vec::new();
+        while !self.at_punct(P::RBrace) {
+            if self.at(&Tok::Eof) {
+                return Err(self.syntax("expected '}'"));
+            }
+            body.push(self.statement()?);
+        }
+        self.advance();
+        Ok(body)
+    }
+
+    fn declarators(&mut self, kind: DeclKind, allow_in: bool) -> PResult<Vec<Declarator>> {
+        let mut declarators = Vec::new();
+        loop {
+            if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
+                return Err(self.unsupported("destructuring declarations"));
+            }
+            let (name, pos) = self.identifier()?;
+            let init = if self.eat_punct(P::Assign) {
+                Some(self.assignment(allow_in)?)
+            } else {
+                None
+            };
+            declarators.push(Declarator { name, init, pos });
+            if !self.eat_punct(P::Comma) {
+                break;
+            }
+        }
+        if kind == DeclKind::Const && allow_in && declarators.iter().any(|d| d.init.is_none()) {
+            return Err(self.syntax("missing initializer in const declaration"));
+        }
+        Ok(declarators)
+    }
+
+    fn declaration_statement(&mut self, kind: DeclKind) -> PResult<Stmt> {
+        self.advance();
+        let declarators = self.declarators(kind, true)?;
+        self.consume_semicolon()?;
+        Ok(Stmt::Decl(kind, declarators))
+    }
+
+    fn for_statement(&mut self) -> PResult<Stmt> {
+        self.advance();
+        if self.at(&Tok::Ident("await".into())) {
+            return Err(self.unsupported("for await"));
+        }
+        self.expect_punct(P::LParen, "expected '(' after for")?;
+        let init = match self.current().tok {
+            Tok::Punct(P::Semicolon) => None,
+            Tok::Keyword(keyword @ (Kw::Var | Kw::Let | Kw::Const)) => {
+                self.advance();
+                let kind = match keyword {
+                    Kw::Var => DeclKind::Var,
+                    Kw::Let => DeclKind::Let,
+                    _ => DeclKind::Const,
+                };
+                let declarators = self.declarators(kind, false)?;
+                if self.at_kw(Kw::In) || self.at(&Tok::Ident("of".into())) {
+                    return Err(self.unsupported("for-in and for-of loops"));
+                }
+                if kind == DeclKind::Const && declarators.iter().any(|d| d.init.is_none()) {
+                    return Err(self.syntax("missing initializer in const declaration"));
+                }
+                Some(ForInit::Decl(kind, declarators))
+            }
+            _ => {
+                let expr = self.expression(false)?;
+                if self.at_kw(Kw::In) || self.at(&Tok::Ident("of".into())) {
+                    return Err(self.unsupported("for-in and for-of loops"));
+                }
+                Some(ForInit::Expr(expr))
+            }
+        };
+        self.expect_punct(P::Semicolon, "expected ';' in for")?;
+        let test = if self.at_punct(P::Semicolon) {
+            None
+        } else {
+            Some(self.expression(true)?)
+        };
+        self.expect_punct(P::Semicolon, "expected ';' in for")?;
+        let update = if self.at_punct(P::RParen) {
+            None
+        } else {
+            Some(self.expression(true)?)
+        };
+        self.expect_punct(P::RParen, "expected ')' in for")?;
+        let body = self.loop_body()?;
+        Ok(Stmt::For {
+            init,
+            test,
+            update,
+            body: Box::new(body),
+        })
+    }
+
+    fn try_statement(&mut self) -> PResult<Stmt> {
+        self.advance();
+        let block = self.block()?;
+        if !self.at_kw(Kw::Catch) {
+            if self.at_kw(Kw::Finally) {
+                return Err(self.unsupported("finally blocks"));
+            }
+            return Err(self.syntax("expected catch"));
+        }
+        self.advance();
+        let param = if self.eat_punct(P::LParen) {
+            if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
+                return Err(self.unsupported("destructuring catch parameters"));
+            }
+            let param = self.identifier()?;
+            self.expect_punct(P::RParen, "expected ')'")?;
+            Some(param)
+        } else {
+            None
+        };
+        let handler = self.block()?;
+        if self.at_kw(Kw::Finally) {
+            return Err(self.unsupported("finally blocks"));
+        }
+        Ok(Stmt::Try {
+            block,
+            param,
+            handler,
+        })
+    }
+
+    fn function_body(&mut self) -> PResult<Vec<Stmt>> {
+        let saved = (
+            self.in_function,
+            self.loop_depth,
+            core::mem::take(&mut self.labels),
+        );
+        self.in_function = true;
+        self.loop_depth = 0;
+        let body = self.block();
+        self.in_function = saved.0;
+        self.loop_depth = saved.1;
+        self.labels = saved.2;
+        body
+    }
+
+    fn parameters(&mut self) -> PResult<Vec<(Name, Pos)>> {
+        self.expect_punct(P::LParen, "expected '('")?;
+        let mut params = Vec::new();
+        while !self.at_punct(P::RParen) {
+            if self.at_punct(P::Ellipsis) {
+                return Err(self.unsupported("rest parameters"));
+            }
+            if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
+                return Err(self.unsupported("destructuring parameters"));
+            }
+            params.push(self.identifier()?);
+            if self.at_punct(P::Assign) {
+                return Err(self.unsupported("default parameters"));
+            }
+            if !self.eat_punct(P::Comma) {
+                break;
+            }
+        }
+        self.expect_punct(P::RParen, "expected ')'")?;
+        Ok(params)
+    }
+
+    fn function(&mut self, expression: bool) -> PResult<Rc<FunctionNode>> {
+        let pos = self.pos();
+        self.advance();
+        if self.at_punct(P::Star) {
+            return Err(self.unsupported("generator functions"));
+        }
+        let name = match &self.current().tok {
+            Tok::Ident(_) => Some(self.identifier()?.0),
+            _ if expression => None,
+            _ => return Err(self.syntax("expected function name")),
+        };
+        let params = self.parameters()?;
+        let body = self.function_body()?;
+        Ok(Rc::new(FunctionNode {
+            self_binding: expression && name.is_some(),
+            name,
+            params,
+            body,
+            is_arrow: false,
+            pos,
+        }))
+    }
+
+    fn arrow_function(&mut self, params: Vec<(Name, Pos)>, pos: Pos) -> PResult<Expr> {
+        self.expect_punct(P::Arrow, "expected '=>'")?;
+        let body = if self.at_punct(P::LBrace) {
+            self.function_body()?
+        } else {
+            let saved = self.in_function;
+            self.in_function = true;
+            let value = self.assignment(true);
+            self.in_function = saved;
+            vec![Stmt::Return(Some(value?))]
+        };
+        Ok(Expr::Function(Rc::new(FunctionNode {
+            name: None,
+            params,
+            body,
+            is_arrow: true,
+            self_binding: false,
+            pos,
+        })))
+    }
+
+    // ---------------------------------------------------------------- expressions
+
+    fn expression(&mut self, allow_in: bool) -> PResult<Expr> {
+        let first = self.assignment(allow_in)?;
+        if !self.at_punct(P::Comma) {
+            return Ok(first);
+        }
+        let mut items = vec![first];
+        while self.eat_punct(P::Comma) {
+            items.push(self.assignment(allow_in)?);
+        }
+        Ok(Expr::Sequence(items))
+    }
+
+    fn arrow_ahead(&self) -> bool {
+        match self.peek_tok(0) {
+            Tok::Ident(_) => *self.peek_tok(1) == Tok::Punct(P::Arrow),
+            Tok::Punct(P::LParen) => {
+                // Scan the parenthesised parameter list: identifiers and commas only.
+                let mut offset = 1;
+                loop {
+                    match self.peek_tok(offset) {
+                        Tok::Punct(P::RParen) => {
+                            return *self.peek_tok(offset + 1) == Tok::Punct(P::Arrow);
+                        }
+                        Tok::Ident(_) | Tok::Punct(P::Comma) => offset += 1,
+                        _ => return false,
+                    }
+                }
+            }
+            _ => false,
+        }
+    }
+
+    fn assignment(&mut self, allow_in: bool) -> PResult<Expr> {
+        self.enter()?;
+        let result = self.assignment_inner(allow_in);
+        self.leave();
+        result
+    }
+
+    fn assignment_inner(&mut self, allow_in: bool) -> PResult<Expr> {
+        if self.arrow_ahead() {
+            let pos = self.pos();
+            let params = if self.eat_punct(P::LParen) {
+                let mut params = Vec::new();
+                while !self.at_punct(P::RParen) {
+                    params.push(self.identifier()?);
+                    if !self.eat_punct(P::Comma) {
+                        break;
+                    }
+                }
+                self.expect_punct(P::RParen, "expected ')'")?;
+                params
+            } else {
+                vec![self.identifier()?]
+            };
+            return self.arrow_function(params, pos);
+        }
+        let target = self.conditional(allow_in)?;
+        if let Tok::Punct(punct) = self.current().tok {
+            if matches!(
+                punct,
+                P::AmpAmpAssign | P::PipePipeAssign | P::QuestionQuestionAssign
+            ) {
+                return Err(self.unsupported("logical assignment"));
+            }
+            if let Some(op) = assignment_operator(punct) {
+                if !is_assignment_target(&target) {
+                    if matches!(target, Expr::Array(_) | Expr::Object(_)) && op.is_none() {
+                        return Err(self.unsupported("destructuring assignment"));
+                    }
+                    return Err(self.syntax("invalid assignment target"));
+                }
+                self.advance();
+                let value = self.assignment(allow_in)?;
+                return Ok(Expr::Assign {
+                    op,
+                    target: Box::new(target),
+                    value: Box::new(value),
+                });
+            }
+        }
+        Ok(target)
+    }
+
+    fn conditional(&mut self, allow_in: bool) -> PResult<Expr> {
+        let test = self.logical_or(allow_in)?;
+        if !self.eat_punct(P::Question) {
+            return Ok(test);
+        }
+        let consequent = self.assignment(true)?;
+        self.expect_punct(P::Colon, "expected ':'")?;
+        let alternate = self.assignment(allow_in)?;
+        Ok(Expr::Conditional(
+            Box::new(test),
+            Box::new(consequent),
+            Box::new(alternate),
+        ))
+    }
+
+    fn logical_or(&mut self, allow_in: bool) -> PResult<Expr> {
+        let mut left = self.logical_and(allow_in)?;
+        loop {
+            let op = if self.at_punct(P::PipePipe) {
+                LogicOp::Or
+            } else if self.at_punct(P::QuestionQuestion) {
+                LogicOp::Nullish
+            } else {
+                return Ok(left);
+            };
+            self.advance();
+            self.enter()?;
+            let right = self.logical_and(allow_in);
+            self.leave();
+            left = Expr::Logical(op, Box::new(left), Box::new(right?));
+        }
+    }
+
+    fn logical_and(&mut self, allow_in: bool) -> PResult<Expr> {
+        let mut left = self.binary(0, allow_in)?;
+        while self.eat_punct(P::AmpAmp) {
+            self.enter()?;
+            let right = self.binary(0, allow_in);
+            self.leave();
+            left = Expr::Logical(LogicOp::And, Box::new(left), Box::new(right?));
+        }
+        Ok(left)
+    }
+
+    fn binary(&mut self, min_precedence: u8, allow_in: bool) -> PResult<Expr> {
+        let mut left = self.unary()?;
+        while let Some((precedence, op)) = binary_precedence(&self.current().tok, allow_in) {
+            if precedence <= min_precedence {
+                break;
+            }
+            self.advance();
+            // `**` is right-associative; everything else is left-associative.
+            let next_min = if op == BinOp::Exp {
+                precedence - 1
+            } else {
+                precedence
+            };
+            self.enter()?;
+            let right = self.binary(next_min, allow_in);
+            self.leave();
+            left = Expr::Binary(op, Box::new(left), Box::new(right?));
+        }
+        Ok(left)
+    }
+
+    fn unary(&mut self) -> PResult<Expr> {
+        self.enter()?;
+        let result = self.unary_inner();
+        self.leave();
+        result
+    }
+
+    fn unary_inner(&mut self) -> PResult<Expr> {
+        let op = match self.current().tok {
+            Tok::Punct(P::Minus) => Some(UnaryOp::Neg),
+            Tok::Punct(P::Plus) => Some(UnaryOp::Plus),
+            Tok::Punct(P::Bang) => Some(UnaryOp::Not),
+            Tok::Punct(P::Tilde) => Some(UnaryOp::BitNot),
+            Tok::Keyword(Kw::Typeof) => Some(UnaryOp::TypeOf),
+            Tok::Keyword(Kw::Void) => Some(UnaryOp::Void),
+            Tok::Keyword(Kw::Delete) => return Err(self.unsupported("delete operator")),
+            Tok::Punct(P::PlusPlus | P::MinusMinus) => {
+                let increment = self.at_punct(P::PlusPlus);
+                self.advance();
+                let target = self.unary()?;
+                if !is_assignment_target(&target) {
+                    return Err(self.syntax("invalid update target"));
+                }
+                return Ok(Expr::Update {
+                    increment,
+                    prefix: true,
+                    target: Box::new(target),
+                });
+            }
+            _ => None,
+        };
+        if let Some(op) = op {
+            self.advance();
+            let operand = self.unary()?;
+            if self.at_punct(P::StarStar) {
+                return Err(self.syntax("unary operand of '**' must be parenthesized"));
+            }
+            return Ok(Expr::Unary(op, Box::new(operand)));
+        }
+        let expr = self.call_member()?;
+        if (self.at_punct(P::PlusPlus) || self.at_punct(P::MinusMinus))
+            && !self.current().newline_before
+        {
+            if !is_assignment_target(&expr) {
+                return Err(self.syntax("invalid update target"));
+            }
+            let increment = self.at_punct(P::PlusPlus);
+            self.advance();
+            return Ok(Expr::Update {
+                increment,
+                prefix: false,
+                target: Box::new(expr),
+            });
+        }
+        Ok(expr)
+    }
+
+    fn arguments(&mut self) -> PResult<Vec<Expr>> {
+        self.expect_punct(P::LParen, "expected '('")?;
+        let mut args = Vec::new();
+        while !self.at_punct(P::RParen) {
+            if self.at_punct(P::Ellipsis) {
+                return Err(self.unsupported("spread arguments"));
+            }
+            args.push(self.assignment(true)?);
+            if !self.eat_punct(P::Comma) {
+                break;
+            }
+        }
+        self.expect_punct(P::RParen, "expected ')'")?;
+        Ok(args)
+    }
+
+    fn call_member(&mut self) -> PResult<Expr> {
+        let mut expr = if self.at_kw(Kw::New) {
+            let pos = self.pos();
+            self.advance();
+            if self.at_punct(P::Dot) {
+                return Err(self.unsupported("new.target"));
+            }
+            self.enter()?;
+            let callee = self.member_only();
+            self.leave();
+            let callee = callee?;
+            let args = if self.at_punct(P::LParen) {
+                self.arguments()?
+            } else {
+                Vec::new()
+            };
+            Expr::New(Box::new(callee), args, pos)
+        } else {
+            self.primary()?
+        };
+        loop {
+            match self.current().tok {
+                Tok::Punct(P::Dot) => {
+                    self.advance();
+                    let name = self.property_name()?;
+                    expr = Expr::Member(Box::new(expr), name);
+                }
+                Tok::Punct(P::LBracket) => {
+                    self.advance();
+                    let index = self.expression(true)?;
+                    self.expect_punct(P::RBracket, "expected ']'")?;
+                    expr = Expr::Index(Box::new(expr), Box::new(index));
+                }
+                Tok::Punct(P::LParen) => {
+                    let pos = self.pos();
+                    let args = self.arguments()?;
+                    expr = Expr::Call(Box::new(expr), args, pos);
+                }
+                Tok::Punct(P::QuestionDot) => return Err(self.unsupported("optional chaining")),
+                Tok::Punct(P::Backtick) => return Err(self.unsupported("tagged templates")),
+                _ => return Ok(expr),
+            }
+        }
+    }
+
+    /// Member expression without call suffixes, used for `new` callees.
+    fn member_only(&mut self) -> PResult<Expr> {
+        let mut expr = if self.at_kw(Kw::New) {
+            let pos = self.pos();
+            self.advance();
+            let callee = self.member_only()?;
+            let args = if self.at_punct(P::LParen) {
+                self.arguments()?
+            } else {
+                Vec::new()
+            };
+            Expr::New(Box::new(callee), args, pos)
+        } else {
+            self.primary()?
+        };
+        loop {
+            match self.current().tok {
+                Tok::Punct(P::Dot) => {
+                    self.advance();
+                    let name = self.property_name()?;
+                    expr = Expr::Member(Box::new(expr), name);
+                }
+                Tok::Punct(P::LBracket) => {
+                    self.advance();
+                    let index = self.expression(true)?;
+                    self.expect_punct(P::RBracket, "expected ']'")?;
+                    expr = Expr::Index(Box::new(expr), Box::new(index));
+                }
+                _ => return Ok(expr),
+            }
+        }
+    }
+
+    fn primary(&mut self) -> PResult<Expr> {
+        let pos = self.pos();
+        let tok = self.current().tok.clone();
+        match tok {
+            Tok::Number(value) => {
+                self.advance();
+                Ok(Expr::Number(value))
+            }
+            Tok::Str(units) => {
+                self.advance();
+                Ok(Expr::Str(Rc::from(&*units)))
+            }
+            Tok::Ident(name) => {
+                self.advance();
+                if &*name == "async" && matches!(self.current().tok, Tok::Keyword(Kw::Function)) {
+                    return Err(self.unsupported("async functions"));
+                }
+                Ok(Expr::Ident(Rc::from(&*name), pos))
+            }
+            Tok::Keyword(Kw::True) => {
+                self.advance();
+                Ok(Expr::Bool(true))
+            }
+            Tok::Keyword(Kw::False) => {
+                self.advance();
+                Ok(Expr::Bool(false))
+            }
+            Tok::Keyword(Kw::Null) => {
+                self.advance();
+                Ok(Expr::Null)
+            }
+            Tok::Keyword(Kw::This) => {
+                self.advance();
+                Ok(Expr::This(pos))
+            }
+            Tok::Keyword(Kw::Function) => Ok(Expr::Function(self.function(true)?)),
+            Tok::Keyword(Kw::Class) => Err(self.unsupported("class expressions")),
+            Tok::Keyword(Kw::Super) => Err(self.unsupported("super")),
+            Tok::Keyword(Kw::Import) => Err(self.unsupported("modules")),
+            Tok::Punct(P::LParen) => {
+                self.advance();
+                let expr = self.expression(true)?;
+                self.expect_punct(P::RParen, "expected ')'")?;
+                Ok(expr)
+            }
+            Tok::Punct(P::LBracket) => self.array_literal(),
+            Tok::Punct(P::LBrace) => self.object_literal(),
+            Tok::Punct(P::Slash | P::SlashAssign) => {
+                Err(self.unsupported("regular expression literals"))
+            }
+            Tok::Punct(P::Backtick) => Err(self.unsupported("template literals")),
+            _ => Err(self.syntax("unexpected token")),
+        }
+    }
+
+    fn array_literal(&mut self) -> PResult<Expr> {
+        self.advance();
+        let mut items = Vec::new();
+        while !self.at_punct(P::RBracket) {
+            if self.at_punct(P::Comma) {
+                return Err(self.unsupported("array holes"));
+            }
+            if self.at_punct(P::Ellipsis) {
+                return Err(self.unsupported("spread elements"));
+            }
+            items.push(self.assignment(true)?);
+            if !self.eat_punct(P::Comma) {
+                break;
+            }
+        }
+        self.expect_punct(P::RBracket, "expected ']'")?;
+        Ok(Expr::Array(items))
+    }
+
+    fn object_literal(&mut self) -> PResult<Expr> {
+        self.advance();
+        let mut properties = Vec::new();
+        while !self.at_punct(P::RBrace) {
+            let pos = self.pos();
+            let key = match self.current().tok.clone() {
+                Tok::Punct(P::LBracket) => {
+                    self.advance();
+                    let key = self.assignment(true)?;
+                    self.expect_punct(P::RBracket, "expected ']'")?;
+                    PropKey::Computed(key)
+                }
+                Tok::Str(units) => {
+                    self.advance();
+                    PropKey::Named(Rc::from(String::from_utf16_lossy(&units)))
+                }
+                Tok::Number(value) => {
+                    self.advance();
+                    PropKey::Named(Rc::from(number_to_string(value)))
+                }
+                Tok::Punct(P::Ellipsis) => return Err(self.unsupported("object spread")),
+                Tok::Punct(P::Star) => return Err(self.unsupported("generator methods")),
+                Tok::Ident(name)
+                    if matches!(&*name, "get" | "set" | "async")
+                        && !matches!(
+                            self.peek_tok(1),
+                            Tok::Punct(P::Colon | P::Comma | P::RBrace | P::LParen)
+                        ) =>
+                {
+                    return Err(self.unsupported("accessor and async methods"));
+                }
+                _ => PropKey::Named(self.property_name()?),
+            };
+            let value = if self.eat_punct(P::Colon) {
+                self.assignment(true)?
+            } else if self.at_punct(P::LParen) {
+                let params = self.parameters()?;
+                let body = self.function_body()?;
+                let name = match &key {
+                    PropKey::Named(name) => Some(Rc::clone(name)),
+                    PropKey::Computed(_) => None,
+                };
+                Expr::Function(Rc::new(FunctionNode {
+                    name,
+                    params,
+                    body,
+                    is_arrow: false,
+                    self_binding: false,
+                    pos,
+                }))
+            } else {
+                match &key {
+                    PropKey::Named(name) => Expr::Ident(Rc::clone(name), pos),
+                    PropKey::Computed(_) => return Err(self.syntax("expected ':'")),
+                }
+            };
+            properties.push((key, value));
+            if !self.eat_punct(P::Comma) {
+                break;
+            }
+        }
+        self.expect_punct(P::RBrace, "expected '}'")?;
+        Ok(Expr::Object(properties))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(source: &str) -> PResult<Vec<Stmt>> {
+        Parser::new(source)?.parse_script()
+    }
+
+    #[test]
+    fn parses_precedence_and_associativity() {
+        let body = parse("a = 1 + 2 * 3 ** 2 ** 2").expect("parses");
+        let Stmt::Expr(Expr::Assign { value, .. }) = &body[0] else {
+            panic!("assignment expected");
+        };
+        let Expr::Binary(BinOp::Add, _, product) = &**value else {
+            panic!("addition expected");
+        };
+        let Expr::Binary(BinOp::Mul, _, power) = &**product else {
+            panic!("multiplication expected");
+        };
+        let Expr::Binary(BinOp::Exp, _, inner) = &**power else {
+            panic!("exponent expected");
+        };
+        assert!(matches!(&**inner, Expr::Binary(BinOp::Exp, ..)));
+    }
+
+    #[test]
+    fn parses_arrows_and_automatic_semicolons() {
+        let body =
+            parse("let f = (a, b) => a + b\nlet g = x => { return x }\nf(1, 2)").expect("parses");
+        assert_eq!(body.len(), 3);
+        let Stmt::Decl(_, declarators) = &body[1] else {
+            panic!("declaration expected");
+        };
+        assert!(matches!(
+            declarators[0].init,
+            Some(Expr::Function(ref function)) if function.is_arrow
+        ));
+    }
+
+    #[test]
+    fn return_and_restricted_productions() {
+        assert!(parse("return 1").is_err());
+        let body = parse("function f() { return\n1 }").expect("parses");
+        let Stmt::Function(function) = &body[0] else {
+            panic!("function expected");
+        };
+        assert!(matches!(function.body[0], Stmt::Return(None)));
+    }
+
+    #[test]
+    fn deep_nesting_is_a_deterministic_error() {
+        let source = format!("{}1{}", "(".repeat(10_000), ")".repeat(10_000));
+        let error = parse(&source).expect_err("too deep");
+        assert_eq!(error.message, "nesting too deep");
+        let source = format!("{}1", "-".repeat(10_000));
+        assert_eq!(
+            parse(&source).expect_err("too deep").message,
+            "nesting too deep"
+        );
+        let source = format!("{}{}", "{".repeat(10_000), "}".repeat(10_000));
+        assert_eq!(
+            parse(&source).expect_err("too deep").message,
+            "nesting too deep"
+        );
+    }
+
+    #[test]
+    fn unsupported_features_are_reported_as_such() {
+        for source in [
+            "class A {}",
+            "switch (x) {}",
+            "try {} finally {}",
+            "`t`",
+            "/re/",
+            "let [a] = b",
+            "for (x of y) {}",
+            "a?.b",
+            "delete a.b",
+        ] {
+            let error = parse(source).expect_err(source);
+            assert_eq!(error.kind, SourceErrorKind::Unsupported, "{source}");
+        }
+    }
+}

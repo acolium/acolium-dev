@@ -1,0 +1,445 @@
+//! JavaScript strings and the ECMA-262 number/string conversions.
+//!
+//! A string is a sequence of UTF-16 code units. It is stored as Latin-1 when every unit is
+//! below 256, which halves memory for ASCII-heavy web text. The representation is canonical, so
+//! derived equality and hashing are JavaScript string equality.
+
+use core::hash::{BuildHasherDefault, Hasher};
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum JsStr {
+    Latin1(Box<[u8]>),
+    Utf16(Box<[u16]>),
+}
+
+impl JsStr {
+    #[must_use]
+    pub fn from_units(units: &[u16]) -> Self {
+        if units.iter().all(|&unit| unit < 256) {
+            Self::Latin1(units.iter().map(|&unit| unit as u8).collect())
+        } else {
+            Self::Utf16(units.into())
+        }
+    }
+
+    #[must_use]
+    pub fn from_str_lossless(text: &str) -> Self {
+        if text.is_ascii() {
+            Self::Latin1(text.as_bytes().into())
+        } else {
+            let units: Vec<u16> = text.encode_utf16().collect();
+            Self::from_units(&units)
+        }
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Latin1(bytes) => bytes.len(),
+            Self::Utf16(units) => units.len(),
+        }
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    #[must_use]
+    pub fn unit(&self, index: usize) -> Option<u16> {
+        match self {
+            Self::Latin1(bytes) => bytes.get(index).map(|&byte| u16::from(byte)),
+            Self::Utf16(units) => units.get(index).copied(),
+        }
+    }
+
+    /// Bytes owned by this string's payload, used for heap accounting.
+    #[must_use]
+    pub fn payload_bytes(&self) -> usize {
+        match self {
+            Self::Latin1(bytes) => bytes.len(),
+            Self::Utf16(units) => units.len() * 2,
+        }
+    }
+
+    pub fn push_units_to(&self, out: &mut Vec<u16>) {
+        match self {
+            Self::Latin1(bytes) => out.extend(bytes.iter().map(|&byte| u16::from(byte))),
+            Self::Utf16(units) => out.extend_from_slice(units),
+        }
+    }
+
+    #[must_use]
+    pub fn concat(&self, other: &Self) -> Self {
+        match (self, other) {
+            (Self::Latin1(left), Self::Latin1(right)) => {
+                let mut bytes = Vec::with_capacity(left.len() + right.len());
+                bytes.extend_from_slice(left);
+                bytes.extend_from_slice(right);
+                Self::Latin1(bytes.into())
+            }
+            _ => {
+                let mut units = Vec::with_capacity(self.len() + other.len());
+                self.push_units_to(&mut units);
+                other.push_units_to(&mut units);
+                Self::Utf16(units.into())
+            }
+        }
+    }
+
+    /// Lossy conversion for host-facing text: lone surrogates become U+FFFD.
+    #[must_use]
+    pub fn to_rust_string(&self) -> String {
+        match self {
+            Self::Latin1(bytes) => bytes.iter().map(|&byte| char::from(byte)).collect(),
+            Self::Utf16(units) => char::decode_utf16(units.iter().copied())
+                .map(|unit| unit.unwrap_or(char::REPLACEMENT_CHARACTER))
+                .collect(),
+        }
+    }
+
+    /// Compares by UTF-16 code units, as the relational operators require.
+    #[must_use]
+    pub fn cmp_units(&self, other: &Self) -> core::cmp::Ordering {
+        match (self, other) {
+            (Self::Latin1(left), Self::Latin1(right)) => left.cmp(right),
+            _ => {
+                let length = self.len().min(other.len());
+                for index in 0..length {
+                    let ordering = self.unit(index).cmp(&other.unit(index));
+                    if ordering.is_ne() {
+                        return ordering;
+                    }
+                }
+                self.len().cmp(&other.len())
+            }
+        }
+    }
+}
+
+/// Multiply-rotate hasher for small integer and string keys; not DoS-resistant, so it is only used
+/// for engine-internal tables whose growth is bounded by the heap limit.
+#[derive(Default, Clone, Copy)]
+pub struct FastHasher(u64);
+
+impl Hasher for FastHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u64(u64::from(byte));
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, value: u8) {
+        self.write_u64(u64::from(value));
+    }
+
+    #[inline]
+    fn write_u16(&mut self, value: u16) {
+        self.write_u64(u64::from(value));
+    }
+
+    #[inline]
+    fn write_u32(&mut self, value: u32) {
+        self.write_u64(u64::from(value));
+    }
+
+    #[inline]
+    fn write_u64(&mut self, value: u64) {
+        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+
+    #[inline]
+    fn write_usize(&mut self, value: usize) {
+        self.write_u64(value as u64);
+    }
+}
+
+pub type FastMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<FastHasher>>;
+
+/// ECMA-262 Number::toString(10).
+#[must_use]
+pub fn number_to_string(value: f64) -> String {
+    if value.is_nan() {
+        return "NaN".into();
+    }
+    if value == 0.0 {
+        return "0".into();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "Infinity" } else { "-Infinity" }.into();
+    }
+    let mut out = String::new();
+    if value < 0.0 {
+        out.push('-');
+    }
+    // `{:e}` prints the shortest round-tripping digits for f64.
+    let scientific = format!("{:e}", value.abs());
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    let k = digits.len() as i32;
+    let n = exponent + 1;
+    if k <= n && n <= 21 {
+        out.push_str(&digits);
+        out.extend(core::iter::repeat_n('0', (n - k) as usize));
+    } else if 0 < n && n <= 21 {
+        let (integer, fraction) = digits.split_at(n as usize);
+        out.push_str(integer);
+        out.push('.');
+        out.push_str(fraction);
+    } else if -6 < n && n <= 0 {
+        out.push_str("0.");
+        out.extend(core::iter::repeat_n('0', (-n) as usize));
+        out.push_str(&digits);
+    } else {
+        let (first, rest) = digits.split_at(1);
+        out.push_str(first);
+        if !rest.is_empty() {
+            out.push('.');
+            out.push_str(rest);
+        }
+        out.push('e');
+        out.push(if n - 1 < 0 { '-' } else { '+' });
+        out.push_str(&(n - 1).abs().to_string());
+    }
+    out
+}
+
+fn is_js_whitespace(unit: u16) -> bool {
+    matches!(
+        unit,
+        0x09 | 0x0A | 0x0B | 0x0C | 0x0D | 0x20 | 0xA0 | 0x1680 | 0x2000
+            ..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF
+    )
+}
+
+/// ECMA-262 StringToNumber.
+#[must_use]
+pub fn string_to_number(text: &JsStr) -> f64 {
+    let mut units = Vec::with_capacity(text.len());
+    text.push_units_to(&mut units);
+    let start = units.iter().position(|&unit| !is_js_whitespace(unit));
+    let Some(start) = start else {
+        return 0.0;
+    };
+    let end = units
+        .iter()
+        .rposition(|&unit| !is_js_whitespace(unit))
+        .map_or(start, |index| index + 1);
+    let Some(trimmed) = units.get(start..end).and_then(|slice| {
+        slice
+            .iter()
+            .map(|&unit| u8::try_from(unit).ok())
+            .collect::<Option<Vec<u8>>>()
+    }) else {
+        return f64::NAN;
+    };
+    let Ok(ascii) = core::str::from_utf8(&trimmed) else {
+        return f64::NAN;
+    };
+    parse_numeric_literal(ascii).unwrap_or(f64::NAN)
+}
+
+fn parse_radix_integer(digits: &str, radix: u32) -> Option<f64> {
+    if digits.is_empty() {
+        return None;
+    }
+    let mut value = 0.0_f64;
+    for character in digits.chars() {
+        value = value * f64::from(radix) + f64::from(character.to_digit(radix)?);
+    }
+    Some(value)
+}
+
+fn parse_numeric_literal(text: &str) -> Option<f64> {
+    let lower_prefix = text.get(..2).map(str::to_ascii_lowercase);
+    match lower_prefix.as_deref() {
+        Some("0x") => return parse_radix_integer(text.get(2..)?, 16),
+        Some("0o") => return parse_radix_integer(text.get(2..)?, 8),
+        Some("0b") => return parse_radix_integer(text.get(2..)?, 2),
+        _ => {}
+    }
+    let (negative, body) = match text.as_bytes().first() {
+        Some(b'+') => (false, text.get(1..)?),
+        Some(b'-') => (true, text.get(1..)?),
+        _ => (false, text),
+    };
+    let magnitude = if body == "Infinity" {
+        f64::INFINITY
+    } else {
+        if !is_decimal_literal(body) {
+            return None;
+        }
+        body.parse::<f64>().ok()?
+    };
+    Some(if negative { -magnitude } else { magnitude })
+}
+
+fn is_decimal_literal(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    let integer_start = index;
+    while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+        index += 1;
+    }
+    let mut digit_count = index - integer_start;
+    if bytes.get(index) == Some(&b'.') {
+        index += 1;
+        let fraction_start = index;
+        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+            index += 1;
+        }
+        digit_count += index - fraction_start;
+    }
+    if digit_count == 0 {
+        return false;
+    }
+    if matches!(bytes.get(index), Some(b'e' | b'E')) {
+        index += 1;
+        if matches!(bytes.get(index), Some(b'+' | b'-')) {
+            index += 1;
+        }
+        let exponent_start = index;
+        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+            index += 1;
+        }
+        if index == exponent_start {
+            return false;
+        }
+    }
+    index == bytes.len()
+}
+
+/// ECMA-262 ToInt32.
+#[must_use]
+pub fn to_int32(value: f64) -> i32 {
+    to_uint32(value) as i32
+}
+
+/// ECMA-262 ToUint32.
+#[must_use]
+pub fn to_uint32(value: f64) -> u32 {
+    if !value.is_finite() {
+        return 0;
+    }
+    let truncated = value.trunc();
+    let modulo = truncated.rem_euclid(4_294_967_296.0);
+    modulo as u32
+}
+
+/// Returns the array index for a canonical numeric string such as `"12"`.
+#[must_use]
+pub fn parse_array_index(text: &JsStr) -> Option<u32> {
+    let JsStr::Latin1(bytes) = text else {
+        return None;
+    };
+    if bytes.is_empty() || bytes.len() > 10 || (bytes.len() > 1 && bytes.first() == Some(&b'0')) {
+        return None;
+    }
+    let mut value = 0_u64;
+    for &byte in bytes.iter() {
+        if !byte.is_ascii_digit() {
+            return None;
+        }
+        value = value * 10 + u64::from(byte - b'0');
+    }
+    (value < u64::from(u32::MAX)).then_some(value as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn number_to_string_follows_ecma_262() {
+        let cases = [
+            (0.0, "0"),
+            (-0.0, "0"),
+            (1.0, "1"),
+            (-1.5, "-1.5"),
+            (123_456_789.0, "123456789"),
+            (0.1, "0.1"),
+            (0.000_001, "0.000001"),
+            (1e-7, "1e-7"),
+            (1.5e-7, "1.5e-7"),
+            (1e21, "1e+21"),
+            (1e20, "100000000000000000000"),
+            (123e20, "1.23e+22"),
+            (5e-324, "5e-324"),
+            (f64::MAX, "1.7976931348623157e+308"),
+            (0.1 + 0.2, "0.30000000000000004"),
+            (f64::NAN, "NaN"),
+            (f64::NEG_INFINITY, "-Infinity"),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(number_to_string(value), expected, "{value:e}");
+        }
+    }
+
+    #[test]
+    fn string_to_number_follows_string_numeric_literal() {
+        let cases: [(&str, f64); 12] = [
+            ("", 0.0),
+            ("  \n ", 0.0),
+            ("42", 42.0),
+            (" -1.5e3 ", -1500.0),
+            (".5", 0.5),
+            ("5.", 5.0),
+            ("0x1F", 31.0),
+            ("0b101", 5.0),
+            ("0o17", 15.0),
+            ("Infinity", f64::INFINITY),
+            ("-Infinity", f64::NEG_INFINITY),
+            ("\u{FEFF}7\u{3000}", 7.0),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(
+                string_to_number(&JsStr::from_str_lossless(text)),
+                expected,
+                "{text:?}"
+            );
+        }
+        for text in ["inf", "nan", "1_0", "-0x1", "e5", "1e", ".", "+", "12px"] {
+            assert!(
+                string_to_number(&JsStr::from_str_lossless(text)).is_nan(),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn integer_conversions_wrap_modulo_two_to_the_thirty_two() {
+        assert_eq!(to_int32(2_147_483_648.0), i32::MIN);
+        assert_eq!(to_int32(-1.0), -1);
+        assert_eq!(to_uint32(-1.0), u32::MAX);
+        assert_eq!(to_int32(f64::NAN), 0);
+        assert_eq!(to_int32(4_294_967_297.5), 1);
+    }
+
+    #[test]
+    fn strings_are_canonical_and_compare_by_code_unit() {
+        assert_eq!(
+            JsStr::from_units(&[0x61, 0x62]),
+            JsStr::from_str_lossless("ab")
+        );
+        assert!(matches!(JsStr::from_str_lossless("é"), JsStr::Latin1(_)));
+        assert!(matches!(JsStr::from_str_lossless("€"), JsStr::Utf16(_)));
+        let euro = JsStr::from_str_lossless("€");
+        let a = JsStr::from_str_lossless("a");
+        assert!(a.cmp_units(&euro).is_lt());
+        assert_eq!(a.concat(&euro).len(), 2);
+        assert_eq!(parse_array_index(&JsStr::from_str_lossless("10")), Some(10));
+        assert_eq!(parse_array_index(&JsStr::from_str_lossless("010")), None);
+        assert_eq!(
+            parse_array_index(&JsStr::from_str_lossless("4294967295")),
+            None
+        );
+    }
+}

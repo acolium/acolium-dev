@@ -1,0 +1,927 @@
+//! Single-pass bytecode compiler with static scope resolution.
+//!
+//! Bindings referenced by nested functions live in heap environments; every other binding is a
+//! frame register. Capture analysis is per name within one function: if any nested function
+//! references `x` freely, every binding named `x` in the enclosing function is placed in an
+//! environment. This is conservative but keeps resolution exact.
+
+use std::collections::HashSet;
+use std::hash::BuildHasherDefault;
+use std::rc::Rc;
+
+use crate::ast::{DeclKind, Expr, ForInit, FunctionNode, Name, Pos, PropKey, Stmt};
+use crate::bytecode::{CodeTemplate, Constant, Handler, Instr, Reg};
+use crate::error::{SourceError, SourceErrorKind};
+use crate::heap::{Atom, AtomTable};
+use crate::parser::StackGuard;
+use crate::string::{FastHasher, FastMap, JsStr};
+
+mod emit;
+
+type NameSet = HashSet<Name, BuildHasherDefault<FastHasher>>;
+type CResult<T> = Result<T, SourceError>;
+
+const THIS: &str = "this";
+
+fn too_large(pos: Pos) -> SourceError {
+    SourceError {
+        kind: SourceErrorKind::Unsupported,
+        message: "function too large",
+        line: pos.line,
+        column: pos.column,
+    }
+}
+
+// ---------------------------------------------------------------------- free-name analysis
+
+fn collect_var_names(stmts: &[Stmt], out: &mut Vec<(Name, Pos)>) {
+    for stmt in stmts {
+        collect_var_names_stmt(stmt, out);
+    }
+}
+
+fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
+    match stmt {
+        Stmt::Decl(DeclKind::Var, declarators) => {
+            out.extend(declarators.iter().map(|d| (Rc::clone(&d.name), d.pos)));
+        }
+        Stmt::Block(body) => collect_var_names(body, out),
+        Stmt::If(_, consequent, alternate) => {
+            collect_var_names_stmt(consequent, out);
+            if let Some(alternate) = alternate {
+                collect_var_names_stmt(alternate, out);
+            }
+        }
+        Stmt::While(_, body) | Stmt::DoWhile(body, _) | Stmt::Labeled(_, body) => {
+            collect_var_names_stmt(body, out);
+        }
+        Stmt::For { init, body, .. } => {
+            if let Some(ForInit::Decl(DeclKind::Var, declarators)) = init {
+                out.extend(declarators.iter().map(|d| (Rc::clone(&d.name), d.pos)));
+            }
+            collect_var_names_stmt(body, out);
+        }
+        Stmt::Try { block, handler, .. } => {
+            collect_var_names(block, out);
+            collect_var_names(handler, out);
+        }
+        _ => {}
+    }
+}
+
+fn lexical_names(stmts: &[Stmt]) -> Vec<Name> {
+    let mut out = Vec::new();
+    for stmt in stmts {
+        match stmt {
+            Stmt::Decl(DeclKind::Let | DeclKind::Const, declarators) => {
+                out.extend(declarators.iter().map(|d| Rc::clone(&d.name)));
+            }
+            Stmt::Function(function) => {
+                if let Some(name) = &function.name {
+                    out.push(Rc::clone(name));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+struct FreeNames<'c> {
+    cache: &'c mut FastMap<usize, Rc<NameSet>>,
+    scopes: Vec<Vec<Name>>,
+    free: NameSet,
+}
+
+impl FreeNames<'_> {
+    fn bound(&self, name: &str) -> bool {
+        self.scopes
+            .iter()
+            .any(|scope| scope.iter().any(|bound| &**bound == name))
+    }
+
+    fn reference(&mut self, name: &Name) {
+        if !self.bound(name) {
+            self.free.insert(Rc::clone(name));
+        }
+    }
+
+    fn function(&mut self, function: &FunctionNode) {
+        let inner = free_names(self.cache, function);
+        for name in inner.iter() {
+            self.reference(name);
+        }
+    }
+
+    fn stmts(&mut self, stmts: &[Stmt]) {
+        self.scopes.push(lexical_names(stmts));
+        for stmt in stmts {
+            self.stmt(stmt);
+        }
+        self.scopes.pop();
+    }
+
+    fn stmt(&mut self, stmt: &Stmt) {
+        match stmt {
+            Stmt::Decl(_, declarators) => {
+                for declarator in declarators {
+                    if let Some(init) = &declarator.init {
+                        self.expr(init);
+                    }
+                }
+            }
+            Stmt::Expr(expr) | Stmt::Throw(expr) => self.expr(expr),
+            Stmt::Block(body) => self.stmts(body),
+            Stmt::If(test, consequent, alternate) => {
+                self.expr(test);
+                self.stmt(consequent);
+                if let Some(alternate) = alternate {
+                    self.stmt(alternate);
+                }
+            }
+            Stmt::While(test, body) | Stmt::DoWhile(body, test) => {
+                self.expr(test);
+                self.stmt(body);
+            }
+            Stmt::For {
+                init,
+                test,
+                update,
+                body,
+            } => {
+                let names = match init {
+                    Some(ForInit::Decl(DeclKind::Let | DeclKind::Const, declarators)) => {
+                        declarators.iter().map(|d| Rc::clone(&d.name)).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                self.scopes.push(names);
+                match init {
+                    Some(ForInit::Decl(_, declarators)) => {
+                        for declarator in declarators {
+                            if let Some(init) = &declarator.init {
+                                self.expr(init);
+                            }
+                        }
+                    }
+                    Some(ForInit::Expr(expr)) => self.expr(expr),
+                    None => {}
+                }
+                if let Some(test) = test {
+                    self.expr(test);
+                }
+                if let Some(update) = update {
+                    self.expr(update);
+                }
+                self.stmt(body);
+                self.scopes.pop();
+            }
+            Stmt::Return(value) => {
+                if let Some(value) = value {
+                    self.expr(value);
+                }
+            }
+            Stmt::Try {
+                block,
+                param,
+                handler,
+            } => {
+                self.stmts(block);
+                self.scopes
+                    .push(param.iter().map(|(name, _)| Rc::clone(name)).collect());
+                self.stmts(handler);
+                self.scopes.pop();
+            }
+            Stmt::Function(function) => self.function(function),
+            Stmt::Labeled(_, body) => self.stmt(body),
+            Stmt::Break(..) | Stmt::Continue(..) | Stmt::Empty => {}
+        }
+    }
+
+    fn expr(&mut self, expr: &Expr) {
+        match expr {
+            Expr::Ident(name, _) => self.reference(name),
+            Expr::This(_) => self.reference(&Rc::from(THIS)),
+            Expr::Function(function) => self.function(function),
+            Expr::Array(items) | Expr::Sequence(items) => {
+                for item in items {
+                    self.expr(item);
+                }
+            }
+            Expr::Object(properties) => {
+                for (key, value) in properties {
+                    if let PropKey::Computed(key) = key {
+                        self.expr(key);
+                    }
+                    self.expr(value);
+                }
+            }
+            Expr::Unary(_, operand) => self.expr(operand),
+            Expr::Update { target, .. } => self.expr(target),
+            Expr::Binary(_, left, right) | Expr::Logical(_, left, right) => {
+                self.expr(left);
+                self.expr(right);
+            }
+            Expr::Conditional(test, consequent, alternate) => {
+                self.expr(test);
+                self.expr(consequent);
+                self.expr(alternate);
+            }
+            Expr::Assign { target, value, .. } => {
+                self.expr(target);
+                self.expr(value);
+            }
+            Expr::Member(object, _) => self.expr(object),
+            Expr::Index(object, key) => {
+                self.expr(object);
+                self.expr(key);
+            }
+            Expr::Call(callee, args, _) | Expr::New(callee, args, _) => {
+                self.expr(callee);
+                for arg in args {
+                    self.expr(arg);
+                }
+            }
+            Expr::Number(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null => {}
+        }
+    }
+}
+
+fn function_scope_names(function: &FunctionNode) -> Vec<Name> {
+    let mut names: Vec<Name> = function.params.iter().map(|(n, _)| Rc::clone(n)).collect();
+    let mut vars = Vec::new();
+    collect_var_names(&function.body, &mut vars);
+    names.extend(vars.into_iter().map(|(name, _)| name));
+    names.extend(lexical_names(&function.body));
+    if !function.is_arrow {
+        names.push(Rc::from(THIS));
+    }
+    if function.self_binding {
+        if let Some(name) = &function.name {
+            names.push(Rc::clone(name));
+        }
+    }
+    names
+}
+
+/// Names a function references that are not bound inside it.
+fn free_names(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) -> Rc<NameSet> {
+    let key = core::ptr::from_ref(function) as usize;
+    if let Some(set) = cache.get(&key) {
+        return Rc::clone(set);
+    }
+    let mut analyzer = FreeNames {
+        cache: &mut *cache,
+        scopes: vec![function_scope_names(function)],
+        free: NameSet::default(),
+    };
+    for stmt in &function.body {
+        analyzer.stmt(stmt);
+    }
+    let set = Rc::new(analyzer.free);
+    cache.insert(key, Rc::clone(&set));
+    set
+}
+
+/// Names that nested functions of `body` reference freely.
+fn captured_names(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) -> NameSet {
+    struct Collector<'c> {
+        cache: &'c mut FastMap<usize, Rc<NameSet>>,
+        out: NameSet,
+    }
+    impl Collector<'_> {
+        fn function(&mut self, function: &FunctionNode) {
+            let free = free_names(self.cache, function);
+            self.out.extend(free.iter().cloned());
+        }
+        fn stmt(&mut self, stmt: &Stmt) {
+            match stmt {
+                Stmt::Decl(_, declarators) => {
+                    for d in declarators {
+                        if let Some(init) = &d.init {
+                            self.expr(init);
+                        }
+                    }
+                }
+                Stmt::Expr(e) | Stmt::Throw(e) => self.expr(e),
+                Stmt::Block(body) => body.iter().for_each(|s| self.stmt(s)),
+                Stmt::If(test, consequent, alternate) => {
+                    self.expr(test);
+                    self.stmt(consequent);
+                    if let Some(alternate) = alternate {
+                        self.stmt(alternate);
+                    }
+                }
+                Stmt::While(test, body) | Stmt::DoWhile(body, test) => {
+                    self.expr(test);
+                    self.stmt(body);
+                }
+                Stmt::For {
+                    init,
+                    test,
+                    update,
+                    body,
+                } => {
+                    match init {
+                        Some(ForInit::Decl(_, declarators)) => {
+                            for d in declarators {
+                                if let Some(init) = &d.init {
+                                    self.expr(init);
+                                }
+                            }
+                        }
+                        Some(ForInit::Expr(e)) => self.expr(e),
+                        None => {}
+                    }
+                    if let Some(test) = test {
+                        self.expr(test);
+                    }
+                    if let Some(update) = update {
+                        self.expr(update);
+                    }
+                    self.stmt(body);
+                }
+                Stmt::Return(Some(e)) => self.expr(e),
+                Stmt::Try { block, handler, .. } => {
+                    block.iter().for_each(|s| self.stmt(s));
+                    handler.iter().for_each(|s| self.stmt(s));
+                }
+                Stmt::Function(function) => self.function(function),
+                Stmt::Labeled(_, body) => self.stmt(body),
+                _ => {}
+            }
+        }
+        fn expr(&mut self, expr: &Expr) {
+            match expr {
+                Expr::Function(function) => self.function(function),
+                Expr::Array(items) | Expr::Sequence(items) => {
+                    items.iter().for_each(|e| self.expr(e))
+                }
+                Expr::Object(properties) => {
+                    for (key, value) in properties {
+                        if let PropKey::Computed(key) = key {
+                            self.expr(key);
+                        }
+                        self.expr(value);
+                    }
+                }
+                Expr::Unary(_, e) => self.expr(e),
+                Expr::Update { target, .. } => self.expr(target),
+                Expr::Binary(_, a, b) | Expr::Logical(_, a, b) => {
+                    self.expr(a);
+                    self.expr(b);
+                }
+                Expr::Conditional(a, b, c) => {
+                    self.expr(a);
+                    self.expr(b);
+                    self.expr(c);
+                }
+                Expr::Assign { target, value, .. } => {
+                    self.expr(target);
+                    self.expr(value);
+                }
+                Expr::Member(object, _) => self.expr(object),
+                Expr::Index(object, key) => {
+                    self.expr(object);
+                    self.expr(key);
+                }
+                Expr::Call(callee, args, _) | Expr::New(callee, args, _) => {
+                    self.expr(callee);
+                    args.iter().for_each(|e| self.expr(e));
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut collector = Collector {
+        cache,
+        out: NameSet::default(),
+    };
+    for stmt in body {
+        collector.stmt(stmt);
+    }
+    collector.out
+}
+
+// ---------------------------------------------------------------------- emission state
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BindingKind {
+    Var,
+    Let,
+    Const,
+    Callee,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Loc {
+    Reg(Reg),
+    Env { level: u32, slot: u16 },
+    Global,
+    Callee,
+}
+
+struct Binding {
+    name: Name,
+    loc: Loc,
+    kind: BindingKind,
+    decl_offset: u32,
+}
+
+/// Where a declared binding's initial value comes from.
+#[derive(Clone, Copy, Debug)]
+enum Source {
+    /// A new register or environment slot.
+    Fresh,
+    /// Already in a frame register (`this` and parameters).
+    Reg(Reg),
+    /// The running function (named function expression).
+    Callee,
+    /// A property of the global object (script-level `var` and functions).
+    Global,
+}
+
+struct Decl {
+    name: Name,
+    kind: BindingKind,
+    pos: Pos,
+    source: Source,
+}
+
+impl Decl {
+    fn new(name: Name, kind: BindingKind, pos: Pos, source: Source) -> Self {
+        Self {
+            name,
+            kind,
+            pos,
+            source,
+        }
+    }
+}
+
+struct Scope {
+    bindings: Vec<Binding>,
+    env_level: Option<u32>,
+    env_size: u16,
+    reg_start: Reg,
+}
+
+struct JumpContext {
+    labels: Vec<Name>,
+    is_loop: bool,
+    breaks: Vec<usize>,
+    continues: Vec<usize>,
+    open_envs: u32,
+}
+
+struct FnState {
+    instrs: Vec<Instr>,
+    constants: Vec<Constant>,
+    number_constants: FastMap<u64, u16>,
+    string_constants: FastMap<Rc<[u16]>, u16>,
+    names: Vec<Atom>,
+    name_index: FastMap<Atom, u16>,
+    children: Vec<usize>,
+    handlers: Vec<Handler>,
+    ic_count: u16,
+    next_reg: Reg,
+    max_reg: Reg,
+    scopes: Vec<Scope>,
+    captured: NameSet,
+    base_level: u32,
+    open_envs: u32,
+    jumps: Vec<JumpContext>,
+    pending_labels: Vec<Name>,
+    completion: Option<Reg>,
+    globals: Vec<Atom>,
+}
+
+enum Resolved {
+    Reg(Reg, bool),
+    Env { depth: u16, slot: u16, check: bool },
+    Global,
+    Callee,
+}
+
+pub struct Compiler<'a> {
+    atoms: &'a mut AtomTable,
+    templates: Vec<Option<CodeTemplate>>,
+    fns: Vec<FnState>,
+    free_cache: FastMap<usize, Rc<NameSet>>,
+    stack: StackGuard,
+}
+
+/// Compiles a script. Template 0 is the script's top-level code.
+pub fn compile_script(body: &[Stmt], atoms: &mut AtomTable) -> CResult<Vec<CodeTemplate>> {
+    let mut compiler = Compiler {
+        atoms,
+        templates: vec![None],
+        fns: Vec::new(),
+        free_cache: FastMap::default(),
+        stack: StackGuard::here(),
+    };
+    let script = compiler.script(body)?;
+    compiler.templates[0] = Some(script);
+    compiler
+        .templates
+        .into_iter()
+        .map(|template| {
+            template.ok_or(SourceError {
+                kind: SourceErrorKind::Syntax,
+                message: "internal compiler error",
+                line: 0,
+                column: 0,
+            })
+        })
+        .collect()
+}
+
+const ORIGIN: Pos = Pos {
+    line: 1,
+    column: 1,
+    offset: 0,
+};
+
+impl Compiler<'_> {
+    fn f(&mut self) -> &mut FnState {
+        // A function state is always pushed before emission begins.
+        self.fns.last_mut().expect("compiler function state")
+    }
+
+    fn new_fn(captured: NameSet, base_level: u32, params: u16) -> FnState {
+        FnState {
+            instrs: Vec::new(),
+            constants: Vec::new(),
+            number_constants: FastMap::default(),
+            string_constants: FastMap::default(),
+            names: Vec::new(),
+            name_index: FastMap::default(),
+            children: Vec::new(),
+            handlers: Vec::new(),
+            ic_count: 0,
+            next_reg: 1 + params,
+            max_reg: 1 + params,
+            scopes: Vec::new(),
+            captured,
+            base_level,
+            open_envs: 0,
+            jumps: Vec::new(),
+            pending_labels: Vec::new(),
+            completion: None,
+            globals: Vec::new(),
+        }
+    }
+
+    fn finish_fn(&mut self, param_count: u16, is_arrow: bool) -> CodeTemplate {
+        let state = self.fns.pop().expect("compiler function state");
+        CodeTemplate {
+            instrs: state.instrs,
+            constants: state.constants,
+            names: state.names,
+            children: state.children,
+            handlers: state.handlers,
+            frame_size: state.max_reg,
+            param_count,
+            ic_count: state.ic_count,
+            is_arrow,
+            globals: state.globals,
+        }
+    }
+
+    fn emit(&mut self, instr: Instr) -> usize {
+        let instrs = &mut self.f().instrs;
+        instrs.push(instr);
+        instrs.len() - 1
+    }
+
+    fn pc(&mut self) -> u32 {
+        self.f().instrs.len() as u32
+    }
+
+    fn patch(&mut self, at: usize, target: u32) {
+        let instr = match self.f().instrs.get(at).copied() {
+            Some(Instr::Jump(_)) => {
+                if (target as usize) <= at {
+                    Instr::Loop(target)
+                } else {
+                    Instr::Jump(target)
+                }
+            }
+            Some(Instr::JumpIfTrue(_)) => Instr::JumpIfTrue(target),
+            Some(Instr::JumpIfFalse(_)) => Instr::JumpIfFalse(target),
+            Some(Instr::JumpIfNotNullish(_)) => Instr::JumpIfNotNullish(target),
+            _ => return,
+        };
+        if let Some(slot) = self.f().instrs.get_mut(at) {
+            *slot = instr;
+        }
+    }
+
+    fn temp(&mut self, pos: Pos) -> CResult<Reg> {
+        self.temps(1, pos)
+    }
+
+    fn temps(&mut self, count: u16, pos: Pos) -> CResult<Reg> {
+        let state = self.f();
+        let start = state.next_reg;
+        let end = start
+            .checked_add(count)
+            .filter(|&end| end < u16::MAX - 1)
+            .ok_or_else(|| too_large(pos))?;
+        state.next_reg = end;
+        state.max_reg = state.max_reg.max(end);
+        Ok(start)
+    }
+
+    fn release(&mut self, start: Reg) {
+        self.f().next_reg = start;
+    }
+
+    fn name_slot(&mut self, name: &str, pos: Pos) -> CResult<u16> {
+        let atom = self.atoms.intern_str(name);
+        let state = self.f();
+        if let Some(&index) = state.name_index.get(&atom) {
+            return Ok(index);
+        }
+        let index = u16::try_from(state.names.len()).map_err(|_| too_large(pos))?;
+        state.names.push(atom);
+        state.name_index.insert(atom, index);
+        Ok(index)
+    }
+
+    fn ic(&mut self, pos: Pos) -> CResult<u16> {
+        let state = self.f();
+        let index = state.ic_count;
+        state.ic_count = index.checked_add(1).ok_or_else(|| too_large(pos))?;
+        Ok(index)
+    }
+
+    fn number(&mut self, value: f64, pos: Pos) -> CResult<()> {
+        if value.fract() == 0.0
+            && value.abs() <= f64::from(i32::MAX)
+            && !(value == 0.0 && value.is_sign_negative())
+        {
+            self.emit(Instr::LdaSmi(value as i32));
+            return Ok(());
+        }
+        let state = self.f();
+        let index = if let Some(&index) = state.number_constants.get(&value.to_bits()) {
+            index
+        } else {
+            let index = u16::try_from(state.constants.len()).map_err(|_| too_large(pos))?;
+            state.constants.push(Constant::Number(value));
+            state.number_constants.insert(value.to_bits(), index);
+            index
+        };
+        self.emit(Instr::LdaConst(index));
+        Ok(())
+    }
+
+    fn string(&mut self, units: &Rc<[u16]>, pos: Pos) -> CResult<()> {
+        let state = self.f();
+        let index = if let Some(&index) = state.string_constants.get(units) {
+            index
+        } else {
+            let index = u16::try_from(state.constants.len()).map_err(|_| too_large(pos))?;
+            state
+                .constants
+                .push(Constant::String(JsStr::from_units(units)));
+            state.string_constants.insert(Rc::clone(units), index);
+            index
+        };
+        self.emit(Instr::LdaConst(index));
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------ scopes
+
+    fn current_level(&self) -> u32 {
+        self.fns
+            .last()
+            .map_or(0, |state| state.base_level + state.open_envs)
+    }
+
+    fn redeclaration(pos: Pos) -> SourceError {
+        SourceError {
+            kind: SourceErrorKind::Syntax,
+            message: "identifier has already been declared",
+            line: pos.line,
+            column: pos.column,
+        }
+    }
+
+    /// Opens a scope declaring `bindings`, placing captured names in a new environment.
+    fn open_scope(&mut self, bindings: Vec<Decl>, pos: Pos) -> CResult<()> {
+        let reg_start = self.f().next_reg;
+        let mut scope = Scope {
+            bindings: Vec::new(),
+            env_level: None,
+            env_size: 0,
+            reg_start,
+        };
+        let level = self.current_level() + 1;
+        let mut copies: Vec<(Source, u16)> = Vec::new();
+        for decl in bindings {
+            if let Some(existing) = scope.bindings.iter().find(|b| b.name == decl.name) {
+                let var_like = |kind| matches!(kind, BindingKind::Var | BindingKind::Callee);
+                if var_like(existing.kind) && var_like(decl.kind) {
+                    continue;
+                }
+                return Err(Self::redeclaration(decl.pos));
+            }
+            let captured = self.f().captured.contains(&decl.name);
+            let loc = match decl.source {
+                Source::Global => Loc::Global,
+                Source::Reg(reg) if !captured => Loc::Reg(reg),
+                Source::Callee if !captured => Loc::Callee,
+                source if captured => {
+                    let slot = scope.env_size;
+                    scope.env_size = slot.checked_add(1).ok_or_else(|| too_large(pos))?;
+                    copies.push((source, slot));
+                    Loc::Env { level, slot }
+                }
+                _ => Loc::Reg(self.temp(pos)?),
+            };
+            scope.bindings.push(Binding {
+                name: decl.name,
+                loc,
+                kind: decl.kind,
+                decl_offset: decl.pos.offset,
+            });
+        }
+        if scope.env_size > 0 {
+            self.emit(Instr::PushEnv(scope.env_size));
+            self.f().open_envs += 1;
+            scope.env_level = Some(level);
+        }
+        let lexical: Vec<Loc> = scope
+            .bindings
+            .iter()
+            .filter(|b| matches!(b.kind, BindingKind::Let | BindingKind::Const))
+            .map(|b| b.loc)
+            .collect();
+        self.f().scopes.push(scope);
+        for (source, slot) in copies {
+            match source {
+                Source::Reg(reg) => {
+                    self.emit(Instr::Ldar(reg));
+                    self.emit(Instr::StaEnv { depth: 0, slot });
+                }
+                Source::Callee => {
+                    self.emit(Instr::LdaCallee);
+                    self.emit(Instr::StaEnv { depth: 0, slot });
+                }
+                Source::Fresh | Source::Global => {}
+            }
+        }
+        // Lexical bindings start in the temporal dead zone on every scope entry.
+        for loc in lexical {
+            match loc {
+                Loc::Reg(reg) => {
+                    self.emit(Instr::LdaHole);
+                    self.emit(Instr::Star(reg));
+                }
+                Loc::Env { slot, .. } => {
+                    self.emit(Instr::LdaHole);
+                    self.emit(Instr::StaEnv { depth: 0, slot });
+                }
+                Loc::Global | Loc::Callee => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn close_scope(&mut self) {
+        let Some(scope) = self.f().scopes.pop() else {
+            return;
+        };
+        if scope.env_level.is_some() {
+            self.emit(Instr::PopEnv);
+            self.f().open_envs -= 1;
+        }
+        self.release(scope.reg_start);
+    }
+
+    fn resolve(&mut self, name: &str, pos: Pos) -> CResult<Resolved> {
+        let current_level = self.current_level();
+        let fn_count = self.fns.len();
+        for (fn_index, state) in self.fns.iter().enumerate().rev() {
+            let same_fn = fn_index + 1 == fn_count;
+            for scope in state.scopes.iter().rev() {
+                let Some(binding) = scope.bindings.iter().rev().find(|b| &*b.name == name) else {
+                    continue;
+                };
+                let lexical = matches!(binding.kind, BindingKind::Let | BindingKind::Const);
+                let check = lexical && !(same_fn && binding.decl_offset < pos.offset);
+                return match binding.loc {
+                    Loc::Reg(reg) if same_fn => Ok(Resolved::Reg(reg, check)),
+                    Loc::Callee if same_fn => Ok(Resolved::Callee),
+                    Loc::Env { level, slot } => Ok(Resolved::Env {
+                        depth: u16::try_from(current_level - level).map_err(|_| too_large(pos))?,
+                        slot,
+                        check,
+                    }),
+                    Loc::Global => Ok(Resolved::Global),
+                    _ => Err(SourceError {
+                        kind: SourceErrorKind::Syntax,
+                        message: "internal compiler error: uncaptured outer binding",
+                        line: pos.line,
+                        column: pos.column,
+                    }),
+                };
+            }
+        }
+        Ok(Resolved::Global)
+    }
+
+    fn binding_kind(&self, name: &str) -> Option<BindingKind> {
+        for state in self.fns.iter().rev() {
+            for scope in state.scopes.iter().rev() {
+                if let Some(binding) = scope.bindings.iter().rev().find(|b| &*b.name == name) {
+                    return Some(binding.kind);
+                }
+            }
+        }
+        None
+    }
+
+    fn load_name(&mut self, name: &str, pos: Pos) -> CResult<()> {
+        match self.resolve(name, pos)? {
+            Resolved::Reg(reg, check) => {
+                self.emit(Instr::Ldar(reg));
+                if check {
+                    let slot = self.name_slot(name, pos)?;
+                    self.emit(Instr::ThrowIfHole(slot));
+                }
+            }
+            Resolved::Env { depth, slot, check } => {
+                self.emit(Instr::LdaEnv { depth, slot });
+                if check {
+                    let slot = self.name_slot(name, pos)?;
+                    self.emit(Instr::ThrowIfHole(slot));
+                }
+            }
+            Resolved::Callee => {
+                self.emit(Instr::LdaCallee);
+            }
+            Resolved::Global => match name {
+                "undefined" => {
+                    self.emit(Instr::LdaUndefined);
+                }
+                "NaN" => self.number(f64::NAN, pos)?,
+                "Infinity" => self.number(f64::INFINITY, pos)?,
+                _ => {
+                    let slot = self.name_slot(name, pos)?;
+                    let ic = self.ic(pos)?;
+                    self.emit(Instr::LdaGlobal { name: slot, ic });
+                }
+            },
+        }
+        Ok(())
+    }
+
+    /// Stores the accumulator into `name`; the accumulator is preserved.
+    fn store_name(&mut self, name: &str, pos: Pos, initialize: bool) -> CResult<()> {
+        let kind = self.binding_kind(name);
+        let resolved = self.resolve(name, pos)?;
+        if !initialize {
+            let check = match resolved {
+                Resolved::Reg(_, check) | Resolved::Env { check, .. } => check,
+                _ => false,
+            };
+            if check {
+                let saved = self.temp(pos)?;
+                self.emit(Instr::Star(saved));
+                match resolved {
+                    Resolved::Reg(reg, _) => self.emit(Instr::Ldar(reg)),
+                    Resolved::Env { depth, slot, .. } => self.emit(Instr::LdaEnv { depth, slot }),
+                    _ => 0,
+                };
+                let slot = self.name_slot(name, pos)?;
+                self.emit(Instr::ThrowIfHole(slot));
+                self.emit(Instr::Ldar(saved));
+                self.release(saved);
+            }
+            if kind == Some(BindingKind::Const) {
+                let slot = self.name_slot(name, pos)?;
+                self.emit(Instr::ThrowConstAssign(slot));
+                return Ok(());
+            }
+        }
+        match resolved {
+            Resolved::Reg(reg, _) => {
+                self.emit(Instr::Star(reg));
+            }
+            Resolved::Env { depth, slot, .. } => {
+                self.emit(Instr::StaEnv { depth, slot });
+            }
+            Resolved::Global => {
+                let slot = self.name_slot(name, pos)?;
+                let ic = self.ic(pos)?;
+                self.emit(Instr::StaGlobal { name: slot, ic });
+            }
+            Resolved::Callee => {}
+        }
+        Ok(())
+    }
+}
