@@ -132,8 +132,9 @@ origins must be mapped to isolated local test servers before any iframe test.
 It is fine for local agent to re-scope a doc after checking current code; do
 not commit an inaccurate contract mechanically.
 
-After each coherent commit, run relevant `scripts/check-local.sh` modes and
-Rust tests when tooling is available, obeying existing repo instructions.
+Before each coherent commit, run focused checks appropriate to its changes.
+Run the applicable broader local gate at the end of a substantive code batch,
+or earlier when its risk requires it, as specified by the master plan.
 Never claim a test passed if it was not run. Only the nine Python fixture and
 comparison tests were run in the analysis environment.
 

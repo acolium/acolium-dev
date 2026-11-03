@@ -89,7 +89,7 @@ For every commit:
 1. define the exact intended delta;
 2. inspect the relevant before state;
 3. implement only that delta;
-4. run the relevant checks available to the agent;
+4. run the smallest checks that establish the commit's correctness, expanding when its risk or scope requires it;
 5. inspect the resulting diff;
 6. compare expected and actual behavior/output;
 7. correct unexpected changes;
@@ -277,8 +277,12 @@ Before each commit:
 - verify no hosted CI configuration was introduced;
 - verify no secrets, local machine paths or large accidental artifacts were added;
 - run the smallest relevant correctness checks;
-- run broader checks when the environment permits;
+- expand checks before the commit when shared interfaces, dependency changes, cross-component behavior or another risk requires it;
 - verify the commit message describes exactly one concern.
+
+Do not run the entire workspace gate, documentation tests, rendering smokes or other expensive checks after every small commit by default. During iteration, select tests for the changed behavior and affected packages, including dependent packages when needed. For documentation-only changes, check the changed text and applicable lightweight policy/diff checks; run a documentation build or other specific check when the content requires it. Do not rerun unchanged code checks solely for a later documentation or handover commit.
+
+Before completing a substantive code batch, run the applicable broader local gate, normally `scripts/check-local.sh`, and the relevant rendering or performance checks for the change. Run documentation tests at this integration point or earlier when Rust documentation examples change. A focused run does not replace those checks. Reuse a prior result only if subsequent changes cannot affect its scope; rerun affected checks after relevant changes. Record each check actually run, its result, and any required check not run or deferred, without claiming unverified coverage. Explicit user or higher-priority requirements for a particular check still apply.
 
 Use `<area>: <imperative summary>` style unless an existing repository convention supersedes it.
 

@@ -1,5 +1,11 @@
 # Next Agent Plan
 
+## Proportionate verification guidance — 2026-11-03
+
+Updated `AGENTS.md`, `MASTER_AGENT_PLAN.md` and the browser architecture execution plan to require focused, risk-appropriate checks before each commit and the applicable broader gate at the end of a substantive code batch, rather than repeating expensive checks on every commit. Documentation-only and handover commits use applicable lightweight checks unless their content requires more; documentation tests remain part of the broader gate or run earlier when Rust documentation examples change. Checks are rerun when later changes can affect their scope, and unrun or deferred checks must be reported. No check or test was removed from `scripts/check-local.sh`.
+
+This documentation-only session ran `git diff --check` and `./scripts/assert-no-ci.sh`; tests, Clippy, rendering and the full local gate were not rerun. The prior guidance commit is `a57b5c7b`; pre-existing uncommitted CSS and unrelated work remain in place. Stop reason: the requested agent instructions are updated. Next, inspect and resume the pending CSS composition work below while preserving public APIs and bounded resources. Keep external-page scripts and hosted CI disabled; do not push or create a PR without explicit authorization.
+
 ## Agent guidance — 2026-11-03
 
 Updated `MASTER_AGENT_PLAN.md` with the opt-in Apple silicon macOS GPU-test runner command for the full local gate, its executable-path and custom-runner limitations, and the requirement to retain the applicable checks. The preceding implementation was committed as `2abfbe69315f837919307d1b1095ed997bd01a64` (`test: avoid macOS GPU test startup scan`); its measured results and verification are recorded below. The previously uncommitted CSS and unrelated work remain in place. This documentation-only session did not rerun tests, Clippy or rendering; `git diff --check` and the no-CI guard were run for the documentation change. Stop reason: the requested agent guidance is current. Next, inspect and resume the separately pending CSS composition work described below, preserving public APIs and bounded resource contracts. Keep external-page scripts and hosted CI disabled; do not push or create a PR without explicit authorization.
