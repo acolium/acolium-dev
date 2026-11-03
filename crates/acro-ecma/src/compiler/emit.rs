@@ -142,7 +142,16 @@ impl Compiler<'_> {
                 Source::Reg(0),
             ));
         }
-        for (position, (name, pos)) in function.params.iter().enumerate() {
+        // In a sloppy simple parameter list the last duplicate owns the binding. Walking
+        // backwards also stops a captured copy from reading a shadowed argument register.
+        let mut seen = super::NameSet::default();
+        for (position, (name, pos)) in function.params.iter().enumerate().rev() {
+            if !seen.insert(Rc::clone(name)) {
+                if function.is_arrow {
+                    return Err(syntax("duplicate parameter name", *pos));
+                }
+                continue;
+            }
             decls.push(Decl::new(
                 Rc::clone(name),
                 BindingKind::Var,

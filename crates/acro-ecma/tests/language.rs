@@ -382,6 +382,20 @@ fn instruction_budget_interrupts_and_runtime_recovers() {
 }
 
 #[test]
+fn duplicate_sloppy_parameters_resolve_to_last_argument() {
+    assert_eq!(text("function f(a, a) { return a; } f(1, 2)"), "2");
+    assert_eq!(text("function f(a, a) { return () => a; } f(1, 2)()"), "2");
+    assert_eq!(
+        text("function f(a, b, a) { return b + a; } f(1, 3, 4)"),
+        "7"
+    );
+    assert!(matches!(
+        runtime().eval("const f = (a, a) => a;"),
+        Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+    ));
+}
+
+#[test]
 fn caught_exception_does_not_remain_a_gc_root() {
     let mut runtime = runtime();
     runtime.collect_garbage();
