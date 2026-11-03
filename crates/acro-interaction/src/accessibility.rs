@@ -1,0 +1,1010 @@
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+
+use acro_dom::{Document, ElementData, NodeKind};
+use acro_foundation::NodeId;
+use acro_paint::HitTestItem;
+use acro_scene::{Scene, SceneGeneration};
+
+pub const MAX_ACCESSIBILITY_ITEMS: usize = 2_048;
+pub const MAX_ACCESSIBILITY_NAME_BYTES: usize = 256 * 1024;
+
+const MAX_SCENE_ITEMS_SCANNED: usize = 65_536;
+const MAX_DOCUMENT_NODES_SCANNED: usize = 65_536;
+const MAX_NAME_SOURCE_NODES_SCANNED: usize = 65_536;
+const MAX_ACCESSIBILITY_NAME_BYTES_PER_ITEM: usize = 1_024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccessibilityRole {
+    Link,
+    Button,
+    Checkbox,
+    Radio,
+    Textbox,
+    Combobox,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AccessibilityFocus {
+    scene_generation: SceneGeneration,
+    node: NodeId,
+}
+
+impl AccessibilityFocus {
+    #[must_use]
+    pub const fn new(scene: &Scene, node: NodeId) -> Self {
+        Self {
+            scene_generation: scene.generation(),
+            node,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccessibilityItem {
+    pub node: NodeId,
+    pub role: AccessibilityRole,
+    name: Option<Range<usize>>,
+    pub focused: bool,
+    pub disabled: Option<bool>,
+    pub checked: Option<bool>,
+    pub selected_index: Option<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccessibilitySnapshot {
+    scene_generation: SceneGeneration,
+    document_revision: u64,
+    items: Vec<AccessibilityItem>,
+    names: String,
+    truncated: bool,
+    has_unsupported_name_reference: bool,
+    has_unsupported_role_override: bool,
+}
+
+impl AccessibilitySnapshot {
+    #[must_use]
+    pub const fn scene_generation(&self) -> SceneGeneration {
+        self.scene_generation
+    }
+
+    #[must_use]
+    pub const fn document_revision(&self) -> u64 {
+        self.document_revision
+    }
+
+    #[must_use]
+    pub fn items(&self) -> &[AccessibilityItem] {
+        &self.items
+    }
+
+    #[must_use]
+    pub fn name(&self, item_index: usize) -> Option<&str> {
+        let range = self.items.get(item_index)?.name.as_ref()?;
+        self.names.get(range.clone())
+    }
+
+    /// Returns whether a logical item, DOM-walk, or name-storage limit was reached.
+    #[must_use]
+    pub const fn is_truncated(&self) -> bool {
+        self.truncated
+    }
+
+    /// Returns whether at least one visible item uses an unsupported `aria-labelledby` reference.
+    #[must_use]
+    pub const fn has_unsupported_name_reference(&self) -> bool {
+        self.has_unsupported_name_reference
+    }
+
+    /// Returns whether an item with a role override outside this native subset was omitted.
+    #[must_use]
+    pub const fn has_unsupported_role_override(&self) -> bool {
+        self.has_unsupported_role_override
+    }
+}
+
+/// Builds an on-demand snapshot of scene-visible links and supported form controls.
+///
+/// The snapshot is generation-tagged and bounded. It is not constructed on the input-event path.
+/// Name computation supports `aria-label`, associated labels, visible descendant text and
+/// image `alt`; it does not implement the complete Accessible Name and Description algorithm.
+#[must_use]
+pub fn accessibility_snapshot(
+    scene: &Scene,
+    document: &Document,
+    focus: Option<AccessibilityFocus>,
+) -> AccessibilitySnapshot {
+    let (document_order, mut truncated) = document_tree_order(document);
+    let mut visible_links = HashSet::new();
+    for region in scene
+        .link_hit_regions()
+        .iter()
+        .take(MAX_SCENE_ITEMS_SCANNED)
+    {
+        insert_bounded(&mut visible_links, region.target_node, &mut truncated);
+    }
+    if scene.link_hit_regions().len() > MAX_SCENE_ITEMS_SCANNED {
+        truncated = true;
+    }
+
+    let mut visible_controls = HashSet::new();
+    for item in scene.hit_test_items().iter().take(MAX_SCENE_ITEMS_SCANNED) {
+        if let HitTestItem::Box { node, .. } = item {
+            insert_bounded(&mut visible_controls, *node, &mut truncated);
+        }
+    }
+    if scene.hit_test_items().len() > MAX_SCENE_ITEMS_SCANNED {
+        truncated = true;
+    }
+
+    let mut visible_text = HashSet::new();
+    for region in scene
+        .text_hit_regions()
+        .iter()
+        .take(MAX_SCENE_ITEMS_SCANNED)
+    {
+        insert_bounded(&mut visible_text, region.node, &mut truncated);
+    }
+    if scene.text_hit_regions().len() > MAX_SCENE_ITEMS_SCANNED {
+        truncated = true;
+    }
+
+    let mut visible_images = HashSet::new();
+    for region in scene
+        .image_hit_regions()
+        .iter()
+        .take(MAX_SCENE_ITEMS_SCANNED)
+    {
+        insert_bounded(&mut visible_images, region.node, &mut truncated);
+    }
+    if scene.image_hit_regions().len() > MAX_SCENE_ITEMS_SCANNED {
+        truncated = true;
+    }
+
+    let visible_control_roles = visible_controls
+        .iter()
+        .filter_map(|node| control_role(document, *node).map(|role| (*node, role)))
+        .collect::<HashMap<_, _>>();
+    let first_id_by_value = first_id_by_value(document, &document_order);
+    let control_relations = control_relations(
+        document,
+        &document_order,
+        &first_id_by_value,
+        &visible_control_roles,
+    );
+    let hidden_nodes = hidden_nodes(document, &document_order);
+    let mut snapshot = AccessibilitySnapshot {
+        scene_generation: scene.generation(),
+        document_revision: document.mutation_revision(),
+        items: Vec::new(),
+        names: String::new(),
+        truncated: truncated || control_relations.truncated,
+        has_unsupported_name_reference: false,
+        has_unsupported_role_override: false,
+    };
+    let mut scratch_name = String::new();
+    let mut name_node_budget = MAX_NAME_SOURCE_NODES_SCANNED;
+    let focus = focus.filter(|focus| focus.scene_generation == scene.generation());
+    let mut disabled_ancestor_budget = MAX_NAME_SOURCE_NODES_SCANNED;
+
+    for node in document_order {
+        if snapshot.items.len() >= MAX_ACCESSIBILITY_ITEMS {
+            snapshot.truncated = true;
+            break;
+        }
+        if hidden_nodes.contains(&node) {
+            continue;
+        }
+
+        let role = if visible_links.contains(&node) {
+            Some((AccessibilityRole::Link, None))
+        } else if visible_controls.contains(&node) {
+            visible_control_roles.get(&node).copied()
+        } else {
+            None
+        };
+        let Some((role, selected_index)) = role else {
+            continue;
+        };
+        if let Some(NodeKind::Element(element)) = document.node(node).map(|node| node.kind())
+            && let Some(role_override) =
+                attribute(element, "role").filter(|value| !value.trim().is_empty())
+        {
+            let role_override = role_override.trim();
+            if role_override.eq_ignore_ascii_case("none")
+                || role_override.eq_ignore_ascii_case("presentation")
+            {
+                continue;
+            }
+            if !role_override.eq_ignore_ascii_case(accessibility_role_name(role)) {
+                snapshot.has_unsupported_role_override = true;
+                continue;
+            }
+        }
+
+        scratch_name.clear();
+        let name_complete = compute_accessible_name(
+            document,
+            node,
+            role,
+            &control_relations.labels_by_control,
+            &first_id_by_value,
+            &visible_text,
+            &visible_images,
+            &hidden_nodes,
+            &mut scratch_name,
+            &mut name_node_budget,
+            &mut snapshot.has_unsupported_name_reference,
+        );
+        if !name_complete {
+            snapshot.truncated = true;
+            scratch_name.clear();
+        }
+
+        let name = if scratch_name.is_empty() {
+            None
+        } else {
+            let remaining = MAX_ACCESSIBILITY_NAME_BYTES.saturating_sub(snapshot.names.len());
+            if scratch_name.len() > remaining {
+                snapshot.truncated = true;
+                None
+            } else {
+                let start = snapshot.names.len();
+                snapshot.names.push_str(&scratch_name);
+                Some(start..snapshot.names.len())
+            }
+        };
+
+        let disabled = if matches!(role, AccessibilityRole::Link) {
+            None
+        } else {
+            supported_control_disabled(
+                document,
+                node,
+                &control_relations.first_legend_by_fieldset,
+                &mut disabled_ancestor_budget,
+            )
+        };
+        if disabled.is_none() && !matches!(role, AccessibilityRole::Link) {
+            snapshot.truncated = true;
+        }
+
+        snapshot.items.push(AccessibilityItem {
+            node,
+            role,
+            name,
+            focused: focus.is_some_and(|focus| focus.node == node),
+            disabled,
+            checked: document.input_checkedness(node),
+            selected_index,
+        });
+    }
+
+    snapshot
+}
+
+const fn accessibility_role_name(role: AccessibilityRole) -> &'static str {
+    match role {
+        AccessibilityRole::Link => "link",
+        AccessibilityRole::Button => "button",
+        AccessibilityRole::Checkbox => "checkbox",
+        AccessibilityRole::Radio => "radio",
+        AccessibilityRole::Textbox => "textbox",
+        AccessibilityRole::Combobox => "combobox",
+    }
+}
+
+fn insert_bounded(set: &mut HashSet<NodeId>, node: NodeId, truncated: &mut bool) {
+    if set.contains(&node) {
+        return;
+    }
+    if set.len() == MAX_ACCESSIBILITY_ITEMS {
+        *truncated = true;
+        return;
+    }
+    set.insert(node);
+}
+
+fn document_tree_order(document: &Document) -> (Vec<NodeId>, bool) {
+    let Some(root) = document.node_ids().find(|node| {
+        matches!(
+            document.node(*node).map(|node| node.kind()),
+            Some(NodeKind::Document)
+        )
+    }) else {
+        return (Vec::new(), false);
+    };
+    let mut nodes = Vec::new();
+    let mut current = Some(root);
+    while let Some(node) = current {
+        if nodes.len() == MAX_DOCUMENT_NODES_SCANNED {
+            return (nodes, true);
+        }
+        nodes.push(node);
+        current = next_node_in_tree(document, node, root);
+    }
+    (nodes, false)
+}
+
+fn next_node_in_tree(document: &Document, node: NodeId, root: NodeId) -> Option<NodeId> {
+    if let Some(child) = document.node(node)?.first_child() {
+        return Some(child);
+    }
+    let mut current = node;
+    while current != root {
+        let current_node = document.node(current)?;
+        if let Some(sibling) = current_node.next_sibling() {
+            return Some(sibling);
+        }
+        current = current_node.parent()?;
+    }
+    None
+}
+
+fn first_id_by_value<'a>(
+    document: &'a Document,
+    document_order: &[NodeId],
+) -> HashMap<&'a str, NodeId> {
+    let mut ids = HashMap::new();
+    for node in document_order {
+        let Some(NodeKind::Element(element)) = document.node(*node).map(|node| node.kind()) else {
+            continue;
+        };
+        if let Some(id) = attribute(element, "id") {
+            ids.entry(id).or_insert(*node);
+        }
+    }
+    ids
+}
+
+struct ControlRelations {
+    labels_by_control: HashMap<NodeId, Vec<NodeId>>,
+    first_legend_by_fieldset: HashMap<NodeId, Option<NodeId>>,
+    truncated: bool,
+}
+
+fn control_relations(
+    document: &Document,
+    document_order: &[NodeId],
+    first_id_by_value: &HashMap<&str, NodeId>,
+    visible_control_roles: &HashMap<NodeId, (AccessibilityRole, Option<i32>)>,
+) -> ControlRelations {
+    let mut labels_by_control: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
+    for label in document_order {
+        let Some(NodeKind::Element(element)) = document.node(*label).map(|node| node.kind()) else {
+            continue;
+        };
+        if !element.tag_name.eq_ignore_ascii_case("label") {
+            continue;
+        }
+        let Some(control_id) = attribute(element, "for").and_then(|id| first_id_by_value.get(id))
+        else {
+            continue;
+        };
+        if visible_control_roles.contains_key(control_id) {
+            labels_by_control
+                .entry(*control_id)
+                .or_default()
+                .push(*label);
+        }
+    }
+
+    let label_order = document_order
+        .iter()
+        .enumerate()
+        .map(|(order, node)| (*node, order))
+        .collect::<HashMap<_, _>>();
+    let mut ancestor_budget = MAX_NAME_SOURCE_NODES_SCANNED;
+    let mut truncated = false;
+    for control in visible_control_roles.keys() {
+        let mut parent = document.node(*control).and_then(|node| node.parent());
+        while let Some(parent_id) = parent {
+            if ancestor_budget == 0 {
+                truncated = true;
+                break;
+            }
+            ancestor_budget -= 1;
+            let parent_node = document.node(parent_id);
+            if matches!(
+                parent_node.map(|node| node.kind()),
+                Some(NodeKind::Element(element))
+                    if element.tag_name.eq_ignore_ascii_case("label")
+            ) {
+                let labels = labels_by_control.entry(*control).or_default();
+                if !labels.contains(&parent_id) {
+                    labels.push(parent_id);
+                }
+                break;
+            }
+            parent = parent_node.and_then(|node| node.parent());
+        }
+        if truncated {
+            break;
+        }
+    }
+    for labels in labels_by_control.values_mut() {
+        labels.sort_unstable_by_key(|label| label_order.get(label).copied().unwrap_or(usize::MAX));
+    }
+
+    let mut first_legend_by_fieldset = HashMap::new();
+    for node in document_order {
+        let Some(NodeKind::Element(element)) = document.node(*node).map(|node| node.kind()) else {
+            continue;
+        };
+        if !element.tag_name.eq_ignore_ascii_case("fieldset")
+            || attribute(element, "disabled").is_none()
+        {
+            continue;
+        }
+        let first_legend = document.children(*node).find(|child| {
+            matches!(
+                document.node(*child).map(|node| node.kind()),
+                Some(NodeKind::Element(child_element))
+                    if child_element.tag_name.eq_ignore_ascii_case("legend")
+            )
+        });
+        first_legend_by_fieldset.insert(*node, first_legend);
+    }
+    ControlRelations {
+        labels_by_control,
+        first_legend_by_fieldset,
+        truncated,
+    }
+}
+
+fn hidden_nodes(document: &Document, document_order: &[NodeId]) -> HashSet<NodeId> {
+    let mut hidden = HashSet::with_capacity(document_order.len().min(MAX_DOCUMENT_NODES_SCANNED));
+    for node in document_order.iter().take(MAX_DOCUMENT_NODES_SCANNED) {
+        let parent_hidden = document
+            .node(*node)
+            .and_then(|node| node.parent())
+            .is_some_and(|parent| hidden.contains(&parent));
+        let self_hidden = matches!(
+            document.node(*node).map(|node| node.kind()),
+            Some(NodeKind::Element(element))
+                if attribute(element, "hidden").is_some()
+                    || attribute(element, "aria-hidden")
+                        .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"))
+                    || element.tag_name.eq_ignore_ascii_case("script")
+                    || element.tag_name.eq_ignore_ascii_case("style")
+        );
+        if parent_hidden || self_hidden {
+            hidden.insert(*node);
+        }
+    }
+    hidden
+}
+
+fn control_role(document: &Document, node: NodeId) -> Option<(AccessibilityRole, Option<i32>)> {
+    let NodeKind::Element(element) = document.node(node)?.kind() else {
+        return None;
+    };
+    if element.tag_name.eq_ignore_ascii_case("a") {
+        return None;
+    }
+    if element.tag_name.eq_ignore_ascii_case("button") {
+        return Some((AccessibilityRole::Button, None));
+    }
+    if element.tag_name.eq_ignore_ascii_case("textarea") {
+        return Some((AccessibilityRole::Textbox, None));
+    }
+    if element.tag_name.eq_ignore_ascii_case("select") {
+        return document
+            .select_selected_index(node)
+            .map(|index| (AccessibilityRole::Combobox, Some(index)));
+    }
+    if !element.tag_name.eq_ignore_ascii_case("input") {
+        return None;
+    }
+    match attribute(element, "type").unwrap_or("text") {
+        value if value.eq_ignore_ascii_case("checkbox") => {
+            Some((AccessibilityRole::Checkbox, None))
+        }
+        value if value.eq_ignore_ascii_case("radio") => Some((AccessibilityRole::Radio, None)),
+        value
+            if value.eq_ignore_ascii_case("button")
+                || value.eq_ignore_ascii_case("submit")
+                || value.eq_ignore_ascii_case("reset") =>
+        {
+            Some((AccessibilityRole::Button, None))
+        }
+        _ => document
+            .text_input_value_cow(node)
+            .map(|_| (AccessibilityRole::Textbox, None)),
+    }
+}
+
+fn supported_control_disabled(
+    document: &Document,
+    node: NodeId,
+    first_legend_by_fieldset: &HashMap<NodeId, Option<NodeId>>,
+    ancestor_budget: &mut usize,
+) -> Option<bool> {
+    let NodeKind::Element(element) = document.node(node)?.kind() else {
+        return None;
+    };
+    if attribute(element, "disabled").is_some() {
+        return Some(true);
+    }
+
+    let mut child = node;
+    let mut parent = document.node(node)?.parent();
+    while let Some(parent_id) = parent {
+        if *ancestor_budget == 0 {
+            return None;
+        }
+        *ancestor_budget -= 1;
+        if let Some(first_legend) = first_legend_by_fieldset.get(&parent_id)
+            && *first_legend != Some(child)
+        {
+            return Some(true);
+        }
+        child = parent_id;
+        parent = document.node(parent_id)?.parent();
+    }
+    Some(false)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_accessible_name(
+    document: &Document,
+    node: NodeId,
+    role: AccessibilityRole,
+    labels_by_control: &HashMap<NodeId, Vec<NodeId>>,
+    first_id_by_value: &HashMap<&str, NodeId>,
+    visible_text: &HashSet<NodeId>,
+    visible_images: &HashSet<NodeId>,
+    hidden_nodes: &HashSet<NodeId>,
+    output: &mut String,
+    node_budget: &mut usize,
+    has_unsupported_name_reference: &mut bool,
+) -> bool {
+    let Some(NodeKind::Element(element)) = document.node(node).map(|node| node.kind()) else {
+        return true;
+    };
+    if let Some(labelled_by) = attribute(element, "aria-labelledby")
+        && labelled_by
+            .split_ascii_whitespace()
+            .any(|id| first_id_by_value.contains_key(id))
+    {
+        *has_unsupported_name_reference = true;
+        return true;
+    }
+    if let Some(label) = attribute(element, "aria-label")
+        && !label.trim().is_empty()
+    {
+        return append_flat_text(output, label, false);
+    }
+
+    if let Some(labels) = labels_by_control.get(&node) {
+        for label in labels {
+            if hidden_nodes.contains(label) {
+                continue;
+            }
+            if !append_visible_subtree_name(
+                document,
+                *label,
+                visible_text,
+                visible_images,
+                output,
+                node_budget,
+            ) {
+                return false;
+            }
+        }
+        if !output.is_empty() {
+            return true;
+        }
+    }
+
+    if matches!(role, AccessibilityRole::Link | AccessibilityRole::Button) {
+        if role == AccessibilityRole::Button && element.tag_name.eq_ignore_ascii_case("input") {
+            if let Some(value) = attribute(element, "value")
+                && !append_flat_text(output, value, false)
+            {
+                return false;
+            }
+        } else if !append_visible_subtree_name(
+            document,
+            node,
+            visible_text,
+            visible_images,
+            output,
+            node_budget,
+        ) {
+            return false;
+        }
+        if !output.is_empty() {
+            return true;
+        }
+    }
+
+    if let Some(title) = attribute(element, "title")
+        && !title.trim().is_empty()
+    {
+        return append_flat_text(output, title, false);
+    }
+    true
+}
+
+fn append_visible_subtree_name(
+    document: &Document,
+    root: NodeId,
+    visible_text: &HashSet<NodeId>,
+    visible_images: &HashSet<NodeId>,
+    output: &mut String,
+    node_budget: &mut usize,
+) -> bool {
+    let mut current = document.node(root).and_then(|node| node.first_child());
+    while let Some(node) = current {
+        if *node_budget == 0 {
+            return false;
+        }
+        *node_budget -= 1;
+        let Some(current_node) = document.node(node) else {
+            return false;
+        };
+        let skip_subtree = match current_node.kind() {
+            NodeKind::Element(element) => {
+                attribute(element, "hidden").is_some()
+                    || attribute(element, "aria-hidden")
+                        .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"))
+                    || element.tag_name.eq_ignore_ascii_case("script")
+                    || element.tag_name.eq_ignore_ascii_case("style")
+            }
+            NodeKind::Document | NodeKind::Text(_) => false,
+        };
+        match current_node.kind() {
+            NodeKind::Text(text) if visible_text.contains(&node) => {
+                if !append_flat_text(output, text, true) {
+                    return false;
+                }
+            }
+            NodeKind::Element(element)
+                if visible_images.contains(&node)
+                    && element.tag_name.eq_ignore_ascii_case("img") =>
+            {
+                if let Some(alt) = attribute(element, "alt")
+                    && !append_flat_text(output, alt, true)
+                {
+                    return false;
+                }
+            }
+            NodeKind::Document | NodeKind::Element(_) | NodeKind::Text(_) => {}
+        }
+        current = if !skip_subtree {
+            current_node
+                .first_child()
+                .or_else(|| next_node_in_subtree(document, node, root))
+        } else {
+            next_node_in_subtree(document, node, root)
+        };
+    }
+    true
+}
+
+fn next_node_in_subtree(document: &Document, node: NodeId, root: NodeId) -> Option<NodeId> {
+    let mut current = node;
+    while current != root {
+        let current_node = document.node(current)?;
+        if let Some(sibling) = current_node.next_sibling() {
+            return Some(sibling);
+        }
+        current = current_node.parent()?;
+    }
+    None
+}
+
+fn append_flat_text(output: &mut String, source: &str, separate: bool) -> bool {
+    let mut pending_space = separate && !output.is_empty();
+    for character in source.chars() {
+        if character.is_ascii_whitespace() {
+            pending_space = !output.is_empty();
+            continue;
+        }
+        let next_bytes = output
+            .len()
+            .saturating_add(usize::from(pending_space))
+            .saturating_add(character.len_utf8());
+        if next_bytes > MAX_ACCESSIBILITY_NAME_BYTES_PER_ITEM {
+            return false;
+        }
+        if pending_space {
+            output.push(' ');
+        }
+        output.push(character);
+        pending_space = false;
+    }
+    true
+}
+
+fn attribute<'a>(element: &'a ElementData, name: &str) -> Option<&'a str> {
+    element
+        .attributes
+        .iter()
+        .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
+        .map(|attribute| attribute.value.as_ref())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use acro_dom::{Document, NodeKind};
+    use acro_foundation::{Cursor, NodeId};
+    use acro_geometry::{CornerMask, CornerRadius, Rect};
+    use acro_paint::{DisplayList, HitTestItem, LinkHitRegion, NO_CLIP_CONTEXT_ID, TextHitRegion};
+    use acro_scene::Scene;
+    use acro_text::{TextDirection, TextRange, TextResourcesBuilder};
+
+    use super::{
+        AccessibilityFocus, AccessibilityRole, MAX_ACCESSIBILITY_ITEMS, accessibility_snapshot,
+    };
+
+    fn element(document: &Document, tag: &str, id: &str) -> NodeId {
+        document
+            .node_ids()
+            .find(|node| {
+                matches!(
+                    document.node(*node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element))
+                        if element.tag_name.eq_ignore_ascii_case(tag)
+                            && element.attributes.iter().any(|attribute| {
+                                attribute.name.eq_ignore_ascii_case("id")
+                                    && attribute.value.as_ref() == id
+                            })
+                )
+            })
+            .expect("fixture element exists")
+    }
+
+    fn direct_text(document: &Document, parent: NodeId) -> NodeId {
+        document
+            .children(parent)
+            .find(|node| {
+                matches!(
+                    document.node(*node).map(|node| node.kind()),
+                    Some(NodeKind::Text(_))
+                )
+            })
+            .expect("fixture has direct text")
+    }
+
+    fn text_hit(node: NodeId, source: acro_text::TextResourceId, len: usize) -> TextHitRegion {
+        let range = TextRange {
+            start: 0,
+            len: u32::try_from(len).unwrap(),
+        };
+        TextHitRegion {
+            node,
+            source,
+            range,
+            rendered_range: range,
+            shaped_text: None,
+            direction: TextDirection::LeftToRight,
+            rect: Rect::new(0.0, 0.0, 100.0, 16.0),
+            clip_rect: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
+            cursor: Cursor::Default,
+            selection_enabled: true,
+            letter_spacing: 0.0,
+            trailing_spacing: 0.0,
+            collapsed_spacing: 0.0,
+            leading_collapsed_spacing: 0.0,
+        }
+    }
+
+    fn box_hit(node: NodeId) -> HitTestItem {
+        HitTestItem::Box {
+            node,
+            rect: Rect::new(0.0, 0.0, 20.0, 20.0),
+            clip_rect: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
+            border_radii: [CornerRadius::default(); 4],
+            border_radius_corners: CornerMask::ALL,
+            cursor: Cursor::Default,
+            pointer_enabled: true,
+        }
+    }
+
+    #[test]
+    fn snapshot_exposes_visible_link_and_control_roles_names_and_states() {
+        let document = acro_html::parse(
+            "<html><body><a id='link' href='/go' aria-label='Action link'>Visible link</a><a id='referenced' href='/ref' aria-labelledby='source' aria-label='Ignored fallback'>Visible reference</a><a id='unsupported-role' href='/button' role='button'>Unsupported override</a><a id='hidden' href='/hidden' aria-hidden='true'>Hidden</a><span id='source'>Referenced name</span><label id='agree-label' for='agree'>Accept policy</label><input id='agree' type='checkbox' checked disabled><button id='continue'>Continue</button><select id='city' aria-label='City'><option>Tokyo</option><option selected>Osaka</option></select></body></html>",
+        )
+        .unwrap();
+        let link = element(&document, "a", "link");
+        let referenced_link = element(&document, "a", "referenced");
+        let unsupported_role_link = element(&document, "a", "unsupported-role");
+        let hidden_link = element(&document, "a", "hidden");
+        let checkbox = element(&document, "input", "agree");
+        let button = element(&document, "button", "continue");
+        let select = element(&document, "select", "city");
+        let link_text = direct_text(&document, link);
+        let referenced_text = direct_text(&document, referenced_link);
+        let label = element(&document, "label", "agree-label");
+        let label_text = direct_text(&document, label);
+        let button_text = direct_text(&document, button);
+
+        let mut sources = TextResourcesBuilder::default();
+        let link_source = sources.push("Visible link").unwrap();
+        let referenced_source = sources.push("Visible reference").unwrap();
+        let label_source = sources.push("Accept policy").unwrap();
+        let button_source = sources.push("Continue").unwrap();
+        let display = DisplayList {
+            text_sources: sources.finish(),
+            link_hit_regions: vec![
+                LinkHitRegion {
+                    target_node: link,
+                    rect: Rect::new(0.0, 0.0, 100.0, 16.0),
+                    clip_rect: None,
+                    target: Arc::from("/go"),
+                },
+                LinkHitRegion {
+                    target_node: referenced_link,
+                    rect: Rect::new(0.0, 20.0, 100.0, 16.0),
+                    clip_rect: None,
+                    target: Arc::from("/ref"),
+                },
+                LinkHitRegion {
+                    target_node: unsupported_role_link,
+                    rect: Rect::new(0.0, 40.0, 100.0, 16.0),
+                    clip_rect: None,
+                    target: Arc::from("/button"),
+                },
+                LinkHitRegion {
+                    target_node: hidden_link,
+                    rect: Rect::new(0.0, 60.0, 100.0, 16.0),
+                    clip_rect: None,
+                    target: Arc::from("/hidden"),
+                },
+            ],
+            text_hit_regions: vec![
+                text_hit(link_text, link_source, "Visible link".len()),
+                text_hit(
+                    referenced_text,
+                    referenced_source,
+                    "Visible reference".len(),
+                ),
+                text_hit(label_text, label_source, "Accept policy".len()),
+                text_hit(button_text, button_source, "Continue".len()),
+            ],
+            hit_test_items: vec![
+                HitTestItem::Text {
+                    region_index: 0,
+                    link_region_index: Some(0),
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
+                    pointer_enabled: true,
+                },
+                HitTestItem::Text {
+                    region_index: 1,
+                    link_region_index: Some(1),
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
+                    pointer_enabled: true,
+                },
+                HitTestItem::Text {
+                    region_index: 2,
+                    link_region_index: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
+                    pointer_enabled: true,
+                },
+                box_hit(checkbox),
+                HitTestItem::Text {
+                    region_index: 3,
+                    link_region_index: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
+                    pointer_enabled: true,
+                },
+                box_hit(button),
+                box_hit(select),
+            ],
+            ..DisplayList::default()
+        };
+        let mut scene = Scene::default();
+        scene.replace(&display);
+
+        let focus = AccessibilityFocus::new(&scene, checkbox);
+        let snapshot = accessibility_snapshot(&scene, &document, Some(focus));
+        assert_eq!(snapshot.scene_generation(), scene.generation());
+        assert_eq!(snapshot.document_revision(), document.mutation_revision());
+        assert_eq!(snapshot.items().len(), 5);
+        assert_eq!(snapshot.items()[0].role, AccessibilityRole::Link);
+        assert_eq!(snapshot.name(0), Some("Action link"));
+        assert_eq!(snapshot.items()[1].role, AccessibilityRole::Link);
+        assert_eq!(snapshot.name(1), None);
+        assert!(snapshot.has_unsupported_name_reference());
+        assert!(snapshot.has_unsupported_role_override());
+        assert_eq!(snapshot.items()[2].role, AccessibilityRole::Checkbox);
+        assert_eq!(snapshot.name(2), Some("Accept policy"));
+        assert_eq!(snapshot.items()[2].checked, Some(true));
+        assert_eq!(snapshot.items()[2].disabled, Some(true));
+        assert!(snapshot.items()[2].focused);
+        assert_eq!(snapshot.items()[3].role, AccessibilityRole::Button);
+        assert_eq!(snapshot.name(3), Some("Continue"));
+        assert_eq!(snapshot.items()[4].role, AccessibilityRole::Combobox);
+        assert_eq!(snapshot.name(4), Some("City"));
+        assert_eq!(snapshot.items()[4].selected_index, Some(1));
+        assert!(!snapshot.is_truncated());
+
+        scene.replace(&display);
+        let stale_focus = accessibility_snapshot(&scene, &document, Some(focus));
+        assert!(stale_focus.items().iter().all(|item| !item.focused));
+    }
+
+    #[test]
+    fn snapshot_caps_visible_items_and_reports_truncation() {
+        let mut html = String::from("<html><body>");
+        for _ in 0..=MAX_ACCESSIBILITY_ITEMS {
+            html.push_str("<a href='/item'>item</a>");
+        }
+        html.push_str("</body></html>");
+        let document = acro_html::parse(&html).unwrap();
+        let links = document
+            .node_ids()
+            .filter(|node| {
+                matches!(
+                    document.node(*node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element))
+                        if element.tag_name.eq_ignore_ascii_case("a")
+                )
+            })
+            .map(|node| LinkHitRegion {
+                target_node: node,
+                rect: Rect::new(0.0, 0.0, 20.0, 16.0),
+                clip_rect: None,
+                target: Arc::from("/item"),
+            })
+            .collect();
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            link_hit_regions: links,
+            ..DisplayList::default()
+        });
+
+        let snapshot = accessibility_snapshot(&scene, &document, None);
+        assert_eq!(snapshot.items().len(), MAX_ACCESSIBILITY_ITEMS);
+        assert!(snapshot.is_truncated());
+    }
+
+    #[test]
+    fn implicit_labels_and_disabled_fieldset_legend_are_resolved() {
+        let document = acro_html::parse(
+            "<html><body><fieldset disabled><legend>Options <label><input id='exempt' type='checkbox'>Keep</label></legend><label><input id='blocked' type='checkbox'>Locked</label></fieldset></body></html>",
+        )
+        .unwrap();
+        let exempt = element(&document, "input", "exempt");
+        let blocked = element(&document, "input", "blocked");
+        let exempt_label = document
+            .node(exempt)
+            .and_then(|node| node.parent())
+            .expect("implicit label parent");
+        let blocked_label = document
+            .node(blocked)
+            .and_then(|node| node.parent())
+            .expect("implicit label parent");
+        let exempt_text = direct_text(&document, exempt_label);
+        let blocked_text = direct_text(&document, blocked_label);
+
+        let mut sources = TextResourcesBuilder::default();
+        let exempt_source = sources.push("Keep").unwrap();
+        let blocked_source = sources.push("Locked").unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            text_sources: sources.finish(),
+            text_hit_regions: vec![
+                text_hit(exempt_text, exempt_source, "Keep".len()),
+                text_hit(blocked_text, blocked_source, "Locked".len()),
+            ],
+            hit_test_items: vec![box_hit(exempt), box_hit(blocked)],
+            ..DisplayList::default()
+        });
+
+        let snapshot = accessibility_snapshot(&scene, &document, None);
+        assert_eq!(snapshot.items().len(), 2);
+        assert_eq!(snapshot.name(0), Some("Keep"));
+        assert_eq!(snapshot.items()[0].disabled, Some(false));
+        assert_eq!(snapshot.name(1), Some("Locked"));
+        assert_eq!(snapshot.items()[1].disabled, Some(true));
+        assert!(!snapshot.is_truncated());
+    }
+}

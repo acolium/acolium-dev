@@ -1,8 +1,13 @@
 #![forbid(unsafe_code)]
 //! Backend-neutral pointer and link-focus state above retained scenes.
 
+mod accessibility;
 mod scrollbar;
 
+pub use accessibility::{
+    AccessibilityFocus, AccessibilityItem, AccessibilityRole, AccessibilitySnapshot,
+    accessibility_snapshot,
+};
 pub use scrollbar::{
     ScrollbarAxis, ScrollbarGeometry, ScrollbarLayout, ScrollbarPlacement, ScrollbarPolicy,
     ScrollbarTrackClickBehavior, ScrollbarVisibility, compute_scrollbar_layout,
