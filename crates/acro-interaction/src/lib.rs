@@ -3992,6 +3992,7 @@ fn selection_rect_for_region(
         );
     }
     if selection_continues
+        && selected_start == region.range.start as usize
         && selected_end == region.range.start as usize + region.range.len as usize
         && leading_collapsed_spacing > 0.0
     {
@@ -6796,6 +6797,51 @@ mod tests {
 
         assert!(rects.contains(&Rect::new(25.0, 0.0, 5.0, 10.0)));
         assert!(!rects.contains(&Rect::new(40.0, 0.0, 5.0, 10.0)));
+    }
+
+    #[test]
+    fn selection_starting_inside_a_fragment_does_not_highlight_its_leading_gap() {
+        let mut display = text_display_list(&[(1, "abcd", Rect::new(0.0, 0.0, 20.0, 10.0), 0)]);
+        let source = display.copy_text_nodes[0].source;
+        let node = display.copy_text_nodes[0].node;
+        let template = display.text_hit_regions[0];
+        let mut first = TextHitRegion {
+            range: TextRange { start: 0, len: 2 },
+            rendered_range: TextRange { start: 0, len: 2 },
+            ..template
+        };
+        first.leading_collapsed_spacing = 5.0;
+        display.text_hit_regions = vec![
+            first,
+            TextHitRegion {
+                range: TextRange { start: 2, len: 2 },
+                rendered_range: TextRange { start: 2, len: 2 },
+                rect: Rect::new(25.0, 0.0, 20.0, 10.0),
+                ..template
+            },
+        ];
+        let mut scene = Scene::default();
+        scene.replace(&display);
+        let selection = TextSelection {
+            anchor: TextPosition {
+                node,
+                source,
+                offset: 1,
+                scene_generation: scene.generation(),
+            },
+            focus: TextPosition {
+                node,
+                source,
+                offset: 3,
+                scene_generation: scene.generation(),
+            },
+        };
+        let mut rects = Vec::new();
+        let mut clips = Vec::new();
+        build_selection_rects(&scene, selection, None, &mut rects, &mut clips);
+
+        assert_eq!(rects.first().unwrap().origin.x, 12.5);
+        assert!(rects.iter().all(|rect| rect.origin.x >= 12.5));
     }
 
     #[test]
