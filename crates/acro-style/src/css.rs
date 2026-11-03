@@ -4268,6 +4268,14 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
                     let mut keywords = split_css_whitespace(value);
                     match (keywords.next(), keywords.next(), keywords.next()) {
                         (Some(first), Some(second), None)
+                            if (first.eq_ignore_ascii_case("lowercase")
+                                && second.eq_ignore_ascii_case("full-width"))
+                                || (first.eq_ignore_ascii_case("full-width")
+                                    && second.eq_ignore_ascii_case("lowercase")) =>
+                        {
+                            Some(Property::TextTransform(TextTransform::LowercaseFullWidth))
+                        }
+                        (Some(first), Some(second), None)
                             if (first.eq_ignore_ascii_case("uppercase")
                                 && second.eq_ignore_ascii_case("full-width"))
                                 || (first.eq_ignore_ascii_case("full-width")
@@ -10055,7 +10063,7 @@ mod tests {
     fn parses_bounded_text_transform_values_and_ignores_unsupported_values() {
         assert_eq!(
             parse_declarations(
-                "text-transform:none;text-transform:lowercase;text-transform:uppercase;text-transform:UPPERCASE;text-transform:full-width;text-transform:FULL-WIDTH;text-transform:full-size-kana;text-transform:FULL-SIZE-KANA;text-transform:full-width full-size-kana;text-transform:FULL-SIZE-KANA FULL-WIDTH;text-transform:uppercase full-width;text-transform:full-width uppercase;text-transform:full-size-kana uppercase;text-transform:lowercase full-width;text-transform:uppercase full-width full-size-kana;text-transform:full-width\u{000b}full-size-kana;text-transform:initial;text-transform:inherit;text-transform:unset;text-transform:capitalize;text-transform:revert"
+                "text-transform:none;text-transform:lowercase;text-transform:uppercase;text-transform:UPPERCASE;text-transform:full-width;text-transform:FULL-WIDTH;text-transform:full-size-kana;text-transform:FULL-SIZE-KANA;text-transform:full-width full-size-kana;text-transform:FULL-SIZE-KANA FULL-WIDTH;text-transform:uppercase full-width;text-transform:full-width uppercase;text-transform:full-size-kana uppercase;text-transform:lowercase full-width;text-transform:full-width lowercase;text-transform:uppercase full-width full-size-kana;text-transform:full-width\u{000b}full-size-kana;text-transform:initial;text-transform:inherit;text-transform:unset;text-transform:capitalize;text-transform:revert"
             ),
             [
                 Property::TextTransform(TextTransform::None),
@@ -10070,6 +10078,8 @@ mod tests {
                 Property::TextTransform(TextTransform::FullWidthFullSizeKana),
                 Property::TextTransform(TextTransform::UppercaseFullWidth),
                 Property::TextTransform(TextTransform::UppercaseFullWidth),
+                Property::TextTransform(TextTransform::LowercaseFullWidth),
+                Property::TextTransform(TextTransform::LowercaseFullWidth),
                 Property::TextTransform(TextTransform::None),
                 Property::TextTransformInherit,
                 Property::TextTransformInherit,
@@ -10081,6 +10091,16 @@ mod tests {
     fn parses_uppercase_full_width_in_either_keyword_order() {
         let declarations = parse_declarations(
             "text-transform:uppercase full-width;text-transform:full-width uppercase",
+        );
+
+        assert_eq!(declarations.len(), 2);
+        assert_eq!(declarations[0], declarations[1]);
+    }
+
+    #[test]
+    fn parses_lowercase_full_width_in_either_keyword_order() {
+        let declarations = parse_declarations(
+            "text-transform:lowercase full-width;text-transform:full-width lowercase",
         );
 
         assert_eq!(declarations.len(), 2);

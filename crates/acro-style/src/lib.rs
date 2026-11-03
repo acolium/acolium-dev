@@ -809,13 +809,14 @@ pub enum TextTransform {
     FullWidth,
     FullSizeKana,
     FullWidthFullSizeKana,
+    LowercaseFullWidth,
     UppercaseFullWidth,
 }
 
 impl TextTransform {
     pub const fn case(self) -> TextTransformCase {
         match self {
-            Self::Lowercase => TextTransformCase::Lowercase,
+            Self::Lowercase | Self::LowercaseFullWidth => TextTransformCase::Lowercase,
             Self::Uppercase | Self::UppercaseFullWidth => TextTransformCase::Uppercase,
             Self::None | Self::FullWidth | Self::FullSizeKana | Self::FullWidthFullSizeKana => {
                 TextTransformCase::None
@@ -826,7 +827,10 @@ impl TextTransform {
     pub const fn has_full_width(self) -> bool {
         matches!(
             self,
-            Self::FullWidth | Self::FullWidthFullSizeKana | Self::UppercaseFullWidth
+            Self::FullWidth
+                | Self::FullWidthFullSizeKana
+                | Self::LowercaseFullWidth
+                | Self::UppercaseFullWidth
         )
     }
 
@@ -11304,8 +11308,28 @@ mod tests {
     }
 
     #[test]
+    fn lowercase_full_width_composes_case_and_width_independent_of_keyword_order() {
+        let document = parse(
+            "<p id='forward' style='text-transform:lowercase full-width'>A</p><p id='reverse' style='text-transform:full-width lowercase'>A</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let transform_for =
+            |target: &str| styles.get(node_with_id(&document, target)).text_transform;
+        let forward = transform_for("forward");
+        let reverse = transform_for("reverse");
+
+        assert_eq!(forward, reverse);
+        assert_eq!(forward, TextTransform::LowercaseFullWidth);
+        assert_eq!(forward.case(), TextTransformCase::Lowercase);
+        assert!(forward.has_full_width());
+        assert!(!forward.has_full_size_kana());
+    }
+
+    #[test]
     fn text_transform_components_remain_compact_and_report_width_flags() {
         let transform = TextTransform::FullWidthFullSizeKana;
+        let lowercase_full_width = TextTransform::LowercaseFullWidth;
         let uppercase_full_width = TextTransform::UppercaseFullWidth;
 
         assert_eq!(std::mem::size_of::<TextTransform>(), 1);
@@ -11324,6 +11348,9 @@ mod tests {
         assert!(!TextTransform::FullWidth.has_full_size_kana());
         assert!(!TextTransform::Uppercase.has_full_width());
         assert!(!TextTransform::FullSizeKana.has_full_width());
+        assert_eq!(lowercase_full_width.case(), TextTransformCase::Lowercase);
+        assert!(lowercase_full_width.has_full_width());
+        assert!(!lowercase_full_width.has_full_size_kana());
         assert_eq!(uppercase_full_width.case(), TextTransformCase::Uppercase);
         assert!(uppercase_full_width.has_full_width());
         assert!(!uppercase_full_width.has_full_size_kana());
@@ -11334,6 +11361,7 @@ mod tests {
         use TextTransform::*;
 
         assert_eq!(FullWidth, TextTransform::FullWidth);
+        assert_eq!(LowercaseFullWidth, TextTransform::LowercaseFullWidth);
         assert_eq!(UppercaseFullWidth, TextTransform::UppercaseFullWidth);
     }
 

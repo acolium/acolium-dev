@@ -1,6 +1,46 @@
 # Next Agent Plan
 
-## Current handover — 2026-11-03
+## Current handover — 2026-11-03 lowercase/full-width checkpoint
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`. The source slice in this commit follows `92cdd892fb3f1b54e4f6f126ec195b54a131720a` (`docs: document uppercase full-width support`), whose exact-SHA GPT-6 Luna High review ACCEPTED with no material findings. The preceding uppercase/full-width source commit `67988fa9cfc665e244f56755a03441c941b699e8` was rejected for an architecture/testing documentation omission and had no source finding; the accepted docs correction records that fix. The lowercase/full-width source slice in this commit still requires exact-SHA review. Record its exact SHA and review outcome in a handover-only follow-up commit before starting another source commit.
+- This is a local-only branch with no upstream. Do not push or create a pull request without explicit authorization.
+- Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
+- Hosted CI is prohibited; `.github/workflows/` must remain absent.
+
+### Completed target — CSS Text Level 3 `lowercase full-width`
+
+CSS parsing and cascade now accept `lowercase full-width` in either keyword order. The composed text-resource path performs Unicode 17 default lowercase and then full-width mapping in one rendered resource, chooses final sigma from the original DOM text, maps preserved U+0020 to U+3000, and reuses existing rendered-text/crosswalk budgets with whole-source fallback. Layout uses the existing width-aware collapsed-space measurement. Source ranges still address original text, and selection/copy preserve U+0130 as source text while its rendered expansion is `ｉ` plus U+0307.
+
+Before this slice, both keyword orders were rejected by the parser and the composed text-resource APIs did not exist. Test-first parser/resource regressions failed before implementation. After it, parser, Unicode expansion/final-sigma, budget fallback, layout/wrapping, selection offsets and original-text copy have deterministic coverage. The author-CSS native capture includes uppercase/full-width and lowercase/full-width samples.
+
+### Verification performed
+
+- Focused tests passed: `acro-style` lowercase/full-width parser and cascade tests (2), parser compatibility regression (1), `acro-text` composed mapping/range/budget tests (2), `acro-layout` spacing/wrapping test (1), and `acro-engine` selection/copy test (1).
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 cargo +1.95.0 test --workspace --locked --quiet` passed; one existing live HTTPS test was ignored.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 cargo +1.95.0 check --workspace --all-targets --locked` passed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 cargo +1.95.0 test --workspace --examples --locked --quiet` passed all 302 interactive-demo tests and both native-render example tests.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 cargo +1.95.0 clippy --workspace --all-targets --locked -- -D warnings` passed.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; render traces match fixtures. `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` ran outside the command sandbox, updated the author-CSS PNG and matching JSON metadata, and passed all ten pixel baselines and renderer probes. A subsequent run passed all ten baselines/probes with tracked evidence unchanged.
+- `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed after formatting.
+
+### Verification not performed and known limits
+
+- The Mac was unlocked and Acrolium Preview appeared in app inventory, but the CUA bridge timed out attaching to its bundle ID. No live native pointer or keyboard input, accessibility-tree observation or clipboard action was verified.
+- No allocation, latency or RSS benchmark was run; no performance improvement is claimed.
+- The implementation remains a bounded CSS Text subset. Final-sigma context is limited to one DOM text node; language-specific casing, `capitalize`, casing/full-size-kana and three-keyword combinations remain unsupported. Full CSS 3.0, ES2026 JavaScript and production-browser readiness remain open goals.
+
+### Stop reason and next bounded target
+
+This source slice is complete and locally verified; pause further source commits until GPT-6 Luna High reviews its exact SHA and the outcome is recorded in the follow-up handover. Then implement CSS Text Level 3 `lowercase full-size-kana` as a separate bounded source slice. The current [CSS Text Level 3 grammar and order](https://www.w3.org/TR/css-text-3/#text-transform-property) permit the case-transform and `full-size-kana` pair, applying lowercase before the Appendix G kana mapping. Preserve source-based final sigma, source/rendered grapheme ranges, original copy, mapping budgets and full-size-kana behavior. Keep both keyword orders equivalent; leave three-keyword combinations and other casing/full-size-kana pairs unsupported in that slice. Add parser/cascade, text-resource, layout, selection/copy and native-render capture coverage as justified, then run the local gates before committing.
+
+### PR / CI constraints
+
+- Do not push or create a pull request without explicit authorization.
+- Keep `.github/workflows/` absent and preserve the unrelated worktree files listed above.
+
+## Historical handover — 2026-11-03 uppercase/full-width checkpoint (superseded)
 
 ### Repository state
 

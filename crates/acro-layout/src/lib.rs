@@ -2357,7 +2357,19 @@ fn layout_document_with_tab_refinement_limit(
                                 }
                             },
                             acro_style::TextTransformCase::Lowercase => {
-                                text_sources.push_lowercase_shared(Arc::clone(text))
+                                if text_transform.has_full_width() {
+                                    if preserves_whitespace(style.white_space) {
+                                        text_sources
+                                            .push_lowercase_full_width_preserved_spaces_shared(
+                                                Arc::clone(text),
+                                            )
+                                    } else {
+                                        text_sources
+                                            .push_lowercase_full_width_shared(Arc::clone(text))
+                                    }
+                                } else {
+                                    text_sources.push_lowercase_shared(Arc::clone(text))
+                                }
                             }
                             acro_style::TextTransformCase::Uppercase => {
                                 if text_transform.has_full_width() {
@@ -13945,6 +13957,60 @@ mod tests {
                 .text_sources
                 .rendered_source(collapsed_layout.text[0].source),
             Some("ＳＳ Ａ")
+        );
+    }
+
+    #[test]
+    fn lowercase_full_width_layout_maps_expansions_and_spaces_in_spec_order() {
+        let preserved = parse(
+            "<div style='width:48px;text-transform:full-width lowercase;white-space:pre-wrap'>İ A</div>",
+        )
+        .unwrap();
+        let preserved_styles = compute_styles(&preserved);
+        let preserved_layout = layout_document(
+            &preserved,
+            &preserved_styles,
+            Size::new(80.0, 80.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(preserved_layout.text.len(), 2);
+        assert_eq!(preserved_layout.text[0].rect.size.width, 48.0);
+        assert!(preserved_layout.text[1].rect.origin.y > preserved_layout.text[0].rect.origin.y);
+        let preserved_source = preserved_layout.text[0].source;
+        assert_eq!(
+            preserved_layout
+                .text_sources
+                .rendered_source(preserved_source),
+            Some("ｉ\u{307}\u{3000}ａ")
+        );
+        assert_eq!(
+            preserved_layout
+                .text_sources
+                .source_range_for_rendered(preserved_source, TextRange { start: 0, len: 5 }),
+            Some(TextRange { start: 0, len: 2 })
+        );
+
+        let collapsed =
+            parse("<div style='width:64px;text-transform:lowercase full-width'>İ A</div>").unwrap();
+        let collapsed_styles = compute_styles(&collapsed);
+        let collapsed_layout = layout_document(
+            &collapsed,
+            &collapsed_styles,
+            Size::new(80.0, 80.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(collapsed_layout.text.len(), 2);
+        assert!(collapsed_layout.text[1].rect.origin.y == collapsed_layout.text[0].rect.origin.y);
+        assert_eq!(collapsed_layout.text[0].collapsed_spacing, 16.0);
+        assert_eq!(
+            collapsed_layout
+                .text_sources
+                .rendered_source(collapsed_layout.text[0].source),
+            Some("ｉ\u{307} ａ")
         );
     }
 

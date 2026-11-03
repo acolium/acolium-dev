@@ -54,6 +54,8 @@ struct TextTransformCheckpoint {
 enum TextTransformKind {
     Identity,
     UnicodeLowercase,
+    UnicodeLowercaseFullWidth,
+    UnicodeLowercaseFullWidthPreservedSpaces,
     UnicodeUppercase,
     UnicodeUppercaseFullWidth,
     UnicodeUppercaseFullWidthPreservedSpaces,
@@ -69,6 +71,7 @@ enum CharacterMapping {
     Identity,
     Scalar(char),
     String(&'static str),
+    LowercaseFullWidth(char),
     UppercaseFullWidth(char),
 }
 
@@ -2020,6 +2023,27 @@ impl TextResourcesBuilder {
         self.push_transform_shared(source, TextTransformKind::UnicodeLowercase)
     }
 
+    /// Adds bounded Unicode 17 lowercase-then-full-width rendering when existing budgets permit.
+    ///
+    /// Final sigma is resolved from the original source text before full-width mapping.
+    pub fn push_lowercase_full_width_shared(
+        &mut self,
+        source: Arc<str>,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_transform_shared(source, TextTransformKind::UnicodeLowercaseFullWidth)
+    }
+
+    /// Adds lowercase-then-full-width rendering and maps preserved U+0020 spaces to U+3000.
+    pub fn push_lowercase_full_width_preserved_spaces_shared(
+        &mut self,
+        source: Arc<str>,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_transform_shared(
+            source,
+            TextTransformKind::UnicodeLowercaseFullWidthPreservedSpaces,
+        )
+    }
+
     /// Adds bounded Unicode full-width mappings when the existing budgets permit.
     ///
     /// The returned rendering is absent when no character changes or the whole transformation
@@ -2269,6 +2293,15 @@ fn map_character(character: char, transform: TextTransformKind) -> CharacterMapp
         TextTransformKind::UnicodeLowercase => lowercase_mapping(character)
             .map(CharacterMapping::String)
             .unwrap_or(CharacterMapping::Identity),
+        TextTransformKind::UnicodeLowercaseFullWidth => {
+            CharacterMapping::LowercaseFullWidth(character)
+        }
+        TextTransformKind::UnicodeLowercaseFullWidthPreservedSpaces if character == ' ' => {
+            CharacterMapping::Scalar('\u{3000}')
+        }
+        TextTransformKind::UnicodeLowercaseFullWidthPreservedSpaces => {
+            CharacterMapping::LowercaseFullWidth(character)
+        }
         TextTransformKind::UnicodeUppercase => uppercase_mapping(character)
             .map(CharacterMapping::String)
             .unwrap_or(CharacterMapping::Identity),
@@ -2326,6 +2359,22 @@ fn for_each_uppercase_full_width_scalar(character: char, mut visit: impl FnMut(c
     }
 }
 
+fn for_each_lowercase_full_width_scalar(
+    character: char,
+    final_sigma: bool,
+    mut visit: impl FnMut(char),
+) {
+    if character == 'Σ' && final_sigma {
+        visit(full_width_mapping('ς').unwrap_or('ς'));
+    } else if let Some(lowercase) = lowercase_mapping(character) {
+        for lowercase_character in lowercase.chars() {
+            visit(full_width_mapping(lowercase_character).unwrap_or(lowercase_character));
+        }
+    } else {
+        visit(full_width_mapping(character).unwrap_or(character));
+    }
+}
+
 fn full_width_mapping(character: char) -> Option<char> {
     if ('!'..='~').contains(&character) {
         return char::from_u32(u32::from(character) + 0xfee0);
@@ -2371,6 +2420,20 @@ fn transformed_grapheme_metrics(
                 changed = true;
                 has_non_ascii_mapping |= !character.is_ascii();
             }
+            CharacterMapping::LowercaseFullWidth(source_character) => {
+                // Final and ordinary sigma have equal UTF-8 size and neither has a width mapping.
+                let mut mapping_scalars = 0usize;
+                let mut first_mapping = None;
+                for_each_lowercase_full_width_scalar(source_character, false, |mapped| {
+                    rendered_bytes = rendered_bytes.saturating_add(mapped.len_utf8());
+                    rendered_scalars = rendered_scalars.saturating_add(1);
+                    mapping_scalars = mapping_scalars.saturating_add(1);
+                    first_mapping.get_or_insert(mapped);
+                });
+                let mapping_changed = mapping_scalars != 1 || first_mapping != Some(character);
+                changed |= mapping_changed;
+                has_non_ascii_mapping |= mapping_changed && !character.is_ascii();
+            }
             CharacterMapping::UppercaseFullWidth(source_character) => {
                 let mut mapping_scalars = 0usize;
                 let mut first_mapping = None;
@@ -2414,6 +2477,18 @@ fn append_transformed_grapheme(
             CharacterMapping::Identity => rendered.push(character),
             CharacterMapping::Scalar(mapped) => rendered.push(mapped),
             CharacterMapping::String(mapping) => rendered.push_str(mapping),
+            CharacterMapping::LowercaseFullWidth(source_character) => {
+                let final_sigma = if source_character == 'Σ' {
+                    let source_start = source_offset + relative_offset;
+                    let source_end = source_start + source_character.len_utf8();
+                    is_final_sigma(source, source_start, source_end)
+                } else {
+                    false
+                };
+                for_each_lowercase_full_width_scalar(source_character, final_sigma, |mapped| {
+                    rendered.push(mapped)
+                });
+            }
             CharacterMapping::UppercaseFullWidth(source_character) => {
                 for_each_uppercase_full_width_scalar(source_character, |mapped| {
                     rendered.push(mapped)
@@ -3279,6 +3354,73 @@ mod tests {
         ] {
             let mut builder = limited;
             let (source, rendered) = builder.push_lowercase_shared(Arc::from("İ")).unwrap();
+
+            assert_eq!(rendered, None);
+            assert_eq!(builder.rendered_source(source), Some("İ"));
+        }
+    }
+
+    #[test]
+    fn lowercase_full_width_composes_source_sigma_expansions_and_preserved_spaces() {
+        let original: Arc<str> = Arc::from("ΟΣ\u{301} ΟΣΑ İ A");
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_lowercase_full_width_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some("ος\u{301} οσα ｉ\u{307} ａ"));
+        assert_eq!(
+            builder.source_range_for_rendered(source, TextRange { start: 2, len: 2 }),
+            Some(TextRange { start: 2, len: 4 })
+        );
+        assert_eq!(
+            builder.source_range_for_rendered(source, TextRange { start: 14, len: 5 }),
+            Some(TextRange { start: 14, len: 2 })
+        );
+        let resources = builder.finish();
+        assert_eq!(resources.source(source), Some(original.as_ref()));
+        assert_eq!(
+            resources.rendered_source(source),
+            Some("ος\u{301} οσα ｉ\u{307} ａ")
+        );
+
+        let mut preserved_builder = TextResourcesBuilder::default();
+        let (preserved_source, preserved_rendered) = preserved_builder
+            .push_lowercase_full_width_preserved_spaces_shared(original)
+            .unwrap();
+
+        assert_eq!(
+            preserved_rendered.as_deref(),
+            Some("ος\u{301}\u{3000}οσα\u{3000}ｉ\u{307}\u{3000}ａ")
+        );
+        assert_eq!(
+            preserved_builder
+                .source_range_for_rendered(preserved_source, TextRange { start: 18, len: 5 }),
+            Some(TextRange { start: 14, len: 2 })
+        );
+        let preserved_resources = preserved_builder.finish();
+        assert_eq!(
+            preserved_resources.rendered_source(preserved_source),
+            Some("ος\u{301}\u{3000}οσα\u{3000}ｉ\u{307}\u{3000}ａ")
+        );
+    }
+
+    #[test]
+    fn lowercase_full_width_budget_exhaustion_keeps_the_original_source() {
+        for limited in [
+            TextResourcesBuilder {
+                rendered_source_bytes: super::MAX_RENDERED_TEXT_BYTES_PER_COLLECTION,
+                ..TextResourcesBuilder::default()
+            },
+            TextResourcesBuilder {
+                crosswalk_bytes: super::MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION,
+                ..TextResourcesBuilder::default()
+            },
+        ] {
+            let mut builder = limited;
+            let (source, rendered) = builder
+                .push_lowercase_full_width_shared(Arc::from("İ"))
+                .unwrap();
 
             assert_eq!(rendered, None);
             assert_eq!(builder.rendered_source(source), Some("İ"));
