@@ -900,6 +900,12 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     }
     b.constant(math, "PI", Value::number(core::f64::consts::PI))?;
     b.constant(math, "E", Value::number(core::f64::consts::E))?;
+    b.constant(math, "LN10", Value::number(core::f64::consts::LN_10))?;
+    b.constant(math, "LN2", Value::number(core::f64::consts::LN_2))?;
+    b.constant(math, "LOG10E", Value::number(core::f64::consts::LOG10_E))?;
+    b.constant(math, "LOG2E", Value::number(core::f64::consts::LOG2_E))?;
+    b.constant(math, "SQRT1_2", Value::number(core::f64::consts::FRAC_1_SQRT_2))?;
+    b.constant(math, "SQRT2", Value::number(core::f64::consts::SQRT_2))?;
 
     Ok(Realm {
         global,
