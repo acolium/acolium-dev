@@ -1303,6 +1303,10 @@ impl Vm {
         match self.property_key(key, false)? {
             Key::Index(index) => {
                 let record = *self.heap.object(object)?;
+                if self.string_wrapper_unit(&record, index)?.is_some() {
+                    // A String wrapper's characters are non-configurable.
+                    return Ok(false);
+                }
                 if self.heap.element(&record, index)?.is_some() {
                     // Deleting an element leaves a hole, so the length does not change.
                     self.heap.set_element(object, index, Value::HOLE)?;

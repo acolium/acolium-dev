@@ -205,6 +205,8 @@ const PROGRAMS: &[&str] = &[
     "[1, 2, 3].map(x => x * 2).join() + ' ' + [1, 2, 3, 4].filter(x => x % 2).join() + ' ' + [1, , 3].reduce((a, b) => a + b)",
     "String([3, 4].some(x => x > 3)) + String([3, 4].every(x => x > 3)) + ' ' + [, 2, , 4].reduceRight((a, b) => a * 10 + b, 0)",
     "String(Number.POSITIVE_INFINITY) + ' ' + Number.MIN_VALUE + ' ' + Number.EPSILON + ' ' + Number.NaN",
+    "var a = [1, 2, 3, 4, 5]; a.copyWithin(1, 0, 3); a.splice(1, 2, 'x'); a.reverse(); a.shift(); a.unshift(0, 9); a.sort(); a.join()",
+    "var o = {length: 3, 0: 'c', 2: 'a'}; Array.prototype.sort.call(o); Array.prototype.push.call(o, 'z') + ' ' + o[0] + o[1] + o[2] + o[3]",
 ];
 
 #[test]

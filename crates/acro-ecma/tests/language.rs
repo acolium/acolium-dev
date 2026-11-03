@@ -1428,6 +1428,108 @@ fn number_constants() {
 }
 
 #[test]
+fn array_generic_receivers_and_mutators() {
+    assert_eq!(
+        text("Array.prototype.indexOf.call({0: 'a', 1: 'b', length: 2}, 'b')"),
+        "1"
+    );
+    assert_eq!(
+        text("var o = {length: 1, 0: 'x'}; Array.prototype.push.call(o, 'y'); o.length + o[1]"),
+        "2y"
+    );
+    assert_eq!(
+        text("var o = {length: 2, 0: 'x', 1: 'y'}; Array.prototype.pop.call(o) + ' ' + o.length"),
+        "y 1"
+    );
+    assert_eq!(
+        text("Array.prototype.join.call({length: 3, 0: 'a', 2: 'c'}, '-')"),
+        "a--c"
+    );
+    assert_eq!(text("Array.prototype.join.call('abc', '+')"), "a+b+c");
+    assert_eq!(
+        text(
+            "var a = [1, 2, 3, 4, 5]; var r = a.splice(1, 2, 'x', 'y', 'z'); a.join() + ' | ' + r.join()"
+        ),
+        "1,x,y,z,4,5 | 2,3"
+    );
+    assert_eq!(
+        text("var a = [1, 2, 3, 4]; var r = a.splice(1); a.join() + ' | ' + r.join()"),
+        "1 | 2,3,4"
+    );
+    assert_eq!(
+        text("var a = [1, 2, 3]; var r = a.splice(-2, 1); a.join() + ' | ' + r.join()"),
+        "1,3 | 2"
+    );
+    assert_eq!(
+        text("var a = [1, 2, 3]; a.splice(1, 0, 'q'); a.join()"),
+        "1,q,2,3"
+    );
+    assert_eq!(text("var a = [5, 1, 10]; a.sort(); a.join()"), "1,10,5");
+    assert_eq!(
+        text("var a = [5, 1, 10]; a.sort((x, y) => x - y); a.join()"),
+        "1,5,10"
+    );
+    assert_eq!(
+        text(
+            "var a = ['b', undefined, 'a', , 'c']; a.sort(); a.length + ':' + a.join() + ':' + (3 in a) + (4 in a)"
+        ),
+        "5:a,b,c,,:truefalse"
+    );
+    assert_eq!(text("[10, 9, 1].sort().join()"), "1,10,9");
+    assert_eq!(text("var a = [3, 1, 2]; a.reverse().join()"), "2,1,3");
+    assert_eq!(
+        text("var a = [1, , 3]; a.reverse(); (0 in a) + ' ' + (1 in a) + ' ' + a[0] + a[2]"),
+        "true false 31"
+    );
+    assert_eq!(
+        text("var a = [1, 2, 3]; a.shift() + ' ' + a.join()"),
+        "1 2,3"
+    );
+    assert_eq!(
+        text("var a = [1, 2, 3]; a.unshift(0, 0.5) + ' ' + a.join()"),
+        "5 0,0.5,1,2,3"
+    );
+    assert_eq!(
+        text("var a = [1, 2, 3, 4, 5]; a.copyWithin(0, 3).join()"),
+        "4,5,3,4,5"
+    );
+    assert_eq!(
+        text("var a = [1, 2, 3, 4, 5]; a.copyWithin(1, 0, 3).join()"),
+        "1,1,2,3,5"
+    );
+    assert_eq!(
+        text("var a = [1, 2, 3]; a.copyWithin(-2, -1, 0).join()"),
+        "1,2,3"
+    );
+    assert_eq!(
+        text("Array.prototype.reverse.call({length: 2, 0: 'a', 1: 'b'})[0]"),
+        "b"
+    );
+    assert_eq!(
+        text(
+            "var o = {length: 3, 0: 'a', 1: 'b', 2: 'c'}; Array.prototype.shift.call(o) + ' ' + o.length + ' ' + o[0]"
+        ),
+        "a 2 b"
+    );
+    assert_eq!(
+        text("Array.prototype.sort.call({length: 2, 0: 'b', 1: 'a'})[0]"),
+        "a"
+    );
+    assert_eq!(
+        text(
+            "var s = []; for (var i = 0; i < 20; i++) s.push({k: i % 3, i: i}); s.sort((a, b) => a.k - b.k); s.map(x => x.i).join()"
+        ),
+        "0,3,6,9,12,15,18,1,4,7,10,13,16,19,2,5,8,11,14,17"
+    );
+    for source in [
+        "Array.prototype.sort.call([], 1)",
+        "Array.prototype.shift.call(null)",
+    ] {
+        assert_eq!(thrown(source).0, "TypeError", "{source}");
+    }
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",

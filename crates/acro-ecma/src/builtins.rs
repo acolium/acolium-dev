@@ -146,9 +146,15 @@ enum Native {
     ArrayEvery,
     ArrayReduce,
     ArrayReduceRight,
+    ArrayShift,
+    ArrayUnshift,
+    ArrayReverse,
+    ArraySplice,
+    ArraySort,
+    ArrayCopyWithin,
 }
 
-const ALL: [Native; 134] = [
+const ALL: [Native; 140] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -283,6 +289,12 @@ const ALL: [Native; 134] = [
     Native::ArrayEvery,
     Native::ArrayReduce,
     Native::ArrayReduceRight,
+    Native::ArrayShift,
+    Native::ArrayUnshift,
+    Native::ArrayReverse,
+    Native::ArraySplice,
+    Native::ArraySort,
+    Native::ArrayCopyWithin,
 ];
 
 const _: () = {
@@ -473,6 +485,12 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(array_proto, "every", Native::ArrayEvery)?;
     b.method(array_proto, "reduce", Native::ArrayReduce)?;
     b.method(array_proto, "reduceRight", Native::ArrayReduceRight)?;
+    b.method(array_proto, "shift", Native::ArrayShift)?;
+    b.method(array_proto, "unshift", Native::ArrayUnshift)?;
+    b.method(array_proto, "reverse", Native::ArrayReverse)?;
+    b.method(array_proto, "splice", Native::ArraySplice)?;
+    b.method(array_proto, "sort", Native::ArraySort)?;
+    b.method(array_proto, "copyWithin", Native::ArrayCopyWithin)?;
     b.method(array_proto, "fill", Native::ArrayFill)?;
     b.method(array_ctor, "of", Native::ArrayOf)?;
     // Array.prototype.toString looks up the current `join` method on each call.
@@ -1119,6 +1137,267 @@ fn array_reduce(vm: &mut Vm, this: Value, args: &[Value], from_right: bool) -> V
     }
 }
 
+/// Array.prototype.shift.
+fn array_shift(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let object = array_receiver(vm, this)?;
+    let length = array_index_length(vm, object)?;
+    if length == 0 {
+        set_length(vm, object, 0)?;
+        return Ok(Value::UNDEFINED);
+    }
+    let first = vm.get_by_key(object, Key::Index(0))?;
+    let mut work = Work::new();
+    for index in 1..length {
+        work.add(vm, 1)?;
+        match present_element(vm, object, index)? {
+            Some(value) => set_index(vm, object, index - 1, value)?,
+            None => delete_index(vm, object, index - 1)?,
+        }
+    }
+    work.finish(vm)?;
+    delete_index(vm, object, length - 1)?;
+    set_length(vm, object, length - 1)?;
+    Ok(first)
+}
+
+/// Array.prototype.unshift.
+fn array_unshift(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let object = array_receiver(vm, this)?;
+    let length = length_before_append(vm, object, args.len())?;
+    let count = args.len() as u32;
+    let end = length + count;
+    if count > 0 {
+        let mut work = Work::new();
+        for from in (0..length).rev() {
+            work.add(vm, 1)?;
+            match present_element(vm, object, from)? {
+                Some(value) => set_index(vm, object, from + count, value)?,
+                None => delete_index(vm, object, from + count)?,
+            }
+        }
+        work.finish(vm)?;
+        for (offset, &value) in args.iter().enumerate() {
+            set_index(vm, object, offset as u32, value)?;
+        }
+    }
+    set_length(vm, object, end)?;
+    Ok(Value::number(f64::from(end)))
+}
+
+/// Array.prototype.reverse.
+fn array_reverse(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let object = array_receiver(vm, this)?;
+    let length = array_index_length(vm, object)?;
+    let mut work = Work::new();
+    for lower in 0..length / 2 {
+        work.add(vm, 1)?;
+        let upper = length - 1 - lower;
+        let lower_value = present_element(vm, object, lower)?;
+        let upper_value = present_element(vm, object, upper)?;
+        match (lower_value, upper_value) {
+            (Some(low), Some(high)) => {
+                set_index(vm, object, lower, high)?;
+                set_index(vm, object, upper, low)?;
+            }
+            (None, Some(high)) => {
+                set_index(vm, object, lower, high)?;
+                delete_index(vm, object, upper)?;
+            }
+            (Some(low), None) => {
+                delete_index(vm, object, lower)?;
+                set_index(vm, object, upper, low)?;
+            }
+            (None, None) => {}
+        }
+    }
+    work.finish(vm)?;
+    Ok(object)
+}
+
+/// Array.prototype.splice. The removed elements form a plain array, since @@species is not
+/// modeled.
+fn array_splice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let object = array_receiver(vm, this)?;
+    let total = array_like_length(vm, object)?;
+    let start = relative_index(number_arg(vm, args, 0)?, total);
+    let items = args.get(2..).unwrap_or(&[]);
+    let delete_count = match args.len() {
+        0 => 0,
+        1 => total - start,
+        _ => integer_arg(vm, args, 1)?.clamp(0.0, (total - start) as f64) as usize,
+    };
+    if total - delete_count + items.len() > MAX_SAFE_INTEGER_LENGTH {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Array length exceeds the safe integer limit",
+        ));
+    }
+    let length = element_length(vm, total)?;
+    element_length(vm, total - delete_count + items.len())?;
+    let start = start as u32;
+    let delete_count = delete_count as u32;
+    let removed = species_array(vm, object, delete_count)?;
+    let mut work = Work::new();
+    for offset in 0..delete_count {
+        work.add(vm, 1)?;
+        if let Some(value) = present_element(vm, object, start + offset)? {
+            store_element(vm, removed, offset, value)?;
+        }
+    }
+    let item_count = u32::try_from(items.len())
+        .map_err(|_| vm.throw_error(ErrorKind::Range, "Invalid array length"))?;
+    if item_count < delete_count {
+        for from in start..length - delete_count {
+            work.add(vm, 1)?;
+            let to = from + item_count;
+            match present_element(vm, object, from + delete_count)? {
+                Some(value) => set_index(vm, object, to, value)?,
+                None => delete_index(vm, object, to)?,
+            }
+        }
+        for index in (length - delete_count + item_count..length).rev() {
+            work.add(vm, 1)?;
+            delete_index(vm, object, index)?;
+        }
+    } else if item_count > delete_count {
+        for k in (start + 1..=length - delete_count).rev() {
+            work.add(vm, 1)?;
+            let to = k + item_count - 1;
+            match present_element(vm, object, k + delete_count - 1)? {
+                Some(value) => set_index(vm, object, to, value)?,
+                None => delete_index(vm, object, to)?,
+            }
+        }
+    }
+    work.finish(vm)?;
+    for (offset, &value) in items.iter().enumerate() {
+        set_index(vm, object, start + offset as u32, value)?;
+    }
+    set_length(vm, object, length - delete_count + item_count)?;
+    Ok(Value::object(removed))
+}
+
+/// Array.prototype.sort. Holes are removed, undefined values go after the other values, and the
+/// sort is stable. The comparator may run script and throw, so the sort is a merge sort.
+fn array_sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let comparator = arg(args, 0);
+    if !comparator.is_undefined() && !vm.is_callable(comparator) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "The comparison function must be either a function or undefined",
+        ));
+    }
+    let object = array_receiver(vm, this)?;
+    let length = array_index_length(vm, object)?;
+    let mut values = Vec::new();
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        if let Some(value) = present_element(vm, object, index)? {
+            values.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            values.push(value);
+        }
+    }
+    work.finish(vm)?;
+    let (undefined, defined): (Vec<Value>, Vec<Value>) =
+        values.into_iter().partition(|value| value.is_undefined());
+    let mut order: Vec<usize> = (0..defined.len()).collect();
+    if comparator.is_undefined() {
+        let mut keys = Vec::with_capacity(defined.len());
+        for &value in &defined {
+            keys.push(vm.coerce_js_string(value)?);
+        }
+        merge_sort(vm, &mut order, &mut |_, left, right| {
+            Ok(keys[left].cmp_units(&keys[right]) == core::cmp::Ordering::Greater)
+        })?;
+    } else {
+        merge_sort(vm, &mut order, &mut |vm, left, right| {
+            let verdict = vm.call_value(
+                comparator,
+                Value::UNDEFINED,
+                &[defined[left], defined[right]],
+            )?;
+            Ok(vm.coerce_number(verdict)? > 0.0)
+        })?;
+    }
+    let mut sorted: Vec<Value> = order.iter().map(|&index| defined[index]).collect();
+    sorted.extend(undefined);
+    for (index, &value) in sorted.iter().enumerate() {
+        set_index(vm, object, index as u32, value)?;
+    }
+    for index in sorted.len() as u32..length {
+        delete_index(vm, object, index)?;
+    }
+    Ok(object)
+}
+
+/// A stable bottom-up merge sort of `order`. `after` reports whether the element at `left` must
+/// come after the element at `right`, and it may run script and fail.
+fn merge_sort(
+    vm: &mut Vm,
+    order: &mut Vec<usize>,
+    after: &mut dyn FnMut(&mut Vm, usize, usize) -> VmResult<bool>,
+) -> VmResult<()> {
+    let count = order.len();
+    let mut buffer = order.clone();
+    let mut width = 1;
+    while width < count {
+        let mut start = 0;
+        while start < count {
+            let middle = (start + width).min(count);
+            let end = (start + 2 * width).min(count);
+            let (mut left, mut right, mut out) = (start, middle, start);
+            while left < middle && right < end {
+                if after(vm, order[left], order[right])? {
+                    buffer[out] = order[right];
+                    right += 1;
+                } else {
+                    buffer[out] = order[left];
+                    left += 1;
+                }
+                out += 1;
+            }
+            let rest = middle - left;
+            buffer[out..out + rest].copy_from_slice(&order[left..middle]);
+            out += rest;
+            buffer[out..out + end - right].copy_from_slice(&order[right..end]);
+            start = end;
+        }
+        std::mem::swap(order, &mut buffer);
+        width *= 2;
+    }
+    Ok(())
+}
+
+/// Array.prototype.copyWithin.
+fn array_copy_within(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let object = array_receiver(vm, this)?;
+    let length = array_index_length(vm, object)? as usize;
+    let target = relative_index(number_arg(vm, args, 0)?, length);
+    let from = relative_index(number_arg(vm, args, 1)?, length);
+    let end = if arg(args, 2).is_undefined() {
+        length
+    } else {
+        relative_index(number_arg(vm, args, 2)?, length)
+    };
+    let count = end.saturating_sub(from).min(length - target);
+    // Copy backwards when the ranges overlap with the target after the source.
+    let backward = from < target && target < from + count;
+    let mut work = Work::new();
+    for step in 0..count {
+        work.add(vm, 1)?;
+        let offset = if backward { count - 1 - step } else { step };
+        let source = (from + offset) as u32;
+        let destination = (target + offset) as u32;
+        match present_element(vm, object, source)? {
+            Some(value) => set_index(vm, object, destination, value)?,
+            None => delete_index(vm, object, destination)?,
+        }
+    }
+    work.finish(vm)?;
+    Ok(object)
+}
+
 /// The string value of an own key, as script code sees the property name.
 fn key_string_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
     let text = match key {
@@ -1411,14 +1690,99 @@ fn own_keys_array(vm: &mut Vm, subject: Value, enumerable_only: bool) -> VmResul
     Ok(Value::object(array))
 }
 
-fn this_array(vm: &mut Vm, this: Value) -> VmResult<ObjRef> {
-    match this.as_object() {
-        Some(object) if vm.heap.object(object)?.kind == Kind::Array => Ok(object),
-        _ => Err(vm.throw_error(
+/// ToObject(this) for the generic Array methods, which accept any receiver. A primitive gets a
+/// wrapper object, and null or undefined is a TypeError.
+fn array_receiver(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    if this.is_nullish() {
+        return Err(vm.throw_error(
             ErrorKind::Type,
-            "Array.prototype method called on a non-array",
-        )),
+            "Array.prototype method called on null or undefined",
+        ));
     }
+    if this.as_object().is_some() {
+        return Ok(this);
+    }
+    let proto = vm.primitive_proto(this, None)?;
+    Ok(Value::object(vm.wrap_primitive(proto, this)?))
+}
+
+/// Set(O, index, value, true) for the generic Array methods.
+fn set_index(vm: &mut Vm, target: Value, index: u32, value: Value) -> VmResult<()> {
+    vm.set_keyed(target, Value::number(f64::from(index)), value)
+}
+
+/// DeletePropertyOrThrow(O, index) for the generic Array methods.
+fn delete_index(vm: &mut Vm, target: Value, index: u32) -> VmResult<()> {
+    if vm.delete_property(target, Value::number(f64::from(index)))? {
+        return Ok(());
+    }
+    Err(vm.throw_error(ErrorKind::Type, "Cannot delete array element"))
+}
+
+/// Set(O, "length", length, true) for the generic Array methods.
+fn set_length(vm: &mut Vm, target: Value, length: u32) -> VmResult<()> {
+    if length_is_read_only(vm, target)? {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Cannot assign to read only property 'length' of object",
+        ));
+    }
+    vm.set_named_with(
+        target,
+        names::LENGTH,
+        Value::number(f64::from(length)),
+        None,
+    )
+}
+
+/// The largest length an array-like object can have, 2^53 - 1.
+const MAX_SAFE_INTEGER_LENGTH: usize = 9_007_199_254_740_991;
+
+/// A length the element store can address. A larger length is a RangeError, which is a limit of
+/// this engine rather than of ECMA-262.
+fn element_length(vm: &mut Vm, length: usize) -> VmResult<u32> {
+    u32::try_from(length)
+        .ok()
+        .filter(|&length| length < u32::MAX)
+        .ok_or_else(|| vm.throw_error(ErrorKind::Range, "Invalid array length"))
+}
+
+/// The length of `object` before `added` elements are appended. The result must stay within the
+/// safe integer range (TypeError) and within the element store's range (RangeError).
+fn length_before_append(vm: &mut Vm, object: Value, added: usize) -> VmResult<u32> {
+    let length = array_like_length(vm, object)?;
+    if length + added > MAX_SAFE_INTEGER_LENGTH {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Array length exceeds the safe integer limit",
+        ));
+    }
+    element_length(vm, length + added)?;
+    element_length(vm, length)
+}
+
+/// Whether assigning `length` on `target` fails: an Array with a read-only length, or any object
+/// whose own `length` is not writable.
+fn length_is_read_only(vm: &mut Vm, target: Value) -> VmResult<bool> {
+    let Some(object) = target.as_object() else {
+        return Ok(false);
+    };
+    let record = *vm.heap.object(object)?;
+    if record.kind == Kind::Array {
+        return Ok(!vm.array_length_writable(&record));
+    }
+    // A function's own `length` is non-writable. Functions do not store it yet, so this assumes
+    // the default attributes.
+    if matches!(
+        record.kind,
+        Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. }
+    ) {
+        return Ok(true);
+    }
+    Ok(vm
+        .heap
+        .own_property(&record, names::LENGTH)
+        .is_some_and(|(_, attrs)| attrs & ATTR_WRITABLE == 0))
 }
 
 fn relative_index(relative: f64, length: usize) -> usize {
@@ -1601,41 +1965,35 @@ pub fn call_native(
             Ok(Value::bool(is_array))
         }
         Native::ArrayPush => {
-            let array = this_array(vm, this)?;
-            if !args.is_empty() && !vm.array_length_writable(vm.heap.object(array)?) {
-                return Err(vm.throw_error(
-                    ErrorKind::Type,
-                    "Cannot assign to read only property 'length' of array",
-                ));
+            let object = array_receiver(vm, this)?;
+            let length = length_before_append(vm, object, args.len())?;
+            let end = length + args.len() as u32;
+            for (offset, &value) in args.iter().enumerate() {
+                set_index(vm, object, length + offset as u32, value)?;
             }
-            for &value in args {
-                let length = Heap::element_len(vm.heap.object(array)?);
-                if length == u32::MAX || !vm.heap.set_element(array, length, value)? {
-                    return Err(vm.throw_error(ErrorKind::Range, "Invalid array length"));
-                }
-            }
-            Ok(Value::number(f64::from(Heap::element_len(
-                vm.heap.object(array)?,
-            ))))
+            set_length(vm, object, end)?;
+            Ok(Value::number(f64::from(end)))
         }
         Native::ArrayPop => {
-            let array = this_array(vm, this)?;
-            let record = *vm.heap.object(array)?;
-            let length = Heap::element_len(&record);
+            let object = array_receiver(vm, this)?;
+            let length = array_index_length(vm, object)?;
             if length == 0 {
+                set_length(vm, object, 0)?;
                 return Ok(Value::UNDEFINED);
             }
-            let value = vm
-                .heap
-                .element(&record, length - 1)?
-                .unwrap_or(Value::UNDEFINED);
-            vm.heap.truncate_elements(array, length - 1)?;
+            let index = length - 1;
+            let value = vm.get_by_key(object, Key::Index(index))?;
+            delete_index(vm, object, index)?;
+            set_length(vm, object, index)?;
             Ok(value)
         }
         Native::ArrayJoin => {
-            let array = this_array(vm, this)?;
+            let receiver = array_receiver(vm, this)?;
+            let array = receiver
+                .as_object()
+                .ok_or(Exn::Internal("array receiver"))?;
             // Length is captured before separator coercion, which can run script.
-            let length = Heap::element_len(vm.heap.object(array)?);
+            let length = array_index_length(vm, receiver)?;
             // An Array may contain itself directly or through other arrays. A join that
             // re-enters on an already-active receiver contributes an empty string.
             if vm.joining.contains(&array) {
@@ -1659,11 +2017,7 @@ pub fn call_native(
                         work.add(vm, separator.len())?;
                         append_join_units(&mut units, &separator, heap_limit)?;
                     }
-                    let record = *vm.heap.object(array)?;
-                    let element = match vm.heap.element(&record, index)? {
-                        Some(value) => value,
-                        None => vm.get_by_key(this, Key::Index(index))?,
-                    };
+                    let element = vm.get_by_key(receiver, Key::Index(index))?;
                     if !element.is_nullish() {
                         let text = vm.coerce_js_string(element)?;
                         work.add(vm, text.len())?;
@@ -1695,32 +2049,20 @@ pub fn call_native(
             }
         }
         Native::ArrayIndexOf => {
-            let array = this_array(vm, this)?;
+            let object = array_receiver(vm, this)?;
             let needle = arg(args, 0);
             // ECMA-262 reads the length before coercing fromIndex, and an empty array
             // returns -1 without coercing it at all.
-            let length = Heap::element_len(vm.heap.object(array)?);
+            let length = array_index_length(vm, object)?;
             if length == 0 {
                 return Ok(Value::number(-1.0));
             }
             let start = relative_index(number_arg(vm, args, 1)?, length as usize) as u32;
-            // fromIndex's valueOf may have moved or shrunk the elements; re-read the record.
-            let record = *vm.heap.object(array)?;
             let mut work = Work::new();
             for index in start..length {
                 work.add(vm, 1)?;
-                if let Some(element) = vm.heap.element(&record, index)? {
+                if let Some(element) = present_element(vm, object, index)? {
                     if vm.strict_equals(element, needle)? {
-                        work.finish(vm)?;
-                        return Ok(Value::number(f64::from(index)));
-                    }
-                } else if vm
-                    .has_property_op(Value::number(f64::from(index)), this)?
-                    .as_bool()
-                    == Some(true)
-                {
-                    let inherited = vm.get_by_key(this, Key::Index(index))?;
-                    if vm.strict_equals(inherited, needle)? {
                         work.finish(vm)?;
                         return Ok(Value::number(f64::from(index)));
                     }
@@ -2614,6 +2956,12 @@ pub fn call_native(
         Native::ArrayEvery => array_some_every(vm, this, args, true),
         Native::ArrayReduce => array_reduce(vm, this, args, false),
         Native::ArrayReduceRight => array_reduce(vm, this, args, true),
+        Native::ArrayShift => array_shift(vm, this),
+        Native::ArrayUnshift => array_unshift(vm, this, args),
+        Native::ArrayReverse => array_reverse(vm, this),
+        Native::ArraySplice => array_splice(vm, this, args),
+        Native::ArraySort => array_sort(vm, this, args),
+        Native::ArrayCopyWithin => array_copy_within(vm, this, args),
         Native::ArrayFill => {
             let length = array_index_length(vm, this)?;
             let start = relative_index(number_arg(vm, args, 1)?, length as usize);
