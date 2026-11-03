@@ -800,84 +800,34 @@ pub enum TextTransformCase {
     Uppercase,
 }
 
-#[repr(transparent)]
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub struct TextTransform(u8);
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextTransform {
+    #[default]
+    None,
+    Lowercase,
+    Uppercase,
+    FullWidth,
+    FullSizeKana,
+    FullWidthFullSizeKana,
+}
 
 impl TextTransform {
-    const CASE_MASK: u8 = 0b11;
-    const FULL_WIDTH_BIT: u8 = 0b100;
-    const FULL_SIZE_KANA_BIT: u8 = 0b1000;
-
-    #[allow(non_upper_case_globals)]
-    pub const None: Self = Self(0);
-    #[allow(non_upper_case_globals)]
-    pub const Lowercase: Self = Self(1);
-    #[allow(non_upper_case_globals)]
-    pub const Uppercase: Self = Self(2);
-    #[allow(non_upper_case_globals)]
-    pub const FullWidth: Self = Self(Self::FULL_WIDTH_BIT);
-    #[allow(non_upper_case_globals)]
-    pub const FullSizeKana: Self = Self(Self::FULL_SIZE_KANA_BIT);
-    #[allow(non_upper_case_globals)]
-    pub const FullWidthFullSizeKana: Self = Self(Self::FULL_WIDTH_BIT | Self::FULL_SIZE_KANA_BIT);
-
     pub const fn case(self) -> TextTransformCase {
-        match self.0 & Self::CASE_MASK {
-            1 => TextTransformCase::Lowercase,
-            2 => TextTransformCase::Uppercase,
-            _ => TextTransformCase::None,
+        match self {
+            Self::Lowercase => TextTransformCase::Lowercase,
+            Self::Uppercase => TextTransformCase::Uppercase,
+            Self::None | Self::FullWidth | Self::FullSizeKana | Self::FullWidthFullSizeKana => {
+                TextTransformCase::None
+            }
         }
     }
 
     pub const fn has_full_width(self) -> bool {
-        self.0 & Self::FULL_WIDTH_BIT != 0
+        matches!(self, Self::FullWidth | Self::FullWidthFullSizeKana)
     }
 
     pub const fn has_full_size_kana(self) -> bool {
-        self.0 & Self::FULL_SIZE_KANA_BIT != 0
-    }
-
-    pub(crate) const fn from_components(
-        case: TextTransformCase,
-        full_width: bool,
-        full_size_kana: bool,
-    ) -> Self {
-        let case_bits = match case {
-            TextTransformCase::None => 0,
-            TextTransformCase::Lowercase => 1,
-            TextTransformCase::Uppercase => 2,
-        };
-        Self(
-            case_bits
-                | if full_width { Self::FULL_WIDTH_BIT } else { 0 }
-                | if full_size_kana {
-                    Self::FULL_SIZE_KANA_BIT
-                } else {
-                    0
-                },
-        )
-    }
-}
-
-impl fmt::Debug for TextTransform {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
-            0 => formatter.write_str("None"),
-            1 => formatter.write_str("Lowercase"),
-            2 => formatter.write_str("Uppercase"),
-            Self::FULL_WIDTH_BIT => formatter.write_str("FullWidth"),
-            Self::FULL_SIZE_KANA_BIT => formatter.write_str("FullSizeKana"),
-            value if value == (Self::FULL_WIDTH_BIT | Self::FULL_SIZE_KANA_BIT) => {
-                formatter.write_str("FullWidthFullSizeKana")
-            }
-            _ => formatter
-                .debug_struct("TextTransform")
-                .field("case", &self.case())
-                .field("full_width", &self.has_full_width())
-                .field("full_size_kana", &self.has_full_size_kana())
-                .finish(),
-        }
+        matches!(self, Self::FullSizeKana | Self::FullWidthFullSizeKana)
     }
 }
 
@@ -11334,18 +11284,30 @@ mod tests {
     #[test]
     fn text_transform_components_remain_compact_and_report_width_flags() {
         let transform = TextTransform::FullWidthFullSizeKana;
-        let future_composition =
-            TextTransform::from_components(TextTransformCase::Uppercase, true, false);
 
         assert_eq!(std::mem::size_of::<TextTransform>(), 1);
         assert_eq!(transform.case(), TextTransformCase::None);
         assert!(transform.has_full_width());
         assert!(transform.has_full_size_kana());
-        assert_eq!(future_composition.case(), TextTransformCase::Uppercase);
-        assert!(future_composition.has_full_width());
-        assert!(!future_composition.has_full_size_kana());
+        assert_eq!(
+            TextTransform::Lowercase.case(),
+            TextTransformCase::Lowercase
+        );
+        assert_eq!(
+            TextTransform::Uppercase.case(),
+            TextTransformCase::Uppercase
+        );
+        assert!(TextTransform::FullWidth.has_full_width());
+        assert!(!TextTransform::FullWidth.has_full_size_kana());
         assert!(!TextTransform::Uppercase.has_full_width());
         assert!(!TextTransform::FullSizeKana.has_full_width());
+    }
+
+    #[test]
+    fn text_transform_keeps_public_enum_variant_glob_imports() {
+        use TextTransform::*;
+
+        assert_eq!(FullWidth, TextTransform::FullWidth);
     }
 
     #[test]

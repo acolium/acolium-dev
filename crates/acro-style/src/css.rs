@@ -11,8 +11,8 @@ use crate::{
     MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
     OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, ScrollbarColorValue,
     ScrollbarWidth, ScrollbarWidthValue, TextAlign, TextAlignLast, TextDecorationLine,
-    TextDecorationStyle, TextTransform, TextTransformCase, UserSelect, VerticalAlign, Visibility,
-    WhiteSpace, WordBreak,
+    TextDecorationStyle, TextTransform, UserSelect, VerticalAlign, Visibility, WhiteSpace,
+    WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -4273,11 +4273,9 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
                                 || (first.eq_ignore_ascii_case("full-size-kana")
                                     && second.eq_ignore_ascii_case("full-width")) =>
                         {
-                            Some(Property::TextTransform(TextTransform::from_components(
-                                TextTransformCase::None,
-                                true,
-                                true,
-                            )))
+                            Some(Property::TextTransform(
+                                TextTransform::FullWidthFullSizeKana,
+                            ))
                         }
                         (Some(keyword), None, None) if keyword.eq_ignore_ascii_case("none") => {
                             Some(Property::TextTransform(TextTransform::None))
