@@ -493,38 +493,26 @@ impl Compiler<'_> {
 
 /// Whether evaluating `expr` can assign the binding `name` of the current function. Nested
 /// functions are excluded: they cannot write a register-resident binding of this frame.
-fn assigns_name(expr: &Expr, name: &str) -> bool {
+///
+/// Iterative: expression depth is bounded only by source size (left-associative chains).
+fn assigns_name(root: &Expr, name: &str) -> bool {
     let targets = |target: &Expr| matches!(target, Expr::Ident(target, _) if &**target == name);
-    match expr {
-        Expr::Assign { target, value, .. } => {
-            targets(target) || assigns_name(target, name) || assigns_name(value, name)
+    let mut pending = Vec::new();
+    root.push_children(&mut pending);
+    let mut next = Some(root);
+    while let Some(expr) = next {
+        match expr {
+            Expr::Assign { target, .. } | Expr::Update { target, .. } if targets(target) => {
+                return true;
+            }
+            _ => {}
         }
-        Expr::Update { target, .. } => targets(target) || assigns_name(target, name),
-        Expr::Array(items) | Expr::Sequence(items) => items.iter().any(|e| assigns_name(e, name)),
-        Expr::Object(properties) => properties.iter().any(|(key, value)| {
-            matches!(key, PropKey::Computed(key) if assigns_name(key, name))
-                || assigns_name(value, name)
-        }),
-        Expr::Unary(_, operand) => assigns_name(operand, name),
-        Expr::Binary(_, left, right) | Expr::Logical(_, left, right) => {
-            assigns_name(left, name) || assigns_name(right, name)
+        next = pending.pop();
+        if let Some(child) = next {
+            child.push_children(&mut pending);
         }
-        Expr::Conditional(a, b, c) => {
-            assigns_name(a, name) || assigns_name(b, name) || assigns_name(c, name)
-        }
-        Expr::Member(object, _) => assigns_name(object, name),
-        Expr::Index(object, key) => assigns_name(object, name) || assigns_name(key, name),
-        Expr::Call(callee, args, _) | Expr::New(callee, args, _) => {
-            assigns_name(callee, name) || args.iter().any(|e| assigns_name(e, name))
-        }
-        Expr::Function(_)
-        | Expr::Number(_)
-        | Expr::Str(_)
-        | Expr::Bool(_)
-        | Expr::Null
-        | Expr::This(_)
-        | Expr::Ident(..) => false,
     }
+    false
 }
 
 impl Compiler<'_> {

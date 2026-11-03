@@ -93,6 +93,136 @@ pub enum Expr {
     New(Box<Expr>, Vec<Expr>, Pos),
 }
 
+impl Expr {
+    /// Appends the direct sub-expressions of `self`. Function bodies are not included:
+    /// callers that need them walk the function separately, and function nesting is bounded
+    /// by the parser.
+    pub fn push_children<'a>(&'a self, out: &mut Vec<&'a Expr>) {
+        match self {
+            Self::Array(items) | Self::Sequence(items) => out.extend(items.iter()),
+            Self::Object(properties) => {
+                for (key, value) in properties {
+                    if let PropKey::Computed(key) = key {
+                        out.push(key);
+                    }
+                    out.push(value);
+                }
+            }
+            Self::Unary(_, operand) => out.push(operand),
+            Self::Update { target, .. } => out.push(target),
+            Self::Binary(_, left, right) | Self::Logical(_, left, right) => {
+                out.push(left);
+                out.push(right);
+            }
+            Self::Conditional(test, consequent, alternate) => {
+                out.push(test);
+                out.push(consequent);
+                out.push(alternate);
+            }
+            Self::Assign { target, value, .. } => {
+                out.push(target);
+                out.push(value);
+            }
+            Self::Member(object, _) => out.push(object),
+            Self::Index(object, key) => {
+                out.push(object);
+                out.push(key);
+            }
+            Self::Call(callee, args, _) | Self::New(callee, args, _) => {
+                out.push(callee);
+                out.extend(args.iter());
+            }
+            Self::Number(_)
+            | Self::Str(_)
+            | Self::Bool(_)
+            | Self::Null
+            | Self::This(_)
+            | Self::Ident(..)
+            | Self::Function(_) => {}
+        }
+    }
+
+    fn is_leaf(&self) -> bool {
+        matches!(
+            self,
+            Self::Number(_)
+                | Self::Str(_)
+                | Self::Bool(_)
+                | Self::Null
+                | Self::This(_)
+                | Self::Ident(..)
+                | Self::Function(_)
+        )
+    }
+
+    /// Moves every compound direct sub-expression into `out`, leaving `Null` in its place.
+    fn take_children(&mut self, out: &mut Vec<Expr>) {
+        let mut take = |expr: &mut Expr| {
+            if !expr.is_leaf() {
+                out.push(core::mem::replace(expr, Expr::Null));
+            }
+        };
+        match self {
+            Self::Array(items) | Self::Sequence(items) => items.iter_mut().for_each(take),
+            Self::Object(properties) => {
+                for (key, value) in properties.iter_mut() {
+                    if let PropKey::Computed(key) = key {
+                        take(key);
+                    }
+                    take(value);
+                }
+            }
+            Self::Unary(_, operand) => take(operand),
+            Self::Update { target, .. } => take(target),
+            Self::Binary(_, left, right) | Self::Logical(_, left, right) => {
+                take(left);
+                take(right);
+            }
+            Self::Conditional(test, consequent, alternate) => {
+                take(test);
+                take(consequent);
+                take(alternate);
+            }
+            Self::Assign { target, value, .. } => {
+                take(target);
+                take(value);
+            }
+            Self::Member(object, _) => take(object),
+            Self::Index(object, key) => {
+                take(object);
+                take(key);
+            }
+            Self::Call(callee, args, _) | Self::New(callee, args, _) => {
+                take(callee);
+                args.iter_mut().for_each(take);
+            }
+            Self::Number(_)
+            | Self::Str(_)
+            | Self::Bool(_)
+            | Self::Null
+            | Self::This(_)
+            | Self::Ident(..)
+            | Self::Function(_) => {}
+        }
+    }
+}
+
+/// The parser builds left-associative chains such as `1+1+…+1` iteratively, so expression
+/// depth is bounded only by source size. The derived recursive drop would then overflow the
+/// native stack; this drop uses an explicit worklist instead.
+impl Drop for Expr {
+    fn drop(&mut self) {
+        if self.is_leaf() {
+            return;
+        }
+        let mut pending = Vec::new();
+        self.take_children(&mut pending);
+        while let Some(mut expr) = pending.pop() {
+            expr.take_children(&mut pending);
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeclKind {
     Var,

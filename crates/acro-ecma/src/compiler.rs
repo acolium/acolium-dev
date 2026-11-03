@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::hash::BuildHasherDefault;
 use std::rc::Rc;
 
-use crate::ast::{DeclKind, Expr, ForInit, FunctionNode, Name, Pos, PropKey, Stmt};
+use crate::ast::{DeclKind, Expr, ForInit, FunctionNode, Name, Pos, Stmt};
 use crate::bytecode::{CodeTemplate, Constant, Handler, Instr, Reg};
 use crate::error::{SourceError, SourceErrorKind};
 use crate::heap::{Atom, AtomTable};
@@ -198,51 +198,16 @@ impl FreeNames<'_> {
         }
     }
 
-    fn expr(&mut self, expr: &Expr) {
-        match expr {
-            Expr::Ident(name, _) => self.reference(name),
-            Expr::This(_) => self.reference(&Rc::from(THIS)),
-            Expr::Function(function) => self.function(function),
-            Expr::Array(items) | Expr::Sequence(items) => {
-                for item in items {
-                    self.expr(item);
-                }
+    /// Iterative: expression depth is bounded only by source size (left-associative chains).
+    fn expr(&mut self, root: &Expr) {
+        let mut pending = vec![root];
+        while let Some(expr) = pending.pop() {
+            match expr {
+                Expr::Ident(name, _) => self.reference(name),
+                Expr::This(_) => self.reference(&Rc::from(THIS)),
+                Expr::Function(function) => self.function(function),
+                _ => expr.push_children(&mut pending),
             }
-            Expr::Object(properties) => {
-                for (key, value) in properties {
-                    if let PropKey::Computed(key) = key {
-                        self.expr(key);
-                    }
-                    self.expr(value);
-                }
-            }
-            Expr::Unary(_, operand) => self.expr(operand),
-            Expr::Update { target, .. } => self.expr(target),
-            Expr::Binary(_, left, right) | Expr::Logical(_, left, right) => {
-                self.expr(left);
-                self.expr(right);
-            }
-            Expr::Conditional(test, consequent, alternate) => {
-                self.expr(test);
-                self.expr(consequent);
-                self.expr(alternate);
-            }
-            Expr::Assign { target, value, .. } => {
-                self.expr(target);
-                self.expr(value);
-            }
-            Expr::Member(object, _) => self.expr(object),
-            Expr::Index(object, key) => {
-                self.expr(object);
-                self.expr(key);
-            }
-            Expr::Call(callee, args, _) | Expr::New(callee, args, _) => {
-                self.expr(callee);
-                for arg in args {
-                    self.expr(arg);
-                }
-            }
-            Expr::Number(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null => {}
         }
     }
 }
@@ -351,45 +316,13 @@ fn captured_names(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) -> Nam
                 _ => {}
             }
         }
-        fn expr(&mut self, expr: &Expr) {
-            match expr {
-                Expr::Function(function) => self.function(function),
-                Expr::Array(items) | Expr::Sequence(items) => {
-                    items.iter().for_each(|e| self.expr(e))
+        fn expr(&mut self, root: &Expr) {
+            let mut pending = vec![root];
+            while let Some(expr) = pending.pop() {
+                match expr {
+                    Expr::Function(function) => self.function(function),
+                    _ => expr.push_children(&mut pending),
                 }
-                Expr::Object(properties) => {
-                    for (key, value) in properties {
-                        if let PropKey::Computed(key) = key {
-                            self.expr(key);
-                        }
-                        self.expr(value);
-                    }
-                }
-                Expr::Unary(_, e) => self.expr(e),
-                Expr::Update { target, .. } => self.expr(target),
-                Expr::Binary(_, a, b) | Expr::Logical(_, a, b) => {
-                    self.expr(a);
-                    self.expr(b);
-                }
-                Expr::Conditional(a, b, c) => {
-                    self.expr(a);
-                    self.expr(b);
-                    self.expr(c);
-                }
-                Expr::Assign { target, value, .. } => {
-                    self.expr(target);
-                    self.expr(value);
-                }
-                Expr::Member(object, _) => self.expr(object),
-                Expr::Index(object, key) => {
-                    self.expr(object);
-                    self.expr(key);
-                }
-                Expr::Call(callee, args, _) | Expr::New(callee, args, _) => {
-                    self.expr(callee);
-                    args.iter().for_each(|e| self.expr(e));
-                }
-                _ => {}
             }
         }
     }
