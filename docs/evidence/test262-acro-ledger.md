@@ -36,20 +36,20 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 | `test/built-ins/Boolean` | 51 | 50 | 44 | `Symbol`, `eval`, and user-defined functions' `name` and `length`. |
 | `test/language/statements/switch` | 111 | 108 | 25 | Async functions, generators and classes (Unsupported), `eval`. |
 | `test/built-ins/Math` | 327 | 327 | 304 | Six `typeof` checks return `undefined`, and four `Math` constants are missing their own properties. |
-| `test/built-ins/Array` | 3083 | 3067 | 2370 | `@@species` (`concat`, `map`, `filter`, `splice`), `Symbol`, and `lastIndexOf` edge cases account for most of the rest. |
-| `test/built-ins/Object` | 3411 | 3410 | 2526 | `Symbol`, `Date`, `RegExp`, `JSON`, `Proxy`, `freeze`/`seal`/`preventExtensions` (no extensibility flag). |
+| `test/built-ins/Array` | 3083 | 3067 | 2383 | `@@species` (`concat`, `map`, `filter`, `splice`), `Symbol`, and `lastIndexOf` edge cases account for most of the rest. |
+| `test/built-ins/Object` | 3411 | 3410 | 2570 | `Symbol`, `Date`, `RegExp`, `Proxy`, `freeze`/`seal`/`preventExtensions` (no extensibility flag). |
 | `test/built-ins/String` | 1223 | 1220 | 704 | Regular expressions (literals and `match`, `replace`, `split`), `Symbol`. |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 5973, parity gap 2209.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 6030, parity gap 2152.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 5973 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 6030 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
 
 Five `defineProperties` tests (`15.2.3.7-6-a-119`, `-158`, `-160`, `-184`, `-185`) had passed only because `Object.defineProperties` was missing; they now pass for the right reason, after array `length` gained a writability flag.
 
 Blocker counts across the six subsets, from the ledger's error messages (current run):
 
-- `TypeError: value is not a function` (437): missing built-ins. In `Object` these are the extensibility group (`Object.preventExtensions`, `freeze`, `seal`, `isExtensible`, `isFrozen`, `isSealed`) and `Object.fromEntries`. Some `Array` methods are also still absent.
-- `ReferenceError` for missing globals: `Symbol` (286), `Date` (132), `RegExp` (109), `JSON` (67) and `Proxy` (66).
+- `TypeError: value is not a function` (440): missing built-ins. In `Object` these are the extensibility group (`Object.preventExtensions`, `freeze`, `seal`, `isExtensible`, `isFrozen`, `isSealed`) and `Object.fromEntries`. Some `Array` methods are also still absent.
+- `ReferenceError` for missing globals: `Symbol` (286), `Date` (132), `RegExp` (109), `Proxy` (66). `JSON` is implemented now.
 - `Unsupported:` async functions (90), regular expression literals (77), accessor and async methods (77), and for-in and for-of loops (75, all for-of).
 - `TypeError: Cannot convert undefined or null to object` (50) and `SyntaxError` (57).
 
