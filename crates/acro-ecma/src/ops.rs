@@ -502,7 +502,11 @@ impl Vm {
         Ok(None)
     }
 
-    fn primitive_proto(&mut self, target: Value, atom: Option<Atom>) -> VmResult<ObjRef> {
+    pub(crate) fn primitive_proto(
+        &mut self,
+        target: Value,
+        atom: Option<Atom>,
+    ) -> VmResult<ObjRef> {
         if target.is_nullish() {
             let property = atom.map(|atom| self.atom_text(atom)).unwrap_or_default();
             let kind = if target.is_null() {
@@ -836,6 +840,84 @@ impl Vm {
         Ok((target, bound_this, args))
     }
 
+    /// The index that an atom names, when it is an array index.
+    fn array_index_of(&self, atom: Atom) -> Option<u32> {
+        parse_array_index(&JsStr::from_str_lossless(&self.atom_text(atom)))
+    }
+
+    /// Assigns an array's length through [[DefineOwnProperty]]. Shrinking removes configurable
+    /// index properties from the end and stops at a non-configurable one, so the length stays
+    /// above it and the define reports failure.
+    fn array_length_value(&mut self, value: Value) -> VmResult<u32> {
+        let number = self.coerce_number(value)?;
+        let length = index_of_number(number).or((number == 4_294_967_295.0).then_some(u32::MAX));
+        match length {
+            Some(length) => Ok(length),
+            None => Err(self.throw_error(ErrorKind::Range, "Invalid array length")),
+        }
+    }
+
+    /// Sets an array's length to a value already validated by `array_length_value`.
+    fn resize_array(&mut self, target: ObjRef, length: u32) -> VmResult<bool> {
+        let record = *self.heap.object(target)?;
+        let current = Heap::element_len(&record);
+        if length >= current {
+            if length > current && !self.heap.set_element(target, length - 1, Value::HOLE)? {
+                return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
+            }
+            return Ok(true);
+        }
+        let named = self.heap.own_named(&record)?;
+        let mut blocked: Option<u32> = None;
+        for &(atom, attrs) in &named {
+            if let Some(index) = self.array_index_of(atom) {
+                if index >= length && attrs & ATTR_CONFIGURABLE == 0 {
+                    blocked = Some(blocked.map_or(index, |highest| highest.max(index)));
+                }
+            }
+        }
+        let keep = blocked.map_or(length, |index| index + 1).min(current);
+        self.heap.truncate_elements(target, keep)?;
+        for &(atom, attrs) in &named {
+            if let Some(index) = self.array_index_of(atom) {
+                if index >= keep && attrs & ATTR_CONFIGURABLE != 0 {
+                    self.heap.remove_property(target, atom)?;
+                }
+            }
+        }
+        Ok(blocked.is_none())
+    }
+
+    /// Whether `target[key] = value` would succeed. Extensibility is not modeled, so only the
+    /// writability of the property and any setter on the prototype chain decide.
+    pub(crate) fn can_assign(&mut self, target: Value, key: Key) -> VmResult<bool> {
+        if let Some(string) = target.as_string() {
+            // A string primitive's own indices and `length` are read-only.
+            let length = self.heap.string_len(string)?;
+            return Ok(match key {
+                Key::Index(index) => index as usize >= length,
+                Key::Atom(atom) => atom != names::LENGTH,
+                Key::Absent => true,
+            });
+        }
+        let (Some(object), Key::Atom(atom)) = (target.as_object(), key) else {
+            return Ok(true);
+        };
+        let record = *self.heap.object(object)?;
+        if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
+            if attrs & ATTR_ACCESSOR != 0 {
+                let accessor = self.heap.slot_value(&record, slot)?;
+                return Ok(self.accessor_functions(accessor)?.1.is_some());
+            }
+            return Ok(attrs & ATTR_WRITABLE != 0);
+        }
+        Ok(match self.inherited_property(object, atom)? {
+            InheritedProperty::Writable => true,
+            InheritedProperty::ReadOnly => false,
+            InheritedProperty::Accessor(accessor) => self.accessor_functions(accessor)?.1.is_some(),
+        })
+    }
+
     /// Own property keys in specification order: element indices ascending, then named keys in
     /// insertion order. Each key carries its attribute bits; elements are always default.
     pub fn own_property_keys(&mut self, target: ObjRef) -> VmResult<Vec<(Key, u8)>> {
@@ -1086,10 +1168,22 @@ impl Vm {
             Key::Atom(atom) => {
                 let record = *self.heap.object(target)?;
                 if atom == names::LENGTH && record.kind == Kind::Array {
-                    if let Some(value) = desc.value {
-                        self.set_array_length(target, value)?;
+                    // ArraySetLength validates the value before the descriptor's own flags.
+                    let new_length = match desc.value {
+                        Some(value) => Some(self.array_length_value(value)?),
+                        None => None,
+                    };
+                    // An array's length is neither enumerable nor configurable.
+                    if desc.configurable == Some(true)
+                        || desc.enumerable == Some(true)
+                        || desc.is_accessor()
+                    {
+                        return Ok(false);
                     }
-                    return Ok(true);
+                    return match new_length {
+                        Some(length) => self.resize_array(target, length),
+                        None => Ok(true),
+                    };
                 }
                 self.define_named(target, atom, desc)
             }

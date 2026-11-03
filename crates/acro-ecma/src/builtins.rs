@@ -1,8 +1,8 @@
 //! Realm creation and the staged built-in library.
 
 use crate::heap::{
-    ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Fault, Heap,
-    Kind, MAX_STRING_UNITS, names,
+    ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Atom, Fault,
+    Heap, Kind, MAX_STRING_UNITS, names,
 };
 use crate::ops::{Key, PropertyDescriptor};
 use crate::string::{JsStr, number_to_string};
@@ -108,9 +108,17 @@ enum Native {
     ObjectPropertyIsEnumerable,
     FunctionCtor,
     FunctionBind,
+    ObjectCreate,
+    ObjectGetPrototypeOf,
+    ObjectSetPrototypeOf,
+    ObjectDefineProperties,
+    ObjectGetOwnPropertyDescriptors,
+    ObjectValues,
+    ObjectEntries,
+    ObjectAssign,
 }
 
-const ALL: [Native; 96] = [
+const ALL: [Native; 104] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -207,6 +215,14 @@ const ALL: [Native; 96] = [
     Native::ObjectPropertyIsEnumerable,
     Native::FunctionCtor,
     Native::FunctionBind,
+    Native::ObjectCreate,
+    Native::ObjectGetPrototypeOf,
+    Native::ObjectSetPrototypeOf,
+    Native::ObjectDefineProperties,
+    Native::ObjectGetOwnPropertyDescriptors,
+    Native::ObjectValues,
+    Native::ObjectEntries,
+    Native::ObjectAssign,
 ];
 
 const _: () = {
@@ -324,6 +340,22 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         Native::ObjectGetOwnPropertyDescriptor,
     )?;
     b.method(object_ctor, "defineProperty", Native::ObjectDefineProperty)?;
+    b.method(object_ctor, "create", Native::ObjectCreate)?;
+    b.method(object_ctor, "getPrototypeOf", Native::ObjectGetPrototypeOf)?;
+    b.method(object_ctor, "setPrototypeOf", Native::ObjectSetPrototypeOf)?;
+    b.method(
+        object_ctor,
+        "defineProperties",
+        Native::ObjectDefineProperties,
+    )?;
+    b.method(
+        object_ctor,
+        "getOwnPropertyDescriptors",
+        Native::ObjectGetOwnPropertyDescriptors,
+    )?;
+    b.method(object_ctor, "values", Native::ObjectValues)?;
+    b.method(object_ctor, "entries", Native::ObjectEntries)?;
+    b.method(object_ctor, "assign", Native::ObjectAssign)?;
     b.method(object_proto, "toString", Native::ObjectToString)?;
     b.method(object_proto, "valueOf", Native::ObjectValueOf)?;
     b.method(object_proto, "hasOwnProperty", Native::ObjectHasOwnProperty)?;
@@ -650,6 +682,109 @@ fn array_find(
     } else {
         Value::UNDEFINED
     })
+}
+
+/// The string value of an own key, as script code sees the property name.
+fn key_string_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
+    let text = match key {
+        Key::Index(index) => index.to_string(),
+        Key::Atom(atom) => vm.atom_text(atom),
+        Key::Absent => return Err(Exn::Internal("absent own key")),
+    };
+    vm.alloc_string_value(JsStr::from_str_lossless(&text))
+}
+
+/// The atom that names an own key.
+fn key_atom(vm: &mut Vm, key: Key) -> VmResult<Atom> {
+    match key {
+        Key::Atom(atom) => Ok(atom),
+        Key::Index(index) => vm
+            .index_atom(index, true)?
+            .ok_or(Exn::Internal("index atom")),
+        Key::Absent => Err(Exn::Internal("absent own key")),
+    }
+}
+
+/// The value of an own key of `source`, read with [[Get]].
+fn get_own_key_value(vm: &mut Vm, source: Value, key: Key) -> VmResult<Value> {
+    match key {
+        Key::Index(index) => vm.get_by_key(source, Key::Index(index)),
+        Key::Atom(atom) => vm.get_named_uncached(source, atom),
+        Key::Absent => Ok(Value::UNDEFINED),
+    }
+}
+
+/// ObjectDefineProperties: every enumerable own property of `props` is a descriptor. All of
+/// them are read before any is applied.
+fn define_properties(vm: &mut Vm, target: ObjRef, props: Value) -> VmResult<()> {
+    if props.is_nullish() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Cannot convert undefined or null to object",
+        ));
+    }
+    let Some(source) = props.as_object() else {
+        // A string's characters are primitive, so they cannot be descriptors.
+        if let Some(string) = props.as_string() {
+            if vm.heap.string_len(string)? > 0 {
+                return Err(
+                    vm.throw_error(ErrorKind::Type, "Property description must be an object")
+                );
+            }
+        }
+        return Ok(());
+    };
+    let mut pending: Vec<(Key, PropertyDescriptor)> = Vec::new();
+    for (key, attrs) in vm.own_property_keys(source)? {
+        if attrs & ATTR_ENUMERABLE == 0 {
+            continue;
+        }
+        let attributes = get_own_key_value(vm, props, key)?;
+        if attributes.as_object().is_none() {
+            return Err(vm.throw_error(ErrorKind::Type, "Property description must be an object"));
+        }
+        let desc = to_property_descriptor(vm, attributes)?;
+        pending.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        pending.push((key, desc));
+    }
+    for (key, desc) in pending {
+        if !vm.define_property(target, key, desc)? {
+            return Err(vm.throw_error(ErrorKind::Type, "Cannot redefine property"));
+        }
+    }
+    Ok(())
+}
+
+/// Object.values and Object.entries: the enumerable own values, or `[key, value]` pairs.
+fn enumerable_pairs(vm: &mut Vm, subject: Value, entries: bool) -> VmResult<Value> {
+    if subject.is_nullish() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Cannot convert undefined or null to object",
+        ));
+    }
+    let array = new_array(vm)?;
+    let mut count = 0u32;
+    if let Some(source) = subject.as_object() {
+        for (key, attrs) in vm.own_property_keys(source)? {
+            if attrs & ATTR_ENUMERABLE == 0 {
+                continue;
+            }
+            let value = get_own_key_value(vm, subject, key)?;
+            let item = if entries {
+                let name = key_string_value(vm, key)?;
+                let pair = new_array(vm)?;
+                store_element(vm, pair, 0, name)?;
+                store_element(vm, pair, 1, value)?;
+                Value::object(pair)
+            } else {
+                value
+            };
+            store_element(vm, array, count, item)?;
+            count += 1;
+        }
+    }
+    Ok(Value::object(array))
 }
 
 /// A data descriptor for a property whose attribute bits are `attrs`.
@@ -1869,6 +2004,125 @@ pub fn call_native(
             Ok(Value::bool(
                 found.is_some_and(|desc| desc.enumerable == Some(true)),
             ))
+        }
+        Native::ObjectCreate => {
+            let proto = arg(args, 0);
+            if !proto.is_null() && proto.as_object().is_none() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object prototype may only be an Object or null",
+                ));
+            }
+            let object = vm.heap.alloc_object(proto, Kind::Ordinary)?;
+            let props = arg(args, 1);
+            if !props.is_undefined() {
+                define_properties(vm, object, props)?;
+            }
+            Ok(Value::object(object))
+        }
+        Native::ObjectGetPrototypeOf => {
+            let subject = arg(args, 0);
+            if subject.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Cannot convert undefined or null to object",
+                ));
+            }
+            match subject.as_object() {
+                Some(object) => Ok(vm.heap.object(object)?.proto),
+                None => Ok(Value::object(vm.primitive_proto(subject, None)?)),
+            }
+        }
+        Native::ObjectSetPrototypeOf => {
+            let target = arg(args, 0);
+            if target.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object.setPrototypeOf called on null or undefined",
+                ));
+            }
+            let proto = arg(args, 1);
+            if !proto.is_null() && proto.as_object().is_none() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object prototype may only be an Object or null",
+                ));
+            }
+            if let Some(object) = target.as_object() {
+                // A chain that would contain `object` again is cyclic and is refused.
+                let mut current = proto.as_object();
+                while let Some(handle) = current {
+                    if handle == object {
+                        return Err(vm.throw_error(ErrorKind::Type, "Cyclic prototype value"));
+                    }
+                    current = vm.heap.object(handle)?.proto.as_object();
+                }
+                vm.heap.object_mut(object)?.proto = proto;
+            }
+            Ok(target)
+        }
+        Native::ObjectDefineProperties => {
+            let Some(target) = arg(args, 0).as_object() else {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object.defineProperties called on non-object",
+                ));
+            };
+            define_properties(vm, target, arg(args, 1))?;
+            Ok(Value::object(target))
+        }
+        Native::ObjectGetOwnPropertyDescriptors => {
+            let subject = arg(args, 0);
+            if subject.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Cannot convert undefined or null to object",
+                ));
+            }
+            let proto = Value::object(vm.realm.object_proto);
+            let result = vm.heap.alloc_object(proto, Kind::Ordinary)?;
+            if let Some(source) = subject.as_object() {
+                for (key, _) in vm.own_property_keys(source)? {
+                    let Some(desc) = own_descriptor(vm, source, key)? else {
+                        continue;
+                    };
+                    let descriptor = descriptor_object(vm, desc)?;
+                    let name = key_atom(vm, key)?;
+                    vm.heap.add_property(result, name, descriptor)?;
+                }
+            }
+            Ok(Value::object(result))
+        }
+        Native::ObjectValues => enumerable_pairs(vm, arg(args, 0), false),
+        Native::ObjectEntries => enumerable_pairs(vm, arg(args, 0), true),
+        Native::ObjectAssign => {
+            let target = arg(args, 0);
+            if target.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Cannot convert undefined or null to object",
+                ));
+            }
+            for source_value in args.iter().skip(1).copied() {
+                let Some(source) = source_value.as_object() else {
+                    continue;
+                };
+                for (key, attrs) in vm.own_property_keys(source)? {
+                    if attrs & ATTR_ENUMERABLE == 0 {
+                        continue;
+                    }
+                    let value = get_own_key_value(vm, source_value, key)?;
+                    // Object.assign uses a throwing [[Set]], so a refused property is a TypeError.
+                    if !vm.can_assign(target, key)? {
+                        return Err(
+                            vm.throw_error(ErrorKind::Type, "Cannot assign to read only property")
+                        );
+                    }
+                    let name = key_string_value(vm, key)?;
+                    vm.set_keyed(target, name, value)?;
+                }
+            }
+            Ok(target)
         }
         Native::FunctionCtor => {
             Err(vm.throw_error(ErrorKind::Type, "the Function constructor is not supported"))

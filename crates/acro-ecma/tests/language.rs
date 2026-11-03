@@ -124,6 +124,65 @@ fn math_functions_follow_ieee_and_int32_rules() {
 }
 
 #[test]
+fn array_length_stops_at_a_non_configurable_index_and_assign_refuses_read_only() {
+    assert_eq!(
+        text(
+            "var a = [0, 1, 2]; Object.defineProperty(a, '2', {configurable: false}); try { Object.defineProperty(a, 'length', {value: 1}); } catch (e) {} a.length"
+        ),
+        "3"
+    );
+    assert_eq!(
+        thrown("var a = [0, 1, 2]; Object.defineProperty(a, '2', {configurable: false}); Object.defineProperty(a, 'length', {value: 1})").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("Object.assign(Object.defineProperty({}, 'x', {value: 1}), {x: 2})").0,
+        "TypeError"
+    );
+    assert_eq!(thrown("Object.assign('a', [1])").0, "TypeError");
+    assert_eq!(thrown("Object.create({}, 'ab')").0, "TypeError");
+}
+
+#[test]
+fn object_statics_create_prototypes_values_and_assign() {
+    assert_eq!(
+        text("Object.getPrototypeOf(Object.create(null)) === null"),
+        "true"
+    );
+    assert_eq!(
+        text(
+            "var p = {x: 1}; var c = Object.create(p); [c.x, Object.getPrototypeOf(c) === p].join()"
+        ),
+        "1,true"
+    );
+    assert_eq!(
+        text("Object.create({}, {a: {value: 2, enumerable: true}}).a"),
+        "2"
+    );
+    assert_eq!(text("Object.values({a: 1, b: 2}).join()"), "1,2");
+    assert_eq!(text("Object.entries({a: 1}).join()"), "a,1");
+    assert_eq!(
+        text("var t = Object.assign({}, {a: 1}, null, {b: 2}); t.a + t.b"),
+        "3"
+    );
+    assert_eq!(
+        text("var o = Object.setPrototypeOf({}, null); Object.getPrototypeOf(o) === null"),
+        "true"
+    );
+    assert_eq!(
+        text("var d = Object.getOwnPropertyDescriptors({a: 1}).a; [d.writable, d.value].join()"),
+        "true,1"
+    );
+    assert_eq!(thrown("Object.create(1)").0, "TypeError");
+    assert_eq!(thrown("Object.setPrototypeOf({}, 1)").0, "TypeError");
+    assert_eq!(
+        thrown("var a = {}; var b = Object.create(a); Object.setPrototypeOf(a, b)").0,
+        "TypeError"
+    );
+    assert_eq!(thrown("Object.values(null)").0, "TypeError");
+}
+
+#[test]
 fn bound_functions_prepend_arguments_and_fix_this() {
     assert_eq!(
         text("function f(a, b) { return this.x + a + b; } f.bind({x: 1}, 2)(3)"),
