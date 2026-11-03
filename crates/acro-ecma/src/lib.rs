@@ -13,6 +13,7 @@ mod bytecode;
 mod compiler;
 mod error;
 mod heap;
+mod json;
 mod lexer;
 mod ops;
 mod parser;

@@ -65,6 +65,7 @@ test/built-ins/Array/isArray/15.4.3.2-0-5.js
 test/built-ins/Array/isArray/15.4.3.2-0-6.js
 test/built-ins/Array/isArray/15.4.3.2-0-7.js
 test/built-ins/Array/isArray/15.4.3.2-1-1.js
+test/built-ins/Array/isArray/15.4.3.2-1-11.js
 test/built-ins/Array/isArray/15.4.3.2-1-12.js
 test/built-ins/Array/isArray/15.4.3.2-1-13.js
 test/built-ins/Array/isArray/15.4.3.2-1-15.js
@@ -243,6 +244,7 @@ test/built-ins/Array/prototype/every/15.4.4.16-5-11.js
 test/built-ins/Array/prototype/every/15.4.4.16-5-12.js
 test/built-ins/Array/prototype/every/15.4.4.16-5-13.js
 test/built-ins/Array/prototype/every/15.4.4.16-5-14.js
+test/built-ins/Array/prototype/every/15.4.4.16-5-17.js
 test/built-ins/Array/prototype/every/15.4.4.16-5-18.js
 test/built-ins/Array/prototype/every/15.4.4.16-5-19.js
 test/built-ins/Array/prototype/every/15.4.4.16-5-2.js
@@ -337,6 +339,7 @@ test/built-ins/Array/prototype/every/15.4.4.16-7-c-iii-18.js
 test/built-ins/Array/prototype/every/15.4.4.16-7-c-iii-19.js
 test/built-ins/Array/prototype/every/15.4.4.16-7-c-iii-2.js
 test/built-ins/Array/prototype/every/15.4.4.16-7-c-iii-20.js
+test/built-ins/Array/prototype/every/15.4.4.16-7-c-iii-23.js
 test/built-ins/Array/prototype/every/15.4.4.16-7-c-iii-24.js
 test/built-ins/Array/prototype/every/15.4.4.16-7-c-iii-25.js
 test/built-ins/Array/prototype/every/15.4.4.16-7-c-iii-27.js
@@ -451,6 +454,7 @@ test/built-ins/Array/prototype/filter/15.4.4.20-5-11.js
 test/built-ins/Array/prototype/filter/15.4.4.20-5-12.js
 test/built-ins/Array/prototype/filter/15.4.4.20-5-13.js
 test/built-ins/Array/prototype/filter/15.4.4.20-5-14.js
+test/built-ins/Array/prototype/filter/15.4.4.20-5-17.js
 test/built-ins/Array/prototype/filter/15.4.4.20-5-18.js
 test/built-ins/Array/prototype/filter/15.4.4.20-5-19.js
 test/built-ins/Array/prototype/filter/15.4.4.20-5-2.js
@@ -563,6 +567,7 @@ test/built-ins/Array/prototype/filter/15.4.4.20-9-c-iii-19.js
 test/built-ins/Array/prototype/filter/15.4.4.20-9-c-iii-2.js
 test/built-ins/Array/prototype/filter/15.4.4.20-9-c-iii-20.js
 test/built-ins/Array/prototype/filter/15.4.4.20-9-c-iii-21.js
+test/built-ins/Array/prototype/filter/15.4.4.20-9-c-iii-24.js
 test/built-ins/Array/prototype/filter/15.4.4.20-9-c-iii-25.js
 test/built-ins/Array/prototype/filter/15.4.4.20-9-c-iii-26.js
 test/built-ins/Array/prototype/filter/15.4.4.20-9-c-iii-28.js
@@ -731,6 +736,7 @@ test/built-ins/Array/prototype/forEach/15.4.4.18-5-11.js
 test/built-ins/Array/prototype/forEach/15.4.4.18-5-12.js
 test/built-ins/Array/prototype/forEach/15.4.4.18-5-13.js
 test/built-ins/Array/prototype/forEach/15.4.4.18-5-14.js
+test/built-ins/Array/prototype/forEach/15.4.4.18-5-17.js
 test/built-ins/Array/prototype/forEach/15.4.4.18-5-18.js
 test/built-ins/Array/prototype/forEach/15.4.4.18-5-19.js
 test/built-ins/Array/prototype/forEach/15.4.4.18-5-2.js
@@ -853,6 +859,7 @@ test/built-ins/Array/prototype/includes/using-fromindex.js
 test/built-ins/Array/prototype/includes/values-are-not-cached.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-1-1.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-1-10.js
+test/built-ins/Array/prototype/indexOf/15.4.4.14-1-13.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-1-14.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-1-15.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-1-2.js
@@ -1052,6 +1059,7 @@ test/built-ins/Array/prototype/join/prop-desc.js
 test/built-ins/Array/prototype/keys/return-abrupt-from-this.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-1-1.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-1-10.js
+test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-1-13.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-1-14.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-1-15.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-1-2.js
@@ -1290,6 +1298,7 @@ test/built-ins/Array/prototype/map/15.4.4.19-5-11.js
 test/built-ins/Array/prototype/map/15.4.4.19-5-12.js
 test/built-ins/Array/prototype/map/15.4.4.19-5-13.js
 test/built-ins/Array/prototype/map/15.4.4.19-5-14.js
+test/built-ins/Array/prototype/map/15.4.4.19-5-17.js
 test/built-ins/Array/prototype/map/15.4.4.19-5-18.js
 test/built-ins/Array/prototype/map/15.4.4.19-5-19.js
 test/built-ins/Array/prototype/map/15.4.4.19-5-2.js
@@ -1659,6 +1668,7 @@ test/built-ins/Array/prototype/reduce/15.4.4.21-9-c-ii-28.js
 test/built-ins/Array/prototype/reduce/15.4.4.21-9-c-ii-29.js
 test/built-ins/Array/prototype/reduce/15.4.4.21-9-c-ii-3.js
 test/built-ins/Array/prototype/reduce/15.4.4.21-9-c-ii-30.js
+test/built-ins/Array/prototype/reduce/15.4.4.21-9-c-ii-33.js
 test/built-ins/Array/prototype/reduce/15.4.4.21-9-c-ii-34.js
 test/built-ins/Array/prototype/reduce/15.4.4.21-9-c-ii-35.js
 test/built-ins/Array/prototype/reduce/15.4.4.21-9-c-ii-37.js
@@ -1886,6 +1896,7 @@ test/built-ins/Array/prototype/reduceRight/15.4.4.22-9-c-ii-28.js
 test/built-ins/Array/prototype/reduceRight/15.4.4.22-9-c-ii-29.js
 test/built-ins/Array/prototype/reduceRight/15.4.4.22-9-c-ii-3.js
 test/built-ins/Array/prototype/reduceRight/15.4.4.22-9-c-ii-30.js
+test/built-ins/Array/prototype/reduceRight/15.4.4.22-9-c-ii-33.js
 test/built-ins/Array/prototype/reduceRight/15.4.4.22-9-c-ii-34.js
 test/built-ins/Array/prototype/reduceRight/15.4.4.22-9-c-ii-35.js
 test/built-ins/Array/prototype/reduceRight/15.4.4.22-9-c-ii-37.js
@@ -2044,6 +2055,7 @@ test/built-ins/Array/prototype/some/15.4.4.17-5-11.js
 test/built-ins/Array/prototype/some/15.4.4.17-5-12.js
 test/built-ins/Array/prototype/some/15.4.4.17-5-13.js
 test/built-ins/Array/prototype/some/15.4.4.17-5-14.js
+test/built-ins/Array/prototype/some/15.4.4.17-5-17.js
 test/built-ins/Array/prototype/some/15.4.4.17-5-18.js
 test/built-ins/Array/prototype/some/15.4.4.17-5-19.js
 test/built-ins/Array/prototype/some/15.4.4.17-5-2.js
@@ -2138,6 +2150,7 @@ test/built-ins/Array/prototype/some/15.4.4.17-7-c-iii-18.js
 test/built-ins/Array/prototype/some/15.4.4.17-7-c-iii-19.js
 test/built-ins/Array/prototype/some/15.4.4.17-7-c-iii-2.js
 test/built-ins/Array/prototype/some/15.4.4.17-7-c-iii-20.js
+test/built-ins/Array/prototype/some/15.4.4.17-7-c-iii-23.js
 test/built-ins/Array/prototype/some/15.4.4.17-7-c-iii-24.js
 test/built-ins/Array/prototype/some/15.4.4.17-7-c-iii-25.js
 test/built-ins/Array/prototype/some/15.4.4.17-7-c-iii-26.js
@@ -2814,6 +2827,7 @@ test/built-ins/Object/create/15.2.3.5-4-114.js
 test/built-ins/Object/create/15.2.3.5-4-115.js
 test/built-ins/Object/create/15.2.3.5-4-116.js
 test/built-ins/Object/create/15.2.3.5-4-117.js
+test/built-ins/Object/create/15.2.3.5-4-120.js
 test/built-ins/Object/create/15.2.3.5-4-121.js
 test/built-ins/Object/create/15.2.3.5-4-122.js
 test/built-ins/Object/create/15.2.3.5-4-124.js
@@ -2822,6 +2836,7 @@ test/built-ins/Object/create/15.2.3.5-4-126.js
 test/built-ins/Object/create/15.2.3.5-4-127.js
 test/built-ins/Object/create/15.2.3.5-4-128.js
 test/built-ins/Object/create/15.2.3.5-4-129.js
+test/built-ins/Object/create/15.2.3.5-4-13.js
 test/built-ins/Object/create/15.2.3.5-4-130.js
 test/built-ins/Object/create/15.2.3.5-4-131.js
 test/built-ins/Object/create/15.2.3.5-4-132.js
@@ -2836,6 +2851,7 @@ test/built-ins/Object/create/15.2.3.5-4-14.js
 test/built-ins/Object/create/15.2.3.5-4-140.js
 test/built-ins/Object/create/15.2.3.5-4-141.js
 test/built-ins/Object/create/15.2.3.5-4-142.js
+test/built-ins/Object/create/15.2.3.5-4-145.js
 test/built-ins/Object/create/15.2.3.5-4-146.js
 test/built-ins/Object/create/15.2.3.5-4-147.js
 test/built-ins/Object/create/15.2.3.5-4-149.js
@@ -2863,6 +2879,7 @@ test/built-ins/Object/create/15.2.3.5-4-168.js
 test/built-ins/Object/create/15.2.3.5-4-169.js
 test/built-ins/Object/create/15.2.3.5-4-17.js
 test/built-ins/Object/create/15.2.3.5-4-170.js
+test/built-ins/Object/create/15.2.3.5-4-173.js
 test/built-ins/Object/create/15.2.3.5-4-174.js
 test/built-ins/Object/create/15.2.3.5-4-175.js
 test/built-ins/Object/create/15.2.3.5-4-177.js
@@ -2887,6 +2904,7 @@ test/built-ins/Object/create/15.2.3.5-4-193.js
 test/built-ins/Object/create/15.2.3.5-4-194.js
 test/built-ins/Object/create/15.2.3.5-4-195.js
 test/built-ins/Object/create/15.2.3.5-4-196.js
+test/built-ins/Object/create/15.2.3.5-4-199.js
 test/built-ins/Object/create/15.2.3.5-4-2.js
 test/built-ins/Object/create/15.2.3.5-4-20.js
 test/built-ins/Object/create/15.2.3.5-4-200.js
@@ -2912,6 +2930,7 @@ test/built-ins/Object/create/15.2.3.5-4-219.js
 test/built-ins/Object/create/15.2.3.5-4-22.js
 test/built-ins/Object/create/15.2.3.5-4-220.js
 test/built-ins/Object/create/15.2.3.5-4-221.js
+test/built-ins/Object/create/15.2.3.5-4-224.js
 test/built-ins/Object/create/15.2.3.5-4-225.js
 test/built-ins/Object/create/15.2.3.5-4-226.js
 test/built-ins/Object/create/15.2.3.5-4-228.js
@@ -2939,6 +2958,7 @@ test/built-ins/Object/create/15.2.3.5-4-247.js
 test/built-ins/Object/create/15.2.3.5-4-248.js
 test/built-ins/Object/create/15.2.3.5-4-25.js
 test/built-ins/Object/create/15.2.3.5-4-251.js
+test/built-ins/Object/create/15.2.3.5-4-252.js
 test/built-ins/Object/create/15.2.3.5-4-253.js
 test/built-ins/Object/create/15.2.3.5-4-254.js
 test/built-ins/Object/create/15.2.3.5-4-256.js
@@ -2971,6 +2991,7 @@ test/built-ins/Object/create/15.2.3.5-4-281.js
 test/built-ins/Object/create/15.2.3.5-4-282.js
 test/built-ins/Object/create/15.2.3.5-4-283.js
 test/built-ins/Object/create/15.2.3.5-4-284.js
+test/built-ins/Object/create/15.2.3.5-4-287.js
 test/built-ins/Object/create/15.2.3.5-4-288.js
 test/built-ins/Object/create/15.2.3.5-4-289.js
 test/built-ins/Object/create/15.2.3.5-4-29.js
@@ -3003,6 +3024,7 @@ test/built-ins/Object/create/15.2.3.5-4-315.js
 test/built-ins/Object/create/15.2.3.5-4-316.js
 test/built-ins/Object/create/15.2.3.5-4-32.js
 test/built-ins/Object/create/15.2.3.5-4-33.js
+test/built-ins/Object/create/15.2.3.5-4-36.js
 test/built-ins/Object/create/15.2.3.5-4-37.js
 test/built-ins/Object/create/15.2.3.5-4-38.js
 test/built-ins/Object/create/15.2.3.5-4-39.js
@@ -3034,6 +3056,7 @@ test/built-ins/Object/create/15.2.3.5-4-61.js
 test/built-ins/Object/create/15.2.3.5-4-62.js
 test/built-ins/Object/create/15.2.3.5-4-63.js
 test/built-ins/Object/create/15.2.3.5-4-64.js
+test/built-ins/Object/create/15.2.3.5-4-67.js
 test/built-ins/Object/create/15.2.3.5-4-68.js
 test/built-ins/Object/create/15.2.3.5-4-69.js
 test/built-ins/Object/create/15.2.3.5-4-7.js
@@ -3058,6 +3081,7 @@ test/built-ins/Object/create/15.2.3.5-4-87.js
 test/built-ins/Object/create/15.2.3.5-4-88.js
 test/built-ins/Object/create/15.2.3.5-4-89.js
 test/built-ins/Object/create/15.2.3.5-4-9.js
+test/built-ins/Object/create/15.2.3.5-4-92.js
 test/built-ins/Object/create/15.2.3.5-4-93.js
 test/built-ins/Object/create/15.2.3.5-4-94.js
 test/built-ins/Object/create/15.2.3.5-4-96.js
@@ -3078,6 +3102,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-1.js
 test/built-ins/Object/defineProperties/15.2.3.7-2-1.js
 test/built-ins/Object/defineProperties/15.2.3.7-2-10.js
 test/built-ins/Object/defineProperties/15.2.3.7-2-11.js
+test/built-ins/Object/defineProperties/15.2.3.7-2-14.js
 test/built-ins/Object/defineProperties/15.2.3.7-2-15.js
 test/built-ins/Object/defineProperties/15.2.3.7-2-16.js
 test/built-ins/Object/defineProperties/15.2.3.7-2-2.js
@@ -3100,6 +3125,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-5-a-1.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-a-10.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-a-11.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-a-12.js
+test/built-ins/Object/defineProperties/15.2.3.7-5-a-15.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-a-16.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-a-17.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-a-2.js
@@ -3115,6 +3141,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-5-b-10.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-100.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-101.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-102.js
+test/built-ins/Object/defineProperties/15.2.3.7-5-b-105.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-106.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-107.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-109.js
@@ -3142,6 +3169,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-5-b-128.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-129.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-13.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-130.js
+test/built-ins/Object/defineProperties/15.2.3.7-5-b-133.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-134.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-135.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-137.js
@@ -3166,6 +3194,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-5-b-153.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-154.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-155.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-156.js
+test/built-ins/Object/defineProperties/15.2.3.7-5-b-159.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-16.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-160.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-161.js
@@ -3190,6 +3219,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-5-b-179.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-18.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-180.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-181.js
+test/built-ins/Object/defineProperties/15.2.3.7-5-b-184.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-185.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-186.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-188.js
@@ -3218,6 +3248,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-5-b-207.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-208.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-209.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-21.js
+test/built-ins/Object/defineProperties/15.2.3.7-5-b-212.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-213.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-214.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-216.js
@@ -3250,6 +3281,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-5-b-241.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-242.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-243.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-244.js
+test/built-ins/Object/defineProperties/15.2.3.7-5-b-247.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-248.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-249.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-252.js
@@ -3263,6 +3295,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-5-b-261.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-262.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-263.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-264.js
+test/built-ins/Object/defineProperties/15.2.3.7-5-b-27.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-28.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-29.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-3.js
@@ -3287,6 +3320,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-5-b-47.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-48.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-49.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-5.js
+test/built-ins/Object/defineProperties/15.2.3.7-5-b-52.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-53.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-54.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-56.js
@@ -3314,6 +3348,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-5-b-75.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-76.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-77.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-8.js
+test/built-ins/Object/defineProperties/15.2.3.7-5-b-80.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-81.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-82.js
 test/built-ins/Object/defineProperties/15.2.3.7-5-b-84.js
@@ -3434,6 +3469,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-6-a-197.js
 test/built-ins/Object/defineProperties/15.2.3.7-6-a-198.js
 test/built-ins/Object/defineProperties/15.2.3.7-6-a-199.js
 test/built-ins/Object/defineProperties/15.2.3.7-6-a-2.js
+test/built-ins/Object/defineProperties/15.2.3.7-6-a-20.js
 test/built-ins/Object/defineProperties/15.2.3.7-6-a-201.js
 test/built-ins/Object/defineProperties/15.2.3.7-6-a-202.js
 test/built-ins/Object/defineProperties/15.2.3.7-6-a-203.js
@@ -3709,6 +3745,7 @@ test/built-ins/Object/defineProperty/15.2.3.6-3-113.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-114.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-115.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-116.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-119.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-12.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-120.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-121.js
@@ -3741,6 +3778,8 @@ test/built-ins/Object/defineProperty/15.2.3.6-3-143-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-143.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-144-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-144.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-147-1.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-147.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-148-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-148.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-149-1.js
@@ -3774,6 +3813,8 @@ test/built-ins/Object/defineProperty/15.2.3.6-3-169.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-17.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-170-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-170.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-173-1.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-173.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-174-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-174.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-175-1.js
@@ -3799,6 +3840,7 @@ test/built-ins/Object/defineProperty/15.2.3.6-3-192.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-193.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-194.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-195.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-198.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-199.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-2.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-20.js
@@ -3833,6 +3875,8 @@ test/built-ins/Object/defineProperty/15.2.3.6-3-222-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-222.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-223-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-223.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-226-1.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-226.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-227-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-227.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-228-1.js
@@ -3868,6 +3912,8 @@ test/built-ins/Object/defineProperty/15.2.3.6-3-252-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-252.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-253-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-253.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-256-1.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-256.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-257-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-257.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-258-1.js
@@ -3896,6 +3942,8 @@ test/built-ins/Object/defineProperty/15.2.3.6-3-37.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-38-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-38.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-4.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-41-1.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-41.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-42-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-42.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-43-1.js
@@ -3921,6 +3969,7 @@ test/built-ins/Object/defineProperty/15.2.3.6-3-60.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-61.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-62.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-63.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-66.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-67.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-68.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-7.js
@@ -3954,6 +4003,8 @@ test/built-ins/Object/defineProperty/15.2.3.6-3-90-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-90.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-91-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-91.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-94-1.js
+test/built-ins/Object/defineProperty/15.2.3.6-3-94.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-95-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-95.js
 test/built-ins/Object/defineProperty/15.2.3.6-3-96-1.js
@@ -4339,6 +4390,8 @@ test/built-ins/Object/defineProperty/15.2.3.6-4-404.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-405.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-406.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-407.js
+test/built-ins/Object/defineProperty/15.2.3.6-4-41.js
+test/built-ins/Object/defineProperty/15.2.3.6-4-410.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-411.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-412.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-414.js
@@ -4555,6 +4608,7 @@ test/built-ins/Object/defineProperty/15.2.3.6-4-580.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-581.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-582.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-583.js
+test/built-ins/Object/defineProperty/15.2.3.6-4-586.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-587.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-588.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-59.js
@@ -4779,6 +4833,8 @@ test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-172.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-173.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-174.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-175.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-176.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-177.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-18.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-182.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-183.js
@@ -4959,6 +5015,7 @@ test/built-ins/Object/getPrototypeOf/15.2.3.2-1-4.js
 test/built-ins/Object/getPrototypeOf/15.2.3.2-1.js
 test/built-ins/Object/getPrototypeOf/15.2.3.2-2-1.js
 test/built-ins/Object/getPrototypeOf/15.2.3.2-2-11.js
+test/built-ins/Object/getPrototypeOf/15.2.3.2-2-18.js
 test/built-ins/Object/getPrototypeOf/15.2.3.2-2-19.js
 test/built-ins/Object/getPrototypeOf/15.2.3.2-2-2.js
 test/built-ins/Object/getPrototypeOf/15.2.3.2-2-20.js

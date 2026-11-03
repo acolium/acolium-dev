@@ -173,9 +173,11 @@ enum Native {
     ReflectOwnKeys,
     ReflectSet,
     ReflectSetPrototypeOf,
+    JsonParse,
+    JsonStringify,
 }
 
-const ALL: [Native; 161] = [
+const ALL: [Native; 163] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -337,6 +339,8 @@ const ALL: [Native; 161] = [
     Native::ReflectOwnKeys,
     Native::ReflectSet,
     Native::ReflectSetPrototypeOf,
+    Native::JsonParse,
+    Native::JsonStringify,
 ];
 
 const _: () = {
@@ -401,11 +405,13 @@ fn native_length(native: Native) -> u8 {
         | Native::ReflectGet
         | Native::ReflectGetOwnPropertyDescriptor
         | Native::ReflectHas
-        | Native::ReflectSetPrototypeOf => 2,
+        | Native::ReflectSetPrototypeOf
+        | Native::JsonParse => 2,
         Native::ObjectDefineProperty
         | Native::ReflectApply
         | Native::ReflectDefineProperty
-        | Native::ReflectSet => 3,
+        | Native::ReflectSet
+        | Native::JsonStringify => 3,
         Native::ObjectCtor
         | Native::ObjectHasOwnProperty
         | Native::ArrayCtor
@@ -665,6 +671,10 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     ] {
         b.method(reflect, name, id)?;
     }
+    let json = b.object(object_proto)?;
+    b.define(global, "JSON", Value::object(json))?;
+    b.method(json, "parse", Native::JsonParse)?;
+    b.method(json, "stringify", Native::JsonStringify)?;
     b.define(global, "globalThis", Value::object(global))?;
     let object_ctor = b.constructor(global, "Object", Native::ObjectCtor, object_proto)?;
     b.method(object_ctor, "hasOwn", Native::ObjectHasOwn)?;
@@ -3589,6 +3599,8 @@ pub fn call_native(
         Native::MathRandom => Ok(Value::number(random_unit())),
         Native::MathF16Round => Ok(Value::number(round_to_f16(number_arg(vm, args, 0)?))),
         Native::ObjectFromEntries => object_from_entries(vm, args),
+        Native::JsonParse => crate::json::parse_args(vm, args),
+        Native::JsonStringify => crate::json::stringify_args(vm, args),
         Native::ReflectApply => {
             let target = arg(args, 0);
             if !vm.is_callable(target) {

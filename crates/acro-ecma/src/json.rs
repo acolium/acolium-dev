@@ -1,0 +1,617 @@
+//! The JSON object: `JSON.parse` and `JSON.stringify` over the engine's values.
+
+use crate::heap::{ATTR_ENUMERABLE, Kind, names};
+use crate::ops::{Key, PropertyDescriptor};
+use crate::string::{JsStr, number_to_string};
+use crate::value::{ObjRef, Value};
+use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+
+/// A data property that CreateDataProperty defines.
+fn data(value: Value) -> PropertyDescriptor {
+    PropertyDescriptor {
+        value: Some(value),
+        writable: Some(true),
+        enumerable: Some(true),
+        configurable: Some(true),
+        ..PropertyDescriptor::default()
+    }
+}
+
+/// The name of `key` as UTF-16 units.
+fn key_units(vm: &Vm, key: Key) -> VmResult<Vec<u16>> {
+    let text = match key {
+        Key::Index(index) => index.to_string(),
+        Key::Atom(atom) => vm.atom_text(atom),
+        Key::Absent => return Err(Exn::Internal("absent JSON key")),
+    };
+    Ok(text.encode_utf16().collect())
+}
+
+/// The name of `key` as a string value.
+fn key_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
+    let units = key_units(vm, key)?;
+    vm.alloc_string_value(JsStr::from_units(&units))
+}
+
+/// The own enumerable string-keyed properties of `object`, in property order.
+fn enumerable_keys(vm: &mut Vm, object: ObjRef) -> VmResult<Vec<Key>> {
+    Ok(vm
+        .own_property_keys(object)?
+        .into_iter()
+        .filter(|&(_, attrs)| attrs & ATTR_ENUMERABLE != 0)
+        .map(|(key, _)| key)
+        .collect())
+}
+
+/// LengthOfArrayLike for the array-like `target`, limited to what the element store addresses.
+fn length_of(vm: &mut Vm, target: Value) -> VmResult<u32> {
+    let length = vm.get_named_uncached(target, names::LENGTH)?;
+    let number = vm.coerce_number(length)?;
+    Ok(if number.is_finite() && number > 0.0 {
+        number.min(f64::from(u32::MAX - 1)) as u32
+    } else {
+        0
+    })
+}
+
+/// Get(target, name) for a name spelled in Rust.
+fn get_named(vm: &mut Vm, target: Value, name: &str) -> VmResult<Value> {
+    let name_value = vm.alloc_string_value(JsStr::from_str_lossless(name))?;
+    let key = vm.property_key(name_value, true)?;
+    vm.get_by_key(target, key)
+}
+
+/// A parser for the JSON grammar over UTF-16 units.
+struct Parser<'a> {
+    units: &'a [u16],
+    pos: usize,
+}
+
+impl Parser<'_> {
+    fn peek(&self) -> Option<u16> {
+        self.units.get(self.pos).copied()
+    }
+
+    fn skip_space(&mut self) {
+        while matches!(self.peek(), Some(0x20 | 0x09 | 0x0A | 0x0D)) {
+            self.pos += 1;
+        }
+    }
+
+    fn error(&self, vm: &mut Vm) -> Exn {
+        vm.throw_error(ErrorKind::Syntax, "Unexpected token in JSON")
+    }
+
+    /// Consumes `unit` after any whitespace, or fails.
+    fn expect(&mut self, vm: &mut Vm, unit: u8) -> VmResult<()> {
+        self.skip_space();
+        if self.peek() == Some(u16::from(unit)) {
+            self.pos += 1;
+            return Ok(());
+        }
+        Err(self.error(vm))
+    }
+
+    fn value(&mut self, vm: &mut Vm) -> VmResult<Value> {
+        self.skip_space();
+        match self.peek() {
+            Some(0x7B) => self.object(vm),
+            Some(0x5B) => self.array(vm),
+            Some(0x22) => {
+                let units = self.string(vm)?;
+                vm.alloc_string_value(JsStr::from_units(&units))
+            }
+            Some(0x2D | 0x30..=0x39) => self.number(vm),
+            _ => self.literal(vm),
+        }
+    }
+
+    fn literal(&mut self, vm: &mut Vm) -> VmResult<Value> {
+        for (word, value) in [
+            ("true", Value::bool(true)),
+            ("false", Value::bool(false)),
+            ("null", Value::NULL),
+        ] {
+            let units: Vec<u16> = word.encode_utf16().collect();
+            if self.units[self.pos..].starts_with(&units) {
+                self.pos += units.len();
+                return Ok(value);
+            }
+        }
+        Err(self.error(vm))
+    }
+
+    fn digits(&mut self) -> usize {
+        let start = self.pos;
+        while matches!(self.peek(), Some(0x30..=0x39)) {
+            self.pos += 1;
+        }
+        self.pos - start
+    }
+
+    fn number(&mut self, vm: &mut Vm) -> VmResult<Value> {
+        let start = self.pos;
+        if self.peek() == Some(0x2D) {
+            self.pos += 1;
+        }
+        match self.peek() {
+            Some(0x30) => self.pos += 1,
+            Some(0x31..=0x39) => {
+                self.digits();
+            }
+            _ => return Err(self.error(vm)),
+        }
+        if self.peek() == Some(0x2E) {
+            self.pos += 1;
+            if self.digits() == 0 {
+                return Err(self.error(vm));
+            }
+        }
+        if matches!(self.peek(), Some(0x45 | 0x65)) {
+            self.pos += 1;
+            if matches!(self.peek(), Some(0x2B | 0x2D)) {
+                self.pos += 1;
+            }
+            if self.digits() == 0 {
+                return Err(self.error(vm));
+            }
+        }
+        // Every unit here is ASCII, so the conversion keeps the characters.
+        let text: String = self.units[start..self.pos]
+            .iter()
+            .map(|&unit| char::from(unit as u8))
+            .collect();
+        match text.parse::<f64>() {
+            Ok(number) => Ok(Value::number(number)),
+            Err(_) => Err(self.error(vm)),
+        }
+    }
+
+    /// Parses a string literal, returning its units with escapes resolved.
+    fn string(&mut self, vm: &mut Vm) -> VmResult<Vec<u16>> {
+        self.pos += 1;
+        let mut out = Vec::new();
+        loop {
+            let Some(unit) = self.peek() else {
+                return Err(self.error(vm));
+            };
+            self.pos += 1;
+            match unit {
+                0x22 => return Ok(out),
+                0x00..=0x1F => return Err(self.error(vm)),
+                0x5C => {
+                    let Some(escape) = self.peek() else {
+                        return Err(self.error(vm));
+                    };
+                    self.pos += 1;
+                    let resolved = match escape {
+                        0x22 | 0x5C | 0x2F => escape,
+                        0x62 => 0x08,
+                        0x66 => 0x0C,
+                        0x6E => 0x0A,
+                        0x72 => 0x0D,
+                        0x74 => 0x09,
+                        0x75 => {
+                            let mut code = 0u16;
+                            for _ in 0..4 {
+                                let digit = self
+                                    .peek()
+                                    .and_then(|unit| char::from_u32(u32::from(unit)))
+                                    .and_then(|unit| unit.to_digit(16));
+                                let Some(digit) = digit else {
+                                    return Err(self.error(vm));
+                                };
+                                code = code * 16 + digit as u16;
+                                self.pos += 1;
+                            }
+                            code
+                        }
+                        _ => return Err(self.error(vm)),
+                    };
+                    out.push(resolved);
+                }
+                _ => out.push(unit),
+            }
+        }
+    }
+
+    fn array(&mut self, vm: &mut Vm) -> VmResult<Value> {
+        self.pos += 1;
+        let array = vm
+            .heap
+            .alloc_object(Value::object(vm.realm.array_proto), Kind::Array)?;
+        self.skip_space();
+        if self.peek() == Some(0x5D) {
+            self.pos += 1;
+            return Ok(Value::object(array));
+        }
+        let mut index = 0u32;
+        loop {
+            let value = self.value(vm)?;
+            vm.set_keyed(Value::object(array), Value::number(f64::from(index)), value)?;
+            index += 1;
+            self.skip_space();
+            match self.peek() {
+                Some(0x2C) => self.pos += 1,
+                Some(0x5D) => {
+                    self.pos += 1;
+                    return Ok(Value::object(array));
+                }
+                _ => return Err(self.error(vm)),
+            }
+        }
+    }
+
+    fn object(&mut self, vm: &mut Vm) -> VmResult<Value> {
+        self.pos += 1;
+        let object = vm
+            .heap
+            .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
+        self.skip_space();
+        if self.peek() == Some(0x7D) {
+            self.pos += 1;
+            return Ok(Value::object(object));
+        }
+        loop {
+            self.skip_space();
+            if self.peek() != Some(0x22) {
+                return Err(self.error(vm));
+            }
+            let name = self.string(vm)?;
+            let name = vm.alloc_string_value(JsStr::from_units(&name))?;
+            let key = vm.property_key(name, true)?;
+            self.expect(vm, b':')?;
+            let value = self.value(vm)?;
+            vm.define_property(object, key, data(value))?;
+            self.skip_space();
+            match self.peek() {
+                Some(0x2C) => self.pos += 1,
+                Some(0x7D) => {
+                    self.pos += 1;
+                    return Ok(Value::object(object));
+                }
+                _ => return Err(self.error(vm)),
+            }
+        }
+    }
+}
+
+/// JSON.parse for the text in `units`, without a reviver.
+fn parse(vm: &mut Vm, units: &[u16]) -> VmResult<Value> {
+    let mut parser = Parser { units, pos: 0 };
+    let value = parser.value(vm)?;
+    parser.skip_space();
+    if parser.pos != units.len() {
+        return Err(parser.error(vm));
+    }
+    Ok(value)
+}
+
+/// InternalizeJSONProperty: applies `reviver` bottom-up to `holder[key]`.
+fn internalize(vm: &mut Vm, holder: ObjRef, key: Key, reviver: Value) -> VmResult<Value> {
+    let value = vm.get_by_key(Value::object(holder), key)?;
+    if let Some(object) = value.as_object() {
+        let keys: Vec<Key> = if vm.heap.object(object)?.kind == Kind::Array {
+            (0..length_of(vm, value)?).map(Key::Index).collect()
+        } else {
+            enumerable_keys(vm, object)?
+        };
+        for child in keys {
+            let revived = internalize(vm, object, child, reviver)?;
+            if revived.is_undefined() {
+                let name = key_value(vm, child)?;
+                vm.delete_property(value, name)?;
+            } else {
+                vm.define_property(object, child, data(revived))?;
+            }
+        }
+    }
+    let name = key_value(vm, key)?;
+    vm.call_value(reviver, Value::object(holder), &[name, value])
+}
+
+/// JSON.parse(text, reviver).
+pub(crate) fn parse_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let text = vm.coerce_js_string(args.first().copied().unwrap_or(Value::UNDEFINED))?;
+    let mut units = Vec::new();
+    text.push_units_to(&mut units);
+    let value = parse(vm, &units)?;
+    let reviver = args.get(1).copied().unwrap_or(Value::UNDEFINED);
+    if !vm.is_callable(reviver) {
+        return Ok(value);
+    }
+    let holder = vm
+        .heap
+        .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
+    let empty = vm.alloc_string_value(JsStr::from_str_lossless(""))?;
+    let key = vm.property_key(empty, true)?;
+    vm.define_property(holder, key, data(value))?;
+    internalize(vm, holder, key, reviver)
+}
+
+/// Appends `units` as a JSON string literal. Lone surrogates are escaped, as the well-formed
+/// JSON.stringify requires.
+fn append_quoted(units: &[u16], out: &mut Vec<u16>) {
+    out.push(u16::from(b'"'));
+    let mut index = 0;
+    while index < units.len() {
+        let unit = units[index];
+        match unit {
+            0x22 => out.extend([0x5C, 0x22]),
+            0x5C => out.extend([0x5C, 0x5C]),
+            0x08 => out.extend([0x5C, u16::from(b'b')]),
+            0x0C => out.extend([0x5C, u16::from(b'f')]),
+            0x0A => out.extend([0x5C, u16::from(b'n')]),
+            0x0D => out.extend([0x5C, u16::from(b'r')]),
+            0x09 => out.extend([0x5C, u16::from(b't')]),
+            0x00..=0x1F => out.extend(format!("\\u{unit:04x}").encode_utf16()),
+            0xD800..=0xDBFF
+                if units
+                    .get(index + 1)
+                    .is_some_and(|next| (0xDC00..=0xDFFF).contains(next)) =>
+            {
+                out.push(unit);
+                out.push(units[index + 1]);
+                index += 1;
+            }
+            0xD800..=0xDFFF => out.extend(format!("\\u{unit:04x}").encode_utf16()),
+            _ => out.push(unit),
+        }
+        index += 1;
+    }
+    out.push(u16::from(b'"'));
+}
+
+/// The state of one JSON.stringify call.
+struct Serializer {
+    replacer: Value,
+    property_list: Option<Vec<Key>>,
+    gap: Vec<u16>,
+    indent: Vec<u16>,
+    stack: Vec<ObjRef>,
+}
+
+impl Serializer {
+    /// SerializeJSONProperty: writes `holder[key]` to `out`. Returns false when the value has no
+    /// JSON form, such as undefined or a function.
+    fn property(
+        &mut self,
+        vm: &mut Vm,
+        holder: Value,
+        key: Key,
+        out: &mut Vec<u16>,
+    ) -> VmResult<bool> {
+        let mut value = vm.get_by_key(holder, key)?;
+        if value.as_object().is_some() {
+            let to_json = get_named(vm, value, "toJSON")?;
+            if vm.is_callable(to_json) {
+                let name = key_value(vm, key)?;
+                value = vm.call_value(to_json, value, &[name])?;
+            }
+        }
+        if vm.is_callable(self.replacer) {
+            let name = key_value(vm, key)?;
+            value = vm.call_value(self.replacer, holder, &[name, value])?;
+        }
+        if let Some(object) = value.as_object() {
+            let wrapped = match vm.heap.object(object)?.kind {
+                Kind::Wrapper { value } => Some(value),
+                _ => None,
+            };
+            if let Some(primitive) = wrapped {
+                value = if primitive.as_number().is_some() {
+                    Value::number(vm.coerce_number(value)?)
+                } else if primitive.as_string().is_some() {
+                    vm.coerce_string_value(value)?
+                } else {
+                    primitive
+                };
+            }
+        }
+        if value.is_null() {
+            out.extend("null".encode_utf16());
+            return Ok(true);
+        }
+        if let Some(flag) = value.as_bool() {
+            out.extend(if flag { "true" } else { "false" }.encode_utf16());
+            return Ok(true);
+        }
+        if value.as_string().is_some() {
+            let text = vm.coerce_js_string(value)?;
+            let mut units = Vec::new();
+            text.push_units_to(&mut units);
+            append_quoted(&units, out);
+            return Ok(true);
+        }
+        if let Some(number) = value.as_number() {
+            if number.is_finite() {
+                out.extend(number_to_string(number).encode_utf16());
+            } else {
+                out.extend("null".encode_utf16());
+            }
+            return Ok(true);
+        }
+        if let Some(object) = value.as_object() {
+            if !vm.is_callable(value) {
+                if vm.heap.object(object)?.kind == Kind::Array {
+                    self.array(vm, object, out)?;
+                } else {
+                    self.object(vm, object, out)?;
+                }
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Records `object` as being serialized, which a cycle would otherwise repeat forever.
+    fn enter(&mut self, vm: &mut Vm, object: ObjRef) -> VmResult<()> {
+        if self.stack.contains(&object) {
+            return Err(vm.throw_error(ErrorKind::Type, "Converting circular structure to JSON"));
+        }
+        self.stack.push(object);
+        Ok(())
+    }
+
+    /// Writes the members between `open` and `close`, indented when there is a gap.
+    fn close(
+        &mut self,
+        members: &[Vec<u16>],
+        stepback: Vec<u16>,
+        open: u8,
+        close: u8,
+        out: &mut Vec<u16>,
+    ) {
+        out.push(u16::from(open));
+        if !members.is_empty() {
+            if self.gap.is_empty() {
+                for (index, member) in members.iter().enumerate() {
+                    if index > 0 {
+                        out.push(u16::from(b','));
+                    }
+                    out.extend_from_slice(member);
+                }
+            } else {
+                out.push(0x0A);
+                for (index, member) in members.iter().enumerate() {
+                    if index > 0 {
+                        out.push(u16::from(b','));
+                        out.push(0x0A);
+                    }
+                    out.extend_from_slice(&self.indent);
+                    out.extend_from_slice(member);
+                }
+                out.push(0x0A);
+                out.extend_from_slice(&stepback);
+            }
+        }
+        out.push(u16::from(close));
+        self.stack.pop();
+        self.indent = stepback;
+    }
+
+    fn object(&mut self, vm: &mut Vm, object: ObjRef, out: &mut Vec<u16>) -> VmResult<()> {
+        self.enter(vm, object)?;
+        let stepback = self.indent.clone();
+        self.indent.extend_from_slice(&self.gap.clone());
+        let keys = match &self.property_list {
+            Some(list) => list.clone(),
+            None => enumerable_keys(vm, object)?,
+        };
+        let mut members = Vec::new();
+        for key in keys {
+            let mut value = Vec::new();
+            if self.property(vm, Value::object(object), key, &mut value)? {
+                let mut member = Vec::new();
+                append_quoted(&key_units(vm, key)?, &mut member);
+                member.push(u16::from(b':'));
+                if !self.gap.is_empty() {
+                    member.push(u16::from(b' '));
+                }
+                member.extend(value);
+                members.push(member);
+            }
+        }
+        self.close(&members, stepback, b'{', b'}', out);
+        Ok(())
+    }
+
+    fn array(&mut self, vm: &mut Vm, array: ObjRef, out: &mut Vec<u16>) -> VmResult<()> {
+        self.enter(vm, array)?;
+        let stepback = self.indent.clone();
+        self.indent.extend_from_slice(&self.gap.clone());
+        let length = length_of(vm, Value::object(array))?;
+        let mut members = Vec::new();
+        for index in 0..length {
+            let mut member = Vec::new();
+            if !self.property(vm, Value::object(array), Key::Index(index), &mut member)? {
+                member.extend("null".encode_utf16());
+            }
+            members.push(member);
+        }
+        self.close(&members, stepback, b'[', b']', out);
+        Ok(())
+    }
+}
+
+/// JSON.stringify(value, replacer, space).
+pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let value = args.first().copied().unwrap_or(Value::UNDEFINED);
+    let replacer = args.get(1).copied().unwrap_or(Value::UNDEFINED);
+    let mut serializer = Serializer {
+        replacer: Value::UNDEFINED,
+        property_list: None,
+        gap: Vec::new(),
+        indent: Vec::new(),
+        stack: Vec::new(),
+    };
+    if vm.is_callable(replacer) {
+        serializer.replacer = replacer;
+    } else if let Some(list) = replacer.as_object() {
+        if vm.heap.object(list)?.kind == Kind::Array {
+            let mut keys: Vec<Key> = Vec::new();
+            for index in 0..length_of(vm, replacer)? {
+                let item = vm.get_by_key(replacer, Key::Index(index))?;
+                let is_name = item.as_string().is_some()
+                    || item.as_number().is_some()
+                    || item.as_object().is_some_and(|object| {
+                        vm.heap
+                            .object(object)
+                            .is_ok_and(|record| matches!(record.kind, Kind::Wrapper { .. }))
+                    });
+                if !is_name {
+                    continue;
+                }
+                let text = vm.coerce_js_string(item)?;
+                let mut units = Vec::new();
+                text.push_units_to(&mut units);
+                let name = vm.alloc_string_value(JsStr::from_units(&units))?;
+                let key = vm.property_key(name, true)?;
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+            serializer.property_list = Some(keys);
+        }
+    }
+    let mut space = args.get(2).copied().unwrap_or(Value::UNDEFINED);
+    if let Some(object) = space.as_object() {
+        let wrapped = match vm.heap.object(object)?.kind {
+            Kind::Wrapper { value } => Some(value),
+            _ => None,
+        };
+        if let Some(primitive) = wrapped {
+            space = if primitive.as_number().is_some() {
+                Value::number(vm.coerce_number(space)?)
+            } else if primitive.as_string().is_some() {
+                vm.coerce_string_value(space)?
+            } else {
+                space
+            };
+        }
+    }
+    if let Some(number) = space.as_number() {
+        let count = number.trunc().clamp(0.0, 10.0);
+        if count >= 1.0 {
+            serializer.gap = vec![u16::from(b' '); count as usize];
+        }
+    } else if space.as_string().is_some() {
+        let text = vm.coerce_js_string(space)?;
+        let mut units = Vec::new();
+        text.push_units_to(&mut units);
+        units.truncate(10);
+        serializer.gap = units;
+    }
+    let holder = vm
+        .heap
+        .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
+    let empty = vm.alloc_string_value(JsStr::from_str_lossless(""))?;
+    let key = vm.property_key(empty, true)?;
+    vm.define_property(holder, key, data(value))?;
+    let mut out = Vec::new();
+    if serializer.property(vm, Value::object(holder), key, &mut out)? {
+        vm.alloc_string_value(JsStr::from_units(&out))
+    } else {
+        Ok(Value::UNDEFINED)
+    }
+}

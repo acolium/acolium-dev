@@ -1724,6 +1724,88 @@ fn reflect_methods() {
 }
 
 #[test]
+fn json_parse_and_stringify() {
+    assert_eq!(
+        text("JSON.stringify({a: 1, b: [true, null, 'x']})"),
+        "{\"a\":1,\"b\":[true,null,\"x\"]}"
+    );
+    assert_eq!(
+        text("JSON.stringify([undefined, function () {}, NaN, Infinity])"),
+        "[null,null,null,null]"
+    );
+    assert_eq!(
+        text("JSON.stringify({u: undefined, f: function () {}, n: -0})"),
+        "{\"n\":0}"
+    );
+    assert_eq!(
+        text("JSON.stringify('a\"b\\\\c\\n\\u0001\\ud800')"),
+        "\"a\\\"b\\\\c\\n\\u0001\\ud800\""
+    );
+    assert_eq!(
+        text("JSON.stringify({a: [1, {b: 2}]}, null, 2)"),
+        "{\n  \"a\": [\n    1,\n    {\n      \"b\": 2\n    }\n  ]\n}"
+    );
+    assert_eq!(
+        text("JSON.stringify([1, [2]], null, '--')"),
+        "[\n--1,\n--[\n----2\n--]\n]"
+    );
+    assert_eq!(
+        text("JSON.stringify({a: 1, b: 2, c: 3}, ['c', 'a'])"),
+        "{\"c\":3,\"a\":1}"
+    );
+    assert_eq!(
+        text("JSON.stringify({a: 1, b: 'x'}, (k, v) => typeof v === 'number' ? v * 10 : v)"),
+        "{\"a\":10,\"b\":\"x\"}"
+    );
+    assert_eq!(
+        text("JSON.stringify({toJSON(k) { return 'key:' + k; }})"),
+        "\"key:\""
+    );
+    assert_eq!(
+        text(
+            "JSON.stringify(new Number(3)) + JSON.stringify(new String('s')) + JSON.stringify(new Boolean(false))"
+        ),
+        "3\"s\"false"
+    );
+    assert_eq!(text("String(JSON.stringify(undefined))"), "undefined");
+    assert_eq!(text("JSON.stringify([], null, 2)"), "[]");
+    assert_eq!(
+        text(
+            "JSON.parse('{\"a\": [1, 2.5e1, -0.5, true, false, null], \"b\": \"x\\\\u0041\\\\n\"}').a.join()"
+        ),
+        "1,25,-0.5,true,false,"
+    );
+    assert_eq!(text("JSON.parse('\"\\\\u00e9\"')"), "é");
+    assert_eq!(text("JSON.parse(' [1 , 2 ] ').length"), "2");
+    assert_eq!(
+        text("JSON.parse('{\"a\":{\"b\":1}}', (k, v) => k === 'b' ? v + 1 : v).a.b"),
+        "2"
+    );
+    assert_eq!(
+        text("JSON.parse('[1,2,3]', (k, v) => k === '1' ? undefined : v).length"),
+        "3"
+    );
+    assert_eq!(
+        text("Object.keys(JSON.parse('{\"x\":1,\"y\":2}')).join()"),
+        "x,y"
+    );
+    assert_eq!(text("JSON.parse('1e400')"), "Infinity");
+    for source in [
+        "JSON.parse('{')",
+        "JSON.parse('[1,]')",
+        "JSON.parse('01')",
+        "JSON.parse('\"\\t\"')",
+        "JSON.parse('tru')",
+    ] {
+        assert_eq!(thrown(source).0, "SyntaxError", "{source}");
+    }
+    assert_eq!(
+        thrown("var o = {}; o.o = o; JSON.stringify(o)").0,
+        "TypeError"
+    );
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",
