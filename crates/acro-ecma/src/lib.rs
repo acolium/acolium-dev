@@ -138,7 +138,12 @@ impl Runtime {
             return Err(EvalError::SourceTooLarge);
         }
         let body = parser::Parser::new(source)?.parse_script()?;
-        let templates = compiler::compile_script(&body, &mut self.vm.heap.atoms)?;
+        let available = self.vm.heap.available_bytes();
+        let templates = compiler::compile_script(&body, &mut self.vm.heap.atoms, available)
+            .map_err(|error| match error {
+                compiler::CompileError::Source(error) => EvalError::Source(error),
+                compiler::CompileError::OutOfMemory => EvalError::OutOfMemory,
+            })?;
         drop(body);
         self.preflight()?;
         let script = self.register(templates).map_err(Self::map_fault)?;

@@ -438,33 +438,57 @@ enum Resolved {
 
 pub struct Compiler<'a> {
     atoms: &'a mut AtomTable,
+    /// Total atom bytes this compilation may reach; nothing else allocates on the heap while
+    /// compiling, so this is exactly the heap limit.
+    atom_cap: usize,
+    /// Set when interning hit `atom_cap`; the source error it returns is then reported as
+    /// out of memory.
+    out_of_memory: bool,
     templates: Vec<Option<CodeTemplate>>,
     fns: Vec<FnState>,
     free_cache: FastMap<usize, Rc<NameSet>>,
     stack: StackGuard,
 }
 
-/// Compiles a script. Template 0 is the script's top-level code.
-pub fn compile_script(body: &[Stmt], atoms: &mut AtomTable) -> CResult<Vec<CodeTemplate>> {
+#[derive(Debug)]
+pub enum CompileError {
+    Source(SourceError),
+    OutOfMemory,
+}
+
+/// Compiles a script. Template 0 is the script's top-level code. New names are interned
+/// only while they fit in `available_bytes` of heap headroom.
+pub fn compile_script(
+    body: &[Stmt],
+    atoms: &mut AtomTable,
+    available_bytes: usize,
+) -> Result<Vec<CodeTemplate>, CompileError> {
+    let atom_cap = atoms.bytes().saturating_add(available_bytes);
     let mut compiler = Compiler {
         atoms,
+        atom_cap,
+        out_of_memory: false,
         templates: vec![None],
         fns: Vec::new(),
         free_cache: FastMap::default(),
         stack: StackGuard::here(),
     };
-    let script = compiler.script(body)?;
+    let script = match compiler.script(body) {
+        Ok(script) => script,
+        Err(_) if compiler.out_of_memory => return Err(CompileError::OutOfMemory),
+        Err(error) => return Err(CompileError::Source(error)),
+    };
     compiler.templates[0] = Some(script);
     compiler
         .templates
         .into_iter()
         .map(|template| {
-            template.ok_or(SourceError {
+            template.ok_or(CompileError::Source(SourceError {
                 kind: SourceErrorKind::Syntax,
                 message: "internal compiler error",
                 line: 0,
                 column: 0,
-            })
+            }))
         })
         .collect()
 }
@@ -576,8 +600,24 @@ impl Compiler<'_> {
         self.f().next_reg = start;
     }
 
+    /// Interns `name` within this compilation's atom budget.
+    fn intern(&mut self, name: &str, pos: Pos) -> CResult<Atom> {
+        let available = self.atom_cap.saturating_sub(self.atoms.bytes());
+        self.atoms
+            .intern_within(JsStr::from_str_lossless(name), available)
+            .map_err(|_| {
+                self.out_of_memory = true;
+                SourceError {
+                    kind: SourceErrorKind::Unsupported,
+                    message: "out of memory",
+                    line: pos.line,
+                    column: pos.column,
+                }
+            })
+    }
+
     fn name_slot(&mut self, name: &str, pos: Pos) -> CResult<u16> {
-        let atom = self.atoms.intern_str(name);
+        let atom = self.intern(name, pos)?;
         let state = self.f();
         if let Some(&index) = state.name_index.get(&atom) {
             return Ok(index);

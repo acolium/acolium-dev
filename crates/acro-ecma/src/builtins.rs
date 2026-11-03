@@ -100,7 +100,7 @@ impl Builder<'_> {
     }
 
     fn define(&mut self, target: ObjRef, name: &str, value: Value) -> Result<(), Fault> {
-        let atom = self.heap.atoms.intern_str(name);
+        let atom = self.heap.intern_str(name)?;
         self.heap.add_property(target, atom, value)?;
         Ok(())
     }
@@ -168,7 +168,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(array_proto, "join", Native::ArrayJoin)?;
     b.method(array_proto, "indexOf", Native::ArrayIndexOf)?;
     // Array.prototype.toString calls join with the default separator.
-    let join_atom = b.heap.atoms.intern_str("join");
+    let join_atom = b.heap.intern_str("join")?;
     let join = b.heap.get_own(array_proto, join_atom)?;
     b.define(array_proto, "toString", join.unwrap_or(Value::UNDEFINED))?;
 

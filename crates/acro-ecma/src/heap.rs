@@ -77,6 +77,9 @@ impl StrEntry {
 
 pub type HeapResult<T> = Result<T, Fault>;
 
+/// Accounted per-atom cost beyond the name payload.
+const ATOM_OVERHEAD_BYTES: usize = 48;
+
 pub struct AtomTable {
     names: Vec<Rc<JsStr>>,
     map: FastMap<Rc<JsStr>, Atom>,
@@ -91,25 +94,42 @@ impl AtomTable {
             bytes: 0,
         };
         for name in names::PREDEFINED {
-            table.intern(JsStr::from_str_lossless(name));
+            // The predefined names are a few hundred bytes, charged before any limit applies.
+            let _ = table.intern_within(JsStr::from_str_lossless(name), usize::MAX);
         }
         table
     }
 
-    pub fn intern(&mut self, name: JsStr) -> Atom {
+    /// Accounted cost of one atom: its payload plus the name vector, `Rc` header and map
+    /// entry, estimated as 48 bytes.
+    fn cost(name: &JsStr) -> usize {
+        name.payload_bytes().saturating_add(ATOM_OVERHEAD_BYTES)
+    }
+
+    /// Interns `name` if its accounted cost fits in `available` bytes. Existing names are
+    /// free. Nothing is recorded when the name does not fit.
+    pub fn intern_within(&mut self, name: JsStr, available: usize) -> HeapResult<Atom> {
         if let Some(&atom) = self.map.get(&name) {
-            return atom;
+            return Ok(atom);
         }
-        let atom = Atom(self.names.len() as u32);
-        self.bytes += name.payload_bytes() + 48;
+        let cost = Self::cost(&name);
+        if cost > available {
+            return Err(Fault::OutOfMemory);
+        }
+        let atom = Atom(u32::try_from(self.names.len()).map_err(|_| Fault::OutOfMemory)?);
+        self.names.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
+        self.map.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
+        self.bytes += cost;
         let name = Rc::new(name);
         self.names.push(Rc::clone(&name));
         self.map.insert(name, atom);
-        atom
+        Ok(atom)
     }
 
-    pub fn intern_str(&mut self, name: &str) -> Atom {
-        self.intern(JsStr::from_str_lossless(name))
+    /// Accounted bytes of all interned names.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.bytes
     }
 
     #[must_use]
@@ -306,6 +326,28 @@ impl Heap {
         }
         self.allocated = false;
         self.used_bytes() > self.gc_threshold
+    }
+
+    /// Bytes that may still be allocated before the hard limit.
+    #[must_use]
+    pub fn available_bytes(&self) -> usize {
+        self.limit.saturating_sub(self.used_bytes())
+    }
+
+    /// Interns a property name, charged against the heap limit.
+    pub fn intern(&mut self, name: JsStr) -> HeapResult<Atom> {
+        let available = self.available_bytes();
+        self.atoms.intern_within(name, available)
+    }
+
+    /// Whether interning `name` as a new atom would fit within the limit.
+    #[must_use]
+    pub fn atom_fits(&self, name: &JsStr) -> bool {
+        AtomTable::cost(name) <= self.available_bytes()
+    }
+
+    pub fn intern_str(&mut self, name: &str) -> HeapResult<Atom> {
+        self.intern(JsStr::from_str_lossless(name))
     }
 
     fn charge(&self, extra: usize) -> HeapResult<()> {
@@ -1118,8 +1160,8 @@ mod tests {
     #[test]
     fn shapes_are_shared_between_objects_with_the_same_layout() {
         let mut heap = Heap::new(1 << 20);
-        let x = heap.atoms.intern_str("x");
-        let y = heap.atoms.intern_str("y");
+        let x = heap.intern_str("x").expect("intern");
+        let y = heap.intern_str("y").expect("intern");
         let a = heap
             .alloc_object(Value::NULL, Kind::Ordinary)
             .expect("alloc");
@@ -1143,14 +1185,14 @@ mod tests {
             .alloc_object(Value::NULL, Kind::Ordinary)
             .expect("alloc");
         for index in 0..200 {
-            let key = heap.atoms.intern_str(&format!("k{index}"));
+            let key = heap.intern_str(&format!("k{index}")).expect("intern");
             heap.add_property(object, key, Value::number(f64::from(index)))
                 .expect("add");
         }
         assert!(!Heap::cacheable_shape(
             heap.object(object).expect("o").shape
         ));
-        let key = heap.atoms.intern_str("k150");
+        let key = heap.intern_str("k150").expect("intern");
         assert_eq!(
             heap.get_own(object, key).expect("get"),
             Some(Value::number(150.0))
@@ -1160,7 +1202,7 @@ mod tests {
     #[test]
     fn collection_compacts_and_rewrites_handles() {
         let mut heap = Heap::new(1 << 22);
-        let key = heap.atoms.intern_str("next");
+        let key = heap.intern_str("next").expect("intern");
         let mut kept = Vec::new();
         for index in 0..1000 {
             let object = heap
@@ -1247,7 +1289,9 @@ mod tests {
             let object = heap
                 .alloc_object(Value::NULL, Kind::Ordinary)
                 .expect("object");
-            let key = heap.atoms.intern_str(&format!("p{}", index % 90));
+            let key = heap
+                .intern_str(&format!("p{}", index % 90))
+                .expect("intern");
             heap.add_property(object, key, Value::number(f64::from(index)))
                 .expect("property");
             heap.set_element(object, index % 50, Value::TRUE)
@@ -1268,13 +1312,31 @@ mod tests {
             .alloc_object(Value::NULL, Kind::Ordinary)
             .expect("dict");
         for index in 0..200 {
-            let key = heap.atoms.intern_str(&format!("d{index}"));
+            let key = heap.intern_str(&format!("d{index}")).expect("intern");
             heap.add_property(dictionary, key, Value::NULL)
                 .expect("dict add");
         }
         assert_eq!(heap.accounted, heap.recount());
         heap.collect(&mut VecRoots(roots));
         assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn interning_is_charged_and_stops_exactly_at_the_limit() {
+        let mut heap = Heap::new(1 << 20);
+        let name = JsStr::from_str_lossless("fits");
+        heap.limit = heap.used_bytes() + AtomTable::cost(&name);
+        let atom = heap.intern(name).expect("exact fit is accepted");
+        assert_eq!(heap.used_bytes(), heap.limit);
+        let before = heap.used_bytes();
+        assert_eq!(heap.intern_str("x"), Err(Fault::OutOfMemory));
+        assert_eq!(heap.used_bytes(), before, "a rejected name records nothing");
+        assert_eq!(heap.atoms.lookup(&JsStr::from_str_lossless("x")), None);
+        assert_eq!(
+            heap.intern_str("fits"),
+            Ok(atom),
+            "existing names cost nothing"
+        );
     }
 
     #[test]

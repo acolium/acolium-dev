@@ -389,16 +389,20 @@ impl Vm {
         if !intern {
             return Ok(Key::Absent);
         }
+        // Reject before copying: the copy itself is not yet accounted.
+        if !self.heap.atom_fits(string) {
+            return Err(Exn::OutOfMemory);
+        }
         let owned = string.clone();
-        Ok(Key::Atom(self.heap.atoms.intern(owned)))
+        Ok(Key::Atom(self.heap.intern(owned)?))
     }
 
-    fn index_atom(&mut self, index: u32, intern: bool) -> Option<Atom> {
+    fn index_atom(&mut self, index: u32, intern: bool) -> VmResult<Option<Atom>> {
         let text = JsStr::from_str_lossless(&index.to_string());
         if intern {
-            Some(self.heap.atoms.intern(text))
+            Ok(Some(self.heap.intern(text)?))
         } else {
-            self.heap.atoms.lookup(&text)
+            Ok(self.heap.atoms.lookup(&text))
         }
     }
 
@@ -409,7 +413,7 @@ impl Vm {
                 if self.heap.element(&object, index)?.is_some() {
                     return Ok(true);
                 }
-                Ok(match self.index_atom(index, false) {
+                Ok(match self.index_atom(index, false)? {
                     Some(atom) => self.heap.own_slot(&object, atom).is_some(),
                     None => false,
                 })
@@ -766,7 +770,7 @@ impl Vm {
                     Some(object) => object,
                     None => self.primitive_proto(target, None)?,
                 };
-                let atom = self.index_atom(index, false);
+                let atom = self.index_atom(index, false)?;
                 let mut current = Some(start);
                 for _ in 0..MAX_PROTO_DEPTH {
                     let Some(handle) = current else {
@@ -807,7 +811,7 @@ impl Vm {
                 if !self.heap.set_element(object, index, value)? {
                     // Too sparse for dense elements: keep it as a named property.
                     let atom = self
-                        .index_atom(index, true)
+                        .index_atom(index, true)?
                         .ok_or(Exn::Internal("index atom"))?;
                     self.set_named_with(target, atom, value, None)?;
                 }

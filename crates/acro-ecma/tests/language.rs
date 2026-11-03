@@ -624,6 +624,40 @@ fn deep_recursion_is_a_catchable_range_error() {
 }
 
 #[test]
+fn runtime_property_keys_are_charged_against_the_heap_limit() {
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: 3 * 1024 * 1024,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    // A 2 MiB key fits once in the heap, but interning it needs a second copy.
+    let result = runtime.eval(
+        "let s = 'a'; for (let i = 0; i < 21; i++) { s = s + s; } const o = {}; o[s] = 1; s.length",
+    );
+    let stats = runtime.heap_stats();
+    assert!(stats.used_bytes <= stats.limit_bytes, "{stats:?}");
+    assert_eq!(result, Err(EvalError::OutOfMemory));
+}
+
+#[test]
+fn compile_time_names_are_charged_against_the_heap_limit() {
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: 1024 * 1024,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    // 8,000 distinct 100-character names: about 850 KB of source, more than 1 MiB of atoms.
+    let source: String = (0..8_000)
+        .map(|i| format!("o.{}{i:05};", "p".repeat(100)))
+        .collect();
+    assert_eq!(runtime.eval(&source), Err(EvalError::OutOfMemory));
+    let stats = runtime.heap_stats();
+    assert!(stats.used_bytes <= stats.limit_bytes, "{stats:?}");
+    // Rejected names were not interned, so evaluation that allocates nothing still works.
+    assert_eq!(runtime.eval("6 * 7"), Ok(Completion::Number(42.0)));
+}
+
+#[test]
 fn heap_limit_is_enforced_and_garbage_is_reclaimed() {
     let mut runtime = Runtime::new(Limits {
         heap_bytes: 2 * 1024 * 1024,

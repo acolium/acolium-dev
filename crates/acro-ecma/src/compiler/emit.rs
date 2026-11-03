@@ -43,7 +43,7 @@ impl Compiler<'_> {
             }
         }
         for (name, pos) in vars {
-            let atom = self.atoms.intern_str(&name);
+            let atom = self.intern(&name, pos)?;
             if !self.f().globals.contains(&atom) {
                 self.f().globals.push(atom);
             }
