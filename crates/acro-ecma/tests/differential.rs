@@ -123,6 +123,18 @@ const PROGRAMS: &[&str] = &[
     "const o = {42};",
     "[Object.prototype.toString.call('hi'), Object.prototype.toString.call(42), Object.prototype.toString.call(true)].join()",
     "'x' in 1",
+    "const a = [1]; a.join = () => 'custom'; a.toString()",
+    "const a = [1]; a.join = false; a.toString()",
+    "Array.prototype.toString.call({join() { return 'borrowed'; }})",
+    "Array.prototype.toString.call({join: 0})",
+    "Array.prototype.toString.call('abc')",
+    "Array.prototype[1] = 42; const a = new Array(2); a[0] = 3; a.indexOf(42)",
+    "Array.prototype[1] = 42; const a = new Array(2); a[0] = 3; a.join('|')",
+    // Cyclic join diverges from QuickJS-NG (RangeError); language.rs asserts the V8 result.
+    "const a = [1]; a.join({toString() { a.push(2); return '|'; }})",
+    "const a = []; let sum = 0; for (let i = 0; i < 60; i++) { a.push(i); sum += a.length; } sum",
+    "const a = [1, 2, 3]; function length(o) { return o.length; } const before = length(a); a.length = 1; before + ':' + length(a)",
+    "function length(o) { return o.length; } const a = [1]; const b = {length: 9}; length(a) + length(b) + length(a)",
 ];
 
 #[test]

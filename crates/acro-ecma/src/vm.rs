@@ -21,6 +21,8 @@ pub const NATIVE_UNITS_PER_TICK: u64 = 64;
 /// Code slots that may be claimed between collections regardless of the live amount.
 const MIN_CODE_GROWTH: usize = 1024;
 pub const ADD_TRANSITION: u32 = u32::MAX - 1;
+/// Feedback marker for an array's virtual own `length` property (not a slot or GC handle).
+pub const ARRAY_LENGTH_IC: u32 = u32::MAX - 2;
 /// Bytes per code slot across `codes`, `constants`, `feedback` and `free_codes`.
 const CODE_SLOT_BYTES: usize = core::mem::size_of::<Rc<Code>>()
     + core::mem::size_of::<Box<[Value]>>()
@@ -112,7 +114,8 @@ pub type VmResult<T> = Result<T, Exn>;
 pub struct Ic {
     pub shape: u32,
     pub slot: u32,
-    /// `NO_OBJECT` for an own property, `ADD_TRANSITION` for a cached add, else the holder.
+    /// `NO_OBJECT` for a slot, `ADD_TRANSITION` for an add, `ARRAY_LENGTH_IC` for virtual
+    /// array length, else the holder object.
     pub holder: u32,
     /// Holder shape, or the post-transition shape for `ADD_TRANSITION`.
     pub holder_shape: u32,
@@ -200,6 +203,8 @@ pub struct Vm {
     pub terminate: Arc<AtomicBool>,
     pub native_depth: u32,
     gc_inhibit: u32,
+    /// Receivers of active Array.prototype.join calls (circular-array guard).
+    pub joining: Vec<ObjRef>,
     /// Shared heap strings for fixed text such as `typeof` results; collector roots.
     pub common_strings: Vec<(&'static str, Value)>,
     /// Code slots freed by the collector, reused by `claim_code_slot`.
@@ -215,6 +220,7 @@ pub struct Vm {
 struct VmRoots<'a> {
     common_strings: &'a mut [(&'static str, Value)],
     stack: &'a mut [Value],
+    joining: &'a mut [ObjRef],
     frames: &'a mut [Frame],
     realm: &'a mut Realm,
     exception: &'a mut Value,
@@ -265,6 +271,13 @@ impl Roots for VmRoots<'_> {
         for value in self.stack.iter_mut() {
             visitor(value);
         }
+        for handle in self.joining.iter_mut() {
+            let mut value = Value::object(*handle);
+            visitor(&mut value);
+            if let Some(object) = value.as_object() {
+                *handle = object;
+            }
+        }
         for (_, value) in self.common_strings.iter_mut() {
             visitor(value);
         }
@@ -288,7 +301,10 @@ impl Roots for VmRoots<'_> {
         visitor(self.acc);
         for entries in self.feedback.iter_mut() {
             for entry in entries.iter_mut() {
-                if entry.holder != NO_OBJECT && entry.holder != ADD_TRANSITION {
+                if entry.holder != NO_OBJECT
+                    && entry.holder != ADD_TRANSITION
+                    && entry.holder != ARRAY_LENGTH_IC
+                {
                     let mut holder = Value::object(ObjRef(entry.holder));
                     visitor(&mut holder);
                     match holder.as_object() {
@@ -363,6 +379,7 @@ impl Vm {
             terminate: Arc::new(AtomicBool::new(false)),
             native_depth: 0,
             gc_inhibit: 0,
+            joining: Vec::new(),
             common_strings: Vec::new(),
             free_codes: Vec::new(),
             empty_code: Rc::new(Code {
@@ -571,6 +588,7 @@ impl Vm {
         let mut roots = VmRoots {
             common_strings: &mut self.common_strings,
             stack: &mut self.stack,
+            joining: &mut self.joining,
             frames: &mut self.frames,
             realm: &mut self.realm,
             exception: &mut self.exception,

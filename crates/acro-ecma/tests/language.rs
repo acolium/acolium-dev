@@ -215,6 +215,114 @@ fn arrays() {
 }
 
 #[test]
+fn array_to_string_looks_up_join_and_falls_back_to_object_tag() {
+    assert_eq!(
+        text("const a = [1]; a.join = () => 'custom'; a.toString()"),
+        "custom"
+    );
+    assert_eq!(
+        text("const a = [1]; a.join = 0; a.toString()"),
+        "[object Array]"
+    );
+    assert_eq!(
+        text("Array.prototype.toString.call({join() { return 'borrowed'; }})"),
+        "borrowed"
+    );
+    assert_eq!(
+        text("Array.prototype.toString.call({join: 3})"),
+        "[object Object]"
+    );
+    assert_eq!(
+        text("Array.prototype.toString.call('abc')"),
+        "[object String]"
+    );
+}
+
+#[test]
+fn array_index_of_and_join_see_inherited_elements() {
+    assert_eq!(
+        text("Array.prototype[1] = 42; const a = new Array(2); a[0] = 3; a.indexOf(42)"),
+        "1"
+    );
+    assert_eq!(
+        text("Array.prototype[1] = 42; const a = new Array(2); a[0] = 3; a.join('|')"),
+        "3|42"
+    );
+    assert_eq!(text("const a = new Array(2); a.indexOf(undefined)"), "-1");
+}
+
+#[test]
+fn array_join_handles_cycles_and_coercion_order() {
+    assert_eq!(text("const a = []; a.push(a); a.join()"), "");
+    assert_eq!(
+        text("const a = [1]; a.push(a); a.push(3); a.join('|')"),
+        "1||3"
+    );
+    assert_eq!(text("const a = []; const b = [a]; a.push(b); a.join()"), "");
+    assert_eq!(
+        text("const a = [1]; a.join({toString() { a.push(2); return '|'; }})"),
+        "1"
+    );
+}
+
+#[test]
+fn array_join_bounds_temporary_output_to_the_heap_limit() {
+    let limit = 128 * 1024;
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: limit,
+        ..Limits::default()
+    })
+    .expect("runtime starts");
+    let separator = "x".repeat(200);
+    let source = format!("new Array(1000).join('{separator}')");
+    assert_eq!(runtime.eval(&source), Err(EvalError::OutOfMemory));
+    assert!(runtime.heap_stats().used_bytes <= limit);
+    // An uncatchable OOM in a native builtin must not leave the join guard active.
+    assert_eq!(
+        runtime.eval("[1, 2].join()"),
+        Ok(Completion::String("1,2".into()))
+    );
+}
+
+#[test]
+fn cached_array_length_tracks_mutations_without_becoming_a_slot() {
+    assert_eq!(
+        text(
+            "const a = []; let sum = 0; for (let i = 0; i < 60; i++) { a.push(i); sum += a.length; } sum"
+        ),
+        "1830"
+    );
+    assert_eq!(
+        text(
+            "const a = [1, 2, 3]; function length(o) { return o.length; } const before = length(a); a.length = 1; before + ':' + length(a)"
+        ),
+        "3:1"
+    );
+    assert_eq!(
+        text(
+            "function length(o) { return o.length; } const a = [1]; const b = {length: 9}; length(a) + length(b) + length(a)"
+        ),
+        "11"
+    );
+    assert_eq!(
+        text(
+            "function length(o) { return o.length; } const b = {length: 9}; const a = [1, 2]; length(b) + length(a)"
+        ),
+        "11"
+    );
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime.eval("var a = [1]; function arrayLength() { return a.length; } arrayLength()"),
+        Ok(Completion::Number(1.0))
+    );
+    runtime.collect_garbage();
+    assert_eq!(
+        runtime.eval("a.push(2); arrayLength()"),
+        Ok(Completion::Number(2.0))
+    );
+}
+
+#[test]
 fn this_binding_rules() {
     assert_eq!(
         eval("function f() { return this; } f() === globalThis"),

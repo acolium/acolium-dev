@@ -40,9 +40,10 @@ enum Native {
     MathMin,
     MathRound,
     MathPow,
+    ArrayToString,
 }
 
-const ALL: [Native; 31] = [
+const ALL: [Native; 32] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -74,6 +75,7 @@ const ALL: [Native; 31] = [
     Native::MathMin,
     Native::MathRound,
     Native::MathPow,
+    Native::ArrayToString,
 ];
 
 const _: () = {
@@ -167,10 +169,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(array_proto, "pop", Native::ArrayPop)?;
     b.method(array_proto, "join", Native::ArrayJoin)?;
     b.method(array_proto, "indexOf", Native::ArrayIndexOf)?;
-    // Array.prototype.toString calls join with the default separator.
-    let join_atom = b.heap.intern_str("join")?;
-    let join = b.heap.get_own(array_proto, join_atom)?;
-    b.define(array_proto, "toString", join.unwrap_or(Value::UNDEFINED))?;
+    // Array.prototype.toString looks up the current `join` method on each call.
+    b.method(array_proto, "toString", Native::ArrayToString)?;
 
     for (name, id, proto) in [
         ("Error", Native::ErrorCtor, error_proto),
@@ -259,6 +259,46 @@ fn arg(args: &[Value], index: usize) -> Value {
     args.get(index).copied().unwrap_or(Value::UNDEFINED)
 }
 
+/// A join result of N UTF-16 units needs at least N bytes of retained heap storage.
+/// Check that necessary lower bound before growing the *unaccounted* temporary buffer,
+/// and use fallible reservation so hostile separators cannot abort the process.
+fn append_join_units(out: &mut Vec<u16>, source: &JsStr, heap_limit: usize) -> VmResult<()> {
+    let next_len = out
+        .len()
+        .checked_add(source.len())
+        .ok_or(Exn::OutOfMemory)?;
+    if next_len > heap_limit {
+        return Err(Exn::OutOfMemory);
+    }
+    out.try_reserve(source.len())
+        .map_err(|_| Exn::OutOfMemory)?;
+    source.push_units_to(out);
+    Ok(())
+}
+
+fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let tag = if this.is_undefined() {
+        "[object Undefined]"
+    } else if this.is_null() {
+        "[object Null]"
+    } else if this.as_string().is_some() {
+        "[object String]"
+    } else if this.as_number().is_some() {
+        "[object Number]"
+    } else if this.as_bool().is_some() {
+        "[object Boolean]"
+    } else if let Some(object) = this.as_object() {
+        match vm.heap.object(object)?.kind {
+            Kind::Array => "[object Array]",
+            Kind::Closure { .. } | Kind::Native(_) => "[object Function]",
+            _ => "[object Object]",
+        }
+    } else {
+        "[object Object]"
+    };
+    vm.intern_value(tag)
+}
+
 fn number_arg(vm: &mut Vm, args: &[Value], index: usize) -> VmResult<f64> {
     vm.coerce_number(arg(args, index))
 }
@@ -340,28 +380,7 @@ pub fn call_native(
             let proto = Value::object(vm.realm.object_proto);
             Ok(Value::object(vm.heap.alloc_object(proto, Kind::Ordinary)?))
         }
-        Native::ObjectToString => {
-            let tag = if this.is_undefined() {
-                "[object Undefined]"
-            } else if this.is_null() {
-                "[object Null]"
-            } else if this.as_string().is_some() {
-                "[object String]"
-            } else if this.as_number().is_some() {
-                "[object Number]"
-            } else if this.as_bool().is_some() {
-                "[object Boolean]"
-            } else if let Some(object) = this.as_object() {
-                match vm.heap.object(object)?.kind {
-                    Kind::Array => "[object Array]",
-                    Kind::Closure { .. } | Kind::Native(_) => "[object Function]",
-                    _ => "[object Object]",
-                }
-            } else {
-                "[object Object]"
-            };
-            vm.intern_value(tag)
-        }
+        Native::ObjectToString => object_to_string(vm, this),
         Native::ObjectValueOf => Ok(this),
         Native::ObjectHasOwnProperty => {
             // ECMA-262 converts the key before converting the receiver.
@@ -434,27 +453,65 @@ pub fn call_native(
         }
         Native::ArrayJoin => {
             let array = this_array(vm, this)?;
+            // Length is captured before separator coercion, which can run script.
+            let length = Heap::element_len(vm.heap.object(array)?);
+            // An Array may contain itself directly or through other arrays. A join that
+            // re-enters on an already-active receiver contributes an empty string.
+            if vm.joining.contains(&array) {
+                return vm.intern_value("");
+            }
             let separator = match arg(args, 0) {
                 value if value.is_undefined() => JsStr::from_str_lossless(","),
                 value => vm.coerce_js_string(value)?,
             };
-            let length = Heap::element_len(vm.heap.object(array)?);
-            let mut units: Vec<u16> = Vec::new();
-            let mut work = Work::new();
-            for index in 0..length {
-                if index > 0 {
-                    separator.push_units_to(&mut units);
+            // Native calls inhibit GC, but keep the active handles visible to the root
+            // walker as well so a future rooted-native implementation remains safe.
+            vm.joining.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            vm.joining.push(array);
+            let result = (|| {
+                let heap_limit = vm.heap.stats().limit_bytes;
+                let mut units: Vec<u16> = Vec::new();
+                let mut work = Work::new();
+                for index in 0..length {
+                    work.add(vm, 1)?;
+                    if index > 0 {
+                        work.add(vm, separator.len())?;
+                        append_join_units(&mut units, &separator, heap_limit)?;
+                    }
+                    let record = *vm.heap.object(array)?;
+                    let element = match vm.heap.element(&record, index)? {
+                        Some(value) => value,
+                        None => vm.get_by_key(this, Key::Index(index))?,
+                    };
+                    if !element.is_nullish() {
+                        let text = vm.coerce_js_string(element)?;
+                        work.add(vm, text.len())?;
+                        append_join_units(&mut units, &text, heap_limit)?;
+                    }
                 }
-                let record = *vm.heap.object(array)?;
-                let element = vm.heap.element(&record, index)?.unwrap_or(Value::UNDEFINED);
-                let before = units.len();
-                if !element.is_nullish() {
-                    vm.coerce_js_string(element)?.push_units_to(&mut units);
-                }
-                work.add(vm, 1 + units.len() - before)?;
+                work.finish(vm)?;
+                vm.alloc_string_value(JsStr::from_units(&units))
+            })();
+            vm.joining.pop();
+            if vm.joining.is_empty() {
+                // Do not retain an uncharged scratch capacity between evaluations.
+                vm.joining = Vec::new();
             }
-            work.finish(vm)?;
-            vm.alloc_string_value(JsStr::from_units(&units))
+            result
+        }
+        Native::ArrayToString => {
+            // The realm builder has interned `join` on Array.prototype.
+            let join = vm
+                .heap
+                .atoms
+                .lookup(&JsStr::from_str_lossless("join"))
+                .ok_or(Exn::Internal("missing Array.prototype.join atom"))?;
+            let function = vm.get_named_uncached(this, join)?;
+            if vm.is_callable(function) {
+                vm.call_value(function, this, &[])
+            } else {
+                object_to_string(vm, this)
+            }
         }
         Native::ArrayIndexOf => {
             let array = this_array(vm, this)?;
@@ -473,6 +530,16 @@ pub fn call_native(
                 work.add(vm, 1)?;
                 if let Some(element) = vm.heap.element(&record, index)? {
                     if vm.strict_equals(element, needle)? {
+                        work.finish(vm)?;
+                        return Ok(Value::number(f64::from(index)));
+                    }
+                } else if vm
+                    .has_property_op(Value::number(f64::from(index)), this)?
+                    .as_bool()
+                    == Some(true)
+                {
+                    let inherited = vm.get_by_key(this, Key::Index(index))?;
+                    if vm.strict_equals(inherited, needle)? {
                         work.finish(vm)?;
                         return Ok(Value::number(f64::from(index)));
                     }

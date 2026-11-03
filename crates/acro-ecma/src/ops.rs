@@ -486,6 +486,8 @@ impl Vm {
         match entry.holder {
             NO_OBJECT => self.heap.slot_value(record, entry.slot).ok(),
             ADD_TRANSITION => None,
+            crate::vm::ARRAY_LENGTH_IC => (record.kind == Kind::Array)
+                .then(|| Value::number(f64::from(Heap::element_len(record)))),
             holder => {
                 if record.proto != Value::object(ObjRef(holder)) {
                     return None;
@@ -579,6 +581,22 @@ impl Vm {
                 return Ok(value);
             }
             if let Some(value) = self.special_own(current, atom)? {
+                if depth == 0 && atom == names::LENGTH && receiver.kind == Kind::Array {
+                    if let Some((code, ic)) = site {
+                        if Heap::cacheable_shape(receiver.shape) {
+                            self.update_ic(
+                                code,
+                                ic,
+                                Ic {
+                                    shape: receiver.shape,
+                                    slot: 0,
+                                    holder: crate::vm::ARRAY_LENGTH_IC,
+                                    holder_shape: u32::MAX,
+                                },
+                            );
+                        }
+                    }
+                }
                 return Ok(value);
             }
             match record.proto.as_object() {

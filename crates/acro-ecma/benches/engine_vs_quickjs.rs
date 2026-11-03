@@ -109,6 +109,15 @@ fn main() {
             acro_heap,
             qjs_heap
         );
+        // Optional exact-time output for the offline production-switch gate. The regular
+        // display rounds to two decimals and must never decide boundary passes.
+        if std::env::var_os("BENCH_GATE_METRICS").is_some() {
+            println!(
+                "GATE_METRIC {name} {} {}",
+                acro_time.as_nanos(),
+                qjs_time.as_nanos()
+            );
+        }
     }
     if count > 0 {
         println!(
