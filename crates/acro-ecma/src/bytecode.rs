@@ -121,6 +121,12 @@ pub enum Instr {
         args: Reg,
         argc: u16,
     },
+    /// `Call` whose `this` is `undefined`; the interpreter writes it into the window.
+    CallUndefined {
+        callee: Reg,
+        args: Reg,
+        argc: u16,
+    },
     New {
         callee: Reg,
         args: Reg,

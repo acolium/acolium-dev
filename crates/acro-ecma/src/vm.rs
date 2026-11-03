@@ -978,12 +978,17 @@ impl Vm {
                     let key = tri!(self.reg(base, key));
                     tri!(self.set_keyed(target, key, acc));
                 }
-                Instr::Call { callee, args, argc } | Instr::New { callee, args, argc } => {
+                Instr::Call { callee, args, argc }
+                | Instr::CallUndefined { callee, args, argc }
+                | Instr::New { callee, args, argc } => {
                     save_pc!();
                     tri!(self.tick());
                     self.safepoint(&mut acc);
                     let function = tri!(self.reg(base, callee));
                     let window = base + usize::from(args);
+                    if matches!(instr, Instr::CallUndefined { .. }) {
+                        tri!(self.set_reg(base, args, Value::UNDEFINED));
+                    }
                     let argc = usize::from(argc);
                     let construct = matches!(instr, Instr::New { .. });
                     match tri!(self.invoke(function, window, argc, construct)) {

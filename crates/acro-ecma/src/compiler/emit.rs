@@ -914,8 +914,10 @@ impl Compiler<'_> {
 
     fn call(&mut self, callee: &Expr, args: &[Expr], pos: Pos, construct: bool) -> CResult<()> {
         let argc = u16::try_from(args.len()).map_err(|_| too_large(pos))?;
-        let callee_reg = self.temp(pos)?;
+        let callee_temp = self.temp(pos)?;
+        let mut callee_reg = callee_temp;
         let window = self.temps(argc + 1, pos)?;
+        let mut receiver = false;
         match callee {
             Expr::Member(object, name) if !construct => {
                 self.expr(object)?;
@@ -928,6 +930,7 @@ impl Compiler<'_> {
                     ic,
                 });
                 self.emit(Instr::Star(callee_reg));
+                receiver = true;
             }
             Expr::Index(object, key) if !construct => {
                 self.expr(object)?;
@@ -935,12 +938,29 @@ impl Compiler<'_> {
                 self.expr(key)?;
                 self.emit(Instr::GetKeyed(window));
                 self.emit(Instr::Star(callee_reg));
+                receiver = true;
             }
             _ => {
-                self.expr(callee)?;
-                self.emit(Instr::Star(callee_reg));
-                self.emit(Instr::LdaUndefined);
-                self.emit(Instr::Star(window));
+                // The window's `this` slot is written by the interpreter for plain calls and
+                // replaced by the new object for `new`, so it is not initialised here.
+                let arg_refs: Vec<&Expr> = args.iter().collect();
+                let direct = match callee {
+                    Expr::Ident(name, pos) => match self.resolve(name, *pos)? {
+                        Resolved::Reg(reg, false)
+                            if !arg_refs.iter().any(|arg| assigns_name(arg, name)) =>
+                        {
+                            Some(reg)
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(reg) = direct {
+                    callee_reg = reg;
+                } else {
+                    self.expr(callee)?;
+                    self.emit(Instr::Star(callee_reg));
+                }
             }
         }
         for (index, arg) in args.iter().enumerate() {
@@ -953,14 +973,20 @@ impl Compiler<'_> {
                 args: window,
                 argc,
             }
-        } else {
+        } else if receiver {
             Instr::Call {
                 callee: callee_reg,
                 args: window,
                 argc,
             }
+        } else {
+            Instr::CallUndefined {
+                callee: callee_reg,
+                args: window,
+                argc,
+            }
         });
-        self.release(callee_reg);
+        self.release(callee_temp);
         Ok(())
     }
 }
