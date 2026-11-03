@@ -102,6 +102,59 @@ impl TextTransformOptions {
     }
 }
 
+/// Cased-character context immediately outside one text resource.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct FinalSigmaContext(u8);
+
+impl FinalSigmaContext {
+    const PRECEDING_CASED: u8 = 1;
+    const FOLLOWING_CASED: u8 = 2;
+
+    #[must_use]
+    pub const fn new(preceding_cased: bool, following_cased: bool) -> Self {
+        Self((preceding_cased as u8) | ((following_cased as u8) << 1))
+    }
+
+    #[must_use]
+    pub const fn preceding_cased(self) -> bool {
+        self.0 & Self::PRECEDING_CASED != 0
+    }
+
+    #[must_use]
+    pub const fn following_cased(self) -> bool {
+        self.0 & Self::FOLLOWING_CASED != 0
+    }
+}
+
+/// Streaming Unicode Final_Sigma boundary classifier.
+///
+/// Scan forward for preceding context and in reverse for following context. Case_Ignorable is
+/// consumed before testing Cased because the Unicode properties overlap and the context is greedy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FinalSigmaContextScanner {
+    cased_at_boundary: bool,
+}
+
+impl FinalSigmaContextScanner {
+    #[must_use]
+    pub const fn state(self) -> bool {
+        self.cased_at_boundary
+    }
+
+    pub fn advance_character(&mut self, character: char) {
+        if !is_unicode_case_ignorable(character) {
+            self.cased_at_boundary = is_unicode_cased(character);
+        }
+    }
+
+    pub fn advance_text(&mut self, text: &str) {
+        for character in text.chars() {
+            self.advance_character(character);
+        }
+    }
+}
+
 type TextTransformKind = TextTransformOptions;
 
 #[derive(Clone, Copy, Debug)]
@@ -2180,10 +2233,26 @@ impl TextResourcesBuilder {
         source: Arc<str>,
         transform: TextTransformOptions,
     ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_text_transform_shared_with_final_sigma_context(
+            source,
+            transform,
+            FinalSigmaContext::default(),
+        )
+    }
+
+    /// Adds a composable transformation using the supplied adjacent-text Final_Sigma context.
+    /// Source ranges and crosswalks remain local to this resource.
+    pub fn push_text_transform_shared_with_final_sigma_context(
+        &mut self,
+        source: Arc<str>,
+        transform: TextTransformOptions,
+        final_sigma_context: FinalSigmaContext,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
         let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
         let transformed = prepare_text_transform(
             &source,
             transform,
+            final_sigma_context,
             MAX_RENDERED_TEXT_BYTES_PER_RESOURCE,
             MAX_RENDERED_TEXT_BYTES_PER_COLLECTION.saturating_sub(self.rendered_source_bytes),
             MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION.saturating_sub(self.crosswalk_bytes),
@@ -2230,6 +2299,7 @@ impl TextResourcesBuilder {
         let TextTransformPreparation::Ready(expected, crosswalk) = prepare_text_transform(
             &source,
             transform,
+            FinalSigmaContext::default(),
             MAX_RENDERED_TEXT_BYTES_PER_RESOURCE,
             MAX_RENDERED_TEXT_BYTES_PER_COLLECTION.saturating_sub(self.rendered_source_bytes),
             MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION.saturating_sub(self.crosswalk_bytes),
@@ -2377,33 +2447,34 @@ fn is_unicode_case_ignorable(character: char) -> bool {
     )
 }
 
-fn has_preceding_cased_character(source: &str) -> bool {
+fn has_preceding_cased_character(source: &str) -> Option<bool> {
     for character in source.chars().rev() {
-        if is_unicode_cased(character) {
-            return true;
-        }
         if !is_unicode_case_ignorable(character) {
-            return false;
+            return Some(is_unicode_cased(character));
         }
     }
-    false
+    None
 }
 
-fn has_following_cased_character(source: &str) -> bool {
+fn has_following_cased_character(source: &str) -> Option<bool> {
     for character in source.chars() {
-        if is_unicode_cased(character) {
-            return true;
-        }
         if !is_unicode_case_ignorable(character) {
-            return false;
+            return Some(is_unicode_cased(character));
         }
     }
-    false
+    None
 }
 
-fn is_final_sigma(source: &str, source_start: usize, source_end: usize) -> bool {
+fn is_final_sigma(
+    source: &str,
+    source_start: usize,
+    source_end: usize,
+    context: FinalSigmaContext,
+) -> bool {
     has_preceding_cased_character(&source[..source_start])
+        .unwrap_or_else(|| context.preceding_cased())
         && !has_following_cased_character(&source[source_end..])
+            .unwrap_or_else(|| context.following_cased())
 }
 
 fn for_each_text_transform_scalar(
@@ -2510,13 +2581,14 @@ fn append_transformed_grapheme(
     transform: TextTransformKind,
     source: &str,
     source_offset: usize,
+    final_sigma_context: FinalSigmaContext,
     rendered: &mut String,
 ) {
     for (relative_offset, character) in grapheme.char_indices() {
         let final_sigma = if transform.case() == TextCaseOperation::Lowercase && character == 'Σ' {
             let source_start = source_offset + relative_offset;
             let source_end = source_start + character.len_utf8();
-            is_final_sigma(source, source_start, source_end)
+            is_final_sigma(source, source_start, source_end, final_sigma_context)
         } else {
             false
         };
@@ -2535,6 +2607,7 @@ enum TextTransformPreparation {
 fn prepare_text_transform(
     source: &str,
     transform: TextTransformKind,
+    final_sigma_context: FinalSigmaContext,
     maximum_resource_bytes: usize,
     remaining_collection_bytes: usize,
     remaining_crosswalk_bytes: usize,
@@ -2590,7 +2663,14 @@ fn prepare_text_transform(
     }
     let mut source_offset = 0usize;
     for (index, grapheme) in source.graphemes(true).enumerate() {
-        append_transformed_grapheme(grapheme, transform, source, source_offset, &mut rendered);
+        append_transformed_grapheme(
+            grapheme,
+            transform,
+            source,
+            source_offset,
+            final_sigma_context,
+            &mut rendered,
+        );
         let Some(next_source_offset) = source_offset.checked_add(grapheme.len()) else {
             return TextTransformPreparation::BudgetExceeded;
         };
@@ -3356,13 +3436,13 @@ mod tests {
 
         assert_eq!(
             rendered.as_deref(),
-            Some("abc i\u{307} ος ος\u{301} οσ\u{301}α οσ\u{0345}")
+            Some("abc i\u{307} ος ος\u{301} οσ\u{301}α ος\u{0345}")
         );
         let resources = builder.finish();
         assert_eq!(resources.source(id), Some(source.as_ref()));
         assert_eq!(
             resources.rendered_source(id),
-            Some("abc i\u{307} ος ος\u{301} οσ\u{301}α οσ\u{0345}")
+            Some("abc i\u{307} ος ος\u{301} οσ\u{301}α ος\u{0345}")
         );
     }
 
@@ -3499,6 +3579,77 @@ mod tests {
             preserved_resources.rendered_source(preserved_source),
             Some("ος\u{301}\u{3000}οσα\u{3000}ｉ\u{307}\u{3000}ａ")
         );
+    }
+
+    #[test]
+    fn final_sigma_context_scanner_handles_cased_and_case_ignorable_overlap() {
+        let mut preceding = super::FinalSigmaContextScanner::default();
+        preceding.advance_text("Ο\u{345}");
+        assert!(preceding.state());
+        preceding.advance_text("!");
+        assert!(!preceding.state());
+
+        let mut only_case_ignorable = super::FinalSigmaContextScanner::default();
+        only_case_ignorable.advance_text("\u{345}");
+        assert!(!only_case_ignorable.state());
+
+        let mut following = super::FinalSigmaContextScanner::default();
+        for character in "\u{345}Α".chars().rev() {
+            following.advance_character(character);
+        }
+        assert!(following.state());
+        following.advance_character('!');
+        assert!(!following.state());
+
+        let mut only_following_case_ignorable = super::FinalSigmaContextScanner::default();
+        only_following_case_ignorable.advance_character('\u{345}');
+        assert!(!only_following_case_ignorable.state());
+    }
+
+    #[test]
+    fn final_sigma_transform_uses_external_context_only_at_resource_edges() {
+        let transform =
+            TextTransformOptions::new(TextCaseOperation::Lowercase, false, false, false);
+        for (source, context, expected) in [
+            ("Σ", super::FinalSigmaContext::new(true, false), "ς"),
+            ("Σ", super::FinalSigmaContext::new(false, true), "σ"),
+            ("Σ", super::FinalSigmaContext::new(true, true), "σ"),
+            (
+                "\u{301}Σ",
+                super::FinalSigmaContext::new(true, false),
+                "\u{301}ς",
+            ),
+            (
+                "Σ\u{301}",
+                super::FinalSigmaContext::new(false, true),
+                "σ\u{301}",
+            ),
+            (" Σ", super::FinalSigmaContext::new(true, false), " σ"),
+            ("Σ ", super::FinalSigmaContext::new(true, true), "ς "),
+        ] {
+            let mut builder = TextResourcesBuilder::default();
+            let (resource, rendered) = builder
+                .push_text_transform_shared_with_final_sigma_context(
+                    Arc::from(source),
+                    transform,
+                    context,
+                )
+                .unwrap();
+
+            assert_eq!(rendered.as_deref(), Some(expected));
+            assert_eq!(builder.rendered_source(resource), Some(expected));
+        }
+
+        let mut local_context_wins = TextResourcesBuilder::default();
+        let (resource, rendered) = local_context_wins
+            .push_text_transform_shared_with_final_sigma_context(
+                Arc::from("ΟΣΑ"),
+                transform,
+                super::FinalSigmaContext::new(false, false),
+            )
+            .unwrap();
+        assert_eq!(rendered.as_deref(), Some("οσα"));
+        assert_eq!(local_context_wins.rendered_source(resource), Some("οσα"));
     }
 
     #[test]

@@ -1270,6 +1270,7 @@ impl Default for ViewportOverflow {
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
     text_transform_overrides: Vec<TextTransformOverride>,
+    has_lowercase_text_transform: bool,
     placeholder_colors: Vec<(NodeId, Color)>,
     placeholder_decorations: Vec<(NodeId, TextDecorationLine, TextDecorationStyle, Color)>,
     scrollbar_overrides: Vec<ScrollbarStyleOverride>,
@@ -1419,6 +1420,12 @@ impl StyleTree {
                 || TextTransformComponents::from_legacy(self.get(node).text_transform),
                 |value| value.components,
             )
+    }
+
+    /// Returns whether a visible text node needs adjacent-text Final_Sigma context.
+    #[must_use]
+    pub const fn has_lowercase_text_transform(&self) -> bool {
+        self.has_lowercase_text_transform
     }
 
     /// Returns whether a supported absolute block is anchored to its right or bottom inset.
@@ -1847,6 +1854,7 @@ fn compute_styles_with_resolver(
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut text_transform_overrides = Vec::new();
+    let mut has_lowercase_text_transform = false;
     let mut placeholder_colors = Vec::new();
     let mut placeholder_decorations = Vec::new();
     let mut scrollbar_overrides = Vec::new();
@@ -2160,6 +2168,9 @@ fn compute_styles_with_resolver(
             root_font_size = computed.font_size;
         }
         styles[node_id.index()] = computed;
+        has_lowercase_text_transform |= matches!(node.kind(), NodeKind::Text(_))
+            && computed.display != Display::None
+            && computed_text_transform_components.case() == TextTransformCase::Lowercase;
         if computed_text_transform_components
             != TextTransformComponents::from_legacy(computed.text_transform)
         {
@@ -2205,6 +2216,7 @@ fn compute_styles_with_resolver(
     StyleTree {
         styles,
         text_transform_overrides,
+        has_lowercase_text_transform,
         placeholder_colors,
         placeholder_decorations,
         scrollbar_overrides,
@@ -11391,6 +11403,8 @@ mod tests {
         let components_for =
             |target: &str| styles.text_transform_components(node_with_id(&document, target));
 
+        assert!(styles.has_lowercase_text_transform());
+
         assert_eq!(transform_for("parent"), TextTransform::Uppercase);
         assert_eq!(transform_for("implicit"), TextTransform::Uppercase);
         assert_eq!(transform_for("inherit"), TextTransform::Uppercase);
@@ -11425,6 +11439,21 @@ mod tests {
             TextTransformComponents::new(TextTransformCase::Uppercase, false, true)
         );
         assert_eq!(transform_for("default"), TextTransform::None);
+    }
+
+    #[test]
+    fn lowercase_context_is_requested_only_for_visible_lowercase_text() {
+        let lowercase = parse("<div style='text-transform:lowercase'>text</div>").unwrap();
+        assert!(compute_styles(&lowercase).has_lowercase_text_transform());
+
+        let hidden = parse(
+            "<div style='display:none;text-transform:lowercase'>hidden</div><span>visible</span>",
+        )
+        .unwrap();
+        assert!(!compute_styles(&hidden).has_lowercase_text_transform());
+
+        let other_case = parse("<div style='text-transform:uppercase'>TEXT</div>").unwrap();
+        assert!(!compute_styles(&other_case).has_lowercase_text_transform());
     }
 
     #[test]

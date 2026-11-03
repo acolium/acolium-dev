@@ -17,11 +17,11 @@ use acro_style::{
     WordBreak,
 };
 use acro_text::{
-    LetterSpacingMetric, LineBreakPlanError, PlannedTextLine, ShapedClusterMetric, ShapedText,
-    ShapedTextId, TextCaseOperation, TextDirection, TextLinePlanScratch, TextResourceId,
-    TextResources, TextResourcesBuilder, TextTransformOptions, TextWrapMode, WordBreakMode,
-    effective_letter_spacing, is_break_spaces_separator, is_zero_width_formatting_text,
-    plan_text_lines_with_letter_spacing,
+    FinalSigmaContext, FinalSigmaContextScanner, LetterSpacingMetric, LineBreakPlanError,
+    PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId, TextCaseOperation,
+    TextDirection, TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
+    TextTransformOptions, TextWrapMode, WordBreakMode, effective_letter_spacing,
+    is_break_spaces_separator, is_zero_width_formatting_text, plan_text_lines_with_letter_spacing,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -561,6 +561,253 @@ pub fn line_box_metrics(items: &[InlineMetrics]) -> Option<LineBoxMetrics> {
     result.height().is_finite().then_some(result)
 }
 
+struct FinalSigmaContextMap {
+    contexts: Vec<FinalSigmaContext>,
+    peak_capacity_bytes: usize,
+}
+
+fn build_final_sigma_context_map(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+) -> Option<FinalSigmaContextMap> {
+    if !styles.has_lowercase_text_transform() {
+        return None;
+    }
+
+    let mut contexts = vec![FinalSigmaContext::default(); document.len()];
+    let mut text_run = Vec::new();
+    let mut traversal = Vec::new();
+    for root in document.node_ids() {
+        let Some(node) = document.node(root) else {
+            continue;
+        };
+        let style = style_for_viewport(styles, root, viewport);
+        if !is_final_sigma_context_root(document, styles, viewport, root, node.kind(), style) {
+            continue;
+        }
+        if style.display == Display::Flex {
+            collect_flex_final_sigma_contexts(
+                document,
+                styles,
+                viewport,
+                root,
+                &mut contexts,
+                &mut text_run,
+            );
+        } else {
+            collect_inline_final_sigma_contexts(
+                document,
+                styles,
+                viewport,
+                root,
+                &mut contexts,
+                &mut text_run,
+                &mut traversal,
+            );
+        }
+    }
+
+    let peak_capacity_bytes = contexts
+        .capacity()
+        .saturating_mul(std::mem::size_of::<FinalSigmaContext>())
+        .saturating_add(
+            text_run
+                .capacity()
+                .saturating_mul(std::mem::size_of::<NodeId>()),
+        )
+        .saturating_add(
+            traversal
+                .capacity()
+                .saturating_mul(std::mem::size_of::<NodeId>()),
+        );
+    Some(FinalSigmaContextMap {
+        contexts,
+        peak_capacity_bytes,
+    })
+}
+
+fn is_final_sigma_context_root(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    node_id: NodeId,
+    kind: &NodeKind,
+    style: ComputedStyle,
+) -> bool {
+    if style.display == Display::None {
+        return false;
+    }
+    if matches!(kind, NodeKind::Document) {
+        return true;
+    }
+    if !matches!(kind, NodeKind::Element(_)) {
+        return false;
+    }
+    matches!(style.display, Display::Block | Display::Flex)
+        || matches!(style.position, Position::Absolute | Position::Fixed)
+        || document
+            .node(node_id)
+            .and_then(|node| node.parent())
+            .is_some_and(|parent| {
+                style_for_viewport(styles, parent, viewport).display == Display::Flex
+            })
+}
+
+fn collect_inline_final_sigma_contexts(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    root: NodeId,
+    contexts: &mut [FinalSigmaContext],
+    text_run: &mut Vec<NodeId>,
+    traversal: &mut Vec<NodeId>,
+) {
+    text_run.clear();
+    traversal.clear();
+    let Some(root_node) = document.node(root) else {
+        return;
+    };
+    if matches!(root_node.kind(), NodeKind::Element(element) if is_final_sigma_atomic_inline(element))
+    {
+        return;
+    }
+    let mut current = root_node.first_child();
+    while current.is_some() || !traversal.is_empty() {
+        let Some(node_id) = current else {
+            current = traversal.pop();
+            continue;
+        };
+        let Some(node) = document.node(node_id) else {
+            current = None;
+            continue;
+        };
+        let next_sibling = node.next_sibling();
+        match node.kind() {
+            NodeKind::Text(_) => {
+                if style_for_viewport(styles, node_id, viewport).display != Display::None {
+                    text_run.push(node_id);
+                }
+                current = next_sibling;
+            }
+            NodeKind::Element(element) => {
+                let style = style_for_viewport(styles, node_id, viewport);
+                if style.display == Display::None
+                    || matches!(style.position, Position::Absolute | Position::Fixed)
+                {
+                    current = next_sibling;
+                } else if matches!(style.display, Display::Block | Display::Flex)
+                    || is_final_sigma_atomic_inline(element)
+                {
+                    assign_final_sigma_contexts(document, text_run, contexts);
+                    current = next_sibling;
+                } else {
+                    if let Some(next_sibling) = next_sibling {
+                        traversal.push(next_sibling);
+                    }
+                    current = node.first_child();
+                }
+            }
+            NodeKind::Document => {
+                if let Some(next_sibling) = next_sibling {
+                    traversal.push(next_sibling);
+                }
+                current = node.first_child();
+            }
+        }
+    }
+    assign_final_sigma_contexts(document, text_run, contexts);
+}
+
+fn collect_flex_final_sigma_contexts(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    root: NodeId,
+    contexts: &mut [FinalSigmaContext],
+    text_run: &mut Vec<NodeId>,
+) {
+    text_run.clear();
+    let Some(root_node) = document.node(root) else {
+        return;
+    };
+    let mut child = root_node.first_child();
+    while let Some(node_id) = child {
+        let Some(node) = document.node(node_id) else {
+            break;
+        };
+        child = node.next_sibling();
+        match node.kind() {
+            NodeKind::Text(_) => {
+                if style_for_viewport(styles, node_id, viewport).display != Display::None {
+                    text_run.push(node_id);
+                }
+            }
+            NodeKind::Element(_) => {
+                let style = style_for_viewport(styles, node_id, viewport);
+                if style.display != Display::None
+                    && !matches!(style.position, Position::Absolute | Position::Fixed)
+                {
+                    assign_final_sigma_contexts(document, text_run, contexts);
+                }
+            }
+            NodeKind::Document => assign_final_sigma_contexts(document, text_run, contexts),
+        }
+    }
+    assign_final_sigma_contexts(document, text_run, contexts);
+}
+
+fn assign_final_sigma_contexts(
+    document: &Document,
+    text_run: &mut Vec<NodeId>,
+    contexts: &mut [FinalSigmaContext],
+) {
+    if text_run.is_empty() {
+        return;
+    }
+    let mut scanner = FinalSigmaContextScanner::default();
+    for node_id in text_run.iter().copied() {
+        let Some(NodeKind::Text(text)) = document.node(node_id).map(|node| node.kind()) else {
+            continue;
+        };
+        if let Some(context) = contexts.get_mut(node_id.index()) {
+            *context = FinalSigmaContext::new(scanner.state(), false);
+        }
+        scanner.advance_text(text);
+    }
+
+    let mut scanner = FinalSigmaContextScanner::default();
+    for node_id in text_run.iter().rev().copied() {
+        let Some(NodeKind::Text(text)) = document.node(node_id).map(|node| node.kind()) else {
+            continue;
+        };
+        if let Some(context) = contexts.get_mut(node_id.index()) {
+            *context = FinalSigmaContext::new(context.preceding_cased(), scanner.state());
+        }
+        for character in text.chars().rev() {
+            scanner.advance_character(character);
+        }
+    }
+    text_run.clear();
+}
+
+fn is_final_sigma_atomic_inline(element: &acro_dom::ElementData) -> bool {
+    matches!(
+        element.tag_name.as_ref(),
+        "audio"
+            | "br"
+            | "canvas"
+            | "embed"
+            | "iframe"
+            | "img"
+            | "input"
+            | "object"
+            | "select"
+            | "textarea"
+            | "video"
+    )
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LayoutOutput {
     pub boxes: Vec<BoxFragment>,
@@ -601,6 +848,8 @@ pub struct LayoutOutput {
     pub peak_textarea_visual_row_capacity_bytes: usize,
     /// Peak capacity of per-line word-space justification scratch, excluding allocator overhead.
     pub peak_justify_opportunity_capacity_bytes: usize,
+    /// Peak capacity of the bounded per-node Final_Sigma context map and its traversal scratch.
+    pub peak_text_transform_context_capacity_bytes: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -628,6 +877,7 @@ pub struct LayoutMemoryStats {
     pub peak_clip_stack_capacity_bytes: usize,
     pub peak_textarea_visual_row_capacity_bytes: usize,
     pub peak_justify_opportunity_capacity_bytes: usize,
+    pub peak_text_transform_context_capacity_bytes: usize,
     pub peak_pass_scratch_capacity_bytes: usize,
 }
 
@@ -704,6 +954,8 @@ impl LayoutOutput {
             peak_clip_stack_capacity_bytes: self.peak_clip_stack_capacity_bytes,
             peak_textarea_visual_row_capacity_bytes: self.peak_textarea_visual_row_capacity_bytes,
             peak_justify_opportunity_capacity_bytes: self.peak_justify_opportunity_capacity_bytes,
+            peak_text_transform_context_capacity_bytes: self
+                .peak_text_transform_context_capacity_bytes,
             peak_pass_scratch_capacity_bytes: self
                 .peak_table_grid_capacity_bytes
                 .saturating_add(self.peak_inline_box_context_capacity_bytes)
@@ -713,7 +965,8 @@ impl LayoutOutput {
                 .saturating_add(self.peak_flex_order_capacity_bytes)
                 .saturating_add(self.peak_clip_stack_capacity_bytes)
                 .saturating_add(self.peak_textarea_visual_row_capacity_bytes)
-                .saturating_add(self.peak_justify_opportunity_capacity_bytes),
+                .saturating_add(self.peak_justify_opportunity_capacity_bytes)
+                .saturating_add(self.peak_text_transform_context_capacity_bytes),
         }
     }
 }
@@ -857,6 +1110,7 @@ fn layout_document_with_tab_refinement_limit(
     images: &ImageResources,
     tab_plan_refinement_limit: usize,
 ) -> Result<LayoutOutput, LayoutError> {
+    let final_sigma_context_map = build_final_sigma_context_map(document, styles, viewport);
     let mut output = LayoutOutput {
         canvas_background: styles.canvas_background(document),
         canvas_cursor: styles.canvas_cursor(document),
@@ -2390,7 +2644,16 @@ fn layout_document_with_tab_refinement_limit(
                                 .push_shared(Arc::clone(text))
                                 .map(|source| (source, None))
                         } else {
-                            text_sources.push_text_transform_shared(Arc::clone(text), options)
+                            let final_sigma_context = final_sigma_context_map
+                                .as_ref()
+                                .and_then(|map| map.contexts.get(node_id.index()))
+                                .copied()
+                                .unwrap_or_default();
+                            text_sources.push_text_transform_shared_with_final_sigma_context(
+                                Arc::clone(text),
+                                options,
+                                final_sigma_context,
+                            )
                         }
                         .map_err(|_| LayoutError::TooManyTextResources)?;
                         if style.visibility == Visibility::Visible {
@@ -2876,6 +3139,9 @@ fn layout_document_with_tab_refinement_limit(
         .textarea_visual_rows
         .capacity()
         .saturating_mul(std::mem::size_of::<TextareaVisualRow>());
+    output.peak_text_transform_context_capacity_bytes = final_sigma_context_map
+        .as_ref()
+        .map_or(0, |map| map.peak_capacity_bytes);
     for region in &mut output.textarea_scroll_hit_regions {
         let Some(box_fragment) = output.boxes.get(region.box_index) else {
             return Err(LayoutError::TooManyBoxFragments);
@@ -9729,6 +9995,27 @@ mod tests {
             .unwrap_or_else(|| panic!("missing node id {id}"))
     }
 
+    fn rendered_text_resources(markup: &str) -> Vec<(String, String)> {
+        let document = parse(markup).unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(160.0, 80.0), &FixedMeasurer).unwrap();
+        layout
+            .copy_text_nodes
+            .iter()
+            .map(|copy| {
+                (
+                    layout.text_sources.source(copy.source).unwrap().to_owned(),
+                    layout
+                        .text_sources
+                        .rendered_source(copy.source)
+                        .unwrap()
+                        .to_owned(),
+                )
+            })
+            .collect()
+    }
+
     #[test]
     fn user_select_none_flows_to_text_and_explicit_text_reenables_descendants() {
         let document = parse(
@@ -9989,6 +10276,7 @@ mod tests {
                 .saturating_add(layout.peak_clip_stack_capacity_bytes)
                 .saturating_add(layout.peak_textarea_visual_row_capacity_bytes)
                 .saturating_add(layout.peak_justify_opportunity_capacity_bytes)
+                .saturating_add(layout.peak_text_transform_context_capacity_bytes)
         );
     }
 
@@ -13994,7 +14282,7 @@ mod tests {
     }
 
     #[test]
-    fn lowercase_final_sigma_context_is_limited_to_each_dom_text_resource() {
+    fn lowercase_final_sigma_context_crosses_inline_dom_text_resources() {
         let split_document =
             parse("<div style='text-transform:lowercase'>ΟΣ<span>\u{301}Α</span></div>").unwrap();
         let split_styles = compute_styles(&split_document);
@@ -14010,7 +14298,13 @@ mod tests {
             split_layout
                 .text_sources
                 .rendered_source(split_layout.copy_text_nodes[0].source),
-            Some("ος")
+            Some("οσ")
+        );
+        assert_eq!(
+            split_layout
+                .text_sources
+                .rendered_source(split_layout.copy_text_nodes[1].source),
+            Some("\u{301}α")
         );
 
         let preceding_node_document =
@@ -14034,7 +14328,7 @@ mod tests {
             preceding_node_layout
                 .text_sources
                 .rendered_source(preceding_node_layout.copy_text_nodes[1].source),
-            Some("σ")
+            Some("ς")
         );
 
         let preceding_joined_document =
@@ -14072,6 +14366,125 @@ mod tests {
                 .rendered_source(joined_layout.text[0].source),
             Some("οσ\u{301}α")
         );
+    }
+
+    #[test]
+    fn lowercase_final_sigma_context_uses_source_text_and_respects_flow_boundaries() {
+        assert_eq!(
+            rendered_text_resources(
+                "<div style='text-transform:lowercase'><span style='text-transform:none'>Ο</span>Σ</div>"
+            ),
+            [("Ο", "Ο"), ("Σ", "ς")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources(
+                "<div style='text-transform:lowercase'><span>Ο\u{345}</span>Σ</div>"
+            ),
+            [("Ο\u{345}", "ο\u{345}"), ("Σ", "ς")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources(
+                "<div style='text-transform:lowercase'><span>\u{345}</span>Σ</div>"
+            ),
+            [("\u{345}", "\u{345}"), ("Σ", "σ")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources(
+                "<div style='text-transform:lowercase'>ΟΣ<span style='text-transform:none'>Α</span></div>"
+            ),
+            [("ΟΣ", "οσ"), ("Α", "Α")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources(
+                "<div style='text-transform:lowercase'>ΟΣ<span>\u{301}</span>Α</div>"
+            ),
+            [("ΟΣ", "οσ"), ("\u{301}", "\u{301}"), ("Α", "α")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources(
+                "<div style='text-transform:lowercase'>ΟΣ<span>\u{345}</span></div>"
+            ),
+            [("ΟΣ", "ος"), ("\u{345}", "\u{345}")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources(
+                "<div style='text-transform:lowercase'>ΟΣ<span>\u{345}</span>Α</div>"
+            ),
+            [("ΟΣ", "οσ"), ("\u{345}", "\u{345}"), ("Α", "α")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources(
+                "<div style='text-transform:lowercase'>Ο<span style='display:none'>Α</span>Σ</div>"
+            ),
+            [("Ο", "ο"), ("Σ", "ς")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources(
+                "<div style='text-transform:lowercase'>ΟΣ<span style='visibility:hidden'>Α</span></div>"
+            ),
+            [("ΟΣ", "οσ")].map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources(
+                "<div style='text-transform:lowercase'>Ο<span style='position:absolute'>Α</span>Σ</div>"
+            ),
+            [("Ο", "ο"), ("Α", "α"), ("Σ", "ς")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources("<div style='text-transform:lowercase'>ΟΣ<div>Α</div></div>"),
+            [("ΟΣ", "ος"), ("Α", "α")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources(
+                "<div style='display:flex;text-transform:lowercase'><span>Ο</span><span>Σ</span></div>"
+            ),
+            [("Ο", "ο"), ("Σ", "σ")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources("<div style='display:flex;text-transform:lowercase'>ΟΣ</div>"),
+            [("ΟΣ", "ος")].map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+        assert_eq!(
+            rendered_text_resources("<div style='text-transform:lowercase'>Ο<br>Σ</div>"),
+            [("Ο", "ο"), ("Σ", "σ")]
+                .map(|(source, rendered)| (source.to_owned(), rendered.to_owned()))
+        );
+    }
+
+    #[test]
+    fn final_sigma_context_storage_is_skipped_without_lowercase_text() {
+        let plain_document = parse("<div>text</div>").unwrap();
+        let plain_styles = compute_styles(&plain_document);
+        let plain_layout = layout_document(
+            &plain_document,
+            &plain_styles,
+            Size::new(80.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert_eq!(plain_layout.peak_text_transform_context_capacity_bytes, 0);
+
+        let lowercase_document = parse("<div style='text-transform:lowercase'>text</div>").unwrap();
+        let lowercase_styles = compute_styles(&lowercase_document);
+        let lowercase_layout = layout_document(
+            &lowercase_document,
+            &lowercase_styles,
+            Size::new(80.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert!(lowercase_layout.peak_text_transform_context_capacity_bytes > 0);
     }
 
     #[test]
