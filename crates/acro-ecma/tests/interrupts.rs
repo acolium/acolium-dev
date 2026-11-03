@@ -1,5 +1,7 @@
 //! Cancellation must reach work that does not run through interpreter back-edges or calls:
-//! native built-in loops.
+//! native built-in loops and compilation.
+
+use std::time::{Duration, Instant};
 
 use acro_ecma::{Completion, EvalError, InterruptReason, Limits, Runtime};
 
@@ -77,4 +79,50 @@ fn array_search_work_counts_against_the_tick_budget() {
         runtime.eval("[5, 7].indexOf(7)"),
         Ok(Completion::Number(1.0))
     );
+}
+
+#[test]
+fn a_deadline_stops_compilation_of_many_declarations_promptly() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime");
+    let names: Vec<String> = (0..100_000).map(|i| format!("v{i}")).collect();
+    let source = format!("var {};", names.join(","));
+    runtime.set_deadline(Some(Instant::now() + Duration::from_millis(50)));
+    let start = Instant::now();
+    let result = runtime.eval(&source);
+    let elapsed = start.elapsed();
+    assert!(
+        matches!(
+            result,
+            Ok(_) | Err(EvalError::Interrupted(InterruptReason::Deadline))
+        ),
+        "{result:?}"
+    );
+    assert!(elapsed < Duration::from_secs(2), "took {elapsed:?}");
+}
+
+#[test]
+fn termination_from_another_thread_stops_compilation_and_is_consumed() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime");
+    let names: Vec<String> = (0..100_000).map(|i| format!("w{i}")).collect();
+    let source = format!("var {};", names.join(","));
+    let handle = runtime.terminate_handle();
+    let stopper = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        handle.terminate();
+    });
+    let start = Instant::now();
+    let result = runtime.eval(&source);
+    let elapsed = start.elapsed();
+    stopper.join().expect("stopper thread");
+    assert!(
+        matches!(
+            result,
+            Ok(_) | Err(EvalError::Interrupted(InterruptReason::Terminated))
+        ),
+        "{result:?}"
+    );
+    assert!(elapsed < Duration::from_secs(2), "took {elapsed:?}");
+    // Drain a request that arrived after a fast compile; a consumed one does not linger.
+    let _ = runtime.eval("0");
+    assert_eq!(runtime.eval("6 * 7"), Ok(Completion::Number(42.0)));
 }

@@ -11,10 +11,11 @@ use std::rc::Rc;
 
 use crate::ast::{DeclKind, Expr, ForInit, FunctionNode, Name, Pos, Stmt};
 use crate::bytecode::{CodeTemplate, Constant, Handler, Instr, Reg};
-use crate::error::{SourceError, SourceErrorKind};
+use crate::error::{InterruptReason, SourceError, SourceErrorKind};
 use crate::heap::{Atom, AtomTable};
 use crate::parser::StackGuard;
 use crate::string::{FastHasher, FastMap, JsStr};
+use crate::vm::Cancellation;
 
 mod emit;
 
@@ -444,6 +445,12 @@ pub struct Compiler<'a> {
     /// Set when interning hit `atom_cap`; the source error it returns is then reported as
     /// out of memory.
     out_of_memory: bool,
+    cancellation: Cancellation,
+    /// Steps until the next cancellation check.
+    poll_countdown: u32,
+    /// Set when compilation was cancelled; the source error it returns is then reported as
+    /// an interruption.
+    interrupted: Option<InterruptReason>,
     templates: Vec<Option<CodeTemplate>>,
     fns: Vec<FnState>,
     free_cache: FastMap<usize, Rc<NameSet>>,
@@ -454,20 +461,29 @@ pub struct Compiler<'a> {
 pub enum CompileError {
     Source(SourceError),
     OutOfMemory,
+    Interrupted(InterruptReason),
 }
 
+/// Compilation steps (statements, expressions, declarations) between cancellation checks.
+const POLL_INTERVAL: u32 = 256;
+
 /// Compiles a script. Template 0 is the script's top-level code. New names are interned
-/// only while they fit in `available_bytes` of heap headroom.
+/// only while they fit in `available_bytes` of heap headroom, and `cancellation` is polled
+/// every `POLL_INTERVAL` steps.
 pub fn compile_script(
     body: &[Stmt],
     atoms: &mut AtomTable,
     available_bytes: usize,
+    cancellation: Cancellation,
 ) -> Result<Vec<CodeTemplate>, CompileError> {
     let atom_cap = atoms.bytes().saturating_add(available_bytes);
     let mut compiler = Compiler {
         atoms,
         atom_cap,
         out_of_memory: false,
+        cancellation,
+        poll_countdown: POLL_INTERVAL,
+        interrupted: None,
         templates: vec![None],
         fns: Vec::new(),
         free_cache: FastMap::default(),
@@ -475,6 +491,11 @@ pub fn compile_script(
     };
     let script = match compiler.script(body) {
         Ok(script) => script,
+        Err(_) if compiler.interrupted.is_some() => {
+            return Err(CompileError::Interrupted(
+                compiler.interrupted.unwrap_or(InterruptReason::Terminated),
+            ));
+        }
         Err(_) if compiler.out_of_memory => return Err(CompileError::OutOfMemory),
         Err(error) => return Err(CompileError::Source(error)),
     };
@@ -600,6 +621,27 @@ impl Compiler<'_> {
         self.f().next_reg = start;
     }
 
+    /// Counts one compilation step and checks for cancellation every `POLL_INTERVAL` steps.
+    fn poll(&mut self, pos: Pos) -> CResult<()> {
+        self.poll_countdown -= 1;
+        if self.poll_countdown > 0 {
+            return Ok(());
+        }
+        self.poll_countdown = POLL_INTERVAL;
+        match self.cancellation.check() {
+            None => Ok(()),
+            Some(reason) => {
+                self.interrupted = Some(reason);
+                Err(SourceError {
+                    kind: SourceErrorKind::Unsupported,
+                    message: "compilation interrupted",
+                    line: pos.line,
+                    column: pos.column,
+                })
+            }
+        }
+    }
+
     /// Interns `name` within this compilation's atom budget.
     fn intern(&mut self, name: &str, pos: Pos) -> CResult<Atom> {
         let available = self.atom_cap.saturating_sub(self.atoms.bytes());
@@ -701,6 +743,7 @@ impl Compiler<'_> {
         let level = self.current_level() + 1;
         let mut copies: Vec<(Source, u16)> = Vec::new();
         for decl in bindings {
+            self.poll(decl.pos)?;
             if let Some(existing) = scope.bindings.iter().find(|b| b.name == decl.name) {
                 let var_like = |kind| matches!(kind, BindingKind::Var | BindingKind::Callee);
                 if var_like(existing.kind) && var_like(decl.kind) {

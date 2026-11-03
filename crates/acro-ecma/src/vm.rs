@@ -20,6 +20,30 @@ const TICK_CHUNK: u64 = 4096;
 pub const NATIVE_UNITS_PER_TICK: u64 = 64;
 pub const ADD_TRANSITION: u32 = u32::MAX - 1;
 
+/// Wall-clock and host cancellation, shared by the interpreter and the compiler.
+#[derive(Clone)]
+pub struct Cancellation {
+    terminate: Arc<AtomicBool>,
+    deadline: Option<Instant>,
+}
+
+impl Cancellation {
+    /// Reports a termination request (consuming it) or an expired deadline.
+    #[must_use]
+    pub fn check(&self) -> Option<InterruptReason> {
+        if self.terminate.swap(false, Ordering::Relaxed) {
+            return Some(InterruptReason::Terminated);
+        }
+        if self
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            return Some(InterruptReason::Deadline);
+        }
+        None
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exn {
     /// A JavaScript exception; the value is in `Vm::exception`.
@@ -223,6 +247,15 @@ impl Vm {
         }
     }
 
+    /// The termination flag and deadline, for work outside the interpreter such as compiling.
+    #[must_use]
+    pub fn cancellation(&self) -> Cancellation {
+        Cancellation {
+            terminate: Arc::clone(&self.terminate),
+            deadline: self.deadline,
+        }
+    }
+
     pub fn reset_budget(&mut self) {
         self.budget_left = self.limits.tick_budget;
         self.ticks_left = 0;
@@ -231,14 +264,8 @@ impl Vm {
     /// Checks termination, the deadline and an exhausted budget even when a script runs no
     /// calls or loops.
     pub fn interrupt_preflight(&mut self) -> VmResult<()> {
-        if self.terminate.swap(false, Ordering::Relaxed) {
-            return Err(Exn::Interrupted(InterruptReason::Terminated));
-        }
-        if self
-            .deadline
-            .is_some_and(|deadline| Instant::now() >= deadline)
-        {
-            return Err(Exn::Interrupted(InterruptReason::Deadline));
+        if let Some(reason) = self.cancellation().check() {
+            return Err(Exn::Interrupted(reason));
         }
         if self.budget_left == 0 && self.ticks_left == 0 {
             return Err(Exn::Interrupted(InterruptReason::Budget));

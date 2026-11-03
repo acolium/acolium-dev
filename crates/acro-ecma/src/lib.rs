@@ -139,11 +139,14 @@ impl Runtime {
         }
         let body = parser::Parser::new(source)?.parse_script()?;
         let available = self.vm.heap.available_bytes();
-        let templates = compiler::compile_script(&body, &mut self.vm.heap.atoms, available)
-            .map_err(|error| match error {
-                compiler::CompileError::Source(error) => EvalError::Source(error),
-                compiler::CompileError::OutOfMemory => EvalError::OutOfMemory,
-            })?;
+        let cancellation = self.vm.cancellation();
+        let templates =
+            compiler::compile_script(&body, &mut self.vm.heap.atoms, available, cancellation)
+                .map_err(|error| match error {
+                    compiler::CompileError::Source(error) => EvalError::Source(error),
+                    compiler::CompileError::OutOfMemory => EvalError::OutOfMemory,
+                    compiler::CompileError::Interrupted(reason) => EvalError::Interrupted(reason),
+                })?;
         drop(body);
         self.preflight()?;
         let script = self.register(templates).map_err(Self::map_fault)?;

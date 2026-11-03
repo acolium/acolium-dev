@@ -43,6 +43,7 @@ impl Compiler<'_> {
             }
         }
         for (name, pos) in vars {
+            self.poll(pos)?;
             let atom = self.intern(&name, pos)?;
             if !self.f().globals.contains(&atom) {
                 self.f().globals.push(atom);
@@ -233,6 +234,7 @@ impl Compiler<'_> {
         if self.stack.exhausted() {
             return Err(syntax("nesting too deep", ORIGIN));
         }
+        self.poll(ORIGIN)?;
         match stmt {
             Stmt::Decl(kind, declarators) => self.declarators(*kind, declarators),
             Stmt::Expr(expr) => {
@@ -609,6 +611,7 @@ impl Compiler<'_> {
         if self.stack.exhausted() {
             return Err(syntax("nesting too deep", ORIGIN));
         }
+        self.poll(ORIGIN)?;
         match expr {
             Expr::Number(value) => self.number(*value, ORIGIN)?,
             Expr::Str(units) => self.string(units, ORIGIN)?,
