@@ -13920,6 +13920,87 @@ mod tests {
     }
 
     #[test]
+    fn lowercase_final_sigma_context_is_limited_to_each_dom_text_resource() {
+        let split_document =
+            parse("<div style='text-transform:lowercase'>ΟΣ<span>\u{301}Α</span></div>").unwrap();
+        let split_styles = compute_styles(&split_document);
+        let split_layout = layout_document(
+            &split_document,
+            &split_styles,
+            Size::new(80.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert_eq!(split_layout.copy_text_nodes.len(), 2);
+        assert_eq!(
+            split_layout
+                .text_sources
+                .rendered_source(split_layout.copy_text_nodes[0].source),
+            Some("ος")
+        );
+
+        let preceding_node_document =
+            parse("<div style='text-transform:lowercase'><span>Ο</span>Σ</div>").unwrap();
+        let preceding_node_styles = compute_styles(&preceding_node_document);
+        let preceding_node_layout = layout_document(
+            &preceding_node_document,
+            &preceding_node_styles,
+            Size::new(80.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert_eq!(preceding_node_layout.copy_text_nodes.len(), 2);
+        assert_eq!(
+            preceding_node_layout
+                .text_sources
+                .rendered_source(preceding_node_layout.copy_text_nodes[0].source),
+            Some("ο")
+        );
+        assert_eq!(
+            preceding_node_layout
+                .text_sources
+                .rendered_source(preceding_node_layout.copy_text_nodes[1].source),
+            Some("σ")
+        );
+
+        let preceding_joined_document =
+            parse("<div style='text-transform:lowercase'>ΟΣ</div>").unwrap();
+        let preceding_joined_styles = compute_styles(&preceding_joined_document);
+        let preceding_joined_layout = layout_document(
+            &preceding_joined_document,
+            &preceding_joined_styles,
+            Size::new(80.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert_eq!(preceding_joined_layout.text.len(), 1);
+        assert_eq!(
+            preceding_joined_layout
+                .text_sources
+                .rendered_source(preceding_joined_layout.text[0].source),
+            Some("ος")
+        );
+
+        let joined_document =
+            parse("<div style='text-transform:lowercase'>ΟΣ\u{301}Α</div>").unwrap();
+        let joined_styles = compute_styles(&joined_document);
+        let joined_layout = layout_document(
+            &joined_document,
+            &joined_styles,
+            Size::new(80.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert_eq!(joined_layout.text.len(), 1);
+        assert_eq!(
+            joined_layout
+                .text_sources
+                .rendered_source(joined_layout.text[0].source),
+            Some("οσ\u{301}α")
+        );
+    }
+
+    #[test]
     fn malformed_transformed_shaper_range_falls_back_to_original_text() {
         let document = parse("<div style='text-transform:lowercase'>İ</div>").unwrap();
         let styles = compute_styles(&document);
