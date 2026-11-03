@@ -10110,14 +10110,12 @@ mod tests {
     #[test]
     fn parses_case_width_and_kana_compositions_in_any_keyword_order() {
         let declarations = parse_declarations(
-            "text-transform:lowercase full-size-kana;text-transform:full-size-kana lowercase;text-transform:uppercase full-size-kana;text-transform:full-size-kana uppercase;text-transform:lowercase full-width full-size-kana;text-transform:full-size-kana lowercase full-width;text-transform:uppercase full-width full-size-kana;text-transform:full-size-kana uppercase full-width",
+            "text-transform:lowercase full-size-kana;text-transform:full-size-kana lowercase;text-transform:uppercase full-size-kana;text-transform:full-size-kana uppercase;text-transform:lowercase full-width full-size-kana;text-transform:lowercase full-size-kana full-width;text-transform:full-width lowercase full-size-kana;text-transform:full-width full-size-kana lowercase;text-transform:full-size-kana lowercase full-width;text-transform:full-size-kana full-width lowercase;text-transform:uppercase full-width full-size-kana;text-transform:uppercase full-size-kana full-width;text-transform:full-width uppercase full-size-kana;text-transform:full-width full-size-kana uppercase;text-transform:full-size-kana uppercase full-width;text-transform:full-size-kana full-width uppercase",
         );
 
-        assert_eq!(declarations.len(), 8);
+        assert_eq!(declarations.len(), 16);
         assert_eq!(declarations[0], declarations[1]);
         assert_eq!(declarations[2], declarations[3]);
-        assert_eq!(declarations[4], declarations[5]);
-        assert_eq!(declarations[6], declarations[7]);
         assert_eq!(
             declarations[0],
             Property::TextTransformComponents(TextTransformComponents::new(
@@ -10134,21 +10132,25 @@ mod tests {
                 true,
             ))
         );
-        assert_eq!(
-            declarations[4],
-            Property::TextTransformComponents(TextTransformComponents::new(
-                TextTransformCase::Lowercase,
-                true,
-                true,
-            ))
+        let lowercase_width_kana = Property::TextTransformComponents(TextTransformComponents::new(
+            TextTransformCase::Lowercase,
+            true,
+            true,
+        ));
+        let uppercase_width_kana = Property::TextTransformComponents(TextTransformComponents::new(
+            TextTransformCase::Uppercase,
+            true,
+            true,
+        ));
+        assert!(
+            declarations[4..10]
+                .iter()
+                .all(|declaration| declaration == &lowercase_width_kana)
         );
-        assert_eq!(
-            declarations[6],
-            Property::TextTransformComponents(TextTransformComponents::new(
-                TextTransformCase::Uppercase,
-                true,
-                true,
-            ))
+        assert!(
+            declarations[10..16]
+                .iter()
+                .all(|declaration| declaration == &uppercase_width_kana)
         );
     }
 
