@@ -13,6 +13,7 @@ const MAX_SCENE_ITEMS_SCANNED: usize = 65_536;
 const MAX_DOCUMENT_NODES_SCANNED: usize = 65_536;
 const MAX_NAME_SOURCE_NODES_SCANNED: usize = 65_536;
 const MAX_ACCESSIBILITY_NAME_BYTES_PER_ITEM: usize = 1_024;
+const MAX_NAME_REFERENCE_DEPTH: usize = 64;
 const GLOBAL_ARIA_ATTRIBUTES: [&str; 24] = [
     "aria-atomic",
     "aria-busy",
@@ -207,7 +208,7 @@ impl AccessibilitySnapshot {
         self.truncated
     }
 
-    /// Returns whether at least one visible item uses an unsupported `aria-labelledby` reference.
+    /// Returns whether name traversal exceeded the `aria-labelledby` reference-depth limit.
     #[must_use]
     pub const fn has_unsupported_name_reference(&self) -> bool {
         self.has_unsupported_name_reference
@@ -301,6 +302,15 @@ pub fn accessibility_snapshot(
     };
     let mut scratch_name = String::new();
     let mut name_node_budget = MAX_NAME_SOURCE_NODES_SCANNED;
+    let mut name_reference_path = Vec::with_capacity(MAX_NAME_REFERENCE_DEPTH);
+    let name_sources = NameSources {
+        document,
+        labels_by_control: &control_relations.labels_by_control,
+        first_id_by_value: &first_id_by_value,
+        visible_text: &visible_text,
+        visible_images: &visible_images,
+        hidden_nodes: &hidden_nodes,
+    };
     let focus = focus.filter(|focus| focus.scene_generation == scene.generation());
     let mut disabled_ancestor_budget = MAX_NAME_SOURCE_NODES_SCANNED;
 
@@ -367,16 +377,12 @@ pub fn accessibility_snapshot(
 
         scratch_name.clear();
         let name_complete = compute_accessible_name(
-            document,
+            &name_sources,
             node,
             role,
-            &control_relations.labels_by_control,
-            &first_id_by_value,
-            &visible_text,
-            &visible_images,
-            &hidden_nodes,
             &mut scratch_name,
             &mut name_node_budget,
+            &mut name_reference_path,
             &mut snapshot.has_unsupported_name_reference,
         );
         if !name_complete {
@@ -688,76 +694,174 @@ fn supported_control_disabled(
     Some(false)
 }
 
-#[allow(clippy::too_many_arguments)]
+struct NameSources<'a> {
+    document: &'a Document,
+    labels_by_control: &'a HashMap<NodeId, Vec<NodeId>>,
+    first_id_by_value: &'a HashMap<&'a str, NodeId>,
+    visible_text: &'a HashSet<NodeId>,
+    visible_images: &'a HashSet<NodeId>,
+    hidden_nodes: &'a HashSet<NodeId>,
+}
+
 fn compute_accessible_name(
-    document: &Document,
+    sources: &NameSources<'_>,
     node: NodeId,
     role: AccessibilityRole,
-    labels_by_control: &HashMap<NodeId, Vec<NodeId>>,
-    first_id_by_value: &HashMap<&str, NodeId>,
-    visible_text: &HashSet<NodeId>,
-    visible_images: &HashSet<NodeId>,
-    hidden_nodes: &HashSet<NodeId>,
     output: &mut String,
     node_budget: &mut usize,
+    reference_path: &mut Vec<NodeId>,
     has_unsupported_name_reference: &mut bool,
 ) -> bool {
-    let Some(NodeKind::Element(element)) = document.node(node).map(|node| node.kind()) else {
+    reference_path.clear();
+    append_accessible_node_name(
+        sources,
+        node,
+        Some(role),
+        false,
+        false,
+        output,
+        node_budget,
+        reference_path,
+        has_unsupported_name_reference,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn append_accessible_node_name(
+    sources: &NameSources<'_>,
+    node: NodeId,
+    role: Option<AccessibilityRole>,
+    include_hidden_subtree: bool,
+    is_reference_target: bool,
+    output: &mut String,
+    node_budget: &mut usize,
+    reference_path: &mut Vec<NodeId>,
+    has_unsupported_name_reference: &mut bool,
+) -> bool {
+    let initial_len = output.len();
+    let Some(current_node) = sources.document.node(node) else {
         return true;
     };
-    if let Some(labelled_by) = attribute(element, "aria-labelledby")
+    let NodeKind::Element(element) = current_node.kind() else {
+        if let NodeKind::Text(text) = current_node.kind()
+            && (include_hidden_subtree || sources.visible_text.contains(&node))
+        {
+            return append_flat_text(output, text, !output.is_empty());
+        }
+        return true;
+    };
+
+    if !reference_path.contains(&node)
+        && let Some(labelled_by) = attribute(element, "aria-labelledby")
         && labelled_by
             .split_ascii_whitespace()
-            .any(|id| first_id_by_value.contains_key(id))
+            .any(|id| sources.first_id_by_value.contains_key(id))
     {
-        *has_unsupported_name_reference = true;
-        return true;
-    }
-    if let Some(label) = attribute(element, "aria-label")
-        && !label.trim().is_empty()
-    {
-        return append_flat_text(output, label, false);
-    }
-
-    if let Some(labels) = labels_by_control.get(&node) {
-        for label in labels {
-            if hidden_nodes.contains(label) {
-                continue;
+        if reference_path.len() >= MAX_NAME_REFERENCE_DEPTH {
+            *has_unsupported_name_reference = true;
+            return false;
+        }
+        reference_path.push(node);
+        let mut has_valid_reference = false;
+        for id in labelled_by.split_ascii_whitespace() {
+            if *node_budget == 0 {
+                reference_path.pop();
+                return false;
             }
-            if !append_visible_subtree_name(
-                document,
-                *label,
-                visible_text,
-                visible_images,
+            *node_budget -= 1;
+            let Some(referenced_node) = sources.first_id_by_value.get(id).copied() else {
+                continue;
+            };
+            has_valid_reference = true;
+            if *node_budget == 0 {
+                reference_path.pop();
+                return false;
+            }
+            *node_budget -= 1;
+            if !append_accessible_node_name(
+                sources,
+                referenced_node,
+                None,
+                sources.hidden_nodes.contains(&referenced_node),
+                true,
                 output,
                 node_budget,
+                reference_path,
+                has_unsupported_name_reference,
             ) {
+                reference_path.pop();
                 return false;
             }
         }
-        if !output.is_empty() {
+        reference_path.pop();
+        if has_valid_reference && output.len() > initial_len {
+            return true;
+        }
+        output.truncate(initial_len);
+    }
+
+    if let Some(label) = attribute(element, "aria-label")
+        && !label.trim().is_empty()
+    {
+        return append_flat_text(output, label, !output.is_empty());
+    }
+
+    if let Some(labels) = sources.labels_by_control.get(&node) {
+        for label in labels {
+            if sources.hidden_nodes.contains(label) {
+                continue;
+            }
+            if !append_visible_subtree_name(sources, *label, output, node_budget) {
+                return false;
+            }
+        }
+        if output.len() > initial_len {
             return true;
         }
     }
 
-    if matches!(role, AccessibilityRole::Link | AccessibilityRole::Button) {
-        if role == AccessibilityRole::Button && element.tag_name.eq_ignore_ascii_case("input") {
-            if let Some(value) = attribute(element, "value")
-                && !append_flat_text(output, value, false)
-            {
-                return false;
-            }
-        } else if !append_visible_subtree_name(
-            document,
-            node,
-            visible_text,
-            visible_images,
-            output,
-            node_budget,
-        ) {
+    let effective_role =
+        role.or_else(|| control_role(sources.document, node).map(|(role, _)| role));
+    if effective_role == Some(AccessibilityRole::Button)
+        && element.tag_name.eq_ignore_ascii_case("input")
+    {
+        if let Some(value) = attribute(element, "value")
+            && !append_flat_text(output, value, !output.is_empty())
+        {
             return false;
         }
-        if !output.is_empty() {
+        if output.len() > initial_len {
+            return true;
+        }
+    }
+
+    if element.tag_name.eq_ignore_ascii_case("img")
+        && (is_reference_target || sources.visible_images.contains(&node))
+        && let Some(alt) = attribute(element, "alt")
+    {
+        if !append_flat_text(output, alt, !output.is_empty()) {
+            return false;
+        }
+        if output.len() > initial_len {
+            return true;
+        }
+    }
+
+    if is_reference_target
+        || matches!(
+            effective_role,
+            Some(AccessibilityRole::Link | AccessibilityRole::Button)
+        )
+    {
+        let complete = if include_hidden_subtree {
+            append_hidden_subtree_name(sources, node, output, node_budget)
+        } else {
+            append_visible_subtree_name(sources, node, output, node_budget)
+        };
+        if !complete {
+            return false;
+        }
+        if output.len() > initial_len {
             return true;
         }
     }
@@ -765,26 +869,27 @@ fn compute_accessible_name(
     if let Some(title) = attribute(element, "title")
         && !title.trim().is_empty()
     {
-        return append_flat_text(output, title, false);
+        return append_flat_text(output, title, !output.is_empty());
     }
     true
 }
 
 fn append_visible_subtree_name(
-    document: &Document,
+    sources: &NameSources<'_>,
     root: NodeId,
-    visible_text: &HashSet<NodeId>,
-    visible_images: &HashSet<NodeId>,
     output: &mut String,
     node_budget: &mut usize,
 ) -> bool {
-    let mut current = document.node(root).and_then(|node| node.first_child());
+    let mut current = sources
+        .document
+        .node(root)
+        .and_then(|node| node.first_child());
     while let Some(node) = current {
         if *node_budget == 0 {
             return false;
         }
         *node_budget -= 1;
-        let Some(current_node) = document.node(node) else {
+        let Some(current_node) = sources.document.node(node) else {
             return false;
         };
         let skip_subtree = match current_node.kind() {
@@ -798,13 +903,13 @@ fn append_visible_subtree_name(
             NodeKind::Document | NodeKind::Text(_) => false,
         };
         match current_node.kind() {
-            NodeKind::Text(text) if visible_text.contains(&node) => {
+            NodeKind::Text(text) if sources.visible_text.contains(&node) => {
                 if !append_flat_text(output, text, true) {
                     return false;
                 }
             }
             NodeKind::Element(element)
-                if visible_images.contains(&node)
+                if sources.visible_images.contains(&node)
                     && element.tag_name.eq_ignore_ascii_case("img") =>
             {
                 if let Some(alt) = attribute(element, "alt")
@@ -818,9 +923,59 @@ fn append_visible_subtree_name(
         current = if !skip_subtree {
             current_node
                 .first_child()
-                .or_else(|| next_node_in_subtree(document, node, root))
+                .or_else(|| next_node_in_subtree(sources.document, node, root))
         } else {
-            next_node_in_subtree(document, node, root)
+            next_node_in_subtree(sources.document, node, root)
+        };
+    }
+    true
+}
+
+fn append_hidden_subtree_name(
+    sources: &NameSources<'_>,
+    root: NodeId,
+    output: &mut String,
+    node_budget: &mut usize,
+) -> bool {
+    let mut current = sources
+        .document
+        .node(root)
+        .and_then(|node| node.first_child());
+    while let Some(node) = current {
+        if *node_budget == 0 {
+            return false;
+        }
+        *node_budget -= 1;
+        let Some(current_node) = sources.document.node(node) else {
+            return false;
+        };
+        let skip_subtree = matches!(
+            current_node.kind(),
+            NodeKind::Element(element)
+                if element.tag_name.eq_ignore_ascii_case("script")
+                    || element.tag_name.eq_ignore_ascii_case("style")
+        );
+        match current_node.kind() {
+            NodeKind::Text(text) => {
+                if !append_flat_text(output, text, true) {
+                    return false;
+                }
+            }
+            NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("img") => {
+                if let Some(alt) = attribute(element, "alt")
+                    && !append_flat_text(output, alt, true)
+                {
+                    return false;
+                }
+            }
+            NodeKind::Document | NodeKind::Element(_) => {}
+        }
+        current = if !skip_subtree {
+            current_node
+                .first_child()
+                .or_else(|| next_node_in_subtree(sources.document, node, root))
+        } else {
+            next_node_in_subtree(sources.document, node, root)
         };
     }
     true
@@ -889,7 +1044,8 @@ mod tests {
     use acro_text::{TextDirection, TextRange, TextResourcesBuilder};
 
     use super::{
-        AccessibilityFocus, AccessibilityRole, MAX_ACCESSIBILITY_ITEMS, accessibility_snapshot,
+        AccessibilityFocus, AccessibilityRole, AccessibilitySnapshot, MAX_ACCESSIBILITY_ITEMS,
+        MAX_NAME_REFERENCE_DEPTH, accessibility_snapshot,
     };
 
     fn element(document: &Document, tag: &str, id: &str) -> NodeId {
@@ -958,6 +1114,66 @@ mod tests {
         }
     }
 
+    fn element_with_id(document: &Document, id: &str) -> NodeId {
+        document
+            .node_ids()
+            .find(|node| {
+                matches!(
+                    document.node(*node).map(|node| node.kind()),
+                    Some(NodeKind::Element(element))
+                        if element.attributes.iter().any(|attribute| {
+                            attribute.name.eq_ignore_ascii_case("id")
+                                && attribute.value.as_ref() == id
+                        })
+                )
+            })
+            .expect("fixture element exists")
+    }
+
+    fn name_snapshot(
+        document: &Document,
+        link_ids: &[&str],
+        visible_text_ids: &[&str],
+    ) -> AccessibilitySnapshot {
+        let link_hit_regions = link_ids
+            .iter()
+            .map(|id| LinkHitRegion {
+                target_node: element(document, "a", id),
+                rect: Rect::new(0.0, 0.0, 100.0, 16.0),
+                clip_rect: None,
+                target: Arc::from("/link"),
+            })
+            .collect();
+        let mut text_sources = TextResourcesBuilder::default();
+        let text_hit_regions = visible_text_ids
+            .iter()
+            .map(|id| {
+                let text_node = direct_text(document, element_with_id(document, id));
+                let NodeKind::Text(text) = document.node(text_node).unwrap().kind() else {
+                    unreachable!("direct text lookup returns a text node")
+                };
+                let source = text_sources.push(text).unwrap();
+                text_hit(text_node, source, text.len())
+            })
+            .collect();
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            text_sources: text_sources.finish(),
+            link_hit_regions,
+            text_hit_regions,
+            ..DisplayList::default()
+        });
+        accessibility_snapshot(&scene, document, None)
+    }
+
+    fn name_for_node(snapshot: &AccessibilitySnapshot, node: NodeId) -> Option<&str> {
+        snapshot
+            .items()
+            .iter()
+            .position(|item| item.node == node)
+            .and_then(|index| snapshot.name(index))
+    }
+
     #[test]
     fn snapshot_exposes_visible_link_and_control_roles_names_and_states() {
         let document = acro_html::parse(
@@ -976,12 +1192,14 @@ mod tests {
         let label = element(&document, "label", "agree-label");
         let label_text = direct_text(&document, label);
         let button_text = direct_text(&document, button);
+        let referenced_name_text = direct_text(&document, element(&document, "span", "source"));
 
         let mut sources = TextResourcesBuilder::default();
         let link_source = sources.push("Visible link").unwrap();
         let referenced_source = sources.push("Visible reference").unwrap();
         let label_source = sources.push("Accept policy").unwrap();
         let button_source = sources.push("Continue").unwrap();
+        let referenced_name_source = sources.push("Referenced name").unwrap();
         let display = DisplayList {
             text_sources: sources.finish(),
             link_hit_regions: vec![
@@ -1019,6 +1237,11 @@ mod tests {
                 ),
                 text_hit(label_text, label_source, "Accept policy".len()),
                 text_hit(button_text, button_source, "Continue".len()),
+                text_hit(
+                    referenced_name_text,
+                    referenced_name_source,
+                    "Referenced name".len(),
+                ),
             ],
             hit_test_items: vec![
                 HitTestItem::Text {
@@ -1062,8 +1285,8 @@ mod tests {
         assert_eq!(snapshot.items()[0].role, AccessibilityRole::Link);
         assert_eq!(snapshot.name(0), Some("Action link"));
         assert_eq!(snapshot.items()[1].role, AccessibilityRole::Link);
-        assert_eq!(snapshot.name(1), None);
-        assert!(snapshot.has_unsupported_name_reference());
+        assert_eq!(snapshot.name(1), Some("Referenced name"));
+        assert!(!snapshot.has_unsupported_name_reference());
         assert!(snapshot.has_unsupported_role_override());
         assert_eq!(snapshot.items()[2].role, AccessibilityRole::Checkbox);
         assert_eq!(snapshot.name(2), Some("Accept policy"));
@@ -1080,6 +1303,80 @@ mod tests {
         scene.replace(&display);
         let stale_focus = accessibility_snapshot(&scene, &document, Some(focus));
         assert!(stale_focus.items().iter().all(|item| !item.focused));
+    }
+
+    #[test]
+    fn labelledby_traversal_preserves_order_cycles_hidden_targets_and_self_labels() {
+        let document = acro_html::parse(
+            "<html><body><a id='ordered' href='/ordered' aria-labelledby='second first second'>Fallback order</a><span id='first'>First</span><span id='second'>Second</span><a id='cycle-a' href='/cycle' aria-labelledby='cycle-b'>Cycle A</a><span id='cycle-b' aria-labelledby='cycle-a'>Cycle B</span><a id='hidden-reference' href='/hidden' aria-labelledby='hidden-source' aria-label='Ignored fallback'>Visible fallback</a><span id='hidden-source' hidden><span hidden>Hidden </span>label</span><a id='self-reference' href='/self' aria-label='Delete' aria-labelledby='self-reference filename'>Fallback self</a><span id='filename'>report.pdf</span><a id='empty-reference' href='/empty' aria-labelledby='empty-source' aria-label='Empty fallback'>Visible empty</a><span id='empty-source'></span><a id='unresolved-reference' href='/unresolved' aria-labelledby='missing-source' aria-label='Unresolved fallback'>Visible unresolved</a></body></html>",
+        )
+        .unwrap();
+        let snapshot = name_snapshot(
+            &document,
+            &[
+                "ordered",
+                "cycle-a",
+                "hidden-reference",
+                "self-reference",
+                "empty-reference",
+                "unresolved-reference",
+            ],
+            &["first", "second", "cycle-a", "cycle-b", "filename"],
+        );
+
+        assert_eq!(
+            name_for_node(&snapshot, element(&document, "a", "ordered")),
+            Some("Second First Second")
+        );
+        assert_eq!(
+            name_for_node(&snapshot, element(&document, "a", "cycle-a")),
+            Some("Cycle A")
+        );
+        assert_eq!(
+            name_for_node(&snapshot, element(&document, "a", "hidden-reference")),
+            Some("Hidden label")
+        );
+        assert_eq!(
+            name_for_node(&snapshot, element(&document, "a", "self-reference")),
+            Some("Delete report.pdf")
+        );
+        assert_eq!(
+            name_for_node(&snapshot, element(&document, "a", "empty-reference")),
+            Some("Empty fallback")
+        );
+        assert_eq!(
+            name_for_node(&snapshot, element(&document, "a", "unresolved-reference")),
+            Some("Unresolved fallback")
+        );
+        assert!(!snapshot.has_unsupported_name_reference());
+        assert!(!snapshot.is_truncated());
+    }
+
+    #[test]
+    fn labelledby_reference_depth_is_bounded_and_drops_partial_names() {
+        let mut html = String::from(
+            "<html><body><a id='deep-link' href='/deep' aria-labelledby='ref-0'>Fallback</a>",
+        );
+        for index in 0..=MAX_NAME_REFERENCE_DEPTH {
+            if index == MAX_NAME_REFERENCE_DEPTH {
+                html.push_str(&format!("<span id='ref-{index}'>End</span>"));
+            } else {
+                html.push_str(&format!(
+                    "<span id='ref-{index}' aria-labelledby='ref-{}'>Nested</span>",
+                    index + 1
+                ));
+            }
+        }
+        html.push_str("</body></html>");
+        let document = acro_html::parse(&html).unwrap();
+        let snapshot = name_snapshot(&document, &["deep-link"], &["ref-64"]);
+
+        assert_eq!(
+            name_for_node(&snapshot, element(&document, "a", "deep-link")),
+            None
+        );
+        assert!(snapshot.is_truncated());
+        assert!(snapshot.has_unsupported_name_reference());
     }
 
     #[test]
