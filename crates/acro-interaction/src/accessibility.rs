@@ -104,6 +104,8 @@ const NON_ABSTRACT_WAI_ARIA_ROLES: &[&str] = &[
     "scrollbar",
     "search",
     "searchbox",
+    "sectionfooter",
+    "sectionheader",
     "separator",
     "slider",
     "spinbutton",
@@ -1135,11 +1137,18 @@ mod tests {
     #[test]
     fn first_recognized_role_token_takes_precedence_over_later_native_roles() {
         let document = acro_html::parse(
-            "<html><body><a id='separator' href='/separator' role='separator link'>Separator</a><a id='slider' href='/slider' role='slider link'>Slider</a><a id='spinbutton' href='/spinbutton' role='spinbutton link'>Spinbutton</a><a id='image' href='/image' role='image link'>Image</a></body></html>",
+            "<html><body><a id='separator' href='/separator' role='separator link'>Separator</a><a id='slider' href='/slider' role='slider link'>Slider</a><a id='spinbutton' href='/spinbutton' role='spinbutton link'>Spinbutton</a><a id='image' href='/image' role='image link'>Image</a><a id='sectionfooter' href='/sectionfooter' role='sectionfooter link'>Footer</a><a id='sectionheader' href='/sectionheader' role='sectionheader link'>Header</a></body></html>",
         )
         .unwrap();
-        let nodes =
-            ["separator", "slider", "spinbutton", "image"].map(|id| element(&document, "a", id));
+        let nodes = [
+            "separator",
+            "slider",
+            "spinbutton",
+            "image",
+            "sectionfooter",
+            "sectionheader",
+        ]
+        .map(|id| element(&document, "a", id));
         let link_hit_regions = nodes
             .iter()
             .map(|node| LinkHitRegion {
