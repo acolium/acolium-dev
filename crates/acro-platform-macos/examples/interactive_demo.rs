@@ -30144,11 +30144,25 @@ mod demo {
                 menu_rect.size.width,
                 row_height,
             );
+            let overlay_start = model
+                .scene
+                .commands()
+                .iter()
+                .position(|command| matches!(command, DisplayCommand::BeginViewportOverlay))
+                .unwrap();
+            assert!(matches!(
+                &model.scene.commands()[overlay_start
+                    + 1
+                    + SINGLE_SELECT_MENU_ACTIVE_OVERLAY_INDEX],
+                DisplayCommand::FillRect { rect, color }
+                    if *rect == active_rect && *color == Color::rgb(191, 219, 254)
+            ));
             assert!(
                 model
                     .scene
                     .viewport_feedback_rects()
-                    .contains(&(active_rect, Color::rgb(191, 219, 254)))
+                    .iter()
+                    .all(|(rect, _)| *rect != active_rect)
             );
         }
 
