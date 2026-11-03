@@ -4639,7 +4639,10 @@ mod demo {
             ) {
                 return None;
             }
-            let visible_line_count = region.visible_line_count;
+            let scrollable_line_count = acro_layout::textarea_scrollable_line_count(
+                region.content_rect.size.height,
+                region.line_height,
+            );
             let current_top = self
                 .textarea_scroll_projection
                 .get(&region.node)
@@ -4659,7 +4662,7 @@ mod demo {
                 font,
             )?;
             let maximum_top_visual_line =
-                total_visual_line_count.saturating_sub(visible_line_count);
+                total_visual_line_count.saturating_sub(scrollable_line_count);
             if maximum_top_visual_line == 0 {
                 return None;
             }
@@ -5268,9 +5271,13 @@ mod demo {
                 region,
                 font,
             )?;
-            let maximum_top_visual_line =
-                u32::try_from(total_visual_line_count.saturating_sub(region.visible_line_count))
-                    .ok()?;
+            let maximum_top_visual_line = u32::try_from(total_visual_line_count.saturating_sub(
+                acro_layout::textarea_scrollable_line_count(
+                    region.content_rect.size.height,
+                    region.line_height,
+                ),
+            ))
+            .ok()?;
             let current_top_visual_line = self
                 .textarea_scroll_projection
                 .get(&region.node)
@@ -13607,8 +13614,13 @@ mod demo {
                 )
                 .unwrap();
             assert!(region.total_visual_line_count > region.visible_line_count);
-            let maximum_top_visual_line =
-                region.total_visual_line_count - region.visible_line_count;
+            let maximum_top_visual_line = region.total_visual_line_count.saturating_sub(
+                acro_layout::textarea_scrollable_line_count(
+                    region.content_rect.size.height,
+                    region.line_height,
+                ),
+            );
+            assert_eq!(maximum_top_visual_line, region.total_visual_line_count - 1);
             model.apply_accepted_textarea_scroll(BrowserTaskEvent::TextareaScroll {
                 target,
                 delta_visual_lines: maximum_top_visual_line as f32,
@@ -15342,16 +15354,13 @@ mod demo {
             model
                 .apply_pending_interaction_restyle(&TestMeasurer)
                 .unwrap();
-            let maximum_top_visual_line = {
-                let region = model
-                    .scene
-                    .text_input_hit_fragment()
-                    .filter(|fragment| fragment.node == target)
-                    .expect("focused textarea exposes its scroll geometry");
-                region
-                    .total_visual_line_count
-                    .saturating_sub(region.visible_line_count)
-            };
+            let scroll_region = textarea_scroll_region(&model, target);
+            let maximum_top_visual_line = scroll_region.total_visual_line_count.saturating_sub(
+                acro_layout::textarea_scrollable_line_count(
+                    scroll_region.content_rect.size.height,
+                    scroll_region.line_height,
+                ),
+            );
             assert!(maximum_top_visual_line > 0);
             let generation = model.document_generation().unwrap();
             let document = model.worker_document().unwrap();
@@ -34872,6 +34881,13 @@ mod demo {
                 .apply_pending_interaction_restyle(&TestMeasurer)
                 .unwrap();
             let mut worker_document = model.retained_document.as_ref().unwrap().1.clone();
+            let scroll_region = textarea_scroll_region(&model, target);
+            let maximum_top_visual_line = scroll_region.total_visual_line_count.saturating_sub(
+                acro_layout::textarea_scrollable_line_count(
+                    scroll_region.content_rect.size.height,
+                    scroll_region.line_height,
+                ),
+            );
             let (page_position, line_height, maximum_top_visual_line) = {
                 let region = model
                     .scene
@@ -34890,9 +34906,7 @@ mod demo {
                         region.rect.origin.y + region.rect.size.height * 0.5,
                     ),
                     line_height,
-                    region
-                        .total_visual_line_count
-                        .saturating_sub(region.visible_line_count),
+                    maximum_top_visual_line,
                 )
             };
             assert!(maximum_top_visual_line > 0);

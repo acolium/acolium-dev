@@ -342,6 +342,28 @@ pub struct TextareaScrollHitRegion {
     pub line_height: f32,
 }
 
+/// Returns the number of complete visual rows that fit in a textarea scrollport.
+///
+/// A partially visible row remains renderable, but does not reduce the maximum
+/// row-aligned scroll position.
+pub fn textarea_scrollable_line_count(content_height: f32, line_height: f32) -> usize {
+    if !content_height.is_finite() || !line_height.is_finite() || line_height <= 0.0 {
+        return 1;
+    }
+    let row_count = content_height.max(0.0) / line_height;
+    if !row_count.is_finite() {
+        return MAX_TEXTAREA_ROWS;
+    }
+    let nearest_row_count = row_count.round();
+    let rounding_tolerance = f32::EPSILON * row_count.abs().max(1.0) * 4.0;
+    let complete_rows = if (row_count - nearest_row_count).abs() <= rounding_tolerance {
+        nearest_row_count
+    } else {
+        row_count.floor()
+    };
+    (complete_rows as usize).clamp(1, MAX_TEXTAREA_ROWS)
+}
+
 /// Bounded layout metadata for a scrollable ordinary block.
 ///
 /// This describes the scrollport and its flow-content range; it does not apply a scroll offset.
@@ -1315,7 +1337,10 @@ fn layout_document_with_tab_refinement_limit(
                         let visible_line_start = if multiline {
                             textarea_visible_line_start(
                                 &text_scratch.textarea_visual_rows,
-                                measurement.visible_line_count,
+                                textarea_scrollable_line_count(
+                                    measurement.content_height,
+                                    measurement.text_metrics.line_height,
+                                ),
                                 document
                                     .textarea_scroll_top_visual_line(node_id)
                                     .unwrap_or_default(),
@@ -4386,20 +4411,20 @@ fn textarea_visual_line_for_offset(rows: &[TextareaVisualRow], offset: usize) ->
 
 fn textarea_visible_line_start(
     rows: &[TextareaVisualRow],
-    visible_line_count: usize,
+    scrollable_line_count: usize,
     scroll_top_visual_line: usize,
     caret_offset: Option<usize>,
 ) -> usize {
-    let maximum_start = rows.len().saturating_sub(visible_line_count);
+    let maximum_start = rows.len().saturating_sub(scrollable_line_count);
     let mut visible_start = scroll_top_visual_line.min(maximum_start);
     if let Some(caret_offset) = caret_offset {
         let caret_line = textarea_visual_line_for_offset(rows, caret_offset);
         if caret_line < visible_start {
             visible_start = caret_line;
-        } else if caret_line >= visible_start.saturating_add(visible_line_count) {
+        } else if caret_line >= visible_start.saturating_add(scrollable_line_count) {
             visible_start = caret_line
                 .saturating_add(1)
-                .saturating_sub(visible_line_count);
+                .saturating_sub(scrollable_line_count);
         }
     }
     visible_start.min(maximum_start)
@@ -17944,6 +17969,56 @@ mod tests {
             super::MAX_TEXT_INPUT_RENDER_BYTES - 1
         );
         assert!(boundary_rendered.chars().all(|character| character == 'a'));
+    }
+
+    #[test]
+    fn textarea_scrollable_rows_exclude_a_partial_bottom_row() {
+        assert_eq!(super::textarea_scrollable_line_count(45.0, 20.0), 2);
+        assert_eq!(super::textarea_scrollable_line_count(31.0, 20.0), 1);
+
+        let line_height = 13.3;
+        assert_eq!(
+            super::textarea_scrollable_line_count(line_height * 3.0, line_height),
+            3
+        );
+        assert_eq!(super::textarea_scrollable_line_count(0.0, 20.0), 1);
+    }
+
+    #[test]
+    fn textarea_scroll_shows_the_last_full_row_after_partial_bottom_row() {
+        let mut document = parse(
+            "<textarea id='field' style='width:100px;height:45px;line-height:20px'>one\ntwo\nthree\nfour</textarea>",
+        )
+        .unwrap();
+        let textarea = node_with_id(&document, "field");
+        assert_eq!(
+            document.scroll_textarea_visual_lines_by(textarea, 2.0, 2),
+            Ok(true)
+        );
+        assert_eq!(document.set_text_input_caret_offset(textarea, 18), Ok(true));
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(textarea),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let hit = layout.text_input_hit_fragment.as_ref().unwrap();
+
+        assert_eq!(
+            hit.visible_line_count, 3,
+            "the partial row can still render"
+        );
+        assert_eq!(hit.total_visual_line_count, 4);
+        assert_eq!(hit.visible_visual_line_start, 2);
+        assert!(
+            layout
+                .text
+                .iter()
+                .any(|fragment| { fragment.node == textarea && fragment.range.start == 14 })
+        );
     }
 
     #[test]
