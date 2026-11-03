@@ -7,6 +7,7 @@ An external agent wrote this audit without a Rust toolchain, and delivered thirt
 | Finding | Status | Commit |
 |---|---|---|
 | P0-01 unbounded native recursion over deep expression trees | Fixed. Reproduced: all six 200,000-term cases aborted with a stack overflow on a 2 MiB thread. Syntax-tree drop and the three analysis walkers now use worklists, and binary and logical chains are emitted iteratively. Deep member, index and call chains are rejected deterministically by the emitter guard. | `500804ba`, `f0468b49` |
+| P0-03 atom interning bypasses the heap limit | Fixed. Reproduced: 4.20 MB used against a 3 MiB limit (one 2 MiB runtime key), and 1.23 MB against 1 MiB (8,000 long names at compile time). Interning is now fallible and charged; both cases end in OutOfMemory within the limit. Atoms are still never collected (R-03). | `8e56b644` |
 | P0-02 16-bit parameter / call-window overflow | Fixed. Reproduced as debug overflow panics; the boundary tests run by default (about 0.1 s). | `5a3b5910` |
 | P0-09 stack leak on rejected script entry | Fixed | `0c4a223d` |
 | P0-07 incomplete termination | **Partial.** The double tick credit is fixed, and termination, deadline and budget are checked before parsing and before running. Periodic checks in long parse, compile and native loops are still open. | `4c93d953` |

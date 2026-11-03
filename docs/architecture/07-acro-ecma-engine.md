@@ -56,7 +56,7 @@ Everything else is reported as `Unsupported`. That includes classes, `switch`, `
 
 - Script-level `let` and `const` are visible only within the same script evaluation; cross-script lexical scope is not implemented.
 - All properties are plain writable, enumerable and configurable data properties; there are no accessors, `defineProperty` or `delete`.
-- Atoms and shapes are never collected. Their growth is bounded by, and counted against, the heap limit.
+- Atoms and shapes are never collected. Atom interning is charged against the heap limit and fails with out-of-memory when a new name does not fit (an estimated 48 bytes per atom plus its payload). So a long session that keeps creating unique property names eventually reaches out-of-memory, and stays there until the runtime is discarded. Shape growth is charged too, but shape transition extras are added after the capacity check (audit P0-04, still open).
 - Very sparse array writes are stored as named properties and do not update `length`.
 - Collection is inhibited while a native built-in runs script code (for example `valueOf` during `+`).
 
