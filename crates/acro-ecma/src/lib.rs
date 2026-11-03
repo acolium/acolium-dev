@@ -34,6 +34,13 @@ use value::Value;
 use vm::{Exn, Vm, VmLimits};
 
 /// Execution and memory limits for one runtime.
+///
+/// `heap_bytes` bounds everything the runtime retains between evaluations except the register
+/// stack and frame list, which `stack_values` and `frames` bound separately. Each evaluation
+/// also uses transient memory that is freed before it returns and is not charged: the token
+/// list, syntax tree and compiler buffers (measured at about 90–100 bytes per source byte, so
+/// up to about 100 MB at the default `source_bytes`), and collector scratch proportional to
+/// the live heap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// Engine heap bytes: objects, slots, elements, strings, shapes, atoms and retained

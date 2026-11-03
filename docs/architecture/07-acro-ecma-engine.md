@@ -56,7 +56,8 @@ Everything else is reported as `Unsupported`. That includes classes, `switch`, `
 
 - Script-level `let` and `const` are visible only within the same script evaluation; cross-script lexical scope is not implemented.
 - All properties are plain writable, enumerable and configurable data properties; there are no accessors, `defineProperty` or `delete`.
-- Atoms and shapes are never collected. Atom interning is charged against the heap limit and fails with out-of-memory when a new name does not fit (an estimated 48 bytes per atom plus its payload). So a long session that keeps creating unique property names eventually reaches out-of-memory, and stays there until the runtime is discarded. Shape and dictionary growth are charged together with their arena growth, but their per-shape and per-entry sizes are estimates (audit P0-06).
+- Atoms and shapes are never collected. Atom interning is charged against the heap limit and fails with out-of-memory when a new name does not fit. So a long session that keeps creating unique property names eventually reaches out-of-memory, and stays there until the runtime is discarded.
+- The heap limit covers all retained memory except the register stack and frame list, which have their own limits. That includes atoms, shapes, dictionaries and compiled code (instructions, constants and inline caches). Hash-table charges follow std's table layout, and a unit test pins them to std's actual growth. A counting allocator measured live bytes within 0.04% of `used_bytes`. Transient memory during one evaluation is not charged: parsing and compiling peak at about 90–100 bytes per source byte, and collector scratch is proportional to the live heap.
 - Very sparse array writes are stored as named properties and do not update `length`.
 - Collection is inhibited while a native built-in runs script code (for example `valueOf` during `+`).
 
