@@ -382,6 +382,28 @@ fn instruction_budget_interrupts_and_runtime_recovers() {
 }
 
 #[test]
+fn lexical_declarations_require_statement_lists() {
+    for source in [
+        "if (true) let x = 1;",
+        "if (false) {} else const y = 2;",
+        "while (false) let x = 1;",
+        "do const x = 1; while (false);",
+        "for (;;) let x = 1;",
+        "label: let x = 1;",
+    ] {
+        assert!(
+            matches!(
+                runtime().eval(source),
+                Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+            ),
+            "{source}"
+        );
+    }
+    assert_eq!(text("if (true) { let x = 1; x; }"), "1");
+    assert_eq!(text("let n = 0; if (true) var v = 2; label: n = v; n"), "2");
+}
+
+#[test]
 fn carriage_returns_in_block_comments_update_error_line() {
     for source in [
         "let a = 1; /*\r*/ let a = 2;",

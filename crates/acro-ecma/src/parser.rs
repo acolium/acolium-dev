@@ -314,6 +314,15 @@ impl Parser {
         result
     }
 
+    /// A Statement position (an `if` branch, loop body or label body) is not a statement
+    /// list: lexical declarations there are early errors.
+    fn single_statement(&mut self) -> PResult<Stmt> {
+        if self.at_kw(Kw::Let) || self.at_kw(Kw::Const) {
+            return Err(self.syntax("lexical declaration requires a block"));
+        }
+        self.statement()
+    }
+
     fn statement_inner(&mut self) -> PResult<Stmt> {
         let tok = self.current().tok.clone();
         match tok {
@@ -337,10 +346,10 @@ impl Parser {
                 self.expect_punct(P::LParen, "expected '(' after if")?;
                 let test = self.expression(true)?;
                 self.expect_punct(P::RParen, "expected ')'")?;
-                let consequent = Box::new(self.statement()?);
+                let consequent = Box::new(self.single_statement()?);
                 let alternate = if self.at_kw(Kw::Else) {
                     self.advance();
-                    Some(Box::new(self.statement()?))
+                    Some(Box::new(self.single_statement()?))
                 } else {
                     None
                 };
@@ -439,7 +448,7 @@ impl Parser {
                 self.advance();
                 self.advance();
                 self.labels.push(Rc::clone(&name));
-                let body = self.statement();
+                let body = self.single_statement();
                 self.labels.pop();
                 Ok(Stmt::Labeled(name, Box::new(body?)))
             }
@@ -453,7 +462,7 @@ impl Parser {
 
     fn loop_body(&mut self) -> PResult<Stmt> {
         self.loop_depth += 1;
-        let body = self.statement();
+        let body = self.single_statement();
         self.loop_depth -= 1;
         body
     }
