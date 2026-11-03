@@ -223,9 +223,11 @@ impl Compiler<'_> {
         match stmt {
             Stmt::Decl(kind, declarators) => self.declarators(*kind, declarators),
             Stmt::Expr(expr) => {
-                self.expr(expr)?;
                 if let Some(completion) = self.f().completion {
+                    self.expr(expr)?;
                     self.emit(Instr::Star(completion));
+                } else {
+                    self.effect(expr)?;
                 }
                 Ok(())
             }
@@ -417,7 +419,7 @@ impl Compiler<'_> {
             self.emit(Instr::CloneEnv);
         }
         if let Some(update) = update {
-            self.expr(update)?;
+            self.effect(update)?;
         }
         self.emit(Instr::Loop(start));
         let end = self.pc();
@@ -481,6 +483,77 @@ impl Compiler<'_> {
 }
 
 // ---------------------------------------------------------------------- expressions
+
+/// Whether evaluating `expr` can assign the binding `name` of the current function. Nested
+/// functions are excluded: they cannot write a register-resident binding of this frame.
+fn assigns_name(expr: &Expr, name: &str) -> bool {
+    let targets = |target: &Expr| matches!(target, Expr::Ident(target, _) if &**target == name);
+    match expr {
+        Expr::Assign { target, value, .. } => {
+            targets(target) || assigns_name(target, name) || assigns_name(value, name)
+        }
+        Expr::Update { target, .. } => targets(target) || assigns_name(target, name),
+        Expr::Array(items) | Expr::Sequence(items) => items.iter().any(|e| assigns_name(e, name)),
+        Expr::Object(properties) => properties.iter().any(|(key, value)| {
+            matches!(key, PropKey::Computed(key) if assigns_name(key, name))
+                || assigns_name(value, name)
+        }),
+        Expr::Unary(_, operand) => assigns_name(operand, name),
+        Expr::Binary(_, left, right) | Expr::Logical(_, left, right) => {
+            assigns_name(left, name) || assigns_name(right, name)
+        }
+        Expr::Conditional(a, b, c) => {
+            assigns_name(a, name) || assigns_name(b, name) || assigns_name(c, name)
+        }
+        Expr::Member(object, _) => assigns_name(object, name),
+        Expr::Index(object, key) => assigns_name(object, name) || assigns_name(key, name),
+        Expr::Call(callee, args, _) | Expr::New(callee, args, _) => {
+            assigns_name(callee, name) || args.iter().any(|e| assigns_name(e, name))
+        }
+        Expr::Function(_)
+        | Expr::Number(_)
+        | Expr::Str(_)
+        | Expr::Bool(_)
+        | Expr::Null
+        | Expr::This(_)
+        | Expr::Ident(..) => false,
+    }
+}
+
+impl Compiler<'_> {
+    /// Places `expr` in a register for a following instruction. A local that needs no dead-zone
+    /// check and that none of `later` (evaluated before the register is read) can reassign is
+    /// used in place; anything else is evaluated into a new temporary. Returns whether a
+    /// temporary was allocated, which the caller must release.
+    fn operand(&mut self, expr: &Expr, later: &[&Expr]) -> CResult<(Reg, bool)> {
+        let named = match expr {
+            Expr::Ident(name, pos) => Some((&**name, *pos)),
+            Expr::This(pos) => Some((THIS, *pos)),
+            _ => None,
+        };
+        if let Some((name, pos)) = named {
+            if let Resolved::Reg(reg, false) = self.resolve(name, pos)? {
+                if !later.iter().any(|later| assigns_name(later, name)) {
+                    return Ok((reg, false));
+                }
+            }
+        }
+        let reg = self.temp(ORIGIN)?;
+        self.expr(expr)?;
+        self.emit(Instr::Star(reg));
+        Ok((reg, true))
+    }
+
+    /// Compiles an expression whose value is discarded.
+    fn effect(&mut self, expr: &Expr) -> CResult<()> {
+        match expr {
+            Expr::Update {
+                increment, target, ..
+            } => self.update(*increment, true, target),
+            _ => self.expr(expr),
+        }
+    }
+}
 
 fn binary_instr(op: BinOp, reg: Reg) -> Instr {
     match op {
@@ -578,12 +651,12 @@ impl Compiler<'_> {
                 target,
             } => self.update(*increment, *prefix, target)?,
             Expr::Binary(op, left, right) => {
-                let reg = self.temp(ORIGIN)?;
-                self.expr(left)?;
-                self.emit(Instr::Star(reg));
+                let (reg, temp) = self.operand(left, &[right])?;
                 self.expr(right)?;
                 self.emit(binary_instr(*op, reg));
-                self.release(reg);
+                if temp {
+                    self.release(reg);
+                }
             }
             Expr::Logical(op, left, right) => {
                 self.expr(left)?;
@@ -614,21 +687,21 @@ impl Compiler<'_> {
                 }
             }
             Expr::Member(object, name) => {
-                let reg = self.temp(ORIGIN)?;
-                self.expr(object)?;
-                self.emit(Instr::Star(reg));
+                let (reg, temp) = self.operand(object, &[])?;
                 let name = self.name_slot(name, ORIGIN)?;
                 let ic = self.ic(ORIGIN)?;
                 self.emit(Instr::GetNamed { obj: reg, name, ic });
-                self.release(reg);
+                if temp {
+                    self.release(reg);
+                }
             }
             Expr::Index(object, key) => {
-                let reg = self.temp(ORIGIN)?;
-                self.expr(object)?;
-                self.emit(Instr::Star(reg));
+                let (reg, temp) = self.operand(object, &[key])?;
                 self.expr(key)?;
                 self.emit(Instr::GetKeyed(reg));
-                self.release(reg);
+                if temp {
+                    self.release(reg);
+                }
             }
             Expr::Call(callee, args, pos) => self.call(callee, args, *pos, false)?,
             Expr::New(callee, args, pos) => self.call(callee, args, *pos, true)?,
@@ -680,9 +753,7 @@ impl Compiler<'_> {
                 }
             }
             Expr::Member(object, name) => {
-                let obj = self.temp(ORIGIN)?;
-                self.expr(object)?;
-                self.emit(Instr::Star(obj));
+                let (obj, obj_temp) = self.operand(object, &[])?;
                 let name = self.name_slot(name, ORIGIN)?;
                 let get_ic = self.ic(ORIGIN)?;
                 let set_ic = self.ic(ORIGIN)?;
@@ -703,7 +774,7 @@ impl Compiler<'_> {
                 if !prefix {
                     self.emit(Instr::Ldar(old));
                 }
-                self.release(obj);
+                self.release(if obj_temp { obj } else { old });
             }
             Expr::Index(object, key) => {
                 let obj = self.temp(ORIGIN)?;
@@ -732,21 +803,19 @@ impl Compiler<'_> {
         match target {
             Expr::Ident(name, pos) => {
                 if let Some(op) = op {
-                    let left = self.temp(*pos)?;
-                    self.load_name(name, *pos)?;
-                    self.emit(Instr::Star(left));
+                    let (left, temp) = self.operand(target, &[value])?;
                     self.expr(value)?;
                     self.emit(binary_instr(op, left));
-                    self.release(left);
+                    if temp {
+                        self.release(left);
+                    }
                 } else {
                     self.expr(value)?;
                 }
                 self.store_name(name, *pos, false)?;
             }
             Expr::Member(object, name) => {
-                let obj = self.temp(ORIGIN)?;
-                self.expr(object)?;
-                self.emit(Instr::Star(obj));
+                let (obj, obj_temp) = self.operand(object, &[value])?;
                 let name = self.name_slot(name, ORIGIN)?;
                 if let Some(op) = op {
                     let left = self.temp(ORIGIN)?;
@@ -761,15 +830,13 @@ impl Compiler<'_> {
                 }
                 let ic = self.ic(ORIGIN)?;
                 self.emit(Instr::SetNamed { obj, name, ic });
-                self.release(obj);
+                if obj_temp {
+                    self.release(obj);
+                }
             }
             Expr::Index(object, key) => {
-                let obj = self.temp(ORIGIN)?;
-                let key_reg = self.temp(ORIGIN)?;
-                self.expr(object)?;
-                self.emit(Instr::Star(obj));
-                self.expr(key)?;
-                self.emit(Instr::Star(key_reg));
+                let (obj, obj_temp) = self.operand(object, &[key, value])?;
+                let (key_reg, key_temp) = self.operand(key, &[value])?;
                 if let Some(op) = op {
                     let left = self.temp(ORIGIN)?;
                     self.emit(Instr::Ldar(key_reg));
@@ -782,7 +849,12 @@ impl Compiler<'_> {
                     self.expr(value)?;
                 }
                 self.emit(Instr::SetKeyed { obj, key: key_reg });
-                self.release(obj);
+                if key_temp {
+                    self.release(key_reg);
+                }
+                if obj_temp {
+                    self.release(obj);
+                }
             }
             _ => return Err(syntax("invalid assignment target", ORIGIN)),
         }

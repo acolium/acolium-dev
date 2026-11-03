@@ -192,7 +192,6 @@ impl Roots for VmRoots<'_> {
 }
 
 enum Exit {
-    Reload,
     Return(Value),
     Error(Exn),
 }
@@ -530,9 +529,8 @@ impl Vm {
     pub fn run(&mut self, depth: usize) -> VmResult<Value> {
         let mut acc = Value::UNDEFINED;
         loop {
-            let exit = self.dispatch(&mut acc);
+            let exit = self.dispatch(&mut acc, depth);
             match exit {
-                Exit::Reload => {}
                 Exit::Return(value) => {
                     let Some(frame) = self.frames.pop() else {
                         return Err(Exn::Internal("return without frame"));
@@ -565,18 +563,35 @@ impl Vm {
         }
     }
 
+    /// Runs instructions until the entry frame at `depth` returns or an error occurs. Calls and
+    /// returns between script frames switch frames in place without leaving this loop.
     #[allow(clippy::too_many_lines)]
-    fn dispatch(&mut self, acc_slot: &mut Value) -> Exit {
+    fn dispatch(&mut self, acc_slot: &mut Value, depth: usize) -> Exit {
         let Some(frame) = self.frames.last().copied() else {
             return Exit::Error(Exn::Internal("dispatch without frame"));
         };
-        let Some(code) = self.codes.get(frame.code as usize).map(Rc::clone) else {
+        let Some(mut code) = self.codes.get(frame.code as usize).map(Rc::clone) else {
             return Exit::Error(Exn::Internal("bad code index"));
         };
-        let code_index = frame.code as usize;
-        let base = frame.base as usize;
+        let mut code_index = frame.code as usize;
+        let mut base = frame.base as usize;
         let mut pc = frame.pc as usize;
         let mut acc = *acc_slot;
+
+        macro_rules! load_top {
+            () => {{
+                let Some(top) = self.frames.last().copied() else {
+                    return Exit::Error(Exn::Internal("dispatch without frame"));
+                };
+                let Some(next) = self.codes.get(top.code as usize) else {
+                    return Exit::Error(Exn::Internal("bad code index"));
+                };
+                code = Rc::clone(next);
+                code_index = top.code as usize;
+                base = top.base as usize;
+                pc = top.pc as usize;
+            }};
+        }
 
         macro_rules! tri {
             ($expression:expr) => {
@@ -704,7 +719,7 @@ impl Vm {
                 Instr::Sub(reg) => numeric!(reg, |a, b| a - b),
                 Instr::Mul(reg) => numeric!(reg, |a, b| a * b),
                 Instr::Div(reg) => numeric!(reg, |a, b| a / b),
-                Instr::Mod(reg) => numeric!(reg, |a, b| a % b),
+                Instr::Mod(reg) => numeric!(reg, |a, b| crate::ops::remainder(a, b)),
                 Instr::Exp(reg) => numeric!(reg, |a, b| crate::ops::exponentiate(a, b)),
                 Instr::Shl(reg) => numeric!(reg, |a, b| f64::from(
                     crate::string::to_int32(a).wrapping_shl(crate::string::to_uint32(b) & 31)
@@ -927,10 +942,7 @@ impl Vm {
                     let construct = matches!(instr, Instr::New { .. });
                     match tri!(self.invoke(function, window, argc, construct)) {
                         Some(value) => acc = value,
-                        None => {
-                            *acc_slot = acc;
-                            return Exit::Reload;
-                        }
+                        None => load_top!(),
                     }
                 }
                 Instr::Closure(child) => {
@@ -958,8 +970,19 @@ impl Vm {
                     acc = Value::object(closure);
                 }
                 Instr::Return => {
-                    *acc_slot = acc;
-                    return Exit::Return(acc);
+                    let Some(&frame) = self.frames.last() else {
+                        return Exit::Error(Exn::Internal("return without frame"));
+                    };
+                    if frame.entry || self.frames.len() - 1 <= depth {
+                        *acc_slot = acc;
+                        return Exit::Return(acc);
+                    }
+                    self.frames.pop();
+                    if !frame.construct.is_undefined() && acc.as_object().is_none() {
+                        acc = frame.construct;
+                    }
+                    self.restore_caller_stack();
+                    load_top!();
                 }
                 Instr::Throw => {
                     let error = self.throw_value(acc);

@@ -164,6 +164,8 @@ pub struct Heap {
     limit: usize,
     gc_threshold: usize,
     collections: u64,
+    /// Set by allocation paths; lets non-allocating loops skip the byte-total recomputation.
+    allocated: bool,
 }
 
 fn vec_bytes<T>(vec: &Vec<T>) -> usize {
@@ -212,6 +214,7 @@ impl Heap {
             limit,
             gc_threshold: MIN_GC_THRESHOLD.min(limit),
             collections: 0,
+            allocated: false,
         }
     }
 
@@ -241,9 +244,14 @@ impl Heap {
         }
     }
 
+    /// Collection trigger heuristic, recomputed only after an allocation. The hard limit is
+    /// enforced separately and exactly at allocation time.
     #[inline]
-    #[must_use]
-    pub fn should_collect(&self) -> bool {
+    pub fn should_collect(&mut self) -> bool {
+        if !self.allocated {
+            return false;
+        }
+        self.allocated = false;
         self.used_bytes() > self.gc_threshold
     }
 
@@ -258,6 +266,7 @@ impl Heap {
     // ------------------------------------------------------------------ strings
 
     pub fn alloc_string(&mut self, string: JsStr) -> HeapResult<StrRef> {
+        self.allocated = true;
         self.charge(string.payload_bytes())?;
         let used = self.used_bytes();
         reserve(&mut self.strings, 1, used, self.limit)?;
@@ -276,6 +285,7 @@ impl Heap {
     // ------------------------------------------------------------------ objects
 
     pub fn alloc_object(&mut self, proto: Value, kind: Kind) -> HeapResult<ObjRef> {
+        self.allocated = true;
         let used = self.used_bytes();
         reserve(&mut self.objects, 1, used, self.limit)?;
         if self.objects.len() >= NO_OBJECT as usize {
@@ -343,6 +353,7 @@ impl Heap {
     }
 
     fn alloc_run(&mut self, size: usize, slots: bool) -> HeapResult<u32> {
+        self.allocated = true;
         let used = self.used_bytes();
         let slab = if slots {
             &mut self.slots
@@ -510,6 +521,7 @@ impl Heap {
         if needed <= object.slot_cap {
             return Ok(());
         }
+        self.allocated = true;
         let new_cap = needed.max(object.slot_cap * 2).max(4);
         let used = self.used_bytes();
         reserve(&mut self.slots, new_cap as usize, used, self.limit)?;
@@ -533,6 +545,7 @@ impl Heap {
         key: Atom,
         value: Value,
     ) -> HeapResult<(u32, u32)> {
+        self.allocated = true;
         let object = *self.object(handle)?;
         let count = self.property_count(&object);
         if object.shape & DICT_FLAG == 0 && count >= DICTIONARY_THRESHOLD {
@@ -647,6 +660,7 @@ impl Heap {
         }
         let new_len = index + 1;
         if new_len > object.elem_cap {
+            self.allocated = true;
             let new_cap = new_len.max(object.elem_cap.saturating_mul(2)).max(4);
             let used = self.used_bytes();
             reserve(&mut self.elems, new_cap as usize, used, self.limit)?;

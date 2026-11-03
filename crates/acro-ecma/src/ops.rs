@@ -30,6 +30,27 @@ pub fn exponentiate(base: f64, exponent: f64) -> f64 {
     base.powf(exponent)
 }
 
+/// ECMA-262 Number::remainder. Integers below 2^53 use exact integer division instead of
+/// `fmod`; the result keeps the dividend's sign, including negative zero.
+#[inline]
+#[must_use]
+pub fn remainder(dividend: f64, divisor: f64) -> f64 {
+    const EXACT: f64 = 9_007_199_254_740_992.0;
+    if dividend.fract() == 0.0
+        && divisor.fract() == 0.0
+        && dividend.abs() < EXACT
+        && divisor.abs() < EXACT
+        && divisor != 0.0
+    {
+        let result = (dividend as i64) % (divisor as i64);
+        if result == 0 && dividend.is_sign_negative() {
+            return -0.0;
+        }
+        return result as f64;
+    }
+    dividend % divisor
+}
+
 fn index_of_number(number: f64) -> Option<u32> {
     ((0.0..4_294_967_295.0).contains(&number) && number.fract() == 0.0).then_some(number as u32)
 }
