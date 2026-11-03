@@ -16273,13 +16273,10 @@ mod demo {
                 "link activation must target the trusted fixture action",
             );
             application.submit_page_task(task);
-            wake_receiver
-                .recv_timeout(Duration::from_secs(5))
-                .expect("snapshot callback wakes the owner");
-            let snapshot = application
-                .take_page_snapshot()
-                .expect("the owner can take the published snapshot");
-            application.apply_page_snapshot(snapshot, &TestMeasurer);
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                fixture_status_text(&application.model)
+                    == "Trusted fixture JavaScript ran 1 time(s)."
+            });
             let document = &application.model.retained_document.as_ref().unwrap().1;
             let status = element_with_id(document, "script-status").unwrap();
             let status_text = document
