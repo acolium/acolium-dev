@@ -1530,6 +1530,82 @@ fn array_generic_receivers_and_mutators() {
 }
 
 #[test]
+fn array_flat_from_and_copy_methods() {
+    assert_eq!(text("[1, [2, [3, [4]]]].flat().join('|')"), "1|2|3,4");
+    assert_eq!(text("[1, [2, [3, [4]]]].flat(Infinity).join()"), "1,2,3,4");
+    assert_eq!(text("[1, [2, [3]]].flat(0).length"), "2");
+    assert_eq!(text("[1, , [2]].flat().length"), "2");
+    assert_eq!(text("[1, 2].flatMap(x => [x, x * 10]).join()"), "1,10,2,20");
+    assert_eq!(text("[1, 2].flatMap(x => x * 3).join()"), "3,6");
+    assert_eq!(
+        text("[1, 2, 3].flatMap((x, i, arr) => [i + arr.length]).join()"),
+        "3,4,5"
+    );
+    assert_eq!(text("Array.from('a\u{1F600}b').length"), "3");
+    assert_eq!(
+        text("Array.from({length: 3, 0: 'x', 2: 'z'}).join('-')"),
+        "x--z"
+    );
+    assert_eq!(
+        text("Array.from({length: 2}, (v, i) => i * 5).join()"),
+        "0,5"
+    );
+    assert_eq!(text("Array.from('ab', (c, i) => c + i).join()"), "a0,b1");
+    assert_eq!(
+        text("Array.from([7, 8], function (v) { return this.k + v; }, {k: 1}).join()"),
+        "8,9"
+    );
+    assert_eq!(text("Array.from(5).length"), "0");
+    assert_eq!(text("[3, 1, 2].toSorted().join()"), "1,2,3");
+    assert_eq!(
+        text("[, 2, 1].toSorted().join() + ' ' + (1 in [, 2, 1].toSorted())"),
+        "1,2, true"
+    );
+    assert_eq!(text("[1, 2, 3].toReversed().join()"), "3,2,1");
+    assert_eq!(text("[1, , 3].toReversed().length"), "3");
+    assert_eq!(text("[1, 2, 3].with(1, 'x').join()"), "1,x,3");
+    assert_eq!(text("[1, 2, 3].with(-1, 'y').join()"), "1,2,y");
+    assert_eq!(
+        text("[1, 2, 3, 4, 5].toSpliced(1, 2, 'a').join()"),
+        "1,a,4,5"
+    );
+    assert_eq!(text("[1, 2, 3].toSpliced(1).join()"), "1");
+    assert_eq!(text("[1, 2, 3].toSpliced().join()"), "1,2,3");
+    assert_eq!(
+        text("[1, 2, 3].toSpliced(0, 0, 'q', 'r').join()"),
+        "q,r,1,2,3"
+    );
+    assert_eq!(
+        text("var a = [1, 2]; a.toSorted(); a.toReversed(); a.with(0, 9); a.join()"),
+        "1,2"
+    );
+    assert_eq!(text("[1, 2, 3].toSorted((x, y) => y - x).join()"), "3,2,1");
+    assert_eq!(
+        text(
+            "var r = Array.from.call(function C(n) { this.n = n; }, [1, 2]); r.length + ' ' + r.n"
+        ),
+        "2 2"
+    );
+    for source in [
+        "[1].with(1, 0)",
+        "[1].with(-2, 0)",
+        "Array.from([], 1)",
+        "[1].flatMap()",
+        "[1].toSorted(1)",
+    ] {
+        assert_eq!(
+            thrown(source).0,
+            if source.starts_with("[1].with") {
+                "RangeError"
+            } else {
+                "TypeError"
+            },
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",

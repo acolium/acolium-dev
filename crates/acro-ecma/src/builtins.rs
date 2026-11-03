@@ -152,9 +152,16 @@ enum Native {
     ArraySplice,
     ArraySort,
     ArrayCopyWithin,
+    ArrayFlat,
+    ArrayFlatMap,
+    ArrayFrom,
+    ArrayToSorted,
+    ArrayToReversed,
+    ArrayToSpliced,
+    ArrayWith,
 }
 
-const ALL: [Native; 140] = [
+const ALL: [Native; 147] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -295,6 +302,13 @@ const ALL: [Native; 140] = [
     Native::ArraySplice,
     Native::ArraySort,
     Native::ArrayCopyWithin,
+    Native::ArrayFlat,
+    Native::ArrayFlatMap,
+    Native::ArrayFrom,
+    Native::ArrayToSorted,
+    Native::ArrayToReversed,
+    Native::ArrayToSpliced,
+    Native::ArrayWith,
 ];
 
 const _: () = {
@@ -465,6 +479,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
 
     let array_ctor = b.constructor(global, "Array", Native::ArrayCtor, array_proto)?;
     b.method(array_ctor, "isArray", Native::ArrayIsArray)?;
+    b.method(array_ctor, "from", Native::ArrayFrom)?;
     b.method(array_proto, "push", Native::ArrayPush)?;
     b.method(array_proto, "pop", Native::ArrayPop)?;
     b.method(array_proto, "join", Native::ArrayJoin)?;
@@ -491,6 +506,12 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(array_proto, "splice", Native::ArraySplice)?;
     b.method(array_proto, "sort", Native::ArraySort)?;
     b.method(array_proto, "copyWithin", Native::ArrayCopyWithin)?;
+    b.method(array_proto, "flat", Native::ArrayFlat)?;
+    b.method(array_proto, "flatMap", Native::ArrayFlatMap)?;
+    b.method(array_proto, "toSorted", Native::ArrayToSorted)?;
+    b.method(array_proto, "toReversed", Native::ArrayToReversed)?;
+    b.method(array_proto, "toSpliced", Native::ArrayToSpliced)?;
+    b.method(array_proto, "with", Native::ArrayWith)?;
     b.method(array_proto, "fill", Native::ArrayFill)?;
     b.method(array_ctor, "of", Native::ArrayOf)?;
     // Array.prototype.toString looks up the current `join` method on each call.
@@ -1277,28 +1298,9 @@ fn array_splice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     Ok(Value::object(removed))
 }
 
-/// Array.prototype.sort. Holes are removed, undefined values go after the other values, and the
-/// sort is stable. The comparator may run script and throw, so the sort is a merge sort.
-fn array_sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let comparator = arg(args, 0);
-    if !comparator.is_undefined() && !vm.is_callable(comparator) {
-        return Err(vm.throw_error(
-            ErrorKind::Type,
-            "The comparison function must be either a function or undefined",
-        ));
-    }
-    let object = array_receiver(vm, this)?;
-    let length = array_index_length(vm, object)?;
-    let mut values = Vec::new();
-    let mut work = Work::new();
-    for index in 0..length {
-        work.add(vm, 1)?;
-        if let Some(value) = present_element(vm, object, index)? {
-            values.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
-            values.push(value);
-        }
-    }
-    work.finish(vm)?;
+/// The values in sorted order: undefined values last, and the rest by `comparator` or, when it is
+/// undefined, by their string values. The sort is stable.
+fn sorted_values(vm: &mut Vm, values: Vec<Value>, comparator: Value) -> VmResult<Vec<Value>> {
     let (undefined, defined): (Vec<Value>, Vec<Value>) =
         values.into_iter().partition(|value| value.is_undefined());
     let mut order: Vec<usize> = (0..defined.len()).collect();
@@ -1322,6 +1324,280 @@ fn array_sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     }
     let mut sorted: Vec<Value> = order.iter().map(|&index| defined[index]).collect();
     sorted.extend(undefined);
+    Ok(sorted)
+}
+
+/// Array.prototype.toSorted: the sorted values of a copy, with holes read as undefined.
+fn array_to_sorted(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let comparator = arg(args, 0);
+    if !comparator.is_undefined() && !vm.is_callable(comparator) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "The comparison function must be either a function or undefined",
+        ));
+    }
+    let object = array_receiver(vm, this)?;
+    let values = read_all(vm, object)?;
+    let sorted = sorted_values(vm, values, comparator)?;
+    array_of_values(vm, &sorted)
+}
+
+/// Array.prototype.toReversed.
+fn array_to_reversed(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let object = array_receiver(vm, this)?;
+    let mut values = read_all(vm, object)?;
+    values.reverse();
+    array_of_values(vm, &values)
+}
+
+/// Array.prototype.with.
+fn array_with(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let object = array_receiver(vm, this)?;
+    let length = array_index_length(vm, object)?;
+    let relative = integer_arg(vm, args, 0)?;
+    let actual = if relative >= 0.0 {
+        relative
+    } else {
+        f64::from(length) + relative
+    };
+    if actual < 0.0 || actual >= f64::from(length) {
+        return Err(vm.throw_error(ErrorKind::Range, "Invalid index"));
+    }
+    // The replaced element is not read, so its getter does not run.
+    let replaced = actual as u32;
+    let replacement = arg(args, 1);
+    let mut values = Vec::new();
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        let value = if index == replaced {
+            replacement
+        } else {
+            vm.get_by_key(object, Key::Index(index))?
+        };
+        values.push(value);
+    }
+    work.finish(vm)?;
+    array_of_values(vm, &values)
+}
+
+/// Array.prototype.toSpliced.
+fn array_to_spliced(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let object = array_receiver(vm, this)?;
+    let total = array_like_length(vm, object)?;
+    let start = relative_index(number_arg(vm, args, 0)?, total);
+    let items = args.get(2..).unwrap_or(&[]);
+    let skip = match args.len() {
+        0 => 0,
+        1 => total - start,
+        _ => integer_arg(vm, args, 1)?.clamp(0.0, (total - start) as f64) as usize,
+    };
+    if total - skip + items.len() > MAX_SAFE_INTEGER_LENGTH {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Array length exceeds the safe integer limit",
+        ));
+    }
+    element_length(vm, total)?;
+    element_length(vm, total - skip + items.len())?;
+    let mut values = Vec::new();
+    let mut work = Work::new();
+    for index in 0..start {
+        work.add(vm, 1)?;
+        values.push(vm.get_by_key(object, Key::Index(index as u32))?);
+    }
+    values.extend_from_slice(items);
+    for index in start + skip..total {
+        work.add(vm, 1)?;
+        values.push(vm.get_by_key(object, Key::Index(index as u32))?);
+    }
+    work.finish(vm)?;
+    array_of_values(vm, &values)
+}
+
+/// Every element of `object` in order, read with Get. Holes read as undefined.
+fn read_all(vm: &mut Vm, object: Value) -> VmResult<Vec<Value>> {
+    let length = array_index_length(vm, object)?;
+    let mut values = Vec::new();
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        values.push(vm.get_by_key(object, Key::Index(index))?);
+    }
+    work.finish(vm)?;
+    Ok(values)
+}
+
+/// A new array holding `values` in order.
+fn array_of_values(vm: &mut Vm, values: &[Value]) -> VmResult<Value> {
+    let array = new_array(vm)?;
+    for (index, &value) in values.iter().enumerate() {
+        store_element(vm, array, index as u32, value)?;
+    }
+    Ok(Value::object(array))
+}
+
+/// IsArray for a value.
+fn is_array_value(vm: &mut Vm, value: Value) -> VmResult<bool> {
+    match value.as_object() {
+        Some(object) => Ok(vm.heap.object(object)?.kind == Kind::Array),
+        None => Ok(false),
+    }
+}
+
+/// FlattenIntoArray: appends the present elements of `source` to `out`. Arrays are flattened
+/// while `depth` lasts. With a mapper, each element is mapped first, which is flatMap.
+fn flatten_into(
+    vm: &mut Vm,
+    out: &mut Vec<Value>,
+    source: Value,
+    depth: f64,
+    mapper: Option<(Value, Value)>,
+) -> VmResult<()> {
+    let length = array_index_length(vm, source)?;
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        let Some(mut element) = present_element(vm, source, index)? else {
+            continue;
+        };
+        if let Some((callback, this_arg)) = mapper {
+            let position = Value::number(f64::from(index));
+            element = vm.call_value(callback, this_arg, &[element, position, source])?;
+        }
+        if depth > 0.0 && is_array_value(vm, element)? {
+            flatten_into(vm, out, element, depth - 1.0, None)?;
+        } else {
+            out.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            out.push(element);
+        }
+    }
+    work.finish(vm)
+}
+
+/// Array.prototype.flat.
+fn array_flat(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let object = array_receiver(vm, this)?;
+    let depth = if arg(args, 0).is_undefined() {
+        1.0
+    } else {
+        integer_arg(vm, args, 0)?
+    };
+    let mut values = Vec::new();
+    flatten_into(vm, &mut values, object, depth, None)?;
+    array_of_values(vm, &values)
+}
+
+/// Array.prototype.flatMap.
+fn array_flat_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let object = array_receiver(vm, this)?;
+    let mapper = callback_arg(vm, args)?;
+    let this_arg = arg(args, 1);
+    let mut values = Vec::new();
+    flatten_into(vm, &mut values, object, 1.0, Some((mapper, this_arg)))?;
+    array_of_values(vm, &values)
+}
+
+/// The result of Array.from: `new this(...args)` when `this` is a constructor, which is how a
+/// subclass receives it, and a plain array otherwise.
+fn create_result(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    if vm.is_constructor(this) {
+        return vm.construct_value(this, args);
+    }
+    Ok(Value::object(new_array(vm)?))
+}
+
+/// CreateDataPropertyOrThrow(target, index, value).
+fn create_data_index(vm: &mut Vm, target: Value, index: u32, value: Value) -> VmResult<()> {
+    let object = target
+        .as_object()
+        .ok_or(Exn::Internal("array result object"))?;
+    if vm.define_property(
+        object,
+        Key::Index(index),
+        data_descriptor(value, ATTR_DEFAULT),
+    )? {
+        return Ok(());
+    }
+    Err(vm.throw_error(ErrorKind::Type, "Cannot define array element"))
+}
+
+/// Array.from. A string yields its code points, and anything else yields the elements its
+/// `length` describes. Each element is mapped when a mapper is given.
+fn array_from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let items = arg(args, 0);
+    let mapper = arg(args, 1);
+    let this_arg = arg(args, 2);
+    if !mapper.is_undefined() && !vm.is_callable(mapper) {
+        return Err(vm.throw_error(ErrorKind::Type, "mapper is not a function"));
+    }
+    if items.as_string().is_some() {
+        let target = create_result(vm, this, &[])?;
+        let text = vm.coerce_js_string(items)?;
+        let mut units = Vec::new();
+        text.push_units_to(&mut units);
+        let mut count = 0;
+        let mut index = 0;
+        while index < units.len() {
+            let pair = (0xD800..0xDC00).contains(&units[index])
+                && units
+                    .get(index + 1)
+                    .is_some_and(|&unit| (0xDC00..0xE000).contains(&unit));
+            let width = if pair { 2 } else { 1 };
+            let mut element =
+                vm.alloc_string_value(JsStr::from_units(&units[index..index + width]))?;
+            if !mapper.is_undefined() {
+                let position = Value::number(f64::from(count));
+                element = vm.call_value(mapper, this_arg, &[element, position])?;
+            }
+            create_data_index(vm, target, count, element)?;
+            count += 1;
+            index += width;
+        }
+        set_length(vm, target, count)?;
+        return Ok(target);
+    }
+    let object = array_receiver(vm, items)?;
+    let length = array_index_length(vm, object)?;
+    let target = create_result(vm, this, &[Value::number(f64::from(length))])?;
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        let mut element = vm.get_by_key(object, Key::Index(index))?;
+        if !mapper.is_undefined() {
+            let position = Value::number(f64::from(index));
+            element = vm.call_value(mapper, this_arg, &[element, position])?;
+        }
+        create_data_index(vm, target, index, element)?;
+    }
+    work.finish(vm)?;
+    set_length(vm, target, length)?;
+    Ok(target)
+}
+
+/// Array.prototype.sort. Holes are removed, undefined values go after the other values, and the
+/// sort is stable. The comparator may run script and throw, so the sort is a merge sort.
+fn array_sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let comparator = arg(args, 0);
+    if !comparator.is_undefined() && !vm.is_callable(comparator) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "The comparison function must be either a function or undefined",
+        ));
+    }
+    let object = array_receiver(vm, this)?;
+    let length = array_index_length(vm, object)?;
+    let mut values = Vec::new();
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        if let Some(value) = present_element(vm, object, index)? {
+            values.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            values.push(value);
+        }
+    }
+    work.finish(vm)?;
+    let sorted = sorted_values(vm, values, comparator)?;
     for (index, &value) in sorted.iter().enumerate() {
         set_index(vm, object, index as u32, value)?;
     }
@@ -1838,18 +2114,9 @@ fn create_error(vm: &mut Vm, proto: ObjRef, message: Value) -> VmResult<Value> {
     Ok(Value::object(error))
 }
 
-pub fn call_native(
-    vm: &mut Vm,
-    id: u16,
-    this: Value,
-    args: &[Value],
-    construct: bool,
-) -> VmResult<Value> {
-    let Some(&native) = ALL.get(usize::from(id)) else {
-        return Err(Exn::Internal("unknown native function"));
-    };
-    // Only these natives have [[Construct]].
-    let constructible = matches!(
+/// Whether a native has [[Construct]].
+fn is_constructible(native: Native) -> bool {
+    matches!(
         native,
         Native::ObjectCtor
             | Native::StringCtor
@@ -1863,8 +2130,26 @@ pub fn call_native(
             | Native::SyntaxErrorCtor
             | Native::EvalErrorCtor
             | Native::URIErrorCtor
-    );
-    if construct && !constructible {
+    )
+}
+
+/// Whether the native with table index `id` has [[Construct]].
+pub(crate) fn is_constructible_id(id: u16) -> bool {
+    ALL.get(usize::from(id))
+        .is_some_and(|&native| is_constructible(native))
+}
+
+pub fn call_native(
+    vm: &mut Vm,
+    id: u16,
+    this: Value,
+    args: &[Value],
+    construct: bool,
+) -> VmResult<Value> {
+    let Some(&native) = ALL.get(usize::from(id)) else {
+        return Err(Exn::Internal("unknown native function"));
+    };
+    if construct && !is_constructible(native) {
         return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
     }
     match native {
@@ -2962,6 +3247,13 @@ pub fn call_native(
         Native::ArraySplice => array_splice(vm, this, args),
         Native::ArraySort => array_sort(vm, this, args),
         Native::ArrayCopyWithin => array_copy_within(vm, this, args),
+        Native::ArrayFlat => array_flat(vm, this, args),
+        Native::ArrayFlatMap => array_flat_map(vm, this, args),
+        Native::ArrayFrom => array_from(vm, this, args),
+        Native::ArrayToSorted => array_to_sorted(vm, this, args),
+        Native::ArrayToReversed => array_to_reversed(vm, this),
+        Native::ArrayToSpliced => array_to_spliced(vm, this, args),
+        Native::ArrayWith => array_with(vm, this, args),
         Native::ArrayFill => {
             let length = array_index_length(vm, this)?;
             let start = relative_index(number_arg(vm, args, 1)?, length as usize);

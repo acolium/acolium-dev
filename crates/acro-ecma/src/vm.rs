@@ -821,6 +821,74 @@ impl Vm {
         }
     }
 
+    /// Whether `value` has [[Construct]]: a non-arrow closure, or a native that is a constructor.
+    pub(crate) fn is_constructor(&self, value: Value) -> bool {
+        let Some(object) = value.as_object() else {
+            return false;
+        };
+        match self.heap.object(object).map(|record| record.kind) {
+            Ok(Kind::Closure { code, .. }) => self
+                .codes
+                .get(code as usize)
+                .is_some_and(|code| !code.is_arrow),
+            Ok(Kind::Native(id)) => crate::builtins::is_constructible_id(id),
+            _ => false,
+        }
+    }
+
+    /// `new callee(...args)` from native code, which runs the constructor to completion.
+    pub fn construct_value(&mut self, callee: Value, args: &[Value]) -> VmResult<Value> {
+        if !self.is_constructor(callee) {
+            return Err(self.throw_error(ErrorKind::Type, "value is not a constructor"));
+        }
+        let object = callee
+            .as_object()
+            .ok_or(Exn::Internal("constructor object"))?;
+        let kind = self.heap.object(object)?.kind;
+        let Kind::Closure { code, env } = kind else {
+            let id = match kind {
+                Kind::Native(id) => id,
+                _ => return Err(Exn::Internal("constructor kind")),
+            };
+            self.native_depth += 1;
+            self.gc_inhibit += 1;
+            let result = crate::builtins::call_native(self, id, Value::UNDEFINED, args, true);
+            self.gc_inhibit -= 1;
+            self.native_depth -= 1;
+            return result;
+        };
+        let proto = self.get_named_uncached(callee, crate::heap::names::PROTOTYPE)?;
+        let proto = if proto.as_object().is_some() {
+            proto
+        } else {
+            Value::object(self.realm.object_proto)
+        };
+        let created = Value::object(self.heap.alloc_object(proto, Kind::Ordinary)?);
+        let window = self.stack.len();
+        self.stack
+            .try_reserve(args.len() + 1)
+            .map_err(|_| Exn::OutOfMemory)?;
+        self.stack.push(created);
+        self.stack.extend_from_slice(args);
+        self.native_depth += 1;
+        self.gc_inhibit += 1;
+        let mut frame = Self::new_frame(code, window, env, callee, true);
+        frame.construct = created;
+        let result = match self.push_frame(frame, args.len()) {
+            Ok(()) => {
+                let depth = self.frames.len() - 1;
+                self.run(depth)
+            }
+            Err(error) => {
+                self.stack.truncate(window);
+                Err(error)
+            }
+        };
+        self.gc_inhibit -= 1;
+        self.native_depth -= 1;
+        result
+    }
+
     /// Calls `callee` from native code and runs it to completion.
     pub fn call_value(&mut self, callee: Value, this: Value, args: &[Value]) -> VmResult<Value> {
         if self.native_depth >= self.limits.max_native_depth {
