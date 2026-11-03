@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::hash::BuildHasherDefault;
 use std::rc::Rc;
 
-use crate::ast::{DeclKind, Expr, ForInit, FunctionNode, Name, Pos, Stmt};
+use crate::ast::{DeclKind, Expr, ForInit, ForStmt, FunctionNode, Name, Pos, Stmt, TryStmt};
 use crate::bytecode::{CodeTemplate, Constant, Handler, Instr, Reg};
 use crate::error::{InterruptReason, SourceError, SourceErrorKind};
 use crate::heap::{Atom, AtomTable};
@@ -56,15 +56,15 @@ fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
         Stmt::While(_, body) | Stmt::DoWhile(body, _) | Stmt::Labeled(_, body) => {
             collect_var_names_stmt(body, out);
         }
-        Stmt::For { init, body, .. } => {
-            if let Some(ForInit::Decl(DeclKind::Var, declarators)) = init {
+        Stmt::For(node) => {
+            if let Some(ForInit::Decl(DeclKind::Var, declarators)) = &node.init {
                 out.extend(declarators.iter().map(|d| (Rc::clone(&d.name), d.pos)));
             }
-            collect_var_names_stmt(body, out);
+            collect_var_names_stmt(&node.body, out);
         }
-        Stmt::Try { block, handler, .. } => {
-            collect_var_names(block, out);
-            collect_var_names(handler, out);
+        Stmt::Try(node) => {
+            collect_var_names(&node.block, out);
+            collect_var_names(&node.handler, out);
         }
         _ => {}
     }
@@ -144,12 +144,13 @@ impl FreeNames<'_> {
                 self.expr(test);
                 self.stmt(body);
             }
-            Stmt::For {
-                init,
-                test,
-                update,
-                body,
-            } => {
+            Stmt::For(node) => {
+                let ForStmt {
+                    init,
+                    test,
+                    update,
+                    body,
+                } = &**node;
                 let names = match init {
                     Some(ForInit::Decl(DeclKind::Let | DeclKind::Const, declarators)) => {
                         declarators.iter().map(|d| Rc::clone(&d.name)).collect()
@@ -182,11 +183,12 @@ impl FreeNames<'_> {
                     self.expr(value);
                 }
             }
-            Stmt::Try {
-                block,
-                param,
-                handler,
-            } => {
+            Stmt::Try(node) => {
+                let TryStmt {
+                    block,
+                    param,
+                    handler,
+                } = &**node;
                 self.stmts(block);
                 self.scopes
                     .push(param.iter().map(|(name, _)| Rc::clone(name)).collect());
@@ -282,12 +284,13 @@ fn captured_names(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) -> Nam
                     self.expr(test);
                     self.stmt(body);
                 }
-                Stmt::For {
-                    init,
-                    test,
-                    update,
-                    body,
-                } => {
+                Stmt::For(node) => {
+                    let ForStmt {
+                        init,
+                        test,
+                        update,
+                        body,
+                    } = &**node;
                     match init {
                         Some(ForInit::Decl(_, declarators)) => {
                             for d in declarators {
@@ -308,9 +311,9 @@ fn captured_names(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) -> Nam
                     self.stmt(body);
                 }
                 Stmt::Return(Some(e)) => self.expr(e),
-                Stmt::Try { block, handler, .. } => {
-                    block.iter().for_each(|s| self.stmt(s));
-                    handler.iter().for_each(|s| self.stmt(s));
+                Stmt::Try(node) => {
+                    node.block.iter().for_each(|s| self.stmt(s));
+                    node.handler.iter().for_each(|s| self.stmt(s));
                 }
                 Stmt::Function(function) => self.function(function),
                 Stmt::Labeled(_, body) => self.stmt(body),

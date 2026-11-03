@@ -89,8 +89,20 @@ pub enum Expr {
     Sequence(Vec<Expr>),
     Member(Box<Expr>, Name),
     Index(Box<Expr>, Box<Expr>),
-    Call(Box<Expr>, Vec<Expr>, Pos),
-    New(Box<Expr>, Vec<Expr>, Pos),
+    Call(Box<CallExpr>),
+    New(Box<CallExpr>),
+}
+
+// Syntax-tree size bounds the peak memory of compiling a script; large variants are boxed.
+const _: () = assert!(core::mem::size_of::<Expr>() <= 32);
+const _: () = assert!(core::mem::size_of::<Stmt>() <= 48);
+
+/// Callee and arguments of a call or `new`, boxed so they do not widen every `Expr`.
+#[derive(Debug)]
+pub struct CallExpr {
+    pub callee: Expr,
+    pub args: Vec<Expr>,
+    pub pos: Pos,
 }
 
 impl Expr {
@@ -128,9 +140,9 @@ impl Expr {
                 out.push(object);
                 out.push(key);
             }
-            Self::Call(callee, args, _) | Self::New(callee, args, _) => {
-                out.push(callee);
-                out.extend(args.iter());
+            Self::Call(call) | Self::New(call) => {
+                out.push(&call.callee);
+                out.extend(call.args.iter());
             }
             Self::Number(_)
             | Self::Str(_)
@@ -192,9 +204,9 @@ impl Expr {
                 take(object);
                 take(key);
             }
-            Self::Call(callee, args, _) | Self::New(callee, args, _) => {
-                take(callee);
-                args.iter_mut().for_each(take);
+            Self::Call(call) | Self::New(call) => {
+                take(&mut call.callee);
+                call.args.iter_mut().for_each(take);
             }
             Self::Number(_)
             | Self::Str(_)
@@ -251,24 +263,31 @@ pub enum Stmt {
     If(Expr, Box<Stmt>, Option<Box<Stmt>>),
     While(Expr, Box<Stmt>),
     DoWhile(Box<Stmt>, Expr),
-    For {
-        init: Option<ForInit>,
-        test: Option<Expr>,
-        update: Option<Expr>,
-        body: Box<Stmt>,
-    },
+    For(Box<ForStmt>),
     Return(Option<Expr>),
     Break(Option<Name>, Pos),
     Continue(Option<Name>, Pos),
     Throw(Expr),
-    Try {
-        block: Vec<Stmt>,
-        param: Option<(Name, Pos)>,
-        handler: Vec<Stmt>,
-    },
+    Try(Box<TryStmt>),
     Function(Rc<FunctionNode>),
     Labeled(Name, Box<Stmt>),
     Empty,
+}
+
+/// The rare large statements are boxed so they do not widen every `Stmt`.
+#[derive(Debug)]
+pub struct ForStmt {
+    pub init: Option<ForInit>,
+    pub test: Option<Expr>,
+    pub update: Option<Expr>,
+    pub body: Stmt,
+}
+
+#[derive(Debug)]
+pub struct TryStmt {
+    pub block: Vec<Stmt>,
+    pub param: Option<(Name, Pos)>,
+    pub handler: Vec<Stmt>,
 }
 
 #[derive(Debug)]

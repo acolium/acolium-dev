@@ -7,8 +7,8 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use crate::ast::{
-    BinOp, DeclKind, Declarator, Expr, ForInit, FunctionNode, LogicOp, Name, Pos, PropKey, Stmt,
-    UnaryOp,
+    BinOp, CallExpr, DeclKind, Declarator, Expr, ForInit, ForStmt, FunctionNode, LogicOp, Name,
+    Pos, PropKey, Stmt, TryStmt, UnaryOp,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, Tok, Token};
@@ -617,12 +617,12 @@ impl<'a> Parser<'a> {
         };
         self.expect_punct(P::RParen, "expected ')' in for")?;
         let body = self.loop_body()?;
-        Ok(Stmt::For {
+        Ok(Stmt::For(Box::new(ForStmt {
             init,
             test,
             update,
-            body: Box::new(body),
-        })
+            body,
+        })))
     }
 
     fn try_statement(&mut self) -> PResult<Stmt> {
@@ -649,11 +649,11 @@ impl<'a> Parser<'a> {
         if self.at_kw(Kw::Finally) {
             return Err(self.unsupported("finally blocks"));
         }
-        Ok(Stmt::Try {
+        Ok(Stmt::Try(Box::new(TryStmt {
             block,
             param,
             handler,
-        })
+        })))
     }
 
     fn function_body(&mut self) -> PResult<Vec<Stmt>> {
@@ -978,7 +978,7 @@ impl<'a> Parser<'a> {
             } else {
                 Vec::new()
             };
-            Expr::New(Box::new(callee), args, pos)
+            Expr::New(Box::new(CallExpr { callee, args, pos }))
         } else {
             self.primary()?
         };
@@ -998,7 +998,11 @@ impl<'a> Parser<'a> {
                 Tok::Punct(P::LParen) => {
                     let pos = self.pos();
                     let args = self.arguments()?;
-                    expr = Expr::Call(Box::new(expr), args, pos);
+                    expr = Expr::Call(Box::new(CallExpr {
+                        callee: expr,
+                        args,
+                        pos,
+                    }));
                 }
                 Tok::Punct(P::QuestionDot) => return Err(self.unsupported("optional chaining")),
                 Tok::Punct(P::Backtick) => return Err(self.unsupported("tagged templates")),
@@ -1018,7 +1022,7 @@ impl<'a> Parser<'a> {
             } else {
                 Vec::new()
             };
-            Expr::New(Box::new(callee), args, pos)
+            Expr::New(Box::new(CallExpr { callee, args, pos }))
         } else {
             self.primary()?
         };

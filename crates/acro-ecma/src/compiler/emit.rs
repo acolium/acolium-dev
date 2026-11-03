@@ -288,12 +288,12 @@ impl Compiler<'_> {
                 self.pop_jump_context(continue_pc, end);
                 Ok(())
             }
-            Stmt::For {
-                init,
-                test,
-                update,
-                body,
-            } => self.for_loop(init.as_ref(), test.as_ref(), update.as_ref(), body),
+            Stmt::For(node) => self.for_loop(
+                node.init.as_ref(),
+                node.test.as_ref(),
+                node.update.as_ref(),
+                &node.body,
+            ),
             Stmt::Return(value) => {
                 match value {
                     Some(value) => self.expr(value)?,
@@ -311,17 +311,13 @@ impl Compiler<'_> {
                 self.emit(Instr::Throw);
                 Ok(())
             }
-            Stmt::Try {
-                block,
-                param,
-                handler,
-            } => self.try_catch(block, param.as_ref(), handler),
+            Stmt::Try(node) => self.try_catch(&node.block, node.param.as_ref(), &node.handler),
             Stmt::Function(_) | Stmt::Empty => Ok(()),
             Stmt::Labeled(name, body) => {
                 self.f().pending_labels.push(Rc::clone(name));
                 if matches!(
                     &**body,
-                    Stmt::While(..) | Stmt::DoWhile(..) | Stmt::For { .. } | Stmt::Labeled(..)
+                    Stmt::While(..) | Stmt::DoWhile(..) | Stmt::For(_) | Stmt::Labeled(..)
                 ) {
                     self.stmt(body)
                 } else {
@@ -712,8 +708,8 @@ impl Compiler<'_> {
                     self.release(reg);
                 }
             }
-            Expr::Call(callee, args, pos) => self.call(callee, args, *pos, false)?,
-            Expr::New(callee, args, pos) => self.call(callee, args, *pos, true)?,
+            Expr::Call(call) => self.call(&call.callee, &call.args, call.pos, false)?,
+            Expr::New(call) => self.call(&call.callee, &call.args, call.pos, true)?,
         }
         Ok(())
     }
