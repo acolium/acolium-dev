@@ -187,6 +187,7 @@ const PROGRAMS: &[&str] = &[
     "[[1, 2, 3, 4].find(x => x > 2), [1, 2, 3, 4].findIndex(x => x > 2), [1, 2, 3, 4].findLast(x => x < 3), [1, 2, 3, 4].findLastIndex(x => x < 3)].join()",
     "[1, 2].concat(3, [4, [5]]).join('|') + ':' + [1, 2, 3, 4].slice(1, -1).join() + ':' + [1, 2, 3].fill(7, 1).join()",
     "[Array.of(4, 5).join(), Array.of().length, Object.prototype.isPrototypeOf.call(Array.prototype, []), Object.prototype.isPrototypeOf(1)].join()",
+    "[[1, , 3].length, [, ].length, [1, , ].length, [, , ].length, [, 1].join('|'), [1, , 3].indexOf(undefined), [1, , 3].includes(undefined)].join()",
 ];
 
 #[test]

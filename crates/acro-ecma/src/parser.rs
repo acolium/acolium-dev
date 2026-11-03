@@ -1168,8 +1168,10 @@ impl<'a> Parser<'a> {
         self.advance();
         let mut items = Vec::new();
         while !self.at_punct(P::RBracket) {
-            if self.at_punct(P::Comma) {
-                return Err(self.unsupported("array holes"));
+            // A comma where an element belongs is an elision, which leaves a hole.
+            if self.eat_punct(P::Comma) {
+                items.push(Expr::Hole);
+                continue;
             }
             if self.at_punct(P::Ellipsis) {
                 return Err(self.unsupported("spread elements"));

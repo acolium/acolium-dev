@@ -70,6 +70,8 @@ pub enum Expr {
     This(Pos),
     Ident(Name, Pos),
     Array(Vec<Expr>),
+    /// An elision in an array literal, which creates a hole rather than an element.
+    Hole,
     Object(Vec<(PropKey, Expr)>),
     Function(Rc<FunctionNode>),
     Unary(UnaryOp, Box<Expr>),
@@ -150,6 +152,7 @@ impl Expr {
             | Self::Null
             | Self::This(_)
             | Self::Ident(..)
+            | Self::Hole
             | Self::Function(_) => {}
         }
     }
@@ -214,6 +217,7 @@ impl Expr {
             | Self::Null
             | Self::This(_)
             | Self::Ident(..)
+            | Self::Hole
             | Self::Function(_) => {}
         }
     }

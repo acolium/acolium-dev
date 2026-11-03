@@ -124,6 +124,18 @@ fn math_functions_follow_ieee_and_int32_rules() {
 }
 
 #[test]
+fn array_literal_elisions_create_holes() {
+    assert_eq!(text("[1, , 3].length"), "3");
+    assert_eq!(text("[, ].length"), "1");
+    assert_eq!(text("[1, , ].length"), "2");
+    assert_eq!(text("[, , ].length"), "2");
+    assert_eq!(text("[, 1].join('|')"), "|1");
+    assert_eq!(text("[1, , 3].indexOf(undefined)"), "-1");
+    assert_eq!(text("[1, , 3].includes(undefined)"), "true");
+    assert_eq!(text("[1, , 3].join('-')"), "1--3");
+}
+
+#[test]
 fn array_search_callback_copy_and_fill_methods() {
     assert_eq!(text("[1, 2, 3, 2].lastIndexOf(2)"), "3");
     assert_eq!(text("[1, 2, 3].lastIndexOf(3, -2)"), "-1");

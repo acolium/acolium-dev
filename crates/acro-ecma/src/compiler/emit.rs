@@ -685,6 +685,9 @@ impl Compiler<'_> {
             }
             Expr::This(pos) => self.load_name(THIS, *pos)?,
             Expr::Ident(name, pos) => self.load_name(name, *pos)?,
+            Expr::Hole => {
+                self.emit(Instr::LdaHole);
+            }
             Expr::Array(items) => {
                 let count = u16::try_from(items.len()).map_err(|_| too_large(ORIGIN))?;
                 let start = self.temps(count, ORIGIN)?;
