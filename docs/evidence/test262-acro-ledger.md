@@ -32,21 +32,23 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
-| `test/built-ins/Boolean` | 51 | 50 | 27 | `new Boolean` wrappers (TypeError), `for-of`, `Symbol`. |
-| `test/language/statements/switch` | 111 | 108 | 24 | Async functions, generators and classes (Unsupported). |
-| `test/built-ins/Math` | 327 | 327 | 212 | `Math.random` and `Math.f16round` missing. |
-| `test/built-ins/Array` | 3083 | 3067 | 623 | `Symbol` and `for-of`, generic receivers, missing methods. |
-| `test/built-ins/Object` | 3411 | 3410 | 2068 | `Symbol`, `Date`, `RegExp`, `Proxy`, `JSON`, `freeze`/`seal` (no extensibility flag). |
-| `test/built-ins/String` | 1223 | 1220 | 484 | Regular expressions (`match`, `replace`, `split`), `Symbol`, `new String` wrappers. |
+| `test/built-ins/Boolean` | 51 | 50 | 37 | Built-in functions lack `name` and `length`, `Number.POSITIVE_INFINITY` and other Number constants are missing, `Symbol`, `eval`. |
+| `test/language/statements/switch` | 111 | 108 | 25 | Async functions, generators and classes (Unsupported), `eval`. |
+| `test/built-ins/Math` | 327 | 327 | 212 | `Math.random` and `Math.f16round` missing. Built-in functions lack `name` and `length`. |
+| `test/built-ins/Array` | 3083 | 3067 | 640 | `forEach`, `map`, `filter`, `reduce`, `some`, `every`, `splice`, `reverse`, `sort`, `shift`, `unshift`, `flat` and `Array.from` missing. `Symbol`, `for-of`. |
+| `test/built-ins/Object` | 3411 | 3410 | 2258 | `Symbol`, `Date`, `RegExp`, `JSON`, `Proxy`, `Reflect`, `freeze`/`seal`/`preventExtensions` (no extensibility flag). |
+| `test/built-ins/String` | 1223 | 1220 | 610 | Regular expressions (literals and `match`, `replace`, `split`), `Symbol`. Built-in functions lack `name` and `length`. |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 3438, parity gap 4744.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 3782, parity gap 4400.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 3438 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 3782 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
 
 Five `defineProperties` tests (`15.2.3.7-6-a-119`, `-158`, `-160`, `-184`, `-185`) had passed only because `Object.defineProperties` was missing; they now pass for the right reason, after array `length` gained a writability flag.
 
 Blocker counts in the `Object` subset, from the ledger's error messages (current run):
 
-- `Unsupported: for-in and for-of loops` (1116): the largest single blocker, and the next target. `for-in` needs no `Symbol`.
-- `TypeError: value is not a function` (580): missing built-ins, such as `Object.create`, `Object.getPrototypeOf` and `Object.freeze`.
-- `TypeError: value is not a constructor` (117), and missing globals `Date` (92), `Symbol` (69), `arguments` (54), `RegExp` (51), `Proxy` (39), `JSON` (36), `Function` (33).
+- `TypeError: value is not a function` (276): missing built-ins. The extensibility group is among them (`Object.preventExtensions`, `freeze`, `seal`, `isExtensible`, `isFrozen`, `isSealed`), along with `Object.fromEntries`.
+- Missing globals: `Date` (111), `Symbol` (74), `RegExp` (65), `JSON` (47), `Proxy` (40), `Reflect` (5).
+- `Unsupported: accessor and async methods` (36), `Unsupported: BigInt literals` (6), `Unsupported: finally blocks` (5), and `Unsupported: for-in and for-of loops` (5, all for-of, since for-in is implemented).
+
+Across the six subsets, `TypeError: value is not a function` (1253 tests) and `Cannot read properties of undefined (reading 'call')` (721, 719 of them in `Array`) are the largest blockers. The second comes from calling a missing `Array.prototype` method with `.call`. Those missing methods are the next target.
