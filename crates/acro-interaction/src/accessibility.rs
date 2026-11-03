@@ -13,6 +13,30 @@ const MAX_SCENE_ITEMS_SCANNED: usize = 65_536;
 const MAX_DOCUMENT_NODES_SCANNED: usize = 65_536;
 const MAX_NAME_SOURCE_NODES_SCANNED: usize = 65_536;
 const MAX_ACCESSIBILITY_NAME_BYTES_PER_ITEM: usize = 1_024;
+const GLOBAL_ARIA_ATTRIBUTES: [&str; 22] = [
+    "aria-atomic",
+    "aria-busy",
+    "aria-controls",
+    "aria-current",
+    "aria-describedby",
+    "aria-description",
+    "aria-details",
+    "aria-disabled",
+    "aria-dropeffect",
+    "aria-errormessage",
+    "aria-flowto",
+    "aria-grabbed",
+    "aria-haspopup",
+    "aria-hidden",
+    "aria-invalid",
+    "aria-keyshortcuts",
+    "aria-label",
+    "aria-labelledby",
+    "aria-live",
+    "aria-owns",
+    "aria-relevant",
+    "aria-roledescription",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessibilityRole {
@@ -22,6 +46,7 @@ pub enum AccessibilityRole {
     Radio,
     Textbox,
     Combobox,
+    Listbox,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,18 +231,47 @@ pub fn accessibility_snapshot(
         let Some((role, selected_index)) = role else {
             continue;
         };
-        if let Some(NodeKind::Element(element)) = document.node(node).map(|node| node.kind())
-            && let Some(role_override) =
+        let role_override = match document.node(node).map(|node| node.kind()) {
+            Some(NodeKind::Element(element)) => {
                 attribute(element, "role").filter(|value| !value.trim().is_empty())
-        {
-            let role_override = role_override.trim();
-            if role_override.eq_ignore_ascii_case("none")
-                || role_override.eq_ignore_ascii_case("presentation")
-            {
-                continue;
             }
-            if !role_override.eq_ignore_ascii_case(accessibility_role_name(role)) {
-                snapshot.has_unsupported_role_override = true;
+            _ => None,
+        };
+        let presentational_role = role_override.is_some_and(|value| {
+            value.trim().eq_ignore_ascii_case("none")
+                || value.trim().eq_ignore_ascii_case("presentation")
+        });
+        if let Some(role_override) = role_override
+            && !presentational_role
+            && !role_override
+                .trim()
+                .eq_ignore_ascii_case(accessibility_role_name(role))
+        {
+            snapshot.has_unsupported_role_override = true;
+            continue;
+        }
+
+        let disabled = if matches!(role, AccessibilityRole::Link) {
+            None
+        } else {
+            supported_control_disabled(
+                document,
+                node,
+                &control_relations.first_legend_by_fieldset,
+                &mut disabled_ancestor_budget,
+            )
+        };
+        if disabled.is_none() && !matches!(role, AccessibilityRole::Link) {
+            snapshot.truncated = true;
+        }
+        if presentational_role
+            && let Some(NodeKind::Element(element)) = document.node(node).map(|node| node.kind())
+        {
+            let has_global_aria_property = has_global_aria_property(element);
+            let is_focusable = matches!(role, AccessibilityRole::Link)
+                || disabled != Some(true)
+                || attribute(element, "tabindex").is_some();
+            if !is_focusable && !has_global_aria_property {
                 continue;
             }
         }
@@ -255,20 +309,6 @@ pub fn accessibility_snapshot(
             }
         };
 
-        let disabled = if matches!(role, AccessibilityRole::Link) {
-            None
-        } else {
-            supported_control_disabled(
-                document,
-                node,
-                &control_relations.first_legend_by_fieldset,
-                &mut disabled_ancestor_budget,
-            )
-        };
-        if disabled.is_none() && !matches!(role, AccessibilityRole::Link) {
-            snapshot.truncated = true;
-        }
-
         snapshot.items.push(AccessibilityItem {
             node,
             role,
@@ -291,6 +331,7 @@ const fn accessibility_role_name(role: AccessibilityRole) -> &'static str {
         AccessibilityRole::Radio => "radio",
         AccessibilityRole::Textbox => "textbox",
         AccessibilityRole::Combobox => "combobox",
+        AccessibilityRole::Listbox => "listbox",
     }
 }
 
@@ -489,9 +530,14 @@ fn control_role(document: &Document, node: NodeId) -> Option<(AccessibilityRole,
         return Some((AccessibilityRole::Textbox, None));
     }
     if element.tag_name.eq_ignore_ascii_case("select") {
-        return document
-            .select_selected_index(node)
-            .map(|index| (AccessibilityRole::Combobox, Some(index)));
+        let is_listbox = document.select_is_listbox(node)?;
+        let selected_index = document.select_selected_index(node)?;
+        let role = if is_listbox {
+            AccessibilityRole::Listbox
+        } else {
+            AccessibilityRole::Combobox
+        };
+        return Some((role, Some(selected_index)));
     }
     if !element.tag_name.eq_ignore_ascii_case("input") {
         return None;
@@ -726,6 +772,14 @@ fn attribute<'a>(element: &'a ElementData, name: &str) -> Option<&'a str> {
         .map(|attribute| attribute.value.as_ref())
 }
 
+fn has_global_aria_property(element: &ElementData) -> bool {
+    element.attributes.iter().any(|attribute| {
+        GLOBAL_ARIA_ATTRIBUTES
+            .iter()
+            .any(|name| attribute.name.eq_ignore_ascii_case(name))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -929,6 +983,48 @@ mod tests {
         scene.replace(&display);
         let stale_focus = accessibility_snapshot(&scene, &document, Some(focus));
         assert!(stale_focus.items().iter().all(|item| !item.focused));
+    }
+
+    #[test]
+    fn listbox_selects_and_focusable_presentational_controls_keep_native_roles() {
+        let document = acro_html::parse(
+            "<html><body><a id='link' href='/go' role='presentation' aria-label='Go link'>Go</a><input id='check' type='checkbox' role='none'><button id='disabled' disabled role='presentation' aria-label='Disabled action'></button><button id='hidden' disabled role='presentation' aria-level='2'>Hidden semantics</button><select id='list' size='2' aria-label='Visible list'><option>One</option><option selected>Two</option></select></body></html>",
+        )
+        .unwrap();
+        let link = element(&document, "a", "link");
+        let checkbox = element(&document, "input", "check");
+        let disabled_button = element(&document, "button", "disabled");
+        let listbox = element(&document, "select", "list");
+        assert_eq!(document.select_is_listbox(listbox), Some(true));
+
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            link_hit_regions: vec![LinkHitRegion {
+                target_node: link,
+                rect: Rect::new(0.0, 0.0, 100.0, 16.0),
+                clip_rect: None,
+                target: Arc::from("/go"),
+            }],
+            hit_test_items: vec![
+                box_hit(checkbox),
+                box_hit(disabled_button),
+                box_hit(listbox),
+            ],
+            ..DisplayList::default()
+        });
+
+        let snapshot = accessibility_snapshot(&scene, &document, None);
+        assert_eq!(snapshot.items().len(), 4);
+        assert_eq!(snapshot.items()[0].role, AccessibilityRole::Link);
+        assert_eq!(snapshot.name(0), Some("Go link"));
+        assert_eq!(snapshot.items()[1].role, AccessibilityRole::Checkbox);
+        assert_eq!(snapshot.items()[2].role, AccessibilityRole::Button);
+        assert_eq!(snapshot.name(2), Some("Disabled action"));
+        assert_eq!(snapshot.items()[2].disabled, Some(true));
+        assert_eq!(snapshot.items()[3].role, AccessibilityRole::Listbox);
+        assert_eq!(snapshot.name(3), Some("Visible list"));
+        assert_eq!(snapshot.items()[3].selected_index, Some(1));
+        assert!(!snapshot.has_unsupported_role_override());
     }
 
     #[test]
