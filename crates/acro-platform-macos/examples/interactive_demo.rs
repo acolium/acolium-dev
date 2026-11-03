@@ -19133,6 +19133,36 @@ mod demo {
                     ..
                 }
             ));
+            let settle_dispatch_id = u64::MAX;
+            assert_eq!(
+                application.page_worker.as_ref().unwrap().worker.submit(
+                    BrowserTask::new(
+                        generation,
+                        BrowserTaskEvent::PointerMove {
+                            target: checkbox,
+                            client_position: Point::new(0.0, 0.0),
+                            primary_button_pressed: false,
+                        },
+                    )
+                    .with_dispatch_result_id(settle_dispatch_id),
+                ),
+                PageWorkerSubmitOutcome::Queued
+            );
+            let mut worker_settled = false;
+            while !worker_settled {
+                update_receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("the worker publishes the settling dispatch result");
+                application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .take_dispatch_results(|result| {
+                        worker_settled |=
+                            result.task.dispatch_result_id() == Some(settle_dispatch_id);
+                    });
+            }
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown {
