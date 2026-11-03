@@ -183,6 +183,10 @@ const PROGRAMS: &[&str] = &[
     "[Math.clz32(0), Math.clz32(1), Math.clz32(-1), Math.imul(0xffffffff, 5), Math.imul(3, 4)].join()",
     "[Math.fround(5.5), Math.fround(5.05) === 5.05, Math.fround(NaN)].join()",
     "[Math.atan2(0, -0), Math.cbrt(27), Math.log2(8), Math.log10(1000)].join()",
+    "[[1, 2, 3, 2].lastIndexOf(2), [1, 2, 3].lastIndexOf(3, -2), [1, 2, 3].lastIndexOf(1, -3), [NaN].lastIndexOf(NaN)].join()",
+    "[[1, 2, 3, 4].find(x => x > 2), [1, 2, 3, 4].findIndex(x => x > 2), [1, 2, 3, 4].findLast(x => x < 3), [1, 2, 3, 4].findLastIndex(x => x < 3)].join()",
+    "[1, 2].concat(3, [4, [5]]).join('|') + ':' + [1, 2, 3, 4].slice(1, -1).join() + ':' + [1, 2, 3].fill(7, 1).join()",
+    "[Array.of(4, 5).join(), Array.of().length, Object.prototype.isPrototypeOf.call(Array.prototype, []), Object.prototype.isPrototypeOf(1)].join()",
 ];
 
 #[test]

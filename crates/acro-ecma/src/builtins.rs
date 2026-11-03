@@ -87,9 +87,20 @@ enum Native {
     MathFround,
     MathImul,
     MathClz32,
+    ArrayConcat,
+    ArraySlice,
+    ArrayLastIndexOf,
+    ArrayFind,
+    ArrayFindIndex,
+    ArrayFindLast,
+    ArrayFindLastIndex,
+    ArrayFill,
+    ArrayOf,
+    ObjectIsPrototypeOf,
+    ObjectToLocaleString,
 }
 
-const ALL: [Native; 78] = [
+const ALL: [Native; 89] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -168,6 +179,17 @@ const ALL: [Native; 78] = [
     Native::MathFround,
     Native::MathImul,
     Native::MathClz32,
+    Native::ArrayConcat,
+    Native::ArraySlice,
+    Native::ArrayLastIndexOf,
+    Native::ArrayFind,
+    Native::ArrayFindIndex,
+    Native::ArrayFindLast,
+    Native::ArrayFindLastIndex,
+    Native::ArrayFill,
+    Native::ArrayOf,
+    Native::ObjectIsPrototypeOf,
+    Native::ObjectToLocaleString,
 ];
 
 const _: () = {
@@ -256,6 +278,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(object_proto, "toString", Native::ObjectToString)?;
     b.method(object_proto, "valueOf", Native::ObjectValueOf)?;
     b.method(object_proto, "hasOwnProperty", Native::ObjectHasOwnProperty)?;
+    b.method(object_proto, "isPrototypeOf", Native::ObjectIsPrototypeOf)?;
+    b.method(object_proto, "toLocaleString", Native::ObjectToLocaleString)?;
     b.method(function_proto, "call", Native::FunctionCall)?;
     b.method(function_proto, "apply", Native::FunctionApply)?;
 
@@ -267,6 +291,15 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(array_proto, "indexOf", Native::ArrayIndexOf)?;
     b.method(array_proto, "includes", Native::ArrayIncludes)?;
     b.method(array_proto, "at", Native::ArrayAt)?;
+    b.method(array_proto, "concat", Native::ArrayConcat)?;
+    b.method(array_proto, "slice", Native::ArraySlice)?;
+    b.method(array_proto, "lastIndexOf", Native::ArrayLastIndexOf)?;
+    b.method(array_proto, "find", Native::ArrayFind)?;
+    b.method(array_proto, "findIndex", Native::ArrayFindIndex)?;
+    b.method(array_proto, "findLast", Native::ArrayFindLast)?;
+    b.method(array_proto, "findLastIndex", Native::ArrayFindLastIndex)?;
+    b.method(array_proto, "fill", Native::ArrayFill)?;
+    b.method(array_ctor, "of", Native::ArrayOf)?;
     // Array.prototype.toString looks up the current `join` method on each call.
     b.method(array_proto, "toString", Native::ArrayToString)?;
 
@@ -463,6 +496,103 @@ fn this_string(vm: &mut Vm, this: Value) -> VmResult<JsStr> {
         ));
     }
     vm.coerce_js_string(this)
+}
+
+/// The length of an array-like receiver, limited to indices the element store can address.
+fn array_index_length(vm: &mut Vm, receiver: Value) -> VmResult<u32> {
+    let length = array_like_length(vm, receiver)?;
+    u32::try_from(length).map_err(|_| vm.throw_error(ErrorKind::Range, "Invalid array length"))
+}
+
+/// Reads `receiver[index]` if the index is present, as an own element or through the prototype.
+fn present_element(vm: &mut Vm, receiver: Value, index: u32) -> VmResult<Option<Value>> {
+    if let Some(object) = receiver.as_object() {
+        let record = *vm.heap.object(object)?;
+        if let Some(value) = vm.heap.element(&record, index)? {
+            return Ok(Some(value));
+        }
+    }
+    if vm
+        .has_property_op(Value::number(f64::from(index)), receiver)?
+        .as_bool()
+        != Some(true)
+    {
+        return Ok(None);
+    }
+    vm.get_by_key(receiver, Key::Index(index)).map(Some)
+}
+
+/// The element count of `value` when it is an Array, which is what concat spreads.
+fn spread_length(vm: &mut Vm, value: Value) -> VmResult<Option<u32>> {
+    match value.as_object() {
+        Some(object) => {
+            let record = vm.heap.object(object)?;
+            Ok((record.kind == Kind::Array).then(|| Heap::element_len(record)))
+        }
+        None => Ok(None),
+    }
+}
+
+fn new_array(vm: &mut Vm) -> VmResult<ObjRef> {
+    let proto = Value::object(vm.realm.array_proto);
+    vm.heap.alloc_object(proto, Kind::Array).map_err(Exn::from)
+}
+
+/// Stores `value` at `index` of a new array. The element store rejects `u32::MAX`.
+fn store_element(vm: &mut Vm, array: ObjRef, index: u32, value: Value) -> VmResult<()> {
+    if index == u32::MAX || !vm.heap.set_element(array, index, value)? {
+        return Err(vm.throw_error(ErrorKind::Range, "Invalid array length"));
+    }
+    Ok(())
+}
+
+/// Sets the length of `array` to `length` when the last indices were skipped as holes.
+fn extend_length(vm: &mut Vm, array: ObjRef, length: u32) -> VmResult<()> {
+    if length > 0 && Heap::element_len(vm.heap.object(array)?) < length {
+        store_element(vm, array, length - 1, Value::HOLE)?;
+    }
+    Ok(())
+}
+
+/// Shared body of find, findIndex, findLast and findLastIndex.
+fn array_find(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    reverse: bool,
+    want_index: bool,
+) -> VmResult<Value> {
+    let length = array_index_length(vm, this)?;
+    let predicate = arg(args, 0);
+    if !vm.is_callable(predicate) {
+        return Err(vm.throw_error(ErrorKind::Type, "predicate is not a function"));
+    }
+    let this_arg = arg(args, 1);
+    let mut work = Work::new();
+    for step in 0..length {
+        let index = if reverse { length - 1 - step } else { step };
+        work.add(vm, 1)?;
+        let value = vm.get_by_key(this, Key::Index(index))?;
+        let verdict = vm.call_value(
+            predicate,
+            this_arg,
+            &[value, Value::number(f64::from(index)), this],
+        )?;
+        if vm.to_boolean(verdict)? {
+            work.finish(vm)?;
+            return Ok(if want_index {
+                Value::number(f64::from(index))
+            } else {
+                value
+            });
+        }
+    }
+    work.finish(vm)?;
+    Ok(if want_index {
+        Value::number(-1.0)
+    } else {
+        Value::UNDEFINED
+    })
 }
 
 fn this_array(vm: &mut Vm, this: Value) -> VmResult<ObjRef> {
@@ -1287,6 +1417,168 @@ pub fn call_native(
         Native::MathClz32 => {
             let bits = crate::string::to_uint32(number_arg(vm, args, 0)?);
             Ok(Value::number(f64::from(bits.leading_zeros())))
+        }
+        Native::ArrayConcat => {
+            let result = new_array(vm)?;
+            let mut count = 0u32;
+            let mut work = Work::new();
+            for item in core::iter::once(this).chain(args.iter().copied()) {
+                match spread_length(vm, item)? {
+                    Some(length) => {
+                        if count.checked_add(length).is_none_or(|end| end == u32::MAX) {
+                            return Err(vm.throw_error(ErrorKind::Range, "Invalid array length"));
+                        }
+                        for index in 0..length {
+                            work.add(vm, 1)?;
+                            if let Some(value) = present_element(vm, item, index)? {
+                                store_element(vm, result, count, value)?;
+                            }
+                            count += 1;
+                        }
+                    }
+                    None => {
+                        store_element(vm, result, count, item)?;
+                        count += 1;
+                    }
+                }
+            }
+            extend_length(vm, result, count)?;
+            work.finish(vm)?;
+            Ok(Value::object(result))
+        }
+        Native::ArraySlice => {
+            let length = array_index_length(vm, this)?;
+            let start = relative_index(number_arg(vm, args, 0)?, length as usize) as u32;
+            let end = if arg(args, 1) == Value::UNDEFINED {
+                length
+            } else {
+                relative_index(number_arg(vm, args, 1)?, length as usize) as u32
+            };
+            let result = new_array(vm)?;
+            let mut count = 0u32;
+            let mut work = Work::new();
+            for index in start..end.max(start) {
+                work.add(vm, 1)?;
+                if let Some(value) = present_element(vm, this, index)? {
+                    store_element(vm, result, count, value)?;
+                }
+                count += 1;
+            }
+            extend_length(vm, result, count)?;
+            work.finish(vm)?;
+            Ok(Value::object(result))
+        }
+        Native::ArrayLastIndexOf => {
+            let length = array_index_length(vm, this)?;
+            if length == 0 {
+                return Ok(Value::number(-1.0));
+            }
+            let needle = arg(args, 0);
+            // fromIndex is coerced only when present; NaN means 0, as ToIntegerOrInfinity does.
+            let from = if args.len() > 1 {
+                let value = number_arg(vm, args, 1)?;
+                if value.is_nan() { 0.0 } else { value.trunc() }
+            } else {
+                f64::from(length - 1)
+            };
+            let start = if from >= 0.0 {
+                from.min(f64::from(length - 1))
+            } else {
+                f64::from(length) + from
+            };
+            if start < 0.0 {
+                return Ok(Value::number(-1.0));
+            }
+            let mut index = start as u32;
+            let mut work = Work::new();
+            loop {
+                work.add(vm, 1)?;
+                if let Some(value) = present_element(vm, this, index)? {
+                    if vm.strict_equals(value, needle)? {
+                        work.finish(vm)?;
+                        return Ok(Value::number(f64::from(index)));
+                    }
+                }
+                if index == 0 {
+                    break;
+                }
+                index -= 1;
+            }
+            work.finish(vm)?;
+            Ok(Value::number(-1.0))
+        }
+        Native::ArrayFind => array_find(vm, this, args, false, false),
+        Native::ArrayFindIndex => array_find(vm, this, args, false, true),
+        Native::ArrayFindLast => array_find(vm, this, args, true, false),
+        Native::ArrayFindLastIndex => array_find(vm, this, args, true, true),
+        Native::ArrayFill => {
+            let length = array_index_length(vm, this)?;
+            let start = relative_index(number_arg(vm, args, 1)?, length as usize);
+            let end = if arg(args, 2) == Value::UNDEFINED {
+                length as usize
+            } else {
+                relative_index(number_arg(vm, args, 2)?, length as usize)
+            };
+            let value = arg(args, 0);
+            let mut work = Work::new();
+            for index in start..end {
+                work.add(vm, 1)?;
+                vm.set_keyed(this, Value::number(index as f64), value)?;
+            }
+            work.finish(vm)?;
+            Ok(this)
+        }
+        Native::ArrayOf => {
+            let result = new_array(vm)?;
+            for (index, &value) in args.iter().enumerate() {
+                let index = u32::try_from(index)
+                    .map_err(|_| vm.throw_error(ErrorKind::Range, "Invalid array length"))?;
+                store_element(vm, result, index, value)?;
+            }
+            Ok(Value::object(result))
+        }
+        Native::ObjectIsPrototypeOf => {
+            let Some(mut current) = arg(args, 0).as_object() else {
+                return Ok(Value::FALSE);
+            };
+            if this.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object.prototype.isPrototypeOf called on null or undefined",
+                ));
+            }
+            // A primitive receiver is boxed into a fresh object, which no chain contains.
+            let Some(target) = this.as_object() else {
+                return Ok(Value::FALSE);
+            };
+            let mut work = Work::new();
+            loop {
+                work.add(vm, 1)?;
+                match vm.heap.object(current)?.proto.as_object() {
+                    Some(proto) if proto == target => {
+                        work.finish(vm)?;
+                        return Ok(Value::TRUE);
+                    }
+                    Some(proto) => current = proto,
+                    None => {
+                        work.finish(vm)?;
+                        return Ok(Value::FALSE);
+                    }
+                }
+            }
+        }
+        Native::ObjectToLocaleString => {
+            if this.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object.prototype.toLocaleString called on null or undefined",
+                ));
+            }
+            let to_string = vm.get_named_uncached(this, names::TO_STRING)?;
+            if !vm.is_callable(to_string) {
+                return Err(vm.throw_error(ErrorKind::Type, "toString is not a function"));
+            }
+            vm.call_value(to_string, this, &[])
         }
     }
 }

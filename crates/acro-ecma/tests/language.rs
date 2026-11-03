@@ -124,6 +124,32 @@ fn math_functions_follow_ieee_and_int32_rules() {
 }
 
 #[test]
+fn array_search_callback_copy_and_fill_methods() {
+    assert_eq!(text("[1, 2, 3, 2].lastIndexOf(2)"), "3");
+    assert_eq!(text("[1, 2, 3].lastIndexOf(3, -2)"), "-1");
+    assert_eq!(text("[1, 2, 3].lastIndexOf(1, -3)"), "0");
+    assert_eq!(text("[NaN].lastIndexOf(NaN)"), "-1");
+    assert_eq!(text("[1, 2, 3, 4].find(x => x > 2)"), "3");
+    assert_eq!(text("[1, 2, 3, 4].findIndex(x => x > 2)"), "2");
+    assert_eq!(text("[1, 2, 3, 4].findLast(x => x < 3)"), "2");
+    assert_eq!(text("[1, 2, 3, 4].findLastIndex(x => x < 3)"), "1");
+    assert_eq!(text("[1].findIndex(() => false)"), "-1");
+    assert_eq!(text("[1, 2].concat(3, [4, [5]]).length"), "5");
+    assert_eq!(text("[1, 2].concat(3, [4, [5]]).join('|')"), "1|2|3|4|5");
+    assert_eq!(text("[1, 2, 3, 4].slice(1, -1).join()"), "2,3");
+    assert_eq!(text("[1, 2, 3].slice(-2).join()"), "2,3");
+    assert_eq!(text("[1, 2, 3].fill(7, 1).join()"), "1,7,7");
+    assert_eq!(text("Array.of(4, 5).join()"), "4,5");
+    assert_eq!(text("Array.of().length"), "0");
+    assert_eq!(
+        text("Object.prototype.isPrototypeOf.call(Array.prototype, [])"),
+        "true"
+    );
+    assert_eq!(text("Object.prototype.isPrototypeOf(1)"), "false");
+    assert_eq!(text("({}).toLocaleString()"), "[object Object]");
+}
+
+#[test]
 fn switch_rejects_continue_outside_a_loop() {
     for source in [
         "switch (1) { case 1: continue; }",

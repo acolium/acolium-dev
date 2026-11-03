@@ -32,6 +32,17 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
-| `test/built-ins/Boolean` | 51 | 50 | 18 | Remaining acro-ecma failures: `new Boolean` wrappers (TypeError), `delete` (Unsupported), `for-in`/`for-of` (Unsupported), and missing properties (ReferenceError). |
+| `test/built-ins/Boolean` | 51 | 50 | 18 | `new Boolean` wrappers (TypeError), `delete`, `for-in`/`for-of`, missing properties. |
+| `test/language/statements/switch` | 111 | 108 | 24 | Async functions, generators and classes (Unsupported). |
+| `test/built-ins/Math` | 327 | 327 | 174 | `delete` (Unsupported), `Math.random` and `Math.f16round` missing. |
+| `test/built-ins/Array` | 3083 | 3067 | 483 | `delete` (269), array holes (147), `Symbol` (102), generic receivers (77), for-in/of (72), async (61). |
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline: the 18 Boolean tests acro-ecma passes. Extend it when the pass set grows, and let `--check` guard it.
+Union of the four subsets: 3572 tests, oracle passes 3552, acro-ecma passes 699, parity gap 2853.
+
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 699 paths acro-ecma passes across the four subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
+
+Blocker counts in the Array subset, from the ledger's error messages:
+
+- `TypeError: value is not a function` (1013): missing built-in methods, mostly `Object` and `Object.prototype` reflection and the remaining `Array.prototype` methods.
+- `Cannot read properties of undefined (reading 'call')` (426): `Object.prototype.hasOwnProperty.call` style helper calls against missing members.
+- `delete` (269), array holes (147), `Symbol` (102), `arguments` (39), `Proxy` (25).
