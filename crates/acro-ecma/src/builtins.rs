@@ -120,9 +120,25 @@ enum Native {
     URIErrorCtor,
     BooleanToString,
     BooleanValueOf,
+    StringCharAt,
+    StringConcat,
+    StringLastIndexOf,
+    StringSubstring,
+    StringSubstr,
+    StringToString,
+    StringTrim,
+    StringTrimStart,
+    StringTrimEnd,
+    StringPadStart,
+    StringPadEnd,
+    StringToLowerCase,
+    StringToUpperCase,
+    StringLocaleCompare,
+    StringIsWellFormed,
+    StringToWellFormed,
 }
 
-const ALL: [Native; 108] = [
+const ALL: [Native; 124] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -231,6 +247,22 @@ const ALL: [Native; 108] = [
     Native::URIErrorCtor,
     Native::BooleanToString,
     Native::BooleanValueOf,
+    Native::StringCharAt,
+    Native::StringConcat,
+    Native::StringLastIndexOf,
+    Native::StringSubstring,
+    Native::StringSubstr,
+    Native::StringToString,
+    Native::StringTrim,
+    Native::StringTrimStart,
+    Native::StringTrimEnd,
+    Native::StringPadStart,
+    Native::StringPadEnd,
+    Native::StringToLowerCase,
+    Native::StringToUpperCase,
+    Native::StringLocaleCompare,
+    Native::StringIsWellFormed,
+    Native::StringToWellFormed,
 ];
 
 const _: () = {
@@ -431,6 +463,23 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(string_proto, "indexOf", Native::StringIndexOf)?;
     b.method(string_proto, "slice", Native::StringSlice)?;
     b.method(string_proto, "includes", Native::StringIncludes)?;
+    b.method(string_proto, "charAt", Native::StringCharAt)?;
+    b.method(string_proto, "concat", Native::StringConcat)?;
+    b.method(string_proto, "lastIndexOf", Native::StringLastIndexOf)?;
+    b.method(string_proto, "substring", Native::StringSubstring)?;
+    b.method(string_proto, "substr", Native::StringSubstr)?;
+    b.method(string_proto, "toString", Native::StringToString)?;
+    b.method(string_proto, "valueOf", Native::StringToString)?;
+    b.method(string_proto, "trim", Native::StringTrim)?;
+    b.method(string_proto, "trimStart", Native::StringTrimStart)?;
+    b.method(string_proto, "trimEnd", Native::StringTrimEnd)?;
+    b.method(string_proto, "padStart", Native::StringPadStart)?;
+    b.method(string_proto, "padEnd", Native::StringPadEnd)?;
+    b.method(string_proto, "toLowerCase", Native::StringToLowerCase)?;
+    b.method(string_proto, "toUpperCase", Native::StringToUpperCase)?;
+    b.method(string_proto, "localeCompare", Native::StringLocaleCompare)?;
+    b.method(string_proto, "isWellFormed", Native::StringIsWellFormed)?;
+    b.method(string_proto, "toWellFormed", Native::StringToWellFormed)?;
     b.method(string_proto, "startsWith", Native::StringStartsWith)?;
     b.method(string_proto, "endsWith", Native::StringEndsWith)?;
     b.method(string_proto, "repeat", Native::StringRepeat)?;
@@ -595,6 +644,68 @@ fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
 
 fn number_arg(vm: &mut Vm, args: &[Value], index: usize) -> VmResult<f64> {
     vm.coerce_number(arg(args, index))
+}
+
+/// ToIntegerOrInfinity of an argument, with NaN as zero.
+fn integer_arg(vm: &mut Vm, args: &[Value], index: usize) -> VmResult<f64> {
+    let value = number_arg(vm, args, index)?;
+    Ok(if value.is_nan() { 0.0 } else { value.trunc() })
+}
+
+/// ToIntegerOrInfinity clamped to `[0, length]`.
+fn clamp_integer(value: f64, length: usize) -> usize {
+    let integer = if value.is_nan() { 0.0 } else { value.trunc() };
+    integer.clamp(0.0, length as f64) as usize
+}
+
+/// ToLength: a non-negative integer no larger than 2^53 - 1.
+fn to_length(value: f64) -> usize {
+    let integer = if value.is_nan() { 0.0 } else { value.trunc() };
+    integer.clamp(0.0, 9_007_199_254_740_991.0) as usize
+}
+
+/// The code units of a string, in a buffer that can fail to allocate.
+fn units_of(string: &JsStr) -> VmResult<Vec<u16>> {
+    let mut units = Vec::new();
+    push_string_units(&mut units, string)?;
+    Ok(units)
+}
+
+fn push_string_units(units: &mut Vec<u16>, string: &JsStr) -> VmResult<()> {
+    units
+        .try_reserve(string.len())
+        .map_err(|_| Exn::OutOfMemory)?;
+    string.push_units_to(units);
+    Ok(())
+}
+
+fn substring_value(vm: &mut Vm, string: &JsStr, from: usize, to: usize) -> VmResult<Value> {
+    let mut units = Vec::new();
+    units
+        .try_reserve_exact(to.saturating_sub(from))
+        .map_err(|_| Exn::OutOfMemory)?;
+    for index in from..to {
+        units.push(string.unit(index).unwrap_or(0));
+    }
+    vm.alloc_string_value(JsStr::from_units(&units))
+}
+
+/// WhiteSpace and LineTerminator, as String.prototype.trim removes them.
+fn is_js_whitespace(unit: u16) -> bool {
+    matches!(
+        unit,
+        0x0009..=0x000D
+            | 0x0020
+            | 0x00A0
+            | 0x1680
+            | 0x2000..=0x200A
+            | 0x2028
+            | 0x2029
+            | 0x202F
+            | 0x205F
+            | 0x3000
+            | 0xFEFF
+    )
 }
 
 fn this_string(vm: &mut Vm, this: Value) -> VmResult<JsStr> {
@@ -1589,6 +1700,186 @@ pub fn call_native(
             }
             work.finish(vm)?;
             Ok(Value::number(found.map_or(-1.0, |index| index as f64)))
+        }
+        Native::StringCharAt => {
+            let string = this_string(vm, this)?;
+            let position = integer_arg(vm, args, 0)?;
+            let unit = if position < 0.0 || position >= string.len() as f64 {
+                None
+            } else {
+                string.unit(position as usize)
+            };
+            vm.alloc_string_value(JsStr::from_units(unit.as_slice()))
+        }
+        Native::StringConcat => {
+            let mut units = Vec::new();
+            let receiver = this_string(vm, this)?;
+            push_string_units(&mut units, &receiver)?;
+            for &value in args {
+                let text = vm.coerce_js_string(value)?;
+                push_string_units(&mut units, &text)?;
+            }
+            vm.alloc_string_value(JsStr::from_units(&units))
+        }
+        Native::StringLastIndexOf => {
+            let string = this_string(vm, this)?;
+            let search = vm.coerce_js_string(arg(args, 0))?;
+            // The position is coerced even when it is not used, and NaN means +Infinity.
+            let position = number_arg(vm, args, 1)?;
+            let position = if position.is_nan() {
+                f64::INFINITY
+            } else {
+                position.trunc()
+            };
+            let length = string.len();
+            if search.len() > length {
+                return Ok(Value::number(-1.0));
+            }
+            let mut index = position.clamp(0.0, (length - search.len()) as f64) as usize;
+            loop {
+                if (0..search.len())
+                    .all(|offset| string.unit(index + offset) == search.unit(offset))
+                {
+                    return Ok(Value::number(index as f64));
+                }
+                if index == 0 {
+                    return Ok(Value::number(-1.0));
+                }
+                index -= 1;
+            }
+        }
+        Native::StringSubstring => {
+            let string = this_string(vm, this)?;
+            let length = string.len();
+            let start = clamp_integer(number_arg(vm, args, 0)?, length);
+            let end = if arg(args, 1).is_undefined() {
+                length
+            } else {
+                clamp_integer(number_arg(vm, args, 1)?, length)
+            };
+            substring_value(vm, &string, start.min(end), start.max(end))
+        }
+        Native::StringSubstr => {
+            let string = this_string(vm, this)?;
+            let length = string.len();
+            let start = integer_arg(vm, args, 0)?;
+            let start = if start < 0.0 {
+                (length as f64 + start).max(0.0)
+            } else {
+                start.min(length as f64)
+            } as usize;
+            let remaining = (length - start) as f64;
+            let count = if arg(args, 1).is_undefined() {
+                remaining
+            } else {
+                integer_arg(vm, args, 1)?.clamp(0.0, remaining)
+            } as usize;
+            substring_value(vm, &string, start, start + count)
+        }
+        Native::StringToString => match this.as_string() {
+            Some(_) => Ok(this),
+            None => Err(vm.throw_error(
+                ErrorKind::Type,
+                "String.prototype.toString requires that 'this' be a String",
+            )),
+        },
+        Native::StringTrim | Native::StringTrimStart | Native::StringTrimEnd => {
+            let string = this_string(vm, this)?;
+            let mut units = Vec::new();
+            push_string_units(&mut units, &string)?;
+            let mut start = 0;
+            let mut end = units.len();
+            if native != Native::StringTrimEnd {
+                while start < end && is_js_whitespace(units[start]) {
+                    start += 1;
+                }
+            }
+            if native != Native::StringTrimStart {
+                while end > start && is_js_whitespace(units[end - 1]) {
+                    end -= 1;
+                }
+            }
+            vm.alloc_string_value(JsStr::from_units(&units[start..end]))
+        }
+        Native::StringPadStart | Native::StringPadEnd => {
+            let string = this_string(vm, this)?;
+            let length = string.len();
+            let max = to_length(number_arg(vm, args, 0)?);
+            let filler = if arg(args, 1).is_undefined() {
+                JsStr::from_str_lossless(" ")
+            } else {
+                vm.coerce_js_string(arg(args, 1))?
+            };
+            if max <= length || filler.is_empty() {
+                let text = units_of(&string)?;
+                return vm.alloc_string_value(JsStr::from_units(&text));
+            }
+            let fill_length = max - length;
+            if fill_length > MAX_STRING_UNITS {
+                return Err(vm.throw_error(ErrorKind::Range, "Invalid string length"));
+            }
+            let mut padding = Vec::new();
+            padding
+                .try_reserve_exact(fill_length)
+                .map_err(|_| Exn::OutOfMemory)?;
+            for index in 0..fill_length {
+                padding.push(filler.unit(index % filler.len()).unwrap_or(0));
+            }
+            let mut units = Vec::new();
+            let text = units_of(&string)?;
+            if native == Native::StringPadStart {
+                units.extend_from_slice(&padding);
+                units.extend_from_slice(&text);
+            } else {
+                units.extend_from_slice(&text);
+                units.extend_from_slice(&padding);
+            }
+            vm.alloc_string_value(JsStr::from_units(&units))
+        }
+        Native::StringToLowerCase | Native::StringToUpperCase => {
+            // Case mapping goes through Rust's Unicode tables, so a lone surrogate is lost.
+            let text = this_string(vm, this)?.to_rust_string();
+            let converted = if native == Native::StringToLowerCase {
+                text.to_lowercase()
+            } else {
+                text.to_uppercase()
+            };
+            vm.alloc_string_value(JsStr::from_str_lossless(&converted))
+        }
+        Native::StringLocaleCompare => {
+            let string = this_string(vm, this)?;
+            let other = vm.coerce_js_string(arg(args, 0))?;
+            Ok(Value::number(match string.cmp_units(&other) {
+                core::cmp::Ordering::Less => -1.0,
+                core::cmp::Ordering::Equal => 0.0,
+                core::cmp::Ordering::Greater => 1.0,
+            }))
+        }
+        Native::StringIsWellFormed | Native::StringToWellFormed => {
+            let string = this_string(vm, this)?;
+            let mut units = units_of(&string)?;
+            let mut changed = false;
+            let mut index = 0;
+            while index < units.len() {
+                let unit = units[index];
+                let paired = (0xD800..=0xDBFF).contains(&unit)
+                    && units
+                        .get(index + 1)
+                        .is_some_and(|next| (0xDC00..=0xDFFF).contains(next));
+                if paired {
+                    index += 2;
+                    continue;
+                }
+                if (0xD800..=0xDFFF).contains(&unit) {
+                    changed = true;
+                    units[index] = 0xFFFD;
+                }
+                index += 1;
+            }
+            if native == Native::StringIsWellFormed {
+                return Ok(Value::bool(!changed));
+            }
+            vm.alloc_string_value(JsStr::from_units(&units))
         }
         Native::StringSlice => {
             let string = this_string(vm, this)?;

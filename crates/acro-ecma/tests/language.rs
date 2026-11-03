@@ -124,6 +124,52 @@ fn math_functions_follow_ieee_and_int32_rules() {
 }
 
 #[test]
+fn string_prototype_methods_clamp_positions_and_trim_and_pad() {
+    assert_eq!(
+        text("'abc'.charAt(1) + ':' + ('abc'.charAt(9) === '')"),
+        "b:true"
+    );
+    assert_eq!(text("'a'.concat('b', 1, null)"), "ab1null");
+    assert_eq!(
+        text(
+            "[('abcabc').lastIndexOf('bc'), ('abcabc').lastIndexOf('bc', 3), ('ab').lastIndexOf('')].join()"
+        ),
+        "4,1,2"
+    );
+    assert_eq!(
+        text("[('abcdef').substring(4, 1), ('abc').substring(-1)].join()"),
+        "bcd,abc"
+    );
+    assert_eq!(
+        text("[('abcdef').substr(-3, 2), ('abc').substr(1)].join()"),
+        "de,bc"
+    );
+    assert_eq!(
+        text("[('  x \\n').trim(), (' x ').trimStart(), (' x ').trimEnd()].join('|')"),
+        "x|x | x"
+    );
+    assert_eq!(
+        text("[('5').padStart(3, '0'), ('ab').padEnd(5, 'xy')].join()"),
+        "005,abxyx"
+    );
+    assert_eq!(
+        text("[('ÀB').toLowerCase(), ('àb').toUpperCase()].join()"),
+        "àb,ÀB"
+    );
+    assert_eq!(
+        text(
+            "[('a').localeCompare('b'), ('b').localeCompare('a'), ('a').localeCompare('a')].join()"
+        ),
+        "-1,1,0"
+    );
+    assert_eq!(
+        text("[('ab\\uD800').isWellFormed(), ('ab\\uD800').toWellFormed() === 'ab\\uFFFD'].join()"),
+        "false,true"
+    );
+    assert_eq!(thrown("String.prototype.toString.call({})").0, "TypeError");
+}
+
+#[test]
 fn read_only_array_length_refuses_growth_and_redefinition() {
     assert_eq!(
         text(
