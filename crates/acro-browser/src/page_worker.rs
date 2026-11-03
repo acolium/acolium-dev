@@ -3822,6 +3822,10 @@ mod tests {
         started_receiver
             .recv_timeout(Duration::from_secs(5))
             .expect("first task reaches the worker");
+        // The initial non-blocking submission may have encountered transient lock contention,
+        // which legitimately requests a capacity wake before this saturation scenario begins.
+        let _ = worker.take_updates(generation, |_| {});
+        while wake_receiver.try_recv().is_ok() {}
         for index in 0..PAGE_WORKER_QUEUE_CAPACITY {
             assert_eq!(
                 worker.submit(click(generation, index + 2)),
