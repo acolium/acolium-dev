@@ -382,6 +382,22 @@ fn instruction_budget_interrupts_and_runtime_recovers() {
 }
 
 #[test]
+fn carriage_returns_in_block_comments_update_error_line() {
+    for source in [
+        "let a = 1; /*\r*/ let a = 2;",
+        "let a = 1; /*\r\n*/ let a = 2;",
+    ] {
+        assert!(matches!(
+            runtime().eval(source),
+            Err(EvalError::Source(error))
+                if error.kind == SourceErrorKind::Syntax && error.line == 2
+        ));
+    }
+    // A comment containing a line terminator also enables automatic semicolon insertion.
+    assert_eq!(text("let x = 0 /*\r*/ x++; x"), "1");
+}
+
+#[test]
 fn duplicate_sloppy_parameters_resolve_to_last_argument() {
     assert_eq!(text("function f(a, a) { return a; } f(1, 2)"), "2");
     assert_eq!(text("function f(a, a) { return () => a; } f(1, 2)()"), "2");

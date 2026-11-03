@@ -262,6 +262,15 @@ impl<'a> Lexer<'a> {
                                 self.position += 2;
                                 break;
                             }
+                            Some('\r') => {
+                                let width = if self.peek_byte(1) == Some(b'\n') {
+                                    2
+                                } else {
+                                    1
+                                };
+                                self.newline(width);
+                                newline = true;
+                            }
                             Some('\n' | '\u{2028}' | '\u{2029}') => {
                                 let width = self.peek_char().map_or(1, char::len_utf8);
                                 self.newline(width);
