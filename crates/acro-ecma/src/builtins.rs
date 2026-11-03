@@ -392,8 +392,16 @@ pub fn call_native(
         Native::ArrayIndexOf => {
             let array = this_array(vm, this)?;
             let needle = arg(args, 0);
+            // ECMA-262 reads the length before coercing fromIndex, and an empty array
+            // returns -1 without coercing it at all.
+            let length = Heap::element_len(vm.heap.object(array)?);
+            if length == 0 {
+                return Ok(Value::number(-1.0));
+            }
+            let start = relative_index(number_arg(vm, args, 1)?, length as usize) as u32;
+            // fromIndex's valueOf may have moved or shrunk the elements; re-read the record.
             let record = *vm.heap.object(array)?;
-            for index in 0..Heap::element_len(&record) {
+            for index in start..length {
                 if let Some(element) = vm.heap.element(&record, index)? {
                     if vm.strict_equals(element, needle)? {
                         return Ok(Value::number(f64::from(index)));

@@ -382,6 +382,23 @@ fn instruction_budget_interrupts_and_runtime_recovers() {
 }
 
 #[test]
+fn array_index_of_honors_from_index() {
+    assert_eq!(text("[1, 2, 1].indexOf(1, 1)"), "2");
+    assert_eq!(text("[1, 2, 1].indexOf(1, -1)"), "2");
+    assert_eq!(text("[1, 2, 1].indexOf(1, Infinity)"), "-1");
+    assert_eq!(text("[1, 2, 1].indexOf(1, -Infinity)"), "0");
+    assert_eq!(text("[1, 2, 1].indexOf(1, 1.9)"), "2");
+    assert_eq!(
+        text("let c = 0; [].indexOf(1, { valueOf() { c++; return 0; } }); c"),
+        "0"
+    );
+    assert_eq!(
+        text("const a = [1, 2, 3]; a.indexOf(3, { valueOf() { a.length = 1; return 0; } })"),
+        "-1"
+    );
+}
+
+#[test]
 fn array_prototype_is_an_empty_array() {
     assert_eq!(text("Array.prototype.length"), "0");
     assert_eq!(

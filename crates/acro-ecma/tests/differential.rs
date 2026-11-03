@@ -52,6 +52,7 @@ const PROGRAMS: &[&str] = &[
     "function outer() { let g = function (x) { return x * 2; }; const h = g; return g(3) + h(g(1)) + (function () { return this === globalThis; })(); } outer()",
     "function swap() { let f = () => 1; return f((f = () => 2, 0)) + f(); } swap()",
     "function P() { this.v = 9; } function mk() { const C = P; return new C().v + new P().v; } mk()",
+    "[[1, 2, 1].indexOf(1, 1), [1, 2, 1].indexOf(1, -1), [1, 2, 1].indexOf(1, -9), [1, 2].indexOf(2, 5), [3].indexOf(3, NaN), [].indexOf(1)].join()",
     "function d(a, a) { return a; } function e(a, b, a) { return () => a + b; } d(1, 2) + ':' + d(1) + ':' + e(1, 2, 3)()",
     "let s = ''; for (let i = 0; i < 200; i++) { s += 'ab' + i; } [s.length, s.charCodeAt(150), s.slice(-6), s.indexOf('b199')].join()",
     "let a = '', b = ''; for (let i = 0; i < 100; i++) { a += 'x'; b = b + 'x'; } (a === b) + ':' + (a < b + 'y') + ':' + (a + '€').length",
