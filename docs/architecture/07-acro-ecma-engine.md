@@ -18,6 +18,7 @@ Status 2026-11-03: staged engine on branch `claude/acro-ecma-engine-2026-11-03`.
   - JavaScript-to-JavaScript calls use the VM frame stack.
   - The parser and compiler are bounded by a nesting count (256) and by a native-stack byte guard (768 KiB). Frame sizes differ greatly between debug and release builds, so the count alone is not enough.
   - Collector marking, rope flattening and prototype walks are iterative.
+  - The parser builds left-associative chains (`1+1+…`, `a.b.c…`, `f()()…`) without recursion, so expression-tree depth is bounded only by source size. Every pass over expressions must therefore be iterative or stack-guarded: the syntax-tree `Drop`, the free-name, capture and assignment analyses, and binary and logical chain emission use worklists or loops. The remaining recursive emission (member, index and call chains) is stack-guarded and fails as a source error. `tests/deep_nesting.rs` checks this on a 2 MiB thread.
 - **Resource limits** are enforced by the engine itself:
   - Heap bytes, counted exactly and incrementally, and checked against a full recount at every collection in debug builds.
   - Register-stack values, frames and native re-entry depth.
