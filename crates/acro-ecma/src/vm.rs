@@ -210,7 +210,8 @@ impl Vm {
             realm,
             exception: Value::UNDEFINED,
             limits,
-            ticks_left: TICK_CHUNK.min(budget),
+            // Refill on the first tick so every issued tick is debited once.
+            ticks_left: 0,
             budget_left: budget,
             deadline: None,
             terminate: Arc::new(AtomicBool::new(false)),
@@ -222,11 +223,12 @@ impl Vm {
 
     pub fn reset_budget(&mut self) {
         self.budget_left = self.limits.tick_budget;
-        self.ticks_left = TICK_CHUNK.min(self.budget_left);
+        self.ticks_left = 0;
     }
 
-    #[cold]
-    fn refill_ticks(&mut self) -> VmResult<()> {
+    /// Checks termination, the deadline and an exhausted budget even when a script runs no
+    /// calls or loops.
+    pub fn interrupt_preflight(&mut self) -> VmResult<()> {
         if self.terminate.swap(false, Ordering::Relaxed) {
             return Err(Exn::Interrupted(InterruptReason::Terminated));
         }
@@ -236,9 +238,15 @@ impl Vm {
         {
             return Err(Exn::Interrupted(InterruptReason::Deadline));
         }
-        if self.budget_left == 0 {
+        if self.budget_left == 0 && self.ticks_left == 0 {
             return Err(Exn::Interrupted(InterruptReason::Budget));
         }
+        Ok(())
+    }
+
+    #[cold]
+    fn refill_ticks(&mut self) -> VmResult<()> {
+        self.interrupt_preflight()?;
         self.ticks_left = TICK_CHUNK.min(self.budget_left);
         self.budget_left -= self.ticks_left;
         Ok(())

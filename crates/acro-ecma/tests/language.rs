@@ -382,6 +382,48 @@ fn instruction_budget_interrupts_and_runtime_recovers() {
 }
 
 #[test]
+fn instruction_budget_counts_each_call_only_once() {
+    let mut runtime = Runtime::new(Limits {
+        tick_budget: 1,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    assert_eq!(
+        runtime.eval("function f() {} f(); f();"),
+        Err(EvalError::Interrupted(InterruptReason::Budget))
+    );
+    assert_eq!(runtime.eval("1 + 1"), Ok(Completion::Number(2.0)));
+}
+
+#[test]
+fn interruption_preflight_covers_straight_line_scripts() {
+    let mut empty_budget = Runtime::new(Limits {
+        tick_budget: 0,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    assert_eq!(
+        empty_budget.eval("1 + 1"),
+        Err(EvalError::Interrupted(InterruptReason::Budget))
+    );
+
+    let mut stopped = runtime();
+    stopped.terminate_handle().terminate();
+    assert_eq!(
+        stopped.eval("1 + 1"),
+        Err(EvalError::Interrupted(InterruptReason::Terminated))
+    );
+    assert_eq!(stopped.eval("2 + 2"), Ok(Completion::Number(4.0)));
+
+    let mut deadline = runtime();
+    deadline.set_deadline(Some(std::time::Instant::now()));
+    assert_eq!(
+        deadline.eval("1 + 1"),
+        Err(EvalError::Interrupted(InterruptReason::Deadline))
+    );
+}
+
+#[test]
 fn maximum_formal_parameter_count_is_rejected_without_overflow() {
     let source = format!("function f({}) {{}}", vec!["a"; 65_535].join(","));
     assert!(matches!(

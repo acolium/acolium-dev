@@ -132,14 +132,16 @@ impl Runtime {
 
     /// Parses, compiles and runs a script, returning its completion value.
     pub fn eval(&mut self, source: &str) -> Result<Completion, EvalError> {
+        self.vm.reset_budget();
+        self.preflight()?;
         if source.len() > self.limits.source_bytes {
             return Err(EvalError::SourceTooLarge);
         }
         let body = parser::Parser::new(source)?.parse_script()?;
         let templates = compiler::compile_script(&body, &mut self.vm.heap.atoms)?;
         drop(body);
+        self.preflight()?;
         let script = self.register(templates).map_err(Self::map_fault)?;
-        self.vm.reset_budget();
         let result = self.vm.run_script(script);
         match result {
             Ok(value) => Ok(self.completion(value)),
@@ -153,6 +155,14 @@ impl Runtime {
             Err(Exn::Interrupted(reason)) => Err(EvalError::Interrupted(reason)),
             Err(Exn::Internal(message)) => Err(EvalError::Internal(message)),
         }
+    }
+
+    /// Reports a pending termination, an expired deadline or an exhausted budget before work.
+    fn preflight(&mut self) -> Result<(), EvalError> {
+        self.vm.interrupt_preflight().map_err(|error| match error {
+            Exn::Interrupted(reason) => EvalError::Interrupted(reason),
+            _ => EvalError::Internal("interrupt preflight returned a non-interruption"),
+        })
     }
 
     fn map_fault(fault: heap::Fault) -> EvalError {
