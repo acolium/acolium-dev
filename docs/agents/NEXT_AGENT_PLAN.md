@@ -4,7 +4,7 @@
 
 ### Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; latest reviewed source commit is `0c9ff415986a225c703bf1e52d7296626e7f4e43` (`style: preserve TextTransform enum API`). That commit restores the public enum form and has no source-code findings; GPT-6 Luna High REJECTED one P2 because its handover still described the correction as pending and failed to list the commit. This handover correction and the queued focus-transition queue-pressure regression are the active change.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; latest source commit and the branch tip before this handover correction are `d9430e92ebcef898a885d53f84d3e56374171dc6` (`interaction: preserve queued window focus order`). Exact-SHA GPT-6 Luna High review rejected one P2 handover-state issue; it found no source-code issue. The current correction records that commit, its review outcome, and the next bounded target.
 - This is a local-only branch with no upstream. No push or new pull request is authorized.
 - Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent.
@@ -25,8 +25,9 @@ Before this slice, standalone full-width and full-size-kana worked, but their su
 - `8a02a2e173c4586c419c54e3ce1274b1c5d26de5` — `text: support CSS full-size kana transform`; GPT-6 Luna High ACCEPTED with no actionable findings. The reviewer verified the 58-entry table against Appendix G and confirmed sorted lookup, budget fallback, source ranges, layout, selection and copy behavior.
 - `3e60292a1f2e24a734d9093e2ee6b96cf1a847a7` — `docs: hand over full-size kana transform`; GPT-6 Luna High REJECTED one P2 because the handover omitted its own commit and docs-only verification record. This revision records that review outcome.
 - `5c7b78e089ea8d352b2d569dd5ebf6348b48a725` — `docs: record handover review evidence`; GPT-6 Luna High REJECTED one P2 because it used `HEAD` instead of recording its exact commit SHA. The docs-only checks (`cargo +1.95.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh`) passed before that commit; no tests, build, render or native interaction checks were run.
-- `4c9e0b93c83d4cd847bc4bd584a0cb8fb04e1460` — `css: compose full-width and full-size-kana transforms`; GPT-6 Luna High REJECTED two P2 findings: replacing the public enum with a private-field newtype breaks enum variant imports and downstream matches, and the included handover incorrectly said the commit was uncommitted/future. The reviewer found no transform-behavior issue. This follow-up must preserve the exact review outcome and correct the handover state.
+- `4c9e0b93c83d4cd847bc4bd584a0cb8fb04e1460` — `css: compose full-width and full-size-kana transforms`; GPT-6 Luna High REJECTED two P2 findings: replacing the public enum with a private-field newtype breaks enum variant imports and downstream matches, and the included handover incorrectly said the commit was uncommitted/future. The reviewer found no transform-behavior issue. Commit `0c9ff415` below preserves the enum API and corrects the recorded handover state.
 - `0c9ff415986a225c703bf1e52d7296626e7f4e43` — `style: preserve TextTransform enum API`; GPT-6 Luna High REJECTED one P2 because the handover still called the correction pending and did not list this commit. The reviewer found no source-code issues: the public enum shape, existing variants, one-byte size, stable Debug output, parser behavior and compatibility regression were verified. This handover update records the exact SHA and review outcome.
+- `d9430e92ebcef898a885d53f84d3e56374171dc6` — `interaction: preserve queued window focus order`; exact-SHA GPT-6 Luna High REJECTED one P2 because the handover described its changes as pending and omitted this exact SHA. The reviewer found no source-code issue and confirmed the test's queue/order assertions and neutral queue-pressure diagnostic. This revision records the exact SHA and review outcome.
 
 ### Verification actually performed
 
@@ -36,6 +37,8 @@ Before this slice, standalone full-width and full-size-kana worked, but their su
 - `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed after the correction. The aggregate `./scripts/check-local.sh` did not pass because of the two example-test failures described above.
 - The new `focus_transition_retries_after_both_page_queues_are_full` regression passed after driving window deactivation, reactivation, pointer input, resize and key input through queue saturation. It verified the deactivation transition and later pointer-driven restoration transition execute in order, and that the deferred platform events replay in their original order. The test output exposed a misleading `dropping` diagnostic for a focus task retained in the pending retry slot; the queue-full message now describes submission pressure without claiming loss.
 - After this regression and diagnostic update, `cargo test --workspace --examples --locked --quiet` passed all 302 interactive-demo tests and 2 native-render tests. `cargo clippy --locked -p acro-platform-macos --example interactive_demo -- -D warnings`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh` also passed. No render smoke was run because rendered output did not change.
+- The exact-SHA reviewer confirmed HEAD `d9430e92ebcef898a885d53f84d3e56374171dc6`, found no source findings, and independently passed `git diff --check`. Its own focused-test attempt was interrupted during dependency compilation (exit 130); the local focused regression and full example suite described above passed.
+- For this handover-only correction, `git diff --check` and `./scripts/assert-no-ci.sh` passed; no tests, build or render were run.
 - The 58-entry kana mapping is recorded as verified against the current [CSS Text Level 3 Appendix G](https://www.w3.org/TR/css-text-3/) in the preceding accepted source review. The phase order is recorded in the text-transform evidence.
 
 ### Verification not performed
@@ -65,10 +68,14 @@ The current W3C [CSS Text Level 3 §2.1](https://www.w3.org/TR/css-text-3/#text-
 
 **Recommended first actions:**
 
-1. Reconfirm `0c9ff415986a225c703bf1e52d7296626e7f4e43` is the latest reviewed source commit and audit the just-added queue regression diff before committing this focus-transition concern.
+1. Bind the current handover correction to its exact SHA and obtain GPT-6 Luna High review before beginning another source commit; the exact SHA of a commit cannot be embedded in that commit's own tree, so add the correction's SHA and review outcome in the next handover-bearing commit.
 2. Verify the CSS Text specification’s exact allowed combination/order and transform interaction before coding; do not infer it from the existing `full-width full-size-kana` implementation.
 3. Add test-first parser, rendered-text mapping, budget-fallback, layout-space, selection and copy coverage for representative expansion and full-width characters.
 4. Run focused crate tests, the example suite, local checks available, strict Clippy, formatting, diff and no-CI checks. Inspect the full diff, commit one coherent concern, then obtain exact-SHA GPT-6 Luna High review before another commit.
+
+### Why this checkpoint stops
+
+The queue-order regression and example checks passed, and the exact-SHA source review found no code issue. This handover-only correction records its P2 state finding and the verified `d9430e92` source commit. Review this correction commit by exact SHA before creating the next source commit; then continue with the bounded CSS case-plus-width target above. No product-readiness blocker was reached.
 
 ### Additional confirmed risks and deferred audits
 
