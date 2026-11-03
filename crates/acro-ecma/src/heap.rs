@@ -7,7 +7,7 @@
 
 use std::rc::Rc;
 
-use crate::string::{FastMap, JsStr};
+use crate::string::{FastMap, IdMap, JsStr};
 use crate::value::{ObjRef, StrRef, Value};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -176,7 +176,7 @@ const _: () = assert!(core::mem::size_of::<Object>() <= 48);
 enum Transitions {
     None,
     One(Atom, u32),
-    Many(Box<FastMap<Atom, u32>>),
+    Many(Box<IdMap<Atom, u32>>),
 }
 
 struct Shape {
@@ -188,7 +188,7 @@ struct Shape {
 
 struct Dict {
     keys: Vec<Atom>,
-    index: FastMap<Atom, u32>,
+    index: IdMap<Atom, u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -729,7 +729,7 @@ impl Heap {
         node.transitions = match core::mem::replace(&mut node.transitions, Transitions::None) {
             Transitions::None => Transitions::One(key, next),
             Transitions::One(atom, other) => {
-                let mut map = FastMap::default();
+                let mut map = IdMap::default();
                 map.insert(atom, other);
                 map.insert(key, next);
                 Transitions::Many(Box::new(map))
@@ -899,7 +899,7 @@ impl Heap {
             }
             shape = node.parent;
         }
-        let index: FastMap<Atom, u32> = keys
+        let index: IdMap<Atom, u32> = keys
             .iter()
             .enumerate()
             .map(|(slot, &key)| (key, slot as u32))
@@ -1234,7 +1234,7 @@ impl Heap {
                         dict,
                         Dict {
                             keys: Vec::new(),
-                            index: FastMap::default(),
+                            index: IdMap::default(),
                         },
                     ));
                 }

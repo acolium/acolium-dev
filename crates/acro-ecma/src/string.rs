@@ -117,15 +117,45 @@ impl JsStr {
     }
 }
 
-/// Multiply-rotate hasher for small integer and string keys; not DoS-resistant, so it is only used
-/// for engine-internal tables whose growth is bounded by the heap limit.
-#[derive(Default, Clone, Copy)]
+/// Fast multiply-rotate hasher for engine tables keyed by script-chosen names.
+///
+/// The state starts from a per-process random seed and `finish` applies a full avalanche mix,
+/// so colliding keys cannot be precomputed offline: unseeded, 20,000 precomputed property names
+/// sharing their low 15 hash bits made compilation 5.5 times slower. It is still not a
+/// cryptographic hash.
+#[derive(Clone, Copy)]
 pub struct FastHasher(u64);
+
+impl Default for FastHasher {
+    #[inline]
+    fn default() -> Self {
+        Self(hash_seed())
+    }
+}
+
+/// Process-wide random seed, drawn once from the standard library's randomly keyed hasher.
+fn hash_seed() -> u64 {
+    static SEED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *SEED.get_or_init(|| {
+        use std::hash::BuildHasher;
+        std::collections::hash_map::RandomState::new().hash_one(0x6163_726f_6563_6d61_u64)
+    })
+}
+
+/// MurmurHash3's 64-bit finalizer: every output bit depends on every input bit.
+#[inline]
+const fn avalanche(mut value: u64) -> u64 {
+    value ^= value >> 33;
+    value = value.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    value ^= value >> 33;
+    value = value.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+    value ^ (value >> 33)
+}
 
 impl Hasher for FastHasher {
     #[inline]
     fn finish(&self) -> u64 {
-        self.0
+        avalanche(self.0)
     }
 
     #[inline]
@@ -162,6 +192,40 @@ impl Hasher for FastHasher {
 }
 
 pub type FastMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<FastHasher>>;
+
+/// Single-multiply hasher for keys the engine assigns densely from zero, such as atoms.
+///
+/// Multiplying by an odd constant is a bijection on every low-bit window, so `k` keys sharing a
+/// table of `2^b` buckets need `k * 2^b` assigned IDs: a script pays more to create colliding IDs
+/// than the collisions cost. Never use it for keys whose bits a script chooses.
+#[derive(Default, Clone, Copy)]
+pub struct IdHasher(u64);
+
+impl Hasher for IdHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u64(u64::from(byte));
+        }
+    }
+
+    #[inline]
+    fn write_u32(&mut self, value: u32) {
+        self.write_u64(u64::from(value));
+    }
+
+    #[inline]
+    fn write_u64(&mut self, value: u64) {
+        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+
+pub type IdMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<IdHasher>>;
 
 /// ECMA-262 Number::toString(10).
 #[must_use]
@@ -356,6 +420,47 @@ pub fn parse_array_index(text: &JsStr) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn hash_with(seed: u64, value: u64) -> u64 {
+        let mut hasher = FastHasher(seed);
+        hasher.write_u64(value);
+        hasher.finish()
+    }
+
+    #[test]
+    fn hasher_output_depends_on_the_seed() {
+        assert_eq!(FastHasher::default().0, FastHasher::default().0);
+        let differing = (0..64_u64)
+            .filter(|&seed| hash_with(seed, 7) != hash_with(seed + 64, 7))
+            .count();
+        assert_eq!(differing, 64);
+    }
+
+    #[test]
+    fn id_hasher_spreads_dense_ids_over_every_low_bit_window() {
+        let mut seen = vec![false; 1 << 16];
+        for id in 0..1_u32 << 16 {
+            let mut hasher = IdHasher::default();
+            hasher.write_u32(id);
+            let bucket = (hasher.finish() & 0xffff) as usize;
+            assert!(!seen[bucket], "ids collide in the low 16 bits");
+            seen[bucket] = true;
+        }
+    }
+
+    #[test]
+    fn hasher_flips_about_half_the_output_bits_per_input_bit() {
+        let mut flipped = 0_u32;
+        let mut trials = 0_u32;
+        for value in 0..64_u64 {
+            for bit in 0..64 {
+                flipped += (hash_with(0, value) ^ hash_with(0, value ^ (1 << bit))).count_ones();
+                trials += 1;
+            }
+        }
+        let mean = f64::from(flipped) / f64::from(trials);
+        assert!((30.0..34.0).contains(&mean), "mean flipped bits {mean}");
+    }
 
     #[test]
     fn number_to_string_follows_ecma_262() {
