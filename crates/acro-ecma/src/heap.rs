@@ -203,54 +203,36 @@ pub struct HeapStats {
     pub collections_skipped: u64,
 }
 
-/// Collector mark bits: one bit per entry, an eighth of the memory of a `Vec<bool>`.
+/// Collector mark flags, one byte per entry. A packed bitset was measured slower: its index
+/// arithmetic in the hot marking path cost more than the memory bandwidth it saved.
 struct MarkBits {
-    words: Vec<u64>,
-    len: usize,
+    flags: Vec<bool>,
 }
 
 impl MarkBits {
     #[inline]
     fn get(&self, index: usize) -> bool {
-        index < self.len
-            && self
-                .words
-                .get(index / 64)
-                .is_some_and(|word| word & (1 << (index % 64)) != 0)
+        self.flags.get(index).copied().unwrap_or(false)
     }
 
-    /// Indices of set bits in increasing order, skipping clear words without testing each bit.
+    /// Indices of set flags in increasing order.
     fn ones(&self) -> impl Iterator<Item = usize> + '_ {
-        self.words
+        self.flags
             .iter()
             .enumerate()
-            .flat_map(|(word_index, &word)| {
-                let mut rest = word;
-                core::iter::from_fn(move || {
-                    if rest == 0 {
-                        return None;
-                    }
-                    let bit = rest.trailing_zeros() as usize;
-                    rest &= rest - 1;
-                    Some(word_index * 64 + bit)
-                })
-            })
-            .take_while(|&index| index < self.len)
+            .filter_map(|(index, &live)| live.then_some(index))
     }
 
-    /// Sets the bit, returning `true` if it was newly set. Out-of-range indices are ignored.
+    /// Sets the flag, returning `true` if it was newly set. Out-of-range indices are ignored.
     #[inline]
     fn insert(&mut self, index: usize) -> bool {
-        if index >= self.len {
-            return false;
+        match self.flags.get_mut(index) {
+            Some(flag) if !*flag => {
+                *flag = true;
+                true
+            }
+            _ => false,
         }
-        let Some(word) = self.words.get_mut(index / 64) else {
-            return false;
-        };
-        let bit = 1 << (index % 64);
-        let newly = *word & bit == 0;
-        *word |= bit;
-        newly
     }
 }
 
@@ -1017,8 +999,8 @@ impl Heap {
     }
 
     fn mark_bits(&mut self, len: usize) -> HeapResult<MarkBits> {
-        let words = self.filled_scratch(len.div_ceil(64), 0_u64)?;
-        Ok(MarkBits { words, len })
+        let flags = self.filled_scratch(len, false)?;
+        Ok(MarkBits { flags })
     }
 
     fn filled_scratch<T: Clone>(&mut self, len: usize, value: T) -> HeapResult<Vec<T>> {
