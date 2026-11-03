@@ -4,7 +4,7 @@
 
 ### Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. The lowercase/full-width source commit `e7491405684ae4889e53a3a8a8101322d089b6ef` follows `92cdd892fb3f1b54e4f6f126ec195b54a131720a`, whose exact-SHA GPT-6 Luna High review ACCEPTED with no material findings. The exact-SHA review of `e7491405` rejected one P3 evidence mismatch: the author-CSS README row listed the prior uploaded-byte total although the refreshed capture JSON reports `127,152`; the reviewer found no source-code issue. This docs correction updates the row. Record this correction commit's exact SHA and review outcome in a handover-only follow-up before starting another source commit.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. The lowercase/full-width source commit `e7491405684ae4889e53a3a8a8101322d089b6ef` follows `92cdd892fb3f1b54e4f6f126ec195b54a131720a`, whose exact-SHA GPT-6 Luna High review ACCEPTED with no material findings. Exact-SHA review rejected `e7491405` for one P3 evidence mismatch: the author-CSS README row listed the prior uploaded-byte total, while the refreshed capture JSON reports `127,152`; the reviewer found no source-code issue. The correction commit `15183e4eb6436b882ff8e198a54f76408f626ad6` updates that row and its exact-SHA GPT-6 Luna High review ACCEPTED with no findings. This handover-only commit records that outcome; record its own exact SHA and review result in a follow-up handover before another source commit.
 - This is a local-only branch with no upstream. Do not push or create a pull request without explicit authorization.
 - Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent.
@@ -24,6 +24,14 @@ Before this slice, both keyword orders were rejected by the parser and the compo
 - `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 cargo +1.95.0 clippy --workspace --all-targets --locked -- -D warnings` passed.
 - `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; render traces match fixtures. `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` ran outside the command sandbox, updated the author-CSS PNG and matching JSON metadata, and passed all ten pixel baselines and renderer probes. A subsequent run passed all ten baselines/probes with tracked evidence unchanged.
 - `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed after formatting.
+- Exact-SHA review of `e7491405` returned REJECT for the README metadata mismatch above and reported no source finding; the review's filtered test build was interrupted and did not complete. For docs correction `15183e4e`, formatting, diff and no-CI checks passed locally; its exact-SHA review independently verified the new README value against the capture JSON and parent, and passed `git diff --check`. No tests or builds were rerun for that docs-only correction.
+
+### Commits and exact-SHA review
+
+- `92cdd892fb3f1b54e4f6f126ec195b54a131720a` — `docs: document uppercase full-width support`; exact-SHA GPT-6 Luna High review ACCEPTED with no material findings.
+- `e7491405684ae4889e53a3a8a8101322d089b6ef` — `style: support lowercase full-width text transform`; exact-SHA review REJECTED one P3 stale README uploaded-byte value; no source finding.
+- `15183e4eb6436b882ff8e198a54f76408f626ad6` — `docs: refresh author css capture metadata`; exact-SHA GPT-6 Luna High review ACCEPTED with no findings.
+- This handover-only commit records the exact correction review; its own SHA/review must be recorded in another handover-only commit before a new source commit.
 
 ### Verification not performed and known limits
 
@@ -33,7 +41,7 @@ Before this slice, both keyword orders were rejected by the parser and the compo
 
 ### Stop reason and next bounded target
 
-The lowercase/full-width source slice is complete and locally verified; exact-SHA review requested the README metadata correction documented above, with no source finding. Review this docs correction at its exact SHA before the next commit, then record that outcome in a handover-only commit and review it before continuing. The next source target is CSS Text Level 3 `lowercase full-size-kana` as a separate bounded slice. The current [CSS Text Level 3 grammar and order](https://www.w3.org/TR/css-text-3/#text-transform-property) permit the case-transform and `full-size-kana` pair, applying lowercase before the Appendix G kana mapping. Preserve source-based final sigma, source/rendered grapheme ranges, original copy, mapping budgets and full-size-kana behavior. Keep both keyword orders equivalent; leave three-keyword combinations and other casing/full-size-kana pairs unsupported in that slice. Add parser/cascade, text-resource, layout, selection/copy and native-render capture coverage as justified, then run the local gates before committing.
+The lowercase/full-width slice and its README correction are complete and reviewed. This handover-only commit records `15183e4e`'s ACCEPT; review this handover commit at its exact SHA, then make and review a handover-only SHA-ledger commit before continuing. The next source target is CSS Text Level 3 `lowercase full-size-kana` as a separate bounded slice. The current [CSS Text Level 3 grammar and order](https://www.w3.org/TR/css-text-3/#text-transform-property) permit the case-transform and `full-size-kana` pair, applying lowercase before the Appendix G kana mapping. Preserve source-based final sigma, source/rendered grapheme ranges, original copy, mapping budgets and full-size-kana behavior. Keep both keyword orders equivalent; leave three-keyword combinations and other casing/full-size-kana pairs unsupported in that slice. Add parser/cascade, text-resource, layout, selection/copy and native-render capture coverage as justified, then run the local gates before committing.
 
 ### PR / CI constraints
 
