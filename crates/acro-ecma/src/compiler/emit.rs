@@ -403,7 +403,11 @@ impl Compiler<'_> {
     fn for_in(&mut self, node: &ForInStmt) -> CResult<()> {
         let mark = self.f().next_reg;
         self.expr(&node.object)?;
-        self.emit(Instr::ForInStart);
+        self.emit(if node.of {
+            Instr::GetIterator
+        } else {
+            Instr::ForInStart
+        });
         let state = self.temp(ORIGIN)?;
         self.emit(Instr::Star(state));
         let mut decls = Vec::new();
@@ -421,7 +425,14 @@ impl Compiler<'_> {
             self.open_scope(decls, ORIGIN)?;
         }
         let start = self.pc();
-        let exit = self.emit(Instr::ForInNext { state, exit: 0 });
+        let exit = if node.of {
+            self.emit(Instr::IteratorNext {
+                iterator: state,
+                exit: 0,
+            })
+        } else {
+            self.emit(Instr::ForInNext { state, exit: 0 })
+        };
         self.bind_for_in_target(&node.target)?;
         self.push_jump_context(true);
         self.stmt(&node.body)?;

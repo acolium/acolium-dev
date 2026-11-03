@@ -665,10 +665,19 @@ impl<'a> Parser<'a> {
                     let target =
                         ForInTarget::Decl(kind, Rc::clone(&declarator.name), declarator.pos);
                     self.advance();
-                    return self.for_in_rest(target);
+                    return self.for_in_rest(target, false);
                 }
                 if self.at(&Tok::Ident("of".into())) {
-                    return Err(self.unsupported("for-in and for-of loops"));
+                    let [declarator] = declarators.as_slice() else {
+                        return Err(self.syntax("a for-of loop declares exactly one binding"));
+                    };
+                    if declarator.init.is_some() {
+                        return Err(self.unsupported("initialized for-of bindings"));
+                    }
+                    let target =
+                        ForInTarget::Decl(kind, Rc::clone(&declarator.name), declarator.pos);
+                    self.advance();
+                    return self.for_in_rest(target, true);
                 }
                 if kind == DeclKind::Const && declarators.iter().any(|d| d.init.is_none()) {
                     return Err(self.syntax("missing initializer in const declaration"));
@@ -682,10 +691,14 @@ impl<'a> Parser<'a> {
                         return Err(self.syntax("invalid for-in target"));
                     }
                     self.advance();
-                    return self.for_in_rest(ForInTarget::Target(expr));
+                    return self.for_in_rest(ForInTarget::Target(expr), false);
                 }
                 if self.at(&Tok::Ident("of".into())) {
-                    return Err(self.unsupported("for-in and for-of loops"));
+                    if !is_assignment_target(&expr) {
+                        return Err(self.syntax("invalid for-of target"));
+                    }
+                    self.advance();
+                    return self.for_in_rest(ForInTarget::Target(expr), true);
                 }
                 Some(ForInit::Expr(expr))
             }
@@ -713,7 +726,7 @@ impl<'a> Parser<'a> {
     }
 
     /// The object and body of a `for`-`in` loop, after its target and the `in` keyword.
-    fn for_in_rest(&mut self, target: ForInTarget) -> PResult<Stmt> {
+    fn for_in_rest(&mut self, target: ForInTarget, of: bool) -> PResult<Stmt> {
         let object = self.expression(true)?;
         self.expect_punct(P::RParen, "expected ')' after for-in object")?;
         let body = self.loop_body()?;
@@ -721,6 +734,7 @@ impl<'a> Parser<'a> {
             target,
             object,
             body,
+            of,
         })))
     }
 
@@ -1447,8 +1461,7 @@ mod tests {
         }
         let error = parse("for (var k = 1 in o) {}").expect_err("initialized binding");
         assert_eq!(error.kind, SourceErrorKind::Unsupported);
-        let error = parse("for (x of y) {}").expect_err("for-of");
-        assert_eq!(error.kind, SourceErrorKind::Unsupported);
+        parse("for (x of y) {}").expect("for-of");
     }
 
     #[test]
@@ -1458,7 +1471,6 @@ mod tests {
             "try {} finally {}",
             "`t`",
             "let [a] = b",
-            "for (x of y) {}",
             "a?.b",
         ] {
             let error = parse(source).expect_err(source);

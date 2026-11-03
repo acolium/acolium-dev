@@ -2064,6 +2064,54 @@ fn regexp_literals_and_division() {
 }
 
 #[test]
+fn for_of_and_array_iterators() {
+    assert_eq!(text("var s = 0; for (var x of [1, 2, 3]) s += x; s"), "6");
+    assert_eq!(
+        text("var o = [7, 8]; var r = ''; for (var i of o.keys()) r += i; r"),
+        "01"
+    );
+    assert_eq!(text("var e; for (e of ['x']) ; e"), "x");
+    assert_eq!(text("var a = []; for (a[0] of [5]) ; a[0]"), "5");
+    assert_eq!(
+        text("Array.prototype[Symbol.iterator] === Array.prototype.values"),
+        "true"
+    );
+    assert_eq!(
+        text(
+            "var it = [1][Symbol.iterator](); var r = it.next(); r.value + ' ' + r.done + ' ' + it.next().done"
+        ),
+        "1 false true"
+    );
+    assert_eq!(
+        text("Object.prototype.toString.call([1].values())"),
+        "[object Array Iterator]"
+    );
+    assert_eq!(text("var s = ''; for (let k of ['a']) { s += k; } s"), "a");
+    assert_eq!(
+        text("var out = ''; for (var p of ['a'].entries()) out += p[0] + p[1]; out"),
+        "0a"
+    );
+    assert_eq!(
+        text("var n = 0; for (var q of [1, 2, 3]) { if (q == 2) break; n += q; } n"),
+        "1"
+    );
+    assert_eq!(
+        text("var c = 0; for (var h of [1, 2, 3]) { if (h == 1) continue; c += h; } c"),
+        "5"
+    );
+    assert_eq!(
+        text("var z = []; for (var v of [, 1]) z.push(v); z.length"),
+        "2"
+    );
+    assert_eq!(thrown("for (var x of 5) ;").0, "TypeError");
+    assert_eq!(thrown("for (var x of {}) ;").0, "TypeError");
+    assert_eq!(
+        text("Object.getOwnPropertySymbols(Array.prototype).length"),
+        "1"
+    );
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",

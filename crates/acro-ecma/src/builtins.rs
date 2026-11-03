@@ -219,9 +219,14 @@ enum Native {
     StringReplace,
     StringReplaceAll,
     StringSplit,
+    ArrayValues,
+    ArrayKeys,
+    ArrayEntries,
+    ArrayIteratorNext,
+    IteratorSelf,
 }
 
-const ALL: [Native; 206] = [
+const ALL: [Native; 211] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -428,6 +433,11 @@ const ALL: [Native; 206] = [
     Native::StringReplace,
     Native::StringReplaceAll,
     Native::StringSplit,
+    Native::ArrayValues,
+    Native::ArrayKeys,
+    Native::ArrayEntries,
+    Native::ArrayIteratorNext,
+    Native::IteratorSelf,
 ];
 
 const _: () = {
@@ -479,7 +489,12 @@ fn native_length(native: Native) -> u8 {
         | Native::RegExpGetDotAll
         | Native::RegExpGetUnicode
         | Native::RegExpGetSticky
-        | Native::RegExpGetHasIndices => 0,
+        | Native::RegExpGetHasIndices
+        | Native::ArrayIteratorNext
+        | Native::ArrayValues
+        | Native::ArrayKeys
+        | Native::ArrayEntries
+        | Native::IteratorSelf => 0,
         Native::StringSlice
         | Native::ObjectHasOwn
         | Native::ObjectIs
@@ -931,6 +946,30 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(string_proto, "replace", Native::StringReplace)?;
     b.method(string_proto, "replaceAll", Native::StringReplaceAll)?;
     b.method(string_proto, "split", Native::StringSplit)?;
+    let array_iterator_proto = b.object(object_proto)?;
+    b.method(array_iterator_proto, "next", Native::ArrayIteratorNext)?;
+    b.symbol_method(
+        array_iterator_proto,
+        names::ITERATOR,
+        "[Symbol.iterator]",
+        Native::IteratorSelf,
+    )?;
+    let tag = b.string("Array Iterator")?;
+    b.heap.add_property_with(
+        array_iterator_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
+    let values = b.method(array_proto, "values", Native::ArrayValues)?;
+    b.heap.add_property_with(
+        array_proto,
+        names::ITERATOR,
+        Value::object(values),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    b.method(array_proto, "keys", Native::ArrayKeys)?;
+    b.method(array_proto, "entries", Native::ArrayEntries)?;
     b.getter(symbol_proto, "description", Native::SymbolDescription)?;
     let tag = b.string("Symbol")?;
     b.heap
@@ -1216,6 +1255,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         boolean_proto,
         symbol_proto,
         regexp_proto,
+        array_iterator_proto,
     })
 }
 
@@ -2164,6 +2204,91 @@ fn test_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<b
         }
     }
     Ok(true)
+}
+
+/// The iterator object of Array.prototype.values, keys and entries. `kind` is 0, 1 or 2.
+fn array_iterator(vm: &mut Vm, this: Value, kind: u8) -> VmResult<Value> {
+    let target = array_receiver(vm, this)?;
+    let proto = vm.realm.array_iterator_proto;
+    let iterator = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
+    vm.heap
+        .add_property_with(iterator, names::ITER_TARGET, target, ATTR_WRITABLE)?;
+    vm.heap.add_property_with(
+        iterator,
+        names::ITER_INDEX,
+        Value::number(0.0),
+        ATTR_WRITABLE,
+    )?;
+    vm.heap.add_property_with(
+        iterator,
+        names::ITER_KIND,
+        Value::number(f64::from(kind)),
+        ATTR_WRITABLE,
+    )?;
+    Ok(Value::object(iterator))
+}
+
+/// An iterator result object, `{ value, done }`.
+fn iter_result(vm: &mut Vm, value: Value, done: bool) -> VmResult<Value> {
+    let object = vm
+        .heap
+        .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
+    let value_name = vm.heap.intern_str("value")?;
+    let done_name = vm.heap.intern_str("done")?;
+    vm.heap
+        .add_property_with(object, value_name, value, ATTR_DEFAULT)?;
+    vm.heap
+        .add_property_with(object, done_name, Value::bool(done), ATTR_DEFAULT)?;
+    Ok(Value::object(object))
+}
+
+/// %ArrayIteratorPrototype%.next: the next value of an array iterator.
+fn array_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    if this.as_object().is_none() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Array Iterator next called on incompatible receiver",
+        ));
+    }
+    let target = vm.get_named_uncached(this, names::ITER_TARGET)?;
+    if target.is_undefined() {
+        return iter_result(vm, Value::UNDEFINED, true);
+    }
+    let index = vm
+        .get_named_uncached(this, names::ITER_INDEX)?
+        .as_number()
+        .unwrap_or(0.0) as u32;
+    let kind = vm
+        .get_named_uncached(this, names::ITER_KIND)?
+        .as_number()
+        .unwrap_or(0.0) as u32;
+    let length = array_index_length(vm, target)?;
+    if index >= length {
+        vm.set_named_with(this, names::ITER_TARGET, Value::UNDEFINED, None)?;
+        return iter_result(vm, Value::UNDEFINED, true);
+    }
+    vm.set_named_with(
+        this,
+        names::ITER_INDEX,
+        Value::number(f64::from(index + 1)),
+        None,
+    )?;
+    let key = Value::number(f64::from(index));
+    let value = match kind {
+        1 => key,
+        _ => {
+            let element = vm.get_by_key(target, Key::Index(index))?;
+            if kind == 0 {
+                element
+            } else {
+                let entry = new_array(vm)?;
+                store_element(vm, entry, 0, key)?;
+                store_element(vm, entry, 1, element)?;
+                Value::object(entry)
+            }
+        }
+    };
+    iter_result(vm, value, false)
 }
 
 /// The target of a Reflect method, which must be an object.
@@ -4092,6 +4217,11 @@ pub fn call_native(
             }
             Ok(Value::object(array))
         }
+        Native::ArrayValues => array_iterator(vm, this, 0),
+        Native::ArrayKeys => array_iterator(vm, this, 1),
+        Native::ArrayEntries => array_iterator(vm, this, 2),
+        Native::ArrayIteratorNext => array_iterator_next(vm, this),
+        Native::IteratorSelf => Ok(this),
         Native::RegExpCtor => {
             if !construct
                 && arg(args, 1).is_undefined()

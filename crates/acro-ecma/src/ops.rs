@@ -1063,7 +1063,7 @@ impl Vm {
         let named = self.heap.own_named(&record)?;
         Ok(named
             .into_iter()
-            .filter(|&(atom, _)| self.heap.atoms.is_symbol(atom))
+            .filter(|&(atom, _)| self.heap.atoms.is_public_symbol(atom))
             .map(|(atom, _)| Key::Atom(atom))
             .collect())
     }
@@ -1399,6 +1399,46 @@ impl Vm {
     /// enumerable string keys in reverse order, so that removing the last element yields the
     /// next key. A key that an own property shadows is skipped on the prototypes, whether or not
     /// the shadowing property is enumerable.
+    /// GetIterator: calls the iterable's `Symbol.iterator` method.
+    pub fn get_iterator(&mut self, iterable: Value) -> VmResult<Value> {
+        let method = if iterable.is_nullish() {
+            Value::UNDEFINED
+        } else {
+            self.get_by_key(iterable, Key::Atom(names::ITERATOR))?
+        };
+        if !self.is_callable(method) {
+            return Err(self.throw_error(ErrorKind::Type, "value is not iterable"));
+        }
+        let iterator = self.call_value(method, iterable, &[])?;
+        if iterator.as_object().is_none() {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Result of the Symbol.iterator method is not an object",
+            ));
+        }
+        Ok(iterator)
+    }
+
+    /// One step of an iterator: its next value, or `None` once it reports done.
+    pub fn iterator_step(&mut self, iterator: Value) -> VmResult<Option<Value>> {
+        let next_name = self.heap.intern_str("next")?;
+        let next = self.get_named_uncached(iterator, next_name)?;
+        if !self.is_callable(next) {
+            return Err(self.throw_error(ErrorKind::Type, "iterator.next is not a function"));
+        }
+        let result = self.call_value(next, iterator, &[])?;
+        if result.as_object().is_none() {
+            return Err(self.throw_error(ErrorKind::Type, "Iterator result is not an object"));
+        }
+        let done_name = self.heap.intern_str("done")?;
+        let done = self.get_named_uncached(result, done_name)?;
+        if self.to_boolean(done)? {
+            return Ok(None);
+        }
+        let value_name = self.heap.intern_str("value")?;
+        Ok(Some(self.get_named_uncached(result, value_name)?))
+    }
+
     pub fn for_in_start(&mut self, object: Value) -> VmResult<Value> {
         let proto = Value::object(self.realm.array_proto);
         let state = self.heap.alloc_object(proto, Kind::Array)?;

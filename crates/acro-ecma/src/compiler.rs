@@ -756,6 +756,10 @@ impl Compiler<'_> {
                 state,
                 exit: target,
             },
+            Some(Instr::IteratorNext { iterator, .. }) => Instr::IteratorNext {
+                iterator,
+                exit: target,
+            },
             Some(Instr::JumpUnlessCompare { op, reg, .. }) => {
                 Instr::JumpUnlessCompare { op, reg, target }
             }

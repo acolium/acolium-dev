@@ -307,6 +307,8 @@ pub struct ForInStmt {
     pub target: ForInTarget,
     pub object: Expr,
     pub body: Stmt,
+    /// `for (target of object)`, which iterates the object's values instead of its keys.
+    pub of: bool,
 }
 
 /// The rare large statements are boxed so they do not widen every `Stmt`.

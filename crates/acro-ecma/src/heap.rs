@@ -61,6 +61,11 @@ pub mod names {
     pub const TO_PRIMITIVE: Atom = Atom(17);
     pub const TO_STRING_TAG: Atom = Atom(18);
     pub const UNSCOPABLES: Atom = Atom(19);
+    /// Engine-internal slots of array iterators: the iterated object, the next index, and the
+    /// kind (0 values, 1 keys, 2 entries).
+    pub const ITER_TARGET: Atom = Atom(20);
+    pub const ITER_INDEX: Atom = Atom(21);
+    pub const ITER_KIND: Atom = Atom(22);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,7 +121,9 @@ pub struct AtomTable {
     map: FastMap<Rc<JsStr>, Atom>,
     /// Symbol atoms, each mapped to whether it has a description. A symbol's name is its
     /// description. Symbols are never entered in `map`, so no string key can name one.
-    symbols: FastMap<u32, bool>,
+    /// Per symbol atom: `PUBLIC_SYMBOL` without a description, `DESCRIBED_SYMBOL`, or
+    /// `PRIVATE_SYMBOL` for engine-internal slots that script can never name.
+    symbols: FastMap<u32, u8>,
     /// Symbols created by `Symbol.for`, by key.
     registry: FastMap<Rc<JsStr>, Atom>,
     bytes: usize,
@@ -137,6 +144,9 @@ impl AtomTable {
         }
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
+        }
+        for _ in 0..3 {
+            let _ = table.new_private_symbol(usize::MAX);
         }
         table
     }
@@ -226,7 +236,14 @@ impl AtomTable {
             .try_reserve(1)
             .map_err(|_| Fault::OutOfMemory)?;
         self.names.push(Rc::new(name));
-        self.symbols.insert(atom.0, described);
+        self.symbols.insert(
+            atom.0,
+            if described {
+                DESCRIBED_SYMBOL
+            } else {
+                PUBLIC_SYMBOL
+            },
+        );
         self.bytes += cost;
         Ok(atom)
     }
@@ -236,11 +253,27 @@ impl AtomTable {
         self.symbols.contains_key(&atom.0)
     }
 
+    /// Whether `atom` is a symbol script can see, rather than an engine-internal slot.
+    #[must_use]
+    pub fn is_public_symbol(&self, atom: Atom) -> bool {
+        matches!(
+            self.symbols.get(&atom.0),
+            Some(&(PUBLIC_SYMBOL | DESCRIBED_SYMBOL))
+        )
+    }
+
+    /// Creates an engine-internal symbol, which no script can name.
+    fn new_private_symbol(&mut self, available: usize) -> HeapResult<Atom> {
+        let atom = self.new_symbol(None, available)?;
+        self.symbols.insert(atom.0, PRIVATE_SYMBOL);
+        Ok(atom)
+    }
+
     /// The description of a symbol, or `None` for a symbol without one and for a string atom.
     #[must_use]
     pub fn description(&self, atom: Atom) -> Option<&JsStr> {
         match self.symbols.get(&atom.0) {
-            Some(true) => self.name(atom),
+            Some(&DESCRIBED_SYMBOL) => self.name(atom),
             _ => None,
         }
     }
@@ -262,6 +295,11 @@ impl AtomTable {
 }
 
 pub const NO_OBJECT: u32 = u32::MAX;
+
+/// Symbol kinds in `AtomTable::symbols`.
+const PUBLIC_SYMBOL: u8 = 0;
+const DESCRIBED_SYMBOL: u8 = 1;
+const PRIVATE_SYMBOL: u8 = 2;
 
 /// Property attribute bits. Shapes only hold properties with `ATTR_DEFAULT`; any other
 /// attributes live in a dictionary, which is where non-default properties are stored.

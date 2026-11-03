@@ -159,10 +159,11 @@ pub struct Realm {
     pub boolean_proto: ObjRef,
     pub symbol_proto: ObjRef,
     pub regexp_proto: ObjRef,
+    pub array_iterator_proto: ObjRef,
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 16] {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 17] {
         [
             &mut self.global,
             &mut self.object_proto,
@@ -180,6 +181,7 @@ impl Realm {
             &mut self.boolean_proto,
             &mut self.symbol_proto,
             &mut self.regexp_proto,
+            &mut self.array_iterator_proto,
         ]
     }
 }
@@ -1500,6 +1502,18 @@ impl Vm {
                 Instr::ForInStart => {
                     save_pc!();
                     acc = tri!(self.for_in_start(acc));
+                }
+                Instr::GetIterator => {
+                    save_pc!();
+                    acc = tri!(self.get_iterator(acc));
+                }
+                Instr::IteratorNext { iterator, exit } => {
+                    save_pc!();
+                    let iterator = tri!(self.reg(base, iterator));
+                    match tri!(self.iterator_step(iterator)) {
+                        Some(value) => acc = value,
+                        None => pc = exit as usize,
+                    }
                 }
                 Instr::ForInNext { state, exit } => {
                     save_pc!();

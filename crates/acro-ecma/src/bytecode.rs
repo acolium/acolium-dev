@@ -67,6 +67,14 @@ pub enum Instr {
         state: Reg,
         exit: u32,
     },
+    /// Turns the iterable in the accumulator into its iterator.
+    GetIterator,
+    /// One step of a `for`-`of` loop: the next value goes to the accumulator, or the loop exits
+    /// once the iterator is done.
+    IteratorNext {
+        iterator: Reg,
+        exit: u32,
+    },
     StaGlobal {
         name: u16,
         ic: u16,
