@@ -4,7 +4,7 @@
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
 - Source HEAD before this handover commit: `4cb15d8fca52f29859d942ec249880c43beadc85`.
-- This handover-only commit follows that source HEAD; record its exact SHA and review result in the next handover.
+- The archive/current-handover commit is `98127674bb362ec30dfdd241a81d8300edabb10e`; its exact review found the missing existing-PR status below. Correction commit `6b619f0e6c8c96a91b637a492a8e9a6675717de5` records that status and passed exact review. Record the final handover commit's own SHA/review in the next handover.
 - Existing PR: no PR found for `acolium:codex/product-readiness-css-js-2026-10-23` in a read-only search on 2026-11-03.
 - No upstream is configured for this branch. This session did not push or create a PR.
 - Preserve the user-owned `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
@@ -28,7 +28,7 @@ Investigate and address the ten remaining third-party static-review items agains
 
 ## Commits created or reviewed for this target
 
-Every commit below received an exact-SHA GPT-6 Luna High review with ACCEPT before the next commit:
+The implementation commits below received exact-SHA GPT-6 Luna High reviews with ACCEPT before the next commit. The first archive review found the existing-PR handover gap recorded in the following correction; the correction review accepted it.
 
 - `36754fbf33e8cc74563fdfe2f9d6aad2162155c2` — `platform: queue owner focus transitions`.
 - `7000267e6493d3705495d0caa508903dbc9f0c68` — `layout: fall back on unmappable shaped ranges`.
@@ -41,6 +41,8 @@ Every commit below received an exact-SHA GPT-6 Luna High review with ACCEPT befo
 - `a41d80c01d56e6f7f28eeaf2a3f205cb363da200` — `test: drain page updates before snapshot assertions`.
 - `540bdabaa11d850c4a4a92260145aa2326b1742c` — `test: honor page worker admission and wake ordering`.
 - `4cb15d8fca52f29859d942ec249880c43beadc85` — `docs: sync text transform readiness evidence`; exact review accepted it before this handover commit.
+- `98127674bb362ec30dfdd241a81d8300edabb10e` — `docs: archive superseded handovers`; exact review found one medium handover gap, corrected by the next commit.
+- `6b619f0e6c8c96a91b637a492a8e9a6675717de5` — `docs: record branch pull request status`; exact review accepted the correction.
 
 The earlier composition commits `f3c228b934ba5d9803df89958ab66ad7749d28bd` and `02f3a25769f7836c1b6b275b4ed5e0cde0c65d25`, and the focus completion barrier `baf5da6d3919bc4d6e60f31fc0ca62f37bdeda00`, were also reviewed in the preceding work. Commit `1f053dc985636e457e49e3639caa1a5738faa5fe` was read as requested; it requires focused checks per commit and the applicable broader gate once per substantive code batch, without repeating unchanged expensive checks for documentation-only commits.
 
