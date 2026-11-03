@@ -1,0 +1,94 @@
+//! Differential tests against the frozen QuickJS-NG oracle (test-only dependency).
+//!
+//! Each program is evaluated by both engines and the completion value is compared after
+//! `String()` conversion. Programs that throw are compared by error name.
+
+fn quickjs(source: &str) -> Result<String, String> {
+    let runtime = rquickjs::Runtime::new().expect("quickjs runtime");
+    let context = rquickjs::Context::full(&runtime).expect("quickjs context");
+    context.with(|ctx| {
+        let wrapped = format!(
+            "(() => {{ try {{ return 'ok:' + String(eval({source:?})); }} catch (e) {{ return 'throw:' + (e && e.name); }} }})()"
+        );
+        // Classic browser scripts are sloppy; rquickjs evaluates strictly by default.
+        let mut options = rquickjs::context::EvalOptions::default();
+        options.strict = false;
+        let value: String = ctx
+            .eval_with_options(wrapped, options)
+            .map_err(|error| error.to_string())?;
+        match value.strip_prefix("ok:") {
+            Some(value) => Ok(value.to_owned()),
+            None => Err(value.trim_start_matches("throw:").to_owned()),
+        }
+    })
+}
+
+fn acro(source: &str) -> Result<String, String> {
+    let mut runtime = acro_ecma::Runtime::new(acro_ecma::Limits::default()).expect("runtime");
+    match runtime.eval(source) {
+        Ok(value) => Ok(value.to_js_string()),
+        Err(acro_ecma::EvalError::Thrown { name, .. }) => Err(name),
+        Err(other) => Err(format!("engine error: {other}")),
+    }
+}
+
+const PROGRAMS: &[&str] = &[
+    "1 + 2 * 3 - 4 / 8",
+    "(5 >>> 1) + (1 << 31) + (-8 >> 1) + (6 & 3) + (6 | 1) + (6 ^ 3)",
+    "-7 % 3 + 7 % -3 + 2 ** -1 + (-2) ** 3",
+    "0.1 + 0.2",
+    "1e21 + ' ' + 1e-7 + ' ' + 123456789012345680000 + ' ' + -0 + ' ' + 5e-324",
+    "[1/3, 2/3, 100/3, 1e300*10, -1e-300/1e10].join(';')",
+    "'a' + 1 + 2 + ' ' + (1 + 2 + 'a')",
+    "'10' < '9' && 10 > 9 && 'a' < 'b' && !('b' <= 'a')",
+    "[NaN < 1, NaN >= 1, undefined == null, null == 0, '' == 0, '0' == false, [] == '', [1] == 1].join()",
+    "typeof null + typeof undefined + typeof 1 + typeof 'x' + typeof {} + typeof (() => 1) + typeof true",
+    "Math.round(2.5) + Math.round(-2.5) + Math.round(-0.5) + Math.pow(2, 8) + Math.max(1, 3, 2) + Math.min()",
+    "Number('  0x1F ') + Number('') + Number('1e3') + String(Number('12px')) + Number(true)",
+    "String(null) + String(undefined) + String(true) + String([1, [2, 3]]) + String({})",
+    "'€uro'.length + '€uro'.charCodeAt(0) + 'hello world'.slice(-5) + 'hello'.indexOf('l', 3)",
+    "function fib(n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); } fib(20)",
+    "function counter() { let n = 0; return () => ++n; } const c = counter(); c(); c(); c()",
+    "const fs = []; for (let i = 0; i < 5; i++) { fs.push(() => i * i); } fs[0]() + fs[1]() + fs[2]() + fs[3]() + fs[4]()",
+    "var fs = []; for (var i = 0; i < 3; i++) { fs.push(function () { return i; }); } fs[0]() + fs[2]()",
+    "function P(x) { this.x = x; } P.prototype.d = function () { return this.x * 2; }; new P(4).d() + (new P(1) instanceof P)",
+    "const o = { a: 1, b: { c: [1, 2, { d: 'deep' }] } }; o.b.c[2].d + o.b.c.length",
+    "const o = {}; for (let i = 0; i < 100; i++) { o['k' + i] = i; } o.k99 + o.k0 + ('k50' in o)",
+    "const a = [3, 1, 2]; a.push(9); a.pop(); a[10] = 1; a.length + String(a[5]) + a.indexOf(2)",
+    "const a = [1, 2, 3, 4, 5]; a.length = 2; a.join('|') + a.length",
+    "let s = 0; outer: for (let i = 0; i < 6; i++) { for (let j = 0; j < 6; j++) { if (j === 4) continue outer; if (i === 4) break outer; s += i * j; } } s",
+    "let log = ''; try { try { null.x; } catch (e) { log += e.name; throw 'again'; } } catch (e) { log += ':' + e; } log",
+    "function f() { try { throw new RangeError('r'); } catch (e) { return String(e); } } f()",
+    "const o = { valueOf() { return 40; }, toString() { return 'S'; } }; (o + 2) + ' ' + String(o) + ' ' + (o > 39)",
+    "const fact = function f(n) { return n <= 1 ? 1 : n * f(n - 1); }; fact(15)",
+    "const o = { v: 5, m() { return (() => this.v)(); } }; o.m()",
+    "function f() { return this === globalThis; } f()",
+    "let x = 1; { let x = 2; x += 1; } x",
+    "let n = 0; do { n += 3; } while (n < 20); n",
+    "let i = 0, t = 0; while (i < 10) { i++; if (i % 2) continue; t += i; } t",
+    "({ a: 1 }).hasOwnProperty('a') + ({}).hasOwnProperty('toString') + ('toString' in {})",
+    "Object.prototype.toString.call([]) + Object.prototype.toString.call(null) + Object.prototype.toString.call(function () {})",
+    "[!0, !-0, !NaN, !'', !'x', !null, !undefined, !{}, ![]].join()",
+    "missing",
+    "undefined.x",
+    "(1)()",
+    "const k = 1; k = 2",
+    "function f() { return y; } f(); let y = 1",
+    "new (() => 1)()",
+    "'x' in 1",
+];
+
+#[test]
+fn completion_values_match_quickjs() {
+    let mut mismatches = Vec::new();
+    for program in PROGRAMS {
+        let expected = quickjs(program);
+        let actual = acro(program);
+        if expected != actual {
+            mismatches.push(format!(
+                "{program}\n  quickjs:   {expected:?}\n  acro-ecma: {actual:?}"
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}

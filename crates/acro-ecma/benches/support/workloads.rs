@@ -1,0 +1,45 @@
+// Shared by the `engine_vs_quickjs` bench and the `workloads` smoke test via `include!`.
+// Each program returns a checksum so both engines must compute the same result. `{N}` is the
+// iteration-count placeholder: benches use the full size, the smoke test a small one.
+
+const WORKLOADS: &[(&str, &str, u32)] = &[
+    (
+        "fib_recursive",
+        "function fib(n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); } fib({N})",
+        25,
+    ),
+    (
+        "loop_arithmetic",
+        "function run() { let s = 0; for (let i = 0; i < {N}; i++) { s = (s + i * 3) % 1000003; } return s; } run()",
+        3_000_000,
+    ),
+    (
+        "property_access",
+        "function run() { const p = { x: 1, y: 2, z: 3 }; let s = 0; for (let i = 0; i < {N}; i++) { p.x = p.y + p.z; p.y = p.x - i; s += p.x; } return s; } run()",
+        1_000_000,
+    ),
+    (
+        "constructor_objects",
+        "function P(x, y) { this.x = x; this.y = y; } P.prototype.len = function () { return this.x * this.x + this.y * this.y; }; function run() { let s = 0; for (let i = 0; i < {N}; i++) { const p = new P(i, i + 1); s = (s + p.len()) % 1000003; } return s; } run()",
+        300_000,
+    ),
+    (
+        "array_push_sum",
+        "function run() { const a = []; for (let i = 0; i < {N}; i++) { a.push(i); } let s = 0; for (let i = 0; i < a.length; i++) { s += a[i]; } return s; } run()",
+        300_000,
+    ),
+    (
+        "closures",
+        "function run() { const fs = []; for (let i = 0; i < {N}; i++) { fs.push(() => i); } let s = 0; for (let i = 0; i < fs.length; i++) { s += fs[i](); } return s; } run()",
+        100_000,
+    ),
+    (
+        "string_build",
+        "function run() { let s = ''; for (let i = 0; i < {N}; i++) { s = s + 'ab'; } return s.length; } run()",
+        20_000,
+    ),
+];
+
+fn workload_source(template: &str, iterations: u32) -> String {
+    template.replace("{N}", &iterations.to_string())
+}
