@@ -304,9 +304,35 @@ pub enum Kind {
     /// `callee` are ordinary properties.
     Arguments,
     /// A String, Number or Boolean wrapper object, whose `value` is the primitive it wraps.
+    /// A String, Number, Boolean or Symbol wrapper. The primitive is stored as two halves of its
+    /// bits, which keeps `Kind` at twelve bytes; use `Kind::wrapper` and `wrapped_value`.
     Wrapper {
-        value: Value,
+        low: u32,
+        high: u32,
     },
+}
+
+impl Kind {
+    /// The wrapper kind holding `value`.
+    #[must_use]
+    pub fn wrapper(value: Value) -> Self {
+        let bits = value.bits();
+        Self::Wrapper {
+            low: bits as u32,
+            high: (bits >> 32) as u32,
+        }
+    }
+
+    /// The primitive a wrapper holds, or `None` for other kinds.
+    #[must_use]
+    pub fn wrapped_value(self) -> Option<Value> {
+        match self {
+            Self::Wrapper { low, high } => {
+                Some(Value::from_bits(u64::from(low) | (u64::from(high) << 32)))
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -319,6 +345,8 @@ pub struct Object {
     elems: u32,
     elem_len: u32,
     elem_cap: u32,
+    /// Set by preventExtensions: the object refuses new properties and elements.
+    pub non_extensible: bool,
 }
 
 const _: () = assert!(core::mem::size_of::<Object>() <= 48);
@@ -833,6 +861,7 @@ impl Heap {
             elems: 0,
             elem_len: 0,
             elem_cap: 0,
+            non_extensible: false,
         });
         Ok(handle)
     }
@@ -1546,8 +1575,10 @@ impl Heap {
             }
             mark(object.proto, &mut stack, &mut object_live, &mut string_live);
             match object.kind {
-                Kind::Wrapper { value } => {
-                    mark(value, &mut stack, &mut object_live, &mut string_live);
+                Kind::Wrapper { .. } => {
+                    if let Some(value) = object.kind.wrapped_value() {
+                        mark(value, &mut stack, &mut object_live, &mut string_live);
+                    }
                 }
                 Kind::Bound { data } => {
                     mark(
@@ -1683,9 +1714,13 @@ impl Heap {
                 Kind::Bound { data } => Kind::Bound {
                     data: forward_object(data),
                 },
-                Kind::Wrapper { value } => Kind::Wrapper {
-                    value: value.forwarded(&object_map, &string_map),
-                },
+                Kind::Wrapper { .. } => Kind::wrapper(
+                    object
+                        .kind
+                        .wrapped_value()
+                        .unwrap_or(Value::UNDEFINED)
+                        .forwarded(&object_map, &string_map),
+                ),
                 other => other,
             };
             if object.shape & DICT_FLAG != 0 {

@@ -842,6 +842,10 @@ impl Vm {
                 return self.call_accessor_setter(target, accessor, value);
             }
         }
+        // A non-extensible object refuses a new property, and the assignment is ignored.
+        if record.non_extensible {
+            return Ok(());
+        }
         let (old_shape, slot) = self.heap.add_property(object, atom, value)?;
         let new_shape = self.heap.object(object)?.shape;
         if let Some((code, ic)) = site {
@@ -901,7 +905,7 @@ impl Vm {
     pub fn wrap_primitive(&mut self, proto: ObjRef, value: Value) -> VmResult<ObjRef> {
         let object = self
             .heap
-            .alloc_object(Value::object(proto), Kind::Wrapper { value })?;
+            .alloc_object(Value::object(proto), Kind::wrapper(value))?;
         if let Some(string) = value.as_string() {
             let length = self.heap.string_len(string)?;
             self.heap
@@ -917,7 +921,7 @@ impl Vm {
         record: &Object,
         index: u32,
     ) -> VmResult<Option<u16>> {
-        let Kind::Wrapper { value } = record.kind else {
+        let Some(value) = record.kind.wrapped_value() else {
             return Ok(None);
         };
         let Some(string) = value.as_string() else {
@@ -928,7 +932,7 @@ impl Vm {
 
     /// The length of the string a String wrapper exposes, or `None` when `record` is not one.
     fn string_wrapper_length(&self, record: &Object) -> VmResult<Option<usize>> {
-        let Kind::Wrapper { value } = record.kind else {
+        let Some(value) = record.kind.wrapped_value() else {
             return Ok(None);
         };
         let Some(string) = value.as_string() else {
@@ -1158,6 +1162,9 @@ impl Vm {
     ) -> VmResult<bool> {
         let record = *self.heap.object(target)?;
         let Some((slot, attrs)) = self.heap.own_property(&record, key) else {
+            if record.non_extensible {
+                return Ok(false);
+            }
             let mut flags = 0;
             if desc.enumerable == Some(true) {
                 flags |= ATTR_ENUMERABLE;
@@ -1270,6 +1277,9 @@ impl Vm {
                     Some(atom) => self.heap.own_property(&record, atom).is_some(),
                     None => false,
                 };
+                if record.non_extensible && element.is_none() && !named {
+                    return Ok(false);
+                }
                 let plain = !desc.is_accessor()
                     && desc.writable == Some(true)
                     && desc.enumerable == Some(true)
@@ -1561,6 +1571,10 @@ impl Vm {
                     if self.heap.own_property(&record, atom).is_some() {
                         return self.set_named_with(target, atom, value, None);
                     }
+                }
+                if record.non_extensible && self.heap.element(&record, index)?.is_none() {
+                    // A non-extensible object refuses a new element.
+                    return Ok(());
                 }
                 if !self.heap.set_element(object, index, value)? {
                     // Too sparse for dense elements: keep it as a named property.

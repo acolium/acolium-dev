@@ -99,6 +99,19 @@ impl Value {
         }
     }
 
+    /// The raw bits of the value, for storing it in a payload narrower than a value.
+    #[inline]
+    #[must_use]
+    pub const fn bits(self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn from_bits(bits: u64) -> Self {
+        Self(bits)
+    }
+
     /// A symbol, identified by its atom. Symbols never move, so they need no forwarding.
     #[inline]
     #[must_use]

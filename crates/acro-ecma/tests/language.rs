@@ -1862,6 +1862,48 @@ fn symbols_and_their_keys() {
 }
 
 #[test]
+fn object_integrity_levels() {
+    assert_eq!(
+        text("Object.isExtensible({}) + ' ' + Object.isExtensible(1)"),
+        "true false"
+    );
+    assert_eq!(
+        text(
+            "var o = {}; Object.preventExtensions(o); o.x = 1; Object.isExtensible(o) + ' ' + o.x"
+        ),
+        "false undefined"
+    );
+    assert_eq!(
+        text(
+            "var o = {a: 1}; Object.freeze(o); o.a = 2; o.b = 3; o.a + ' ' + o.b + ' ' + Object.isFrozen(o) + ' ' + Object.isSealed(o)"
+        ),
+        "1 undefined true true"
+    );
+    assert_eq!(
+        text(
+            "var o = {a: 1}; Object.seal(o); o.a = 5; delete o.a; o.b = 1; o.a + ' ' + Object.isSealed(o) + ' ' + Object.isFrozen(o)"
+        ),
+        "5 true false"
+    );
+    assert_eq!(
+        text("Object.freeze([1, 2])[0] + ' ' + Object.isFrozen(Object.freeze([1]))"),
+        "1 true"
+    );
+    assert_eq!(
+        text("Object.isFrozen(1) + ' ' + Object.isSealed(Object.preventExtensions({}))"),
+        "true true"
+    );
+    assert_eq!(
+        text("Reflect.isExtensible({}) + ' ' + Reflect.preventExtensions({})"),
+        "true true"
+    );
+    assert_eq!(
+        thrown("var a = Object.freeze([1]); a.push(2)").0,
+        "TypeError"
+    );
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",

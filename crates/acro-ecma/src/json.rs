@@ -394,10 +394,7 @@ impl Serializer {
             value = vm.call_value(self.replacer, holder, &[name, value])?;
         }
         if let Some(object) = value.as_object() {
-            let wrapped = match vm.heap.object(object)?.kind {
-                Kind::Wrapper { value } => Some(value),
-                _ => None,
-            };
+            let wrapped = vm.heap.object(object)?.kind.wrapped_value();
             if let Some(primitive) = wrapped {
                 value = if primitive.as_number().is_some() {
                     Value::number(vm.coerce_number(value)?)
@@ -576,10 +573,7 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     }
     let mut space = args.get(2).copied().unwrap_or(Value::UNDEFINED);
     if let Some(object) = space.as_object() {
-        let wrapped = match vm.heap.object(object)?.kind {
-            Kind::Wrapper { value } => Some(value),
-            _ => None,
-        };
+        let wrapped = vm.heap.object(object)?.kind.wrapped_value();
         if let Some(primitive) = wrapped {
             space = if primitive.as_number().is_some() {
                 Value::number(vm.coerce_number(space)?)

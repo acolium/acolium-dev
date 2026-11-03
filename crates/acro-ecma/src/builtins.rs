@@ -182,9 +182,17 @@ enum Native {
     SymbolValueOf,
     SymbolDescription,
     ObjectGetOwnPropertySymbols,
+    ObjectPreventExtensions,
+    ObjectIsExtensible,
+    ObjectFreeze,
+    ObjectIsFrozen,
+    ObjectSeal,
+    ObjectIsSealed,
+    ReflectPreventExtensions,
+    ReflectIsExtensible,
 }
 
-const ALL: [Native; 170] = [
+const ALL: [Native; 178] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -355,6 +363,14 @@ const ALL: [Native; 170] = [
     Native::SymbolValueOf,
     Native::SymbolDescription,
     Native::ObjectGetOwnPropertySymbols,
+    Native::ObjectPreventExtensions,
+    Native::ObjectIsExtensible,
+    Native::ObjectFreeze,
+    Native::ObjectIsFrozen,
+    Native::ObjectSeal,
+    Native::ObjectIsSealed,
+    Native::ReflectPreventExtensions,
+    Native::ReflectIsExtensible,
 ];
 
 const _: () = {
@@ -537,7 +553,15 @@ fn native_length(native: Native) -> u8 {
         | Native::ReflectOwnKeys
         | Native::SymbolFor
         | Native::SymbolKeyFor
-        | Native::ObjectGetOwnPropertySymbols => 1,
+        | Native::ObjectGetOwnPropertySymbols
+        | Native::ObjectPreventExtensions
+        | Native::ObjectIsExtensible
+        | Native::ObjectFreeze
+        | Native::ObjectIsFrozen
+        | Native::ObjectSeal
+        | Native::ObjectIsSealed
+        | Native::ReflectPreventExtensions
+        | Native::ReflectIsExtensible => 1,
     }
 }
 
@@ -665,7 +689,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let empty = b.string("")?;
     let string_proto = b
         .heap
-        .alloc_object(Value::object(object_proto), Kind::Wrapper { value: empty })?;
+        .alloc_object(Value::object(object_proto), Kind::wrapper(empty))?;
     b.heap
         .add_property_with(string_proto, names::LENGTH, Value::number(0.0), 0)?;
     let error_proto = b.object(object_proto)?;
@@ -677,15 +701,11 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let uri_error_proto = b.object(error_proto)?;
     let number_proto = b.heap.alloc_object(
         Value::object(object_proto),
-        Kind::Wrapper {
-            value: Value::number(0.0),
-        },
+        Kind::wrapper(Value::number(0.0)),
     )?;
     let boolean_proto = b.heap.alloc_object(
         Value::object(object_proto),
-        Kind::Wrapper {
-            value: Value::bool(false),
-        },
+        Kind::wrapper(Value::bool(false)),
     )?;
     let global = b.object(object_proto)?;
 
@@ -706,6 +726,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         ("ownKeys", Native::ReflectOwnKeys),
         ("set", Native::ReflectSet),
         ("setPrototypeOf", Native::ReflectSetPrototypeOf),
+        ("preventExtensions", Native::ReflectPreventExtensions),
+        ("isExtensible", Native::ReflectIsExtensible),
     ] {
         b.method(reflect, name, id)?;
     }
@@ -750,6 +772,16 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         "getOwnPropertySymbols",
         Native::ObjectGetOwnPropertySymbols,
     )?;
+    b.method(
+        object_ctor,
+        "preventExtensions",
+        Native::ObjectPreventExtensions,
+    )?;
+    b.method(object_ctor, "isExtensible", Native::ObjectIsExtensible)?;
+    b.method(object_ctor, "freeze", Native::ObjectFreeze)?;
+    b.method(object_ctor, "isFrozen", Native::ObjectIsFrozen)?;
+    b.method(object_ctor, "seal", Native::ObjectSeal)?;
+    b.method(object_ctor, "isSealed", Native::ObjectIsSealed)?;
     b.method(object_ctor, "keys", Native::ObjectKeys)?;
     b.method(
         object_ctor,
@@ -1059,14 +1091,17 @@ fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
     } else if this.as_bool().is_some() {
         "Boolean"
     } else if let Some(object) = this.as_object() {
-        match vm.heap.object(object)?.kind {
-            Kind::Array => "Array",
-            Kind::Arguments => "Arguments",
-            Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => "Function",
-            Kind::Wrapper { value } if value.as_string().is_some() => "String",
-            Kind::Wrapper { value } if value.as_number().is_some() => "Number",
-            Kind::Wrapper { value } if value.as_bool().is_some() => "Boolean",
-            _ => "Object",
+        let kind = vm.heap.object(object)?.kind;
+        match kind.wrapped_value() {
+            Some(value) if value.as_string().is_some() => "String",
+            Some(value) if value.as_number().is_some() => "Number",
+            Some(value) if value.as_bool().is_some() => "Boolean",
+            _ => match kind {
+                Kind::Array => "Array",
+                Kind::Arguments => "Arguments",
+                Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => "Function",
+                _ => "Object",
+            },
         }
     } else {
         "Object"
@@ -1155,7 +1190,7 @@ fn is_js_whitespace(unit: u16) -> bool {
 /// The primitive a receiver holds: the value itself, or what a wrapper object wraps.
 fn primitive_data(vm: &mut Vm, this: Value) -> VmResult<Value> {
     if let Some(object) = this.as_object() {
-        if let Kind::Wrapper { value } = vm.heap.object(object)?.kind {
+        if let Some(value) = vm.heap.object(object)?.kind.wrapped_value() {
             return Ok(value);
         }
     }
@@ -1887,6 +1922,60 @@ fn symbol_descriptive_string(vm: &mut Vm, symbol: u32) -> VmResult<Value> {
     }
     units.push(u16::from(b')'));
     vm.alloc_string_value(JsStr::from_units(&units))
+}
+
+/// The keys the integrity levels visit: every own key, and an array's `length`.
+fn integrity_keys(vm: &mut Vm, object: ObjRef) -> VmResult<Vec<Key>> {
+    let mut keys: Vec<Key> = vm
+        .own_property_keys(object)?
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect();
+    keys.extend(vm.own_symbol_keys(object)?);
+    if vm.heap.object(object)?.kind == Kind::Array {
+        keys.push(Key::Atom(names::LENGTH));
+    }
+    Ok(keys)
+}
+
+/// SetIntegrityLevel. Properties become non-configurable, and a frozen object's data properties
+/// read-only. The object becomes non-extensible last, so the properties can still be defined.
+fn set_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<()> {
+    for key in integrity_keys(vm, object)? {
+        let Some(current) = own_descriptor(vm, object, key)? else {
+            continue;
+        };
+        let mut desc = PropertyDescriptor {
+            configurable: Some(false),
+            ..PropertyDescriptor::default()
+        };
+        if frozen && current.is_data() {
+            desc.writable = Some(false);
+        }
+        vm.define_property(object, key, desc)?;
+    }
+    vm.heap.object_mut(object)?.non_extensible = true;
+    Ok(())
+}
+
+/// TestIntegrityLevel: whether `object` is non-extensible and its properties are non-configurable,
+/// and read-only as well for a frozen check.
+fn test_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<bool> {
+    if !vm.heap.object(object)?.non_extensible {
+        return Ok(false);
+    }
+    for key in integrity_keys(vm, object)? {
+        let Some(current) = own_descriptor(vm, object, key)? else {
+            continue;
+        };
+        if current.configurable == Some(true) {
+            return Ok(false);
+        }
+        if frozen && current.is_data() && current.writable == Some(true) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The target of a Reflect method, which must be an object.
@@ -3813,6 +3902,40 @@ pub fn call_native(
                 }
             }
             Ok(Value::object(array))
+        }
+        Native::ObjectPreventExtensions => {
+            let subject = arg(args, 0);
+            if let Some(object) = subject.as_object() {
+                vm.heap.object_mut(object)?.non_extensible = true;
+            }
+            Ok(subject)
+        }
+        Native::ObjectIsExtensible => Ok(Value::bool(match arg(args, 0).as_object() {
+            Some(object) => !vm.heap.object(object)?.non_extensible,
+            None => false,
+        })),
+        Native::ObjectFreeze | Native::ObjectSeal => {
+            let subject = arg(args, 0);
+            if let Some(object) = subject.as_object() {
+                set_integrity_level(vm, object, native == Native::ObjectFreeze)?;
+            }
+            Ok(subject)
+        }
+        Native::ObjectIsFrozen | Native::ObjectIsSealed => match arg(args, 0).as_object() {
+            Some(object) => {
+                let frozen = native == Native::ObjectIsFrozen;
+                Ok(Value::bool(test_integrity_level(vm, object, frozen)?))
+            }
+            None => Ok(Value::bool(true)),
+        },
+        Native::ReflectPreventExtensions => {
+            let target = reflect_object(vm, arg(args, 0))?;
+            vm.heap.object_mut(target)?.non_extensible = true;
+            Ok(Value::bool(true))
+        }
+        Native::ReflectIsExtensible => {
+            let target = reflect_object(vm, arg(args, 0))?;
+            Ok(Value::bool(!vm.heap.object(target)?.non_extensible))
         }
         Native::SymbolCtor => {
             let description = arg(args, 0);
