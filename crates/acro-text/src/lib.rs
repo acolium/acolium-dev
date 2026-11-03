@@ -55,6 +55,8 @@ enum TextTransformKind {
     Identity,
     UnicodeLowercase,
     UnicodeUppercase,
+    UnicodeUppercaseFullWidth,
+    UnicodeUppercaseFullWidthPreservedSpaces,
     FullWidth,
     FullWidthPreservedSpaces,
     FullSizeKana,
@@ -67,6 +69,7 @@ enum CharacterMapping {
     Identity,
     Scalar(char),
     String(&'static str),
+    UppercaseFullWidth(char),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1987,6 +1990,25 @@ impl TextResourcesBuilder {
         self.push_transform_shared(source, TextTransformKind::UnicodeUppercase)
     }
 
+    /// Adds bounded Unicode 17 uppercase-then-full-width rendering when existing budgets permit.
+    pub fn push_uppercase_full_width_shared(
+        &mut self,
+        source: Arc<str>,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_transform_shared(source, TextTransformKind::UnicodeUppercaseFullWidth)
+    }
+
+    /// Adds uppercase-then-full-width rendering and maps preserved U+0020 spaces to U+3000.
+    pub fn push_uppercase_full_width_preserved_spaces_shared(
+        &mut self,
+        source: Arc<str>,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_transform_shared(
+            source,
+            TextTransformKind::UnicodeUppercaseFullWidthPreservedSpaces,
+        )
+    }
+
     /// Adds a bounded Unicode 17 default lowercase rendering when its budgets permit.
     ///
     /// Final sigma is resolved from the source text within this resource. The returned rendering
@@ -2250,6 +2272,15 @@ fn map_character(character: char, transform: TextTransformKind) -> CharacterMapp
         TextTransformKind::UnicodeUppercase => uppercase_mapping(character)
             .map(CharacterMapping::String)
             .unwrap_or(CharacterMapping::Identity),
+        TextTransformKind::UnicodeUppercaseFullWidth => {
+            CharacterMapping::UppercaseFullWidth(character)
+        }
+        TextTransformKind::UnicodeUppercaseFullWidthPreservedSpaces if character == ' ' => {
+            CharacterMapping::Scalar('\u{3000}')
+        }
+        TextTransformKind::UnicodeUppercaseFullWidthPreservedSpaces => {
+            CharacterMapping::UppercaseFullWidth(character)
+        }
         TextTransformKind::FullWidth => full_width_mapping(character)
             .map(CharacterMapping::Scalar)
             .unwrap_or(CharacterMapping::Identity),
@@ -2283,6 +2314,16 @@ fn full_width_full_size_kana_mapping(character: char, preserved_spaces: bool) ->
     };
     let full_size = full_size_kana_mapping(full_width).unwrap_or(full_width);
     (full_size != character).then_some(full_size)
+}
+
+fn for_each_uppercase_full_width_scalar(character: char, mut visit: impl FnMut(char)) {
+    if let Some(uppercase) = uppercase_mapping(character) {
+        for uppercase_character in uppercase.chars() {
+            visit(full_width_mapping(uppercase_character).unwrap_or(uppercase_character));
+        }
+    } else {
+        visit(full_width_mapping(character).unwrap_or(character));
+    }
 }
 
 fn full_width_mapping(character: char) -> Option<char> {
@@ -2330,6 +2371,19 @@ fn transformed_grapheme_metrics(
                 changed = true;
                 has_non_ascii_mapping |= !character.is_ascii();
             }
+            CharacterMapping::UppercaseFullWidth(source_character) => {
+                let mut mapping_scalars = 0usize;
+                let mut first_mapping = None;
+                for_each_uppercase_full_width_scalar(source_character, |mapped| {
+                    rendered_bytes = rendered_bytes.saturating_add(mapped.len_utf8());
+                    rendered_scalars = rendered_scalars.saturating_add(1);
+                    mapping_scalars = mapping_scalars.saturating_add(1);
+                    first_mapping.get_or_insert(mapped);
+                });
+                let mapping_changed = mapping_scalars != 1 || first_mapping != Some(character);
+                changed |= mapping_changed;
+                has_non_ascii_mapping |= mapping_changed && !character.is_ascii();
+            }
         }
     }
     (
@@ -2360,6 +2414,11 @@ fn append_transformed_grapheme(
             CharacterMapping::Identity => rendered.push(character),
             CharacterMapping::Scalar(mapped) => rendered.push(mapped),
             CharacterMapping::String(mapping) => rendered.push_str(mapping),
+            CharacterMapping::UppercaseFullWidth(source_character) => {
+                for_each_uppercase_full_width_scalar(source_character, |mapped| {
+                    rendered.push(mapped)
+                });
+            }
         }
     }
 }
@@ -3285,6 +3344,55 @@ mod tests {
         let (id, rendered) = builder.push_uppercase_shared(Arc::clone(&source)).unwrap();
         assert_eq!(rendered, None);
         assert_eq!(builder.rendered_source(id), Some("aß"));
+    }
+
+    #[test]
+    fn uppercase_full_width_composes_expansions_and_preserved_spaces() {
+        let original: Arc<str> = Arc::from("ß A");
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_uppercase_full_width_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some("ＳＳ Ａ"));
+        assert_eq!(
+            builder.source_range_for_rendered(source, TextRange { start: 0, len: 3 }),
+            Some(TextRange { start: 0, len: 2 })
+        );
+        let resources = builder.finish();
+        assert_eq!(resources.source(source), Some("ß A"));
+        assert_eq!(resources.rendered_source(source), Some("ＳＳ Ａ"));
+
+        let mut preserved_builder = TextResourcesBuilder::default();
+        let (preserved_source, preserved_rendered) = preserved_builder
+            .push_uppercase_full_width_preserved_spaces_shared(original)
+            .unwrap();
+        assert_eq!(preserved_rendered.as_deref(), Some("ＳＳ　Ａ"));
+        assert_eq!(
+            preserved_builder
+                .source_range_for_rendered(preserved_source, TextRange { start: 6, len: 3 }),
+            Some(TextRange { start: 2, len: 1 })
+        );
+        let preserved_resources = preserved_builder.finish();
+        assert_eq!(
+            preserved_resources.rendered_source(preserved_source),
+            Some("ＳＳ　Ａ")
+        );
+    }
+
+    #[test]
+    fn uppercase_full_width_crosswalk_budget_exhaustion_keeps_original_source() {
+        let original: Arc<str> = Arc::from("a");
+        let mut builder = TextResourcesBuilder {
+            crosswalk_bytes: super::MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+
+        let (source, rendered) = builder
+            .push_uppercase_full_width_shared(Arc::clone(&original))
+            .unwrap();
+        assert_eq!(rendered, None);
+        assert_eq!(builder.rendered_source(source), Some("a"));
     }
 
     #[test]

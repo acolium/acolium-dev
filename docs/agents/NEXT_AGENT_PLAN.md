@@ -4,7 +4,7 @@
 
 ### Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; latest source commit and the branch tip before this handover correction are `d9430e92ebcef898a885d53f84d3e56374171dc6` (`interaction: preserve queued window focus order`). Exact-SHA GPT-6 Luna High review rejected one P2 handover-state issue; it found no source-code issue. The current correction records that commit, its review outcome, and the next bounded target.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; the parent at the start of this CSS slice was `4212e851fec8ed2626c76a93e148e26d26c36b75` (`docs: record focus transition review`), which exact-SHA GPT-6 Luna High review ACCEPTED. The source commit containing this handover is `style: support uppercase full-width text transform`; its parent and review handoff are recorded here, and its exact SHA must be entered in the next handover-bearing commit. The earlier source commit `d9430e92ebcef898a885d53f84d3e56374171dc6` has no source finding; its sole handover finding is recorded below.
 - This is a local-only branch with no upstream. No push or new pull request is authorized.
 - Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent.
@@ -28,6 +28,8 @@ Before this slice, standalone full-width and full-size-kana worked, but their su
 - `4c9e0b93c83d4cd847bc4bd584a0cb8fb04e1460` — `css: compose full-width and full-size-kana transforms`; GPT-6 Luna High REJECTED two P2 findings: replacing the public enum with a private-field newtype breaks enum variant imports and downstream matches, and the included handover incorrectly said the commit was uncommitted/future. The reviewer found no transform-behavior issue. Commit `0c9ff415` below preserves the enum API and corrects the recorded handover state.
 - `0c9ff415986a225c703bf1e52d7296626e7f4e43` — `style: preserve TextTransform enum API`; GPT-6 Luna High REJECTED one P2 because the handover still called the correction pending and did not list this commit. The reviewer found no source-code issues: the public enum shape, existing variants, one-byte size, stable Debug output, parser behavior and compatibility regression were verified. This handover update records the exact SHA and review outcome.
 - `d9430e92ebcef898a885d53f84d3e56374171dc6` — `interaction: preserve queued window focus order`; exact-SHA GPT-6 Luna High REJECTED one P2 because the handover described its changes as pending and omitted this exact SHA. The reviewer found no source-code issue and confirmed the test's queue/order assertions and neutral queue-pressure diagnostic. This revision records the exact SHA and review outcome.
+- `4212e851fec8ed2626c76a93e148e26d26c36b75` — `docs: record focus transition review`; exact-SHA GPT-6 Luna High ACCEPTED. The 13-line handover correction records `d9430e92` and accurately directs review of this correction before the next source commit. `git diff --check` and `./scripts/assert-no-ci.sh` passed; no tests, build or render were run for this docs-only change.
+- `style: support uppercase full-width text transform` — source and this handover. Obtain exact-SHA GPT-6 Luna High review before another commit; record its exact SHA and review outcome in the next handover-bearing commit. The exact-SHA self-reference cannot be embedded in this commit's own tree.
 
 ### Verification actually performed
 
@@ -39,16 +41,20 @@ Before this slice, standalone full-width and full-size-kana worked, but their su
 - After this regression and diagnostic update, `cargo test --workspace --examples --locked --quiet` passed all 302 interactive-demo tests and 2 native-render tests. `cargo clippy --locked -p acro-platform-macos --example interactive_demo -- -D warnings`, formatting, `git diff --check` and `./scripts/assert-no-ci.sh` also passed. No render smoke was run because rendered output did not change.
 - The exact-SHA reviewer confirmed HEAD `d9430e92ebcef898a885d53f84d3e56374171dc6`, found no source findings, and independently passed `git diff --check`. Its own focused-test attempt was interrupted during dependency compilation (exit 130); the local focused regression and full example suite described above passed.
 - For this handover-only correction, `git diff --check` and `./scripts/assert-no-ci.sh` passed; no tests, build or render were run.
+- Test-first CSS parser/cascade coverage failed before implementation because both keyword orders computed to `none`; the parser returned zero declarations for the pair. The new `acro-text` test first failed to compile because composed mapping methods did not exist. After implementation, the uppercase/full-width parser and style tests (2), text mapping/budget tests (2), layout/whitespace test (1), and engine selection/copy test (1) passed.
+- `cargo test --workspace --locked --quiet` passed the full workspace unit and documentation suites; one live HTTPS test was ignored. The affected suites reported 390 `acro-style`, 67 `acro-text`, 280 `acro-layout`, and 65 `acro-engine` tests passing. Strict `cargo clippy --workspace --all-targets --locked -- -D warnings` passed. `cargo test --workspace --examples --locked --quiet` passed 302 interactive-demo and 2 native-render tests.
+- The native render app-bundle smoke first failed under the command sandbox with LaunchServices `-10822`, then passed outside the sandbox using the repository's documented recovery path. All ten existing visual baselines and renderer probes matched; tracked evidence was unchanged. Those frames do not contain the new uppercase/full-width sample.
+- `cargo check --workspace --all-targets --locked` passed after checking every crate, example and test target. For the source and handover in this commit, `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` reported that traces match fixtures. The native-render app-bundle smoke passed all ten existing pixel baselines outside the sandbox with tracked evidence unchanged; those captures do not contain the new transform sample.
 - The 58-entry kana mapping is recorded as verified against the current [CSS Text Level 3 Appendix G](https://www.w3.org/TR/css-text-3/) in the preceding accepted source review. The phase order is recorded in the text-transform evidence.
 
 ### Verification not performed
 
-- The Mac is unlocked and CUA inventory shows Acrolium Preview running, but app attachment by bundle ID timed out again. `open -b dev.acrolium.preview` also could not resolve the app bundle. No native pointer/keyboard interaction, screenshot, accessibility-tree capture or pixel comparison was obtained.
+- The Mac is unlocked and CUA inventory shows Acrolium Preview running, but app attachment by bundle ID timed out again. `open -b dev.acrolium.preview` also could not resolve the app bundle. No native pointer/keyboard interaction or accessibility-tree capture was obtained. The separate native-render smoke compared ten existing frames, none of which contains this CSS transform; no feature-specific native pixel comparison was obtained.
 - No allocation, latency or RSS benchmark was run; no performance claim is made.
 
 ### Known limitations
 
-- This is a bounded CSS Text feature, not full CSS Text Level 3 or CSS 3.0 conformance. Other transform combinations, `capitalize`, language-specific casing and remaining CSS behavior are still open. Preserving the enum shape will retain legacy variant-import/pattern syntax; adding the combined enum variant may still require downstream exhaustive matches to handle it.
+- This is a bounded CSS Text feature, not full CSS Text Level 3 or CSS 3.0 conformance. Only `uppercase full-width` and `full-width full-size-kana` pairs are supported; lowercase/full-width, case/full-size-kana, and three-keyword combinations, `capitalize`, language-specific casing and remaining CSS behavior are still open. The W3C draft marks full-width and full-size-kana at risk. Preserving the enum shape retains legacy variant-import/pattern syntax; adding public enum variants may require downstream exhaustive matches to handle them.
 - Native UI acceptance remains unverified because CUA could not attach to Acrolium Preview after unlock.
 - Adding `FullWidthFullSizeKana` to the public enum may require downstream exhaustive matches to handle the new variant. Continue the active CSS 3.0 and ES2026 product-readiness goal; do not claim full browser readiness.
 
@@ -60,22 +66,22 @@ Before this slice, standalone full-width and full-size-kana worked, but their su
 
 **Before/after:** before this regression, queue pressure coverage exercised a manually changed focus target but did not cover a real window-deactivation transition followed by reactivation and subsequent inputs while retry was pending. After it, the test proves transition/result ordering, deferred-event order and successful draining for that path. Source behavior otherwise remains unchanged.
 
-### Next bounded target — CSS case transformation combined with full-width
+### Completed target — CSS `uppercase full-width`
 
-The current W3C [CSS Text Level 3 §2.1](https://www.w3.org/TR/css-text-3/#text-transform-property) grammar allows a case transform together with `full-width`; §2.1.2 orders case conversion before full-width. Implement `text-transform: uppercase full-width` as one bounded slice, preserving keyword-order independence, case-expansion crosswalks, original DOM text, source byte ranges, selection and copy. Reuse the existing rendered-text and crosswalk budgets, with deterministic identity fallback when a complete mapping cannot be represented. First read the transform/parser/layout contracts and verify the spec details against the current checkout, then add a failing parser/render/layout regression before implementation.
+The current W3C [CSS Text Level 3 §2.1](https://www.w3.org/TR/css-text-3/#text-transform-property) allows a case transform together with `full-width`; §2.1.2 orders case conversion before full-width. Acrolium now accepts `uppercase full-width` in either keyword order and maps each Unicode 17 uppercase result scalar through the full-width table without an intermediate string. Thus `ß` renders as `ＳＳ`. Preserved U+0020 maps to U+3000; collapsed gaps use the existing width-aware path. The transform shares existing rendered-text/crosswalk budgets and whole-source fallback. Original DOM source, selection ranges and copy remain unchanged.
 
-**Invariants:** spec-defined transform phase ordering; no partial text mutation on budget or mapping failure; preserve source-to-rendered ranges for expansions and full-width mapping; measure transformed glyphs and spaces consistently; keep existing `TextTransform` enum variants and parser rejection behavior compatible; preserve original script-visible/copy text.
+**Invariants:** uppercase before full-width; no partial text mutation on budget or mapping failure; preserve source-to-rendered ranges for expansions and width mappings; measure transformed glyphs and preserved/collapsed spaces consistently; preserve all prior `TextTransform` enum variants and reject combinations outside the implemented subset; retain original script-visible and copied text.
 
 **Recommended first actions:**
 
-1. Bind the current handover correction to its exact SHA and obtain GPT-6 Luna High review before beginning another source commit; the exact SHA of a commit cannot be embedded in that commit's own tree, so add the correction's SHA and review outcome in the next handover-bearing commit.
-2. Verify the CSS Text specification’s exact allowed combination/order and transform interaction before coding; do not infer it from the existing `full-width full-size-kana` implementation.
-3. Add test-first parser, rendered-text mapping, budget-fallback, layout-space, selection and copy coverage for representative expansion and full-width characters.
-4. Run focused crate tests, the example suite, local checks available, strict Clippy, formatting, diff and no-CI checks. Inspect the full diff, commit one coherent concern, then obtain exact-SHA GPT-6 Luna High review before another commit.
+1. Obtain exact-SHA GPT-6 Luna High review of the source commit containing this handover before creating another commit; then record its exact SHA and review outcome in the next handover-bearing commit.
+2. Verify the CSS Text grammar and order for `lowercase full-width`; the spec applies case before full-width and final-sigma context needs to remain source-based.
+3. Add test-first parser, resource mapping/budget, layout whitespace/measurement, selection and copy coverage for Unicode lowercase expansions and final sigma.
+4. Run focused crate tests, the full workspace/example gates, strict Clippy, render smoke, formatting, diff and no-CI checks. Inspect the complete diff, commit one coherent concern, then wait for exact-SHA review before another commit.
 
 ### Why this checkpoint stops
 
-The queue-order regression and example checks passed, and the exact-SHA source review found no code issue. This handover-only correction records its P2 state finding and the verified `d9430e92` source commit. Review this correction commit by exact SHA before creating the next source commit; then continue with the bounded CSS case-plus-width target above. No product-readiness blocker was reached.
+The uppercase/full-width slice passed workspace tests, strict Clippy, the example suite and native-render baseline smoke; no implementation blocker was reached. The current source commit still requires exact-SHA GPT-6 Luna High review. After that review is recorded, continue with lowercase/full-width; keep the overall CSS 3.0 and ES2026 readiness goal active.
 
 ### Additional confirmed risks and deferred audits
 

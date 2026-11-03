@@ -2360,7 +2360,19 @@ fn layout_document_with_tab_refinement_limit(
                                 text_sources.push_lowercase_shared(Arc::clone(text))
                             }
                             acro_style::TextTransformCase::Uppercase => {
-                                text_sources.push_uppercase_shared(Arc::clone(text))
+                                if text_transform.has_full_width() {
+                                    if preserves_whitespace(style.white_space) {
+                                        text_sources
+                                            .push_uppercase_full_width_preserved_spaces_shared(
+                                                Arc::clone(text),
+                                            )
+                                    } else {
+                                        text_sources
+                                            .push_uppercase_full_width_shared(Arc::clone(text))
+                                    }
+                                } else {
+                                    text_sources.push_uppercase_shared(Arc::clone(text))
+                                }
                             }
                         }
                         .map_err(|_| LayoutError::TooManyTextResources)?;
@@ -13872,6 +13884,67 @@ mod tests {
                 .text_sources
                 .rendered_source(fragments[1].source),
             Some("ア")
+        );
+    }
+
+    #[test]
+    fn uppercase_full_width_layout_maps_expansions_and_spaces_in_spec_order() {
+        let preserved = parse(
+            "<div style='width:48px;text-transform:full-width uppercase;white-space:pre-wrap'>ß A</div>",
+        )
+        .unwrap();
+        let preserved_styles = compute_styles(&preserved);
+        let preserved_layout = layout_document(
+            &preserved,
+            &preserved_styles,
+            Size::new(80.0, 80.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(preserved_layout.text.len(), 2);
+        assert_eq!(preserved_layout.text[0].rect.size.width, 48.0);
+        assert!(preserved_layout.text[1].rect.origin.y > preserved_layout.text[0].rect.origin.y);
+        let preserved_source = preserved_layout.text[0].source;
+        assert_eq!(
+            preserved_layout.text_sources.source(preserved_source),
+            Some("ß A")
+        );
+        assert_eq!(
+            preserved_layout
+                .text_sources
+                .rendered_source(preserved_source),
+            Some("ＳＳ\u{3000}Ａ")
+        );
+        assert_eq!(
+            preserved_layout
+                .text_sources
+                .source_range_for_rendered(preserved_source, TextRange { start: 6, len: 3 }),
+            Some(TextRange { start: 2, len: 1 })
+        );
+
+        let collapsed =
+            parse("<div style='width:64px;text-transform:uppercase full-width'>ß A</div>").unwrap();
+        let collapsed_styles = compute_styles(&collapsed);
+        let collapsed_layout = layout_document(
+            &collapsed,
+            &collapsed_styles,
+            Size::new(80.0, 80.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(collapsed_layout.text.len(), 2);
+        assert_eq!(
+            collapsed_layout.text[1].rect.origin.y,
+            collapsed_layout.text[0].rect.origin.y
+        );
+        assert_eq!(collapsed_layout.text[0].collapsed_spacing, 16.0);
+        assert_eq!(
+            collapsed_layout
+                .text_sources
+                .rendered_source(collapsed_layout.text[0].source),
+            Some("ＳＳ Ａ")
         );
     }
 

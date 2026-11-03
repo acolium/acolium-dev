@@ -809,13 +809,14 @@ pub enum TextTransform {
     FullWidth,
     FullSizeKana,
     FullWidthFullSizeKana,
+    UppercaseFullWidth,
 }
 
 impl TextTransform {
     pub const fn case(self) -> TextTransformCase {
         match self {
             Self::Lowercase => TextTransformCase::Lowercase,
-            Self::Uppercase => TextTransformCase::Uppercase,
+            Self::Uppercase | Self::UppercaseFullWidth => TextTransformCase::Uppercase,
             Self::None | Self::FullWidth | Self::FullSizeKana | Self::FullWidthFullSizeKana => {
                 TextTransformCase::None
             }
@@ -823,7 +824,10 @@ impl TextTransform {
     }
 
     pub const fn has_full_width(self) -> bool {
-        matches!(self, Self::FullWidth | Self::FullWidthFullSizeKana)
+        matches!(
+            self,
+            Self::FullWidth | Self::FullWidthFullSizeKana | Self::UppercaseFullWidth
+        )
     }
 
     pub const fn has_full_size_kana(self) -> bool {
@@ -11242,7 +11246,7 @@ mod tests {
     #[test]
     fn text_transform_inherits_and_resolves_css_wide_values() {
         let document = parse(
-            "<style>#important { text-transform:none!important }</style><div id='parent' style='text-transform:uppercase'><span id='implicit'>child</span><span id='inherit' style='text-transform:inherit'>child</span><span id='unset' style='text-transform:unset'>child</span><span id='initial' style='text-transform:initial'>child</span><span id='reset' style='text-transform:initial;text-transform:uppercase'>child</span><span id='invalid' style='text-transform:none;text-transform:capitalize'>child</span><span id='important' style='text-transform:none'>child</span></div><div id='lower-parent' style='text-transform:lowercase'><span id='lower-implicit'>CHILD</span><span id='lower-inherit' style='text-transform:inherit'>CHILD</span><span id='lower-unset' style='text-transform:unset'>CHILD</span><span id='lower-initial' style='text-transform:initial'>CHILD</span></div><div id='width-parent' style='text-transform:full-width'><span id='width-implicit'>child</span><span id='width-inherit' style='text-transform:inherit'>child</span><span id='width-unset' style='text-transform:unset'>child</span><span id='width-initial' style='text-transform:initial'>child</span></div><div id='kana-parent' style='text-transform:full-size-kana'><span id='kana-implicit'>ぁ</span><span id='kana-inherit' style='text-transform:inherit'>ぁ</span><span id='kana-unset' style='text-transform:unset'>ぁ</span><span id='kana-initial' style='text-transform:initial'>ぁ</span></div><p id='combo' style='text-transform:full-width full-size-kana'>ｧ</p><p id='reverse-combo' style='text-transform:full-size-kana full-width'>ｧ</p><p id='unsupported-combo' style='text-transform:uppercase full-width'>ｧ</p><p id='default'>child</p>",
+            "<style>#important { text-transform:none!important }</style><div id='parent' style='text-transform:uppercase'><span id='implicit'>child</span><span id='inherit' style='text-transform:inherit'>child</span><span id='unset' style='text-transform:unset'>child</span><span id='initial' style='text-transform:initial'>child</span><span id='reset' style='text-transform:initial;text-transform:uppercase'>child</span><span id='invalid' style='text-transform:none;text-transform:capitalize'>child</span><span id='important' style='text-transform:none'>child</span></div><div id='lower-parent' style='text-transform:lowercase'><span id='lower-implicit'>CHILD</span><span id='lower-inherit' style='text-transform:inherit'>CHILD</span><span id='lower-unset' style='text-transform:unset'>CHILD</span><span id='lower-initial' style='text-transform:initial'>CHILD</span></div><div id='width-parent' style='text-transform:full-width'><span id='width-implicit'>child</span><span id='width-inherit' style='text-transform:inherit'>child</span><span id='width-unset' style='text-transform:unset'>child</span><span id='width-initial' style='text-transform:initial'>child</span></div><div id='kana-parent' style='text-transform:full-size-kana'><span id='kana-implicit'>ぁ</span><span id='kana-inherit' style='text-transform:inherit'>ぁ</span><span id='kana-unset' style='text-transform:unset'>ぁ</span><span id='kana-initial' style='text-transform:initial'>ぁ</span></div><p id='combo' style='text-transform:full-width full-size-kana'>ｧ</p><p id='reverse-combo' style='text-transform:full-size-kana full-width'>ｧ</p><p id='unsupported-combo' style='text-transform:uppercase full-size-kana'>ｧ</p><p id='default'>child</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -11282,8 +11286,27 @@ mod tests {
     }
 
     #[test]
+    fn uppercase_full_width_composes_case_and_width_independent_of_keyword_order() {
+        let document = parse(
+            "<p id='forward' style='text-transform:uppercase full-width'>a</p><p id='reverse' style='text-transform:full-width uppercase'>a</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let transform_for =
+            |target: &str| styles.get(node_with_id(&document, target)).text_transform;
+        let forward = transform_for("forward");
+        let reverse = transform_for("reverse");
+
+        assert_eq!(forward, reverse);
+        assert_eq!(forward.case(), TextTransformCase::Uppercase);
+        assert!(forward.has_full_width());
+        assert!(!forward.has_full_size_kana());
+    }
+
+    #[test]
     fn text_transform_components_remain_compact_and_report_width_flags() {
         let transform = TextTransform::FullWidthFullSizeKana;
+        let uppercase_full_width = TextTransform::UppercaseFullWidth;
 
         assert_eq!(std::mem::size_of::<TextTransform>(), 1);
         assert_eq!(transform.case(), TextTransformCase::None);
@@ -11301,6 +11324,9 @@ mod tests {
         assert!(!TextTransform::FullWidth.has_full_size_kana());
         assert!(!TextTransform::Uppercase.has_full_width());
         assert!(!TextTransform::FullSizeKana.has_full_width());
+        assert_eq!(uppercase_full_width.case(), TextTransformCase::Uppercase);
+        assert!(uppercase_full_width.has_full_width());
+        assert!(!uppercase_full_width.has_full_size_kana());
     }
 
     #[test]
@@ -11308,6 +11334,7 @@ mod tests {
         use TextTransform::*;
 
         assert_eq!(FullWidth, TextTransform::FullWidth);
+        assert_eq!(UppercaseFullWidth, TextTransform::UppercaseFullWidth);
     }
 
     #[test]

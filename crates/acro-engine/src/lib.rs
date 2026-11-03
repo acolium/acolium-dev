@@ -2242,6 +2242,42 @@ mod tests {
     }
 
     #[test]
+    fn uppercase_full_width_selection_uses_source_offsets_and_copies_original_text() {
+        let output = render_html(
+            "<p style='text-transform:uppercase full-width'>ß</p>",
+            Size::new(80.0, 40.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let region = scene.text_hit_regions().first().unwrap();
+        assert_eq!(scene.text_source(region.source), Some("ß"));
+        assert_eq!(scene.rendered_text_source(region.source), Some("ＳＳ"));
+        assert_eq!(region.range, acro_layout::TextRange { start: 0, len: 2 });
+        assert_eq!(
+            region.rendered_range,
+            acro_layout::TextRange { start: 0, len: 6 }
+        );
+
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 80.0, 40.0), Point::default());
+        let start = Point::new(region.rect.origin.x + 1.0, region.rect.origin.y + 5.0);
+        let end = Point::new(
+            region.rect.origin.x + region.rect.size.width - 1.0,
+            region.rect.origin.y + 5.0,
+        );
+        let mut selection = TextSelectionController::default();
+        selection.pointer_down(&scene, viewport, PointerButton::Primary, start, false);
+        selection.pointer_moved(&scene, viewport, end);
+        selection.pointer_up(&scene, viewport, PointerButton::Primary, end, false);
+
+        let selection_range = selection.selection().expect("text selected");
+        assert_eq!(selection_range.anchor.offset, 0);
+        assert_eq!(selection_range.focus.offset, 2);
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some("ß"));
+    }
+
+    #[test]
     fn lowercase_expansion_selection_uses_source_offsets_and_copies_original_text() {
         let output = render_html(
             "<p style='text-transform:lowercase'>İ</p>",
