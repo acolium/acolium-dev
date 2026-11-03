@@ -58,6 +58,8 @@ enum TextTransformKind {
     FullWidth,
     FullWidthPreservedSpaces,
     FullSizeKana,
+    FullWidthFullSizeKana,
+    FullWidthFullSizeKanaPreservedSpaces,
 }
 
 #[derive(Clone, Copy)]
@@ -2029,6 +2031,25 @@ impl TextResourcesBuilder {
         self.push_transform_shared(source, TextTransformKind::FullSizeKana)
     }
 
+    /// Adds the CSS Text Level 3 full-width then full-size-kana rendering when budgets permit.
+    pub fn push_full_width_full_size_kana_shared(
+        &mut self,
+        source: Arc<str>,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_transform_shared(source, TextTransformKind::FullWidthFullSizeKana)
+    }
+
+    /// Adds the combined transform and maps preserved U+0020 spaces to U+3000.
+    pub fn push_full_width_full_size_kana_preserved_spaces_shared(
+        &mut self,
+        source: Arc<str>,
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_transform_shared(
+            source,
+            TextTransformKind::FullWidthFullSizeKanaPreservedSpaces,
+        )
+    }
+
     fn push_transform_shared(
         &mut self,
         source: Arc<str>,
@@ -2063,7 +2084,7 @@ impl TextResourcesBuilder {
     }
 
     /// Retains a source and its exact Unicode 17 per-scalar uppercase rendering.
-    pub fn push_transformed_shared(
+    pub fn push_validated_uppercase_shared(
         &mut self,
         source: Arc<str>,
         rendered: Arc<str>,
@@ -2095,6 +2116,16 @@ impl TextResourcesBuilder {
             transform,
         });
         Ok(id)
+    }
+
+    /// Retains an uppercase rendering; prefer the explicitly named validation method.
+    #[deprecated(note = "this validates uppercase only; use push_validated_uppercase_shared")]
+    pub fn push_transformed_shared(
+        &mut self,
+        source: Arc<str>,
+        rendered: Arc<str>,
+    ) -> Result<TextResourceId, TextResourceError> {
+        self.push_validated_uppercase_shared(source, rendered)
     }
 
     #[must_use]
@@ -2231,7 +2262,27 @@ fn map_character(character: char, transform: TextTransformKind) -> CharacterMapp
         TextTransformKind::FullSizeKana => full_size_kana_mapping(character)
             .map(CharacterMapping::Scalar)
             .unwrap_or(CharacterMapping::Identity),
+        TextTransformKind::FullWidthFullSizeKana => {
+            full_width_full_size_kana_mapping(character, false)
+                .map(CharacterMapping::Scalar)
+                .unwrap_or(CharacterMapping::Identity)
+        }
+        TextTransformKind::FullWidthFullSizeKanaPreservedSpaces => {
+            full_width_full_size_kana_mapping(character, true)
+                .map(CharacterMapping::Scalar)
+                .unwrap_or(CharacterMapping::Identity)
+        }
     }
+}
+
+fn full_width_full_size_kana_mapping(character: char, preserved_spaces: bool) -> Option<char> {
+    let full_width = if preserved_spaces && character == ' ' {
+        '\u{3000}'
+    } else {
+        full_width_mapping(character).unwrap_or(character)
+    };
+    let full_size = full_size_kana_mapping(full_width).unwrap_or(full_width);
+    (full_size != character).then_some(full_size)
 }
 
 fn full_width_mapping(character: char) -> Option<char> {
@@ -2899,6 +2950,68 @@ mod tests {
     }
 
     #[test]
+    fn combined_full_width_and_full_size_kana_applies_spec_order_and_maps_ranges() {
+        let original: Arc<str> = Arc::from("ｧァ𛄲 A");
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_full_width_full_size_kana_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some("アアこ Ａ"));
+        let resources = builder.finish();
+        assert_eq!(resources.source(source), Some("ｧァ𛄲 A"));
+        assert_eq!(resources.rendered_source(source), Some("アアこ Ａ"));
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 0, len: 3 }),
+            Some(TextRange { start: 0, len: 3 })
+        );
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 6, len: 4 }),
+            Some(TextRange { start: 6, len: 3 })
+        );
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 6, len: 3 }),
+            Some(TextRange { start: 6, len: 4 })
+        );
+    }
+
+    #[test]
+    fn combined_preserved_full_width_space_maps_after_the_first_transform_phase() {
+        let mut builder = TextResourcesBuilder::default();
+        let (_, rendered) = builder
+            .push_full_width_full_size_kana_preserved_spaces_shared(Arc::from("ｧ A"))
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some("ア　Ａ"));
+    }
+
+    #[test]
+    fn combined_transform_budget_exhaustion_keeps_original_source() {
+        let original: Arc<str> = Arc::from("𛄲");
+        let mut builder = TextResourcesBuilder {
+            crosswalk_bytes: super::MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+        let (source, rendered) = builder
+            .push_full_width_full_size_kana_shared(Arc::clone(&original))
+            .unwrap();
+
+        assert_eq!(rendered, None);
+        assert_eq!(builder.rendered_source(source), Some("𛄲"));
+
+        let mut rendered_limited = TextResourcesBuilder {
+            rendered_source_bytes: super::MAX_RENDERED_TEXT_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+        let (source, rendered) = rendered_limited
+            .push_full_width_full_size_kana_shared(Arc::from("ｧ"))
+            .unwrap();
+
+        assert_eq!(rendered, None);
+        assert_eq!(rendered_limited.rendered_source(source), Some("ｧ"));
+    }
+
+    #[test]
     fn supplementary_full_size_kana_mappings_keep_each_source_range() {
         const EXPECTED: &[(u32, u32)] = &[
             (0x1b132, 0x3053),
@@ -3131,12 +3244,12 @@ mod tests {
         let mut builder = TextResourcesBuilder::default();
         assert!(
             builder
-                .push_transformed_shared(Arc::from("aß"), Arc::from("AS"))
+                .push_validated_uppercase_shared(Arc::from("aß"), Arc::from("AS"))
                 .is_err()
         );
         assert!(
             builder
-                .push_transformed_shared(Arc::from("ﬀ"), Arc::from("FF"))
+                .push_validated_uppercase_shared(Arc::from("ﬀ"), Arc::from("FF"))
                 .is_ok()
         );
     }

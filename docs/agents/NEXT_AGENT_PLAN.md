@@ -4,16 +4,16 @@
 
 ### Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; latest source commit before this handover update is `8a02a2e173c4586c419c54e3ce1274b1c5d26de5` (`text: support CSS full-size kana transform`).
+- Branch: `codex/product-readiness-css-js-2026-10-23`; latest reviewed source commit before the combined-transform slice is `8a02a2e173c4586c419c54e3ce1274b1c5d26de5` (`text: support CSS full-size kana transform`). The combined-transform implementation, evidence and this handover are uncommitted and planned as one coherent commit; obtain exact-SHA review before any subsequent commit.
 - This is a local-only branch with no upstream. No push or new pull request is authorized.
 - Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent.
 
-### Target completed — standalone CSS Text Level 3 `full-size-kana`
+### Target completed — combined CSS Text Level 3 `full-width full-size-kana`
 
-The CSS parser and cascade now accept standalone `text-transform: full-size-kana`. Layout maps all 58 small-kana code points from the current normative CSS Text Level 3 Appendix G before measurement and line planning. Original text remains the source for script-visible content, selection offsets and copy. The 9 supplementary-plane mappings preserve UTF-8 source/rendered ranges through existing bounded crosswalks. Rendered-text and crosswalk exhaustion keep the original text unchanged.
+CSS parsing and cascade accept `text-transform: full-width full-size-kana` in either keyword order, with output always applying the full-width mapping before the full-size-kana mapping. Thus `ｧ` becomes `ア`. The composed per-scalar path creates one rendered resource, maps preserved U+0020 to U+3000, and reuses existing rendered-text/crosswalk budgets and identity fallback. Layout measures the rendered output and applies the U+3000 advance to collapsed spaces. Original DOM text remains the source for script-visible content, selection offsets and copy.
 
-Before this slice, `full-size-kana` was rejected as an unsupported CSS value. After it, all Appendix G mappings are covered, including half-width kana, phonetic extensions and supplementary characters; layout measures the transformed text and selection/copy still resolve to the original source.
+Before this slice, standalone full-width and full-size-kana worked, but their supported CSS Text Level 3 composition was rejected. After it, either syntax order resolves to the same phase order; preserved and collapsed spaces, line measurement, byte ranges, selection and original-source copy are covered. Combinations with case-transform keywords remain unsupported.
 
 ### Commits created and exact-SHA review
 
@@ -24,41 +24,49 @@ Before this slice, `full-size-kana` was rejected as an unsupported CSS value. Af
 - `3db238eb194f64d01987ec681204ac34ed0a2a38` — `test: isolate pointer focus tracing`; GPT-6 Luna High ACCEPTED with no actionable findings.
 - `8a02a2e173c4586c419c54e3ce1274b1c5d26de5` — `text: support CSS full-size kana transform`; GPT-6 Luna High ACCEPTED with no actionable findings. The reviewer verified the 58-entry table against Appendix G and confirmed sorted lookup, budget fallback, source ranges, layout, selection and copy behavior.
 - `3e60292a1f2e24a734d9093e2ee6b96cf1a847a7` — `docs: hand over full-size kana transform`; GPT-6 Luna High REJECTED one P2 because the handover omitted its own commit and docs-only verification record. This revision records that review outcome.
-
-This handover update is documentation-only. Before committing it, `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed; no tests, build, render or native interaction checks were run for the documentation change. Its commit identifier is the HEAD that adds this current handover section; obtain exact-SHA review before the next commit.
+- `5c7b78e089ea8d352b2d569dd5ebf6348b48a725` — `docs: record handover review evidence`; GPT-6 Luna High REJECTED one P2 because it used `HEAD` instead of recording its exact commit SHA. The docs-only checks (`cargo +1.95.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh`) passed before that commit; no tests, build, render or native interaction checks were run.
+- The two rejected documentation commits are recorded above. This combined-transform commit must record their review outcomes and the current verification evidence; a later in-scope handover update must record its full SHA and exact-SHA review result.
 
 ### Verification actually performed
 
-- Test-first feature coverage initially failed to compile because the new transform API was absent. After implementation, focused `full_size_kana` tests passed in `acro-text`, `acro-layout` and `acro-engine`; `acro-style` parser and cascade text-transform tests passed.
-- `RUST_TEST_THREADS=1 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed after a final rerun. The first full rerun had one transient failure in `pointer_focus_waits_for_transition_result_before_replaying_input`; that focused test passed alone, then all workspace checks/tests, doc tests, 302 interactive-demo tests, 2 native-render example tests and strict Clippy passed.
-- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed; render traces match fixtures.
-- `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed.
-- The checked-in mapping is verified against the current [CSS Text Level 3 Appendix G](https://www.w3.org/TR/css-text-3/); no generated Unicode input or version pin is needed for this CSS-owned mapping.
+- Test-first coverage failed against the old API: `acro-text` lacked the composed builder methods and `acro-style` lacked the combined transform model. After implementation, `CARGO_NET_OFFLINE=true cargo +1.95.0 test --locked -p acro-text -p acro-style -p acro-layout -p acro-engine combined_full_width_and_full_size -- --nocapture` passed (three matching tests), and `CARGO_NET_OFFLINE=true cargo +1.95.0 test --locked -p acro-style text_transform -- --nocapture` passed (four matching tests).
+- `CARGO_NET_OFFLINE=true cargo +1.95.0 check --workspace --all-targets --locked` passed before the final custom `Debug` implementation. `CARGO_NET_OFFLINE=true cargo +1.95.0 test --workspace --locked --quiet` and `cargo +1.95.0 test --workspace --examples --locked --quiet` also passed before that final `Debug` implementation; one live HTTPS test was ignored. Strict workspace Clippy passed before that implementation. After it, the focused `acro-style` tests, `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh`, and `CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 CARGO_NET_OFFLINE=true cargo +1.95.0 clippy -p acro-style --all-targets --locked -- -D warnings` passed; render traces match fixtures.
+- `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed after the final source edit. The aggregate `./scripts/check-local.sh` was interrupted during two attempts and did not produce a pass/fail result; do not claim that script passed for this slice.
+- The 58-entry kana mapping is recorded as verified against the current [CSS Text Level 3 Appendix G](https://www.w3.org/TR/css-text-3/) in the preceding accepted source review. The phase order is recorded in the text-transform evidence.
 
 ### Verification not performed
 
-- The Mac was unlocked. CUA inventory showed Acrolium Preview running, but app attachment by bundle ID timed out. No native pointer/keyboard interaction, screenshot, accessibility-tree capture or pixel comparison was obtained.
+- The Mac is unlocked and CUA inventory shows Acrolium Preview running, but app attachment by bundle ID timed out again. `open -b dev.acrolium.preview` also could not resolve the app bundle. No native pointer/keyboard interaction, screenshot, accessibility-tree capture or pixel comparison was obtained.
 - No allocation, latency or RSS benchmark was run; no performance claim is made.
 
 ### Known limitations and checkpoint reason
 
 - This is a bounded CSS Text feature, not full CSS Text Level 3 or CSS 3.0 conformance. Other transform combinations, `capitalize`, language-specific casing and remaining CSS behavior are still open.
 - Native UI acceptance remains unverified because CUA could not attach to Acrolium Preview after unlock.
-- This handover records a completed, green and reviewed feature checkpoint. Continue the active CSS 3.0 and ES2026 product-readiness goal; do not claim full browser readiness.
+- This handover records the implementation before its source commit and exact-SHA review. Continue the active CSS 3.0 and ES2026 product-readiness goal; do not claim full browser readiness.
 
-### Next bounded target — combined `full-width full-size-kana`
+### Next bounded target — audit and preserve queued owner focus transitions
 
-Support the standalone two-keyword combination `text-transform: full-width full-size-kana` and its reverse source order, applying full-width first and full-size-kana second as required by CSS Text Level 3. Preserve the current standalone values and reject combinations with case-transform keywords in this slice.
+Audit and repair owner focus-transition backpressure and event ordering across native pointer, Tab, label, radio and window activation paths. `InteractiveDemo` currently has one `pending_tab_focus_transition: Option<BrowserTask>` slot for the generic owner-focus transition at `crates/acro-platform-macos/examples/interactive_demo.rs:10134`; `submit_owner_focus_transition` may retain/retry the task at `:11599`, while focus events can be deferred behind its dispatch result. Existing tests cover queue saturation, pointer replay and ordinary window-focus loss, but not deactivation while the transition is pending under queue pressure. First trace every caller and generation/revision check; then add the smallest deterministic regression and fix that it justifies. Extract queue behavior into a testable crate when the contract naturally permits, without moving unrelated demo state.
 
-**Invariants:** preserved U+0020 still becomes U+3000 only through the existing full-width path; collapsing whitespace still measures its surviving gap with the U+3000 advance. A small half-width kana such as `ｧ` becomes full-width small `ァ`, then full-size `ア`. Original source, caret/selection offsets and copied text remain unchanged. Combined output and crosswalks use existing limits and whole-resource identity fallback.
+**Invariants:** never silently lose or reorder an accepted focus transition when worker or owner queues are full. Deferred window deactivation/reactivation and later input must follow the accepted transition result. Reject stale transitions against document generation and owner-focus revision; clear pending work only when the corresponding generation has ended or its result proves it obsolete. Keep queue storage bounded and backpressure explicit. Preserve focus-visible state, related targets, and page-worker shutdown behavior.
 
 **Recommended first actions:**
 
-1. Confirm that this plan follows the reviewed source commit and obtain exact-SHA review of this handover commit before another commit.
-2. Recheck the current CSS Text Level 3 transform grammar and phase order, then inspect `TextTransform`, CSS parsing, `TextResourcesBuilder`, layout's preserved/collapsed-space paths and current transform tests.
-3. Add failing parser/cascade, mapping-order, whitespace, byte-range, budget-fallback, layout measurement and source-copy regressions. Include `ｧ` → `ア`, `ァ` → `ア`, and preserved/collapsed U+0020 cases.
-4. Run focused style/text/layout/interaction/engine tests, then the full local gate, render smoke, formatting, diff and no-CI checks. Review the complete diff and commit one coherent concern.
-5. Obtain GPT-6 Luna High review of the exact commit before creating the next commit.
+1. Confirm the combined-transform source commit's exact-SHA review before editing the next slice.
+2. Trace all calls to `submit_owner_focus_transition`, the `Focused(false/true)` handling, top-level deferred-focus gate, retry/result handling, and `acro-browser` task-queue semantics. Build a compact path map and identify which errors represent stale cancellation versus an unexpected task loss.
+3. Add a deterministic queue-pressure test for window deactivation followed by reactivation (and the next input event), asserting transition/result ordering, bounded retained work, and correct generation/revision. Reproduce any demonstrated drop before fixing it.
+4. Run focused tests, the local workspace and example gates as available, render smoke if output changes, format, diff and no-CI checks. Inspect the full diff and commit one coherent fix.
+5. Obtain GPT-6 Luna High review of the exact commit before creating another commit.
+
+### Additional confirmed risks and deferred audits
+
+- `merge_case_expansion_clusters` returns `InvalidTextMetrics` when a shaped source range cannot map through the crosswalk (`crates/acro-layout/src/lib.rs` near line 7617); malformed shaped-range and ligature coverage is absent. Define fallback behavior only with a deterministic reproduction and a safe invariant.
+- Greek final-sigma casing context is resolved within one DOM text node. Budget exhaustion for transformed resources silently keeps original text without a surfaced diagnostic.
+- A layout path compares exact float bit patterns for adjacent x positions (`crates/acro-layout/src/lib.rs` near line 7502); audit whether rounding differences can break the intended adjacency before changing it.
+- `pointer_focus_waits_for_transition_result_before_replaying_input` has previously shown intermittent timing failure; it passed in the last aggregate test run, so no failure is claimed for this slice.
+- `crates/acro-platform-macos/examples/interactive_demo.rs` is about 38,400 lines. Keep the next change scoped and extract only a directly testable queue contract.
+- `NEXT_AGENT_PLAN.md` is roughly 3,300 lines / 584 KiB, mostly superseded handovers. Plan a separate documentation-only archival change that preserves the historical text and repairs relative links; do not combine it with the next focus fix.
 
 **Do not assume:** combined casing transforms, full CSS Text/CSS 3.0, full ES2026, native interaction or comparative performance have been established.
 

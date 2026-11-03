@@ -793,13 +793,92 @@ pub enum WhiteSpace {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TextTransform {
+pub enum TextTransformCase {
     #[default]
     None,
     Lowercase,
     Uppercase,
-    FullWidth,
-    FullSizeKana,
+}
+
+#[repr(transparent)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct TextTransform(u8);
+
+impl TextTransform {
+    const CASE_MASK: u8 = 0b11;
+    const FULL_WIDTH_BIT: u8 = 0b100;
+    const FULL_SIZE_KANA_BIT: u8 = 0b1000;
+
+    #[allow(non_upper_case_globals)]
+    pub const None: Self = Self(0);
+    #[allow(non_upper_case_globals)]
+    pub const Lowercase: Self = Self(1);
+    #[allow(non_upper_case_globals)]
+    pub const Uppercase: Self = Self(2);
+    #[allow(non_upper_case_globals)]
+    pub const FullWidth: Self = Self(Self::FULL_WIDTH_BIT);
+    #[allow(non_upper_case_globals)]
+    pub const FullSizeKana: Self = Self(Self::FULL_SIZE_KANA_BIT);
+    #[allow(non_upper_case_globals)]
+    pub const FullWidthFullSizeKana: Self = Self(Self::FULL_WIDTH_BIT | Self::FULL_SIZE_KANA_BIT);
+
+    pub const fn case(self) -> TextTransformCase {
+        match self.0 & Self::CASE_MASK {
+            1 => TextTransformCase::Lowercase,
+            2 => TextTransformCase::Uppercase,
+            _ => TextTransformCase::None,
+        }
+    }
+
+    pub const fn has_full_width(self) -> bool {
+        self.0 & Self::FULL_WIDTH_BIT != 0
+    }
+
+    pub const fn has_full_size_kana(self) -> bool {
+        self.0 & Self::FULL_SIZE_KANA_BIT != 0
+    }
+
+    pub(crate) const fn from_components(
+        case: TextTransformCase,
+        full_width: bool,
+        full_size_kana: bool,
+    ) -> Self {
+        let case_bits = match case {
+            TextTransformCase::None => 0,
+            TextTransformCase::Lowercase => 1,
+            TextTransformCase::Uppercase => 2,
+        };
+        Self(
+            case_bits
+                | if full_width { Self::FULL_WIDTH_BIT } else { 0 }
+                | if full_size_kana {
+                    Self::FULL_SIZE_KANA_BIT
+                } else {
+                    0
+                },
+        )
+    }
+}
+
+impl fmt::Debug for TextTransform {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            0 => formatter.write_str("None"),
+            1 => formatter.write_str("Lowercase"),
+            2 => formatter.write_str("Uppercase"),
+            Self::FULL_WIDTH_BIT => formatter.write_str("FullWidth"),
+            Self::FULL_SIZE_KANA_BIT => formatter.write_str("FullSizeKana"),
+            value if value == (Self::FULL_WIDTH_BIT | Self::FULL_SIZE_KANA_BIT) => {
+                formatter.write_str("FullWidthFullSizeKana")
+            }
+            _ => formatter
+                .debug_struct("TextTransform")
+                .field("case", &self.case())
+                .field("full_width", &self.has_full_width())
+                .field("full_size_kana", &self.has_full_size_kana())
+                .finish(),
+        }
+    }
 }
 
 /// A finite non-negative CSS `tab-size` value.
@@ -3891,9 +3970,10 @@ mod tests {
         Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorAxes, PointerEvents,
         Position, RadiusPair, ScrollbarColor, ScrollbarStyle, ScrollbarWidth,
         StyleInteractionState, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
-        TextDecorationStyle, TextTransform, UserSelect, VerticalAlign, Visibility, WhiteSpace,
-        WordBreak, author_styles, compute_styles, compute_styles_with_hover_target,
-        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
+        TextDecorationStyle, TextTransform, TextTransformCase, UserSelect, VerticalAlign,
+        Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
+        compute_styles_with_hover_target, compute_styles_with_interaction_state,
+        compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -11212,7 +11292,7 @@ mod tests {
     #[test]
     fn text_transform_inherits_and_resolves_css_wide_values() {
         let document = parse(
-            "<style>#important { text-transform:none!important }</style><div id='parent' style='text-transform:uppercase'><span id='implicit'>child</span><span id='inherit' style='text-transform:inherit'>child</span><span id='unset' style='text-transform:unset'>child</span><span id='initial' style='text-transform:initial'>child</span><span id='reset' style='text-transform:initial;text-transform:uppercase'>child</span><span id='invalid' style='text-transform:none;text-transform:capitalize'>child</span><span id='important' style='text-transform:none'>child</span></div><div id='lower-parent' style='text-transform:lowercase'><span id='lower-implicit'>CHILD</span><span id='lower-inherit' style='text-transform:inherit'>CHILD</span><span id='lower-unset' style='text-transform:unset'>CHILD</span><span id='lower-initial' style='text-transform:initial'>CHILD</span></div><div id='width-parent' style='text-transform:full-width'><span id='width-implicit'>child</span><span id='width-inherit' style='text-transform:inherit'>child</span><span id='width-unset' style='text-transform:unset'>child</span><span id='width-initial' style='text-transform:initial'>child</span></div><div id='kana-parent' style='text-transform:full-size-kana'><span id='kana-implicit'>ぁ</span><span id='kana-inherit' style='text-transform:inherit'>ぁ</span><span id='kana-unset' style='text-transform:unset'>ぁ</span><span id='kana-initial' style='text-transform:initial'>ぁ</span></div><p id='default'>child</p>",
+            "<style>#important { text-transform:none!important }</style><div id='parent' style='text-transform:uppercase'><span id='implicit'>child</span><span id='inherit' style='text-transform:inherit'>child</span><span id='unset' style='text-transform:unset'>child</span><span id='initial' style='text-transform:initial'>child</span><span id='reset' style='text-transform:initial;text-transform:uppercase'>child</span><span id='invalid' style='text-transform:none;text-transform:capitalize'>child</span><span id='important' style='text-transform:none'>child</span></div><div id='lower-parent' style='text-transform:lowercase'><span id='lower-implicit'>CHILD</span><span id='lower-inherit' style='text-transform:inherit'>CHILD</span><span id='lower-unset' style='text-transform:unset'>CHILD</span><span id='lower-initial' style='text-transform:initial'>CHILD</span></div><div id='width-parent' style='text-transform:full-width'><span id='width-implicit'>child</span><span id='width-inherit' style='text-transform:inherit'>child</span><span id='width-unset' style='text-transform:unset'>child</span><span id='width-initial' style='text-transform:initial'>child</span></div><div id='kana-parent' style='text-transform:full-size-kana'><span id='kana-implicit'>ぁ</span><span id='kana-inherit' style='text-transform:inherit'>ぁ</span><span id='kana-unset' style='text-transform:unset'>ぁ</span><span id='kana-initial' style='text-transform:initial'>ぁ</span></div><p id='combo' style='text-transform:full-width full-size-kana'>ｧ</p><p id='reverse-combo' style='text-transform:full-size-kana full-width'>ｧ</p><p id='unsupported-combo' style='text-transform:uppercase full-width'>ｧ</p><p id='default'>child</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -11242,7 +11322,30 @@ mod tests {
         assert_eq!(transform_for("kana-inherit"), TextTransform::FullSizeKana);
         assert_eq!(transform_for("kana-unset"), TextTransform::FullSizeKana);
         assert_eq!(transform_for("kana-initial"), TextTransform::None);
+        assert_eq!(transform_for("combo"), TextTransform::FullWidthFullSizeKana);
+        assert_eq!(
+            transform_for("reverse-combo"),
+            TextTransform::FullWidthFullSizeKana
+        );
+        assert_eq!(transform_for("unsupported-combo"), TextTransform::None);
         assert_eq!(transform_for("default"), TextTransform::None);
+    }
+
+    #[test]
+    fn text_transform_components_remain_compact_and_report_width_flags() {
+        let transform = TextTransform::FullWidthFullSizeKana;
+        let future_composition =
+            TextTransform::from_components(TextTransformCase::Uppercase, true, false);
+
+        assert_eq!(std::mem::size_of::<TextTransform>(), 1);
+        assert_eq!(transform.case(), TextTransformCase::None);
+        assert!(transform.has_full_width());
+        assert!(transform.has_full_size_kana());
+        assert_eq!(future_composition.case(), TextTransformCase::Uppercase);
+        assert!(future_composition.has_full_width());
+        assert!(!future_composition.has_full_size_kana());
+        assert!(!TextTransform::Uppercase.has_full_width());
+        assert!(!TextTransform::FullSizeKana.has_full_width());
     }
 
     #[test]

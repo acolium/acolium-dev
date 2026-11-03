@@ -1064,7 +1064,7 @@ fn layout_document_with_tab_refinement_limit(
                                 style.font_weight,
                                 style.italic,
                                 style.word_spacing,
-                                style.text_transform == acro_style::TextTransform::FullWidth,
+                                style.text_transform.has_full_width(),
                             )?
                         } else {
                             0.0
@@ -2318,32 +2318,49 @@ fn layout_document_with_tab_refinement_limit(
                     }
                     NodeKind::Text(text) => {
                         let has_in_flow_content = has_in_flow_text_content(text, style.white_space);
-                        let full_width_transform =
-                            style.text_transform == acro_style::TextTransform::FullWidth;
+                        let text_transform = style.text_transform;
+                        let full_width_transform = text_transform.has_full_width();
                         if has_in_flow_content {
                             flow.flush_pending_margin();
                             flow.mark_block_content();
                         }
-                        let (source, rendered_text) = match style.text_transform {
-                            acro_style::TextTransform::None => text_sources
-                                .push_shared(Arc::clone(text))
-                                .map(|source| (source, None)),
-                            acro_style::TextTransform::Lowercase => {
+                        let (source, rendered_text) = match text_transform.case() {
+                            acro_style::TextTransformCase::None => match (
+                                text_transform.has_full_width(),
+                                text_transform.has_full_size_kana(),
+                            ) {
+                                (false, false) => text_sources
+                                    .push_shared(Arc::clone(text))
+                                    .map(|source| (source, None)),
+                                (true, false) => {
+                                    if preserves_whitespace(style.white_space) {
+                                        text_sources.push_full_width_preserved_spaces_shared(
+                                            Arc::clone(text),
+                                        )
+                                    } else {
+                                        text_sources.push_full_width_shared(Arc::clone(text))
+                                    }
+                                }
+                                (false, true) => {
+                                    text_sources.push_full_size_kana_shared(Arc::clone(text))
+                                }
+                                (true, true) => {
+                                    if preserves_whitespace(style.white_space) {
+                                        text_sources
+                                            .push_full_width_full_size_kana_preserved_spaces_shared(
+                                                Arc::clone(text),
+                                            )
+                                    } else {
+                                        text_sources
+                                            .push_full_width_full_size_kana_shared(Arc::clone(text))
+                                    }
+                                }
+                            },
+                            acro_style::TextTransformCase::Lowercase => {
                                 text_sources.push_lowercase_shared(Arc::clone(text))
                             }
-                            acro_style::TextTransform::Uppercase => {
+                            acro_style::TextTransformCase::Uppercase => {
                                 text_sources.push_uppercase_shared(Arc::clone(text))
-                            }
-                            acro_style::TextTransform::FullWidth => {
-                                if preserves_whitespace(style.white_space) {
-                                    text_sources
-                                        .push_full_width_preserved_spaces_shared(Arc::clone(text))
-                                } else {
-                                    text_sources.push_full_width_shared(Arc::clone(text))
-                                }
-                            }
-                            acro_style::TextTransform::FullSizeKana => {
-                                text_sources.push_full_size_kana_shared(Arc::clone(text))
                             }
                         }
                         .map_err(|_| LayoutError::TooManyTextResources)?;
@@ -5559,7 +5576,7 @@ fn place_inline_image(
             style.font_weight,
             style.italic,
             style.word_spacing,
-            style.text_transform == acro_style::TextTransform::FullWidth,
+            style.text_transform.has_full_width(),
         )?
     } else {
         0.0
@@ -8873,7 +8890,7 @@ impl Flow {
                     style.font_weight,
                     style.italic,
                     style.word_spacing,
-                    style.text_transform == acro_style::TextTransform::FullWidth,
+                    style.text_transform.has_full_width(),
                 )?;
                 self.x += space_width;
                 consumed_space = true;
@@ -13801,6 +13818,60 @@ mod tests {
                 .text_sources
                 .source_range_for_rendered(fragment.source, fragment.range),
             Some(TextRange { start: 0, len: 4 })
+        );
+    }
+
+    #[test]
+    fn combined_full_width_and_full_size_kana_layout_uses_spec_order_and_wide_spaces() {
+        let document = parse(
+            "<div style='width:32px;text-transform:full-size-kana full-width;white-space:pre-wrap'>ｧ A</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(80.0, 80.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+
+        assert_eq!(layout.text.len(), 2);
+        assert_eq!(layout.text[0].rect.size.width, 32.0);
+        assert!(layout.text[1].rect.origin.y > layout.text[0].rect.origin.y);
+        assert_eq!(
+            layout.text_sources.rendered_source(layout.text[0].source),
+            Some("ア\u{3000}Ａ")
+        );
+        assert_eq!(
+            layout
+                .text_sources
+                .source_range_for_rendered(layout.text[0].source, TextRange { start: 3, len: 3 }),
+            Some(TextRange { start: 3, len: 1 })
+        );
+
+        let collapsed =
+            parse("<div style='text-transform:full-width full-size-kana'>x <span>ｧ</span></div>")
+                .unwrap();
+        let collapsed_styles = compute_styles(&collapsed);
+        let collapsed_layout = layout_document(
+            &collapsed,
+            &collapsed_styles,
+            Size::new(100.0, 80.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+        let fragments = &collapsed_layout.text;
+        assert_eq!(fragments.len(), 2);
+        assert_eq!(
+            fragments[1].rect.origin.x - fragments[0].rect.origin.x,
+            32.0
+        );
+        assert_eq!(
+            collapsed_layout
+                .text_sources
+                .rendered_source(fragments[1].source),
+            Some("ア")
         );
     }
 

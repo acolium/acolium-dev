@@ -2314,6 +2314,40 @@ mod tests {
     }
 
     #[test]
+    fn combined_full_width_and_full_size_kana_selection_copies_original_text() {
+        let original = "ｧ𛄲";
+        let output = render_html(
+            &format!("<p style='text-transform:full-width full-size-kana'>{original}</p>"),
+            Size::new(80.0, 40.0),
+            &FullWidthMeasurer,
+        )
+        .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let region = scene.text_hit_regions().first().unwrap();
+        assert_eq!(scene.text_source(region.source), Some(original));
+        assert_eq!(scene.rendered_text_source(region.source), Some("アこ"));
+        assert_eq!(region.range, acro_layout::TextRange { start: 0, len: 7 });
+        assert_eq!(
+            region.rendered_range,
+            acro_layout::TextRange { start: 0, len: 6 }
+        );
+
+        let viewport = ContentViewport::new(Rect::new(0.0, 0.0, 80.0, 40.0), Point::default());
+        let start = Point::new(region.rect.origin.x + 1.0, region.rect.origin.y + 5.0);
+        let end = Point::new(
+            region.rect.origin.x + region.rect.size.width - 1.0,
+            region.rect.origin.y + 5.0,
+        );
+        let mut selection = TextSelectionController::default();
+        selection.pointer_down(&scene, viewport, PointerButton::Primary, start, false);
+        selection.pointer_moved(&scene, viewport, end);
+        selection.pointer_up(&scene, viewport, PointerButton::Primary, end, false);
+
+        assert_eq!(selection.copy_selection(&scene).as_deref(), Some(original));
+    }
+
+    #[test]
     fn uppercase_grapheme_boundary_change_keeps_source_selection_and_copy() {
         let original = "α\u{0345}";
         let output = render_html(
@@ -2411,7 +2445,7 @@ mod tests {
     #[test]
     fn collapsed_full_width_space_keeps_selection_and_original_copy_source() {
         let output = render_html(
-            "<a href='/target'>x<span style='text-transform:full-width'> </span>x</a>",
+            "<a href='/target'>x<span style='text-transform:full-width full-size-kana'> </span>x</a>",
             Size::new(100.0, 40.0),
             &FullWidthMeasurer,
         )
