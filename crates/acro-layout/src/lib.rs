@@ -5875,6 +5875,11 @@ fn text_inline_metrics(
     }
 }
 
+/// Keep distinct representable positions separate while treating signed zero as one coordinate.
+fn same_inline_position(left: f32, right: f32) -> bool {
+    left == right
+}
+
 #[allow(clippy::too_many_arguments)]
 fn layout_text(
     node: NodeId,
@@ -6059,7 +6064,7 @@ fn layout_text(
             let tail = flow.text_boundary_tail?;
             // Inline flow is placed left-to-right, so an RTL logical end is not at this boundary.
             if direction != TextDirection::LeftToRight
-                || tail.end_x.to_bits() != flow.x.to_bits()
+                || !same_inline_position(tail.end_x, flow.x)
                 || tail.direction != direction
             {
                 return None;
@@ -6078,7 +6083,7 @@ fn layout_text(
     }
     if flow
         .text_boundary_tail
-        .is_some_and(|tail| tail.end_x.to_bits() != flow.x.to_bits())
+        .is_some_and(|tail| !same_inline_position(tail.end_x, flow.x))
     {
         flow.clear_text_boundary_tail();
         boundary_spacing = 0.0;
@@ -7605,7 +7610,7 @@ fn emit_directional_word(
                             + previous.collapsed_spacing;
                         if previous_precedes_current.is_some()
                             && interaction_owner_matches
-                            && previous_right.to_bits() == flow.x.to_bits()
+                            && same_inline_position(previous_right, flow.x)
                         {
                             if previous_precedes_current == Some(true) {
                                 let collapsed_spacing = previous.collapsed_spacing + space_width;
@@ -9682,9 +9687,20 @@ mod tests {
         constrain_replaced_intrinsic_size, is_collapsible_whitespace, layout_document,
         layout_document_with_images, layout_document_with_tab_refinement_limit, line_box_metrics,
         normalize_planner_whitespace, plan_layout_text_lines, plan_text_lines_without_soft_wrap,
-        refresh_planned_tab_advances,
+        refresh_planned_tab_advances, same_inline_position,
     };
     use acro_image::ImageResourcesBuilder;
+
+    #[test]
+    fn inline_position_comparison_rejects_one_ulp_rounding_difference() {
+        let coordinate = 24.0f32;
+        let next_coordinate = f32::from_bits(coordinate.to_bits() + 1);
+
+        assert_eq!(next_coordinate.to_bits(), coordinate.to_bits() + 1);
+        assert!(same_inline_position(coordinate, coordinate));
+        assert!(!same_inline_position(coordinate, next_coordinate));
+        assert!(same_inline_position(0.0, -0.0));
+    }
 
     fn node_with_id(document: &acro_dom::Document, id: &str) -> NodeId {
         document
@@ -12647,6 +12663,47 @@ mod tests {
 
         assert_eq!(fragment_x("ab"), 30.0);
         assert_eq!(fragment_x("cd"), 0.0);
+    }
+
+    #[test]
+    fn collapsed_gap_merge_preserves_a_one_ulp_inline_edge() {
+        let separated_document = parse(
+            "<div style='font-size:2px'>a<span style='border-left:0.00000011920928955078125px solid red'> b</span></div>",
+        )
+        .unwrap();
+        let separated_styles = compute_styles(&separated_document);
+        let separated_layout = layout_document(
+            &separated_document,
+            &separated_styles,
+            Size::new(80.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let fragment_geometry = |layout: &LayoutOutput, text: &str| {
+            layout
+                .text
+                .iter()
+                .find(|fragment| {
+                    let source = layout.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    source.get(start..end) == Some(text)
+                })
+                .map(|fragment| (fragment.rect.size.width, fragment.collapsed_spacing))
+                .unwrap_or_else(|| panic!("missing {text:?} text fragment"))
+        };
+        assert_eq!(fragment_geometry(&separated_layout, "a"), (1.0, 0.0));
+
+        let adjacent_document = parse("<div style='font-size:2px'>a b</div>").unwrap();
+        let adjacent_styles = compute_styles(&adjacent_document);
+        let adjacent_layout = layout_document(
+            &adjacent_document,
+            &adjacent_styles,
+            Size::new(80.0, 40.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        assert_eq!(fragment_geometry(&adjacent_layout, "a").1, 1.0);
     }
 
     #[test]
