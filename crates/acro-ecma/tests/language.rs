@@ -2040,6 +2040,30 @@ fn regexp_exec_test_and_string_methods() {
 }
 
 #[test]
+fn regexp_literals_and_division() {
+    assert_eq!(text("/a(b)c/.exec('xabcx')[1]"), "b");
+    assert_eq!(text("'a1b2'.split(/\\d/).join()"), "a,b,");
+    assert_eq!(text("'aXbX'.replace(/X/g, '-')"), "a-b-");
+    assert_eq!(text("/ABC/i.test('abc')"), "true");
+    assert_eq!(text("var x = 10; x / 2 / 5"), "1");
+    assert_eq!(text("[4 / 2, 8 /2].join()"), "2,4");
+    assert_eq!(text("typeof /a/"), "object");
+    assert_eq!(text("String(/a\\/b/gi)"), "/a\\/b/gi");
+    assert_eq!(text("/[/]/.test('/')"), "true");
+    assert_eq!(text("(/x/).source + ' ' + /a/g.flags"), "x g");
+    assert_eq!(text("var r = /a/; r.lastIndex"), "0");
+    assert_eq!(
+        text("var r = /a/g; r.test('ba') + ' ' + r.lastIndex"),
+        "true 2"
+    );
+    assert_eq!(text("var z = 6; z /= 2; z"), "3");
+    match runtime().eval("/(/") {
+        Err(EvalError::Source(error)) => assert_eq!(error.kind, SourceErrorKind::Syntax),
+        other => panic!("expected a syntax error, got {other:?}"),
+    }
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",

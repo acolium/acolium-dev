@@ -10,7 +10,8 @@ use std::hash::BuildHasherDefault;
 use std::rc::Rc;
 
 use crate::ast::{
-    DeclKind, Expr, ForInTarget, ForInit, ForStmt, FunctionNode, Name, Pos, Stmt, TryStmt,
+    DeclKind, Expr, ForInTarget, ForInit, ForStmt, FunctionNode, Name, Pos, RegExpLiteral, Stmt,
+    TryStmt,
 };
 use crate::bytecode::{CodeTemplate, Constant, Handler, Instr, Reg};
 use crate::error::{InterruptReason, SourceError, SourceErrorKind};
@@ -863,6 +864,22 @@ impl Compiler<'_> {
     }
 
     fn string(&mut self, units: &Rc<[u16]>, pos: Pos) -> CResult<()> {
+        let index = self.string_constant(units, pos)?;
+        self.emit(Instr::LdaConst(index));
+        Ok(())
+    }
+
+    /// A regular expression literal: its pattern and flags are constants, and each evaluation
+    /// makes a new RegExp object from them.
+    fn regexp(&mut self, literal: &RegExpLiteral, pos: Pos) -> CResult<()> {
+        let pattern = self.string_constant(&literal.pattern, pos)?;
+        let flags = self.string_constant(&literal.flags, pos)?;
+        self.emit(Instr::NewRegExp { pattern, flags });
+        Ok(())
+    }
+
+    /// The constant index of a string, added on first use.
+    fn string_constant(&mut self, units: &Rc<[u16]>, pos: Pos) -> CResult<u16> {
         let state = self.f();
         let index = if let Some(&index) = state.string_constants.get(units) {
             index
@@ -874,8 +891,7 @@ impl Compiler<'_> {
             state.string_constants.insert(Rc::clone(units), index);
             index
         };
-        self.emit(Instr::LdaConst(index));
-        Ok(())
+        Ok(index)
     }
 
     // ------------------------------------------------------------------ scopes

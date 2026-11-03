@@ -62,10 +62,19 @@ pub enum PropKey {
     Computed(Expr),
 }
 
+/// The pattern and flags of a regular expression literal, as written.
+#[derive(Debug)]
+pub struct RegExpLiteral {
+    pub pattern: Rc<[u16]>,
+    pub flags: Rc<[u16]>,
+}
+
 #[derive(Debug)]
 pub enum Expr {
     Number(f64),
     Str(Rc<[u16]>),
+    /// A regular expression literal, boxed so the expression stays small.
+    RegExp(Rc<RegExpLiteral>),
     Bool(bool),
     Null,
     This(Pos),
@@ -115,6 +124,7 @@ impl Expr {
     pub fn push_children<'a>(&'a self, out: &mut Vec<&'a Expr>) {
         match self {
             Self::Array(items) | Self::Sequence(items) => out.extend(items.iter()),
+            Self::RegExp(_) => {}
             Self::Object(properties) => {
                 for (key, value) in properties {
                     if let PropKey::Computed(key) = key {
@@ -180,6 +190,7 @@ impl Expr {
         };
         match self {
             Self::Array(items) | Self::Sequence(items) => items.iter_mut().for_each(take),
+            Self::RegExp(_) => {}
             Self::Object(properties) => {
                 for (key, value) in properties.iter_mut() {
                     if let PropKey::Computed(key) = key {

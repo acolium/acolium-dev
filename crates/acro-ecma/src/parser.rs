@@ -8,7 +8,8 @@ use std::rc::Rc;
 
 use crate::ast::{
     BinOp, CallExpr, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, ForStmt,
-    FunctionNode, LogicOp, Name, Pos, PropKey, Stmt, SwitchCase, SwitchStmt, TryStmt, UnaryOp,
+    FunctionNode, LogicOp, Name, Pos, PropKey, RegExpLiteral, Stmt, SwitchCase, SwitchStmt,
+    TryStmt, UnaryOp,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, Tok, Token};
@@ -305,6 +306,31 @@ impl<'a> Parser<'a> {
             line: token.line,
             column: token.column,
         }
+    }
+
+    /// Reads a regular expression literal. The lexer read its slash as an operator, so the
+    /// lookahead is dropped and the literal is scanned again from the slash.
+    fn regexp_literal(&mut self) -> Result<Expr, SourceError> {
+        let token = self.current().clone();
+        self.ahead.clear();
+        // A lookahead past the slash may have lexed the body as tokens and failed; that error
+        // belongs to the tokens the body was never meant to be.
+        self.lex_error = None;
+        self.lexer.reset_to(token.start, token.line, token.column);
+        let (pattern, flags) = self.lexer.scan_regex()?;
+        self.exhausted = false;
+        // The buffer must hold the current token and one lookahead again.
+        self.fill(1);
+        let Some(parsed) = crate::regexp::Flags::parse(&flags) else {
+            return Err(self.syntax("Invalid regular expression flags"));
+        };
+        if crate::regexp::compile(&pattern, parsed).is_err() {
+            return Err(self.syntax("Invalid regular expression"));
+        }
+        Ok(Expr::RegExp(Rc::new(RegExpLiteral {
+            pattern: pattern.into(),
+            flags: flags.into(),
+        })))
     }
 
     fn syntax(&self, message: &'static str) -> SourceError {
@@ -1187,9 +1213,7 @@ impl<'a> Parser<'a> {
             }
             Tok::Punct(P::LBracket) => self.array_literal(),
             Tok::Punct(P::LBrace) => self.object_literal(),
-            Tok::Punct(P::Slash | P::SlashAssign) => {
-                Err(self.unsupported("regular expression literals"))
-            }
+            Tok::Punct(P::Slash | P::SlashAssign) => self.regexp_literal(),
             Tok::Punct(P::Backtick) => Err(self.unsupported("template literals")),
             _ => Err(self.syntax("unexpected token")),
         }
@@ -1433,7 +1457,6 @@ mod tests {
             "class A {}",
             "try {} finally {}",
             "`t`",
-            "/re/",
             "let [a] = b",
             "for (x of y) {}",
             "a?.b",

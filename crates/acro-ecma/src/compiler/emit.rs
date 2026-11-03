@@ -766,6 +766,7 @@ impl Compiler<'_> {
         match expr {
             Expr::Number(value) => self.number(*value, ORIGIN)?,
             Expr::Str(units) => self.string(units, ORIGIN)?,
+            Expr::RegExp(literal) => self.regexp(literal, ORIGIN)?,
             Expr::Bool(true) => {
                 self.emit(Instr::LdaTrue);
             }

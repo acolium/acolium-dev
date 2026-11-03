@@ -298,6 +298,73 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// Moves the scanner back to a token that was already read, so the parser can scan it in a
+    /// different mode. `column` is the token's one-based column.
+    pub fn reset_to(&mut self, start: u32, line: u32, column: u32) {
+        let start = start as usize;
+        self.position = start;
+        self.line = line;
+        self.line_start = (start + 1).saturating_sub(column as usize);
+    }
+
+    /// Scans a regular expression literal whose slash is the next character. Returns the body
+    /// and the flags as UTF-16 units.
+    pub fn scan_regex(&mut self) -> Result<(Vec<u16>, Vec<u16>), SourceError> {
+        self.position += 1;
+        let body_start = self.position;
+        let mut in_class = false;
+        loop {
+            let Some(character) = self.text[self.position..].chars().next() else {
+                return Err(self.error(SourceErrorKind::Syntax, "Unterminated regular expression"));
+            };
+            match character {
+                '\n' | '\r' | '\u{2028}' | '\u{2029}' => {
+                    return Err(
+                        self.error(SourceErrorKind::Syntax, "Unterminated regular expression")
+                    );
+                }
+                '\\' => {
+                    self.position += 1;
+                    let Some(escaped) = self.text[self.position..].chars().next() else {
+                        return Err(
+                            self.error(SourceErrorKind::Syntax, "Unterminated regular expression")
+                        );
+                    };
+                    if matches!(escaped, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
+                        return Err(
+                            self.error(SourceErrorKind::Syntax, "Unterminated regular expression")
+                        );
+                    }
+                    self.position += escaped.len_utf8();
+                }
+                '[' => {
+                    in_class = true;
+                    self.position += 1;
+                }
+                ']' => {
+                    in_class = false;
+                    self.position += 1;
+                }
+                '/' if !in_class => break,
+                _ => self.position += character.len_utf8(),
+            }
+        }
+        let body = &self.text[body_start..self.position];
+        self.position += 1;
+        let flags_start = self.position;
+        while let Some(character) = self.text[self.position..].chars().next() {
+            if !(character == '_' || character == '$' || character.is_alphanumeric()) {
+                break;
+            }
+            self.position += character.len_utf8();
+        }
+        let flags = &self.text[flags_start..self.position];
+        Ok((
+            body.encode_utf16().collect(),
+            flags.encode_utf16().collect(),
+        ))
+    }
+
     pub fn next_token(&mut self) -> Result<Token, SourceError> {
         let newline_before = self.skip_trivia()?;
         let line = self.line;

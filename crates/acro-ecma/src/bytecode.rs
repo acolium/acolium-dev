@@ -26,6 +26,11 @@ pub enum Instr {
     LdaFalse,
     LdaHole,
     LdaConst(u16),
+    /// Makes a RegExp object from the pattern and flags constants.
+    NewRegExp {
+        pattern: u16,
+        flags: u16,
+    },
     LdaSmi(i32),
     Ldar(Reg),
     Star(Reg),

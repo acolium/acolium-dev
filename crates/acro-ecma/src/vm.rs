@@ -1152,6 +1152,19 @@ impl Vm {
                 Instr::LdaFalse => acc = Value::FALSE,
                 Instr::LdaHole => acc = Value::HOLE,
                 Instr::LdaSmi(value) => acc = Value::number(f64::from(value)),
+                Instr::NewRegExp { pattern, flags } => {
+                    let table = self.constants.get(code_index);
+                    let pattern = table
+                        .and_then(|table| table.get(usize::from(pattern)))
+                        .copied()
+                        .unwrap_or(Value::UNDEFINED);
+                    let flags = table
+                        .and_then(|table| table.get(usize::from(flags)))
+                        .copied()
+                        .unwrap_or(Value::UNDEFINED);
+                    let proto = self.realm.regexp_proto;
+                    acc = tri!(crate::regexp_builtins::create(self, pattern, flags, proto));
+                }
                 Instr::LdaConst(index) => {
                     acc = tri!(
                         self.constants
