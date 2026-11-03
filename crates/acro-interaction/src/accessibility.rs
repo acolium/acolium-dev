@@ -224,8 +224,9 @@ impl AccessibilitySnapshot {
 /// Builds an on-demand snapshot of scene-visible links and supported form controls.
 ///
 /// The snapshot is generation-tagged and bounded. It is not constructed on the input-event path.
-/// Name computation supports `aria-label`, associated labels, visible descendant text and
-/// image `alt`; it does not implement the complete Accessible Name and Description algorithm.
+/// Name computation supports bounded `aria-labelledby` traversal, `aria-label`, associated
+/// labels, visible descendant text, image `alt`, and embedded text/select values. It does not
+/// implement the complete Accessible Name and Description algorithm.
 #[must_use]
 pub fn accessibility_snapshot(
     scene: &Scene,
@@ -279,6 +280,25 @@ pub fn accessibility_snapshot(
         truncated = true;
     }
 
+    let mut visible_name_nodes = HashSet::new();
+    for visible_nodes in [
+        &visible_links,
+        &visible_controls,
+        &visible_text,
+        &visible_images,
+    ] {
+        for node in visible_nodes {
+            insert_bounded(&mut visible_name_nodes, *node, &mut truncated);
+        }
+    }
+    for node in document_order.iter().rev() {
+        if visible_name_nodes.contains(node)
+            && let Some(parent) = document.node(*node).and_then(|node| node.parent())
+        {
+            insert_bounded(&mut visible_name_nodes, parent, &mut truncated);
+        }
+    }
+
     let visible_control_roles = visible_controls
         .iter()
         .filter_map(|node| control_role(document, *node).map(|role| (*node, role)))
@@ -303,12 +323,14 @@ pub fn accessibility_snapshot(
     let mut scratch_name = String::new();
     let mut name_node_budget = MAX_NAME_SOURCE_NODES_SCANNED;
     let mut name_reference_path = Vec::with_capacity(MAX_NAME_REFERENCE_DEPTH);
+    let mut name_reference_targets = Vec::with_capacity(MAX_NAME_REFERENCE_DEPTH);
     let name_sources = NameSources {
         document,
         labels_by_control: &control_relations.labels_by_control,
         first_id_by_value: &first_id_by_value,
         visible_text: &visible_text,
         visible_images: &visible_images,
+        visible_name_nodes: &visible_name_nodes,
         hidden_nodes: &hidden_nodes,
     };
     let focus = focus.filter(|focus| focus.scene_generation == scene.generation());
@@ -383,6 +405,7 @@ pub fn accessibility_snapshot(
             &mut scratch_name,
             &mut name_node_budget,
             &mut name_reference_path,
+            &mut name_reference_targets,
             &mut snapshot.has_unsupported_name_reference,
         );
         if !name_complete {
@@ -700,9 +723,11 @@ struct NameSources<'a> {
     first_id_by_value: &'a HashMap<&'a str, NodeId>,
     visible_text: &'a HashSet<NodeId>,
     visible_images: &'a HashSet<NodeId>,
+    visible_name_nodes: &'a HashSet<NodeId>,
     hidden_nodes: &'a HashSet<NodeId>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compute_accessible_name(
     sources: &NameSources<'_>,
     node: NodeId,
@@ -710,6 +735,7 @@ fn compute_accessible_name(
     output: &mut String,
     node_budget: &mut usize,
     reference_path: &mut Vec<NodeId>,
+    reference_targets: &mut Vec<NodeId>,
     has_unsupported_name_reference: &mut bool,
 ) -> bool {
     reference_path.clear();
@@ -722,6 +748,7 @@ fn compute_accessible_name(
         output,
         node_budget,
         reference_path,
+        reference_targets,
         has_unsupported_name_reference,
     )
 }
@@ -736,6 +763,7 @@ fn append_accessible_node_name(
     output: &mut String,
     node_budget: &mut usize,
     reference_path: &mut Vec<NodeId>,
+    reference_targets: &mut Vec<NodeId>,
     has_unsupported_name_reference: &mut bool,
 ) -> bool {
     let initial_len = output.len();
@@ -762,6 +790,7 @@ fn append_accessible_node_name(
             return false;
         }
         reference_path.push(node);
+        let reference_targets_start = reference_targets.len();
         let mut has_valid_reference = false;
         for id in labelled_by.split_ascii_whitespace() {
             if *node_budget == 0 {
@@ -773,8 +802,13 @@ fn append_accessible_node_name(
                 continue;
             };
             has_valid_reference = true;
+            if reference_targets[reference_targets_start..].contains(&referenced_node) {
+                continue;
+            }
+            reference_targets.push(referenced_node);
             if *node_budget == 0 {
                 reference_path.pop();
+                reference_targets.truncate(reference_targets_start);
                 return false;
             }
             *node_budget -= 1;
@@ -787,17 +821,48 @@ fn append_accessible_node_name(
                 output,
                 node_budget,
                 reference_path,
+                reference_targets,
                 has_unsupported_name_reference,
             ) {
                 reference_path.pop();
+                reference_targets.truncate(reference_targets_start);
                 return false;
             }
         }
         reference_path.pop();
+        reference_targets.truncate(reference_targets_start);
         if has_valid_reference && output.len() > initial_len {
             return true;
         }
         output.truncate(initial_len);
+    }
+
+    let effective_role =
+        role.or_else(|| control_role(sources.document, node).map(|(role, _)| role));
+    if is_reference_target {
+        match effective_role {
+            Some(AccessibilityRole::Textbox) => {
+                if let Some(value) = sources.document.text_input_value_cow(node)
+                    && !append_flat_text(output, &value, !output.is_empty())
+                {
+                    return false;
+                }
+                return true;
+            }
+            Some(AccessibilityRole::Combobox | AccessibilityRole::Listbox) => {
+                if let Some(option) = sources.document.select_selected_option(node)
+                    && let Some(label) = sources.document.option_label_with_max_bytes(
+                        option,
+                        MAX_ACCESSIBILITY_NAME_BYTES_PER_ITEM.saturating_add(1),
+                    )
+                    && !append_flat_text(output, &label, !output.is_empty())
+                {
+                    return false;
+                }
+                return true;
+            }
+            _ => {}
+        }
     }
 
     if let Some(label) = attribute(element, "aria-label")
@@ -811,7 +876,15 @@ fn append_accessible_node_name(
             if sources.hidden_nodes.contains(label) {
                 continue;
             }
-            if !append_visible_subtree_name(sources, *label, output, node_budget) {
+            if !append_visible_subtree_name(
+                sources,
+                *label,
+                output,
+                node_budget,
+                reference_path,
+                reference_targets,
+                has_unsupported_name_reference,
+            ) {
                 return false;
             }
         }
@@ -820,8 +893,6 @@ fn append_accessible_node_name(
         }
     }
 
-    let effective_role =
-        role.or_else(|| control_role(sources.document, node).map(|(role, _)| role));
     if effective_role == Some(AccessibilityRole::Button)
         && element.tag_name.eq_ignore_ascii_case("input")
     {
@@ -854,9 +925,25 @@ fn append_accessible_node_name(
         )
     {
         let complete = if include_hidden_subtree {
-            append_hidden_subtree_name(sources, node, output, node_budget)
+            append_hidden_subtree_name(
+                sources,
+                node,
+                output,
+                node_budget,
+                reference_path,
+                reference_targets,
+                has_unsupported_name_reference,
+            )
         } else {
-            append_visible_subtree_name(sources, node, output, node_budget)
+            append_visible_subtree_name(
+                sources,
+                node,
+                output,
+                node_budget,
+                reference_path,
+                reference_targets,
+                has_unsupported_name_reference,
+            )
         };
         if !complete {
             return false;
@@ -879,63 +966,54 @@ fn append_visible_subtree_name(
     root: NodeId,
     output: &mut String,
     node_budget: &mut usize,
+    reference_path: &mut Vec<NodeId>,
+    reference_targets: &mut Vec<NodeId>,
+    has_unsupported_name_reference: &mut bool,
 ) -> bool {
-    let mut current = sources
-        .document
-        .node(root)
-        .and_then(|node| node.first_child());
-    while let Some(node) = current {
-        if *node_budget == 0 {
-            return false;
-        }
-        *node_budget -= 1;
-        let Some(current_node) = sources.document.node(node) else {
-            return false;
-        };
-        let skip_subtree = match current_node.kind() {
-            NodeKind::Element(element) => {
-                attribute(element, "hidden").is_some()
-                    || attribute(element, "aria-hidden")
-                        .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"))
-                    || element.tag_name.eq_ignore_ascii_case("script")
-                    || element.tag_name.eq_ignore_ascii_case("style")
-            }
-            NodeKind::Document | NodeKind::Text(_) => false,
-        };
-        match current_node.kind() {
-            NodeKind::Text(text) if sources.visible_text.contains(&node) => {
-                if !append_flat_text(output, text, true) {
-                    return false;
-                }
-            }
-            NodeKind::Element(element)
-                if sources.visible_images.contains(&node)
-                    && element.tag_name.eq_ignore_ascii_case("img") =>
-            {
-                if let Some(alt) = attribute(element, "alt")
-                    && !append_flat_text(output, alt, true)
-                {
-                    return false;
-                }
-            }
-            NodeKind::Document | NodeKind::Element(_) | NodeKind::Text(_) => {}
-        }
-        current = if !skip_subtree {
-            current_node
-                .first_child()
-                .or_else(|| next_node_in_subtree(sources.document, node, root))
-        } else {
-            next_node_in_subtree(sources.document, node, root)
-        };
-    }
-    true
+    append_subtree_name(
+        sources,
+        root,
+        false,
+        output,
+        node_budget,
+        reference_path,
+        reference_targets,
+        has_unsupported_name_reference,
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn append_hidden_subtree_name(
     sources: &NameSources<'_>,
     root: NodeId,
     output: &mut String,
     node_budget: &mut usize,
+    reference_path: &mut Vec<NodeId>,
+    reference_targets: &mut Vec<NodeId>,
+    has_unsupported_name_reference: &mut bool,
+) -> bool {
+    append_subtree_name(
+        sources,
+        root,
+        true,
+        output,
+        node_budget,
+        reference_path,
+        reference_targets,
+        has_unsupported_name_reference,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn append_subtree_name(
+    sources: &NameSources<'_>,
+    root: NodeId,
+    include_hidden_subtree: bool,
+    output: &mut String,
+    node_budget: &mut usize,
+    reference_path: &mut Vec<NodeId>,
+    reference_targets: &mut Vec<NodeId>,
+    has_unsupported_name_reference: &mut bool,
 ) -> bool {
     let mut current = sources
         .document
@@ -949,36 +1027,85 @@ fn append_hidden_subtree_name(
         let Some(current_node) = sources.document.node(node) else {
             return false;
         };
-        let skip_subtree = matches!(
-            current_node.kind(),
-            NodeKind::Element(element)
-                if element.tag_name.eq_ignore_ascii_case("script")
-                    || element.tag_name.eq_ignore_ascii_case("style")
-        );
         match current_node.kind() {
             NodeKind::Text(text) => {
-                if !append_flat_text(output, text, true) {
-                    return false;
-                }
-            }
-            NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("img") => {
-                if let Some(alt) = attribute(element, "alt")
-                    && !append_flat_text(output, alt, true)
+                if (include_hidden_subtree || sources.visible_text.contains(&node))
+                    && !append_flat_text(output, text, true)
                 {
                     return false;
                 }
+                current = next_node_in_subtree(sources.document, node, root);
             }
-            NodeKind::Document | NodeKind::Element(_) => {}
+            NodeKind::Element(element) => {
+                let hidden = sources.hidden_nodes.contains(&node);
+                let unsupported_subtree = element.tag_name.eq_ignore_ascii_case("script")
+                    || element.tag_name.eq_ignore_ascii_case("style");
+                if unsupported_subtree || (hidden && !include_hidden_subtree) {
+                    current = next_node_in_subtree(sources.document, node, root);
+                    continue;
+                }
+
+                if !include_hidden_subtree && !sources.visible_name_nodes.contains(&node) {
+                    current = next_node_in_subtree(sources.document, node, root);
+                    continue;
+                }
+
+                if element_has_name_computation_override(sources, node, element) {
+                    if !append_accessible_node_name(
+                        sources,
+                        node,
+                        None,
+                        false,
+                        true,
+                        output,
+                        node_budget,
+                        reference_path,
+                        reference_targets,
+                        has_unsupported_name_reference,
+                    ) {
+                        return false;
+                    }
+                    current = next_node_in_subtree(sources.document, node, root);
+                    continue;
+                }
+
+                current = current_node
+                    .first_child()
+                    .or_else(|| next_node_in_subtree(sources.document, node, root));
+            }
+            NodeKind::Document => {
+                current = if current_node.first_child().is_some() {
+                    current_node.first_child()
+                } else {
+                    next_node_in_subtree(sources.document, node, root)
+                };
+            }
         }
-        current = if !skip_subtree {
-            current_node
-                .first_child()
-                .or_else(|| next_node_in_subtree(sources.document, node, root))
-        } else {
-            next_node_in_subtree(sources.document, node, root)
-        };
     }
     true
+}
+
+fn element_has_name_computation_override(
+    sources: &NameSources<'_>,
+    node: NodeId,
+    element: &ElementData,
+) -> bool {
+    attribute(element, "aria-labelledby").is_some_and(|labelled_by| {
+        labelled_by
+            .split_ascii_whitespace()
+            .any(|id| sources.first_id_by_value.contains_key(id))
+    }) || attribute(element, "aria-label").is_some_and(|label| !label.trim().is_empty())
+        || (element.tag_name.eq_ignore_ascii_case("img") && attribute(element, "alt").is_some())
+        || matches!(
+            control_role(sources.document, node).map(|(role, _)| role),
+            Some(
+                AccessibilityRole::Button
+                    | AccessibilityRole::Textbox
+                    | AccessibilityRole::Combobox
+                    | AccessibilityRole::Listbox
+            )
+        )
+        || attribute(element, "title").is_some_and(|title| !title.trim().is_empty())
 }
 
 fn next_node_in_subtree(document: &Document, node: NodeId, root: NodeId) -> Option<NodeId> {
@@ -1326,7 +1453,7 @@ mod tests {
 
         assert_eq!(
             name_for_node(&snapshot, element(&document, "a", "ordered")),
-            Some("Second First Second")
+            Some("Second First")
         );
         assert_eq!(
             name_for_node(&snapshot, element(&document, "a", "cycle-a")),
@@ -1349,6 +1476,37 @@ mod tests {
             Some("Unresolved fallback")
         );
         assert!(!snapshot.has_unsupported_name_reference());
+        assert!(!snapshot.is_truncated());
+    }
+
+    #[test]
+    fn labelledby_descendants_use_aria_names_and_embedded_control_values() {
+        let mut document = acro_html::parse(
+            "<html><body><a id='nested' href='/nested' aria-labelledby='parent-name'>Fallback</a><span id='parent-name'><span id='override' aria-label='Accessible override'>Visible copy</span><span id='child-reference' aria-labelledby='child-name'>Visible fallback</span></span><span id='child-name'>Referenced child</span><a id='controls' href='/controls' aria-labelledby='editable choice'>Fallback controls</a><input id='editable' value='initial'><select id='choice'><option>First option</option><option selected label='Chosen option' value='second'>Second option</option></select></body></html>",
+        )
+        .unwrap();
+        let input = element(&document, "input", "editable");
+        let select = element(&document, "select", "choice");
+        assert_eq!(
+            document.set_text_input_value(input, "Current value"),
+            Ok(true)
+        );
+        assert_eq!(document.set_select_selected_index(select, 1), Ok(true));
+
+        let snapshot = name_snapshot(
+            &document,
+            &["nested", "controls"],
+            &["override", "child-reference", "child-name"],
+        );
+
+        assert_eq!(
+            name_for_node(&snapshot, element(&document, "a", "nested")),
+            Some("Accessible override Referenced child")
+        );
+        assert_eq!(
+            name_for_node(&snapshot, element(&document, "a", "controls")),
+            Some("Current value Chosen option")
+        );
         assert!(!snapshot.is_truncated());
     }
 
