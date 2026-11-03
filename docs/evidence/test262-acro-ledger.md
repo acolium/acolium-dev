@@ -27,30 +27,30 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 - `module` tests are skipped on both sides and recorded as skipped.
 - Neither engine has the `$262` host object, so tests that need it fail on both sides and do not count as parity gaps. The gap count is therefore a lower bound.
 - Each run has a 10 second deadline per engine per mode.
-- A test can pass for the wrong reason: a negative test that expects a TypeError passes when the method it calls is missing. When a new method makes such a test fail, the baseline check reports it as a regression. The fix belongs in the method, not in the baseline. The `defineProperties`, `map`/`filter` constructor, `shift` on a function and `Array.from` constructor cases were all found this way.
+- A test can pass for the wrong reason: a negative test that expects a TypeError passes when the method it calls is missing. When a new method makes such a test fail, the baseline check reports it as a regression. The fix belongs in the method, not in the baseline. Cases found this way: `defineProperties`, the `map`/`filter` constructor check, `shift` on a function, `Array.from` constructors, `Reflect.construct` in `isConstructor`, and `__proto__` in an object literal.
 
 ## Current status
 
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
-| `test/built-ins/Boolean` | 51 | 50 | 44 | `Symbol`, `eval`, and user-defined functions' `name` and `length`. |
-| `test/language/statements/switch` | 111 | 108 | 25 | Async functions, generators and classes (Unsupported), `eval`. |
-| `test/built-ins/Math` | 327 | 327 | 316 | The 10 remaining failures are `Math.sumPrecise`, which takes an iterable, and `Symbol.toStringTag`. |
-| `test/built-ins/Array` | 3083 | 3067 | 2383 | `@@species` (`concat`, `map`, `filter`, `splice`), `Symbol`, and `lastIndexOf` edge cases account for most of the rest. |
-| `test/built-ins/Object` | 3411 | 3410 | 2576 | `Symbol`, `Date`, `RegExp`, `Proxy`, `freeze`/`seal`/`preventExtensions` (no extensibility flag). |
-| `test/built-ins/String` | 1223 | 1220 | 704 | Regular expressions (literals and `match`, `replace`, `split`), `Symbol`. |
+| `test/built-ins/Boolean` | 51 | 50 | 45 | `Symbol` and `eval`, plus user-defined functions' `name` and `length`. |
+| `test/language/statements/switch` | 111 | 108 | 25 | Async functions, generators and classes (Unsupported), and `eval`. |
+| `test/built-ins/Math` | 327 | 327 | 317 | `Math.sumPrecise` takes an iterable, and `Symbol.toStringTag` checks remain. |
+| `test/built-ins/Array` | 3083 | 3067 | 2510 | `@@species` (`concat`, and `map`/`filter` on a non-array `this`), `lastIndexOf` edge cases, and `Array.fromAsync` (async). |
+| `test/built-ins/Object` | 3411 | 3410 | 3019 | `Date` and `RegExp` in the tests, `Proxy`, `Object.groupBy`, and descriptors that need `Date` or `RegExp`. |
+| `test/built-ins/String` | 1223 | 1220 | 1008 | `matchAll` and `String.raw` (tagged templates), locale case mapping, `normalize`, and typed arrays. |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 6048, parity gap 2134.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 6924, parity gap 1258.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 6048 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
-
-Five `defineProperties` tests (`15.2.3.7-6-a-119`, `-158`, `-160`, `-184`, `-185`) had passed only because `Object.defineProperties` was missing; they now pass for the right reason, after array `length` gained a writability flag.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 6924 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
 
 Blocker counts across the six subsets, from the ledger's error messages (current run):
 
-- `TypeError: value is not a function` (440): missing built-ins. In `Object` these are the extensibility group (`Object.preventExtensions`, `freeze`, `seal`, `isExtensible`, `isFrozen`, `isSealed`) and `Object.fromEntries`. Some `Array` methods are also still absent.
-- `ReferenceError` for missing globals: `Symbol` (286), `Date` (132), `RegExp` (109), `Proxy` (66). `JSON` is implemented now.
-- `Unsupported:` async functions (90), regular expression literals (77), accessor and async methods (77), and for-in and for-of loops (75, all for-of).
-- `TypeError: Cannot convert undefined or null to object` (50) and `SyntaxError` (57).
+- `ReferenceError: Date is not defined` (133), the largest missing global.
+- `Unsupported: async functions` (90) and `Unsupported: accessor and async methods` (77).
+- `ReferenceError: Proxy is not defined` (78), and `UintNArray is not defined` (77, typed arrays).
+- `TypeError: value is not a function` (64), missing built-ins.
+- `RangeError: Invalid array length` (45), an array-like whose length is beyond this engine's dense element range.
+- `ReferenceError: eval is not defined` (42), `Unsupported: BigInt literals` (30), and `Unsupported: generator functions` (21).
 
-Built-in functions have `name` and `length`. User-defined functions still lack both, because the `Code` struct does not carry a function name yet. Only 23 property-attribute failures remain, all in `Object.defineProperty(ies)` and `getOwnPropertyDescriptor`.
+The next target is `Date`, the largest missing global.
