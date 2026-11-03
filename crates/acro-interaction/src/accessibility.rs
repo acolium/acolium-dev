@@ -13,9 +13,11 @@ const MAX_SCENE_ITEMS_SCANNED: usize = 65_536;
 const MAX_DOCUMENT_NODES_SCANNED: usize = 65_536;
 const MAX_NAME_SOURCE_NODES_SCANNED: usize = 65_536;
 const MAX_ACCESSIBILITY_NAME_BYTES_PER_ITEM: usize = 1_024;
-const GLOBAL_ARIA_ATTRIBUTES: [&str; 22] = [
+const GLOBAL_ARIA_ATTRIBUTES: [&str; 24] = [
     "aria-atomic",
     "aria-busy",
+    "aria-braillelabel",
+    "aria-brailleroledescription",
     "aria-controls",
     "aria-current",
     "aria-describedby",
@@ -36,6 +38,90 @@ const GLOBAL_ARIA_ATTRIBUTES: [&str; 22] = [
     "aria-owns",
     "aria-relevant",
     "aria-roledescription",
+];
+const NON_ABSTRACT_WAI_ARIA_ROLES: &[&str] = &[
+    "alert",
+    "alertdialog",
+    "application",
+    "article",
+    "banner",
+    "blockquote",
+    "button",
+    "caption",
+    "cell",
+    "checkbox",
+    "code",
+    "columnheader",
+    "combobox",
+    "comment",
+    "complementary",
+    "contentinfo",
+    "definition",
+    "deletion",
+    "dialog",
+    "directory",
+    "document",
+    "emphasis",
+    "feed",
+    "figure",
+    "form",
+    "generic",
+    "grid",
+    "gridcell",
+    "group",
+    "heading",
+    "img",
+    "insertion",
+    "link",
+    "list",
+    "listbox",
+    "listitem",
+    "log",
+    "main",
+    "marquee",
+    "mark",
+    "math",
+    "meter",
+    "menu",
+    "menubar",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "navigation",
+    "none",
+    "note",
+    "option",
+    "paragraph",
+    "presentation",
+    "progressbar",
+    "radio",
+    "radiogroup",
+    "region",
+    "row",
+    "rowgroup",
+    "rowheader",
+    "scrollbar",
+    "search",
+    "searchbox",
+    "status",
+    "strong",
+    "subscript",
+    "suggestion",
+    "superscript",
+    "switch",
+    "tab",
+    "table",
+    "tablist",
+    "tabpanel",
+    "term",
+    "textbox",
+    "time",
+    "timer",
+    "toolbar",
+    "tooltip",
+    "tree",
+    "treegrid",
+    "treeitem",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -233,19 +319,16 @@ pub fn accessibility_snapshot(
         };
         let role_override = match document.node(node).map(|node| node.kind()) {
             Some(NodeKind::Element(element)) => {
-                attribute(element, "role").filter(|value| !value.trim().is_empty())
+                attribute(element, "role").and_then(first_non_abstract_role_token)
             }
             _ => None,
         };
         let presentational_role = role_override.is_some_and(|value| {
-            value.trim().eq_ignore_ascii_case("none")
-                || value.trim().eq_ignore_ascii_case("presentation")
+            value.eq_ignore_ascii_case("none") || value.eq_ignore_ascii_case("presentation")
         });
         if let Some(role_override) = role_override
             && !presentational_role
-            && !role_override
-                .trim()
-                .eq_ignore_ascii_case(accessibility_role_name(role))
+            && !role_override.eq_ignore_ascii_case(accessibility_role_name(role))
         {
             snapshot.has_unsupported_role_override = true;
             continue;
@@ -333,6 +416,14 @@ const fn accessibility_role_name(role: AccessibilityRole) -> &'static str {
         AccessibilityRole::Combobox => "combobox",
         AccessibilityRole::Listbox => "listbox",
     }
+}
+
+fn first_non_abstract_role_token(value: &str) -> Option<&str> {
+    value.split_ascii_whitespace().find(|token| {
+        NON_ABSTRACT_WAI_ARIA_ROLES
+            .iter()
+            .any(|role| token.eq_ignore_ascii_case(role))
+    })
 }
 
 fn insert_bounded(set: &mut HashSet<NodeId>, node: NodeId, truncated: &mut bool) {
@@ -864,7 +955,7 @@ mod tests {
     #[test]
     fn snapshot_exposes_visible_link_and_control_roles_names_and_states() {
         let document = acro_html::parse(
-            "<html><body><a id='link' href='/go' aria-label='Action link'>Visible link</a><a id='referenced' href='/ref' aria-labelledby='source' aria-label='Ignored fallback'>Visible reference</a><a id='unsupported-role' href='/button' role='button'>Unsupported override</a><a id='hidden' href='/hidden' aria-hidden='true'>Hidden</a><span id='source'>Referenced name</span><label id='agree-label' for='agree'>Accept policy</label><input id='agree' type='checkbox' checked disabled><button id='continue'>Continue</button><select id='city' aria-label='City'><option>Tokyo</option><option selected>Osaka</option></select></body></html>",
+            "<html><body><a id='link' href='/go' aria-label='Action link'>Visible link</a><a id='referenced' href='/ref' aria-labelledby='source' aria-label='Ignored fallback'>Visible reference</a><a id='unsupported-role' href='/button' role='button link'>Unsupported override</a><a id='hidden' href='/hidden' aria-hidden='true'>Hidden</a><span id='source'>Referenced name</span><label id='agree-label' for='agree'>Accept policy</label><input id='agree' type='checkbox' checked disabled><button id='continue'>Continue</button><select id='city' aria-label='City'><option>Tokyo</option><option selected>Osaka</option></select></body></html>",
         )
         .unwrap();
         let link = element(&document, "a", "link");
@@ -988,12 +1079,14 @@ mod tests {
     #[test]
     fn listbox_selects_and_focusable_presentational_controls_keep_native_roles() {
         let document = acro_html::parse(
-            "<html><body><a id='link' href='/go' role='presentation' aria-label='Go link'>Go</a><input id='check' type='checkbox' role='none'><button id='disabled' disabled role='presentation' aria-label='Disabled action'></button><button id='hidden' disabled role='presentation' aria-level='2'>Hidden semantics</button><select id='list' size='2' aria-label='Visible list'><option>One</option><option selected>Two</option></select></body></html>",
+            "<html><body><a id='link' href='/go' role='presentation button' aria-label='Go link'>Go</a><input id='check' type='checkbox' role='unknown widget checkbox'><button id='disabled' disabled role='presentation' aria-label='Disabled action'></button><button id='braille-label' disabled role='presentation' aria-braillelabel='Action'></button><button id='braille-role' disabled role='none' aria-brailleroledescription='Control'></button><button id='hidden' disabled role='presentation' aria-level='2'>Hidden semantics</button><select id='list' size='2' aria-label='Visible list'><option>One</option><option selected>Two</option></select></body></html>",
         )
         .unwrap();
         let link = element(&document, "a", "link");
         let checkbox = element(&document, "input", "check");
         let disabled_button = element(&document, "button", "disabled");
+        let braille_label_button = element(&document, "button", "braille-label");
+        let braille_role_button = element(&document, "button", "braille-role");
         let listbox = element(&document, "select", "list");
         assert_eq!(document.select_is_listbox(listbox), Some(true));
 
@@ -1008,22 +1101,30 @@ mod tests {
             hit_test_items: vec![
                 box_hit(checkbox),
                 box_hit(disabled_button),
+                box_hit(braille_label_button),
+                box_hit(braille_role_button),
                 box_hit(listbox),
             ],
             ..DisplayList::default()
         });
 
         let snapshot = accessibility_snapshot(&scene, &document, None);
-        assert_eq!(snapshot.items().len(), 4);
+        assert_eq!(snapshot.items().len(), 6);
         assert_eq!(snapshot.items()[0].role, AccessibilityRole::Link);
         assert_eq!(snapshot.name(0), Some("Go link"));
         assert_eq!(snapshot.items()[1].role, AccessibilityRole::Checkbox);
         assert_eq!(snapshot.items()[2].role, AccessibilityRole::Button);
         assert_eq!(snapshot.name(2), Some("Disabled action"));
         assert_eq!(snapshot.items()[2].disabled, Some(true));
-        assert_eq!(snapshot.items()[3].role, AccessibilityRole::Listbox);
-        assert_eq!(snapshot.name(3), Some("Visible list"));
-        assert_eq!(snapshot.items()[3].selected_index, Some(1));
+        assert_eq!(snapshot.items()[3].node, braille_label_button);
+        assert_eq!(snapshot.items()[3].role, AccessibilityRole::Button);
+        assert_eq!(snapshot.items()[3].disabled, Some(true));
+        assert_eq!(snapshot.items()[4].node, braille_role_button);
+        assert_eq!(snapshot.items()[4].role, AccessibilityRole::Button);
+        assert_eq!(snapshot.items()[4].disabled, Some(true));
+        assert_eq!(snapshot.items()[5].role, AccessibilityRole::Listbox);
+        assert_eq!(snapshot.name(5), Some("Visible list"));
+        assert_eq!(snapshot.items()[5].selected_index, Some(1));
         assert!(!snapshot.has_unsupported_role_override());
     }
 
