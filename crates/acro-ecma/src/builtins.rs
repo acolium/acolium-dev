@@ -224,9 +224,57 @@ enum Native {
     ArrayEntries,
     ArrayIteratorNext,
     IteratorSelf,
+    DateCtor,
+    DateNow,
+    DateParse,
+    DateUtc,
+    DateGetTime,
+    DateGetFullYear,
+    DateGetUtcFullYear,
+    DateGetMonth,
+    DateGetUtcMonth,
+    DateGetDate,
+    DateGetUtcDate,
+    DateGetDay,
+    DateGetUtcDay,
+    DateGetHours,
+    DateGetUtcHours,
+    DateGetMinutes,
+    DateGetUtcMinutes,
+    DateGetSeconds,
+    DateGetUtcSeconds,
+    DateGetMilliseconds,
+    DateGetUtcMilliseconds,
+    DateGetTimezoneOffset,
+    DateGetYear,
+    DateSetTime,
+    DateSetFullYear,
+    DateSetUtcFullYear,
+    DateSetMonth,
+    DateSetUtcMonth,
+    DateSetDate,
+    DateSetUtcDate,
+    DateSetHours,
+    DateSetUtcHours,
+    DateSetMinutes,
+    DateSetUtcMinutes,
+    DateSetSeconds,
+    DateSetUtcSeconds,
+    DateSetMilliseconds,
+    DateSetUtcMilliseconds,
+    DateToString,
+    DateToDateString,
+    DateToTimeString,
+    DateToIsoString,
+    DateToUtcString,
+    DateToJson,
+    DateToLocaleString,
+    DateToLocaleDateString,
+    DateToLocaleTimeString,
+    DateToPrimitive,
 }
 
-const ALL: [Native; 211] = [
+const ALL: [Native; 259] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -438,6 +486,54 @@ const ALL: [Native; 211] = [
     Native::ArrayEntries,
     Native::ArrayIteratorNext,
     Native::IteratorSelf,
+    Native::DateCtor,
+    Native::DateNow,
+    Native::DateParse,
+    Native::DateUtc,
+    Native::DateGetTime,
+    Native::DateGetFullYear,
+    Native::DateGetUtcFullYear,
+    Native::DateGetMonth,
+    Native::DateGetUtcMonth,
+    Native::DateGetDate,
+    Native::DateGetUtcDate,
+    Native::DateGetDay,
+    Native::DateGetUtcDay,
+    Native::DateGetHours,
+    Native::DateGetUtcHours,
+    Native::DateGetMinutes,
+    Native::DateGetUtcMinutes,
+    Native::DateGetSeconds,
+    Native::DateGetUtcSeconds,
+    Native::DateGetMilliseconds,
+    Native::DateGetUtcMilliseconds,
+    Native::DateGetTimezoneOffset,
+    Native::DateGetYear,
+    Native::DateSetTime,
+    Native::DateSetFullYear,
+    Native::DateSetUtcFullYear,
+    Native::DateSetMonth,
+    Native::DateSetUtcMonth,
+    Native::DateSetDate,
+    Native::DateSetUtcDate,
+    Native::DateSetHours,
+    Native::DateSetUtcHours,
+    Native::DateSetMinutes,
+    Native::DateSetUtcMinutes,
+    Native::DateSetSeconds,
+    Native::DateSetUtcSeconds,
+    Native::DateSetMilliseconds,
+    Native::DateSetUtcMilliseconds,
+    Native::DateToString,
+    Native::DateToDateString,
+    Native::DateToTimeString,
+    Native::DateToIsoString,
+    Native::DateToUtcString,
+    Native::DateToJson,
+    Native::DateToLocaleString,
+    Native::DateToLocaleDateString,
+    Native::DateToLocaleTimeString,
+    Native::DateToPrimitive,
 ];
 
 const _: () = {
@@ -451,6 +547,52 @@ const _: () = {
 /// The `length` of a built-in function, as ECMA-262 specifies it.
 fn native_length(native: Native) -> u8 {
     match native {
+        Native::DateNow
+        | Native::DateGetTime
+        | Native::DateGetFullYear
+        | Native::DateGetUtcFullYear
+        | Native::DateGetMonth
+        | Native::DateGetUtcMonth
+        | Native::DateGetDate
+        | Native::DateGetUtcDate
+        | Native::DateGetDay
+        | Native::DateGetUtcDay
+        | Native::DateGetHours
+        | Native::DateGetUtcHours
+        | Native::DateGetMinutes
+        | Native::DateGetUtcMinutes
+        | Native::DateGetSeconds
+        | Native::DateGetUtcSeconds
+        | Native::DateGetMilliseconds
+        | Native::DateGetUtcMilliseconds
+        | Native::DateGetTimezoneOffset
+        | Native::DateGetYear
+        | Native::DateToString
+        | Native::DateToDateString
+        | Native::DateToTimeString
+        | Native::DateToIsoString
+        | Native::DateToUtcString
+        | Native::DateToLocaleString
+        | Native::DateToLocaleDateString
+        | Native::DateToLocaleTimeString => 0,
+        Native::DateParse
+        | Native::DateSetTime
+        | Native::DateSetDate
+        | Native::DateSetUtcDate
+        | Native::DateSetMilliseconds
+        | Native::DateSetUtcMilliseconds
+        | Native::DateToJson
+        | Native::DateToPrimitive => 1,
+        Native::DateSetMonth
+        | Native::DateSetUtcMonth
+        | Native::DateSetSeconds
+        | Native::DateSetUtcSeconds => 2,
+        Native::DateSetFullYear
+        | Native::DateSetUtcFullYear
+        | Native::DateSetMinutes
+        | Native::DateSetUtcMinutes => 3,
+        Native::DateSetHours | Native::DateSetUtcHours => 4,
+        Native::DateCtor | Native::DateUtc => 7,
         Native::Noop
         | Native::ObjectToString
         | Native::ObjectValueOf
@@ -903,6 +1045,85 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     }
     b.method(symbol_proto, "toString", Native::SymbolToString)?;
     b.method(symbol_proto, "valueOf", Native::SymbolValueOf)?;
+    let date_proto = b.object(object_proto)?;
+    let date_ctor = b.constructor(global, "Date", Native::DateCtor, date_proto)?;
+    b.method(date_ctor, "now", Native::DateNow)?;
+    b.method(date_ctor, "parse", Native::DateParse)?;
+    b.method(date_ctor, "UTC", Native::DateUtc)?;
+    b.method(date_ctor, "now", Native::DateNow)?;
+    b.method(date_ctor, "parse", Native::DateParse)?;
+    b.method(date_ctor, "UTC", Native::DateUtc)?;
+    b.method(date_proto, "getTime", Native::DateGetTime)?;
+    b.method(date_proto, "getFullYear", Native::DateGetFullYear)?;
+    b.method(date_proto, "getUTCFullYear", Native::DateGetUtcFullYear)?;
+    b.method(date_proto, "getMonth", Native::DateGetMonth)?;
+    b.method(date_proto, "getUTCMonth", Native::DateGetUtcMonth)?;
+    b.method(date_proto, "getDate", Native::DateGetDate)?;
+    b.method(date_proto, "getUTCDate", Native::DateGetUtcDate)?;
+    b.method(date_proto, "getDay", Native::DateGetDay)?;
+    b.method(date_proto, "getUTCDay", Native::DateGetUtcDay)?;
+    b.method(date_proto, "getHours", Native::DateGetHours)?;
+    b.method(date_proto, "getUTCHours", Native::DateGetUtcHours)?;
+    b.method(date_proto, "getMinutes", Native::DateGetMinutes)?;
+    b.method(date_proto, "getUTCMinutes", Native::DateGetUtcMinutes)?;
+    b.method(date_proto, "getSeconds", Native::DateGetSeconds)?;
+    b.method(date_proto, "getUTCSeconds", Native::DateGetUtcSeconds)?;
+    b.method(date_proto, "getMilliseconds", Native::DateGetMilliseconds)?;
+    b.method(
+        date_proto,
+        "getUTCMilliseconds",
+        Native::DateGetUtcMilliseconds,
+    )?;
+    b.method(
+        date_proto,
+        "getTimezoneOffset",
+        Native::DateGetTimezoneOffset,
+    )?;
+    b.method(date_proto, "getYear", Native::DateGetYear)?;
+    b.method(date_proto, "setTime", Native::DateSetTime)?;
+    b.method(date_proto, "setFullYear", Native::DateSetFullYear)?;
+    b.method(date_proto, "setUTCFullYear", Native::DateSetUtcFullYear)?;
+    b.method(date_proto, "setMonth", Native::DateSetMonth)?;
+    b.method(date_proto, "setUTCMonth", Native::DateSetUtcMonth)?;
+    b.method(date_proto, "setDate", Native::DateSetDate)?;
+    b.method(date_proto, "setUTCDate", Native::DateSetUtcDate)?;
+    b.method(date_proto, "setHours", Native::DateSetHours)?;
+    b.method(date_proto, "setUTCHours", Native::DateSetUtcHours)?;
+    b.method(date_proto, "setMinutes", Native::DateSetMinutes)?;
+    b.method(date_proto, "setUTCMinutes", Native::DateSetUtcMinutes)?;
+    b.method(date_proto, "setSeconds", Native::DateSetSeconds)?;
+    b.method(date_proto, "setUTCSeconds", Native::DateSetUtcSeconds)?;
+    b.method(date_proto, "setMilliseconds", Native::DateSetMilliseconds)?;
+    b.method(
+        date_proto,
+        "setUTCMilliseconds",
+        Native::DateSetUtcMilliseconds,
+    )?;
+    b.method(date_proto, "toString", Native::DateToString)?;
+    b.method(date_proto, "toDateString", Native::DateToDateString)?;
+    b.method(date_proto, "toTimeString", Native::DateToTimeString)?;
+    b.method(date_proto, "toISOString", Native::DateToIsoString)?;
+    b.method(date_proto, "toUTCString", Native::DateToUtcString)?;
+    b.method(date_proto, "toJSON", Native::DateToJson)?;
+    b.method(date_proto, "toLocaleString", Native::DateToLocaleString)?;
+    b.method(
+        date_proto,
+        "toLocaleDateString",
+        Native::DateToLocaleDateString,
+    )?;
+    b.method(
+        date_proto,
+        "toLocaleTimeString",
+        Native::DateToLocaleTimeString,
+    )?;
+    b.symbol_method(
+        date_proto,
+        names::TO_PRIMITIVE,
+        "[Symbol.toPrimitive]",
+        Native::DateToPrimitive,
+    )?;
+    b.method(date_proto, "valueOf", Native::DateGetTime)?;
+    b.method(date_proto, "toGMTString", Native::DateToUtcString)?;
     let regexp_proto = b.object(object_proto)?;
     b.constructor(global, "RegExp", Native::RegExpCtor, regexp_proto)?;
     b.method(regexp_proto, "exec", Native::RegExpExec)?;
@@ -1256,6 +1477,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         symbol_proto,
         regexp_proto,
         array_iterator_proto,
+        date_proto,
     })
 }
 
@@ -1328,6 +1550,7 @@ fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
                 Kind::Arguments => "Arguments",
                 Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => "Function",
                 Kind::RegExp { .. } => "RegExp",
+                Kind::Date => "Date",
                 _ => "Object",
             },
         }
@@ -2826,7 +3049,7 @@ fn own_keys_array(vm: &mut Vm, subject: Value, enumerable_only: bool) -> VmResul
 
 /// ToObject(this) for the generic Array methods, which accept any receiver. A primitive gets a
 /// wrapper object, and null or undefined is a TypeError.
-fn array_receiver(vm: &mut Vm, this: Value) -> VmResult<Value> {
+pub(crate) fn array_receiver(vm: &mut Vm, this: Value) -> VmResult<Value> {
     if this.is_nullish() {
         return Err(vm.throw_error(
             ErrorKind::Type,
@@ -2989,6 +3212,7 @@ fn is_constructible(native: Native) -> bool {
             | Native::EvalErrorCtor
             | Native::URIErrorCtor
             | Native::RegExpCtor
+            | Native::DateCtor
     )
 }
 
@@ -4217,6 +4441,149 @@ pub fn call_native(
             }
             Ok(Value::object(array))
         }
+        Native::DateCtor => {
+            if construct {
+                let proto = vm.realm.date_proto;
+                crate::date_builtins::construct(vm, args, proto)
+            } else {
+                crate::date_builtins::call_as_function(vm)
+            }
+        }
+        Native::DateNow => Ok(Value::number(crate::date_builtins::now())),
+        Native::DateParse => crate::date_builtins::parse_value(vm, args),
+        Native::DateUtc => crate::date_builtins::utc(vm, args),
+        Native::DateGetTime => crate::date_builtins::get_time(vm, this),
+        Native::DateGetFullYear => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Year)
+        }
+        Native::DateGetUtcFullYear => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Year)
+        }
+        Native::DateGetMonth => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Month)
+        }
+        Native::DateGetUtcMonth => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Month)
+        }
+        Native::DateGetDate => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Date)
+        }
+        Native::DateGetUtcDate => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Date)
+        }
+        Native::DateGetDay => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Weekday)
+        }
+        Native::DateGetUtcDay => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Weekday)
+        }
+        Native::DateGetHours => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Hours)
+        }
+        Native::DateGetUtcHours => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Hours)
+        }
+        Native::DateGetMinutes => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Minutes)
+        }
+        Native::DateGetUtcMinutes => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Minutes)
+        }
+        Native::DateGetSeconds => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Seconds)
+        }
+        Native::DateGetUtcSeconds => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Seconds)
+        }
+        Native::DateGetMilliseconds => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Milliseconds)
+        }
+        Native::DateGetUtcMilliseconds => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Milliseconds)
+        }
+        Native::DateGetTimezoneOffset => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::Offset)
+        }
+        Native::DateGetYear => {
+            crate::date_builtins::get(vm, this, crate::date_builtins::Field::LegacyYear)
+        }
+        Native::DateSetTime => crate::date_builtins::set_time(vm, this, args),
+        Native::DateSetFullYear => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_FULL_YEAR, true)
+        }
+        Native::DateSetUtcFullYear => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_FULL_YEAR, true)
+        }
+        Native::DateSetMonth => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_MONTH, false)
+        }
+        Native::DateSetUtcMonth => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_MONTH, false)
+        }
+        Native::DateSetDate => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_DATE, false)
+        }
+        Native::DateSetUtcDate => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_DATE, false)
+        }
+        Native::DateSetHours => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_HOURS, false)
+        }
+        Native::DateSetUtcHours => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_HOURS, false)
+        }
+        Native::DateSetMinutes => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_MINUTES, false)
+        }
+        Native::DateSetUtcMinutes => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_MINUTES, false)
+        }
+        Native::DateSetSeconds => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_SECONDS, false)
+        }
+        Native::DateSetUtcSeconds => {
+            crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_SECONDS, false)
+        }
+        Native::DateSetMilliseconds => crate::date_builtins::set(
+            vm,
+            this,
+            args,
+            crate::date_builtins::SET_MILLISECONDS,
+            false,
+        ),
+        Native::DateSetUtcMilliseconds => crate::date_builtins::set(
+            vm,
+            this,
+            args,
+            crate::date_builtins::SET_MILLISECONDS,
+            false,
+        ),
+        Native::DateToString => {
+            crate::date_builtins::to_string(vm, this, crate::date_builtins::Format::Full)
+        }
+        Native::DateToDateString => {
+            crate::date_builtins::to_string(vm, this, crate::date_builtins::Format::DateOnly)
+        }
+        Native::DateToTimeString => {
+            crate::date_builtins::to_string(vm, this, crate::date_builtins::Format::TimeOnly)
+        }
+        Native::DateToIsoString => {
+            crate::date_builtins::to_string(vm, this, crate::date_builtins::Format::Iso)
+        }
+        Native::DateToUtcString => {
+            crate::date_builtins::to_string(vm, this, crate::date_builtins::Format::Utc)
+        }
+        Native::DateToJson => crate::date_builtins::to_json(vm, this),
+        Native::DateToLocaleString => {
+            crate::date_builtins::to_string(vm, this, crate::date_builtins::Format::Full)
+        }
+        Native::DateToLocaleDateString => {
+            crate::date_builtins::to_string(vm, this, crate::date_builtins::Format::DateOnly)
+        }
+        Native::DateToLocaleTimeString => {
+            crate::date_builtins::to_string(vm, this, crate::date_builtins::Format::TimeOnly)
+        }
+        Native::DateToPrimitive => crate::date_builtins::to_primitive(vm, this, args),
         Native::ArrayValues => array_iterator(vm, this, 0),
         Native::ArrayKeys => array_iterator(vm, this, 1),
         Native::ArrayEntries => array_iterator(vm, this, 2),

@@ -160,10 +160,11 @@ pub struct Realm {
     pub symbol_proto: ObjRef,
     pub regexp_proto: ObjRef,
     pub array_iterator_proto: ObjRef,
+    pub date_proto: ObjRef,
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 17] {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 18] {
         [
             &mut self.global,
             &mut self.object_proto,
@@ -182,6 +183,7 @@ impl Realm {
             &mut self.symbol_proto,
             &mut self.regexp_proto,
             &mut self.array_iterator_proto,
+            &mut self.date_proto,
         ]
     }
 }

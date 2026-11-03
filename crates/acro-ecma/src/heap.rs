@@ -66,6 +66,8 @@ pub mod names {
     pub const ITER_TARGET: Atom = Atom(20);
     pub const ITER_INDEX: Atom = Atom(21);
     pub const ITER_KIND: Atom = Atom(22);
+    /// The time value of a Date object.
+    pub const DATE_VALUE: Atom = Atom(23);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,7 +147,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..3 {
+        for _ in 0..4 {
             let _ = table.new_private_symbol(usize::MAX);
         }
         table
@@ -341,7 +343,8 @@ pub enum Kind {
     /// An unmapped arguments object: elements hold the argument values, and its `length` and
     /// `callee` are ordinary properties.
     Arguments,
-    /// A String, Number or Boolean wrapper object, whose `value` is the primitive it wraps.
+    /// A Date object, whose time value is a private slot.
+    Date,
     /// A RegExp object, whose compiled pattern is entry `index` of the VM's RegExp table.
     RegExp {
         index: u32,

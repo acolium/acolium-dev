@@ -2336,6 +2336,89 @@ fn deadline_interrupts() {
 }
 
 #[test]
+fn date_objects_and_their_methods() {
+    assert_eq!(
+        text("new Date(0).toISOString()"),
+        "1970-01-01T00:00:00.000Z"
+    );
+    assert_eq!(
+        text("Date.UTC(2020, 0, 31, 12, 30, 15, 250)"),
+        "1580473815250"
+    );
+    assert_eq!(
+        text("new Date(Date.UTC(2020, 1, 29)).toISOString()"),
+        "2020-02-29T00:00:00.000Z"
+    );
+    assert_eq!(
+        text("new Date('2020-03-01T10:20:30.5Z').getTime()"),
+        "1583058030500"
+    );
+    assert_eq!(text("new Date('2020-03-01').getUTCDay()"), "0");
+    assert_eq!(text("String(new Date(NaN).getTime())"), "NaN");
+    assert_eq!(text("String(new Date(NaN))"), "Invalid Date");
+    assert_eq!(
+        text("new Date(0).toUTCString()"),
+        "Thu, 01 Jan 1970 00:00:00 GMT"
+    );
+    assert_eq!(text("Date.parse(new Date(0).toUTCString())"), "0");
+    assert_eq!(
+        text("Date.parse(new Date(1e12).toString())"),
+        "1000000000000"
+    );
+    assert_eq!(
+        text("var d = new Date(0); d.setUTCMonth(1); d.getUTCMonth()"),
+        "1"
+    );
+    assert_eq!(
+        text("var d = new Date(0); d.setMilliseconds(5); d.getMilliseconds()"),
+        "5"
+    );
+    assert_eq!(
+        text("new Date(2019, 11, 31, 23, 59, 59, 999).getFullYear()"),
+        "2019"
+    );
+    assert_eq!(text("String(new Date(8.64e15 + 1).getTime())"), "NaN");
+    assert_eq!(text("typeof Date()"), "string");
+    assert_eq!(text("Date.prototype.constructor === Date"), "true");
+    assert_eq!(
+        text("String(new Date(0) + 0 === new Date(0).toString() + '0')"),
+        "true"
+    );
+    assert_eq!(
+        text("JSON.stringify(new Date(0))"),
+        "\"1970-01-01T00:00:00.000Z\""
+    );
+    assert_eq!(
+        text("Object.prototype.toString.call(new Date(0))"),
+        "[object Date]"
+    );
+    assert_eq!(text("String(new Date(0).getTimezoneOffset())"), "0");
+    assert_eq!(text("String(new Date(0).getYear())"), "70");
+    assert_eq!(
+        text("new Date(Date.UTC(1900, 1, 28)).toISOString()"),
+        "1900-02-28T00:00:00.000Z"
+    );
+    assert_eq!(
+        text("new Date(Date.UTC(2000, 1, 29, 23, 59, 59)).toString()"),
+        "Tue Feb 29 2000 23:59:59 GMT+0000 (Coordinated Universal Time)"
+    );
+    assert_eq!(
+        text("new Date('2000-01-01T00:00:00+01:00').toISOString()"),
+        "1999-12-31T23:00:00.000Z"
+    );
+    assert_eq!(
+        text("new Date(-1).toISOString()"),
+        "1969-12-31T23:59:59.999Z"
+    );
+    assert_eq!(
+        text("new Date(Date.UTC(275760, 8, 13)).getTime()"),
+        "8640000000000000"
+    );
+    assert_eq!(thrown("Date.prototype.getTime.call({})").0, "TypeError");
+    assert_eq!(thrown("new Date(NaN).toISOString()").0, "RangeError");
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

@@ -133,10 +133,41 @@ impl Vm {
     }
 
     pub fn coerce_primitive(&mut self, value: Value, prefer_string: bool) -> VmResult<Value> {
+        self.convert_to_primitive(value, if prefer_string { "string" } else { "number" })
+    }
+
+    /// ToPrimitive with a hint of `"string"`, `"number"` or `"default"`. A `Symbol.toPrimitive`
+    /// method takes precedence, and otherwise the ordinary order for the hint applies.
+    pub fn convert_to_primitive(&mut self, value: Value, hint: &str) -> VmResult<Value> {
         if value.as_object().is_none() {
             return Ok(value);
         }
-        let order = if prefer_string {
+        let exotic = self.get_by_key(value, Key::Atom(names::TO_PRIMITIVE))?;
+        if !exotic.is_nullish() {
+            if !self.is_callable(exotic) {
+                return Err(
+                    self.throw_error(ErrorKind::Type, "Symbol.toPrimitive is not a function")
+                );
+            }
+            let hint_value = self.intern_value(match hint {
+                "string" => "string",
+                "number" => "number",
+                _ => "default",
+            })?;
+            let result = self.call_value(exotic, value, &[hint_value])?;
+            if result.as_object().is_some() {
+                return Err(
+                    self.throw_error(ErrorKind::Type, "Cannot convert object to primitive value")
+                );
+            }
+            return Ok(result);
+        }
+        self.ordinary_to_primitive(value, hint == "string")
+    }
+
+    /// OrdinaryToPrimitive: `toString` then `valueOf` when `string_first`, else the reverse.
+    pub fn ordinary_to_primitive(&mut self, value: Value, string_first: bool) -> VmResult<Value> {
+        let order = if string_first {
             [names::TO_STRING, names::VALUE_OF]
         } else {
             [names::VALUE_OF, names::TO_STRING]
@@ -239,8 +270,8 @@ impl Vm {
     // ------------------------------------------------------------------ operators
 
     pub fn add(&mut self, left: Value, right: Value) -> VmResult<Value> {
-        let left = self.coerce_primitive(left, false)?;
-        let right = self.coerce_primitive(right, false)?;
+        let left = self.convert_to_primitive(left, "default")?;
+        let right = self.convert_to_primitive(right, "default")?;
         if left.as_string().is_none() && right.as_string().is_none() {
             let a = self.coerce_number(left)?;
             let b = self.coerce_number(right)?;
