@@ -323,6 +323,170 @@ fn cached_array_length_tracks_mutations_without_becoming_a_slot() {
 }
 
 #[test]
+fn standard_array_inspection_and_search_helpers() {
+    assert_eq!(
+        text(
+            "[Array.isArray([]), Array.isArray(Array.prototype), Array.isArray({length: 0}), Array.isArray('a')].join()"
+        ),
+        "true,true,false,false"
+    );
+    assert_eq!(
+        text(
+            "const a = new Array(3); [a.includes(undefined), a.indexOf(undefined), a.at(0), a.at(-1)].join('|')"
+        ),
+        "true|-1||"
+    );
+    assert_eq!(
+        text(
+            "[NaN, -0, 2].includes(NaN) + ':' + [NaN, -0, 2].includes(0) + ':' + [1, 2, 3].includes(2, 2)"
+        ),
+        "true:true:false"
+    );
+    assert_eq!(text("[5, 6, 7].at(-1) + [5, 6, 7].at(-3)"), "12");
+    assert_eq!(text("[5, 6, 7].at(-4)"), "undefined");
+    assert_eq!(
+        text("Array.prototype[1] = 42; const a = new Array(2); a.includes(42) && a.at(1) === 42"),
+        "true"
+    );
+}
+
+#[test]
+fn standard_string_search_and_repeat_helpers() {
+    assert_eq!(
+        text(
+            "['abcdef'.includes('cd'), 'abcdef'.includes('cd', 3), 'abcdef'.startsWith('bc', 1), 'abcdef'.endsWith('cd', 4)].join()"
+        ),
+        "true,false,true,true"
+    );
+    assert_eq!(
+        text(
+            "['abc'.includes('', Infinity), 'abc'.startsWith('', Infinity), 'abc'.endsWith('', -1)].join()"
+        ),
+        "true,true,true"
+    );
+    assert_eq!(
+        text("'ab'.repeat(3) + ':' + ''.repeat(100000000)"),
+        "ababab:"
+    );
+    assert_eq!(text("'\\uD800'.repeat(2).length"), "2");
+    assert_eq!(thrown("'abc'.repeat(-1)").0, "RangeError");
+    assert_eq!(thrown("'abc'.repeat(Infinity)").0, "RangeError");
+}
+
+#[test]
+fn standard_number_predicates_and_math_helpers() {
+    assert_eq!(
+        text(
+            "[Number.isFinite(2), Number.isFinite('2'), Number.isNaN(NaN), Number.isNaN('x'), Number.isInteger(-0), Number.isInteger(3.5)].join()"
+        ),
+        "true,false,true,false,true,false"
+    );
+    assert_eq!(
+        text(
+            "[Number.isSafeInteger(9007199254740991), Number.isSafeInteger(9007199254740992), Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER].join()"
+        ),
+        "true,false,9007199254740991,-9007199254740991"
+    );
+    assert_eq!(text("Math.trunc(-1.8) + Math.sign(-3)"), "-2");
+    assert_eq!(text("1 / Math.trunc(-0.5)"), "-Infinity");
+    assert_eq!(text("1 / Math.sign(-0)"), "-Infinity");
+    assert_eq!(text("Math.exp(0) + Math.log(1)"), "1");
+}
+
+#[test]
+fn boolean_global_is_finite_and_unicode_string_helpers() {
+    assert_eq!(
+        text(
+            "[Boolean(0), Boolean('0'), Boolean({}), Boolean(null), isFinite('7'), isFinite(Infinity)].join()"
+        ),
+        "false,true,true,false,true,false"
+    );
+    assert_eq!(
+        text("String.fromCharCode(65, 66, 67) + String.fromCodePoint(68)"),
+        "ABCD"
+    );
+    assert_eq!(text("String.fromCharCode(-1).charCodeAt(0)"), "65535");
+    assert_eq!(text("String.fromCharCode(0xD800).length"), "1");
+    assert_eq!(text("String.fromCodePoint(0x1F600).length"), "2");
+    assert_eq!(
+        text("String.fromCodePoint(0x1F600).codePointAt(0)"),
+        "128512"
+    );
+    assert_eq!(
+        text("String.fromCodePoint(0x1F600).codePointAt(1)"),
+        "56832"
+    );
+    assert_eq!(text("'ABC'.at(-1) + 'ABC'.at(-3)"), "CA");
+    assert_eq!(text("'ABC'.at(-4)"), "undefined");
+    assert_eq!(thrown("String.fromCodePoint(-1)").0, "RangeError");
+    assert_eq!(text("String.fromCodePoint(0xD800).charCodeAt(0)"), "55296");
+    assert_eq!(text("String.fromCharCode(NaN).charCodeAt(0)"), "0");
+    assert_eq!(thrown("String.fromCodePoint(0x110000)").0, "RangeError");
+    assert_eq!(thrown("String.fromCodePoint(NaN)").0, "RangeError");
+}
+
+#[test]
+fn generic_array_search_and_function_apply() {
+    assert_eq!(
+        text("Array.prototype.includes.call({0: 'a', length: 1}, 'a')"),
+        "true"
+    );
+    assert_eq!(text("Array.prototype.includes.call('abc', 'b')"), "true");
+    assert_eq!(
+        text("Array.prototype.at.call({2: 'z', length: 3}, -1)"),
+        "z"
+    );
+    assert_eq!(
+        text("function add(a, b) { return a + b; } add.apply(null, [2, 3])"),
+        "5"
+    );
+    assert_eq!(text("Math.max.apply(null, [3, 7, 4])"), "7");
+    assert_eq!(
+        text(
+            "function f(x, y) { return this.z + x + y; } f.apply({z: 2}, {0: 10, 1: 20, length: 2})"
+        ),
+        "32"
+    );
+    assert_eq!(
+        text("function f(x) { return x; } String(f.apply(null, null))"),
+        "undefined"
+    );
+    assert_eq!(
+        thrown("(function () {}).apply.call({}, null, [])").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("function f() {} f.apply(null, 'abc')").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text("const a = [1]; const x = {valueOf() {a.push(2); return 0;}}; a.includes(2, x)"),
+        "false"
+    );
+    assert_eq!(
+        text("Array.prototype.includes.call({length: 2}, undefined)"),
+        "true"
+    );
+}
+
+#[test]
+fn object_has_own_and_same_value() {
+    assert_eq!(
+        text(
+            "[Object.hasOwn({x: 1}, 'x'), Object.hasOwn({}, 'toString'), Object.hasOwn('abc', 1), Object.hasOwn('abc', 'length')].join()"
+        ),
+        "true,false,true,true"
+    );
+    assert_eq!(
+        text(
+            "[Object.is(NaN, NaN), Object.is(0, -0), Object.is(-0, -0), Object.is('ab', 'a' + 'b'), Object.is({}, {})].join()"
+        ),
+        "true,false,true,true,false"
+    );
+    assert_eq!(thrown("Object.hasOwn(null, 'x')").0, "TypeError");
+}
+
+#[test]
 fn this_binding_rules() {
     assert_eq!(
         eval("function f() { return this; } f() === globalThis"),

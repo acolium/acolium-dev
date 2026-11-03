@@ -1,6 +1,6 @@
 //! Realm creation and the staged built-in library.
 
-use crate::heap::{Fault, Heap, Kind, names};
+use crate::heap::{Fault, Heap, Kind, MAX_STRING_UNITS, names};
 use crate::ops::Key;
 use crate::string::{JsStr, number_to_string};
 use crate::value::{ObjRef, Value};
@@ -41,9 +41,33 @@ enum Native {
     MathRound,
     MathPow,
     ArrayToString,
+    ArrayIsArray,
+    ArrayIncludes,
+    ArrayAt,
+    StringIncludes,
+    StringStartsWith,
+    StringEndsWith,
+    StringRepeat,
+    NumberIsFinite,
+    NumberIsNaN,
+    NumberIsInteger,
+    NumberIsSafeInteger,
+    MathTrunc,
+    MathSign,
+    MathLog,
+    MathExp,
+    BooleanCtor,
+    GlobalIsFinite,
+    StringFromCharCode,
+    StringFromCodePoint,
+    StringCodePointAt,
+    StringAt,
+    FunctionApply,
+    ObjectHasOwn,
+    ObjectIs,
 }
 
-const ALL: [Native; 32] = [
+const ALL: [Native; 56] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -76,6 +100,30 @@ const ALL: [Native; 32] = [
     Native::MathRound,
     Native::MathPow,
     Native::ArrayToString,
+    Native::ArrayIsArray,
+    Native::ArrayIncludes,
+    Native::ArrayAt,
+    Native::StringIncludes,
+    Native::StringStartsWith,
+    Native::StringEndsWith,
+    Native::StringRepeat,
+    Native::NumberIsFinite,
+    Native::NumberIsNaN,
+    Native::NumberIsInteger,
+    Native::NumberIsSafeInteger,
+    Native::MathTrunc,
+    Native::MathSign,
+    Native::MathLog,
+    Native::MathExp,
+    Native::BooleanCtor,
+    Native::GlobalIsFinite,
+    Native::StringFromCharCode,
+    Native::StringFromCodePoint,
+    Native::StringCodePointAt,
+    Native::StringAt,
+    Native::FunctionApply,
+    Native::ObjectHasOwn,
+    Native::ObjectIs,
 ];
 
 const _: () = {
@@ -125,13 +173,13 @@ impl Builder<'_> {
         name: &str,
         id: Native,
         proto: ObjRef,
-    ) -> Result<(), Fault> {
+    ) -> Result<ObjRef, Fault> {
         let constructor = self.method(global, name, id)?;
         self.heap
             .add_property(constructor, names::PROTOTYPE, Value::object(proto))?;
         self.heap
             .add_property(proto, names::CONSTRUCTOR, Value::object(constructor))?;
-        Ok(())
+        Ok(constructor)
     }
 }
 
@@ -158,17 +206,23 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let global = b.object(object_proto)?;
 
     b.define(global, "globalThis", Value::object(global))?;
-    b.constructor(global, "Object", Native::ObjectCtor, object_proto)?;
+    let object_ctor = b.constructor(global, "Object", Native::ObjectCtor, object_proto)?;
+    b.method(object_ctor, "hasOwn", Native::ObjectHasOwn)?;
+    b.method(object_ctor, "is", Native::ObjectIs)?;
     b.method(object_proto, "toString", Native::ObjectToString)?;
     b.method(object_proto, "valueOf", Native::ObjectValueOf)?;
     b.method(object_proto, "hasOwnProperty", Native::ObjectHasOwnProperty)?;
     b.method(function_proto, "call", Native::FunctionCall)?;
+    b.method(function_proto, "apply", Native::FunctionApply)?;
 
-    b.constructor(global, "Array", Native::ArrayCtor, array_proto)?;
+    let array_ctor = b.constructor(global, "Array", Native::ArrayCtor, array_proto)?;
+    b.method(array_ctor, "isArray", Native::ArrayIsArray)?;
     b.method(array_proto, "push", Native::ArrayPush)?;
     b.method(array_proto, "pop", Native::ArrayPop)?;
     b.method(array_proto, "join", Native::ArrayJoin)?;
     b.method(array_proto, "indexOf", Native::ArrayIndexOf)?;
+    b.method(array_proto, "includes", Native::ArrayIncludes)?;
+    b.method(array_proto, "at", Native::ArrayAt)?;
     // Array.prototype.toString looks up the current `join` method on each call.
     b.method(array_proto, "toString", Native::ArrayToString)?;
 
@@ -191,12 +245,40 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.heap.add_property(error_proto, names::MESSAGE, empty)?;
     b.method(error_proto, "toString", Native::ErrorToString)?;
 
-    b.constructor(global, "String", Native::StringCtor, string_proto)?;
+    let string_ctor = b.constructor(global, "String", Native::StringCtor, string_proto)?;
+    b.method(string_ctor, "fromCharCode", Native::StringFromCharCode)?;
+    b.method(string_ctor, "fromCodePoint", Native::StringFromCodePoint)?;
     b.method(string_proto, "charCodeAt", Native::StringCharCodeAt)?;
     b.method(string_proto, "indexOf", Native::StringIndexOf)?;
     b.method(string_proto, "slice", Native::StringSlice)?;
-    b.method(global, "Number", Native::NumberCtor)?;
+    b.method(string_proto, "includes", Native::StringIncludes)?;
+    b.method(string_proto, "startsWith", Native::StringStartsWith)?;
+    b.method(string_proto, "endsWith", Native::StringEndsWith)?;
+    b.method(string_proto, "repeat", Native::StringRepeat)?;
+    b.method(string_proto, "codePointAt", Native::StringCodePointAt)?;
+    b.method(string_proto, "at", Native::StringAt)?;
+    let number_ctor = b.method(global, "Number", Native::NumberCtor)?;
+    for (name, id) in [
+        ("isFinite", Native::NumberIsFinite),
+        ("isNaN", Native::NumberIsNaN),
+        ("isInteger", Native::NumberIsInteger),
+        ("isSafeInteger", Native::NumberIsSafeInteger),
+    ] {
+        b.method(number_ctor, name, id)?;
+    }
+    b.define(
+        number_ctor,
+        "MAX_SAFE_INTEGER",
+        Value::number(9_007_199_254_740_991.0),
+    )?;
+    b.define(
+        number_ctor,
+        "MIN_SAFE_INTEGER",
+        Value::number(-9_007_199_254_740_991.0),
+    )?;
     b.method(global, "isNaN", Native::IsNaN)?;
+    b.method(global, "isFinite", Native::GlobalIsFinite)?;
+    b.method(global, "Boolean", Native::BooleanCtor)?;
 
     let math = b.object(object_proto)?;
     b.define(global, "Math", Value::object(math))?;
@@ -209,6 +291,10 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         ("min", Native::MathMin),
         ("round", Native::MathRound),
         ("pow", Native::MathPow),
+        ("trunc", Native::MathTrunc),
+        ("sign", Native::MathSign),
+        ("log", Native::MathLog),
+        ("exp", Native::MathExp),
     ] {
         b.method(math, name, id)?;
     }
@@ -335,6 +421,38 @@ fn relative_index(relative: f64, length: usize) -> usize {
     index as usize
 }
 
+/// ToIntegerOrInfinity clamped to [0, length] for String search positions.
+fn string_position(position: f64, length: usize) -> usize {
+    if position.is_nan() || position <= 0.0 {
+        0
+    } else {
+        position.trunc().min(length as f64) as usize
+    }
+}
+
+fn code_units_match(haystack: &JsStr, needle: &JsStr, offset: usize) -> bool {
+    (0..needle.len()).all(|index| haystack.unit(offset + index) == needle.unit(index))
+}
+
+/// LengthOfArrayLike for staged indexed operations. The VM's property-key helper supports
+/// numeric and named keys; length is clamped to the ECMAScript safe-integer range.
+fn array_like_length(vm: &mut Vm, receiver: Value) -> VmResult<usize> {
+    if receiver.is_nullish() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Cannot convert null or undefined to object",
+        ));
+    }
+    let raw_length = vm.get_named_uncached(receiver, names::LENGTH)?;
+    let number = vm.coerce_number(raw_length)?;
+    let length = if number.is_nan() || number <= 0.0 {
+        0.0
+    } else {
+        number.floor().min(9_007_199_254_740_991.0)
+    };
+    Ok(length as usize)
+}
+
 fn create_error(vm: &mut Vm, proto: ObjRef, message: Value) -> VmResult<Value> {
     let error = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
     if !message.is_undefined() {
@@ -403,6 +521,37 @@ pub fn call_native(
                 })),
             }
         }
+        Native::ObjectHasOwn => {
+            let receiver = arg(args, 0);
+            if receiver.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Cannot convert null or undefined to object",
+                ));
+            }
+            let key = vm.property_key(arg(args, 1), false)?;
+            match receiver.as_object() {
+                Some(object) => Ok(Value::bool(vm.has_own(object, key)?)),
+                None => Ok(Value::bool(match (receiver.as_string(), key) {
+                    (Some(string), Key::Index(index)) => {
+                        (index as usize) < vm.heap.string_len(string)?
+                    }
+                    (Some(_), Key::Atom(names::LENGTH)) => true,
+                    _ => false,
+                })),
+            }
+        }
+        Native::ObjectIs => {
+            let left = arg(args, 0);
+            let right = arg(args, 1);
+            let equal = match (left.as_number(), right.as_number()) {
+                (Some(left), Some(right)) => {
+                    left.to_bits() == right.to_bits() || (left.is_nan() && right.is_nan())
+                }
+                _ => vm.strict_equals(left, right)?,
+            };
+            Ok(Value::bool(equal))
+        }
         Native::ArrayCtor => {
             let proto = Value::object(vm.realm.array_proto);
             let array = vm.heap.alloc_object(proto, Kind::Array)?;
@@ -424,6 +573,13 @@ pub fn call_native(
                 vm.heap.set_element(array, index as u32, value)?;
             }
             Ok(Value::object(array))
+        }
+        Native::ArrayIsArray => {
+            let is_array = match arg(args, 0).as_object() {
+                Some(object) => vm.heap.object(object)?.kind == Kind::Array,
+                None => false,
+            };
+            Ok(Value::bool(is_array))
         }
         Native::ArrayPush => {
             let array = this_array(vm, this)?;
@@ -548,6 +704,62 @@ pub fn call_native(
             work.finish(vm)?;
             Ok(Value::number(-1.0))
         }
+        Native::ArrayIncludes => {
+            let needle = arg(args, 0);
+            let length = array_like_length(vm, this)?;
+            if length == 0 {
+                return Ok(Value::FALSE);
+            }
+            let start = relative_index(number_arg(vm, args, 1)?, length);
+            let own_array = match this.as_object() {
+                Some(object) if vm.heap.object(object)?.kind == Kind::Array => Some(object),
+                _ => None,
+            };
+            let mut work = Work::new();
+            for index in start..length {
+                work.add(vm, 1)?;
+                let element = match own_array {
+                    Some(array) if index < u32::MAX as usize => {
+                        let record = *vm.heap.object(array)?;
+                        match vm.heap.element(&record, index as u32)? {
+                            Some(element) => element,
+                            None => vm.get_by_key(this, Key::Index(index as u32))?,
+                        }
+                    }
+                    _ => vm.get_keyed(this, Value::number(index as f64))?,
+                };
+                let equal = vm.strict_equals(element, needle)?
+                    || (element.as_number().is_some_and(f64::is_nan)
+                        && needle.as_number().is_some_and(f64::is_nan));
+                if equal {
+                    work.finish(vm)?;
+                    return Ok(Value::TRUE);
+                }
+            }
+            work.finish(vm)?;
+            Ok(Value::FALSE)
+        }
+        Native::ArrayAt => {
+            let length = array_like_length(vm, this)?;
+            let relative = number_arg(vm, args, 0)?;
+            if relative.is_infinite() {
+                return Ok(Value::UNDEFINED);
+            }
+            let relative = if relative.is_nan() {
+                0.0
+            } else {
+                relative.trunc()
+            };
+            let index = if relative < 0.0 {
+                length as f64 + relative
+            } else {
+                relative
+            };
+            if index < 0.0 || index >= length as f64 {
+                return Ok(Value::UNDEFINED);
+            }
+            vm.get_keyed(this, Value::number(index))
+        }
         Native::FunctionCall => {
             if !vm.is_callable(this) {
                 return Err(vm.throw_error(
@@ -557,6 +769,39 @@ pub fn call_native(
             }
             let rest = args.get(1..).unwrap_or_default();
             vm.call_value(this, arg(args, 0), rest)
+        }
+        Native::FunctionApply => {
+            if !vm.is_callable(this) {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Function.prototype.apply called on non-function",
+                ));
+            }
+            let argument_array = arg(args, 1);
+            if argument_array.is_nullish() {
+                return vm.call_value(this, arg(args, 0), &[]);
+            }
+            if argument_array.as_object().is_none() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "CreateListFromArrayLike requires an object",
+                ));
+            }
+            let length = array_like_length(vm, argument_array)?;
+            if length > vm.limits.max_stack_values {
+                return Err(vm.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
+            }
+            let mut values = Vec::new();
+            values
+                .try_reserve_exact(length)
+                .map_err(|_| Exn::OutOfMemory)?;
+            let mut work = Work::new();
+            for index in 0..length {
+                work.add(vm, 1)?;
+                values.push(vm.get_keyed(argument_array, Value::number(index as f64))?);
+            }
+            work.finish(vm)?;
+            vm.call_value(this, arg(args, 0), &values)
         }
         Native::ErrorCtor
         | Native::TypeErrorCtor
@@ -606,6 +851,47 @@ pub fn call_native(
             }
             vm.coerce_string_value(arg(args, 0))
         }
+        Native::StringFromCharCode | Native::StringFromCodePoint => {
+            let capacity = args.len().checked_mul(2).ok_or(Exn::OutOfMemory)?;
+            if args.len() > vm.heap.stats().limit_bytes {
+                return Err(Exn::OutOfMemory);
+            }
+            let mut units: Vec<u16> = Vec::new();
+            units
+                .try_reserve_exact(capacity)
+                .map_err(|_| Exn::OutOfMemory)?;
+            let mut work = Work::new();
+            for index in 0..args.len() {
+                work.add(vm, 1)?;
+                let number = number_arg(vm, args, index)?;
+                if native == Native::StringFromCharCode {
+                    let unit = if number.is_finite() {
+                        number.trunc().rem_euclid(65536.0) as u16
+                    } else {
+                        0
+                    };
+                    units.push(unit);
+                } else {
+                    if !number.is_finite()
+                        || number < 0.0
+                        || number > 0x10FFFF as f64
+                        || number.fract() != 0.0
+                    {
+                        return Err(vm.throw_error(ErrorKind::Range, "Invalid code point"));
+                    }
+                    let point = number as u32;
+                    if point <= 0xFFFF {
+                        units.push(point as u16);
+                    } else {
+                        let point = point - 0x10000;
+                        units.push(0xD800 | ((point >> 10) as u16));
+                        units.push(0xDC00 | ((point & 0x3FF) as u16));
+                    }
+                }
+            }
+            work.finish(vm)?;
+            vm.alloc_string_value(JsStr::from_units(&units))
+        }
         Native::StringCharCodeAt => {
             let string = this_string(vm, this)?;
             let position = number_arg(vm, args, 0)?;
@@ -620,6 +906,55 @@ pub fn call_native(
             Ok(Value::number(
                 string.unit(position as usize).map_or(f64::NAN, f64::from),
             ))
+        }
+        Native::StringCodePointAt => {
+            let string = this_string(vm, this)?;
+            let position = number_arg(vm, args, 0)?;
+            let position = if position.is_nan() {
+                0.0
+            } else {
+                position.trunc()
+            };
+            if position < 0.0 || position >= string.len() as f64 {
+                return Ok(Value::UNDEFINED);
+            }
+            let index = position as usize;
+            let first = string.unit(index).ok_or(Exn::Internal("string index"))?;
+            let code_point = if (0xD800..=0xDBFF).contains(&first) {
+                match string.unit(index + 1) {
+                    Some(second) if (0xDC00..=0xDFFF).contains(&second) => {
+                        0x10000 + (u32::from(first - 0xD800) << 10) + u32::from(second - 0xDC00)
+                    }
+                    _ => u32::from(first),
+                }
+            } else {
+                u32::from(first)
+            };
+            Ok(Value::number(f64::from(code_point)))
+        }
+        Native::StringAt => {
+            let string = this_string(vm, this)?;
+            let relative = number_arg(vm, args, 0)?;
+            if relative.is_infinite() {
+                return Ok(Value::UNDEFINED);
+            }
+            let relative = if relative.is_nan() {
+                0.0
+            } else {
+                relative.trunc()
+            };
+            let index = if relative < 0.0 {
+                string.len() as f64 + relative
+            } else {
+                relative
+            };
+            if index < 0.0 || index >= string.len() as f64 {
+                return Ok(Value::UNDEFINED);
+            }
+            let unit = string
+                .unit(index as usize)
+                .ok_or(Exn::Internal("string index"))?;
+            vm.alloc_string_value(JsStr::from_units(&[unit]))
         }
         Native::StringIndexOf => {
             let string = this_string(vm, this)?;
@@ -664,13 +999,104 @@ pub fn call_native(
             let slice = units.get(start..end.max(start)).unwrap_or_default();
             vm.alloc_string_value(JsStr::from_units(slice))
         }
+        Native::StringIncludes | Native::StringStartsWith | Native::StringEndsWith => {
+            let string = this_string(vm, this)?;
+            let search = vm.coerce_js_string(arg(args, 0))?;
+            let length = string.len();
+            let position = if native == Native::StringEndsWith && arg(args, 1).is_undefined() {
+                length
+            } else {
+                string_position(number_arg(vm, args, 1)?, length)
+            };
+            let found = match native {
+                Native::StringStartsWith => {
+                    if search.len() <= length - position {
+                        vm.charge_native_work(search.len() as u64)?;
+                        code_units_match(&string, &search, position)
+                    } else {
+                        false
+                    }
+                }
+                Native::StringEndsWith => {
+                    if search.len() <= position {
+                        vm.charge_native_work(search.len() as u64)?;
+                        code_units_match(&string, &search, position - search.len())
+                    } else {
+                        false
+                    }
+                }
+                _ => {
+                    let mut work = Work::new();
+                    let mut found = false;
+                    if search.len() <= length - position {
+                        for index in position..=length - search.len() {
+                            work.add(vm, search.len().max(1))?;
+                            if code_units_match(&string, &search, index) {
+                                found = true;
+                                break;
+                            }
+                        }
+                    }
+                    work.finish(vm)?;
+                    found
+                }
+            };
+            Ok(Value::bool(found))
+        }
+        Native::StringRepeat => {
+            let string = this_string(vm, this)?;
+            let count = number_arg(vm, args, 0)?;
+            let count = if count.is_nan() { 0.0 } else { count.trunc() };
+            if count < 0.0 || count.is_infinite() {
+                return Err(vm.throw_error(ErrorKind::Range, "Invalid count value"));
+            }
+            if string.is_empty() || count == 0.0 {
+                return vm.intern_value("");
+            }
+            let count = count as usize;
+            let total = string.len().checked_mul(count).ok_or(Exn::OutOfMemory)?;
+            if total > MAX_STRING_UNITS || total > vm.heap.stats().limit_bytes {
+                return Err(Exn::OutOfMemory);
+            }
+            let mut units: Vec<u16> = Vec::new();
+            units
+                .try_reserve_exact(total)
+                .map_err(|_| Exn::OutOfMemory)?;
+            let mut work = Work::new();
+            for _ in 0..count {
+                work.add(vm, string.len())?;
+                string.push_units_to(&mut units);
+            }
+            work.finish(vm)?;
+            vm.alloc_string_value(JsStr::from_units(&units))
+        }
         Native::NumberCtor => {
             if args.is_empty() {
                 return Ok(Value::number(0.0));
             }
             Ok(Value::number(number_arg(vm, args, 0)?))
         }
+        Native::NumberIsFinite => Ok(Value::bool(
+            arg(args, 0).as_number().is_some_and(f64::is_finite),
+        )),
+        Native::NumberIsNaN => Ok(Value::bool(
+            arg(args, 0).as_number().is_some_and(f64::is_nan),
+        )),
+        Native::NumberIsInteger => {
+            Ok(Value::bool(arg(args, 0).as_number().is_some_and(
+                |number| number.is_finite() && number.fract() == 0.0,
+            )))
+        }
+        Native::NumberIsSafeInteger => Ok(Value::bool(arg(args, 0).as_number().is_some_and(
+            |number| {
+                number.is_finite()
+                    && number.fract() == 0.0
+                    && number.abs() <= 9_007_199_254_740_991.0
+            },
+        ))),
         Native::IsNaN => Ok(Value::bool(number_arg(vm, args, 0)?.is_nan())),
+        Native::GlobalIsFinite => Ok(Value::bool(number_arg(vm, args, 0)?.is_finite())),
+        Native::BooleanCtor => Ok(Value::bool(vm.to_boolean(arg(args, 0))?)),
         Native::MathFloor => Ok(Value::number(number_arg(vm, args, 0)?.floor())),
         Native::MathCeil => Ok(Value::number(number_arg(vm, args, 0)?.ceil())),
         Native::MathAbs => Ok(Value::number(number_arg(vm, args, 0)?.abs())),
@@ -721,6 +1147,19 @@ pub fn call_native(
             let exponent = number_arg(vm, args, 1)?;
             Ok(Value::number(crate::ops::exponentiate(base, exponent)))
         }
+        Native::MathTrunc => Ok(Value::number(number_arg(vm, args, 0)?.trunc())),
+        Native::MathSign => {
+            let value = number_arg(vm, args, 0)?;
+            Ok(Value::number(if value == 0.0 || value.is_nan() {
+                value
+            } else if value > 0.0 {
+                1.0
+            } else {
+                -1.0
+            }))
+        }
+        Native::MathLog => Ok(Value::number(number_arg(vm, args, 0)?.ln())),
+        Native::MathExp => Ok(Value::number(number_arg(vm, args, 0)?.exp())),
     }
 }
 
