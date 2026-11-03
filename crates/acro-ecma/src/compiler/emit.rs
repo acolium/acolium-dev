@@ -8,7 +8,7 @@ use super::{
 };
 use crate::ast::{
     BinOp, DeclKind, Declarator, Expr, ForInit, FunctionNode, LogicOp, Name, Pos, PropKey, Stmt,
-    UnaryOp,
+    SwitchStmt, UnaryOp,
 };
 use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg};
 use crate::error::{SourceError, SourceErrorKind};
@@ -312,6 +312,7 @@ impl Compiler<'_> {
                 Ok(())
             }
             Stmt::Try(node) => self.try_catch(&node.block, node.param.as_ref(), &node.handler),
+            Stmt::Switch(node) => self.switch(node),
             Stmt::Function(_) | Stmt::Empty => Ok(()),
             Stmt::Labeled(name, body) => {
                 self.f().pending_labels.push(Rc::clone(name));
@@ -332,12 +333,17 @@ impl Compiler<'_> {
     }
 
     fn push_jump_context(&mut self, is_loop: bool) {
+        self.push_context(is_loop, false);
+    }
+
+    fn push_context(&mut self, is_loop: bool, is_switch: bool) {
         let state = self.f();
         let labels = core::mem::take(&mut state.pending_labels);
         let open_envs = state.open_envs;
         state.jumps.push(JumpContext {
             labels,
             is_loop,
+            is_switch,
             breaks: Vec::new(),
             continues: Vec::new(),
             open_envs,
@@ -360,7 +366,7 @@ impl Compiler<'_> {
         let state = self.f();
         let index = state.jumps.iter().rposition(|context| match label {
             Some(label) => context.labels.contains(label) && (is_break || context.is_loop),
-            None => context.is_loop,
+            None => context.is_loop || (is_break && context.is_switch),
         });
         let Some(index) = index else {
             return Err(syntax("illegal break or continue target", pos));
@@ -376,6 +382,61 @@ impl Compiler<'_> {
         } else {
             context.continues.push(at);
         }
+        Ok(())
+    }
+
+    /// Case tests run in source order, skipping `default`, which matches the spec's A-then-B
+    /// clause order. Bodies follow in source order so a clause without `break` falls through.
+    fn switch(&mut self, node: &SwitchStmt) -> CResult<()> {
+        self.expr(&node.discriminant)?;
+        let mark = self.f().next_reg;
+        let discriminant = self.temp(ORIGIN)?;
+        self.emit(Instr::Star(discriminant));
+        let mut decls = Vec::new();
+        for case in &node.cases {
+            Self::lexical_decls(&case.body, &mut decls, true);
+        }
+        for decl in &mut decls {
+            decl.unordered = true;
+        }
+        let scoped = !decls.is_empty();
+        if scoped {
+            self.open_scope(decls, ORIGIN)?;
+            for case in &node.cases {
+                self.hoist_functions(&case.body)?;
+            }
+        }
+        self.push_context(false, true);
+        let mut matches = Vec::new();
+        let mut default = None;
+        for (index, case) in node.cases.iter().enumerate() {
+            match &case.test {
+                Some(test) => {
+                    self.expr(test)?;
+                    self.emit(Instr::StrictEq(discriminant));
+                    matches.push((self.emit(Instr::JumpIfTrue(0)), index));
+                }
+                None => default = Some(index),
+            }
+        }
+        let to_fallback = self.emit(Instr::Jump(0));
+        let mut body_starts = Vec::with_capacity(node.cases.len());
+        for case in &node.cases {
+            body_starts.push(self.pc());
+            for stmt in &case.body {
+                self.stmt(stmt)?;
+            }
+        }
+        let end = self.pc();
+        for (at, index) in matches {
+            self.patch(at, body_starts[index]);
+        }
+        self.patch(to_fallback, default.map_or(end, |index| body_starts[index]));
+        self.pop_jump_context(end, end);
+        if scoped {
+            self.close_scope();
+        }
+        self.release(mark);
         Ok(())
     }
 

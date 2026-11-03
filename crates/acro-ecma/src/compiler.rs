@@ -66,6 +66,11 @@ fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
             collect_var_names(&node.block, out);
             collect_var_names(&node.handler, out);
         }
+        Stmt::Switch(node) => {
+            for case in &node.cases {
+                collect_var_names(&case.body, out);
+            }
+        }
         _ => {}
     }
 }
@@ -195,6 +200,24 @@ impl FreeNames<'_> {
                 self.stmts(handler);
                 self.scopes.pop();
             }
+            Stmt::Switch(node) => {
+                self.expr(&node.discriminant);
+                let names = node
+                    .cases
+                    .iter()
+                    .flat_map(|case| lexical_names(&case.body))
+                    .collect();
+                self.scopes.push(names);
+                for case in &node.cases {
+                    if let Some(test) = &case.test {
+                        self.expr(test);
+                    }
+                    for stmt in &case.body {
+                        self.stmt(stmt);
+                    }
+                }
+                self.scopes.pop();
+            }
             Stmt::Function(function) => self.function(function),
             Stmt::Labeled(_, body) => self.stmt(body),
             Stmt::Break(..) | Stmt::Continue(..) | Stmt::Empty => {}
@@ -315,6 +338,15 @@ fn captured_names(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) -> Nam
                     node.block.iter().for_each(|s| self.stmt(s));
                     node.handler.iter().for_each(|s| self.stmt(s));
                 }
+                Stmt::Switch(node) => {
+                    self.expr(&node.discriminant);
+                    for case in &node.cases {
+                        if let Some(test) = &case.test {
+                            self.expr(test);
+                        }
+                        case.body.iter().for_each(|s| self.stmt(s));
+                    }
+                }
                 Stmt::Function(function) => self.function(function),
                 Stmt::Labeled(_, body) => self.stmt(body),
                 _ => {}
@@ -383,6 +415,8 @@ struct Decl {
     kind: BindingKind,
     pos: Pos,
     source: Source,
+    /// The declaration can be jumped over, as in a `switch` case, so reads must always check it.
+    unordered: bool,
 }
 
 impl Decl {
@@ -392,6 +426,7 @@ impl Decl {
             kind,
             pos,
             source,
+            unordered: false,
         }
     }
 }
@@ -451,6 +486,8 @@ impl Scope {
 struct JumpContext {
     labels: Vec<Name>,
     is_loop: bool,
+    /// An unlabeled `break` leaves a `switch` as well as a loop; `continue` never targets it.
+    is_switch: bool,
     breaks: Vec<usize>,
     continues: Vec<usize>,
     open_envs: u32,
@@ -811,7 +848,12 @@ impl Compiler<'_> {
                 name: decl.name,
                 loc,
                 kind: decl.kind,
-                decl_offset: decl.pos.offset,
+                // `u32::MAX` is past every reference offset, so all reads of the binding check it.
+                decl_offset: if decl.unordered {
+                    u32::MAX
+                } else {
+                    decl.pos.offset
+                },
             });
         }
         if scope.env_size > 0 {

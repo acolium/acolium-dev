@@ -269,6 +269,7 @@ pub enum Stmt {
     Continue(Option<Name>, Pos),
     Throw(Expr),
     Try(Box<TryStmt>),
+    Switch(Box<SwitchStmt>),
     Function(Rc<FunctionNode>),
     Labeled(Name, Box<Stmt>),
     Empty,
@@ -281,6 +282,20 @@ pub struct ForStmt {
     pub test: Option<Expr>,
     pub update: Option<Expr>,
     pub body: Stmt,
+}
+
+/// The case clauses share one lexical scope, so every body is kept together here.
+#[derive(Debug)]
+pub struct SwitchStmt {
+    pub discriminant: Expr,
+    pub cases: Vec<SwitchCase>,
+}
+
+#[derive(Debug)]
+pub struct SwitchCase {
+    /// `None` for the `default` clause.
+    pub test: Option<Expr>,
+    pub body: Vec<Stmt>,
 }
 
 #[derive(Debug)]

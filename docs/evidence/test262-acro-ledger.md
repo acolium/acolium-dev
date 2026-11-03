@@ -32,6 +32,6 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
-| `test/built-ins/Boolean` | 51 | 50 | 0 | Every acro-ecma failure is `Unsupported: switch statements` at `harness/assert.js:25`, which every test loads. |
+| `test/built-ins/Boolean` | 51 | 50 | 18 | Remaining acro-ecma failures: `new Boolean` wrappers (TypeError), `delete` (Unsupported), `for-in`/`for-of` (Unsupported), and missing properties (ReferenceError). |
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline. It is empty until acro-ecma passes a test.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline: the 18 Boolean tests acro-ecma passes. Extend it when the pass set grows, and let `--check` guard it.

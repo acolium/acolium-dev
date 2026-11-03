@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use crate::ast::{
     BinOp, CallExpr, DeclKind, Declarator, Expr, ForInit, ForStmt, FunctionNode, LogicOp, Name,
-    Pos, PropKey, Stmt, TryStmt, UnaryOp,
+    Pos, PropKey, Stmt, SwitchCase, SwitchStmt, TryStmt, UnaryOp,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, Tok, Token};
@@ -69,6 +69,7 @@ pub struct Parser<'a> {
     stack: StackGuard,
     in_function: bool,
     loop_depth: u32,
+    switch_depth: u32,
     labels: Vec<Name>,
 }
 
@@ -183,6 +184,7 @@ impl<'a> Parser<'a> {
             stack: StackGuard::here(),
             in_function: false,
             loop_depth: 0,
+            switch_depth: 0,
             labels: Vec::new(),
         };
         parser.fill(1);
@@ -470,8 +472,8 @@ impl<'a> Parser<'a> {
                     }
                     _ => None,
                 };
-                if label.is_none() && self.loop_depth == 0 && (!is_break || self.labels.is_empty())
-                {
+                let breakable = self.loop_depth > 0 || (is_break && self.switch_depth > 0);
+                if label.is_none() && !breakable && (!is_break || self.labels.is_empty()) {
                     return Err(self.syntax(if is_break {
                         "illegal break statement"
                     } else {
@@ -501,7 +503,7 @@ impl<'a> Parser<'a> {
                 Ok(Stmt::Empty)
             }
             Tok::Keyword(Kw::Class) => Err(self.unsupported("class declarations")),
-            Tok::Keyword(Kw::Switch) => Err(self.unsupported("switch statements")),
+            Tok::Keyword(Kw::Switch) => self.switch_statement(),
             Tok::Keyword(Kw::With) => Err(self.unsupported("with statements")),
             Tok::Keyword(Kw::Import | Kw::Export) => Err(self.unsupported("modules")),
             Tok::Ident(name) if *self.peek_tok(1) == Tok::Punct(P::Colon) => {
@@ -526,6 +528,46 @@ impl<'a> Parser<'a> {
         let body = self.single_statement();
         self.loop_depth -= 1;
         body
+    }
+
+    fn switch_statement(&mut self) -> PResult<Stmt> {
+        self.advance();
+        self.expect_punct(P::LParen, "expected '(' after switch")?;
+        let discriminant = self.expression(true)?;
+        self.expect_punct(P::RParen, "expected ')'")?;
+        self.expect_punct(P::LBrace, "expected '{'")?;
+        let mut cases = Vec::new();
+        let mut has_default = false;
+        self.switch_depth += 1;
+        while !self.eat_punct(P::RBrace) {
+            let test = if self.at_kw(Kw::Case) {
+                self.advance();
+                Some(self.expression(true)?)
+            } else if self.at_kw(Kw::Default) {
+                if has_default {
+                    return Err(self.syntax("more than one default clause in switch"));
+                }
+                has_default = true;
+                self.advance();
+                None
+            } else {
+                return Err(self.syntax("expected 'case' or 'default'"));
+            };
+            self.expect_punct(P::Colon, "expected ':' after case")?;
+            let mut body = Vec::new();
+            while !(self.at_kw(Kw::Case) || self.at_kw(Kw::Default) || self.at_punct(P::RBrace)) {
+                if self.at(&Tok::Eof) {
+                    return Err(self.syntax("expected '}'"));
+                }
+                body.push(self.statement()?);
+            }
+            cases.push(SwitchCase { test, body });
+        }
+        self.switch_depth -= 1;
+        Ok(Stmt::Switch(Box::new(SwitchStmt {
+            discriminant,
+            cases,
+        })))
     }
 
     fn block(&mut self) -> PResult<Vec<Stmt>> {
@@ -660,14 +702,17 @@ impl<'a> Parser<'a> {
         let saved = (
             self.in_function,
             self.loop_depth,
+            self.switch_depth,
             core::mem::take(&mut self.labels),
         );
         self.in_function = true;
         self.loop_depth = 0;
+        self.switch_depth = 0;
         let body = self.block();
         self.in_function = saved.0;
         self.loop_depth = saved.1;
-        self.labels = saved.2;
+        self.switch_depth = saved.2;
+        self.labels = saved.3;
         body
     }
 
@@ -1307,10 +1352,29 @@ mod tests {
     }
 
     #[test]
+    fn switch_statements_parse_with_at_most_one_default() {
+        for source in [
+            "switch (x) {}",
+            "switch (x) { case 1: y(); break; default: z(); case 2: }",
+            "switch (x) { default: }",
+        ] {
+            parse(source).expect(source);
+        }
+        for source in [
+            "switch (x) { default: default: }",
+            "switch (x) { y(); }",
+            "switch x {}",
+            "switch (x) { case 1 }",
+        ] {
+            let error = parse(source).expect_err(source);
+            assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}");
+        }
+    }
+
+    #[test]
     fn unsupported_features_are_reported_as_such() {
         for source in [
             "class A {}",
-            "switch (x) {}",
             "try {} finally {}",
             "`t`",
             "/re/",

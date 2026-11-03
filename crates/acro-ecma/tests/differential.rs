@@ -173,6 +173,12 @@ const PROGRAMS: &[&str] = &[
     "[Object.hasOwn({x: 1}, 'x'), Object.hasOwn({}, 'toString'), Object.hasOwn('abc', 1), Object.hasOwn('abc', 'length')].join()",
     "[Object.is(NaN, NaN), Object.is(0, -0), Object.is(-0, -0), Object.is('ab', 'a' + 'b'), Object.is({}, {})].join()",
     "Object.hasOwn(null, 'x')",
+    "let out = ''; switch (2) { case 1: out += 'a'; case 2: out += 'b'; case 3: out += 'c'; break; case 4: out += 'd'; } out",
+    "let out = ''; switch (9) { case 1: out += 'a'; default: out += 'd'; case 2: out += 'b'; } out",
+    "switch (1) { case 1: 'value' }",
+    "var out; let x = 'outer'; switch (1) { case 1: let x = 'inner'; out = x; } out + x",
+    "let n = 0; for (let i = 0; i < 3; i++) { switch (i) { case 1: continue; } n += 10; } n",
+    "switch (1) { case 0: let y; case 1: y; }",
 ];
 
 #[test]

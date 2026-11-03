@@ -39,6 +39,82 @@ fn arithmetic_and_number_formatting() {
 }
 
 #[test]
+fn switch_matches_strictly_and_falls_through() {
+    assert_eq!(
+        text(
+            "let out = ''; switch (2) { case 1: out += 'a'; case 2: out += 'b'; case 3: out += 'c'; break; case 4: out += 'd'; } out"
+        ),
+        "bc"
+    );
+    assert_eq!(
+        text(
+            "let out = ''; switch (9) { case 1: out += 'a'; default: out += 'd'; case 2: out += 'b'; } out"
+        ),
+        "db"
+    );
+    assert_eq!(
+        text("let out = 'x'; switch ('1') { case 1: out = 'n'; } out"),
+        "x"
+    );
+    assert_eq!(
+        text("let out = 'x'; switch (NaN) { case NaN: out = 'n'; } out"),
+        "x"
+    );
+    assert_eq!(
+        text(
+            "let log = ''; switch (1) { case (log += 'a', 0): break; case (log += 'b', 1): break; case (log += 'c', 2): break; } log"
+        ),
+        "ab"
+    );
+    assert_eq!(text("switch (1) { case 1: 'value' }"), "value");
+}
+
+#[test]
+fn switch_scopes_its_bindings_and_routes_jumps() {
+    assert_eq!(
+        text("var out; let x = 'outer'; switch (1) { case 1: let x = 'inner'; out = x; } out + x"),
+        "innerouter"
+    );
+    assert_eq!(
+        thrown("switch (1) { case 0: let y; case 1: y; }").0,
+        "ReferenceError"
+    );
+    assert_eq!(
+        text(
+            "let n = 0; for (let i = 0; i < 3; i++) { switch (i) { case 1: continue; } n += 10; } n"
+        ),
+        "20"
+    );
+    assert_eq!(
+        text("let n = 0; for (let i = 0; i < 3; i++) { switch (i) { case 1: break; } n += 10; } n"),
+        "30"
+    );
+    assert_eq!(
+        text("function f(x) { switch (x) { case 1: return 'one'; } return 'other'; } f(1) + f(2)"),
+        "oneother"
+    );
+    assert_eq!(
+        text("out: switch (1) { case 1: break out; } 'after'"),
+        "after"
+    );
+}
+
+#[test]
+fn switch_rejects_continue_outside_a_loop() {
+    for source in [
+        "switch (1) { case 1: continue; }",
+        "switch (1) { default: default: }",
+    ] {
+        match runtime().eval(source) {
+            Err(EvalError::Source(error)) => {
+                assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}")
+            }
+            other => panic!("{source}\n=> expected a syntax error, got {other:?}"),
+        }
+    }
+}
+
+#[test]
 fn strings_coercion_and_comparison() {
     assert_eq!(text("'a' + 1 + 2"), "a12");
     assert_eq!(text("1 + 2 + 'a'"), "3a");
