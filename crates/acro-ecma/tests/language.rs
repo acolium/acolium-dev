@@ -313,6 +313,7 @@ fn math_builtins() {
         "257"
     );
     assert_eq!(text("1 / Math.round(-0.4)"), "-Infinity");
+    assert_eq!(text("1 / Math.round(-0.5)"), "-Infinity");
     assert_eq!(text("String(Math.max())"), "-Infinity");
 }
 
