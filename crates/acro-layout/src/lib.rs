@@ -1100,7 +1100,7 @@ fn layout_document_with_tab_refinement_limit(
                                 style.font_weight,
                                 style.italic,
                                 style.word_spacing,
-                                style.text_transform.has_full_width(),
+                                styles.text_transform_components(node_id).has_full_width(),
                             )?
                         } else {
                             0.0
@@ -1858,6 +1858,7 @@ fn layout_document_with_tab_refinement_limit(
                             width,
                             height,
                             style,
+                            styles.text_transform_components(node_id).has_full_width(),
                             image_index,
                             measurer,
                             &mut flow,
@@ -2332,7 +2333,12 @@ fn layout_document_with_tab_refinement_limit(
                         if tracks_inline_box {
                             flow.begin_inline(
                                 node_id,
-                                style,
+                                ResolvedInlineStyle {
+                                    computed: style,
+                                    full_width_transform: styles
+                                        .text_transform_components(node_id)
+                                        .has_full_width(),
+                                },
                                 measurer,
                                 &mut output.text,
                                 &mut output.images,
@@ -5602,6 +5608,7 @@ fn place_inline_image(
     width: f32,
     height: f32,
     style: ComputedStyle,
+    full_width_transform: bool,
     image_index: usize,
     measurer: &dyn TextMeasurer,
     flow: &mut Flow,
@@ -5619,7 +5626,7 @@ fn place_inline_image(
             style.font_weight,
             style.italic,
             style.word_spacing,
-            style.text_transform.has_full_width(),
+            full_width_transform,
         )?
     } else {
         0.0
@@ -8063,6 +8070,12 @@ struct TextBoundaryTail {
     end_x: f32,
 }
 
+#[derive(Clone, Copy)]
+struct ResolvedInlineStyle {
+    computed: ComputedStyle,
+    full_width_transform: bool,
+}
+
 struct Flow {
     width: f32,
     x: f32,
@@ -8988,12 +9001,16 @@ impl Flow {
     fn begin_inline(
         &mut self,
         node: NodeId,
-        style: ComputedStyle,
+        resolved_style: ResolvedInlineStyle,
         measurer: &dyn TextMeasurer,
         text: &mut [TextFragment],
         images: &mut [ImageFragment],
         boxes: &mut Vec<BoxFragment>,
     ) -> Result<(), LayoutError> {
+        let ResolvedInlineStyle {
+            computed: style,
+            full_width_transform,
+        } = resolved_style;
         let mut consumed_space = false;
         if self.pending_space {
             if self.x > self.line_start_x {
@@ -9004,7 +9021,7 @@ impl Flow {
                     style.font_weight,
                     style.italic,
                     style.word_spacing,
-                    style.text_transform.has_full_width(),
+                    full_width_transform,
                 )?;
                 self.x += space_width;
                 consumed_space = true;
