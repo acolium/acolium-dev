@@ -3,8 +3,9 @@
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source HEAD before this handover: `88cfda41c9d7e438287489953cbdfe8ca22bf035` (`layout: extend final sigma across inline text`). GPT-6 Luna High exact-SHA review accepted it with no actionable findings. Record this handover commit's SHA and review in the next handover update.
-- No push or PR was created. Preserve the user-owned `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
+- Source commit: `88cfda41c9d7e438287489953cbdfe8ca22bf035` (`layout: extend final sigma across inline text`), accepted by GPT-6 Luna High with no actionable findings. The prior handover commit `666c3acf5a319f3a490827feacb195047fd580d8` was reviewed with two documentation findings; this revision records the PR search and concrete next-target inspection steps. Record this correction commit's SHA and review in the next handover update.
+- Read-only search on 2026-11-03 found no existing PR for `acolium:codex/product-readiness-css-js-2026-10-23`. This session created no PR and did not push.
+- Preserve the user-owned `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
 - `.github/workflows/` remains absent. Prior handover sections and their rerun chronology are preserved in [NEXT_AGENT_PLAN.archive.md](NEXT_AGENT_PLAN.archive.md).
 
 ## Target and disposition
@@ -25,6 +26,7 @@ Investigated all ten third-party static-review items against the committed tree,
 ## Commits and verification
 
 - `88cfda41c9d7e438287489953cbdfe8ca22bf035` — `layout: extend final sigma across inline text`; exact-SHA GPT-6 Luna High review: ACCEPT, no actionable findings.
+- `666c3acf5a319f3a490827feacb195047fd580d8` — `docs: record static review remediation handover`; exact review requested the dated existing-PR search and concrete first-inspection guidance, corrected here.
 - `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` initially failed once in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` after 301/302 example tests, timing out at the synthetic “worker snapshot wakes the owner” wait. An initial `--exact` filter selected zero tests. The corrected focused test passed 1/1; the complete example suite then passed 302/302. A second full local gate exited 0 in 5m46s: workspace check, unit/doc tests, 302 interactive-demo tests, 2 native-render tests and strict all-target Clippy all passed. The timeout was not reproduced; no test workaround was added.
 - The existing pointer-focus failure chronology and all earlier queue/snapshot reruns remain recorded in the archive. Do not infer that one later passing run erased an earlier failure.
 - `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo bench -p acro-layout --bench final_sigma_context` measured a 295.347 µs median per layout on a 2,649-byte, 394-node split-inline workload; reported context capacity was 2,458 bytes. This is a single synthetic characterization with no matched baseline, allocation profile or RSS measurement; no performance improvement is claimed.
@@ -43,7 +45,7 @@ The static-review remediation is implemented, exact-reviewed, and green under th
 
 ## Next bounded target
 
-Extend the existing on-demand fragment semantics in `crates/acro-interaction/src/lib.rs` toward a bounded accessibility tree for supported links and form controls. First map current scene/DOM semantic inputs and name sources, then add generation-scoped role/name/focus/selection tests without putting tree construction on the input hot path. Keep platform-bridge and VoiceOver claims pending until native Preview can be reached.
+Extend the existing on-demand fragment semantics toward a bounded accessibility tree for supported links and form controls. Start by reading `interaction_semantics` and `semantic_snapshot_exposes_fragment_roles_labels_focus_and_selection` in `crates/acro-interaction/src/lib.rs`, hit-test structures in `crates/acro-scene/src/lib.rs`, text/image labels in `crates/acro-paint/src/lib.rs`, and label/control relations in `crates/acro-dom/src/lib.rs`. Run `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test -p acro-interaction semantic_snapshot_exposes_fragment_roles_labels_focus_and_selection` before changing behavior. Then add generation-scoped role/name/focus/selection coverage for the bounded link/control subset without putting tree construction on the input hot path. Keep platform-bridge and VoiceOver claims pending until native Preview can be reached.
 
 ## Invariants and release constraints
 
