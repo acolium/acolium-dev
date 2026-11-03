@@ -1,0 +1,488 @@
+//! Pinned Test262 ledger for acro-ecma.
+//!
+//! Runs each selected Test262 test through acro-ecma and through the frozen QuickJS-NG oracle
+//! (`vendor/rquickjs`, a test-only dependency), records both verdicts, and can check that no
+//! test in a committed baseline of acro-ecma passes has regressed.
+//!
+//! ```text
+//! cargo run -p acro-ecma --release --example test262 -- \
+//!     --test262 target/test262 --subset test/built-ins/Boolean \
+//!     --ledger target/test262-ledger.tsv --check docs/evidence/test262-acro-pass.txt
+//! ```
+//!
+//! `--write-baseline <path>` replaces the baseline with the current acro-ecma pass set.
+//! Module tests are skipped on both sides; their verdicts are recorded as skipped.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::panic::{self, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use acro_ecma::{Completion, EvalError, Limits, Runtime, SourceErrorKind};
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+const PRINT_PRELUDE: &str =
+    "var __t262_out = ''; function print(s) { __t262_out += String(s) + '\\n'; }\n";
+
+#[derive(Default)]
+struct Meta {
+    flags: Vec<String>,
+    includes: Vec<String>,
+    negative: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Sloppy,
+    Strict,
+    Raw,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    Pass,
+    Fail,
+    Skip,
+}
+
+struct Record {
+    path: String,
+    oracle: Verdict,
+    acro: Verdict,
+    detail: String,
+}
+
+type Outcome = Result<(), String>;
+
+struct Options {
+    test262: PathBuf,
+    subsets: Vec<String>,
+    ledger: Option<PathBuf>,
+    check: Option<PathBuf>,
+    write_baseline: Option<PathBuf>,
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(clean) if clean => ExitCode::SUCCESS,
+        Ok(_) => ExitCode::FAILURE,
+        Err(message) => {
+            eprintln!("test262: {message}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run() -> Result<bool, String> {
+    let options = parse_args()?;
+    let root = options.test262.clone();
+    if !root.join("harness/assert.js").is_file() {
+        return Err(format!("{} is not a Test262 checkout", root.display()));
+    }
+    let mut files = BTreeSet::new();
+    for subset in &options.subsets {
+        collect(&root, &root.join(subset), &mut files)
+            .map_err(|error| format!("{subset}: {error}"))?;
+    }
+    let files: Vec<String> = files.into_iter().collect();
+    panic::set_hook(Box::new(|_| {}));
+    let mut records = execute(&root, &files);
+    records.sort_by(|a, b| a.path.cmp(&b.path));
+
+    let summary = summarize(&records);
+    println!("{summary}");
+
+    if let Some(path) = &options.ledger {
+        fs::write(path, ledger_text(&records)).map_err(|error| format!("ledger: {error}"))?;
+    }
+    if let Some(path) = &options.write_baseline {
+        let passes: Vec<&str> = records
+            .iter()
+            .filter(|record| record.acro == Verdict::Pass)
+            .map(|record| record.path.as_str())
+            .collect();
+        let text = passes
+            .iter()
+            .map(|path| format!("{path}\n"))
+            .collect::<String>();
+        fs::write(path, text).map_err(|error| format!("baseline: {error}"))?;
+    }
+    let mut clean = true;
+    if let Some(path) = &options.check {
+        let text = fs::read_to_string(path).map_err(|error| format!("check: {error}"))?;
+        let by_path: std::collections::BTreeMap<&str, Verdict> = records
+            .iter()
+            .map(|record| (record.path.as_str(), record.acro))
+            .collect();
+        let mut regressions = Vec::new();
+        let mut not_run = 0usize;
+        for line in text.lines().filter(|line| !line.is_empty()) {
+            match by_path.get(line) {
+                Some(Verdict::Pass) => {}
+                Some(_) => regressions.push(line),
+                None => not_run += 1,
+            }
+        }
+        println!(
+            "baseline: {} regressions, {not_run} baseline paths not in this run",
+            regressions.len()
+        );
+        for path in regressions.iter().take(20) {
+            println!("  regressed: {path}");
+        }
+        clean = regressions.is_empty();
+    }
+    Ok(clean)
+}
+
+fn parse_args() -> Result<Options, String> {
+    let mut args = std::env::args().skip(1);
+    let mut options = Options {
+        test262: PathBuf::new(),
+        subsets: Vec::new(),
+        ledger: None,
+        check: None,
+        write_baseline: None,
+    };
+    while let Some(flag) = args.next() {
+        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        match flag.as_str() {
+            "--test262" => options.test262 = PathBuf::from(value),
+            "--subset" => options.subsets.push(value),
+            "--ledger" => options.ledger = Some(PathBuf::from(value)),
+            "--check" => options.check = Some(PathBuf::from(value)),
+            "--write-baseline" => options.write_baseline = Some(PathBuf::from(value)),
+            other => return Err(format!("unknown flag {other}")),
+        }
+    }
+    if options.test262.as_os_str().is_empty() || options.subsets.is_empty() {
+        return Err("usage: --test262 <dir> --subset <relative dir> [--ledger f] [--check f] [--write-baseline f]".into());
+    }
+    Ok(options)
+}
+
+fn collect(root: &Path, dir: &Path, out: &mut BTreeSet<String>) -> std::io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            collect(root, &path, out)?;
+        } else if path.extension().is_some_and(|ext| ext == "js")
+            && !path.to_string_lossy().ends_with("_FIXTURE.js")
+        {
+            let relative = path.strip_prefix(root).unwrap_or(&path);
+            out.insert(relative.to_string_lossy().replace('\\', "/"));
+        }
+    }
+    Ok(())
+}
+
+fn execute(root: &Path, files: &[String]) -> Vec<Record> {
+    let threads = std::thread::available_parallelism().map_or(1, |count| count.get());
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut local = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(path) = files.get(index) else { break };
+                        local.push(run_test(root, path));
+                    }
+                    local
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().expect("worker thread"))
+            .collect()
+    })
+}
+
+fn run_test(root: &Path, relative: &str) -> Record {
+    let skip = |detail: String| Record {
+        path: relative.to_owned(),
+        oracle: Verdict::Skip,
+        acro: Verdict::Skip,
+        detail,
+    };
+    let source = match fs::read_to_string(root.join(relative)) {
+        Ok(source) => source,
+        Err(error) => return skip(format!("read: {error}")),
+    };
+    let meta = parse_meta(&source);
+    if has_flag(&meta, "module") {
+        return skip("module flag".into());
+    }
+    let is_async = has_flag(&meta, "async");
+    let mut oracle = Verdict::Pass;
+    let mut acro = Verdict::Pass;
+    let mut detail = String::new();
+    for mode in modes(&meta) {
+        let script = match build_script(root, &meta, &source, mode) {
+            Ok(script) => script,
+            Err(error) => return skip(error),
+        };
+        let acro_result = guarded(|| acro_outcome(&script, is_async));
+        let oracle_result = guarded(|| oracle_outcome(&script, is_async));
+        if !verdict(meta.negative.as_deref(), &acro_result) && acro == Verdict::Pass {
+            acro = Verdict::Fail;
+            detail = format!("acro: {}", describe(&acro_result));
+        }
+        if !verdict(meta.negative.as_deref(), &oracle_result) && oracle == Verdict::Pass {
+            oracle = Verdict::Fail;
+            detail = format!("{detail} oracle: {}", describe(&oracle_result));
+        }
+    }
+    Record {
+        path: relative.to_owned(),
+        oracle,
+        acro,
+        detail: detail.trim().to_owned(),
+    }
+}
+
+fn guarded(run: impl FnOnce() -> Outcome) -> Outcome {
+    panic::catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| Err("panic".into()))
+}
+
+fn describe(outcome: &Outcome) -> String {
+    match outcome {
+        Ok(()) => "completed".into(),
+        Err(name) => name.chars().take(80).collect(),
+    }
+}
+
+fn verdict(expected: Option<&str>, outcome: &Outcome) -> bool {
+    match (expected, outcome) {
+        (Some(kind), Err(observed)) => observed == kind,
+        (Some(_), Ok(())) => false,
+        (None, outcome) => outcome.is_ok(),
+    }
+}
+
+fn has_flag(meta: &Meta, flag: &str) -> bool {
+    meta.flags.iter().any(|candidate| candidate == flag)
+}
+
+fn modes(meta: &Meta) -> Vec<Mode> {
+    if has_flag(meta, "raw") {
+        vec![Mode::Raw]
+    } else if has_flag(meta, "onlyStrict") {
+        vec![Mode::Strict]
+    } else if has_flag(meta, "noStrict") {
+        vec![Mode::Sloppy]
+    } else {
+        vec![Mode::Sloppy, Mode::Strict]
+    }
+}
+
+fn build_script(root: &Path, meta: &Meta, test: &str, mode: Mode) -> Result<String, String> {
+    let mut script = String::new();
+    if mode == Mode::Strict {
+        script.push_str("\"use strict\";\n");
+    }
+    if mode != Mode::Raw {
+        let is_async = has_flag(meta, "async");
+        if is_async {
+            script.push_str(PRINT_PRELUDE);
+        }
+        let mut names = vec!["assert.js".to_owned(), "sta.js".to_owned()];
+        if is_async {
+            names.push("doneprintHandle.js".to_owned());
+        }
+        names.extend(meta.includes.iter().cloned());
+        for name in names {
+            let text = fs::read_to_string(root.join("harness").join(&name))
+                .map_err(|_| format!("missing harness {name}"))?;
+            script.push_str(&text);
+            script.push('\n');
+        }
+    }
+    script.push_str(test);
+    Ok(script)
+}
+
+fn parse_meta(source: &str) -> Meta {
+    let mut meta = Meta::default();
+    let Some(start) = source.find("/*---") else {
+        return meta;
+    };
+    let body = start + "/*---".len();
+    let Some(length) = source[body..].find("---*/") else {
+        return meta;
+    };
+    let block: Vec<&str> = source[body..body + length].lines().collect();
+    let mut index = 0;
+    while index < block.len() {
+        let line = block[index];
+        index += 1;
+        if line.starts_with(char::is_whitespace) || line.trim().is_empty() {
+            continue;
+        }
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let mut nested = Vec::new();
+        while index < block.len() && block[index].starts_with(char::is_whitespace) {
+            nested.push(block[index].trim());
+            index += 1;
+        }
+        match key.trim() {
+            "flags" => meta.flags = list_value(value.trim(), &nested),
+            "includes" => meta.includes = list_value(value.trim(), &nested),
+            "negative" => {
+                meta.negative = nested
+                    .iter()
+                    .find_map(|entry| entry.strip_prefix("type:"))
+                    .map(|kind| kind.trim().to_owned());
+            }
+            _ => {}
+        }
+    }
+    meta
+}
+
+fn list_value(value: &str, nested: &[&str]) -> Vec<String> {
+    if let Some(inline) = value.strip_prefix('[') {
+        return inline
+            .trim_end_matches(']')
+            .split(',')
+            .map(str::trim)
+            .filter(|item| !item.is_empty())
+            .map(str::to_owned)
+            .collect();
+    }
+    nested
+        .iter()
+        .filter_map(|entry| entry.strip_prefix("- "))
+        .map(|item| item.trim().to_owned())
+        .collect()
+}
+
+fn acro_outcome(script: &str, is_async: bool) -> Outcome {
+    let mut runtime =
+        Runtime::new(Limits::default()).map_err(|error| format!("setup {error:?}"))?;
+    runtime.set_deadline(Some(Instant::now() + TIMEOUT));
+    runtime.eval(script).map_err(|error| acro_error(&error))?;
+    if !is_async {
+        return Ok(());
+    }
+    match runtime.eval("__t262_out") {
+        Ok(Completion::String(text)) => async_outcome(&text),
+        Ok(_) => Err("async:no-output".into()),
+        Err(error) => Err(acro_error(&error)),
+    }
+}
+
+fn acro_error(error: &EvalError) -> String {
+    match error {
+        EvalError::Source(source) => match source.kind {
+            SourceErrorKind::Syntax => "SyntaxError".into(),
+            SourceErrorKind::Unsupported => format!(
+                "Unsupported: {} at {}:{}",
+                source.message, source.line, source.column
+            ),
+        },
+        EvalError::Thrown { name, .. } => name.clone(),
+        other => format!("{other:?}").chars().take(60).collect(),
+    }
+}
+
+fn oracle_outcome(script: &str, is_async: bool) -> Outcome {
+    let runtime = rquickjs::Runtime::new().map_err(|error| format!("setup {error}"))?;
+    let deadline = Instant::now() + TIMEOUT;
+    runtime.set_interrupt_handler(Some(Box::new(move || Instant::now() >= deadline)));
+    let context = rquickjs::Context::full(&runtime).map_err(|error| format!("setup {error}"))?;
+    context.with(|ctx| {
+        let mut options = rquickjs::context::EvalOptions::default();
+        options.strict = false;
+        if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(script, options) {
+            return Err(oracle_error(&ctx, error));
+        }
+        if !is_async {
+            return Ok(());
+        }
+        while ctx.execute_pending_job() {}
+        match ctx.eval::<String, _>("__t262_out") {
+            Ok(text) => async_outcome(&text),
+            Err(error) => Err(oracle_error(&ctx, error)),
+        }
+    })
+}
+
+fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error) -> String {
+    match error {
+        rquickjs::Error::Exception => ctx
+            .catch()
+            .as_object()
+            .and_then(|object| object.get::<_, String>("name").ok())
+            .unwrap_or_else(|| "UnknownThrow".into()),
+        other => format!("oracle {other}"),
+    }
+}
+
+fn async_outcome(text: &str) -> Outcome {
+    if text.contains("Test262:AsyncTestComplete") && !text.contains("Test262:AsyncTestFailure") {
+        Ok(())
+    } else {
+        Err(format!(
+            "async:{}",
+            text.trim().chars().take(60).collect::<String>()
+        ))
+    }
+}
+
+fn summarize(records: &[Record]) -> String {
+    let total = records.len();
+    let skipped = records
+        .iter()
+        .filter(|record| record.oracle == Verdict::Skip && record.acro == Verdict::Skip)
+        .count();
+    let oracle_pass = records
+        .iter()
+        .filter(|record| record.oracle == Verdict::Pass)
+        .count();
+    let acro_pass = records
+        .iter()
+        .filter(|record| record.acro == Verdict::Pass)
+        .count();
+    let gap = records
+        .iter()
+        .filter(|record| record.oracle == Verdict::Pass && record.acro != Verdict::Pass)
+        .count();
+    let acro_only = records
+        .iter()
+        .filter(|record| record.acro == Verdict::Pass && record.oracle != Verdict::Pass)
+        .count();
+    format!(
+        "tests {total} (skipped {skipped}); oracle pass {oracle_pass}; acro-ecma pass {acro_pass}; \
+         parity gap (oracle pass, acro-ecma not) {gap}; acro-ecma only {acro_only}"
+    )
+}
+
+fn ledger_text(records: &[Record]) -> String {
+    let mut text = String::from("path\toracle\tacro\tdetail\n");
+    for record in records {
+        text.push_str(&format!(
+            "{}\t{}\t{}\t{}\n",
+            record.path,
+            verdict_name(record.oracle),
+            verdict_name(record.acro),
+            record.detail
+        ));
+    }
+    text
+}
+
+fn verdict_name(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Pass => "pass",
+        Verdict::Fail => "fail",
+        Verdict::Skip => "skip",
+    }
+}
