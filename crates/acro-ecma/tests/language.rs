@@ -1932,6 +1932,114 @@ fn annex_b_object_accessors_and_tags() {
 }
 
 #[test]
+fn regexp_exec_test_and_string_methods() {
+    assert_eq!(
+        text(
+            "new RegExp('a(b)c').exec('xabcx')[1] + ' ' + new RegExp('a(b)c').exec('xabcx').index"
+        ),
+        "b 1"
+    );
+    assert_eq!(
+        text("var r = new RegExp('a', 'g'); r.test('aa') + ' ' + r.lastIndex"),
+        "true 1"
+    );
+    assert_eq!(text("'a-b-c'.split('-').join()"), "a,b,c");
+    assert_eq!(text("'a1b2'.split(new RegExp('\\\\d')).join()"), "a,b,");
+    assert_eq!(text("'aXbX'.replace(new RegExp('X', 'g'), '-')"), "a-b-");
+    assert_eq!(text("'abc'.replace('b', '[$&]')"), "a[b]c");
+    assert_eq!(
+        text("'2020-01'.replace(new RegExp('(\\\\d+)-(\\\\d+)'), '$2/$1')"),
+        "01/2020"
+    );
+    assert_eq!(text("String('x'.match(new RegExp('y')))"), "null");
+    assert_eq!(text("'abc'.search(new RegExp('c'))"), "2");
+    assert_eq!(
+        text("new RegExp('(?<y>\\\\d{4})').exec('in 1999').groups.y"),
+        "1999"
+    );
+    assert_eq!(text("new RegExp('ABC', 'i').test('abc')"), "true");
+    assert_eq!(
+        text(
+            "new RegExp('^b', 'm').test('a\\nb') + ' ' + new RegExp('a.c', 's').test('a\\nc') + ' ' + new RegExp('a.c').test('a\\nc')"
+        ),
+        "true true false"
+    );
+    assert_eq!(
+        text("String(new RegExp('(a)|b').exec('b')[1])"),
+        "undefined"
+    );
+    assert_eq!(
+        text("new RegExp('a(?=b)').exec('ab')[0] + ' ' + new RegExp('(?<!x)y').test('zy')"),
+        "a true"
+    );
+    assert_eq!(
+        text("new RegExp('(a)\\\\1').test('aa') + ' ' + new RegExp('(a)\\\\1').test('ab')"),
+        "true false"
+    );
+    assert_eq!(text("String(new RegExp('a/b', 'gi'))"), "/a\\/b/gi");
+    assert_eq!(
+        text(
+            "new RegExp('a').source + '|' + new RegExp('', '').flags + '|' + new RegExp('a', 'dgimsuy').flags"
+        ),
+        "a||dgimsuy"
+    );
+    assert_eq!(
+        text("'aaa'.replace(new RegExp('a*?', 'g'), '-')"),
+        "-a-a-a-"
+    );
+    assert_eq!(text("'a,b'.split(new RegExp(','), 1).length"), "1");
+    assert_eq!(
+        text("''.split(new RegExp('x')).length + ' ' + ''.split(new RegExp('')).length"),
+        "1 0"
+    );
+    assert_eq!(text("'a'.split(new RegExp('')).length"), "1");
+    assert_eq!(
+        text("'abcabc'.replace(new RegExp('b', 'g'), (m, off) => m.toUpperCase() + off)"),
+        "aB1caB4c"
+    );
+    assert_eq!(
+        text("'x1y22'.match(new RegExp('\\\\d+', 'g')).join()"),
+        "1,22"
+    );
+    assert_eq!(text("new RegExp('[a-c]+').exec('xxbcay')[0]"), "bca");
+    assert_eq!(
+        text(
+            "new RegExp('\\\\bfoo\\\\b').test('a foo b') + ' ' + new RegExp('\\\\bfoo\\\\b').test('afoob')"
+        ),
+        "true false"
+    );
+    assert_eq!(
+        text("new RegExp('a{2,3}').exec('aaaa')[0] + ' ' + new RegExp('a{2}').exec('aaaa')[0]"),
+        "aaa aa"
+    );
+    assert_eq!(text("new RegExp('a+?').exec('aaa')[0]"), "a");
+    assert_eq!(
+        text("String(new RegExp('(?:ab)+').exec('ababx')[0])"),
+        "abab"
+    );
+    assert_eq!(
+        text("Object.prototype.toString.call(new RegExp('a'))"),
+        "[object RegExp]"
+    );
+    for source in [
+        "new RegExp('a', 'gg')",
+        "new RegExp('(')",
+        "new RegExp('a)')",
+        "'a'.replaceAll(new RegExp('a'), 'b')",
+    ] {
+        assert_eq!(
+            thrown(source).0,
+            if source.contains("replaceAll") {
+                "TypeError"
+            } else {
+                "SyntaxError"
+            },
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",

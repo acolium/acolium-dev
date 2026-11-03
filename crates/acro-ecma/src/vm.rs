@@ -158,10 +158,11 @@ pub struct Realm {
     pub number_proto: ObjRef,
     pub boolean_proto: ObjRef,
     pub symbol_proto: ObjRef,
+    pub regexp_proto: ObjRef,
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 15] {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 16] {
         [
             &mut self.global,
             &mut self.object_proto,
@@ -178,6 +179,7 @@ impl Realm {
             &mut self.number_proto,
             &mut self.boolean_proto,
             &mut self.symbol_proto,
+            &mut self.regexp_proto,
         ]
     }
 }
@@ -216,6 +218,10 @@ pub struct Vm {
     gc_inhibit: u32,
     /// Receivers of active Array.prototype.join calls (circular-array guard).
     pub joining: Vec<ObjRef>,
+    /// The patterns of RegExp objects, by the index a RegExp object's kind holds.
+    pub regexp_entries: Vec<crate::regexp_builtins::RegExpEntry>,
+    /// The index of each (source, flags) pair in `regexp_entries`, so equal literals share it.
+    pub regexp_lookup: std::collections::HashMap<(Vec<u16>, Vec<u16>), u32>,
     /// Shared heap strings for fixed text such as `typeof` results; collector roots.
     pub common_strings: Vec<(&'static str, Value)>,
     /// Code slots freed by the collector, reused by `claim_code_slot`.
@@ -391,6 +397,8 @@ impl Vm {
             native_depth: 0,
             gc_inhibit: 0,
             joining: Vec::new(),
+            regexp_entries: Vec::new(),
+            regexp_lookup: std::collections::HashMap::new(),
             common_strings: Vec::new(),
             free_codes: Vec::new(),
             empty_code: Rc::new(Code {

@@ -5,6 +5,7 @@ use crate::heap::{
     Heap, Kind, MAX_STRING_UNITS, NO_OBJECT, names,
 };
 use crate::ops::{Key, PropertyDescriptor};
+use crate::regexp_builtins::FlagName;
 use crate::string::{JsStr, number_to_string};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Realm, Vm, VmResult};
@@ -196,9 +197,31 @@ enum Native {
     ObjectDefineSetter,
     ObjectLookupGetter,
     ObjectLookupSetter,
+    RegExpCtor,
+    RegExpExec,
+    RegExpTest,
+    RegExpToString,
+    RegExpGetSource,
+    RegExpGetFlags,
+    RegExpGetGlobal,
+    RegExpGetIgnoreCase,
+    RegExpGetMultiline,
+    RegExpGetDotAll,
+    RegExpGetUnicode,
+    RegExpGetSticky,
+    RegExpGetHasIndices,
+    RegExpSymbolMatch,
+    RegExpSymbolReplace,
+    RegExpSymbolSearch,
+    RegExpSymbolSplit,
+    StringMatch,
+    StringSearch,
+    StringReplace,
+    StringReplaceAll,
+    StringSplit,
 }
 
-const ALL: [Native; 184] = [
+const ALL: [Native; 206] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -383,6 +406,28 @@ const ALL: [Native; 184] = [
     Native::ObjectDefineSetter,
     Native::ObjectLookupGetter,
     Native::ObjectLookupSetter,
+    Native::RegExpCtor,
+    Native::RegExpExec,
+    Native::RegExpTest,
+    Native::RegExpToString,
+    Native::RegExpGetSource,
+    Native::RegExpGetFlags,
+    Native::RegExpGetGlobal,
+    Native::RegExpGetIgnoreCase,
+    Native::RegExpGetMultiline,
+    Native::RegExpGetDotAll,
+    Native::RegExpGetUnicode,
+    Native::RegExpGetSticky,
+    Native::RegExpGetHasIndices,
+    Native::RegExpSymbolMatch,
+    Native::RegExpSymbolReplace,
+    Native::RegExpSymbolSearch,
+    Native::RegExpSymbolSplit,
+    Native::StringMatch,
+    Native::StringSearch,
+    Native::StringReplace,
+    Native::StringReplaceAll,
+    Native::StringSplit,
 ];
 
 const _: () = {
@@ -424,7 +469,17 @@ fn native_length(native: Native) -> u8 {
         | Native::SymbolCtor
         | Native::SymbolToString
         | Native::SymbolValueOf
-        | Native::SymbolDescription => 0,
+        | Native::SymbolDescription
+        | Native::RegExpToString
+        | Native::RegExpGetSource
+        | Native::RegExpGetFlags
+        | Native::RegExpGetGlobal
+        | Native::RegExpGetIgnoreCase
+        | Native::RegExpGetMultiline
+        | Native::RegExpGetDotAll
+        | Native::RegExpGetUnicode
+        | Native::RegExpGetSticky
+        | Native::RegExpGetHasIndices => 0,
         Native::StringSlice
         | Native::ObjectHasOwn
         | Native::ObjectIs
@@ -455,7 +510,13 @@ fn native_length(native: Native) -> u8 {
         | Native::ReflectSetPrototypeOf
         | Native::JsonParse
         | Native::ObjectDefineGetter
-        | Native::ObjectDefineSetter => 2,
+        | Native::ObjectDefineSetter
+        | Native::RegExpCtor
+        | Native::RegExpSymbolReplace
+        | Native::RegExpSymbolSplit
+        | Native::StringReplace
+        | Native::StringReplaceAll
+        | Native::StringSplit => 2,
         Native::ObjectDefineProperty
         | Native::ReflectApply
         | Native::ReflectDefineProperty
@@ -579,7 +640,13 @@ fn native_length(native: Native) -> u8 {
         | Native::ReflectIsExtensible
         | Native::ObjectProtoSet
         | Native::ObjectLookupGetter
-        | Native::ObjectLookupSetter => 1,
+        | Native::ObjectLookupSetter
+        | Native::RegExpExec
+        | Native::RegExpTest
+        | Native::RegExpSymbolMatch
+        | Native::RegExpSymbolSearch
+        | Native::StringMatch
+        | Native::StringSearch => 1,
     }
 }
 
@@ -654,6 +721,26 @@ impl Builder<'_> {
             Value::object(pair),
             ATTR_ACCESSOR | ATTR_CONFIGURABLE,
         )
+    }
+
+    /// Defines a built-in method under a symbol key. Its function name is `name`, such as
+    /// `[Symbol.match]`.
+    fn symbol_method(
+        &mut self,
+        target: ObjRef,
+        symbol: Atom,
+        name: &str,
+        id: Native,
+    ) -> Result<(), Fault> {
+        let function = self.native(id)?;
+        self.function_properties(function, name, native_length(id))?;
+        self.heap.add_property_with(
+            target,
+            symbol,
+            Value::object(function),
+            ATTR_WRITABLE | ATTR_CONFIGURABLE,
+        )?;
+        Ok(())
     }
 
     fn method(&mut self, target: ObjRef, name: &str, id: Native) -> Result<ObjRef, Fault> {
@@ -801,6 +888,49 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     }
     b.method(symbol_proto, "toString", Native::SymbolToString)?;
     b.method(symbol_proto, "valueOf", Native::SymbolValueOf)?;
+    let regexp_proto = b.object(object_proto)?;
+    b.constructor(global, "RegExp", Native::RegExpCtor, regexp_proto)?;
+    b.method(regexp_proto, "exec", Native::RegExpExec)?;
+    b.method(regexp_proto, "test", Native::RegExpTest)?;
+    b.method(regexp_proto, "toString", Native::RegExpToString)?;
+    b.getter(regexp_proto, "source", Native::RegExpGetSource)?;
+    b.getter(regexp_proto, "flags", Native::RegExpGetFlags)?;
+    b.getter(regexp_proto, "global", Native::RegExpGetGlobal)?;
+    b.getter(regexp_proto, "ignoreCase", Native::RegExpGetIgnoreCase)?;
+    b.getter(regexp_proto, "multiline", Native::RegExpGetMultiline)?;
+    b.getter(regexp_proto, "dotAll", Native::RegExpGetDotAll)?;
+    b.getter(regexp_proto, "unicode", Native::RegExpGetUnicode)?;
+    b.getter(regexp_proto, "sticky", Native::RegExpGetSticky)?;
+    b.getter(regexp_proto, "hasIndices", Native::RegExpGetHasIndices)?;
+    b.symbol_method(
+        regexp_proto,
+        names::MATCH,
+        "[Symbol.match]",
+        Native::RegExpSymbolMatch,
+    )?;
+    b.symbol_method(
+        regexp_proto,
+        names::REPLACE,
+        "[Symbol.replace]",
+        Native::RegExpSymbolReplace,
+    )?;
+    b.symbol_method(
+        regexp_proto,
+        names::SEARCH,
+        "[Symbol.search]",
+        Native::RegExpSymbolSearch,
+    )?;
+    b.symbol_method(
+        regexp_proto,
+        names::SPLIT,
+        "[Symbol.split]",
+        Native::RegExpSymbolSplit,
+    )?;
+    b.method(string_proto, "match", Native::StringMatch)?;
+    b.method(string_proto, "search", Native::StringSearch)?;
+    b.method(string_proto, "replace", Native::StringReplace)?;
+    b.method(string_proto, "replaceAll", Native::StringReplaceAll)?;
+    b.method(string_proto, "split", Native::StringSplit)?;
     b.getter(symbol_proto, "description", Native::SymbolDescription)?;
     let tag = b.string("Symbol")?;
     b.heap
@@ -1085,6 +1215,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         number_proto,
         boolean_proto,
         symbol_proto,
+        regexp_proto,
     })
 }
 
@@ -1114,7 +1245,7 @@ impl Work {
     }
 }
 
-fn arg(args: &[Value], index: usize) -> Value {
+pub(crate) fn arg(args: &[Value], index: usize) -> Value {
     args.get(index).copied().unwrap_or(Value::UNDEFINED)
 }
 
@@ -1156,6 +1287,7 @@ fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
                 Kind::Array => "Array",
                 Kind::Arguments => "Arguments",
                 Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => "Function",
+                Kind::RegExp { .. } => "RegExp",
                 _ => "Object",
             },
         }
@@ -1383,13 +1515,13 @@ fn spread_length(vm: &mut Vm, value: Value) -> VmResult<Option<u32>> {
     }
 }
 
-fn new_array(vm: &mut Vm) -> VmResult<ObjRef> {
+pub(crate) fn new_array(vm: &mut Vm) -> VmResult<ObjRef> {
     let proto = Value::object(vm.realm.array_proto);
     vm.heap.alloc_object(proto, Kind::Array).map_err(Exn::from)
 }
 
 /// Stores `value` at `index` of a new array. The element store rejects `u32::MAX`.
-fn store_element(vm: &mut Vm, array: ObjRef, index: u32, value: Value) -> VmResult<()> {
+pub(crate) fn store_element(vm: &mut Vm, array: ObjRef, index: u32, value: Value) -> VmResult<()> {
     if index == u32::MAX || !vm.heap.set_element(array, index, value)? {
         return Err(vm.throw_error(ErrorKind::Range, "Invalid array length"));
     }
@@ -2379,7 +2511,7 @@ fn enumerable_pairs(vm: &mut Vm, subject: Value, entries: bool) -> VmResult<Valu
 }
 
 /// A data descriptor for a property whose attribute bits are `attrs`.
-fn data_descriptor(value: Value, attrs: u8) -> PropertyDescriptor {
+pub(crate) fn data_descriptor(value: Value, attrs: u8) -> PropertyDescriptor {
     PropertyDescriptor {
         value: Some(value),
         writable: Some(attrs & ATTR_WRITABLE != 0),
@@ -2731,6 +2863,7 @@ fn is_constructible(native: Native) -> bool {
             | Native::SyntaxErrorCtor
             | Native::EvalErrorCtor
             | Native::URIErrorCtor
+            | Native::RegExpCtor
     )
 }
 
@@ -3959,6 +4092,55 @@ pub fn call_native(
             }
             Ok(Value::object(array))
         }
+        Native::RegExpCtor => {
+            if !construct
+                && arg(args, 1).is_undefined()
+                && crate::regexp_builtins::is_regexp(vm, arg(args, 0))?
+            {
+                return Ok(arg(args, 0));
+            }
+            let proto = vm.realm.regexp_proto;
+            crate::regexp_builtins::constructor(vm, args, proto)
+        }
+        Native::RegExpExec => crate::regexp_builtins::exec(vm, this, args),
+        Native::RegExpTest => crate::regexp_builtins::test(vm, this, args),
+        Native::RegExpToString => crate::regexp_builtins::to_string(vm, this),
+        Native::RegExpGetSource => crate::regexp_builtins::source(vm, this),
+        Native::RegExpGetFlags => crate::regexp_builtins::flags_getter(vm, this),
+        Native::RegExpGetGlobal => {
+            crate::regexp_builtins::flag_getter(vm, this, FlagName::Global, "global")
+        }
+        Native::RegExpGetIgnoreCase => {
+            crate::regexp_builtins::flag_getter(vm, this, FlagName::IgnoreCase, "ignoreCase")
+        }
+        Native::RegExpGetMultiline => {
+            crate::regexp_builtins::flag_getter(vm, this, FlagName::Multiline, "multiline")
+        }
+        Native::RegExpGetDotAll => {
+            crate::regexp_builtins::flag_getter(vm, this, FlagName::DotAll, "dotAll")
+        }
+        Native::RegExpGetUnicode => {
+            crate::regexp_builtins::flag_getter(vm, this, FlagName::Unicode, "unicode")
+        }
+        Native::RegExpGetSticky => {
+            crate::regexp_builtins::flag_getter(vm, this, FlagName::Sticky, "sticky")
+        }
+        Native::RegExpGetHasIndices => {
+            crate::regexp_builtins::flag_getter(vm, this, FlagName::HasIndices, "hasIndices")
+        }
+        Native::RegExpSymbolMatch => crate::regexp_builtins::symbol_match(vm, this, args),
+        Native::RegExpSymbolReplace => crate::regexp_builtins::symbol_replace(vm, this, args),
+        Native::RegExpSymbolSearch => crate::regexp_builtins::symbol_search(vm, this, args),
+        Native::RegExpSymbolSplit => crate::regexp_builtins::symbol_split(vm, this, args),
+        Native::StringMatch => {
+            crate::regexp_builtins::string_match_like(vm, this, args, names::MATCH, "match")
+        }
+        Native::StringSearch => {
+            crate::regexp_builtins::string_match_like(vm, this, args, names::SEARCH, "search")
+        }
+        Native::StringReplace => crate::regexp_builtins::string_replace(vm, this, args, false),
+        Native::StringReplaceAll => crate::regexp_builtins::string_replace(vm, this, args, true),
+        Native::StringSplit => crate::regexp_builtins::string_split(vm, this, args),
         Native::ObjectProtoGet => {
             if this.is_nullish() {
                 return Err(vm.throw_error(

@@ -17,6 +17,8 @@ mod json;
 mod lexer;
 mod ops;
 mod parser;
+mod regexp;
+mod regexp_builtins;
 mod string;
 mod value;
 mod vm;

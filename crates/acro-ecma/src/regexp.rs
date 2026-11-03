@@ -1,0 +1,1114 @@
+//! ECMAScript regular expressions: the pattern grammar and a backtracking matcher over UTF-16
+//! code units. In unicode mode the matcher reads code points, so a surrogate pair is one
+//! character.
+
+/// The flags of a RegExp.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Flags {
+    pub global: bool,
+    pub ignore_case: bool,
+    pub multiline: bool,
+    pub dot_all: bool,
+    pub unicode: bool,
+    pub sticky: bool,
+    pub has_indices: bool,
+}
+
+impl Flags {
+    /// Parses a flags string, or `None` for an unknown or repeated flag.
+    #[must_use]
+    pub fn parse(text: &[u16]) -> Option<Self> {
+        let mut flags = Self::default();
+        for &unit in text {
+            let slot = match u8::try_from(unit).ok()? {
+                b'g' => &mut flags.global,
+                b'i' => &mut flags.ignore_case,
+                b'm' => &mut flags.multiline,
+                b's' => &mut flags.dot_all,
+                b'u' => &mut flags.unicode,
+                b'y' => &mut flags.sticky,
+                b'd' => &mut flags.has_indices,
+                _ => return None,
+            };
+            if *slot {
+                return None;
+            }
+            *slot = true;
+        }
+        Some(flags)
+    }
+}
+
+/// One member of a character class.
+#[derive(Clone, Copy, Debug)]
+enum SetItem {
+    Range(u32, u32),
+    /// `\d`, or its complement when the flag is set.
+    Digit(bool),
+    Word(bool),
+    Space(bool),
+}
+
+#[derive(Clone, Debug)]
+struct Set {
+    negated: bool,
+    items: Vec<SetItem>,
+}
+
+#[derive(Clone, Debug)]
+enum Node {
+    Empty,
+    Char(u32),
+    Set(Set),
+    Any,
+    LineStart,
+    LineEnd,
+    WordBoundary(bool),
+    Group {
+        index: usize,
+        body: Box<Node>,
+    },
+    Look {
+        behind: bool,
+        negated: bool,
+        body: Box<Node>,
+    },
+    BackRef(usize),
+    /// A reference by name, resolved once the whole pattern is parsed.
+    NamedRef(String),
+    Seq(Vec<Node>),
+    Alt(Vec<Node>),
+    Repeat {
+        body: Box<Node>,
+        min: u32,
+        max: Option<u32>,
+        greedy: bool,
+        /// Capturing groups inside the body, which each iteration resets: `first..end`.
+        first: usize,
+        end: usize,
+    },
+}
+
+/// A pattern compiled for matching.
+#[derive(Debug)]
+pub struct Compiled {
+    root: Node,
+    pub group_count: usize,
+    /// The named groups, by name, with their group index.
+    pub names: Vec<(String, usize)>,
+    pub flags: Flags,
+}
+
+/// A successful match: the whole match and each capture, as code-unit ranges.
+pub type Captures = Vec<Option<(usize, usize)>>;
+
+/// Compiles `pattern`, given as UTF-16 units, under `flags`. An error is a message such as
+/// "Unterminated group", without the pattern.
+pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
+    let chars: Vec<u32> = if flags.unicode {
+        char::decode_utf16(pattern.iter().copied())
+            .map(|result| {
+                result.map_or_else(|error| u32::from(error.unpaired_surrogate()), u32::from)
+            })
+            .collect()
+    } else {
+        pattern.iter().map(|&unit| u32::from(unit)).collect()
+    };
+    let total_groups = count_groups(&chars);
+    let mut parser = Parser {
+        chars: &chars,
+        pos: 0,
+        unicode: flags.unicode,
+        groups: 0,
+        total_groups,
+        names: Vec::new(),
+    };
+    let root = parser.disjunction()?;
+    if parser.pos != chars.len() {
+        return Err("Unmatched ')'".to_string());
+    }
+    let mut root = root;
+    resolve_names(&mut root, &parser.names)?;
+    Ok(Compiled {
+        root,
+        group_count: parser.groups,
+        names: parser.names,
+        flags,
+    })
+}
+
+/// Counts capturing groups before parsing, so `\N` can tell a backreference from an octal escape.
+fn count_groups(chars: &[u32]) -> usize {
+    let mut count = 0;
+    let mut in_class = false;
+    let mut index = 0;
+    while index < chars.len() {
+        match chars[index] {
+            0x5C => index += 1,
+            0x5B => in_class = true,
+            0x5D => in_class = false,
+            0x28 if !in_class => {
+                let next = chars.get(index + 1).copied();
+                let named = next == Some(0x3F)
+                    && chars.get(index + 2) == Some(&0x3C)
+                    && !matches!(chars.get(index + 3), Some(&0x3D | &0x21));
+                if next != Some(0x3F) || named {
+                    count += 1;
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    count
+}
+
+fn resolve_names(node: &mut Node, names: &[(String, usize)]) -> Result<(), String> {
+    match node {
+        Node::NamedRef(name) => {
+            let index = names
+                .iter()
+                .find(|(known, _)| known == name)
+                .map(|&(_, index)| index)
+                .ok_or_else(|| "Invalid named capture referenced".to_string())?;
+            *node = Node::BackRef(index);
+            Ok(())
+        }
+        Node::Group { body, .. } | Node::Look { body, .. } | Node::Repeat { body, .. } => {
+            resolve_names(body, names)
+        }
+        Node::Seq(nodes) | Node::Alt(nodes) => {
+            for child in nodes {
+                resolve_names(child, names)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// One item of a class before it is combined into a range.
+enum ClassAtom {
+    Char(u32),
+    Item(SetItem),
+}
+
+struct Parser<'a> {
+    chars: &'a [u32],
+    pos: usize,
+    unicode: bool,
+    groups: usize,
+    total_groups: usize,
+    names: Vec<(String, usize)>,
+}
+
+impl Parser<'_> {
+    fn peek(&self) -> Option<u32> {
+        self.chars.get(self.pos).copied()
+    }
+
+    fn peek_at(&self, offset: usize) -> Option<u32> {
+        self.chars.get(self.pos + offset).copied()
+    }
+
+    fn next(&mut self) -> Option<u32> {
+        let value = self.peek();
+        if value.is_some() {
+            self.pos += 1;
+        }
+        value
+    }
+
+    fn eat(&mut self, expected: char) -> bool {
+        if self.peek() == Some(u32::from(expected)) {
+            self.pos += 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn disjunction(&mut self) -> Result<Node, String> {
+        let mut alternatives = vec![self.alternative()?];
+        while self.eat('|') {
+            alternatives.push(self.alternative()?);
+        }
+        Ok(if alternatives.len() == 1 {
+            alternatives.remove(0)
+        } else {
+            Node::Alt(alternatives)
+        })
+    }
+
+    fn alternative(&mut self) -> Result<Node, String> {
+        let mut terms = Vec::new();
+        while let Some(value) = self.peek() {
+            if value == u32::from('|') || value == u32::from(')') {
+                break;
+            }
+            terms.push(self.term()?);
+        }
+        Ok(match terms.len() {
+            0 => Node::Empty,
+            1 => terms.remove(0),
+            _ => Node::Seq(terms),
+        })
+    }
+
+    fn term(&mut self) -> Result<Node, String> {
+        let first_group = self.groups + 1;
+        let (atom, quantifiable) = match self.peek() {
+            Some(0x5E) => {
+                self.pos += 1;
+                (Node::LineStart, false)
+            }
+            Some(0x24) => {
+                self.pos += 1;
+                (Node::LineEnd, false)
+            }
+            Some(0x5C) if matches!(self.peek_at(1), Some(0x62 | 0x42)) => {
+                let negated = self.peek_at(1) == Some(0x42);
+                self.pos += 2;
+                (Node::WordBoundary(negated), false)
+            }
+            Some(0x28) if self.peek_at(1) == Some(0x3F) => {
+                let kind = self.peek_at(2);
+                let behind = kind == Some(0x3C) && matches!(self.peek_at(3), Some(0x3D | 0x21));
+                let lookahead = matches!(kind, Some(0x3D | 0x21));
+                if lookahead || behind {
+                    let negated_at = if behind { 3 } else { 2 };
+                    let negated = self.peek_at(negated_at) == Some(0x21);
+                    self.pos += if behind { 4 } else { 3 };
+                    let body = self.disjunction()?;
+                    self.expect_close()?;
+                    let node = Node::Look {
+                        behind,
+                        negated,
+                        body: Box::new(body),
+                    };
+                    // Annex B lets a lookahead take a quantifier outside unicode mode.
+                    (node, !behind && !self.unicode)
+                } else {
+                    (self.atom()?, true)
+                }
+            }
+            _ => (self.atom()?, true),
+        };
+        if !quantifiable {
+            if matches!(self.peek(), Some(0x2A | 0x2B | 0x3F)) {
+                return Err("Nothing to repeat".to_string());
+            }
+            return Ok(atom);
+        }
+        let (min, max) = match self.peek() {
+            Some(0x2A) => {
+                self.pos += 1;
+                (0, None)
+            }
+            Some(0x2B) => {
+                self.pos += 1;
+                (1, None)
+            }
+            Some(0x3F) => {
+                self.pos += 1;
+                (0, Some(1))
+            }
+            Some(0x7B) => match self.braces()? {
+                Some(bounds) => bounds,
+                None => return Ok(atom),
+            },
+            _ => return Ok(atom),
+        };
+        if let Some(max) = max {
+            if min > max {
+                return Err("numbers out of order in {} quantifier".to_string());
+            }
+        }
+        let greedy = !self.eat('?');
+        Ok(Node::Repeat {
+            body: Box::new(atom),
+            min,
+            max,
+            greedy,
+            first: first_group,
+            end: self.groups + 1,
+        })
+    }
+
+    /// Parses `{n}`, `{n,}` or `{n,m}` at the current position. Outside unicode mode a brace that
+    /// does not form a quantifier is a literal, so the result is `None` with nothing consumed.
+    fn braces(&mut self) -> Result<Option<(u32, Option<u32>)>, String> {
+        let start = self.pos;
+        self.pos += 1;
+        let min = self.number();
+        let Some(min) = min else {
+            self.pos = start;
+            return self.literal_brace();
+        };
+        let max = if self.eat(',') {
+            if self.peek() == Some(0x7D) {
+                None
+            } else {
+                match self.number() {
+                    Some(max) => Some(max),
+                    None => {
+                        self.pos = start;
+                        return self.literal_brace();
+                    }
+                }
+            }
+        } else {
+            Some(min)
+        };
+        if !self.eat('}') {
+            self.pos = start;
+            return self.literal_brace();
+        }
+        Ok(Some((min, max)))
+    }
+
+    /// Outside unicode mode `{` is a literal when no quantifier follows; in unicode mode it is an
+    /// error. Returns `None` so the caller keeps the brace as an atom on the next pass.
+    fn literal_brace(&mut self) -> Result<Option<(u32, Option<u32>)>, String> {
+        if self.unicode {
+            Err("Incomplete quantifier".to_string())
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn number(&mut self) -> Option<u32> {
+        let start = self.pos;
+        let mut value: u32 = 0;
+        while let Some(digit) = self.peek().and_then(decimal_value) {
+            value = value.saturating_mul(10).saturating_add(digit);
+            self.pos += 1;
+        }
+        (self.pos > start).then_some(value)
+    }
+
+    fn expect_close(&mut self) -> Result<(), String> {
+        if self.eat(')') {
+            Ok(())
+        } else {
+            Err("Unterminated group".to_string())
+        }
+    }
+
+    fn atom(&mut self) -> Result<Node, String> {
+        let Some(value) = self.next() else {
+            return Err("Unexpected end of pattern".to_string());
+        };
+        match char::from_u32(value).unwrap_or('\u{FFFD}') {
+            '.' => Ok(Node::Any),
+            '(' => self.group(),
+            '[' => Ok(Node::Set(self.class()?)),
+            '\\' => self.atom_escape(),
+            '*' | '+' | '?' => Err("Nothing to repeat".to_string()),
+            '{' => {
+                if self.unicode {
+                    Err("Lone quantifier brackets".to_string())
+                } else {
+                    Ok(Node::Char(value))
+                }
+            }
+            '}' | ']' if self.unicode => Err("Lone quantifier brackets".to_string()),
+            _ => Ok(Node::Char(value)),
+        }
+    }
+
+    fn group(&mut self) -> Result<Node, String> {
+        if self.eat('?') {
+            if self.eat(':') {
+                let body = self.disjunction()?;
+                self.expect_close()?;
+                return Ok(body);
+            }
+            if self.eat('<') {
+                let name = self.group_name()?;
+                self.groups += 1;
+                let index = self.groups;
+                if self.names.iter().any(|(known, _)| *known == name) {
+                    return Err("Duplicate capture group name".to_string());
+                }
+                self.names.push((name, index));
+                let body = self.disjunction()?;
+                self.expect_close()?;
+                return Ok(Node::Group {
+                    index,
+                    body: Box::new(body),
+                });
+            }
+            return Err("Invalid group".to_string());
+        }
+        self.groups += 1;
+        let index = self.groups;
+        let body = self.disjunction()?;
+        self.expect_close()?;
+        Ok(Node::Group {
+            index,
+            body: Box::new(body),
+        })
+    }
+
+    /// Reads `name>` after `(?<` or `\k<`.
+    fn group_name(&mut self) -> Result<String, String> {
+        let mut name = String::new();
+        loop {
+            let Some(value) = self.next() else {
+                return Err("Invalid capture group name".to_string());
+            };
+            if value == u32::from('>') {
+                break;
+            }
+            let Some(character) = char::from_u32(value) else {
+                return Err("Invalid capture group name".to_string());
+            };
+            let valid = if name.is_empty() {
+                character == '_' || character == '$' || character.is_alphabetic()
+            } else {
+                character == '_' || character == '$' || character.is_alphanumeric()
+            };
+            if !valid {
+                return Err("Invalid capture group name".to_string());
+            }
+            name.push(character);
+        }
+        if name.is_empty() {
+            return Err("Invalid capture group name".to_string());
+        }
+        Ok(name)
+    }
+
+    fn atom_escape(&mut self) -> Result<Node, String> {
+        let Some(value) = self.next() else {
+            return Err("\\ at end of pattern".to_string());
+        };
+        let character = char::from_u32(value).unwrap_or('\u{FFFD}');
+        match character {
+            'd' => Ok(set_of(SetItem::Digit(false))),
+            'D' => Ok(set_of(SetItem::Digit(true))),
+            'w' => Ok(set_of(SetItem::Word(false))),
+            'W' => Ok(set_of(SetItem::Word(true))),
+            's' => Ok(set_of(SetItem::Space(false))),
+            'S' => Ok(set_of(SetItem::Space(true))),
+            '1'..='9' => {
+                self.pos -= 1;
+                let start = self.pos;
+                let number = self.number().unwrap_or(0) as usize;
+                if number <= self.total_groups {
+                    return Ok(Node::BackRef(number));
+                }
+                if self.unicode {
+                    return Err("Invalid escape".to_string());
+                }
+                // Outside unicode mode an unmatched \N is an octal escape or an identity escape.
+                self.pos = start;
+                Ok(Node::Char(self.legacy_octal()))
+            }
+            'k' if self.unicode || !self.names.is_empty() || self.has_named_group() => {
+                if !self.eat('<') {
+                    return Err("Invalid named reference".to_string());
+                }
+                Ok(Node::NamedRef(self.group_name()?))
+            }
+            _ => {
+                self.pos -= 1;
+                Ok(Node::Char(self.character_escape(false)?))
+            }
+        }
+    }
+
+    fn has_named_group(&self) -> bool {
+        self.chars
+            .windows(3)
+            .any(|window| window[0] == 0x28 && window[1] == 0x3F && window[2] == 0x3C)
+    }
+
+    /// A legacy octal escape: up to three octal digits with a value of at most 0o377.
+    fn legacy_octal(&mut self) -> u32 {
+        let mut value = 0;
+        let mut digits = 0;
+        while digits < 3 {
+            let Some(digit) = self.peek().and_then(octal_value) else {
+                break;
+            };
+            if value * 8 + digit > 0o377 {
+                break;
+            }
+            value = value * 8 + digit;
+            self.pos += 1;
+            digits += 1;
+        }
+        if digits == 0 {
+            // Identity escape of an 8 or 9.
+            let value = self.next().unwrap_or(0);
+            return value;
+        }
+        value
+    }
+
+    /// A character escape, after the backslash has been consumed and `self.pos` points at its
+    /// letter. Inside a class `\b` is backspace.
+    fn character_escape(&mut self, in_class: bool) -> Result<u32, String> {
+        let Some(value) = self.next() else {
+            return Err("\\ at end of pattern".to_string());
+        };
+        let character = char::from_u32(value).unwrap_or('\u{FFFD}');
+        Ok(match character {
+            'f' => 0x0C,
+            'n' => 0x0A,
+            'r' => 0x0D,
+            't' => 0x09,
+            'v' => 0x0B,
+            'b' if in_class => 0x08,
+            '-' if in_class => u32::from('-'),
+            '0' if self.peek().and_then(decimal_value).is_none() => 0,
+            'c' => match self.peek().and_then(ascii_letter) {
+                Some(letter) => {
+                    self.pos += 1;
+                    letter % 32
+                }
+                None if self.unicode => return Err("Invalid unicode escape".to_string()),
+                None => {
+                    // Annex B reads the backslash as a literal and the `c` as its own character.
+                    self.pos -= 1;
+                    u32::from('\\')
+                }
+            },
+            'x' => match (
+                self.peek().and_then(hex_value),
+                self.peek_at(1).and_then(hex_value),
+            ) {
+                (Some(high), Some(low)) => {
+                    self.pos += 2;
+                    high * 16 + low
+                }
+                _ if self.unicode => return Err("Invalid escape".to_string()),
+                _ => u32::from('x'),
+            },
+            'u' => self.unicode_escape()?,
+            '0'..='7' if !self.unicode => {
+                self.pos -= 1;
+                self.legacy_octal()
+            }
+            _ => {
+                if self.unicode && !is_syntax_character(value) && value != u32::from('/') {
+                    return Err("Invalid escape".to_string());
+                }
+                value
+            }
+        })
+    }
+
+    fn unicode_escape(&mut self) -> Result<u32, String> {
+        if self.unicode && self.eat('{') {
+            let mut value: u32 = 0;
+            let mut digits = 0;
+            while let Some(digit) = self.peek().and_then(hex_value) {
+                value = value.saturating_mul(16).saturating_add(digit);
+                self.pos += 1;
+                digits += 1;
+            }
+            if digits == 0 || !self.eat('}') || value > 0x10FFFF {
+                return Err("Invalid Unicode escape".to_string());
+            }
+            return Ok(value);
+        }
+        let mut value = 0;
+        for offset in 0..4 {
+            match self.peek_at(offset).and_then(hex_value) {
+                Some(digit) => value = value * 16 + digit,
+                None if self.unicode => return Err("Invalid Unicode escape".to_string()),
+                None => return Ok(u32::from('u')),
+            }
+        }
+        self.pos += 4;
+        Ok(value)
+    }
+
+    fn class(&mut self) -> Result<Set, String> {
+        let negated = self.eat('^');
+        let mut items = Vec::new();
+        loop {
+            let Some(value) = self.peek() else {
+                return Err("Unterminated character class".to_string());
+            };
+            if value == u32::from(']') {
+                self.pos += 1;
+                break;
+            }
+            let first = self.class_atom()?;
+            let is_range = self.peek() == Some(u32::from('-'))
+                && self.peek_at(1).is_some_and(|next| next != u32::from(']'));
+            if !is_range {
+                push_class_atom(&mut items, first);
+                continue;
+            }
+            self.pos += 1;
+            let second = self.class_atom()?;
+            match (first, second) {
+                (ClassAtom::Char(low), ClassAtom::Char(high)) => {
+                    if low > high {
+                        return Err("Range out of order in character class".to_string());
+                    }
+                    items.push(SetItem::Range(low, high));
+                }
+                (first, second) => {
+                    if self.unicode {
+                        return Err("Invalid character class".to_string());
+                    }
+                    push_class_atom(&mut items, first);
+                    items.push(SetItem::Range(u32::from('-'), u32::from('-')));
+                    push_class_atom(&mut items, second);
+                }
+            }
+        }
+        Ok(Set { negated, items })
+    }
+
+    fn class_item(&mut self, item: SetItem) -> ClassAtom {
+        self.pos += 1;
+        ClassAtom::Item(item)
+    }
+
+    fn class_atom(&mut self) -> Result<ClassAtom, String> {
+        let Some(value) = self.next() else {
+            return Err("Unterminated character class".to_string());
+        };
+        if value != u32::from('\\') {
+            return Ok(ClassAtom::Char(value));
+        }
+        let Some(escape) = self.peek() else {
+            return Err("\\ at end of pattern".to_string());
+        };
+        let character = char::from_u32(escape).unwrap_or('\u{FFFD}');
+        // The escape letter is consumed by the arms below that read it themselves.
+        Ok(match character {
+            'd' => self.class_item(SetItem::Digit(false)),
+            'D' => self.class_item(SetItem::Digit(true)),
+            'w' => self.class_item(SetItem::Word(false)),
+            'W' => self.class_item(SetItem::Word(true)),
+            's' => self.class_item(SetItem::Space(false)),
+            'S' => self.class_item(SetItem::Space(true)),
+            '0'..='7' if !self.unicode => ClassAtom::Char(self.legacy_octal()),
+            _ => ClassAtom::Char(self.character_escape(true)?),
+        })
+    }
+}
+
+fn set_of(item: SetItem) -> Node {
+    Node::Set(Set {
+        negated: false,
+        items: vec![item],
+    })
+}
+
+fn push_class_atom(items: &mut Vec<SetItem>, atom: ClassAtom) {
+    match atom {
+        ClassAtom::Char(value) => items.push(SetItem::Range(value, value)),
+        ClassAtom::Item(item) => items.push(item),
+    }
+}
+
+fn decimal_value(value: u32) -> Option<u32> {
+    char::from_u32(value)?.to_digit(10)
+}
+
+fn octal_value(value: u32) -> Option<u32> {
+    char::from_u32(value)?.to_digit(8)
+}
+
+fn hex_value(value: u32) -> Option<u32> {
+    char::from_u32(value)?.to_digit(16)
+}
+
+fn ascii_letter(value: u32) -> Option<u32> {
+    let character = char::from_u32(value)?;
+    character
+        .is_ascii_alphabetic()
+        .then_some(u32::from(character) & 0x7F)
+}
+
+fn is_syntax_character(value: u32) -> bool {
+    char::from_u32(value).is_some_and(|character| "^$\\.*+?()[]{}|".contains(character))
+}
+
+/// Whether a code unit or code point is a line terminator.
+#[must_use]
+pub fn is_line_terminator(value: u32) -> bool {
+    matches!(value, 0x0A | 0x0D | 0x2028 | 0x2029)
+}
+
+/// Whether a code unit or code point is a WhiteSpace or LineTerminator character.
+#[must_use]
+pub fn is_space(value: u32) -> bool {
+    matches!(
+        value,
+        0x09 | 0x0A | 0x0B | 0x0C | 0x0D | 0x20 | 0xA0 | 0x1680 | 0x2000
+            ..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF
+    )
+}
+
+fn is_word(value: u32) -> bool {
+    matches!(value, 0x30..=0x39 | 0x41..=0x5A | 0x61..=0x7A | 0x5F)
+}
+
+/// The canonical form of a character for case-insensitive comparison: its upper case when that
+/// is a single character.
+fn canonicalize(value: u32, unicode: bool) -> u32 {
+    let Some(character) = char::from_u32(value) else {
+        return value;
+    };
+    if unicode {
+        let mut lower = character.to_lowercase();
+        if let (Some(mapped), None) = (lower.next(), lower.next()) {
+            return u32::from(mapped);
+        }
+        return value;
+    }
+    let mut upper = character.to_uppercase();
+    match (upper.next(), upper.next()) {
+        // A non-ASCII character never folds to ASCII outside unicode mode.
+        (Some(mapped), None) if !(value >= 0x80 && u32::from(mapped) < 0x80) => u32::from(mapped),
+        _ => value,
+    }
+}
+
+/// The matcher state for one attempt at a match.
+struct Matcher<'a> {
+    input: &'a [u16],
+    flags: Flags,
+    caps: Captures,
+    depth: usize,
+}
+
+/// A recursion limit beyond which an attempt fails, which keeps long inputs from exhausting the
+/// native stack.
+const MAX_DEPTH: usize = 8_000;
+
+impl Matcher<'_> {
+    /// The character at `pos` and the number of units it spans.
+    fn read(&self, pos: usize) -> Option<(u32, usize)> {
+        let first = u32::from(*self.input.get(pos)?);
+        if self.flags.unicode && (0xD800..0xDC00).contains(&first) {
+            if let Some(&low) = self.input.get(pos + 1) {
+                let low = u32::from(low);
+                if (0xDC00..0xE000).contains(&low) {
+                    return Some((0x10000 + ((first - 0xD800) << 10) + (low - 0xDC00), 2));
+                }
+            }
+        }
+        Some((first, 1))
+    }
+
+    /// The character that ends just before `pos`.
+    fn read_before(&self, pos: usize) -> Option<u32> {
+        if pos == 0 {
+            return None;
+        }
+        let last = u32::from(self.input[pos - 1]);
+        if self.flags.unicode && (0xDC00..0xE000).contains(&last) && pos >= 2 {
+            let high = u32::from(self.input[pos - 2]);
+            if (0xD800..0xDC00).contains(&high) {
+                return Some(0x10000 + ((high - 0xD800) << 10) + (last - 0xDC00));
+            }
+        }
+        Some(last)
+    }
+
+    fn same_char(&self, left: u32, right: u32) -> bool {
+        if left == right {
+            return true;
+        }
+        self.flags.ignore_case
+            && canonicalize(left, self.flags.unicode) == canonicalize(right, self.flags.unicode)
+    }
+
+    fn set_matches(&self, set: &Set, value: u32) -> bool {
+        let direct = set.items.iter().any(|item| item_matches(*item, value));
+        let folded = self.flags.ignore_case
+            && char::from_u32(value).is_some_and(|character| {
+                let mut found = false;
+                for variant in character.to_lowercase().chain(character.to_uppercase()) {
+                    if set
+                        .items
+                        .iter()
+                        .any(|item| item_matches(*item, u32::from(variant)))
+                    {
+                        found = true;
+                    }
+                }
+                found
+            });
+        (direct || folded) != set.negated
+    }
+
+    /// Matches `node` at `pos`, then calls `next` with the end position. A `false` from `next`
+    /// backtracks into `node`.
+    fn matches(
+        &mut self,
+        node: &Node,
+        pos: usize,
+        next: &mut dyn FnMut(&mut Self, usize) -> bool,
+    ) -> bool {
+        if self.depth >= MAX_DEPTH {
+            return false;
+        }
+        self.depth += 1;
+        let result = self.matches_inner(node, pos, next);
+        self.depth -= 1;
+        result
+    }
+
+    fn matches_inner(
+        &mut self,
+        node: &Node,
+        pos: usize,
+        next: &mut dyn FnMut(&mut Self, usize) -> bool,
+    ) -> bool {
+        match node {
+            Node::Empty => next(self, pos),
+            Node::Char(expected) => match self.read(pos) {
+                Some((value, width)) if self.same_char(value, *expected) => next(self, pos + width),
+                _ => false,
+            },
+            Node::Any => match self.read(pos) {
+                Some((value, width)) if self.flags.dot_all || !is_line_terminator(value) => {
+                    next(self, pos + width)
+                }
+                _ => false,
+            },
+            Node::Set(set) => match self.read(pos) {
+                Some((value, width)) if self.set_matches(set, value) => next(self, pos + width),
+                _ => false,
+            },
+            Node::LineStart => {
+                let at_start = pos == 0
+                    || (self.flags.multiline
+                        && self.read_before(pos).is_some_and(is_line_terminator));
+                at_start && next(self, pos)
+            }
+            Node::LineEnd => {
+                let at_end = pos == self.input.len()
+                    || (self.flags.multiline
+                        && self
+                            .read(pos)
+                            .is_some_and(|(value, _)| is_line_terminator(value)));
+                at_end && next(self, pos)
+            }
+            Node::WordBoundary(negated) => {
+                let before = self.read_before(pos).is_some_and(is_word);
+                let after = self.read(pos).is_some_and(|(value, _)| is_word(value));
+                ((before != after) != *negated) && next(self, pos)
+            }
+            Node::Group { index, body } => {
+                let index = *index;
+                self.matches(body, pos, &mut |matcher, end| {
+                    let saved = matcher.caps[index];
+                    matcher.caps[index] = Some((pos, end));
+                    if next(matcher, end) {
+                        return true;
+                    }
+                    matcher.caps[index] = saved;
+                    false
+                })
+            }
+            Node::Look {
+                behind,
+                negated,
+                body,
+            } => self.look(*behind, *negated, body, pos, next),
+            Node::BackRef(index) => {
+                let Some((start, end)) = self.caps.get(*index).copied().flatten() else {
+                    return next(self, pos);
+                };
+                let length = end - start;
+                if pos + length > self.input.len() {
+                    return false;
+                }
+                let matched = (0..length).all(|offset| {
+                    self.same_char(
+                        u32::from(self.input[start + offset]),
+                        u32::from(self.input[pos + offset]),
+                    )
+                });
+                matched && next(self, pos + length)
+            }
+            // References are resolved by `compile`.
+            Node::NamedRef(_) => false,
+            Node::Seq(nodes) => self.sequence(nodes, pos, next),
+            Node::Alt(alternatives) => {
+                for alternative in alternatives {
+                    if self.matches(alternative, pos, next) {
+                        return true;
+                    }
+                }
+                false
+            }
+            Node::Repeat {
+                body,
+                min,
+                max,
+                greedy,
+                first,
+                end,
+            } => self.repeat(
+                body,
+                RepeatBounds {
+                    min: *min,
+                    max: *max,
+                    greedy: *greedy,
+                    groups: *first..*end,
+                },
+                0,
+                pos,
+                next,
+            ),
+        }
+    }
+
+    fn sequence(
+        &mut self,
+        nodes: &[Node],
+        pos: usize,
+        next: &mut dyn FnMut(&mut Self, usize) -> bool,
+    ) -> bool {
+        match nodes.split_first() {
+            None => next(self, pos),
+            Some((first, rest)) => self.matches(first, pos, &mut |matcher, end| {
+                matcher.sequence(rest, end, next)
+            }),
+        }
+    }
+
+    fn look(
+        &mut self,
+        behind: bool,
+        negated: bool,
+        body: &Node,
+        pos: usize,
+        next: &mut dyn FnMut(&mut Self, usize) -> bool,
+    ) -> bool {
+        let saved = self.caps.clone();
+        let found = if behind {
+            (0..=pos)
+                .rev()
+                .any(|start| self.matches(body, start, &mut |_, end| end == pos))
+        } else {
+            self.matches(body, pos, &mut |_, _| true)
+        };
+        if negated {
+            self.caps = saved;
+            return !found && next(self, pos);
+        }
+        if !found {
+            self.caps = saved;
+            return false;
+        }
+        if next(self, pos) {
+            return true;
+        }
+        self.caps = saved;
+        false
+    }
+
+    fn repeat(
+        &mut self,
+        body: &Node,
+        bounds: RepeatBounds,
+        count: u32,
+        pos: usize,
+        next: &mut dyn FnMut(&mut Self, usize) -> bool,
+    ) -> bool {
+        let may_stop = count >= bounds.min;
+        let may_more = match bounds.max {
+            Some(max) => count < max,
+            None => true,
+        };
+        if !may_more {
+            return next(self, pos);
+        }
+        let try_iteration = |matcher: &mut Self, next: &mut dyn FnMut(&mut Self, usize) -> bool| {
+            // Each iteration starts with its own captures, and an empty iteration after the
+            // minimum is refused so the loop cannot spin.
+            let saved: Vec<Option<(usize, usize)>> = matcher.caps[bounds.groups.clone()].to_vec();
+            for slot in &mut matcher.caps[bounds.groups.clone()] {
+                *slot = None;
+            }
+            let matched = matcher.matches(body, pos, &mut |inner, end| {
+                if end == pos && may_stop {
+                    return false;
+                }
+                inner.repeat(body, bounds.clone(), count + 1, end, next)
+            });
+            if !matched {
+                matcher.caps[bounds.groups.clone()].copy_from_slice(&saved);
+            }
+            matched
+        };
+        if bounds.greedy {
+            if try_iteration(self, next) {
+                return true;
+            }
+            may_stop && next(self, pos)
+        } else {
+            if may_stop && next(self, pos) {
+                return true;
+            }
+            try_iteration(self, next)
+        }
+    }
+}
+
+#[derive(Clone)]
+struct RepeatBounds {
+    min: u32,
+    max: Option<u32>,
+    greedy: bool,
+    groups: std::ops::Range<usize>,
+}
+
+fn item_matches(item: SetItem, value: u32) -> bool {
+    match item {
+        SetItem::Range(low, high) => (low..=high).contains(&value),
+        SetItem::Digit(negated) => ((0x30..=0x39).contains(&value)) != negated,
+        SetItem::Word(negated) => is_word(value) != negated,
+        SetItem::Space(negated) => is_space(value) != negated,
+    }
+}
+
+impl Compiled {
+    /// Finds the first match at or after `start`, or only at `start` when `sticky`.
+    #[must_use]
+    pub fn exec(&self, input: &[u16], start: usize, sticky: bool) -> Option<Captures> {
+        let mut matcher = Matcher {
+            input,
+            flags: self.flags,
+            caps: vec![None; self.group_count + 1],
+            depth: 0,
+        };
+        let mut pos = start;
+        while pos <= input.len() {
+            for slot in &mut matcher.caps {
+                *slot = None;
+            }
+            let root = &self.root;
+            let found = matcher.matches(root, pos, &mut |inner, end| {
+                inner.caps[0] = Some((pos, end));
+                true
+            });
+            if found {
+                return Some(matcher.caps);
+            }
+            if sticky {
+                return None;
+            }
+            pos += match matcher.read(pos) {
+                Some((_, width)) => width,
+                None => 1,
+            };
+        }
+        None
+    }
+}

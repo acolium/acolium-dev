@@ -304,6 +304,10 @@ pub enum Kind {
     /// `callee` are ordinary properties.
     Arguments,
     /// A String, Number or Boolean wrapper object, whose `value` is the primitive it wraps.
+    /// A RegExp object, whose compiled pattern is entry `index` of the VM's RegExp table.
+    RegExp {
+        index: u32,
+    },
     /// A String, Number, Boolean or Symbol wrapper. The primitive is stored as two halves of its
     /// bits, which keeps `Kind` at twelve bytes; use `Kind::wrapper` and `wrapped_value`.
     Wrapper {
