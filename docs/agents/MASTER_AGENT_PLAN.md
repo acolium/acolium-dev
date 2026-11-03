@@ -224,6 +224,16 @@ Use only when runtime/build tooling is unavailable and the change can genuinely 
 
 If only Level C proof is available for executable code, keep the change narrow and record that compile/runtime verification remains outstanding.
 
+### macOS GPU test startup
+
+On Apple silicon macOS, if `acro-gpu-wgpu` tests stall before listing or running tests, AppKit may be scanning a crowded Cargo executable directory. The opt-in runner documented in `README.md` isolates only `acro_gpu_wgpu-*` executables in a temporary directory and leaves other executables on their original path. For example, run the full local gate from the repository root with:
+
+```sh
+CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$PWD/scripts/macos-gpu-test-runner.sh" ./scripts/check-local.sh
+```
+
+The runner changes the GPU executable's path and falls back to the original path if isolation fails. Check whether a test depends on its executable or bundle path, and preserve any required custom Cargo runner. This workaround does not replace workspace, example, documentation, Clippy or rendering checks; report the checks and environment actually used. Do not delete build artifacts merely to address this delay.
+
 ### Required before/after checklist
 
 For each significant change, ask:

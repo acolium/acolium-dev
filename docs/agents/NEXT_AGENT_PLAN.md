@@ -1,5 +1,9 @@
 # Next Agent Plan
 
+## Agent guidance — 2026-11-03
+
+Updated `MASTER_AGENT_PLAN.md` with the opt-in Apple silicon macOS GPU-test runner command for the full local gate, its executable-path and custom-runner limitations, and the requirement to retain the applicable checks. The preceding implementation was committed as `2abfbe69315f837919307d1b1095ed997bd01a64` (`test: avoid macOS GPU test startup scan`); its measured results and verification are recorded below. The previously uncommitted CSS and unrelated work remain in place. This documentation-only session did not rerun tests, Clippy or rendering; `git diff --check` and the no-CI guard were run for the documentation change. Stop reason: the requested agent guidance is current. Next, inspect and resume the separately pending CSS composition work described below, preserving public APIs and bounded resource contracts. Keep external-page scripts and hosted CI disabled; do not push or create a PR without explicit authorization.
+
 ## macOS GPU test startup — 2026-11-03
 
 The previously interrupted GPU suite was delayed before the test harness, not by a known hanging test. A macOS process sample showed AppKit's main-bundle initialization scanning the executable directory via `readdir`; the Cargo `target/debug/deps` wildcard exceeded the shell argument limit. On this machine, the unchanged 47-test GPU binary took 98.10 seconds on the first observed run and 19.35 seconds on a warm repeat from that directory, versus 5.42 seconds through a temporary hard link. These are single, uncontrolled observations. The machine also had approximately 18 GiB swap in use; its contribution was not isolated.
