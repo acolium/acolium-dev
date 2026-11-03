@@ -253,13 +253,13 @@ fn guarded(run: impl FnOnce() -> Outcome) -> Outcome {
 fn describe(outcome: &Outcome) -> String {
     match outcome {
         Ok(()) => "completed".into(),
-        Err(name) => name.chars().take(80).collect(),
+        Err(name) => name.chars().take(400).collect(),
     }
 }
 
 fn verdict(expected: Option<&str>, outcome: &Outcome) -> bool {
     match (expected, outcome) {
-        (Some(kind), Err(observed)) => observed == kind,
+        (Some(kind), Err(observed)) => observed.split(": ").next() == Some(kind),
         (Some(_), Ok(())) => false,
         (None, outcome) => outcome.is_ok(),
     }
@@ -388,7 +388,7 @@ fn acro_error(error: &EvalError) -> String {
                 source.message, source.line, source.column
             ),
         },
-        EvalError::Thrown { name, .. } => name.clone(),
+        EvalError::Thrown { name, message } => format!("{name}: {message}"),
         other => format!("{other:?}").chars().take(60).collect(),
     }
 }
@@ -420,7 +420,13 @@ fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error) -> String {
         rquickjs::Error::Exception => ctx
             .catch()
             .as_object()
-            .and_then(|object| object.get::<_, String>("name").ok())
+            .map(|object| {
+                let name = object
+                    .get::<_, String>("name")
+                    .unwrap_or_else(|_| "UnknownThrow".into());
+                let message = object.get::<_, String>("message").unwrap_or_default();
+                format!("{name}: {message}")
+            })
             .unwrap_or_else(|| "UnknownThrow".into()),
         other => format!("oracle {other}"),
     }

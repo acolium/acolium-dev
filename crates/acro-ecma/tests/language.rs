@@ -100,6 +100,30 @@ fn switch_scopes_its_bindings_and_routes_jumps() {
 }
 
 #[test]
+fn math_functions_follow_ieee_and_int32_rules() {
+    assert_eq!(
+        text(
+            "[Math.hypot(3, 4), Math.hypot(), Math.hypot(NaN, Infinity), Math.hypot(-0, 0)].join()"
+        ),
+        "5,0,Infinity,0"
+    );
+    assert_eq!(
+        text(
+            "[Math.clz32(0), Math.clz32(1), Math.clz32(-1), Math.imul(0xffffffff, 5), Math.imul(3, 4)].join()"
+        ),
+        "32,31,0,-5,12"
+    );
+    assert_eq!(
+        text("[Math.fround(5.5), Math.fround(5.05) === 5.05, Math.fround(NaN)].join()"),
+        "5.5,false,NaN"
+    );
+    assert_eq!(
+        text("[Math.atan2(0, -0), Math.cbrt(27), Math.log2(8), Math.log10(1000)].join()"),
+        "3.141592653589793,3,3,3"
+    );
+}
+
+#[test]
 fn switch_rejects_continue_outside_a_loop() {
     for source in [
         "switch (1) { case 1: continue; }",

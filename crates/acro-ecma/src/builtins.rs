@@ -65,9 +65,31 @@ enum Native {
     FunctionApply,
     ObjectHasOwn,
     ObjectIs,
+    MathAcos,
+    MathAcosh,
+    MathAsin,
+    MathAsinh,
+    MathAtan,
+    MathAtanh,
+    MathAtan2,
+    MathCbrt,
+    MathCos,
+    MathCosh,
+    MathExpm1,
+    MathLog1p,
+    MathLog2,
+    MathLog10,
+    MathSin,
+    MathSinh,
+    MathTan,
+    MathTanh,
+    MathHypot,
+    MathFround,
+    MathImul,
+    MathClz32,
 }
 
-const ALL: [Native; 56] = [
+const ALL: [Native; 78] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -124,6 +146,28 @@ const ALL: [Native; 56] = [
     Native::FunctionApply,
     Native::ObjectHasOwn,
     Native::ObjectIs,
+    Native::MathAcos,
+    Native::MathAcosh,
+    Native::MathAsin,
+    Native::MathAsinh,
+    Native::MathAtan,
+    Native::MathAtanh,
+    Native::MathAtan2,
+    Native::MathCbrt,
+    Native::MathCos,
+    Native::MathCosh,
+    Native::MathExpm1,
+    Native::MathLog1p,
+    Native::MathLog2,
+    Native::MathLog10,
+    Native::MathSin,
+    Native::MathSinh,
+    Native::MathTan,
+    Native::MathTanh,
+    Native::MathHypot,
+    Native::MathFround,
+    Native::MathImul,
+    Native::MathClz32,
 ];
 
 const _: () = {
@@ -295,6 +339,28 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         ("sign", Native::MathSign),
         ("log", Native::MathLog),
         ("exp", Native::MathExp),
+        ("acos", Native::MathAcos),
+        ("acosh", Native::MathAcosh),
+        ("asin", Native::MathAsin),
+        ("asinh", Native::MathAsinh),
+        ("atan", Native::MathAtan),
+        ("atanh", Native::MathAtanh),
+        ("atan2", Native::MathAtan2),
+        ("cbrt", Native::MathCbrt),
+        ("cos", Native::MathCos),
+        ("cosh", Native::MathCosh),
+        ("expm1", Native::MathExpm1),
+        ("log1p", Native::MathLog1p),
+        ("log2", Native::MathLog2),
+        ("log10", Native::MathLog10),
+        ("sin", Native::MathSin),
+        ("sinh", Native::MathSinh),
+        ("tan", Native::MathTan),
+        ("tanh", Native::MathTanh),
+        ("hypot", Native::MathHypot),
+        ("fround", Native::MathFround),
+        ("imul", Native::MathImul),
+        ("clz32", Native::MathClz32),
     ] {
         b.method(math, name, id)?;
     }
@@ -1160,6 +1226,68 @@ pub fn call_native(
         }
         Native::MathLog => Ok(Value::number(number_arg(vm, args, 0)?.ln())),
         Native::MathExp => Ok(Value::number(number_arg(vm, args, 0)?.exp())),
+        Native::MathAcos => Ok(Value::number(number_arg(vm, args, 0)?.acos())),
+        Native::MathAcosh => Ok(Value::number(number_arg(vm, args, 0)?.acosh())),
+        Native::MathAsin => Ok(Value::number(number_arg(vm, args, 0)?.asin())),
+        Native::MathAsinh => Ok(Value::number(number_arg(vm, args, 0)?.asinh())),
+        Native::MathAtan => Ok(Value::number(number_arg(vm, args, 0)?.atan())),
+        Native::MathAtanh => Ok(Value::number(number_arg(vm, args, 0)?.atanh())),
+        Native::MathAtan2 => {
+            let y = number_arg(vm, args, 0)?;
+            let x = number_arg(vm, args, 1)?;
+            Ok(Value::number(y.atan2(x)))
+        }
+        Native::MathCbrt => Ok(Value::number(number_arg(vm, args, 0)?.cbrt())),
+        Native::MathCos => Ok(Value::number(number_arg(vm, args, 0)?.cos())),
+        Native::MathCosh => Ok(Value::number(number_arg(vm, args, 0)?.cosh())),
+        Native::MathExpm1 => Ok(Value::number(number_arg(vm, args, 0)?.exp_m1())),
+        Native::MathLog1p => Ok(Value::number(number_arg(vm, args, 0)?.ln_1p())),
+        Native::MathLog2 => Ok(Value::number(number_arg(vm, args, 0)?.log2())),
+        Native::MathLog10 => Ok(Value::number(number_arg(vm, args, 0)?.log10())),
+        Native::MathSin => Ok(Value::number(number_arg(vm, args, 0)?.sin())),
+        Native::MathSinh => Ok(Value::number(number_arg(vm, args, 0)?.sinh())),
+        Native::MathTan => Ok(Value::number(number_arg(vm, args, 0)?.tan())),
+        Native::MathTanh => Ok(Value::number(number_arg(vm, args, 0)?.tanh())),
+        Native::MathHypot => {
+            // Every argument is coerced, in order, before any special case applies.
+            let mut values = Vec::new();
+            values
+                .try_reserve_exact(args.len())
+                .map_err(|_| Exn::OutOfMemory)?;
+            for index in 0..args.len() {
+                values.push(number_arg(vm, args, index)?);
+            }
+            if values.iter().any(|value| value.is_infinite()) {
+                return Ok(Value::number(f64::INFINITY));
+            }
+            if values.iter().any(|value| value.is_nan()) {
+                return Ok(Value::number(f64::NAN));
+            }
+            let largest = values
+                .iter()
+                .fold(0.0_f64, |acc, value| acc.max(value.abs()));
+            if largest == 0.0 {
+                return Ok(Value::number(0.0));
+            }
+            let scaled: f64 = values
+                .iter()
+                .map(|value| {
+                    let ratio = value / largest;
+                    ratio * ratio
+                })
+                .sum();
+            Ok(Value::number(scaled.sqrt() * largest))
+        }
+        Native::MathFround => Ok(Value::number(f64::from(number_arg(vm, args, 0)? as f32))),
+        Native::MathImul => {
+            let left = crate::string::to_int32(number_arg(vm, args, 0)?);
+            let right = crate::string::to_int32(number_arg(vm, args, 1)?);
+            Ok(Value::number(f64::from(left.wrapping_mul(right))))
+        }
+        Native::MathClz32 => {
+            let bits = crate::string::to_uint32(number_arg(vm, args, 0)?);
+            Ok(Value::number(f64::from(bits.leading_zeros())))
+        }
     }
 }
 

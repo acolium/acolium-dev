@@ -179,6 +179,10 @@ const PROGRAMS: &[&str] = &[
     "var out; let x = 'outer'; switch (1) { case 1: let x = 'inner'; out = x; } out + x",
     "let n = 0; for (let i = 0; i < 3; i++) { switch (i) { case 1: continue; } n += 10; } n",
     "switch (1) { case 0: let y; case 1: y; }",
+    "[Math.hypot(3, 4), Math.hypot(), Math.hypot(NaN, Infinity), Math.hypot(-0, 0)].join()",
+    "[Math.clz32(0), Math.clz32(1), Math.clz32(-1), Math.imul(0xffffffff, 5), Math.imul(3, 4)].join()",
+    "[Math.fround(5.5), Math.fround(5.05) === 5.05, Math.fround(NaN)].join()",
+    "[Math.atan2(0, -0), Math.cbrt(27), Math.log2(8), Math.log10(1000)].join()",
 ];
 
 #[test]
