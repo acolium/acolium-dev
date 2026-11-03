@@ -124,6 +124,86 @@ fn math_functions_follow_ieee_and_int32_rules() {
 }
 
 #[test]
+fn bound_functions_prepend_arguments_and_fix_this() {
+    assert_eq!(
+        text("function f(a, b) { return this.x + a + b; } f.bind({x: 1}, 2)(3)"),
+        "6"
+    );
+    assert_eq!(
+        text("var g = Function.prototype.call.bind(Array.prototype.join); g([1, 2], '-')"),
+        "1-2"
+    );
+    assert_eq!(
+        text("function h() { return typeof this; } typeof h.bind(1)"),
+        "function"
+    );
+    assert_eq!(
+        text("var b = (function () { return 1; }).bind(); typeof Function + ':' + b()"),
+        "function:1"
+    );
+    assert_eq!(
+        thrown("var B = (function () {}).bind(null); new B()").0,
+        "TypeError"
+    );
+    assert_eq!(thrown("Function.prototype.bind.call({})").0, "TypeError");
+}
+
+#[test]
+fn for_in_visits_enumerable_keys_once_and_skips_deleted_ones() {
+    assert_eq!(
+        text("var out = ''; for (var k in {a: 1, b: 2}) { out += k; } out"),
+        "ab"
+    );
+    assert_eq!(
+        text("var out = ''; var o = {x: 1, y: 2}; for (let k in o) { out += k + o[k]; } out"),
+        "x1y2"
+    );
+    assert_eq!(
+        text(
+            "var out = ''; var p = {}; Object.defineProperty(p, 'h', {value: 1}); p.v = 2; for (var k in p) { out += k; } out"
+        ),
+        "v"
+    );
+    assert_eq!(
+        text(
+            "function F() {} F.prototype.inh = 1; var f = new F(); f.own = 2; var out = ''; for (var k in f) { out += k; } out"
+        ),
+        "owninh"
+    );
+    assert_eq!(
+        text(
+            "var out = ''; var o = {a: 1, b: 2, c: 3}; for (var k in o) { if (k === 'a') { delete o.b; } out += k; } out"
+        ),
+        "ac"
+    );
+    assert_eq!(
+        text("var out = ''; for (var i in [7, 8]) { out += i; } out"),
+        "01"
+    );
+    assert_eq!(
+        text("var n = 0; for (var k in null) { n++; } for (var k in undefined) { n++; } n"),
+        "0"
+    );
+    assert_eq!(text("var last; for (last in {p: 1, q: 2}) {} last"), "q");
+    assert_eq!(text("var o = {}; for (o.k in {m: 1}) {} o.k"), "m");
+    assert_eq!(text("var a = []; for (a[0] in {z: 1}) {} a[0]"), "z");
+    assert_eq!(
+        text("var out = ''; for (var k in {a: 1}) { for (var j in {b: 1}) { out += k + j; } } out"),
+        "ab"
+    );
+    assert_eq!(
+        text(
+            "var out = ''; for (var k in {a: 1, b: 2, c: 3}) { if (k === 'b') { continue; } if (k === 'c') { break; } out += k; } out"
+        ),
+        "a"
+    );
+    assert_eq!(
+        text("var out = ''; for (let k in {a: 1}) { out += k; } out"),
+        "a"
+    );
+}
+
+#[test]
 fn property_attributes_control_delete_and_reflection() {
     assert_eq!(
         text("var o = {a: 1, b: 2}; delete o.a; Object.keys(o).join()"),

@@ -293,7 +293,9 @@ impl Runtime {
         }
         if let Some(object) = value.as_object() {
             return match self.vm.heap.object(object).map(|record| record.kind) {
-                Ok(Kind::Closure { .. } | Kind::Native(_)) => Completion::Function,
+                Ok(Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. }) => {
+                    Completion::Function
+                }
                 _ => Completion::Object,
             };
         }

@@ -5,7 +5,7 @@ use crate::heap::{
     ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Atom, Fault,
     Heap, Kind, NO_OBJECT, names,
 };
-use crate::string::{JsStr, number_to_string, parse_array_index, string_to_number};
+use crate::string::{IdMap, JsStr, number_to_string, parse_array_index, string_to_number};
 use crate::value::{ObjRef, StrRef, Value};
 use crate::vm::{ADD_TRANSITION, ErrorKind, Exn, Ic, Vm, VmResult};
 
@@ -108,9 +108,12 @@ impl Vm {
 
     pub fn is_callable(&self, value: Value) -> bool {
         value.as_object().is_some_and(|object| {
-            self.heap
-                .object(object)
-                .is_ok_and(|record| matches!(record.kind, Kind::Closure { .. } | Kind::Native(_)))
+            self.heap.object(object).is_ok_and(|record| {
+                matches!(
+                    record.kind,
+                    Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. }
+                )
+            })
         })
     }
 
@@ -481,10 +484,19 @@ impl Vm {
             let proto = self
                 .heap
                 .alloc_object(Value::object(self.realm.object_proto), Kind::Ordinary)?;
-            self.heap
-                .add_property(proto, names::CONSTRUCTOR, Value::object(handle))?;
-            self.heap
-                .add_property(handle, names::PROTOTYPE, Value::object(proto))?;
+            // A function's `prototype` is writable only, and its `constructor` is not enumerable.
+            self.heap.add_property_with(
+                proto,
+                names::CONSTRUCTOR,
+                Value::object(handle),
+                ATTR_WRITABLE | ATTR_CONFIGURABLE,
+            )?;
+            self.heap.add_property_with(
+                handle,
+                names::PROTOTYPE,
+                Value::object(proto),
+                ATTR_WRITABLE,
+            )?;
             return Ok(Some(Value::object(proto)));
         }
         Ok(None)
@@ -805,6 +817,25 @@ impl Vm {
         Ok(())
     }
 
+    /// The target, bound `this` and bound arguments stored in a bound function's data array.
+    pub fn bound_parts(&mut self, data: u32) -> VmResult<(Value, Value, Vec<Value>)> {
+        let record = *self.heap.object(ObjRef(data))?;
+        let length = Heap::element_len(&record);
+        let target = self.heap.element(&record, 0)?.unwrap_or(Value::UNDEFINED);
+        let bound_this = self.heap.element(&record, 1)?.unwrap_or(Value::UNDEFINED);
+        let mut args = Vec::new();
+        args.try_reserve_exact(length.saturating_sub(2) as usize)
+            .map_err(|_| Exn::OutOfMemory)?;
+        for index in 2..length {
+            args.push(
+                self.heap
+                    .element(&record, index)?
+                    .unwrap_or(Value::UNDEFINED),
+            );
+        }
+        Ok((target, bound_this, args))
+    }
+
     /// Own property keys in specification order: element indices ascending, then named keys in
     /// insertion order. Each key carries its attribute bits; elements are always default.
     pub fn own_property_keys(&mut self, target: ObjRef) -> VmResult<Vec<(Key, u8)>> {
@@ -1102,6 +1133,83 @@ impl Vm {
                 self.delete_named(object, atom)
             }
             Key::Absent => Ok(true),
+        }
+    }
+
+    /// Builds the state of a `for`-`in` loop over `object`: the object at index 0, then its
+    /// enumerable string keys in reverse order, so that removing the last element yields the
+    /// next key. A key that an own property shadows is skipped on the prototypes, whether or not
+    /// the shadowing property is enumerable.
+    pub fn for_in_start(&mut self, object: Value) -> VmResult<Value> {
+        let proto = Value::object(self.realm.array_proto);
+        let state = self.heap.alloc_object(proto, Kind::Array)?;
+        if !self.heap.set_element(state, 0, object)? {
+            return Err(Exn::Internal("for-in state"));
+        }
+        let mut keys: Vec<Value> = Vec::new();
+        let mut seen: IdMap<Atom, ()> = IdMap::default();
+        let mut current = object.as_object();
+        for _ in 0..MAX_PROTO_DEPTH {
+            let Some(handle) = current else {
+                break;
+            };
+            let record = *self.heap.object(handle)?;
+            for (key, attrs) in self.own_property_keys(handle)? {
+                let atom = match key {
+                    Key::Atom(atom) => atom,
+                    Key::Index(index) => self
+                        .index_atom(index, true)?
+                        .ok_or(Exn::Internal("index atom"))?,
+                    Key::Absent => continue,
+                };
+                if seen.contains_key(&atom) {
+                    continue;
+                }
+                seen.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                seen.insert(atom, ());
+                if attrs & ATTR_ENUMERABLE == 0 {
+                    continue;
+                }
+                let text = match key {
+                    Key::Index(index) => index.to_string(),
+                    _ => self.atom_text(atom),
+                };
+                let value = self.alloc_string_value(JsStr::from_str_lossless(&text))?;
+                keys.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                keys.push(value);
+            }
+            current = record.proto.as_object();
+        }
+        for (offset, key) in keys.into_iter().rev().enumerate() {
+            let index = u32::try_from(offset + 1).map_err(|_| Exn::OutOfMemory)?;
+            if !self.heap.set_element(state, index, key)? {
+                return Err(Exn::OutOfMemory);
+            }
+        }
+        Ok(Value::object(state))
+    }
+
+    /// The next key of a `for`-`in` state whose object still has that property, or `None` when
+    /// no key remains. A key deleted before its turn is skipped.
+    pub fn for_in_next(&mut self, state: Value) -> VmResult<Option<Value>> {
+        let Some(array) = state.as_object() else {
+            return Ok(None);
+        };
+        loop {
+            let record = *self.heap.object(array)?;
+            let length = Heap::element_len(&record);
+            if length <= 1 {
+                return Ok(None);
+            }
+            let key = self
+                .heap
+                .element(&record, length - 1)?
+                .unwrap_or(Value::UNDEFINED);
+            let object = self.heap.element(&record, 0)?.unwrap_or(Value::UNDEFINED);
+            self.heap.truncate_elements(array, length - 1)?;
+            if self.has_property_op(key, object)?.as_bool() == Some(true) {
+                return Ok(Some(key));
+            }
         }
     }
 

@@ -810,6 +810,14 @@ impl Vm {
                 self.native_depth -= 1;
                 result
             }
+            Kind::Bound { data } => {
+                let (target, bound_this, mut bound_args) = self.bound_parts(data)?;
+                bound_args
+                    .try_reserve(args.len())
+                    .map_err(|_| Exn::OutOfMemory)?;
+                bound_args.extend_from_slice(args);
+                self.call_value(target, bound_this, &bound_args)
+            }
             _ => Err(self.throw_error(ErrorKind::Type, "value is not a function")),
         }
     }
@@ -1343,6 +1351,18 @@ impl Vm {
                     let global = self.realm.global;
                     acc = Value::bool(tri!(self.delete_named(global, atom)));
                 }
+                Instr::ForInStart => {
+                    save_pc!();
+                    acc = tri!(self.for_in_start(acc));
+                }
+                Instr::ForInNext { state, exit } => {
+                    save_pc!();
+                    let state = tri!(self.reg(base, state));
+                    match tri!(self.for_in_next(state)) {
+                        Some(key) => acc = key,
+                        None => pc = exit as usize,
+                    }
+                }
                 Instr::SetKeyed { obj, key } => {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));
@@ -1462,6 +1482,24 @@ impl Vm {
         };
         let kind = self.heap.object(object)?.kind;
         match kind {
+            Kind::Bound { data } => {
+                if construct {
+                    return Err(
+                        self.throw_error(ErrorKind::Type, "bound functions cannot be constructed")
+                    );
+                }
+                let (target, bound_this, mut args) = self.bound_parts(data)?;
+                args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+                for index in 0..argc {
+                    args.push(
+                        self.stack
+                            .get(window + 1 + index)
+                            .copied()
+                            .unwrap_or(Value::UNDEFINED),
+                    );
+                }
+                self.call_value(target, bound_this, &args).map(Some)
+            }
             Kind::Closure { code, env } => {
                 let mut new_object = Value::UNDEFINED;
                 if construct {

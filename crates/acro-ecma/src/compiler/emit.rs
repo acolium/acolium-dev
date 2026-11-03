@@ -7,8 +7,8 @@ use super::{
     captured_names, collect_var_names, too_large,
 };
 use crate::ast::{
-    BinOp, DeclKind, Declarator, Expr, ForInit, FunctionNode, LogicOp, Name, Pos, PropKey, Stmt,
-    SwitchStmt, UnaryOp,
+    BinOp, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, FunctionNode, LogicOp,
+    Name, Pos, PropKey, Stmt, SwitchStmt, UnaryOp,
 };
 use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg};
 use crate::error::{SourceError, SourceErrorKind};
@@ -313,6 +313,7 @@ impl Compiler<'_> {
             }
             Stmt::Try(node) => self.try_catch(&node.block, node.param.as_ref(), &node.handler),
             Stmt::Switch(node) => self.switch(node),
+            Stmt::ForIn(node) => self.for_in(node),
             Stmt::Function(_) | Stmt::Empty => Ok(()),
             Stmt::Labeled(name, body) => {
                 self.f().pending_labels.push(Rc::clone(name));
@@ -381,6 +382,86 @@ impl Compiler<'_> {
             context.breaks.push(at);
         } else {
             context.continues.push(at);
+        }
+        Ok(())
+    }
+
+    /// `for (target in object)`. The keys are snapshotted when the loop starts, and a key that
+    /// is deleted before its turn is skipped. A `let` or `const` binding is one scope for the
+    /// whole loop, so closures in the body share it, unlike the per-iteration spec binding.
+    fn for_in(&mut self, node: &ForInStmt) -> CResult<()> {
+        let mark = self.f().next_reg;
+        self.expr(&node.object)?;
+        self.emit(Instr::ForInStart);
+        let state = self.temp(ORIGIN)?;
+        self.emit(Instr::Star(state));
+        let mut decls = Vec::new();
+        if let ForInTarget::Decl(kind @ (DeclKind::Let | DeclKind::Const), name, pos) = &node.target
+        {
+            let binding = if *kind == DeclKind::Let {
+                BindingKind::Let
+            } else {
+                BindingKind::Const
+            };
+            decls.push(Decl::new(Rc::clone(name), binding, *pos, Source::Fresh));
+        }
+        let scoped = !decls.is_empty();
+        if scoped {
+            self.open_scope(decls, ORIGIN)?;
+        }
+        let start = self.pc();
+        let exit = self.emit(Instr::ForInNext { state, exit: 0 });
+        self.bind_for_in_target(&node.target)?;
+        self.push_jump_context(true);
+        self.stmt(&node.body)?;
+        self.emit(Instr::Loop(start));
+        let end = self.pc();
+        self.patch(exit, end);
+        self.pop_jump_context(start, end);
+        if scoped {
+            self.close_scope();
+        }
+        self.release(mark);
+        Ok(())
+    }
+
+    /// Stores the key in the accumulator into the target of a `for`-`in` loop. The key is kept
+    /// in a register while the target's object and key expressions are evaluated.
+    fn bind_for_in_target(&mut self, target: &ForInTarget) -> CResult<()> {
+        match target {
+            ForInTarget::Decl(_, name, pos) => self.store_name(name, *pos, true)?,
+            ForInTarget::Target(Expr::Ident(name, pos)) => self.store_name(name, *pos, false)?,
+            ForInTarget::Target(Expr::Member(object, name)) => {
+                let mark = self.f().next_reg;
+                let key = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(key));
+                let obj = self.temp(ORIGIN)?;
+                self.expr(object)?;
+                self.emit(Instr::Star(obj));
+                self.emit(Instr::Ldar(key));
+                let name = self.name_slot(name, ORIGIN)?;
+                let ic = self.ic(ORIGIN)?;
+                self.emit(Instr::SetNamed { obj, name, ic });
+                self.release(mark);
+            }
+            ForInTarget::Target(Expr::Index(object, index)) => {
+                let mark = self.f().next_reg;
+                let key = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(key));
+                let obj = self.temp(ORIGIN)?;
+                self.expr(object)?;
+                self.emit(Instr::Star(obj));
+                let index_reg = self.temp(ORIGIN)?;
+                self.expr(index)?;
+                self.emit(Instr::Star(index_reg));
+                self.emit(Instr::Ldar(key));
+                self.emit(Instr::SetKeyed {
+                    obj,
+                    key: index_reg,
+                });
+                self.release(mark);
+            }
+            ForInTarget::Target(_) => return Err(syntax("invalid assignment target", ORIGIN)),
         }
         Ok(())
     }

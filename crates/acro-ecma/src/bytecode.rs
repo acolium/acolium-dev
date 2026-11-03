@@ -54,6 +54,14 @@ pub enum Instr {
     DeleteGlobal {
         name: u16,
     },
+    /// Turns the object in the accumulator into a `for`-`in` state, which the accumulator receives.
+    ForInStart,
+    /// Stores the next key of the state in the register into the accumulator. When no key
+    /// remains, jumps to `exit`.
+    ForInNext {
+        state: Reg,
+        exit: u32,
+    },
     StaGlobal {
         name: u16,
         ic: u16,

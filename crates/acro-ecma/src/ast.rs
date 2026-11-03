@@ -269,6 +269,7 @@ pub enum Stmt {
     While(Expr, Box<Stmt>),
     DoWhile(Box<Stmt>, Expr),
     For(Box<ForStmt>),
+    ForIn(Box<ForInStmt>),
     Return(Option<Expr>),
     Break(Option<Name>, Pos),
     Continue(Option<Name>, Pos),
@@ -278,6 +279,23 @@ pub enum Stmt {
     Function(Rc<FunctionNode>),
     Labeled(Name, Box<Stmt>),
     Empty,
+}
+
+/// What each key of a `for`-`in` loop is stored into.
+#[derive(Debug)]
+pub enum ForInTarget {
+    /// A `var`, `let` or `const` binding, which is initialized with each key.
+    Decl(DeclKind, Name, Pos),
+    /// An identifier or a member expression, assigned with each key.
+    Target(Expr),
+}
+
+/// The rare large statements are boxed so they do not widen every `Stmt`.
+#[derive(Debug)]
+pub struct ForInStmt {
+    pub target: ForInTarget,
+    pub object: Expr,
+    pub body: Stmt,
 }
 
 /// The rare large statements are boxed so they do not widen every `Stmt`.

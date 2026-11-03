@@ -9,7 +9,9 @@ use std::collections::HashSet;
 use std::hash::BuildHasherDefault;
 use std::rc::Rc;
 
-use crate::ast::{DeclKind, Expr, ForInit, ForStmt, FunctionNode, Name, Pos, Stmt, TryStmt};
+use crate::ast::{
+    DeclKind, Expr, ForInTarget, ForInit, ForStmt, FunctionNode, Name, Pos, Stmt, TryStmt,
+};
 use crate::bytecode::{CodeTemplate, Constant, Handler, Instr, Reg};
 use crate::error::{InterruptReason, SourceError, SourceErrorKind};
 use crate::heap::{Atom, AtomTable};
@@ -70,6 +72,12 @@ fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
             for case in &node.cases {
                 collect_var_names(&case.body, out);
             }
+        }
+        Stmt::ForIn(node) => {
+            if let ForInTarget::Decl(DeclKind::Var, name, pos) = &node.target {
+                out.push((Rc::clone(name), *pos));
+            }
+            collect_var_names_stmt(&node.body, out);
         }
         _ => {}
     }
@@ -218,6 +226,22 @@ impl FreeNames<'_> {
                 }
                 self.scopes.pop();
             }
+            Stmt::ForIn(node) => {
+                self.expr(&node.object);
+                let names = match &node.target {
+                    ForInTarget::Decl(DeclKind::Let | DeclKind::Const, name, _) => {
+                        vec![Rc::clone(name)]
+                    }
+                    ForInTarget::Decl(..) => Vec::new(),
+                    ForInTarget::Target(target) => {
+                        self.expr(target);
+                        Vec::new()
+                    }
+                };
+                self.scopes.push(names);
+                self.stmt(&node.body);
+                self.scopes.pop();
+            }
             Stmt::Function(function) => self.function(function),
             Stmt::Labeled(_, body) => self.stmt(body),
             Stmt::Break(..) | Stmt::Continue(..) | Stmt::Empty => {}
@@ -337,6 +361,13 @@ fn captured_names(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) -> Nam
                 Stmt::Try(node) => {
                     node.block.iter().for_each(|s| self.stmt(s));
                     node.handler.iter().for_each(|s| self.stmt(s));
+                }
+                Stmt::ForIn(node) => {
+                    self.expr(&node.object);
+                    if let ForInTarget::Target(target) = &node.target {
+                        self.expr(target);
+                    }
+                    self.stmt(&node.body);
                 }
                 Stmt::Switch(node) => {
                     self.expr(&node.discriminant);
@@ -676,6 +707,10 @@ impl Compiler<'_> {
             Some(Instr::JumpIfTrue(_)) => Instr::JumpIfTrue(target),
             Some(Instr::JumpIfFalse(_)) => Instr::JumpIfFalse(target),
             Some(Instr::JumpIfNotNullish(_)) => Instr::JumpIfNotNullish(target),
+            Some(Instr::ForInNext { state, .. }) => Instr::ForInNext {
+                state,
+                exit: target,
+            },
             Some(Instr::JumpUnlessCompare { op, reg, .. }) => {
                 Instr::JumpUnlessCompare { op, reg, target }
             }

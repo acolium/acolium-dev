@@ -204,6 +204,11 @@ pub enum Kind {
         get: u32,
         set: u32,
     },
+    /// A bound function. `data` is an internal array holding the target, the bound `this` and
+    /// the bound arguments, in that order.
+    Bound {
+        data: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1437,6 +1442,14 @@ impl Heap {
             }
             mark(object.proto, &mut stack, &mut object_live, &mut string_live);
             match object.kind {
+                Kind::Bound { data } => {
+                    mark(
+                        Value::object(ObjRef(data)),
+                        &mut stack,
+                        &mut object_live,
+                        &mut string_live,
+                    );
+                }
                 Kind::Accessor { get, set } => {
                     for target in [get, set] {
                         if target != NO_OBJECT {
@@ -1559,6 +1572,9 @@ impl Heap {
                 Kind::Accessor { get, set } => Kind::Accessor {
                     get: forward_object(get),
                     set: forward_object(set),
+                },
+                Kind::Bound { data } => Kind::Bound {
+                    data: forward_object(data),
                 },
                 other => other,
             };

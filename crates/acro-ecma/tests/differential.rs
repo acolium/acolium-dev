@@ -193,6 +193,10 @@ const PROGRAMS: &[&str] = &[
     "var d = Object.getOwnPropertyDescriptor({x: 1}, 'x'); [d.value, d.writable, d.enumerable, d.configurable].join()",
     "var o = {}; for (var i = 0; i < 70; i++) { o['p' + i] = i; } delete o.p5; Object.keys(o)[4]",
     "var o = {a: 1, b: 2, c: 3}; delete o.b; o.b = 9; Object.keys(o).join()",
+    "var out = ''; for (var k in {a: 1, b: 2}) { out += k; } out",
+    "var out = ''; var o = {a: 1, b: 2, c: 3}; for (var k in o) { if (k === 'a') { delete o.b; } out += k; } out",
+    "var out = ''; for (var i in [7, 8]) { out += i; } out",
+    "var out = ''; for (var k in {a: 1, b: 2, c: 3}) { if (k === 'b') { continue; } if (k === 'c') { break; } out += k; } out",
 ];
 
 #[test]

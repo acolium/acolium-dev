@@ -106,9 +106,11 @@ enum Native {
     ObjectGetOwnPropertyDescriptor,
     ObjectDefineProperty,
     ObjectPropertyIsEnumerable,
+    FunctionCtor,
+    FunctionBind,
 }
 
-const ALL: [Native; 94] = [
+const ALL: [Native; 96] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -203,6 +205,8 @@ const ALL: [Native; 94] = [
     Native::ObjectGetOwnPropertyDescriptor,
     Native::ObjectDefineProperty,
     Native::ObjectPropertyIsEnumerable,
+    Native::FunctionCtor,
+    Native::FunctionBind,
 ];
 
 const _: () = {
@@ -332,6 +336,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     )?;
     b.method(function_proto, "call", Native::FunctionCall)?;
     b.method(function_proto, "apply", Native::FunctionApply)?;
+    b.method(function_proto, "bind", Native::FunctionBind)?;
+    b.constructor(global, "Function", Native::FunctionCtor, function_proto)?;
 
     let array_ctor = b.constructor(global, "Array", Native::ArrayCtor, array_proto)?;
     b.method(array_ctor, "isArray", Native::ArrayIsArray)?;
@@ -525,7 +531,7 @@ fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
     } else if let Some(object) = this.as_object() {
         match vm.heap.object(object)?.kind {
             Kind::Array => "[object Array]",
-            Kind::Closure { .. } | Kind::Native(_) => "[object Function]",
+            Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => "[object Function]",
             _ => "[object Object]",
         }
     } else {
@@ -1862,6 +1868,35 @@ pub fn call_native(
             Ok(Value::bool(
                 found.is_some_and(|desc| desc.enumerable == Some(true)),
             ))
+        }
+        Native::FunctionCtor => {
+            Err(vm.throw_error(ErrorKind::Type, "the Function constructor is not supported"))
+        }
+        Native::FunctionBind => {
+            let Some(target) = this.as_object() else {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Function.prototype.bind called on non-function",
+                ));
+            };
+            if !vm.is_callable(this) {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Function.prototype.bind called on non-function",
+                ));
+            }
+            // A bound function inherits the prototype of its target.
+            let proto = vm.heap.object(target)?.proto;
+            let data = new_array(vm)?;
+            store_element(vm, data, 0, this)?;
+            store_element(vm, data, 1, arg(args, 0))?;
+            for (offset, &value) in args.iter().skip(1).enumerate() {
+                let index = u32::try_from(offset + 2)
+                    .map_err(|_| vm.throw_error(ErrorKind::Range, "Invalid array length"))?;
+                store_element(vm, data, index, value)?;
+            }
+            let bound = vm.heap.alloc_object(proto, Kind::Bound { data: data.0 })?;
+            Ok(Value::object(bound))
         }
     }
 }

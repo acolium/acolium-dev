@@ -7,8 +7,8 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use crate::ast::{
-    BinOp, CallExpr, DeclKind, Declarator, Expr, ForInit, ForStmt, FunctionNode, LogicOp, Name,
-    Pos, PropKey, Stmt, SwitchCase, SwitchStmt, TryStmt, UnaryOp,
+    BinOp, CallExpr, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, ForStmt,
+    FunctionNode, LogicOp, Name, Pos, PropKey, Stmt, SwitchCase, SwitchStmt, TryStmt, UnaryOp,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, Tok, Token};
@@ -629,7 +629,19 @@ impl<'a> Parser<'a> {
                     _ => DeclKind::Const,
                 };
                 let declarators = self.declarators(kind, false)?;
-                if self.at_kw(Kw::In) || self.at(&Tok::Ident("of".into())) {
+                if self.at_kw(Kw::In) {
+                    let [declarator] = declarators.as_slice() else {
+                        return Err(self.syntax("a for-in loop declares exactly one binding"));
+                    };
+                    if declarator.init.is_some() {
+                        return Err(self.unsupported("initialized for-in bindings"));
+                    }
+                    let target =
+                        ForInTarget::Decl(kind, Rc::clone(&declarator.name), declarator.pos);
+                    self.advance();
+                    return self.for_in_rest(target);
+                }
+                if self.at(&Tok::Ident("of".into())) {
                     return Err(self.unsupported("for-in and for-of loops"));
                 }
                 if kind == DeclKind::Const && declarators.iter().any(|d| d.init.is_none()) {
@@ -639,7 +651,14 @@ impl<'a> Parser<'a> {
             }
             _ => {
                 let expr = self.expression(false)?;
-                if self.at_kw(Kw::In) || self.at(&Tok::Ident("of".into())) {
+                if self.at_kw(Kw::In) {
+                    if !is_assignment_target(&expr) {
+                        return Err(self.syntax("invalid for-in target"));
+                    }
+                    self.advance();
+                    return self.for_in_rest(ForInTarget::Target(expr));
+                }
+                if self.at(&Tok::Ident("of".into())) {
                     return Err(self.unsupported("for-in and for-of loops"));
                 }
                 Some(ForInit::Expr(expr))
@@ -663,6 +682,18 @@ impl<'a> Parser<'a> {
             init,
             test,
             update,
+            body,
+        })))
+    }
+
+    /// The object and body of a `for`-`in` loop, after its target and the `in` keyword.
+    fn for_in_rest(&mut self, target: ForInTarget) -> PResult<Stmt> {
+        let object = self.expression(true)?;
+        self.expect_punct(P::RParen, "expected ')' after for-in object")?;
+        let body = self.loop_body()?;
+        Ok(Stmt::ForIn(Box::new(ForInStmt {
+            target,
+            object,
             body,
         })))
     }
@@ -1371,6 +1402,29 @@ mod tests {
             let error = parse(source).expect_err(source);
             assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}");
         }
+    }
+
+    #[test]
+    fn for_in_loops_parse_with_declared_or_assigned_targets() {
+        for source in [
+            "for (var k in o) {}",
+            "for (let k in o) {}",
+            "for (const k in o) {}",
+            "for (k in o) {}",
+            "for (o.k in p) {}",
+            "for (a[0] in p) {}",
+            "for (k in o, p) {}",
+        ] {
+            parse(source).expect(source);
+        }
+        for source in ["for (var a, b in o) {}", "for (1 in o) {}"] {
+            let error = parse(source).expect_err(source);
+            assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}");
+        }
+        let error = parse("for (var k = 1 in o) {}").expect_err("initialized binding");
+        assert_eq!(error.kind, SourceErrorKind::Unsupported);
+        let error = parse("for (x of y) {}").expect_err("for-of");
+        assert_eq!(error.kind, SourceErrorKind::Unsupported);
     }
 
     #[test]
