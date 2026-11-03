@@ -319,6 +319,159 @@ const _: () = {
     }
 };
 
+/// The `length` of a built-in function, as ECMA-262 specifies it.
+fn native_length(native: Native) -> u8 {
+    match native {
+        Native::Noop
+        | Native::ObjectToString
+        | Native::ObjectValueOf
+        | Native::ErrorToString
+        | Native::ArrayToString
+        | Native::ArrayPop
+        | Native::ArrayShift
+        | Native::ArrayReverse
+        | Native::ArrayFlat
+        | Native::ArrayToReversed
+        | Native::ArrayOf
+        | Native::ObjectToLocaleString
+        | Native::BooleanToString
+        | Native::BooleanValueOf
+        | Native::StringToString
+        | Native::StringTrim
+        | Native::StringTrimStart
+        | Native::StringTrimEnd
+        | Native::StringToLowerCase
+        | Native::StringToUpperCase
+        | Native::StringIsWellFormed
+        | Native::StringToWellFormed
+        | Native::NumberValueOf => 0,
+        Native::StringSlice
+        | Native::ObjectHasOwn
+        | Native::ObjectIs
+        | Native::MathMax
+        | Native::MathMin
+        | Native::MathPow
+        | Native::FunctionApply
+        | Native::MathAtan2
+        | Native::MathHypot
+        | Native::MathImul
+        | Native::ArraySlice
+        | Native::ObjectGetOwnPropertyDescriptor
+        | Native::ObjectCreate
+        | Native::ObjectSetPrototypeOf
+        | Native::ObjectDefineProperties
+        | Native::ObjectAssign
+        | Native::StringSubstring
+        | Native::StringSubstr
+        | Native::ArraySplice
+        | Native::ArrayCopyWithin
+        | Native::ArrayToSpliced
+        | Native::ArrayWith => 2,
+        Native::ObjectDefineProperty => 3,
+        Native::ObjectCtor
+        | Native::ObjectHasOwnProperty
+        | Native::ArrayCtor
+        | Native::ArrayPush
+        | Native::ArrayJoin
+        | Native::ArrayIndexOf
+        | Native::FunctionCall
+        | Native::ErrorCtor
+        | Native::TypeErrorCtor
+        | Native::RangeErrorCtor
+        | Native::ReferenceErrorCtor
+        | Native::SyntaxErrorCtor
+        | Native::EvalErrorCtor
+        | Native::URIErrorCtor
+        | Native::StringCtor
+        | Native::StringCharCodeAt
+        | Native::StringIndexOf
+        | Native::NumberCtor
+        | Native::IsNaN
+        | Native::MathFloor
+        | Native::MathCeil
+        | Native::MathAbs
+        | Native::MathSqrt
+        | Native::MathRound
+        | Native::ArrayIsArray
+        | Native::ArrayIncludes
+        | Native::ArrayAt
+        | Native::StringIncludes
+        | Native::StringStartsWith
+        | Native::StringEndsWith
+        | Native::StringRepeat
+        | Native::NumberIsFinite
+        | Native::NumberIsNaN
+        | Native::NumberIsInteger
+        | Native::NumberIsSafeInteger
+        | Native::MathTrunc
+        | Native::MathSign
+        | Native::MathLog
+        | Native::MathExp
+        | Native::BooleanCtor
+        | Native::GlobalIsFinite
+        | Native::StringFromCharCode
+        | Native::StringFromCodePoint
+        | Native::StringCodePointAt
+        | Native::StringAt
+        | Native::MathAcos
+        | Native::MathAcosh
+        | Native::MathAsin
+        | Native::MathAsinh
+        | Native::MathAtan
+        | Native::MathAtanh
+        | Native::MathCbrt
+        | Native::MathCos
+        | Native::MathCosh
+        | Native::MathExpm1
+        | Native::MathLog1p
+        | Native::MathLog2
+        | Native::MathLog10
+        | Native::MathSin
+        | Native::MathSinh
+        | Native::MathTan
+        | Native::MathTanh
+        | Native::MathFround
+        | Native::MathClz32
+        | Native::ArrayConcat
+        | Native::ArrayLastIndexOf
+        | Native::ArrayFind
+        | Native::ArrayFindIndex
+        | Native::ArrayFindLast
+        | Native::ArrayFindLastIndex
+        | Native::ArrayFill
+        | Native::ObjectIsPrototypeOf
+        | Native::ObjectKeys
+        | Native::ObjectGetOwnPropertyNames
+        | Native::ObjectPropertyIsEnumerable
+        | Native::FunctionCtor
+        | Native::FunctionBind
+        | Native::ObjectGetPrototypeOf
+        | Native::ObjectGetOwnPropertyDescriptors
+        | Native::ObjectValues
+        | Native::ObjectEntries
+        | Native::StringCharAt
+        | Native::StringConcat
+        | Native::StringLastIndexOf
+        | Native::StringPadStart
+        | Native::StringPadEnd
+        | Native::StringLocaleCompare
+        | Native::NumberToString
+        | Native::NumberToFixed
+        | Native::ArrayForEach
+        | Native::ArrayMap
+        | Native::ArrayFilter
+        | Native::ArraySome
+        | Native::ArrayEvery
+        | Native::ArrayReduce
+        | Native::ArrayReduceRight
+        | Native::ArrayUnshift
+        | Native::ArraySort
+        | Native::ArrayFlatMap
+        | Native::ArrayFrom
+        | Native::ArrayToSorted => 1,
+    }
+}
+
 struct Builder<'h> {
     heap: &'h mut Heap,
     function_proto: ObjRef,
@@ -359,7 +512,27 @@ impl Builder<'_> {
     fn method(&mut self, target: ObjRef, name: &str, id: Native) -> Result<ObjRef, Fault> {
         let function = self.native(id)?;
         self.define(target, name, Value::object(function))?;
+        self.function_properties(function, name, native_length(id))?;
         Ok(function)
+    }
+
+    /// The `length` and `name` own properties of a built-in function: read-only and not
+    /// enumerable, but configurable. They are defined in that order.
+    fn function_properties(
+        &mut self,
+        function: ObjRef,
+        name: &str,
+        length: u8,
+    ) -> Result<(), Fault> {
+        self.define_with(
+            function,
+            "length",
+            Value::number(f64::from(length)),
+            ATTR_CONFIGURABLE,
+        )?;
+        let name = self.string(name)?;
+        self.define_with(function, "name", name, ATTR_CONFIGURABLE)?;
+        Ok(())
     }
 
     fn string(&mut self, text: &str) -> Result<Value, Fault> {

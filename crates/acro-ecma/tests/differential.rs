@@ -207,6 +207,8 @@ const PROGRAMS: &[&str] = &[
     "String(Number.POSITIVE_INFINITY) + ' ' + Number.MIN_VALUE + ' ' + Number.EPSILON + ' ' + Number.NaN",
     "var a = [1, 2, 3, 4, 5]; a.copyWithin(1, 0, 3); a.splice(1, 2, 'x'); a.reverse(); a.shift(); a.unshift(0, 9); a.sort(); a.join()",
     "var o = {length: 3, 0: 'c', 2: 'a'}; Array.prototype.sort.call(o); Array.prototype.push.call(o, 'z') + ' ' + o[0] + o[1] + o[2] + o[3]",
+    "Math.abs.length + ' ' + Math.max.length + ' ' + Math.abs.name + ' ' + Array.prototype.push.name + ' ' + Object.getOwnPropertyNames(Math.abs).join()",
+    "[1, [2, [3]]].flat(Infinity).join() + ' ' + [1, 2].flatMap(x => [x, x * 10]).join() + ' ' + Array.from({length: 2}, (v, i) => i * 5).join()",
 ];
 
 #[test]

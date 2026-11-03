@@ -1606,6 +1606,36 @@ fn array_flat_from_and_copy_methods() {
 }
 
 #[test]
+fn builtin_function_name_and_length() {
+    assert_eq!(
+        text("Math.abs.length + ' ' + Math.max.length + ' ' + Math.abs.name"),
+        "1 2 abs"
+    );
+    assert_eq!(
+        text("Array.prototype.push.name + ' ' + Array.prototype.forEach.length"),
+        "push 1"
+    );
+    assert_eq!(
+        text("Object.defineProperty.length + ' ' + Number.name"),
+        "3 Number"
+    );
+    assert_eq!(
+        text("Object.getOwnPropertyNames(Math.abs).join()"),
+        "length,name"
+    );
+    assert_eq!(
+        text(
+            "var d = Object.getOwnPropertyDescriptor(Math.abs, 'name'); d.writable + ' ' + d.enumerable + ' ' + d.configurable"
+        ),
+        "false false true"
+    );
+    assert_eq!(
+        text("Object.keys(Math.abs).length + ' ' + Object.keys(Math).length"),
+        "0 0"
+    );
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",
