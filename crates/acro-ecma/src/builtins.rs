@@ -1,6 +1,7 @@
 //! Realm creation and the staged built-in library.
 
 use crate::heap::{Fault, Heap, Kind, names};
+use crate::ops::Key;
 use crate::string::{JsStr, number_to_string};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Realm, Vm, VmResult};
@@ -315,10 +316,24 @@ pub fn call_native(
         }
         Native::ObjectValueOf => Ok(this),
         Native::ObjectHasOwnProperty => {
+            // ECMA-262 converts the key before converting the receiver.
             let key = vm.property_key(arg(args, 0), false)?;
+            if this.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object.prototype.hasOwnProperty called on null or undefined",
+                ));
+            }
             match this.as_object() {
                 Some(object) => Ok(Value::bool(vm.has_own(object, key)?)),
-                None => Ok(Value::FALSE),
+                // A string's wrapper owns its index properties and `length`.
+                None => Ok(Value::bool(match (this.as_string(), key) {
+                    (Some(string), Key::Index(index)) => {
+                        (index as usize) < vm.heap.string_len(string)?
+                    }
+                    (Some(_), Key::Atom(names::LENGTH)) => true,
+                    _ => false,
+                })),
             }
         }
         Native::ArrayCtor => {

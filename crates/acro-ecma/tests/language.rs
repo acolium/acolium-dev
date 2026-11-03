@@ -382,6 +382,35 @@ fn instruction_budget_interrupts_and_runtime_recovers() {
 }
 
 #[test]
+fn has_own_property_on_primitive_receivers() {
+    assert_eq!(
+        text("Object.prototype.hasOwnProperty.call('abc', '1')"),
+        "true"
+    );
+    assert_eq!(
+        text("Object.prototype.hasOwnProperty.call('abc', 'length')"),
+        "true"
+    );
+    assert_eq!(
+        text("Object.prototype.hasOwnProperty.call('abc', '3')"),
+        "false"
+    );
+    assert_eq!(
+        text("Object.prototype.hasOwnProperty.call(5, 'x')"),
+        "false"
+    );
+    let (name, _) = thrown("Object.prototype.hasOwnProperty.call(null, 'x')");
+    assert_eq!(name, "TypeError");
+    let (name, _) = thrown("Object.prototype.hasOwnProperty.call(undefined, 'x')");
+    assert_eq!(name, "TypeError");
+    // The key is converted before the receiver is checked.
+    let (name, message) = thrown(
+        "Object.prototype.hasOwnProperty.call(null, { toString() { throw new RangeError('key'); } })",
+    );
+    assert_eq!((name.as_str(), message.as_str()), ("RangeError", "key"));
+}
+
+#[test]
 fn array_index_of_honors_from_index() {
     assert_eq!(text("[1, 2, 1].indexOf(1, 1)"), "2");
     assert_eq!(text("[1, 2, 1].indexOf(1, -1)"), "2");
