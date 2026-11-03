@@ -142,7 +142,10 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         heap,
         function_proto,
     };
-    let array_proto = b.object(object_proto)?;
+    // Array.prototype is itself an array exotic object with length zero.
+    let array_proto = b
+        .heap
+        .alloc_object(Value::object(object_proto), Kind::Array)?;
     let string_proto = b.object(object_proto)?;
     let error_proto = b.object(object_proto)?;
     let type_error_proto = b.object(error_proto)?;

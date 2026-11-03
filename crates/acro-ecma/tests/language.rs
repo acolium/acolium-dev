@@ -382,6 +382,17 @@ fn instruction_budget_interrupts_and_runtime_recovers() {
 }
 
 #[test]
+fn array_prototype_is_an_empty_array() {
+    assert_eq!(text("Array.prototype.length"), "0");
+    assert_eq!(
+        text("Object.prototype.toString.call(Array.prototype)"),
+        "[object Array]"
+    );
+    // instanceof checks the prototype chain, which does not include the object itself.
+    assert_eq!(text("Array.prototype instanceof Array"), "false");
+}
+
+#[test]
 fn lexical_declarations_require_statement_lists() {
     for source in [
         "if (true) let x = 1;",
