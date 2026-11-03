@@ -105,6 +105,10 @@ mod macos {
             false
         }
 
+        fn text_input_is_editable(&self) -> bool {
+            false
+        }
+
         /// Identifies the focused writable page text control for a pending paste.
         fn paste_target_token(&self) -> Option<PasteTargetToken> {
             None
@@ -242,6 +246,17 @@ mod macos {
                 self.advance_input_revision();
             }
             self.submit_text_commit(window, text, false);
+        }
+
+        fn submit_keyboard_text(&mut self, window: WindowId, text: &str) {
+            if self.pressed_modifiers.command_or_control
+                || text.is_empty()
+                || text.chars().any(char::is_control)
+                || (text == " " && !self.handler.text_input_is_editable())
+            {
+                return;
+            }
+            self.submit_ime_commit(window, text);
         }
 
         fn submit_clipboard_paste(&mut self, window: WindowId) -> bool {
@@ -518,6 +533,7 @@ mod macos {
                 WindowEvent::KeyboardInput { event, .. }
                     if event.state == ElementState::Pressed =>
                 {
+                    let text = event.text.as_deref();
                     let key = map_key(
                         event.physical_key,
                         self.pressed_modifiers.command_or_control,
@@ -533,6 +549,9 @@ mod macos {
                         if key == KeyboardKey::Paste {
                             let _ = self.submit_clipboard_paste(acro_window);
                         }
+                    }
+                    if let Some(text) = text {
+                        self.submit_keyboard_text(acro_window, text);
                     }
                 }
                 WindowEvent::KeyboardInput { event, .. }
@@ -1148,6 +1167,7 @@ mod macos {
         #[derive(Default)]
         struct InputRecorder {
             ime_allowed: bool,
+            editable_text: bool,
             paste_target: Option<PasteTargetToken>,
             events: Vec<PlatformEvent>,
         }
@@ -1163,6 +1183,10 @@ mod macos {
 
             fn text_input_allowed(&self) -> bool {
                 self.ime_allowed
+            }
+
+            fn text_input_is_editable(&self) -> bool {
+                self.editable_text
             }
 
             fn paste_target_token(&self) -> Option<PasteTargetToken> {
@@ -1772,6 +1796,92 @@ mod macos {
                 joined.push_str(chunk.as_str());
             }
             assert_eq!(joined, text);
+        }
+
+        #[test]
+        fn ordinary_keyboard_text_reaches_editable_controls_without_treating_shortcuts_as_text() {
+            let window = WindowId::new(7);
+            let mut handler = InputRecorder {
+                ime_allowed: true,
+                editable_text: true,
+                ..InputRecorder::default()
+            };
+            let mut application = NativeApplication {
+                handler: &mut handler,
+                window: None,
+                pending_resize: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: true,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 41,
+                input_revision: 0,
+                primary_pointer_down: false,
+                clipboard_paste_worker: None,
+            };
+
+            application.submit_keyboard_text(window, "hello ");
+            assert_eq!(application.input_revision, 1);
+            drop(application);
+            assert!(matches!(
+                handler.events.as_slice(),
+                [PlatformEvent::TextInput { text, commit_id: 41, .. }]
+                    if text.as_str() == "hello "
+            ));
+
+            let mut application = NativeApplication {
+                handler: &mut handler,
+                window: None,
+                pending_resize: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: true,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 42,
+                input_revision: 1,
+                primary_pointer_down: false,
+                clipboard_paste_worker: None,
+            };
+            application.pressed_modifiers.update(false, true, false);
+            application.submit_keyboard_text(window, "c");
+            application.submit_keyboard_text(window, "\r");
+            assert_eq!(application.input_revision, 1);
+            drop(application);
+            assert_eq!(handler.events.len(), 1);
+        }
+
+        #[test]
+        fn keyboard_space_does_not_typeahead_a_collapsed_select() {
+            let window = WindowId::new(7);
+            let mut handler = InputRecorder {
+                ime_allowed: true,
+                ..InputRecorder::default()
+            };
+            let mut application = NativeApplication {
+                handler: &mut handler,
+                window: None,
+                pending_resize: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: true,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 41,
+                input_revision: 0,
+                primary_pointer_down: false,
+                clipboard_paste_worker: None,
+            };
+
+            application.submit_keyboard_text(window, " ");
+
+            assert_eq!(application.input_revision, 0);
+            drop(application);
+            assert!(handler.events.is_empty());
         }
 
         #[test]

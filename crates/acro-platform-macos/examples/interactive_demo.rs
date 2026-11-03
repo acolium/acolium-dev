@@ -10581,6 +10581,12 @@ mod demo {
                         || self.model.focused_select_typeahead_target().is_some()))
         }
 
+        fn text_input_is_editable(&self) -> bool {
+            self.model.chrome_focus == Some(ChromeControl::Address)
+                || (self.model.chrome_focus.is_none()
+                    && self.model.focused_writable_text_input_target().is_some())
+        }
+
         fn paste_target_token(&self) -> Option<PasteTargetToken> {
             let generation = self.model.document_generation()?.get();
             let target = self.model.focused_writable_text_input_target()?;
