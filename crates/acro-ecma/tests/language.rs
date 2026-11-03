@@ -382,6 +382,18 @@ fn instruction_budget_interrupts_and_runtime_recovers() {
 }
 
 #[test]
+fn caught_exception_does_not_remain_a_gc_root() {
+    let mut runtime = runtime();
+    runtime.collect_garbage();
+    let before = runtime.heap_stats().objects;
+    runtime
+        .eval("try { throw { unique: 1 }; } catch (e) { e.unique; }")
+        .expect("catch succeeds");
+    runtime.collect_garbage();
+    assert_eq!(runtime.heap_stats().objects, before);
+}
+
+#[test]
 fn instruction_budget_counts_each_call_only_once() {
     let mut runtime = Runtime::new(Limits {
         tick_budget: 1,

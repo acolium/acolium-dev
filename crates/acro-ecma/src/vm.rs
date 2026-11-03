@@ -573,6 +573,9 @@ impl Vm {
                 Exit::Error(Exn::Thrown) => {
                     if self.unwind(depth)? {
                         acc = self.exception;
+                        // The handler receives the value in the accumulator; keeping the
+                        // exception slot populated would root it until the next throw.
+                        self.exception = Value::UNDEFINED;
                     } else {
                         self.abandon(depth);
                         return Err(Exn::Thrown);
