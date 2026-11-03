@@ -35,14 +35,14 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 |---|---:|---:|---:|---|
 | `test/built-ins/Boolean` | 51 | 50 | 44 | `Symbol`, `eval`, and user-defined functions' `name` and `length`. |
 | `test/language/statements/switch` | 111 | 108 | 25 | Async functions, generators and classes (Unsupported), `eval`. |
-| `test/built-ins/Math` | 327 | 327 | 304 | Six `typeof` checks return `undefined`, and four `Math` constants are missing their own properties. |
+| `test/built-ins/Math` | 327 | 327 | 316 | The 10 remaining failures are `Math.sumPrecise`, which takes an iterable, and `Symbol.toStringTag`. |
 | `test/built-ins/Array` | 3083 | 3067 | 2383 | `@@species` (`concat`, `map`, `filter`, `splice`), `Symbol`, and `lastIndexOf` edge cases account for most of the rest. |
-| `test/built-ins/Object` | 3411 | 3410 | 2570 | `Symbol`, `Date`, `RegExp`, `Proxy`, `freeze`/`seal`/`preventExtensions` (no extensibility flag). |
+| `test/built-ins/Object` | 3411 | 3410 | 2576 | `Symbol`, `Date`, `RegExp`, `Proxy`, `freeze`/`seal`/`preventExtensions` (no extensibility flag). |
 | `test/built-ins/String` | 1223 | 1220 | 704 | Regular expressions (literals and `match`, `replace`, `split`), `Symbol`. |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 6030, parity gap 2152.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 6048, parity gap 2134.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 6030 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 6048 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
 
 Five `defineProperties` tests (`15.2.3.7-6-a-119`, `-158`, `-160`, `-184`, `-185`) had passed only because `Object.defineProperties` was missing; they now pass for the right reason, after array `length` gained a writability flag.
 
