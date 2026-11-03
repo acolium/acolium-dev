@@ -3,6 +3,7 @@
 //! Every recursive production charges one unit of `depth`, so hostile nesting produces a
 //! deterministic `SyntaxError` instead of exhausting the native stack.
 
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use crate::ast::{
@@ -44,9 +45,26 @@ impl StackGuard {
 
 pub const MAX_NESTING_DEPTH: u32 = 256;
 
-pub struct Parser {
-    tokens: Vec<Token>,
-    index: usize,
+const EOF_TOKEN: Token = Token {
+    tok: Tok::Eof,
+    newline_before: false,
+    line: 0,
+    column: 0,
+    start: 0,
+};
+
+/// Recursive-descent parser over a token stream lexed on demand, so the tokens of the whole
+/// source are never held at once.
+pub struct Parser<'a> {
+    lexer: Lexer<'a>,
+    /// Tokens read but not yet consumed; the front is the current token. Holds at least the
+    /// current token and one lookahead until the stream ends, and ends in `Eof` once it has.
+    ahead: VecDeque<Token>,
+    /// Whether the lexer has produced `Eof` or failed.
+    exhausted: bool,
+    /// The lexer's error, reported in place of any parse error, exactly as when the whole
+    /// source was lexed before parsing.
+    lex_error: Option<SourceError>,
     depth: u32,
     stack: StackGuard,
     in_function: bool,
@@ -154,46 +172,86 @@ fn is_assignment_target(expr: &Expr) -> bool {
     matches!(expr, Expr::Ident(..) | Expr::Member(..) | Expr::Index(..))
 }
 
-impl Parser {
-    pub fn new(source: &str) -> PResult<Self> {
-        let mut lexer = Lexer::new(source);
-        let mut tokens = Vec::new();
-        loop {
-            let token = lexer.next_token()?;
-            let end = token.tok == Tok::Eof;
-            tokens.push(token);
-            if end {
-                break;
-            }
-        }
-        Ok(Self {
-            tokens,
-            index: 0,
+impl<'a> Parser<'a> {
+    pub fn new(source: &'a str) -> Self {
+        let mut parser = Self {
+            lexer: Lexer::new(source),
+            ahead: VecDeque::new(),
+            exhausted: false,
+            lex_error: None,
             depth: 0,
             stack: StackGuard::here(),
             in_function: false,
             loop_depth: 0,
             labels: Vec::new(),
-        })
+        };
+        parser.fill(1);
+        parser
     }
 
     pub fn parse_script(mut self) -> PResult<Vec<Stmt>> {
         self.stack = StackGuard::here();
         let mut body = Vec::new();
+        let mut result = Ok(());
         while !self.at(&Tok::Eof) {
-            body.push(self.statement()?);
+            match self.statement() {
+                Ok(statement) => body.push(statement),
+                Err(error) => {
+                    result = Err(error);
+                    break;
+                }
+            }
         }
-        Ok(body)
+        if let Err(error) = result {
+            // A lexer error later in the source takes precedence over this parse error.
+            while !self.exhausted {
+                self.ahead.clear();
+                self.fill(0);
+            }
+            return Err(self.lex_error.take().unwrap_or(error));
+        }
+        match self.lex_error.take() {
+            Some(error) => Err(error),
+            None => Ok(body),
+        }
+    }
+
+    /// Lexes until the token at `offset` past the current one is buffered or the stream ends.
+    /// A lexer error ends the stream with `Eof` and is recorded for `parse_script`.
+    fn fill(&mut self, offset: usize) {
+        while self.ahead.len() <= offset && !self.exhausted {
+            let token = match self.lexer.next_token() {
+                Ok(token) => token,
+                Err(error) => {
+                    let eof = Token {
+                        tok: Tok::Eof,
+                        newline_before: false,
+                        line: error.line,
+                        column: error.column,
+                        start: 0,
+                    };
+                    self.lex_error = Some(error);
+                    eof
+                }
+            };
+            self.exhausted = token.tok == Tok::Eof;
+            self.ahead.push_back(token);
+        }
     }
 
     fn current(&self) -> &Token {
-        let last = self.tokens.len().saturating_sub(1);
-        &self.tokens[self.index.min(last)]
+        self.ahead.front().unwrap_or(&EOF_TOKEN)
     }
 
+    /// The token `offset` past the current one, or `Eof` past the end. Offsets 0 and 1 are
+    /// always buffered; farther lookahead must call `fill` first.
     fn peek_tok(&self, offset: usize) -> &Tok {
-        let last = self.tokens.len().saturating_sub(1);
-        &self.tokens[(self.index + offset).min(last)].tok
+        &self
+            .ahead
+            .get(offset)
+            .or_else(|| self.ahead.back())
+            .unwrap_or(&EOF_TOKEN)
+            .tok
     }
 
     fn pos(&self) -> Pos {
@@ -218,11 +276,14 @@ impl Parser {
     }
 
     fn advance(&mut self) -> Token {
-        let token = self.current().clone();
-        if self.index < self.tokens.len() - 1 {
-            self.index += 1;
-        }
-        token
+        // The final `Eof` stays current, as the parser may test for it repeatedly.
+        let token = if self.ahead.len() > 1 {
+            self.ahead.pop_front()
+        } else {
+            self.ahead.front().cloned()
+        };
+        self.fill(1);
+        token.unwrap_or(EOF_TOKEN)
     }
 
     fn eat_punct(&mut self, punct: P) -> bool {
@@ -690,13 +751,14 @@ impl Parser {
         Ok(Expr::Sequence(items))
     }
 
-    fn arrow_ahead(&self) -> bool {
+    fn arrow_ahead(&mut self) -> bool {
         match self.peek_tok(0) {
             Tok::Ident(_) => *self.peek_tok(1) == Tok::Punct(P::Arrow),
             Tok::Punct(P::LParen) => {
                 // Scan the parenthesised parameter list: identifiers and commas only.
                 let mut offset = 1;
                 loop {
+                    self.fill(offset + 1);
                     match self.peek_tok(offset) {
                         Tok::Punct(P::RParen) => {
                             return *self.peek_tok(offset + 1) == Tok::Punct(P::Arrow);
@@ -1123,7 +1185,7 @@ mod tests {
     use super::*;
 
     fn parse(source: &str) -> PResult<Vec<Stmt>> {
-        Parser::new(source)?.parse_script()
+        Parser::new(source).parse_script()
     }
 
     #[test]
@@ -1166,6 +1228,31 @@ mod tests {
             panic!("function expected");
         };
         assert!(matches!(function.body[0], Stmt::Return(None)));
+    }
+
+    #[test]
+    fn lexer_errors_take_precedence_over_parse_errors() {
+        // Tokens are lexed on demand, but the reported error is the same as when the whole
+        // source was lexed first.
+        for source in [
+            "var = 1; 'open",
+            "var a = 1; 'open",
+            "(a, b) => ; 1 + \"open",
+        ] {
+            let error = parse(source).expect_err(source);
+            assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}");
+            assert_eq!(error.message, "unterminated string literal", "{source}");
+        }
+        assert_eq!(
+            parse("var = 1;").expect_err("parse error").message,
+            "expected identifier"
+        );
+        // Arrow detection may read many tokens ahead.
+        let params = (0..1000)
+            .map(|i| format!("p{i}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        assert!(parse(&format!("var f = ({params}) => p0;")).is_ok());
     }
 
     #[test]

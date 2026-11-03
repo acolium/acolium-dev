@@ -150,7 +150,7 @@ impl Runtime {
         if source.len() > self.limits.source_bytes {
             return Err(EvalError::SourceTooLarge);
         }
-        let body = parser::Parser::new(source)?.parse_script()?;
+        let body = parser::Parser::new(source).parse_script()?;
         let available = self.vm.heap.available_bytes();
         let cancellation = self.vm.cancellation();
         let templates =
