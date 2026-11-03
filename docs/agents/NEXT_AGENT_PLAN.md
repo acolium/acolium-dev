@@ -4,7 +4,7 @@
 
 ### Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; the parent at the start of this CSS slice was `4212e851fec8ed2626c76a93e148e26d26c36b75` (`docs: record focus transition review`), which exact-SHA GPT-6 Luna High review ACCEPTED. The source commit containing this handover is `style: support uppercase full-width text transform`; its parent and review handoff are recorded here, and its exact SHA must be entered in the next handover-bearing commit. The earlier source commit `d9430e92ebcef898a885d53f84d3e56374171dc6` has no source finding; its sole handover finding is recorded below.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; the parent at the start of this CSS slice was `4212e851fec8ed2626c76a93e148e26d26c36b75` (`docs: record focus transition review`), which exact-SHA GPT-6 Luna High review ACCEPTED. Source commit `67988fa9cfc665e244f56755a03441c941b699e8` contains the uppercase/full-width implementation. Its exact-SHA GPT-6 Luna High review rejected one P2 documentation-completeness finding and reported no source finding. This docs-only correction updates the architecture and test-strategy contracts; its own exact SHA and review outcome must be recorded in the next handover-bearing commit. The earlier source commit `d9430e92ebcef898a885d53f84d3e56374171dc6` has no source finding; its sole handover finding is recorded below.
 - This is a local-only branch with no upstream. No push or new pull request is authorized.
 - Preserve the unrelated `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
 - Hosted CI is prohibited; `.github/workflows/` must remain absent.
@@ -29,7 +29,7 @@ Before this slice, standalone full-width and full-size-kana worked, but their su
 - `0c9ff415986a225c703bf1e52d7296626e7f4e43` — `style: preserve TextTransform enum API`; GPT-6 Luna High REJECTED one P2 because the handover still called the correction pending and did not list this commit. The reviewer found no source-code issues: the public enum shape, existing variants, one-byte size, stable Debug output, parser behavior and compatibility regression were verified. This handover update records the exact SHA and review outcome.
 - `d9430e92ebcef898a885d53f84d3e56374171dc6` — `interaction: preserve queued window focus order`; exact-SHA GPT-6 Luna High REJECTED one P2 because the handover described its changes as pending and omitted this exact SHA. The reviewer found no source-code issue and confirmed the test's queue/order assertions and neutral queue-pressure diagnostic. This revision records the exact SHA and review outcome.
 - `4212e851fec8ed2626c76a93e148e26d26c36b75` — `docs: record focus transition review`; exact-SHA GPT-6 Luna High ACCEPTED. The 13-line handover correction records `d9430e92` and accurately directs review of this correction before the next source commit. `git diff --check` and `./scripts/assert-no-ci.sh` passed; no tests, build or render were run for this docs-only change.
-- `style: support uppercase full-width text transform` — source and this handover. Obtain exact-SHA GPT-6 Luna High review before another commit; record its exact SHA and review outcome in the next handover-bearing commit. The exact-SHA self-reference cannot be embedded in this commit's own tree.
+- `67988fa9cfc665e244f56755a03441c941b699e8` — `style: support uppercase full-width text transform`; exact-SHA GPT-6 Luna High rejected one P2 because the architecture and testing strategy omitted the supported pair. The reviewer reported no source finding. This correction adds the missing phase-order, expansion/range, and test-inventory descriptions.
 
 ### Verification actually performed
 
@@ -45,18 +45,20 @@ Before this slice, standalone full-width and full-size-kana worked, but their su
 - `cargo test --workspace --locked --quiet` passed the full workspace unit and documentation suites; one live HTTPS test was ignored. The affected suites reported 390 `acro-style`, 67 `acro-text`, 280 `acro-layout`, and 65 `acro-engine` tests passing. Strict `cargo clippy --workspace --all-targets --locked -- -D warnings` passed. `cargo test --workspace --examples --locked --quiet` passed 302 interactive-demo and 2 native-render tests.
 - The native render app-bundle smoke first failed under the command sandbox with LaunchServices `-10822`, then passed outside the sandbox using the repository's documented recovery path. All ten existing visual baselines and renderer probes matched; tracked evidence was unchanged. Those frames do not contain the new uppercase/full-width sample.
 - `cargo check --workspace --all-targets --locked` passed after checking every crate, example and test target. For the source and handover in this commit, `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` reported that traces match fixtures. The native-render app-bundle smoke passed all ten existing pixel baselines outside the sandbox with tracked evidence unchanged; those captures do not contain the new transform sample.
+- Exact-SHA review of `67988fa9cfc665e244f56755a03441c941b699e8` found no source issue. Its focused-test attempt printed passing counts for `acro-engine` (65), `acro-layout` (280), `acro-style` (390) and `acro-text` (67) before the reviewer interrupted the command, which did not exit cleanly; no other reviewer checks were run. Local complete workspace, example, Clippy, render, check, format and no-CI evidence is listed above.
 - The 58-entry kana mapping is recorded as verified against the current [CSS Text Level 3 Appendix G](https://www.w3.org/TR/css-text-3/) in the preceding accepted source review. The phase order is recorded in the text-transform evidence.
+- For this documentation correction, `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. No tests, build or render were rerun for these documentation-only changes.
 
 ### Verification not performed
 
-- The Mac is unlocked and CUA inventory shows Acrolium Preview running, but app attachment by bundle ID timed out again. `open -b dev.acrolium.preview` also could not resolve the app bundle. No native pointer/keyboard interaction or accessibility-tree capture was obtained. The separate native-render smoke compared ten existing frames, none of which contains this CSS transform; no feature-specific native pixel comparison was obtained.
+- The Mac is unlocked. CUA inventory shows Acrolium Preview and Acrolium native-render running, but `getApp` attachment to both timed out. No native pointer/keyboard interaction or accessibility-tree capture was obtained. The separate native-render smoke compared ten existing frames, none of which contains this CSS transform; no feature-specific native pixel comparison was obtained.
 - No allocation, latency or RSS benchmark was run; no performance claim is made.
 
 ### Known limitations
 
 - This is a bounded CSS Text feature, not full CSS Text Level 3 or CSS 3.0 conformance. Only `uppercase full-width` and `full-width full-size-kana` pairs are supported; lowercase/full-width, case/full-size-kana, and three-keyword combinations, `capitalize`, language-specific casing and remaining CSS behavior are still open. The W3C draft marks full-width and full-size-kana at risk. Preserving the enum shape retains legacy variant-import/pattern syntax; adding public enum variants may require downstream exhaustive matches to handle them.
-- Native UI acceptance remains unverified because CUA could not attach to Acrolium Preview after unlock.
-- Adding `FullWidthFullSizeKana` to the public enum may require downstream exhaustive matches to handle the new variant. Continue the active CSS 3.0 and ES2026 product-readiness goal; do not claim full browser readiness.
+- Native UI acceptance remains unverified because CUA could not attach to Acrolium Preview or the Acrolium native-render app.
+- Adding `FullWidthFullSizeKana` and `UppercaseFullWidth` to the public enum may require downstream exhaustive matches to handle the new variants. Continue the active CSS 3.0 and ES2026 product-readiness goal; do not claim full browser readiness.
 
 ### Completed target — preserve queued owner focus transitions
 
@@ -74,14 +76,14 @@ The current W3C [CSS Text Level 3 §2.1](https://www.w3.org/TR/css-text-3/#text-
 
 **Recommended first actions:**
 
-1. Obtain exact-SHA GPT-6 Luna High review of the source commit containing this handover before creating another commit; then record its exact SHA and review outcome in the next handover-bearing commit.
+1. Obtain exact-SHA GPT-6 Luna High review of this documentation correction before another commit; then record its exact SHA and review outcome in the next handover-bearing commit. Only after that review, start the planned `lowercase full-width` source slice.
 2. Verify the CSS Text grammar and order for `lowercase full-width`; the spec applies case before full-width and final-sigma context needs to remain source-based.
 3. Add test-first parser, resource mapping/budget, layout whitespace/measurement, selection and copy coverage for Unicode lowercase expansions and final sigma.
 4. Run focused crate tests, the full workspace/example gates, strict Clippy, render smoke, formatting, diff and no-CI checks. Inspect the complete diff, commit one coherent concern, then wait for exact-SHA review before another commit.
 
 ### Why this checkpoint stops
 
-The uppercase/full-width slice passed workspace tests, strict Clippy, the example suite and native-render baseline smoke; no implementation blocker was reached. The current source commit still requires exact-SHA GPT-6 Luna High review. After that review is recorded, continue with lowercase/full-width; keep the overall CSS 3.0 and ES2026 readiness goal active.
+The uppercase/full-width implementation passed local workspace tests, strict Clippy, the example suite, render checks and native-render baseline smoke. Exact-SHA review found no source issue but identified missing architecture and testing-strategy descriptions. This docs-only commit records the correction; its exact-SHA review must finish before starting `lowercase full-width`. Keep the overall CSS 3.0 and ES2026 readiness goal active.
 
 ### Additional confirmed risks and deferred audits
 
