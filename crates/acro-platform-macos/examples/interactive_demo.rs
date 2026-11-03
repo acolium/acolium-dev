@@ -13157,7 +13157,8 @@ mod demo {
             done: impl Fn(&InteractiveDemo) -> bool,
         ) {
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
-            while !done(application) {
+            // Model-level event injection bypasses the native handler's focus-result barrier.
+            while !done(application) || application.owner_focus.has_pending_transition() {
                 let remaining = deadline.saturating_duration_since(std::time::Instant::now());
                 assert!(
                     !remaining.is_zero(),
@@ -17142,7 +17143,9 @@ mod demo {
             application.submit_page_effects(Some(generation), None, None, Some(click), None);
 
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
-            while application.model.focus_target() != Some(input) {
+            while application.model.focus_target() != Some(input)
+                || application.owner_focus.has_pending_transition()
+            {
                 let remaining = deadline.saturating_duration_since(std::time::Instant::now());
                 wake_receiver
                     .recv_timeout(remaining)
@@ -26223,7 +26226,8 @@ mod demo {
         ) {
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             application.flush_pending_page_tasks();
-            while !ready(application) {
+            // Model-level event injection bypasses the native handler's focus-result barrier.
+            while !ready(application) || application.owner_focus.has_pending_transition() {
                 let remaining = deadline.saturating_duration_since(std::time::Instant::now());
                 assert!(
                     !remaining.is_zero(),
