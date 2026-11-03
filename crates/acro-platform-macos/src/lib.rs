@@ -15,6 +15,12 @@ mod image_loader;
 mod stylesheet_loader;
 
 #[cfg(target_os = "macos")]
+pub mod owner_focus;
+
+#[cfg(target_os = "macos")]
+pub use owner_focus::OwnerFocusQueue;
+
+#[cfg(target_os = "macos")]
 pub use url_session::{
     MainDocumentFetchError, MainDocumentRequestCancellation, fetch_image, fetch_main_document,
 };

@@ -43,8 +43,8 @@ mod demo {
     use acro_platform_macos::{
         ImageLoadCompletion, ImageLoadRequest, ImageLoader, MacApplication, MacPointerSample,
         MacWindow, MacWindowHandler, MainDocumentFetchError, MainDocumentLoadCompletion,
-        MainDocumentLoader, PasteTargetToken, StylesheetLoadCompletion, StylesheetLoadRequest,
-        StylesheetLoader,
+        MainDocumentLoader, OwnerFocusQueue, PasteTargetToken, StylesheetLoadCompletion,
+        StylesheetLoadRequest, StylesheetLoader,
     };
     use acro_scene::{
         OverlayRect, Scene, SceneBlockScrollPort, SceneGeneration, SceneHit, ScrollbarOverlayRect,
@@ -126,7 +126,6 @@ mod demo {
     const SCROLLBAR_MINIMUM_THUMB: f32 = 20.0;
     const PENDING_DEFAULT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_TAB_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
-    const PENDING_FOCUS_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_RADIO_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_TEXTAREA_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const PENDING_LABEL_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
@@ -1805,20 +1804,21 @@ mod demo {
     }
 
     fn take_completed_focus_transition(
-        pending_result_id: &mut Option<u64>,
+        owner_focus: &mut OwnerFocusQueue,
         generation: NavigationGeneration,
         result: PageWorkerDispatchResult,
     ) -> Option<bool> {
         let dispatch_result_id = result.task.dispatch_result_id()?;
-        if *pending_result_id != Some(dispatch_result_id) {
+        if !matches!(
+            result.task.event(),
+            BrowserTaskEvent::FocusTransition { .. }
+        ) {
             return None;
         }
-        let event_matches = result.task.generation() == generation
-            && matches!(
-                result.task.event(),
-                BrowserTaskEvent::FocusTransition { .. }
-            );
-        *pending_result_id = None;
+        let event_matches = result.task.generation() == generation;
+        if !owner_focus.complete(dispatch_result_id) {
+            return None;
+        }
         Some(event_matches)
     }
 
@@ -10131,11 +10131,9 @@ mod demo {
         next_dispatch_result_id: Option<u64>,
         pending_link_defaults: VecDeque<PendingLinkDefault>,
         pending_tab_defaults: VecDeque<PendingTabDefault>,
-        pending_tab_focus_transition: Option<BrowserTask>,
-        pending_focus_transition_result_id: Option<u64>,
+        owner_focus: OwnerFocusQueue,
         pending_radio_default_click: Option<PendingRadioDefaultClick>,
         deferred_tab_events: VecDeque<PlatformEvent>,
-        deferred_focus_events: VecDeque<PlatformEvent>,
         pending_radio_defaults: VecDeque<PendingRadioDefault>,
         deferred_radio_events: VecDeque<PlatformEvent>,
         pending_textarea_navigations: VecDeque<PendingTextareaNavigation>,
@@ -10189,8 +10187,7 @@ mod demo {
                 }
                 return;
             }
-            if (self.pending_tab_focus_transition.is_some()
-                || self.pending_focus_transition_result_id.is_some()
+            if (self.owner_focus.has_pending_transition()
                 || self.pending_radio_default_click.is_some())
                 && !matches!(
                     event,
@@ -10198,9 +10195,7 @@ mod demo {
                 )
             {
                 self.exclude_deferred_probe_input(probe_input);
-                if self.deferred_focus_events.len() < PENDING_FOCUS_EVENT_CAPACITY {
-                    self.deferred_focus_events.push_back(event);
-                } else {
+                if !self.owner_focus.defer_event(event) {
                     eprintln!("interactive demo: dropping excess input during focus dispatch");
                 }
                 return;
@@ -10755,13 +10750,11 @@ mod demo {
             let external_document = self.model.external_mode;
             let Some(generation) = self.model.document_generation() else {
                 self.pending_page_tasks = None;
-                self.pending_focus_transition_result_id = None;
+                self.owner_focus.clear();
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
-                self.pending_tab_focus_transition = None;
                 self.pending_radio_default_click = None;
                 self.deferred_tab_events.clear();
-                self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_textarea_navigations.clear();
@@ -10793,13 +10786,11 @@ mod demo {
             }) {
                 if worker.worker.exit_reason().is_some() {
                     self.pending_page_tasks = None;
-                    self.pending_focus_transition_result_id = None;
+                    self.owner_focus.clear();
                     self.pending_link_defaults.clear();
                     self.pending_tab_defaults.clear();
-                    self.pending_tab_focus_transition = None;
                     self.pending_radio_default_click = None;
                     self.deferred_tab_events.clear();
-                    self.deferred_focus_events.clear();
                     self.pending_radio_defaults.clear();
                     self.deferred_radio_events.clear();
                     self.pending_textarea_navigations.clear();
@@ -10841,13 +10832,11 @@ mod demo {
                 return Ok(());
             }
             self.pending_page_tasks = None;
-            self.pending_focus_transition_result_id = None;
+            self.owner_focus.clear();
             self.pending_link_defaults.clear();
             self.pending_tab_defaults.clear();
-            self.pending_tab_focus_transition = None;
             self.pending_radio_default_click = None;
             self.deferred_tab_events.clear();
-            self.deferred_focus_events.clear();
             self.pending_radio_defaults.clear();
             self.deferred_radio_events.clear();
             self.pending_textarea_navigations.clear();
@@ -11320,7 +11309,7 @@ mod demo {
                 self.pending_radio_default_click = None;
                 return true;
             }
-            if self.pending_tab_focus_transition.is_none()
+            if !self.owner_focus.has_pending_transition()
                 && self
                     .pending_page_tasks
                     .as_ref()
@@ -11371,11 +11360,7 @@ mod demo {
                     self.pending_radio_default_click
                         .is_some_and(|pending| pending.dispatch_result_id.is_some()),
                 )
-                + usize::from(
-                    self.pending_tab_focus_transition
-                        .is_some_and(|task| task.dispatch_result_id().is_some()),
-                )
-                + usize::from(self.pending_focus_transition_result_id.is_some())
+                + self.owner_focus.assigned_transition_count()
         }
 
         fn has_pending_default_capacity(&self, additional: usize) -> bool {
@@ -11512,7 +11497,7 @@ mod demo {
             {
                 return None;
             }
-            if !self.retry_pending_tab_focus_transition() {
+            if !self.retry_pending_owner_focus_transitions() {
                 return Some(PageTaskSubmission {
                     outcome: PageWorkerSubmitOutcome::QueueFull,
                     accepted: false,
@@ -11624,30 +11609,16 @@ mod demo {
                     owner_focus_revision: self.model.focus_owner_revision,
                 },
             );
-            if !self.has_pending_default_capacity(1) {
-                self.pending_tab_focus_transition = Some(task);
+            if !self.owner_focus.push_transition(task) {
+                self.error = Some("owner focus transition queue is full".into());
                 return false;
             }
-            let Some(dispatch_result_id) = self.reserve_dispatch_result_id() else {
-                self.error = Some("page focus result sequence exhausted".into());
-                self.pending_tab_focus_transition = Some(task);
-                return false;
-            };
-            let task = task.with_dispatch_result_id(dispatch_result_id);
-            if self
-                .submit_browser_task(task)
-                .is_some_and(|submission| submission.accepted)
-            {
-                self.pending_focus_transition_result_id = Some(dispatch_result_id);
-            } else if self.pending_tab_focus_transition.is_none() {
-                self.pending_tab_focus_transition = Some(task);
-            }
-            false
+            self.retry_pending_owner_focus_transitions()
         }
 
-        fn retry_pending_tab_focus_transition(&mut self) -> bool {
-            let Some(mut task) = self.pending_tab_focus_transition else {
-                return true;
+        fn retry_pending_owner_focus_transitions(&mut self) -> bool {
+            let Some(mut task) = self.owner_focus.next_transition() else {
+                return !self.owner_focus.has_pending_transition();
             };
             let generation = task.generation();
             if !self
@@ -11655,7 +11626,7 @@ mod demo {
                 .as_ref()
                 .is_some_and(|worker| worker.generation == generation)
             {
-                self.pending_tab_focus_transition = None;
+                self.owner_focus.clear_transitions();
                 return true;
             }
             if task.dispatch_result_id().is_none() {
@@ -11667,20 +11638,27 @@ mod demo {
                     return false;
                 };
                 task = task.with_dispatch_result_id(dispatch_result_id);
-                self.pending_tab_focus_transition = Some(task);
+                let replaced = self.owner_focus.replace_next_transition(task);
+                debug_assert!(replaced);
             }
             self.flush_pending_page_tasks();
             if let Some(pending) = self.pending_page_tasks.as_mut() {
                 match pending.push(task) {
                     BrowserTaskPushOutcome::Queued => {
-                        self.pending_focus_transition_result_id = task.dispatch_result_id();
-                        self.pending_tab_focus_transition = None;
+                        if !self
+                            .owner_focus
+                            .mark_submitted(task.dispatch_result_id().expect("focus result id"))
+                        {
+                            self.error = Some(
+                                "owner focus transition submission lost its queue head".into(),
+                            );
+                        }
                         return false;
                     }
                     BrowserTaskPushOutcome::QueueFull => return false,
                     other => {
                         eprintln!("interactive demo: could not defer focus transition: {other:?}");
-                        self.pending_tab_focus_transition = None;
+                        self.owner_focus.discard_next_transition();
                         return true;
                     }
                 }
@@ -11694,16 +11672,27 @@ mod demo {
                 .submit(task);
             match outcome {
                 PageWorkerSubmitOutcome::Queued => {
-                    self.pending_focus_transition_result_id = task.dispatch_result_id();
-                    self.pending_tab_focus_transition = None;
+                    if !self
+                        .owner_focus
+                        .mark_submitted(task.dispatch_result_id().expect("focus result id"))
+                    {
+                        self.error =
+                            Some("owner focus transition submission lost its queue head".into());
+                    }
                     false
                 }
                 PageWorkerSubmitOutcome::QueueFull | PageWorkerSubmitOutcome::Contended => {
                     let mut pending = BrowserTaskQueue::new(generation);
                     if pending.push(task) == BrowserTaskPushOutcome::Queued {
                         self.pending_page_tasks = Some(pending);
-                        self.pending_focus_transition_result_id = task.dispatch_result_id();
-                        self.pending_tab_focus_transition = None;
+                        if !self
+                            .owner_focus
+                            .mark_submitted(task.dispatch_result_id().expect("focus result id"))
+                        {
+                            self.error = Some(
+                                "owner focus transition submission lost its queue head".into(),
+                            );
+                        }
                         false
                     } else {
                         false
@@ -11711,7 +11700,7 @@ mod demo {
                 }
                 other => {
                     eprintln!("interactive demo: dropping pending focus transition: {other:?}");
-                    self.pending_tab_focus_transition = None;
+                    self.owner_focus.discard_next_transition();
                     true
                 }
             }
@@ -11777,13 +11766,11 @@ mod demo {
 
         fn consume_page_updates(&mut self, font: Option<&dyn TextMeasurer>) {
             let Some(generation) = self.model.document_generation() else {
-                self.pending_focus_transition_result_id = None;
+                self.owner_focus.clear();
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
-                self.pending_tab_focus_transition = None;
                 self.pending_radio_default_click = None;
                 self.deferred_tab_events.clear();
-                self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_textarea_navigations.clear();
@@ -11806,13 +11793,11 @@ mod demo {
                 .as_ref()
                 .filter(|worker| worker.generation == generation)
             else {
-                self.pending_focus_transition_result_id = None;
+                self.owner_focus.clear();
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
-                self.pending_tab_focus_transition = None;
                 self.pending_radio_default_click = None;
                 self.deferred_tab_events.clear();
-                self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_textarea_navigations.clear();
@@ -11866,7 +11851,7 @@ mod demo {
             let pending_label_defaults = &mut self.pending_label_defaults;
             let pending_single_select_menu_defaults = &mut self.pending_single_select_menu_defaults;
             let pending_radio_default_click = &mut self.pending_radio_default_click;
-            let pending_focus_transition_result_id = &mut self.pending_focus_transition_result_id;
+            let owner_focus = &mut self.owner_focus;
             let update = worker.worker.take_updates(generation, |result| {
                 if result.task.generation() == generation {
                     script_focus_request = result.focus_request.or(script_focus_request);
@@ -11940,11 +11925,9 @@ mod demo {
                 ) {
                     radio_default_click_result_matches = Some(event_matches);
                 }
-                if let Some(event_matches) = take_completed_focus_transition(
-                    pending_focus_transition_result_id,
-                    generation,
-                    result,
-                ) {
+                if let Some(event_matches) =
+                    take_completed_focus_transition(owner_focus, generation, result)
+                {
                     focus_transition_result_completed = true;
                     focus_transition_result_matches = Some(event_matches);
                 }
@@ -11990,13 +11973,11 @@ mod demo {
             });
             let worker_exited = worker.worker.exit_reason().is_some();
             if worker_exited {
-                self.pending_focus_transition_result_id = None;
+                self.owner_focus.clear();
                 self.pending_link_defaults.clear();
                 self.pending_tab_defaults.clear();
-                self.pending_tab_focus_transition = None;
                 self.pending_radio_default_click = None;
                 self.deferred_tab_events.clear();
-                self.deferred_focus_events.clear();
                 self.pending_radio_defaults.clear();
                 self.deferred_radio_events.clear();
                 self.pending_textarea_navigations.clear();
@@ -12475,14 +12456,13 @@ mod demo {
             }
             self.flush_pending_page_tasks();
             let focus_transition_was_pending =
-                self.pending_tab_focus_transition.is_some() || focus_transition_result_completed;
-            if self.pending_tab_focus_transition.is_some() {
-                self.retry_pending_tab_focus_transition();
+                self.owner_focus.has_pending_transition() || focus_transition_result_completed;
+            if self.owner_focus.has_pending_transition() {
+                self.retry_pending_owner_focus_transitions();
             }
             let radio_click_ready = self.retry_pending_radio_default_click();
             if radio_click_ready
-                && self.pending_tab_focus_transition.is_none()
-                && self.pending_focus_transition_result_id.is_none()
+                && !self.owner_focus.has_pending_transition()
                 && self.model.document_generation() == Some(generation)
             {
                 if focus_transition_was_pending {
@@ -12498,8 +12478,7 @@ mod demo {
                 self.replay_deferred_focus_events();
             }
             if radio_click_ready
-                && self.pending_tab_focus_transition.is_none()
-                && self.pending_focus_transition_result_id.is_none()
+                && !self.owner_focus.has_pending_transition()
                 && self.pending_radio_defaults.is_empty()
             {
                 self.replay_deferred_radio_events(font);
@@ -12576,16 +12555,11 @@ mod demo {
         }
 
         fn replay_deferred_focus_events(&mut self) {
-            if self.font.is_none()
-                || self.pending_tab_focus_transition.is_some()
-                || self.pending_focus_transition_result_id.is_some()
-            {
+            if self.font.is_none() || self.owner_focus.has_pending_transition() {
                 return;
             }
-            while self.pending_tab_focus_transition.is_none()
-                && self.pending_focus_transition_result_id.is_none()
-            {
-                let Some(event) = self.deferred_focus_events.pop_front() else {
+            while !self.owner_focus.has_pending_transition() {
+                let Some(event) = self.owner_focus.pop_deferred_event() else {
                     return;
                 };
                 ApplicationHandler::event(self, event);
@@ -18929,8 +18903,8 @@ mod demo {
                 position,
             });
             assert_eq!(
-                application.deferred_focus_events,
-                VecDeque::from([PlatformEvent::PointerUp {
+                application.owner_focus.deferred_events(),
+                &VecDeque::from([PlatformEvent::PointerUp {
                     window: WindowId::new(1),
                     button: PointerButton::Primary,
                     position,
@@ -18947,8 +18921,8 @@ mod demo {
                         == Some(
                             "focusout:fixture-button,click:focus-order-link,focusin:focus-order-link",
                         )
-                    && application.pending_focus_transition_result_id.is_none()
-                    && application.deferred_focus_events.is_empty()
+                    && !application.owner_focus.is_waiting_for_result()
+                    && application.owner_focus.deferred_events().is_empty()
             });
 
             assert_eq!(application.model.focus_target(), Some(link_target));
@@ -18988,7 +18962,7 @@ mod demo {
                 focused: false,
             });
             assert_eq!(application.model.focus_target(), None);
-            assert!(application.pending_focus_transition_result_id.is_some());
+            assert!(application.owner_focus.is_waiting_for_result());
 
             let reactivated = PlatformEvent::FocusChanged {
                 window: WindowId::new(1),
@@ -18996,14 +18970,14 @@ mod demo {
             };
             application.event(reactivated);
             assert_eq!(
-                application.deferred_focus_events,
-                VecDeque::from([reactivated])
+                application.owner_focus.deferred_events(),
+                &VecDeque::from([reactivated])
             );
 
             pump_demo_page_updates_until(&mut application, &wake_receiver, |application| {
                 fixture_status_text(&application.model) == "Fixture focus events: 1."
-                    && application.pending_focus_transition_result_id.is_none()
-                    && application.deferred_focus_events.is_empty()
+                    && !application.owner_focus.is_waiting_for_result()
+                    && application.owner_focus.deferred_events().is_empty()
             });
             assert_eq!(application.model.focus_target(), None);
             assert!(matches!(
@@ -19086,28 +19060,37 @@ mod demo {
             started_receiver
                 .recv_timeout(Duration::from_secs(5))
                 .expect("the pointer task blocks before the transition");
-            assert!(application.pending_focus_transition_result_id.is_some());
+            assert!(application.owner_focus.is_waiting_for_result());
 
+            let deactivation = PlatformEvent::FocusChanged {
+                window: WindowId::new(1),
+                focused: false,
+            };
             let keyup = PlatformEvent::KeyUp {
                 window: WindowId::new(1),
                 key: KeyboardKey::Tab,
                 shift: false,
             };
             application.event(keyup);
-            assert_eq!(application.deferred_focus_events, VecDeque::from([keyup]));
+            application.event(deactivation);
+            assert_eq!(
+                application.owner_focus.deferred_events(),
+                &VecDeque::from([keyup, deactivation])
+            );
             assert_eq!(application.model.focus_target(), Some(checkbox));
 
             release_sender
                 .send(())
                 .expect("the pointer task remains active");
             let deadline = Instant::now() + Duration::from_secs(10);
-            while application.pending_focus_transition_result_id.is_some() {
+            while application.owner_focus.has_pending_transition() {
                 update_receiver
                     .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                    .expect("the focus transition result wakes its owner");
+                    .expect("each focus transition result wakes its owner");
                 application.consume_page_updates(Some(&TestMeasurer));
             }
-            assert!(application.deferred_focus_events.is_empty());
+            assert!(application.owner_focus.deferred_events().is_empty());
+            assert_eq!(application.model.focus_target(), None);
             assert!(matches!(
                 processed_receiver
                     .recv_timeout(deadline.saturating_duration_since(Instant::now()))
@@ -19127,11 +19110,21 @@ mod demo {
             assert!(matches!(
                 processed_receiver
                     .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                    .expect("deferred input follows the transition result"),
+                    .expect("deferred keyboard input follows the pointer transition"),
                 BrowserTaskEvent::KeyUp {
                     key: BrowserKey::Tab,
                     ..
                 }
+            ));
+            assert!(matches!(
+                processed_receiver
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("window deactivation dispatches after the keyboard input"),
+                BrowserTaskEvent::FocusTransition {
+                    previous_target: Some(old),
+                    next_target: None,
+                    ..
+                } if old == checkbox
             ));
             let settle_dispatch_id = u64::MAX;
             assert_eq!(
@@ -19195,7 +19188,7 @@ mod demo {
                 window: WindowId::new(1),
                 metrics: latest_metrics,
             };
-            application.pending_tab_focus_transition = Some(BrowserTask::new(
+            assert!(application.owner_focus.push_transition(BrowserTask::new(
                 generation,
                 BrowserTaskEvent::FocusTransition {
                     previous_target: None,
@@ -19203,7 +19196,7 @@ mod demo {
                     focus_visible: false,
                     owner_focus_revision: application.model.focus_owner_revision,
                 },
-            ));
+            )));
 
             ApplicationHandler::event(&mut application, resize);
             ApplicationHandler::event(&mut application, latest_resize);
@@ -19211,16 +19204,17 @@ mod demo {
             assert_eq!(application.model.metrics, Some(previous_metrics));
             assert_eq!(
                 application
-                    .deferred_focus_events
+                    .owner_focus
+                    .deferred_events()
                     .iter()
                     .copied()
                     .collect::<Vec<_>>(),
                 vec![resize, latest_resize]
             );
-            application.pending_tab_focus_transition = None;
+            application.owner_focus.clear_transitions();
             application.replay_deferred_focus_events();
             assert_eq!(application.model.metrics, Some(latest_metrics));
-            assert!(application.deferred_focus_events.is_empty());
+            assert!(application.owner_focus.deferred_events().is_empty());
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
                 Ok(PageWorkerExit::Shutdown { .. })
@@ -19345,7 +19339,7 @@ mod demo {
                 },
             );
             assert_eq!(application.model.focus_target(), None);
-            assert!(application.pending_tab_focus_transition.is_some());
+            assert!(application.owner_focus.has_pending_transition());
             application.pending_radio_default_click = Some(PendingRadioDefaultClick {
                 generation,
                 event: BrowserTaskEvent::Click { target: checkbox },
@@ -19382,7 +19376,8 @@ mod demo {
             assert_eq!(application.model.metrics, Some(previous_metrics));
             assert_eq!(
                 application
-                    .deferred_focus_events
+                    .owner_focus
+                    .deferred_events()
                     .iter()
                     .copied()
                     .collect::<Vec<_>>(),
@@ -19427,8 +19422,7 @@ mod demo {
             application.consume_page_updates(Some(&TestMeasurer));
             loop {
                 application.consume_page_updates(Some(&TestMeasurer));
-                let focus_pending = application.pending_tab_focus_transition.is_some()
-                    || application.pending_focus_transition_result_id.is_some();
+                let focus_pending = application.owner_focus.has_pending_transition();
                 let page_tasks_pending = application.pending_page_tasks.is_some();
                 let radio_click_unsubmitted = application
                     .pending_radio_default_click
@@ -19451,7 +19445,7 @@ mod demo {
                     ..
                 } if previous == button
             ));
-            assert!(application.pending_tab_focus_transition.is_none());
+            assert!(!application.owner_focus.has_pending_transition());
             activation_started_receiver
                 .recv_timeout(deadline.saturating_duration_since(Instant::now()))
                 .expect("the activation follows the queued focus transition");
@@ -19492,7 +19486,7 @@ mod demo {
                     ..
                 } if target == checkbox
             ));
-            while application.pending_focus_transition_result_id.is_some() {
+            while application.owner_focus.is_waiting_for_result() {
                 update_receiver
                     .recv_timeout(deadline.saturating_duration_since(Instant::now()))
                     .expect("the restored focus transition wakes its owner");
