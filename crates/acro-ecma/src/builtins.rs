@@ -162,9 +162,20 @@ enum Native {
     MathRandom,
     MathF16Round,
     ObjectFromEntries,
+    ReflectApply,
+    ReflectConstruct,
+    ReflectDefineProperty,
+    ReflectDeleteProperty,
+    ReflectGet,
+    ReflectGetOwnPropertyDescriptor,
+    ReflectGetPrototypeOf,
+    ReflectHas,
+    ReflectOwnKeys,
+    ReflectSet,
+    ReflectSetPrototypeOf,
 }
 
-const ALL: [Native; 150] = [
+const ALL: [Native; 161] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -315,6 +326,17 @@ const ALL: [Native; 150] = [
     Native::MathRandom,
     Native::MathF16Round,
     Native::ObjectFromEntries,
+    Native::ReflectApply,
+    Native::ReflectConstruct,
+    Native::ReflectDefineProperty,
+    Native::ReflectDeleteProperty,
+    Native::ReflectGet,
+    Native::ReflectGetOwnPropertyDescriptor,
+    Native::ReflectGetPrototypeOf,
+    Native::ReflectHas,
+    Native::ReflectOwnKeys,
+    Native::ReflectSet,
+    Native::ReflectSetPrototypeOf,
 ];
 
 const _: () = {
@@ -373,8 +395,17 @@ fn native_length(native: Native) -> u8 {
         | Native::ArraySplice
         | Native::ArrayCopyWithin
         | Native::ArrayToSpliced
-        | Native::ArrayWith => 2,
-        Native::ObjectDefineProperty => 3,
+        | Native::ArrayWith
+        | Native::ReflectConstruct
+        | Native::ReflectDeleteProperty
+        | Native::ReflectGet
+        | Native::ReflectGetOwnPropertyDescriptor
+        | Native::ReflectHas
+        | Native::ReflectSetPrototypeOf => 2,
+        Native::ObjectDefineProperty
+        | Native::ReflectApply
+        | Native::ReflectDefineProperty
+        | Native::ReflectSet => 3,
         Native::ObjectCtor
         | Native::ObjectHasOwnProperty
         | Native::ArrayCtor
@@ -477,7 +508,9 @@ fn native_length(native: Native) -> u8 {
         | Native::ArrayFrom
         | Native::ArrayToSorted
         | Native::MathF16Round
-        | Native::ObjectFromEntries => 1,
+        | Native::ObjectFromEntries
+        | Native::ReflectGetPrototypeOf
+        | Native::ReflectOwnKeys => 1,
     }
 }
 
@@ -612,6 +645,26 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     )?;
     let global = b.object(object_proto)?;
 
+    let reflect = b.object(object_proto)?;
+    b.define(global, "Reflect", Value::object(reflect))?;
+    for (name, id) in [
+        ("apply", Native::ReflectApply),
+        ("construct", Native::ReflectConstruct),
+        ("defineProperty", Native::ReflectDefineProperty),
+        ("deleteProperty", Native::ReflectDeleteProperty),
+        ("get", Native::ReflectGet),
+        (
+            "getOwnPropertyDescriptor",
+            Native::ReflectGetOwnPropertyDescriptor,
+        ),
+        ("getPrototypeOf", Native::ReflectGetPrototypeOf),
+        ("has", Native::ReflectHas),
+        ("ownKeys", Native::ReflectOwnKeys),
+        ("set", Native::ReflectSet),
+        ("setPrototypeOf", Native::ReflectSetPrototypeOf),
+    ] {
+        b.method(reflect, name, id)?;
+    }
     b.define(global, "globalThis", Value::object(global))?;
     let object_ctor = b.constructor(global, "Object", Native::ObjectCtor, object_proto)?;
     b.method(object_ctor, "hasOwn", Native::ObjectHasOwn)?;
@@ -1710,6 +1763,24 @@ fn round_to_f16(value: f64) -> f64 {
         rounded
     };
     result.copysign(value)
+}
+
+/// The target of a Reflect method, which must be an object.
+fn reflect_object(vm: &mut Vm, value: Value) -> VmResult<ObjRef> {
+    value
+        .as_object()
+        .ok_or_else(|| vm.throw_error(ErrorKind::Type, "Reflect method called on non-object"))
+}
+
+/// CreateListFromArrayLike for Reflect.apply and Reflect.construct.
+fn reflect_list(vm: &mut Vm, value: Value) -> VmResult<Vec<Value>> {
+    if value.as_object().is_none() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "CreateListFromArrayLike called on non-object",
+        ));
+    }
+    read_all(vm, value)
 }
 
 /// Object.fromEntries over an array-like of [key, value] pairs.
@@ -3518,6 +3589,99 @@ pub fn call_native(
         Native::MathRandom => Ok(Value::number(random_unit())),
         Native::MathF16Round => Ok(Value::number(round_to_f16(number_arg(vm, args, 0)?))),
         Native::ObjectFromEntries => object_from_entries(vm, args),
+        Native::ReflectApply => {
+            let target = arg(args, 0);
+            if !vm.is_callable(target) {
+                return Err(
+                    vm.throw_error(ErrorKind::Type, "Reflect.apply target is not a function")
+                );
+            }
+            let list = reflect_list(vm, arg(args, 2))?;
+            vm.call_value(target, arg(args, 1), &list)
+        }
+        Native::ReflectConstruct => {
+            let target = arg(args, 0);
+            if !vm.is_constructor(target) {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Reflect.construct target is not a constructor",
+                ));
+            }
+            // newTarget must be a constructor too. The object is still built from target, since
+            // the prototype taken from newTarget is not modeled yet.
+            let new_target = if args.len() > 2 { arg(args, 2) } else { target };
+            if !vm.is_constructor(new_target) {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Reflect.construct newTarget is not a constructor",
+                ));
+            }
+            let list = reflect_list(vm, arg(args, 1))?;
+            vm.construct_value(target, &list)
+        }
+        Native::ReflectDefineProperty => {
+            let target = reflect_object(vm, arg(args, 0))?;
+            let key = vm.property_key(arg(args, 1), true)?;
+            let desc = to_property_descriptor(vm, arg(args, 2))?;
+            Ok(Value::bool(vm.define_property(target, key, desc)?))
+        }
+        Native::ReflectDeleteProperty => {
+            let target = reflect_object(vm, arg(args, 0))?;
+            Ok(Value::bool(
+                vm.delete_property(Value::object(target), arg(args, 1))?,
+            ))
+        }
+        Native::ReflectGet => {
+            let target = reflect_object(vm, arg(args, 0))?;
+            let key = vm.property_key(arg(args, 1), false)?;
+            vm.get_by_key(Value::object(target), key)
+        }
+        Native::ReflectGetOwnPropertyDescriptor => {
+            let target = reflect_object(vm, arg(args, 0))?;
+            let key = vm.property_key(arg(args, 1), false)?;
+            match own_descriptor(vm, target, key)? {
+                Some(desc) => descriptor_object(vm, desc),
+                None => Ok(Value::UNDEFINED),
+            }
+        }
+        Native::ReflectGetPrototypeOf => {
+            let target = reflect_object(vm, arg(args, 0))?;
+            Ok(vm.heap.object(target)?.proto)
+        }
+        Native::ReflectHas => {
+            let target = reflect_object(vm, arg(args, 0))?;
+            vm.has_property_op(arg(args, 1), Value::object(target))
+        }
+        Native::ReflectOwnKeys => {
+            let target = reflect_object(vm, arg(args, 0))?;
+            own_keys_array(vm, Value::object(target), false)
+        }
+        Native::ReflectSet => {
+            let target = reflect_object(vm, arg(args, 0))?;
+            // The writers do not report a refused write, so this reports success.
+            vm.set_keyed(Value::object(target), arg(args, 1), arg(args, 2))?;
+            Ok(Value::bool(true))
+        }
+        Native::ReflectSetPrototypeOf => {
+            let target = reflect_object(vm, arg(args, 0))?;
+            let proto = arg(args, 1);
+            if !proto.is_null() && proto.as_object().is_none() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Object prototype may only be an Object or null",
+                ));
+            }
+            // A chain that would contain `target` again is refused.
+            let mut current = proto.as_object();
+            while let Some(handle) = current {
+                if handle == target {
+                    return Ok(Value::bool(false));
+                }
+                current = vm.heap.object(handle)?.proto.as_object();
+            }
+            vm.heap.object_mut(target)?.proto = proto;
+            Ok(Value::bool(true))
+        }
         Native::ArrayFill => {
             let length = array_index_length(vm, this)?;
             let start = relative_index(number_arg(vm, args, 1)?, length as usize);

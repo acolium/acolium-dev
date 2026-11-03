@@ -1685,6 +1685,45 @@ fn math_random_f16round_and_from_entries() {
 }
 
 #[test]
+fn reflect_methods() {
+    assert_eq!(text("Reflect.apply(Math.max, null, [1, 5, 3])"), "5");
+    assert_eq!(text("Reflect.construct(Array, [3]).length"), "3");
+    assert_eq!(text("Reflect.defineProperty({}, 'x', {value: 1})"), "true");
+    assert_eq!(text("Reflect.deleteProperty({a: 1}, 'a')"), "true");
+    assert_eq!(text("Reflect.get({x: 7}, 'x')"), "7");
+    assert_eq!(
+        text("Reflect.getOwnPropertyDescriptor({x: 1}, 'x').value"),
+        "1"
+    );
+    assert_eq!(
+        text("Reflect.getPrototypeOf([]) === Array.prototype"),
+        "true"
+    );
+    assert_eq!(
+        text("Reflect.has({x: 1}, 'x') + ' ' + Reflect.has({}, 'toString')"),
+        "true true"
+    );
+    assert_eq!(text("Reflect.ownKeys({a: 1, b: 2}).join()"), "a,b");
+    assert_eq!(
+        text("var o = {}; Reflect.set(o, 'k', 3) + ' ' + o.k"),
+        "true 3"
+    );
+    assert_eq!(text("Reflect.setPrototypeOf({}, null)"), "true");
+    assert_eq!(text("var o = {}; Reflect.setPrototypeOf(o, o)"), "false");
+    assert_eq!(
+        text("Reflect.apply.length + ' ' + Reflect.set.length"),
+        "3 3"
+    );
+    for source in [
+        "Reflect.get(1, 'x')",
+        "Reflect.apply(1)",
+        "Reflect.construct(Math.max, [])",
+    ] {
+        assert_eq!(thrown(source).0, "TypeError", "{source}");
+    }
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",

@@ -56,6 +56,7 @@ test/built-ins/Array/from/source-object-length.js
 test/built-ins/Array/from/source-object-missing.js
 test/built-ins/Array/from/source-object-without.js
 test/built-ins/Array/from/this-null.js
+test/built-ins/Array/is-a-constructor.js
 test/built-ins/Array/isArray/15.4.3.2-0-1.js
 test/built-ins/Array/isArray/15.4.3.2-0-2.js
 test/built-ins/Array/isArray/15.4.3.2-0-3.js
@@ -103,6 +104,7 @@ test/built-ins/Array/length/S15.4.5.1_A1.2_T3.js
 test/built-ins/Array/length/S15.4.5.1_A1.3_T1.js
 test/built-ins/Array/length/S15.4.5.1_A1.3_T2.js
 test/built-ins/Array/length/define-own-prop-length-error.js
+test/built-ins/Array/length/define-own-prop-length-no-value-order.js
 test/built-ins/Array/length/define-own-prop-length-overflow-order.js
 test/built-ins/Array/name.js
 test/built-ins/Array/of/creates-a-new-array-from-arguments.js
@@ -2385,6 +2387,7 @@ test/built-ins/Boolean/S9.2_A4_T1.js
 test/built-ins/Boolean/S9.2_A4_T3.js
 test/built-ins/Boolean/S9.2_A5_T1.js
 test/built-ins/Boolean/S9.2_A5_T3.js
+test/built-ins/Boolean/is-a-constructor.js
 test/built-ins/Boolean/prop-desc.js
 test/built-ins/Boolean/prototype/S15.6.3.1_A1.js
 test/built-ins/Boolean/prototype/S15.6.3.1_A2.js
@@ -5027,6 +5030,9 @@ test/built-ins/Object/hasOwn/not-a-constructor.js
 test/built-ins/Object/hasOwn/prototype.js
 test/built-ins/Object/hasOwn/toobject_null.js
 test/built-ins/Object/hasOwn/toobject_undefined.js
+test/built-ins/Object/internals/DefineOwnProperty/consistent-value-function-arguments.js
+test/built-ins/Object/internals/DefineOwnProperty/consistent-value-function-caller.js
+test/built-ins/Object/is-a-constructor.js
 test/built-ins/Object/is/length.js
 test/built-ins/Object/is/name.js
 test/built-ins/Object/is/not-a-constructor.js
@@ -5178,6 +5184,8 @@ test/built-ins/Object/prototype/propertyIsEnumerable/S15.2.4.7_A9.js
 test/built-ins/Object/prototype/propertyIsEnumerable/name.js
 test/built-ins/Object/prototype/propertyIsEnumerable/not-a-constructor.js
 test/built-ins/Object/prototype/proto.js
+test/built-ins/Object/prototype/setPrototypeOf-with-different-values.js
+test/built-ins/Object/prototype/setPrototypeOf-with-non-circular-values-__proto__.js
 test/built-ins/Object/prototype/toLocaleString/S15.2.4.3_A1.js
 test/built-ins/Object/prototype/toLocaleString/S15.2.4.3_A10.js
 test/built-ins/Object/prototype/toLocaleString/S15.2.4.3_A11.js
@@ -5342,6 +5350,7 @@ test/built-ins/String/fromCodePoint/not-a-constructor.js
 test/built-ins/String/fromCodePoint/number-is-out-of-range.js
 test/built-ins/String/fromCodePoint/return-string-value.js
 test/built-ins/String/fromCodePoint/to-number-conversions.js
+test/built-ins/String/is-a-constructor.js
 test/built-ins/String/length.js
 test/built-ins/String/numeric-properties.js
 test/built-ins/String/prop-desc.js
