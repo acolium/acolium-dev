@@ -97,6 +97,9 @@ const PROGRAMS: &[&str] = &[
     "const k = 1; k = 2",
     "function f() { return y; } f(); let y = 1",
     "new (() => 1)()",
+    "new Math.abs(1)",
+    "new isNaN(1)",
+    "new [].push()",
     "'x' in 1",
 ];
 

@@ -288,6 +288,22 @@ pub fn call_native(
     let Some(&native) = ALL.get(usize::from(id)) else {
         return Err(Exn::Internal("unknown native function"));
     };
+    // Only these natives have [[Construct]]. String and Number are constructors in ECMA-262,
+    // but `new` must create wrapper objects, which this staged engine does not have yet;
+    // rejecting is preferable to returning a primitive.
+    let constructible = matches!(
+        native,
+        Native::ObjectCtor
+            | Native::ArrayCtor
+            | Native::ErrorCtor
+            | Native::TypeErrorCtor
+            | Native::RangeErrorCtor
+            | Native::ReferenceErrorCtor
+            | Native::SyntaxErrorCtor
+    );
+    if construct && !constructible {
+        return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
+    }
     match native {
         Native::Noop => Ok(Value::UNDEFINED),
         Native::ObjectCtor => {
@@ -478,7 +494,6 @@ pub fn call_native(
             vm.alloc_string_value(joined)
         }
         Native::StringCtor => {
-            let _ = construct;
             if args.is_empty() {
                 return vm.intern_value("");
             }

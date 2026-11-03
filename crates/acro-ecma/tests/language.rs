@@ -382,6 +382,24 @@ fn instruction_budget_interrupts_and_runtime_recovers() {
 }
 
 #[test]
+fn non_constructor_native_functions_throw() {
+    for source in [
+        "new Math.abs(1)",
+        "new isNaN(1)",
+        "new Object.prototype.toString()",
+        "new [].push()",
+        // Boxed String and Number objects are not implemented in this staged engine.
+        "new Number(1)",
+        "new String('x')",
+    ] {
+        let (name, _) = thrown(source);
+        assert_eq!(name, "TypeError", "{source}");
+    }
+    assert_eq!(text("typeof new Object() + new Array(2).length"), "object2");
+    assert_eq!(text("new TypeError('t').message"), "t");
+}
+
+#[test]
 fn has_own_property_on_primitive_receivers() {
     assert_eq!(
         text("Object.prototype.hasOwnProperty.call('abc', '1')"),
