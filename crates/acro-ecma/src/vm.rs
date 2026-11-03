@@ -186,14 +186,19 @@ struct VmRoots<'a> {
 impl VmRoots<'_> {
     /// Code that can still run: code of active frames and live closures, plus everything
     /// nested in such code, whose `Closure` instructions may create closures later.
-    fn live_codes(&self, closure_codes: &[u32]) -> Vec<bool> {
-        let mut live = vec![false; self.codes.len()];
-        let mut pending: Vec<u32> = self
-            .frames
-            .iter()
-            .map(|frame| frame.code)
-            .chain(closure_codes.iter().copied())
-            .collect();
+    ///
+    /// Returns `None` if its scratch cannot be reserved; callers then keep all code.
+    fn live_codes(&self, closure_codes: &[u32]) -> Option<Vec<bool>> {
+        let mut live = Vec::new();
+        live.try_reserve_exact(self.codes.len()).ok()?;
+        live.resize(self.codes.len(), false);
+        // Each code is some template's child at most once, so pushes are bounded up front.
+        let mut pending: Vec<u32> = Vec::new();
+        pending
+            .try_reserve_exact(self.frames.len() + closure_codes.len() + self.codes.len())
+            .ok()?;
+        pending.extend(self.frames.iter().map(|frame| frame.code));
+        pending.extend(closure_codes.iter().copied());
         while let Some(index) = pending.pop() {
             let Some(flag) = live.get_mut(index as usize) else {
                 continue;
@@ -206,7 +211,7 @@ impl VmRoots<'_> {
                 pending.extend(code.children.iter().copied());
             }
         }
-        live
+        Some(live)
     }
 }
 
@@ -253,7 +258,13 @@ impl Roots for VmRoots<'_> {
     /// Frees code that can no longer run, then visits the constants of the code that remains.
     /// Idempotent for the same `closure_codes`: the forwarding pass frees nothing more.
     fn visit_code(&mut self, closure_codes: &[u32], visitor: &mut dyn FnMut(&mut Value)) {
-        let live = self.live_codes(closure_codes);
+        let Some(live) = self.live_codes(closure_codes) else {
+            // Without liveness scratch, keep every code and visit all constants.
+            for table in self.constants.iter_mut() {
+                table.iter_mut().for_each(&mut *visitor);
+            }
+            return;
+        };
         for (index, &is_live) in live.iter().enumerate() {
             let Some(code) = self.codes.get_mut(index) else {
                 continue;
@@ -457,7 +468,10 @@ impl Vm {
             empty_code: &self.empty_code,
             acc,
         };
-        self.heap.collect(&mut roots);
+        // A skipped collection leaves the heap intact; later allocations then report
+        // OutOfMemory against the limit as usual. Both triggers still advance, so a failing
+        // collection is retried only at a geometric rate.
+        let _skipped = self.heap.collect(&mut roots).is_err();
         self.live_codes_after_collection = self.codes.len() - self.free_codes.len();
         self.code_slots_claimed = 0;
     }

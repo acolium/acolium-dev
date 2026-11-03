@@ -199,6 +199,59 @@ pub struct HeapStats {
     pub strings: usize,
     pub shapes: usize,
     pub collections: u64,
+    /// Collections abandoned because scratch memory could not be reserved.
+    pub collections_skipped: u64,
+}
+
+/// Collector mark bits: one bit per entry, an eighth of the memory of a `Vec<bool>`.
+struct MarkBits {
+    words: Vec<u64>,
+    len: usize,
+}
+
+impl MarkBits {
+    #[inline]
+    fn get(&self, index: usize) -> bool {
+        index < self.len
+            && self
+                .words
+                .get(index / 64)
+                .is_some_and(|word| word & (1 << (index % 64)) != 0)
+    }
+
+    /// Indices of set bits in increasing order, skipping clear words without testing each bit.
+    fn ones(&self) -> impl Iterator<Item = usize> + '_ {
+        self.words
+            .iter()
+            .enumerate()
+            .flat_map(|(word_index, &word)| {
+                let mut rest = word;
+                core::iter::from_fn(move || {
+                    if rest == 0 {
+                        return None;
+                    }
+                    let bit = rest.trailing_zeros() as usize;
+                    rest &= rest - 1;
+                    Some(word_index * 64 + bit)
+                })
+            })
+            .take_while(|&index| index < self.len)
+    }
+
+    /// Sets the bit, returning `true` if it was newly set. Out-of-range indices are ignored.
+    #[inline]
+    fn insert(&mut self, index: usize) -> bool {
+        if index >= self.len {
+            return false;
+        }
+        let Some(word) = self.words.get_mut(index / 64) else {
+            return false;
+        };
+        let bit = 1 << (index % 64);
+        let newly = *word & bit == 0;
+        *word |= bit;
+        newly
+    }
 }
 
 /// Visits every root slot so the collector can mark and then forward it.
@@ -224,6 +277,10 @@ pub struct Heap {
     limit: usize,
     gc_threshold: usize,
     collections: u64,
+    collections_skipped: u64,
+    /// Test-only fault injection: fail the collector scratch reservation after this many.
+    #[cfg(test)]
+    fail_scratch_after: Option<usize>,
     /// Set by allocation paths; lets non-allocating loops skip the threshold check.
     allocated: bool,
     /// Running total of [`Heap::recount`], updated at every capacity or payload change.
@@ -285,6 +342,9 @@ impl Heap {
             limit,
             gc_threshold: MIN_GC_THRESHOLD.min(limit),
             collections: 0,
+            collections_skipped: 0,
+            #[cfg(test)]
+            fail_scratch_after: None,
             allocated: false,
         };
         heap.accounted = heap.recount();
@@ -321,6 +381,7 @@ impl Heap {
             strings: self.strings.len(),
             shapes: self.shapes.len(),
             collections: self.collections,
+            collections_skipped: self.collections_skipped,
         }
     }
 
@@ -942,36 +1003,135 @@ impl Heap {
 
     // ------------------------------------------------------------------ collection
 
+    /// Reserves `additional` items of collector scratch without aborting on allocation failure.
+    fn reserve_scratch<T>(&mut self, vec: &mut Vec<T>, additional: usize) -> HeapResult<()> {
+        #[cfg(test)]
+        if let Some(remaining) = self.fail_scratch_after.as_mut() {
+            if *remaining == 0 {
+                return Err(Fault::OutOfMemory);
+            }
+            *remaining -= 1;
+        }
+        vec.try_reserve_exact(additional)
+            .map_err(|_| Fault::OutOfMemory)
+    }
+
+    fn mark_bits(&mut self, len: usize) -> HeapResult<MarkBits> {
+        let words = self.filled_scratch(len.div_ceil(64), 0_u64)?;
+        Ok(MarkBits { words, len })
+    }
+
+    fn filled_scratch<T: Clone>(&mut self, len: usize, value: T) -> HeapResult<Vec<T>> {
+        let mut vec = Vec::new();
+        self.reserve_scratch(&mut vec, len)?;
+        vec.resize(len, value);
+        Ok(vec)
+    }
+
+    /// Slot run length and new capacity of a live object after compaction. Compaction keeps
+    /// bounded headroom on growing runs: shrinking them to their exact length would make the
+    /// next append copy the whole run, and repeated collections quadratic.
+    fn compacted_runs(&self, object: &Object) -> (usize, u32, u32) {
+        let slot_count = if object.shape & DICT_FLAG != 0 {
+            self.dicts
+                .get((object.shape & !DICT_FLAG) as usize)
+                .map_or(0, |dict| dict.keys.len())
+        } else if matches!(object.kind, Kind::Env { .. }) {
+            object.slot_cap as usize
+        } else {
+            self.shapes
+                .get(object.shape as usize)
+                .map_or(0, |shape| shape.count as usize)
+        };
+        let count = slot_count as u32;
+        let slot_cap = if matches!(object.kind, Kind::Env { .. }) {
+            count
+        } else {
+            object
+                .slot_cap
+                .min(count.saturating_add(count / 2))
+                .max(count)
+        };
+        let elem_cap = object
+            .elem_cap
+            .min(object.elem_len.saturating_add(object.elem_len / 2))
+            .max(object.elem_len);
+        (slot_count, slot_cap, elem_cap)
+    }
+
     /// Marks from `roots`, compacts every arena and rewrites all handles.
-    pub fn collect(&mut self, roots: &mut dyn Roots) {
+    ///
+    /// Collection runs in three phases: marking, which does not mutate the heap; planning,
+    /// which reserves every scratch and compacted buffer; and committing, which allocates
+    /// nothing. If any reservation fails, the heap is left exactly as it was and
+    /// `OutOfMemory` is returned, so allocation pressure never aborts the process. (Roots may
+    /// already have released code that cannot run; that code is unreachable either way.)
+    pub fn collect(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
+        let result = self.try_collect(roots);
+        if result.is_err() {
+            self.collections_skipped += 1;
+        }
+        // Advance the trigger either way, so a failing collection is not retried at every
+        // safepoint.
+        let used = self.used_bytes();
+        self.gc_threshold = used.saturating_mul(2).max(MIN_GC_THRESHOLD).min(self.limit);
+        result
+    }
+
+    fn try_collect(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
         debug_assert_eq!(self.accounted, self.recount(), "heap accounting drifted");
+        // ---- mark: no heap mutation
         let object_count = self.objects.len();
-        let mut object_live = vec![false; object_count];
-        let mut string_live = vec![false; self.strings.len()];
+        let string_count = self.strings.len();
+        let mut object_live = self.mark_bits(object_count)?;
+        let mut string_live = self.mark_bits(string_count)?;
+        // Each object is pushed at most once, so the stack never reallocates.
         let mut stack: Vec<u32> = Vec::new();
+        self.reserve_scratch(&mut stack, object_count)?;
 
         let mark = |value: Value,
                     stack: &mut Vec<u32>,
-                    object_live: &mut [bool],
-                    string_live: &mut [bool]| {
+                    object_live: &mut MarkBits,
+                    string_live: &mut MarkBits| {
             if let Some(object) = value.as_object() {
-                if let Some(live) = object_live.get_mut(object.0 as usize) {
-                    if !*live {
-                        *live = true;
-                        stack.push(object.0);
-                    }
+                if object_live.insert(object.0 as usize) {
+                    stack.push(object.0);
                 }
             } else if let Some(string) = value.as_string() {
-                if let Some(live) = string_live.get_mut(string.0 as usize) {
-                    *live = true;
-                }
+                string_live.insert(string.0 as usize);
             }
         };
         roots.visit(&mut |value| mark(*value, &mut stack, &mut object_live, &mut string_live));
+        // Marking visits each live object exactly once, so it also sizes the compacted arenas
+        // and records which code live closures use (each code index once).
+        let mut slot_total = 0_usize;
+        let mut elem_total = 0_usize;
+        let mut dict_total = 0_usize;
+        let mut code_seen: Vec<bool> = Vec::new();
+        let mut closure_codes: Vec<u32> = Vec::new();
         while let Some(index) = stack.pop() {
             let Some(object) = self.objects.get(index as usize).copied() else {
                 continue;
             };
+            let (slot_count, slot_cap, elem_cap) = self.compacted_runs(&object);
+            slot_total += slot_cap as usize;
+            elem_total += elem_cap as usize;
+            dict_total += usize::from(object.shape & DICT_FLAG != 0);
+            if let Kind::Closure { code, .. } = object.kind {
+                let code = code as usize;
+                if code >= code_seen.len() {
+                    let grow = (code + 1).max(code_seen.len() * 2) - code_seen.len();
+                    self.reserve_scratch(&mut code_seen, grow)?;
+                    code_seen.resize(code_seen.len() + grow, false);
+                }
+                if let Some(seen) = code_seen.get_mut(code) {
+                    if !*seen {
+                        *seen = true;
+                        self.reserve_scratch(&mut closure_codes, 1)?;
+                        closure_codes.push(code as u32);
+                    }
+                }
+            }
             mark(object.proto, &mut stack, &mut object_live, &mut string_live);
             match object.kind {
                 Kind::Closure { env, .. } | Kind::Env { parent: env } if env != NO_OBJECT => {
@@ -984,10 +1144,6 @@ impl Heap {
                 }
                 _ => {}
             }
-            let slot_count = match object.kind {
-                Kind::Env { .. } => object.slot_cap,
-                _ => self.property_count(&object),
-            } as usize;
             let start = object.slots as usize;
             if let Some(slots) = self.slots.get(start..start + slot_count) {
                 for &value in slots {
@@ -1001,75 +1157,63 @@ impl Heap {
                 }
             }
         }
-        // Many closures usually share a few code indices; report each once.
-        let mut closure_codes: Vec<u32> = Vec::new();
-        let mut code_seen: Vec<bool> = Vec::new();
-        for (object, &live) in self.objects.iter().zip(&object_live) {
-            if let (Kind::Closure { code, .. }, true) = (object.kind, live) {
-                let index = code as usize;
-                if index >= code_seen.len() {
-                    code_seen.resize(index + 1, false);
-                }
-                if let Some(seen) = code_seen.get_mut(index) {
-                    if !*seen {
-                        *seen = true;
-                        closure_codes.push(code);
-                    }
-                }
-            }
-        }
         roots.visit_code(&closure_codes, &mut |value| {
             mark(*value, &mut stack, &mut object_live, &mut string_live);
         });
         debug_assert!(stack.is_empty(), "code constants must not refer to objects");
         // Strings reference only strings (rope children), so they are traced after objects.
-        let mut pending: Vec<u32> = string_live
-            .iter()
-            .enumerate()
-            .filter(|&(index, &live)| {
-                live && matches!(self.strings.get(index), Some(StrEntry::Rope { .. }))
-            })
-            .map(|(index, _)| index as u32)
-            .collect();
+        // Each string is pushed at most once.
+        let mut pending: Vec<u32> = Vec::new();
+        self.reserve_scratch(&mut pending, string_count)?;
+        pending.extend(
+            (0..string_count)
+                .filter(|&index| {
+                    string_live.get(index)
+                        && matches!(self.strings.get(index), Some(StrEntry::Rope { .. }))
+                })
+                .map(|index| index as u32),
+        );
         while let Some(index) = pending.pop() {
             if let Some(&StrEntry::Rope { left, right, .. }) = self.strings.get(index as usize) {
                 for child in [left, right] {
-                    if let Some(live) = string_live.get_mut(child.0 as usize) {
-                        if !*live {
-                            *live = true;
-                            pending.push(child.0);
-                        }
+                    if string_live.insert(child.0 as usize) {
+                        pending.push(child.0);
                     }
                 }
             }
         }
 
-        let mut object_map = vec![NO_OBJECT; object_count];
+        // ---- plan: forwarding maps and exact compacted sizes, all reserved fallibly
+        let mut object_map = self.filled_scratch(object_count, NO_OBJECT)?;
         let mut next = 0_u32;
-        for (index, live) in object_live.iter().enumerate() {
-            if *live {
-                object_map[index] = next;
+        for index in object_live.ones() {
+            if let Some(slot) = object_map.get_mut(index) {
+                *slot = next;
                 next += 1;
             }
         }
-        let mut string_map = vec![u32::MAX; self.strings.len()];
+        let live_objects = next as usize;
+        let mut string_map = self.filled_scratch(string_count, u32::MAX)?;
         let mut next = 0_u32;
-        for (index, live) in string_live.iter().enumerate() {
-            if *live {
-                string_map[index] = next;
+        for index in string_live.ones() {
+            if let Some(slot) = string_map.get_mut(index) {
+                *slot = next;
                 next += 1;
             }
         }
-
-        let live_objects = object_live.iter().filter(|&&live| live).count();
-        let mut objects = Vec::with_capacity(live_objects);
+        let live_strings = next as usize;
+        let mut objects = Vec::new();
+        self.reserve_scratch(&mut objects, live_objects)?;
         let mut slots = Vec::new();
+        self.reserve_scratch(&mut slots, slot_total)?;
         let mut elems = Vec::new();
+        self.reserve_scratch(&mut elems, elem_total)?;
         let mut dicts = Vec::new();
-        let mut old_dicts: Vec<Option<Dict>> = core::mem::take(&mut self.dicts)
-            .into_iter()
-            .map(Some)
-            .collect();
+        self.reserve_scratch(&mut dicts, dict_total)?;
+        let mut strings = Vec::new();
+        self.reserve_scratch(&mut strings, live_strings)?;
+
+        // ---- commit: everything below stays within reserved capacity
         let forward_object = |handle: u32| -> u32 {
             if handle == NO_OBJECT {
                 NO_OBJECT
@@ -1080,10 +1224,13 @@ impl Heap {
                     .unwrap_or(NO_OBJECT)
             }
         };
+        // Live dictionaries are renumbered in live-object order, matching the move below.
+        let mut next_dict = 0_u32;
         for (index, object) in self.objects.iter().enumerate() {
-            if !object_live[index] {
+            if !object_live.get(index) {
                 continue;
             }
+            let (slot_count, slot_cap, elem_cap) = self.compacted_runs(object);
             let mut moved = *object;
             moved.proto = object.proto.forwarded(&object_map, &string_map);
             moved.kind = match object.kind {
@@ -1096,68 +1243,42 @@ impl Heap {
                 },
                 other => other,
             };
-            let slot_count = if object.shape & DICT_FLAG != 0 {
-                let dict_index = (object.shape & !DICT_FLAG) as usize;
-                let dict = old_dicts.get_mut(dict_index).and_then(Option::take);
-                let count = dict.as_ref().map_or(0, |dict| dict.keys.len());
-                if let Some(dict) = dict {
-                    moved.shape = DICT_FLAG | dicts.len() as u32;
-                    dicts.push(dict);
+            if object.shape & DICT_FLAG != 0 {
+                moved.shape = DICT_FLAG | next_dict;
+                next_dict += 1;
+                // `compacted_runs` above was this dictionary's last reader.
+                if let Some(dict) = self.dicts.get_mut((object.shape & !DICT_FLAG) as usize) {
+                    dicts.push(core::mem::replace(
+                        dict,
+                        Dict {
+                            keys: Vec::new(),
+                            index: FastMap::default(),
+                        },
+                    ));
                 }
-                count
-            } else if matches!(object.kind, Kind::Env { .. }) {
-                object.slot_cap as usize
-            } else {
-                self.shapes
-                    .get(object.shape as usize)
-                    .map_or(0, |shape| shape.count as usize)
-            };
+            }
             let start = object.slots as usize;
             moved.slots = slots.len() as u32;
-            let count = slot_count as u32;
-            moved.slot_cap = if matches!(object.kind, Kind::Env { .. }) {
-                count
-            } else {
-                object
-                    .slot_cap
-                    .min(count.saturating_add(count / 2))
-                    .max(count)
-            };
+            moved.slot_cap = slot_cap;
             if let Some(run) = self.slots.get(start..start + slot_count) {
                 slots.extend(
                     run.iter()
                         .map(|value| value.forwarded(&object_map, &string_map)),
                 );
             }
-            slots.resize(
-                moved.slots as usize + moved.slot_cap as usize,
-                Value::UNDEFINED,
-            );
+            slots.resize(moved.slots as usize + slot_cap as usize, Value::UNDEFINED);
             let start = object.elems as usize;
             moved.elems = elems.len() as u32;
-            // Keep bounded growth headroom: shrinking a growing array to its exact length would
-            // make the next append copy the whole run, and repeated collections quadratic.
-            let headroom = object.elem_len / 2;
-            moved.elem_cap = object
-                .elem_cap
-                .min(object.elem_len.saturating_add(headroom))
-                .max(object.elem_len);
+            moved.elem_cap = elem_cap;
             if let Some(run) = self.elems.get(start..start + object.elem_len as usize) {
                 elems.extend(
                     run.iter()
                         .map(|value| value.forwarded(&object_map, &string_map)),
                 );
             }
-            elems.resize(moved.elems as usize + moved.elem_cap as usize, Value::HOLE);
+            elems.resize(moved.elems as usize + elem_cap as usize, Value::HOLE);
             objects.push(moved);
         }
-        let mut string_index = 0;
-        self.strings.retain(|_| {
-            let live = string_live.get(string_index).copied().unwrap_or(false);
-            string_index += 1;
-            live
-        });
-        self.strings.shrink_to_fit();
         let forward_string = |handle: StrRef| {
             StrRef(
                 string_map
@@ -1166,12 +1287,30 @@ impl Heap {
                     .unwrap_or(u32::MAX),
             )
         };
-        for entry in &mut self.strings {
-            if let StrEntry::Rope { left, right, .. } = entry {
-                *left = forward_string(*left);
-                *right = forward_string(*right);
+        for (index, entry) in core::mem::take(&mut self.strings).into_iter().enumerate() {
+            if !string_live.get(index) {
+                continue;
             }
+            strings.push(match entry {
+                StrEntry::Rope {
+                    left,
+                    right,
+                    len,
+                    latin1,
+                } => StrEntry::Rope {
+                    left: forward_string(left),
+                    right: forward_string(right),
+                    len,
+                    latin1,
+                },
+                flat => flat,
+            });
         }
+        debug_assert!(
+            slots.len() == slot_total && elems.len() == elem_total && dicts.len() == dict_total,
+            "compaction must fill exactly the reserved arenas"
+        );
+        self.strings = strings;
         self.string_bytes = self.strings.iter().map(StrEntry::payload_bytes).sum();
         self.dict_bytes = dicts
             .iter()
@@ -1187,8 +1326,7 @@ impl Heap {
             *value = value.forwarded(&object_map, &string_map);
         });
         self.collections += 1;
-        let used = self.used_bytes();
-        self.gc_threshold = used.saturating_mul(2).max(MIN_GC_THRESHOLD).min(self.limit);
+        Ok(())
     }
 }
 
@@ -1268,7 +1406,7 @@ mod tests {
         }
         let before = heap.stats();
         let mut roots = VecRoots(kept);
-        heap.collect(&mut roots);
+        heap.collect(&mut roots).expect("collect");
         let after = heap.stats();
         assert_eq!(after.objects, 100);
         assert_eq!(after.strings, 100);
@@ -1323,7 +1461,7 @@ mod tests {
             .expect("right");
         let rope = heap.concat(left, right).expect("rope");
         let mut roots = VecRoots(vec![Value::string(rope)]);
-        heap.collect(&mut roots);
+        heap.collect(&mut roots).expect("collect");
         assert_eq!(heap.stats().strings, 3);
         let rope = roots.0[0].as_string().expect("string root");
         let text = heap.flat(rope).expect("flat").to_rust_string();
@@ -1366,7 +1504,7 @@ mod tests {
                 .expect("dict add");
         }
         assert_eq!(heap.accounted, heap.recount());
-        heap.collect(&mut VecRoots(roots));
+        heap.collect(&mut VecRoots(roots)).expect("collect");
         assert_eq!(heap.accounted, heap.recount());
     }
 
@@ -1472,6 +1610,165 @@ mod tests {
             |_| (),
             |heap, ()| heap.intern_str(&"a".repeat(200)).map(|_| ()),
         );
+    }
+
+    /// A heap with ordinary objects, a dictionary, an array, environments, a rope and garbage,
+    /// plus the roots that keep part of it alive.
+    fn mixed_heap() -> (Heap, VecRoots) {
+        let mut heap = Heap::new(64 << 20);
+        let next = heap.intern_str("next").expect("intern");
+        let mut head = Value::NULL;
+        for index in 0..300 {
+            let node = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("node");
+            let text = heap
+                .alloc_string(JsStr::from_str_lossless(&format!("node{index}")))
+                .expect("string");
+            heap.add_property(node, next, head).expect("next");
+            let label = heap.intern_str("label").expect("intern");
+            heap.add_property(node, label, Value::string(text))
+                .expect("label");
+            head = Value::object(node);
+            // Garbage between live allocations.
+            heap.alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("garbage");
+            heap.alloc_string(JsStr::from_str_lossless("garbage"))
+                .expect("garbage");
+        }
+        let dictionary = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("dict");
+        for index in 0..100 {
+            let key = heap.intern_str(&format!("d{index}")).expect("intern");
+            heap.add_property(dictionary, key, Value::number(f64::from(index)))
+                .expect("dict property");
+        }
+        let array = heap.alloc_object(Value::NULL, Kind::Array).expect("array");
+        for index in 0..500 {
+            heap.set_element(array, index, Value::number(f64::from(index)))
+                .expect("element");
+        }
+        let outer = heap.alloc_env(NO_OBJECT, 2).expect("env");
+        let inner = heap.alloc_env(outer.0, 1).expect("env");
+        heap.env_set(outer, 1, Value::number(7.0))
+            .expect("env slot");
+        let closure = heap
+            .alloc_object(
+                Value::NULL,
+                Kind::Closure {
+                    code: 3,
+                    env: inner.0,
+                },
+            )
+            .expect("closure");
+        let piece = heap
+            .alloc_string(JsStr::from_str_lossless(&"r".repeat(80)))
+            .expect("piece");
+        let rope = heap.concat(piece, piece).expect("rope");
+        let roots = VecRoots(vec![
+            head,
+            Value::object(dictionary),
+            Value::object(array),
+            Value::object(closure),
+            Value::string(rope),
+        ]);
+        (heap, roots)
+    }
+
+    /// Reads back every root of `mixed_heap`, checking contents rather than handles.
+    fn check_mixed_heap(heap: &mut Heap, roots: &VecRoots) {
+        let next = heap
+            .atoms
+            .lookup(&JsStr::from_str_lossless("next"))
+            .expect("atom");
+        let label = heap
+            .atoms
+            .lookup(&JsStr::from_str_lossless("label"))
+            .expect("atom");
+        let mut node = roots.0[0];
+        for index in (0..300).rev() {
+            let object = node.as_object().expect("node");
+            let text = heap.get_own(object, label).expect("get").expect("label");
+            let text = heap.flat(text.as_string().expect("string")).expect("flat");
+            assert_eq!(text.to_rust_string(), format!("node{index}"));
+            node = heap.get_own(object, next).expect("get").expect("next");
+        }
+        assert!(node.is_null());
+        let dictionary = roots.0[1].as_object().expect("dict");
+        let key = heap
+            .atoms
+            .lookup(&JsStr::from_str_lossless("d77"))
+            .expect("atom");
+        assert_eq!(
+            heap.get_own(dictionary, key).expect("get"),
+            Some(Value::number(77.0))
+        );
+        let array = *heap
+            .object(roots.0[2].as_object().expect("array"))
+            .expect("array");
+        assert_eq!(Heap::element_len(&array), 500);
+        assert_eq!(
+            heap.element(&array, 499).expect("element"),
+            Some(Value::number(499.0))
+        );
+        let closure = *heap
+            .object(roots.0[3].as_object().expect("closure"))
+            .expect("closure");
+        let Kind::Closure { code: 3, env } = closure.kind else {
+            panic!("closure kind changed");
+        };
+        let outer = heap.env_parent(ObjRef(env)).expect("parent");
+        assert_eq!(
+            heap.env_get(ObjRef(outer), 1).expect("slot"),
+            Value::number(7.0)
+        );
+        let rope = heap
+            .flat(roots.0[4].as_string().expect("rope"))
+            .expect("flat");
+        assert_eq!(rope.to_rust_string(), "r".repeat(160));
+    }
+
+    #[test]
+    fn a_collection_that_cannot_reserve_scratch_leaves_the_heap_intact() {
+        // Count the scratch reservations of one successful collection.
+        let (mut heap, mut roots) = mixed_heap();
+        heap.fail_scratch_after = Some(usize::MAX);
+        heap.collect(&mut roots).expect("counting collection");
+        let reservations = usize::MAX - heap.fail_scratch_after.expect("counter");
+        assert!(reservations >= 10, "{reservations} reservations");
+
+        for failing in 0..reservations {
+            let (mut heap, mut roots) = mixed_heap();
+            let before = heap.stats();
+            let handles = roots.0.clone();
+            heap.fail_scratch_after = Some(failing);
+            assert_eq!(
+                heap.collect(&mut roots),
+                Err(Fault::OutOfMemory),
+                "reservation {failing}"
+            );
+            let after = heap.stats();
+            assert_eq!(after.objects, before.objects, "reservation {failing}");
+            assert_eq!(after.strings, before.strings, "reservation {failing}");
+            assert_eq!(after.collections, before.collections);
+            assert_eq!(after.collections_skipped, 1);
+            assert_eq!(heap.accounted, heap.recount(), "reservation {failing}");
+            assert_eq!(
+                roots.0, handles,
+                "roots were rewritten after a failed collection"
+            );
+            check_mixed_heap(&mut heap, &roots);
+
+            heap.fail_scratch_after = None;
+            heap.collect(&mut roots)
+                .expect("collection after a failed one");
+            assert!(
+                heap.stats().objects < before.objects,
+                "garbage was reclaimed"
+            );
+            check_mixed_heap(&mut heap, &roots);
+        }
     }
 
     #[test]
