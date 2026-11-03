@@ -116,9 +116,13 @@ enum Native {
     ObjectValues,
     ObjectEntries,
     ObjectAssign,
+    EvalErrorCtor,
+    URIErrorCtor,
+    BooleanToString,
+    BooleanValueOf,
 }
 
-const ALL: [Native; 104] = [
+const ALL: [Native; 108] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -223,6 +227,10 @@ const ALL: [Native; 104] = [
     Native::ObjectValues,
     Native::ObjectEntries,
     Native::ObjectAssign,
+    Native::EvalErrorCtor,
+    Native::URIErrorCtor,
+    Native::BooleanToString,
+    Native::BooleanValueOf,
 ];
 
 const _: () = {
@@ -322,6 +330,10 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let range_error_proto = b.object(error_proto)?;
     let reference_error_proto = b.object(error_proto)?;
     let syntax_error_proto = b.object(error_proto)?;
+    let eval_error_proto = b.object(error_proto)?;
+    let uri_error_proto = b.object(error_proto)?;
+    let number_proto = b.object(object_proto)?;
+    let boolean_proto = b.object(object_proto)?;
     let global = b.object(object_proto)?;
 
     b.define(global, "globalThis", Value::object(global))?;
@@ -401,6 +413,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
             reference_error_proto,
         ),
         ("SyntaxError", Native::SyntaxErrorCtor, syntax_error_proto),
+        ("EvalError", Native::EvalErrorCtor, eval_error_proto),
+        ("URIError", Native::URIErrorCtor, uri_error_proto),
     ] {
         b.constructor(global, name, id, proto)?;
         let text = b.string(name)?;
@@ -422,7 +436,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(string_proto, "repeat", Native::StringRepeat)?;
     b.method(string_proto, "codePointAt", Native::StringCodePointAt)?;
     b.method(string_proto, "at", Native::StringAt)?;
-    let number_ctor = b.method(global, "Number", Native::NumberCtor)?;
+    let number_ctor = b.constructor(global, "Number", Native::NumberCtor, number_proto)?;
     for (name, id) in [
         ("isFinite", Native::NumberIsFinite),
         ("isNaN", Native::NumberIsNaN),
@@ -443,7 +457,9 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     )?;
     b.method(global, "isNaN", Native::IsNaN)?;
     b.method(global, "isFinite", Native::GlobalIsFinite)?;
-    b.method(global, "Boolean", Native::BooleanCtor)?;
+    b.constructor(global, "Boolean", Native::BooleanCtor, boolean_proto)?;
+    b.method(boolean_proto, "toString", Native::BooleanToString)?;
+    b.method(boolean_proto, "valueOf", Native::BooleanValueOf)?;
 
     let math = b.object(object_proto)?;
     b.define(global, "Math", Value::object(math))?;
@@ -499,6 +515,10 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         range_error_proto,
         reference_error_proto,
         syntax_error_proto,
+        eval_error_proto,
+        uri_error_proto,
+        number_proto,
+        boolean_proto,
     })
 }
 
@@ -1049,6 +1069,8 @@ pub fn call_native(
             | Native::RangeErrorCtor
             | Native::ReferenceErrorCtor
             | Native::SyntaxErrorCtor
+            | Native::EvalErrorCtor
+            | Native::URIErrorCtor
     );
     if construct && !constructible {
         return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
@@ -1372,12 +1394,16 @@ pub fn call_native(
         | Native::TypeErrorCtor
         | Native::RangeErrorCtor
         | Native::ReferenceErrorCtor
-        | Native::SyntaxErrorCtor => {
+        | Native::SyntaxErrorCtor
+        | Native::EvalErrorCtor
+        | Native::URIErrorCtor => {
             let proto = match native {
                 Native::TypeErrorCtor => vm.realm.type_error_proto,
                 Native::RangeErrorCtor => vm.realm.range_error_proto,
                 Native::ReferenceErrorCtor => vm.realm.reference_error_proto,
                 Native::SyntaxErrorCtor => vm.realm.syntax_error_proto,
+                Native::EvalErrorCtor => vm.realm.eval_error_proto,
+                Native::URIErrorCtor => vm.realm.uri_error_proto,
                 _ => vm.realm.error_proto,
             };
             create_error(vm, proto, arg(args, 0))
@@ -1662,6 +1688,23 @@ pub fn call_native(
         Native::IsNaN => Ok(Value::bool(number_arg(vm, args, 0)?.is_nan())),
         Native::GlobalIsFinite => Ok(Value::bool(number_arg(vm, args, 0)?.is_finite())),
         Native::BooleanCtor => Ok(Value::bool(vm.to_boolean(arg(args, 0))?)),
+        Native::BooleanToString => match this.as_bool() {
+            Some(value) => {
+                let text = if value { "true" } else { "false" };
+                vm.alloc_string_value(JsStr::from_str_lossless(text))
+            }
+            None => Err(vm.throw_error(
+                ErrorKind::Type,
+                "Boolean.prototype.toString requires that 'this' be a Boolean",
+            )),
+        },
+        Native::BooleanValueOf => match this.as_bool() {
+            Some(_) => Ok(this),
+            None => Err(vm.throw_error(
+                ErrorKind::Type,
+                "Boolean.prototype.valueOf requires that 'this' be a Boolean",
+            )),
+        },
         Native::MathFloor => Ok(Value::number(number_arg(vm, args, 0)?.floor())),
         Native::MathCeil => Ok(Value::number(number_arg(vm, args, 0)?.ceil())),
         Native::MathAbs => Ok(Value::number(number_arg(vm, args, 0)?.abs())),

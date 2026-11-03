@@ -144,6 +144,23 @@ fn array_length_stops_at_a_non_configurable_index_and_assign_refuses_read_only()
 }
 
 #[test]
+fn error_subtypes_and_number_boolean_prototypes_exist() {
+    assert_eq!(text("new EvalError('m').message"), "m");
+    assert_eq!(
+        text("EvalError.prototype.name + URIError.prototype.name"),
+        "EvalErrorURIError"
+    );
+    assert_eq!(text("new URIError() instanceof Error"), "true");
+    assert_eq!(text("typeof EvalError"), "function");
+    assert_eq!(
+        text(
+            "[typeof Number.prototype, Number.prototype.constructor === Number, Object.getPrototypeOf(Number.prototype) === Object.prototype, Boolean.prototype.constructor === Boolean].join()"
+        ),
+        "object,true,true,true"
+    );
+}
+
+#[test]
 fn object_statics_create_prototypes_values_and_assign() {
     assert_eq!(
         text("Object.getPrototypeOf(Object.create(null)) === null"),

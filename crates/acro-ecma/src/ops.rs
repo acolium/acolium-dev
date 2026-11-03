@@ -519,6 +519,10 @@ impl Vm {
         }
         Ok(if target.as_string().is_some() {
             self.realm.string_proto
+        } else if target.as_number().is_some() {
+            self.realm.number_proto
+        } else if target.as_bool().is_some() {
+            self.realm.boolean_proto
         } else {
             self.realm.object_proto
         })
