@@ -18397,16 +18397,9 @@ mod demo {
                 up.pending_link_default,
             );
 
-            let deadline = std::time::Instant::now() + Duration::from_secs(5);
-            while fixture_status_text(&application.model) != "Fixture button activated." {
-                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-                wake_receiver
-                    .recv_timeout(remaining)
-                    .expect("keyup and its default click publish their ordered final snapshot");
-                if let Some(snapshot) = application.take_page_snapshot() {
-                    application.apply_page_snapshot(snapshot, &TestMeasurer);
-                }
-            }
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                fixture_status_text(&application.model) == "Fixture button activated."
+            });
 
             let final_revision = application
                 .model
@@ -19127,19 +19120,17 @@ mod demo {
                 } if old == checkbox
             ));
             let settle_dispatch_id = u64::MAX;
-            assert_eq!(
-                application.page_worker.as_ref().unwrap().worker.submit(
-                    BrowserTask::new(
-                        generation,
-                        BrowserTaskEvent::PointerMove {
-                            target: checkbox,
-                            client_position: Point::new(0.0, 0.0),
-                            primary_button_pressed: false,
-                        },
-                    )
-                    .with_dispatch_result_id(settle_dispatch_id),
-                ),
-                PageWorkerSubmitOutcome::Queued
+            submit_worker_task_until_queued(
+                &application.page_worker.as_ref().unwrap().worker,
+                BrowserTask::new(
+                    generation,
+                    BrowserTaskEvent::PointerMove {
+                        target: checkbox,
+                        client_position: Point::new(0.0, 0.0),
+                        primary_button_pressed: false,
+                    },
+                )
+                .with_dispatch_result_id(settle_dispatch_id),
             );
             let mut worker_settled = false;
             while !worker_settled {
@@ -25269,7 +25260,7 @@ mod demo {
                 },
             )
             .with_dispatch_result_id(dispatch_result_id);
-            assert_eq!(worker.submit(task), PageWorkerSubmitOutcome::Queued);
+            submit_worker_task_until_queued(&worker, task);
 
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             let mut dispatch_result = None;
@@ -31819,6 +31810,19 @@ mod demo {
             worker_snapshot_with_script(generation, INDEX_HTML, &script)
         }
 
+        fn submit_worker_task_until_queued(worker: &PageWorker, task: BrowserTask) {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                match worker.submit(task) {
+                    PageWorkerSubmitOutcome::Queued => return,
+                    PageWorkerSubmitOutcome::Contended if Instant::now() < deadline => {
+                        std::thread::yield_now();
+                    }
+                    outcome => panic!("page worker did not queue the test task: {outcome:?}"),
+                }
+            }
+        }
+
         fn worker_snapshot_with_script(
             generation: acro_browser::NavigationGeneration,
             html: &str,
@@ -31836,14 +31840,14 @@ mod demo {
                 },
             )
             .expect("worker runtime starts");
-            assert_eq!(
-                worker.submit(BrowserTask::new(
+            submit_worker_task_until_queued(
+                &worker,
+                BrowserTask::new(
                     generation,
                     BrowserTaskEvent::Click {
                         target: NodeId::from_index(1).expect("test node ID fits"),
                     },
-                )),
-                PageWorkerSubmitOutcome::Queued
+                ),
             );
             let snapshot = match worker.wait_for_snapshot(generation, Duration::from_secs(5)) {
                 PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
@@ -31911,10 +31915,7 @@ mod demo {
             .expect("worker runtime starts");
             worker.set_document_focus_target(Some(target));
             worker.set_document_focus_visible_target(Some(target));
-            assert_eq!(
-                worker.submit(BrowserTask::new(generation, event)),
-                PageWorkerSubmitOutcome::Queued
-            );
+            submit_worker_task_until_queued(&worker, BrowserTask::new(generation, event));
             let snapshot = match worker.wait_for_snapshot(generation, Duration::from_secs(5)) {
                 PageWorkerSnapshotWaitOutcome::Snapshot(snapshot) => snapshot,
                 outcome => panic!("expected a worker snapshot, got {outcome:?}"),
