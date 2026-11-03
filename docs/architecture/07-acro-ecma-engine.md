@@ -22,7 +22,7 @@ Status 2026-11-03: staged engine on branch `claude/acro-ecma-engine-2026-11-03`.
 - **Resource limits** are enforced by the engine itself:
   - Heap bytes, counted exactly and incrementally, and checked against a full recount at every collection in debug builds.
   - Register-stack values, frames and native re-entry depth.
-  - An instruction-tick budget, a wall-clock deadline, and a cross-thread `TerminateHandle`.
+  - An instruction-tick budget, a wall-clock deadline, and a cross-thread `TerminateHandle`. The budget counts back-edges and calls, plus native built-in loop work at 64 units (an element visited, or a code unit compared or copied) per tick. Termination and the deadline are checked at every tick refill, during compilation (every 256 steps), and before parsing and running.
   - Interrupts and out-of-memory are uncatchable. Stack exhaustion is a catchable `RangeError`.
 - **Staging is explicit.** Syntax outside the supported subset fails before execution with `SourceErrorKind::Unsupported`, never with silent misbehaviour.
 
