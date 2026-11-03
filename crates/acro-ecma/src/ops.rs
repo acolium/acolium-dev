@@ -129,7 +129,7 @@ impl Vm {
         if let Some(string) = value.as_string() {
             return Ok(self.heap.string_len(string)? != 0);
         }
-        Ok(value.as_object().is_some())
+        Ok(value.as_object().is_some() || value.as_symbol().is_some())
     }
 
     pub fn coerce_primitive(&mut self, value: Value, prefer_string: bool) -> VmResult<Value> {
@@ -170,6 +170,11 @@ impl Vm {
             let primitive = self.coerce_primitive(value, false)?;
             return self.coerce_number(primitive);
         }
+        if value.as_symbol().is_some() {
+            return Err(
+                self.throw_error(ErrorKind::Type, "Cannot convert a Symbol value to a number")
+            );
+        }
         Ok(f64::NAN)
     }
 
@@ -195,6 +200,11 @@ impl Vm {
             let primitive = self.coerce_primitive(value, true)?;
             return self.coerce_js_string(primitive);
         }
+        if value.as_symbol().is_some() {
+            return Err(
+                self.throw_error(ErrorKind::Type, "Cannot convert a Symbol value to a string")
+            );
+        }
         Ok(JsStr::from_str_lossless("undefined"))
     }
 
@@ -216,6 +226,8 @@ impl Vm {
             "boolean"
         } else if value.is_undefined() || value.is_hole() {
             "undefined"
+        } else if value.as_symbol().is_some() {
+            "symbol"
         } else if self.is_callable(value) {
             "function"
         } else {
@@ -311,12 +323,25 @@ impl Vm {
             let same_type = (a.is_number() && b.is_number())
                 || (a.as_string().is_some() && b.as_string().is_some())
                 || (a.as_bool().is_some() && b.as_bool().is_some())
-                || (a.as_object().is_some() && b.as_object().is_some());
+                || (a.as_object().is_some() && b.as_object().is_some())
+                || (a.as_symbol().is_some() && b.as_symbol().is_some());
             if same_type {
                 return self.strict_equals(a, b);
             }
             if a.is_nullish() || b.is_nullish() {
                 return Ok(a.is_nullish() && b.is_nullish());
+            }
+            // A symbol equals only itself, and it is never converted to a number or string.
+            if a.as_symbol().is_some() || b.as_symbol().is_some() {
+                if a.as_object().is_some() {
+                    a = self.coerce_primitive(a, false)?;
+                    continue;
+                }
+                if b.as_object().is_some() {
+                    b = self.coerce_primitive(b, false)?;
+                    continue;
+                }
+                return Ok(false);
             }
             if a.as_bool().is_some() {
                 a = Value::number(self.coerce_number(a)?);
@@ -402,6 +427,9 @@ impl Vm {
 
     /// ToPropertyKey. With `intern`, unseen string keys are added to the atom table.
     pub fn property_key(&mut self, key: Value, intern: bool) -> VmResult<Key> {
+        if let Some(symbol) = key.as_symbol() {
+            return Ok(Key::Atom(Atom(symbol)));
+        }
         if let Some(number) = key.as_number() {
             if let Some(index) = index_of_number(number) {
                 return Ok(Key::Index(index));
@@ -525,6 +553,8 @@ impl Vm {
             self.realm.number_proto
         } else if target.as_bool().is_some() {
             self.realm.boolean_proto
+        } else if target.as_symbol().is_some() {
+            self.realm.symbol_proto
         } else {
             self.realm.object_proto
         })
@@ -597,10 +627,24 @@ impl Vm {
                         return Ok(Value::number(length as f64));
                     }
                 }
+                // The walk starts at the primitive's prototype, but an accessor there still
+                // receives the primitive as `this`.
                 let proto = self.primitive_proto(target, Some(atom))?;
-                return self.get_named_with(Value::object(proto), atom, None);
+                return self.get_named_from(target, proto, atom, None);
             }
         };
+        self.get_named_from(target, start, atom, site)
+    }
+
+    /// The walk behind [[Get]], from `start` through its prototypes. `target` is the receiver that
+    /// accessors see.
+    fn get_named_from(
+        &mut self,
+        target: Value,
+        start: ObjRef,
+        atom: Atom,
+        site: Option<(usize, u16)>,
+    ) -> VmResult<Value> {
         let receiver = *self.heap.object(start)?;
         let mut current = start;
         for depth in 0..MAX_PROTO_DEPTH {
@@ -1002,9 +1046,22 @@ impl Vm {
         keys.extend(
             named
                 .into_iter()
+                .filter(|&(atom, _)| !self.heap.atoms.is_symbol(atom))
                 .map(|(atom, attrs)| (Key::Atom(atom), attrs)),
         );
         Ok(keys)
+    }
+
+    /// The symbol keys an object owns, in property order. [[OwnPropertyKeys]] lists them after
+    /// the string keys.
+    pub fn own_symbol_keys(&mut self, target: ObjRef) -> VmResult<Vec<Key>> {
+        let record = *self.heap.object(target)?;
+        let named = self.heap.own_named(&record)?;
+        Ok(named
+            .into_iter()
+            .filter(|&(atom, _)| self.heap.atoms.is_symbol(atom))
+            .map(|(atom, _)| Key::Atom(atom))
+            .collect())
     }
 
     /// The getter and setter stored in an accessor pair. `None` stands for undefined.

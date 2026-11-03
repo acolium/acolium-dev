@@ -1806,6 +1806,62 @@ fn json_parse_and_stringify() {
 }
 
 #[test]
+fn symbols_and_their_keys() {
+    assert_eq!(
+        text("typeof Symbol() + ' ' + typeof Symbol.iterator"),
+        "symbol symbol"
+    );
+    assert_eq!(
+        text("Symbol('a').toString() + ' ' + Symbol().toString()"),
+        "Symbol(a) Symbol()"
+    );
+    assert_eq!(
+        text("Symbol('x').description + ' ' + (Symbol().description === undefined)"),
+        "x true"
+    );
+    assert_eq!(text("String(Symbol('q'))"), "Symbol(q)");
+    assert_eq!(text("Symbol.for('k') === Symbol.for('k')"), "true");
+    assert_eq!(text("Symbol.keyFor(Symbol.for('k'))"), "k");
+    assert_eq!(text("String(Symbol.keyFor(Symbol('k')))"), "undefined");
+    assert_eq!(text("Symbol('a') === Symbol('a')"), "false");
+    assert_eq!(text("Symbol.iterator.description"), "Symbol.iterator");
+    assert_eq!(
+        text("Object.prototype.toString.call(Symbol())"),
+        "[object Symbol]"
+    );
+    assert_eq!(
+        text("typeof Object(Symbol('w')) + ' ' + Object(Symbol('w')).description"),
+        "object w"
+    );
+    assert_eq!(text("JSON.stringify({a: Symbol()})"), "{}");
+    assert_eq!(
+        text(
+            "var s = Symbol('k'); var o = {}; o[s] = 1; o[s] + ' ' + Object.keys(o).length + ' ' + (s in o)"
+        ),
+        "1 0 true"
+    );
+    assert_eq!(
+        text(
+            "var s = Symbol('k'); var o = {}; o[s] = 1; (Object.getOwnPropertySymbols(o)[0] === s) + ' ' + (Reflect.ownKeys(o)[0] === s)"
+        ),
+        "true true"
+    );
+    assert_eq!(
+        text("Symbol.prototype.toString.call(Object(Symbol('z')))"),
+        "Symbol(z)"
+    );
+    for source in [
+        "Symbol() + ''",
+        "Number(Symbol())",
+        "new Symbol()",
+        "Symbol.prototype.toString.call(1)",
+        "Symbol.keyFor('x')",
+    ] {
+        assert_eq!(thrown(source).0, "TypeError", "{source}");
+    }
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",

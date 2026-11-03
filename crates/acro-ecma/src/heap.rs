@@ -32,6 +32,35 @@ pub mod names {
         "valueOf",
         "toString",
     ];
+    /// Well-known symbols, created right after the predefined names, in this order.
+    pub const WELL_KNOWN_SYMBOLS: [&str; 13] = [
+        "Symbol.asyncIterator",
+        "Symbol.hasInstance",
+        "Symbol.isConcatSpreadable",
+        "Symbol.iterator",
+        "Symbol.match",
+        "Symbol.matchAll",
+        "Symbol.replace",
+        "Symbol.search",
+        "Symbol.species",
+        "Symbol.split",
+        "Symbol.toPrimitive",
+        "Symbol.toStringTag",
+        "Symbol.unscopables",
+    ];
+    pub const ASYNC_ITERATOR: Atom = Atom(7);
+    pub const HAS_INSTANCE: Atom = Atom(8);
+    pub const IS_CONCAT_SPREADABLE: Atom = Atom(9);
+    pub const ITERATOR: Atom = Atom(10);
+    pub const MATCH: Atom = Atom(11);
+    pub const MATCH_ALL: Atom = Atom(12);
+    pub const REPLACE: Atom = Atom(13);
+    pub const SEARCH: Atom = Atom(14);
+    pub const SPECIES: Atom = Atom(15);
+    pub const SPLIT: Atom = Atom(16);
+    pub const TO_PRIMITIVE: Atom = Atom(17);
+    pub const TO_STRING_TAG: Atom = Atom(18);
+    pub const UNSCOPABLES: Atom = Atom(19);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +114,11 @@ const ATOM_ENTRY_BYTES: usize = core::mem::size_of::<(Rc<JsStr>, Atom)>();
 pub struct AtomTable {
     names: Vec<Rc<JsStr>>,
     map: FastMap<Rc<JsStr>, Atom>,
+    /// Symbol atoms, each mapped to whether it has a description. A symbol's name is its
+    /// description. Symbols are never entered in `map`, so no string key can name one.
+    symbols: FastMap<u32, bool>,
+    /// Symbols created by `Symbol.for`, by key.
+    registry: FastMap<Rc<JsStr>, Atom>,
     bytes: usize,
 }
 
@@ -93,11 +127,16 @@ impl AtomTable {
         let mut table = Self {
             names: Vec::new(),
             map: FastMap::default(),
+            symbols: FastMap::default(),
+            registry: FastMap::default(),
             bytes: 0,
         };
         for name in names::PREDEFINED {
             // The predefined names are a few hundred bytes, charged before any limit applies.
             let _ = table.intern_within(JsStr::from_str_lossless(name), usize::MAX);
+        }
+        for description in names::WELL_KNOWN_SYMBOLS {
+            let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
         table
     }
@@ -167,6 +206,58 @@ impl AtomTable {
     #[must_use]
     pub fn name(&self, atom: Atom) -> Option<&JsStr> {
         self.names.get(atom.0 as usize).map(|name| &**name)
+    }
+
+    /// Creates a symbol with the given description, or none. The result is not text, so no
+    /// string key can reach it.
+    pub fn new_symbol(&mut self, description: Option<JsStr>, available: usize) -> HeapResult<Atom> {
+        let described = description.is_some();
+        let name = description.unwrap_or_else(|| JsStr::from_str_lossless(""));
+        let cost = name
+            .payload_bytes()
+            .saturating_add(ATOM_RC_BYTES)
+            .saturating_add(ATOM_ENTRY_BYTES);
+        if cost > available {
+            return Err(Fault::OutOfMemory);
+        }
+        let atom = Atom(u32::try_from(self.names.len()).map_err(|_| Fault::OutOfMemory)?);
+        self.names.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
+        self.symbols
+            .try_reserve(1)
+            .map_err(|_| Fault::OutOfMemory)?;
+        self.names.push(Rc::new(name));
+        self.symbols.insert(atom.0, described);
+        self.bytes += cost;
+        Ok(atom)
+    }
+
+    #[must_use]
+    pub fn is_symbol(&self, atom: Atom) -> bool {
+        self.symbols.contains_key(&atom.0)
+    }
+
+    /// The description of a symbol, or `None` for a symbol without one and for a string atom.
+    #[must_use]
+    pub fn description(&self, atom: Atom) -> Option<&JsStr> {
+        match self.symbols.get(&atom.0) {
+            Some(true) => self.name(atom),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn registered_symbol(&self, key: &JsStr) -> Option<Atom> {
+        self.registry.get(key).copied()
+    }
+
+    /// Records a symbol as the one `Symbol.for(key)` returns. Registered symbols are never
+    /// collected, since the atom table is permanent.
+    pub fn register_symbol(&mut self, key: JsStr, atom: Atom) -> HeapResult<()> {
+        self.registry
+            .try_reserve(1)
+            .map_err(|_| Fault::OutOfMemory)?;
+        self.registry.insert(Rc::new(key), atom);
+        Ok(())
     }
 }
 
@@ -543,6 +634,12 @@ impl Heap {
     pub fn intern(&mut self, name: JsStr) -> HeapResult<Atom> {
         let available = self.available_bytes();
         self.atoms.intern_within(name, available)
+    }
+
+    /// Creates a symbol atom with the given description, or none.
+    pub fn new_symbol(&mut self, description: Option<JsStr>) -> HeapResult<Atom> {
+        let available = self.available_bytes();
+        self.atoms.new_symbol(description, available)
     }
 
     /// Whether interning `name` as a new atom would fit within the limit.

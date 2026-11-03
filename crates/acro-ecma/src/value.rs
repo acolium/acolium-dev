@@ -8,6 +8,7 @@ const TAG_SHIFT: u32 = 48;
 const TAG_SPECIAL: u64 = 0xFFF9;
 const TAG_OBJECT: u64 = 0xFFFA;
 const TAG_STRING: u64 = 0xFFFB;
+const TAG_SYMBOL: u64 = 0xFFFC;
 const FIRST_TAG: u64 = TAG_SPECIAL;
 const CANONICAL_NAN: u64 = 0x7FF8_0000_0000_0000;
 
@@ -98,6 +99,23 @@ impl Value {
         }
     }
 
+    /// A symbol, identified by its atom. Symbols never move, so they need no forwarding.
+    #[inline]
+    #[must_use]
+    pub const fn symbol(atom: u32) -> Self {
+        Self::tagged(TAG_SYMBOL, atom as u64)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn as_symbol(self) -> Option<u32> {
+        if self.tag() == TAG_SYMBOL {
+            Some(self.0 as u32)
+        } else {
+            None
+        }
+    }
+
     #[inline]
     #[must_use]
     pub const fn as_string(self) -> Option<StrRef> {
@@ -176,6 +194,8 @@ impl core::fmt::Debug for Value {
             formatter.write_str("Null")
         } else if self.is_hole() {
             formatter.write_str("Hole")
+        } else if let Some(atom) = self.as_symbol() {
+            write!(formatter, "Symbol({atom})")
         } else {
             write!(formatter, "Bool({})", self.0 == Self::TRUE.0)
         }

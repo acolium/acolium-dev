@@ -80,6 +80,8 @@ pub enum Completion {
     Bool(bool),
     Number(f64),
     String(String),
+    /// A symbol, as its descriptive string such as `Symbol(description)`.
+    Symbol(String),
     Object,
     Function,
 }
@@ -293,6 +295,16 @@ impl Runtime {
                     .unwrap_or_default(),
             );
         }
+        if let Some(symbol) = value.as_symbol() {
+            let description = self
+                .vm
+                .heap
+                .atoms
+                .description(heap::Atom(symbol))
+                .map(string::JsStr::to_rust_string)
+                .unwrap_or_default();
+            return Completion::Symbol(format!("Symbol({description})"));
+        }
         if let Some(object) = value.as_object() {
             return match self.vm.heap.object(object).map(|record| record.kind) {
                 Ok(Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. }) => {
@@ -326,7 +338,7 @@ impl Completion {
             Self::Null => "null".into(),
             Self::Bool(value) => value.to_string(),
             Self::Number(value) => number_to_string(*value),
-            Self::String(value) => value.clone(),
+            Self::String(value) | Self::Symbol(value) => value.clone(),
             Self::Object => "[object]".into(),
             Self::Function => "[function]".into(),
         }

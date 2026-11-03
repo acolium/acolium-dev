@@ -157,10 +157,11 @@ pub struct Realm {
     pub uri_error_proto: ObjRef,
     pub number_proto: ObjRef,
     pub boolean_proto: ObjRef,
+    pub symbol_proto: ObjRef,
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 14] {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 15] {
         [
             &mut self.global,
             &mut self.object_proto,
@@ -176,6 +177,7 @@ impl Realm {
             &mut self.uri_error_proto,
             &mut self.number_proto,
             &mut self.boolean_proto,
+            &mut self.symbol_proto,
         ]
     }
 }

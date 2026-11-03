@@ -2,7 +2,7 @@
 
 use crate::heap::{
     ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Atom, Fault,
-    Heap, Kind, MAX_STRING_UNITS, names,
+    Heap, Kind, MAX_STRING_UNITS, NO_OBJECT, names,
 };
 use crate::ops::{Key, PropertyDescriptor};
 use crate::string::{JsStr, number_to_string};
@@ -175,9 +175,16 @@ enum Native {
     ReflectSetPrototypeOf,
     JsonParse,
     JsonStringify,
+    SymbolCtor,
+    SymbolFor,
+    SymbolKeyFor,
+    SymbolToString,
+    SymbolValueOf,
+    SymbolDescription,
+    ObjectGetOwnPropertySymbols,
 }
 
-const ALL: [Native; 163] = [
+const ALL: [Native; 170] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -341,6 +348,13 @@ const ALL: [Native; 163] = [
     Native::ReflectSetPrototypeOf,
     Native::JsonParse,
     Native::JsonStringify,
+    Native::SymbolCtor,
+    Native::SymbolFor,
+    Native::SymbolKeyFor,
+    Native::SymbolToString,
+    Native::SymbolValueOf,
+    Native::SymbolDescription,
+    Native::ObjectGetOwnPropertySymbols,
 ];
 
 const _: () = {
@@ -377,7 +391,11 @@ fn native_length(native: Native) -> u8 {
         | Native::StringIsWellFormed
         | Native::StringToWellFormed
         | Native::NumberValueOf
-        | Native::MathRandom => 0,
+        | Native::MathRandom
+        | Native::SymbolCtor
+        | Native::SymbolToString
+        | Native::SymbolValueOf
+        | Native::SymbolDescription => 0,
         Native::StringSlice
         | Native::ObjectHasOwn
         | Native::ObjectIs
@@ -516,7 +534,10 @@ fn native_length(native: Native) -> u8 {
         | Native::MathF16Round
         | Native::ObjectFromEntries
         | Native::ReflectGetPrototypeOf
-        | Native::ReflectOwnKeys => 1,
+        | Native::ReflectOwnKeys
+        | Native::SymbolFor
+        | Native::SymbolKeyFor
+        | Native::ObjectGetOwnPropertySymbols => 1,
     }
 }
 
@@ -555,6 +576,23 @@ impl Builder<'_> {
         let atom = self.heap.intern_str(name)?;
         self.heap.add_property_with(target, atom, value, attrs)?;
         Ok(())
+    }
+
+    /// Defines a built-in accessor with only a getter, named `get name`.
+    fn getter(&mut self, target: ObjRef, name: &str, id: Native) -> Result<(), Fault> {
+        let function = self.native(id)?;
+        self.function_properties(function, &format!("get {name}"), native_length(id))?;
+        let kind = Kind::Accessor {
+            get: function.0,
+            set: NO_OBJECT,
+        };
+        let pair = self.heap.alloc_object(Value::NULL, kind)?;
+        self.define_with(
+            target,
+            name,
+            Value::object(pair),
+            ATTR_ACCESSOR | ATTR_CONFIGURABLE,
+        )
     }
 
     fn method(&mut self, target: ObjRef, name: &str, id: Native) -> Result<ObjRef, Fault> {
@@ -675,11 +713,43 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.define(global, "JSON", Value::object(json))?;
     b.method(json, "parse", Native::JsonParse)?;
     b.method(json, "stringify", Native::JsonStringify)?;
+    let symbol_proto = b.object(object_proto)?;
+    let symbol_ctor = b.constructor(global, "Symbol", Native::SymbolCtor, symbol_proto)?;
+    b.method(symbol_ctor, "for", Native::SymbolFor)?;
+    b.method(symbol_ctor, "keyFor", Native::SymbolKeyFor)?;
+    for (name, atom) in [
+        ("asyncIterator", names::ASYNC_ITERATOR),
+        ("hasInstance", names::HAS_INSTANCE),
+        ("isConcatSpreadable", names::IS_CONCAT_SPREADABLE),
+        ("iterator", names::ITERATOR),
+        ("match", names::MATCH),
+        ("matchAll", names::MATCH_ALL),
+        ("replace", names::REPLACE),
+        ("search", names::SEARCH),
+        ("species", names::SPECIES),
+        ("split", names::SPLIT),
+        ("toPrimitive", names::TO_PRIMITIVE),
+        ("toStringTag", names::TO_STRING_TAG),
+        ("unscopables", names::UNSCOPABLES),
+    ] {
+        b.define_with(symbol_ctor, name, Value::symbol(atom.0), 0)?;
+    }
+    b.method(symbol_proto, "toString", Native::SymbolToString)?;
+    b.method(symbol_proto, "valueOf", Native::SymbolValueOf)?;
+    b.getter(symbol_proto, "description", Native::SymbolDescription)?;
+    let tag = b.string("Symbol")?;
+    b.heap
+        .add_property_with(symbol_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
     b.define(global, "globalThis", Value::object(global))?;
     let object_ctor = b.constructor(global, "Object", Native::ObjectCtor, object_proto)?;
     b.method(object_ctor, "hasOwn", Native::ObjectHasOwn)?;
     b.method(object_ctor, "is", Native::ObjectIs)?;
     b.method(object_ctor, "fromEntries", Native::ObjectFromEntries)?;
+    b.method(
+        object_ctor,
+        "getOwnPropertySymbols",
+        Native::ObjectGetOwnPropertySymbols,
+    )?;
     b.method(object_ctor, "keys", Native::ObjectKeys)?;
     b.method(
         object_ctor,
@@ -904,7 +974,11 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.constant(math, "LN2", Value::number(core::f64::consts::LN_2))?;
     b.constant(math, "LOG10E", Value::number(core::f64::consts::LOG10_E))?;
     b.constant(math, "LOG2E", Value::number(core::f64::consts::LOG2_E))?;
-    b.constant(math, "SQRT1_2", Value::number(core::f64::consts::FRAC_1_SQRT_2))?;
+    b.constant(
+        math,
+        "SQRT1_2",
+        Value::number(core::f64::consts::FRAC_1_SQRT_2),
+    )?;
     b.constant(math, "SQRT2", Value::number(core::f64::consts::SQRT_2))?;
 
     Ok(Realm {
@@ -922,6 +996,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         uri_error_proto,
         number_proto,
         boolean_proto,
+        symbol_proto,
     })
 }
 
@@ -973,30 +1048,42 @@ fn append_join_units(out: &mut Vec<u16>, source: &JsStr, heap_limit: usize) -> V
 }
 
 fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    let tag = if this.is_undefined() {
-        "[object Undefined]"
+    let builtin = if this.is_undefined() {
+        "Undefined"
     } else if this.is_null() {
-        "[object Null]"
+        "Null"
     } else if this.as_string().is_some() {
-        "[object String]"
+        "String"
     } else if this.as_number().is_some() {
-        "[object Number]"
+        "Number"
     } else if this.as_bool().is_some() {
-        "[object Boolean]"
+        "Boolean"
     } else if let Some(object) = this.as_object() {
         match vm.heap.object(object)?.kind {
-            Kind::Array => "[object Array]",
-            Kind::Arguments => "[object Arguments]",
-            Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => "[object Function]",
-            Kind::Wrapper { value } if value.as_string().is_some() => "[object String]",
-            Kind::Wrapper { value } if value.as_number().is_some() => "[object Number]",
-            Kind::Wrapper { value } if value.as_bool().is_some() => "[object Boolean]",
-            _ => "[object Object]",
+            Kind::Array => "Array",
+            Kind::Arguments => "Arguments",
+            Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => "Function",
+            Kind::Wrapper { value } if value.as_string().is_some() => "String",
+            Kind::Wrapper { value } if value.as_number().is_some() => "Number",
+            Kind::Wrapper { value } if value.as_bool().is_some() => "Boolean",
+            _ => "Object",
         }
     } else {
-        "[object Object]"
+        "Object"
     };
-    vm.intern_value(tag)
+    // A string Symbol.toStringTag replaces the builtin tag. Symbols reach Symbol.prototype here.
+    if !this.is_nullish() {
+        let tag = vm.get_by_key(this, Key::Atom(names::TO_STRING_TAG))?;
+        if tag.as_string().is_some() {
+            let text = vm.coerce_js_string(tag)?;
+            let mut units: Vec<u16> = "[object ".encode_utf16().collect();
+            text.push_units_to(&mut units);
+            units.push(u16::from(b']'));
+            return vm.alloc_string_value(JsStr::from_units(&units));
+        }
+    }
+    let text = format!("[object {builtin}]");
+    vm.alloc_string_value(JsStr::from_str_lossless(&text))
 }
 
 fn number_arg(vm: &mut Vm, args: &[Value], index: usize) -> VmResult<f64> {
@@ -1779,6 +1866,27 @@ fn round_to_f16(value: f64) -> f64 {
         rounded
     };
     result.copysign(value)
+}
+
+/// thisSymbolValue: the symbol a receiver holds, or a TypeError for any other receiver.
+fn this_symbol(vm: &mut Vm, this: Value) -> VmResult<u32> {
+    match primitive_data(vm, this)?.as_symbol() {
+        Some(symbol) => Ok(symbol),
+        None => Err(vm.throw_error(
+            ErrorKind::Type,
+            "Symbol.prototype method requires that 'this' be a Symbol",
+        )),
+    }
+}
+
+/// SymbolDescriptiveString: "Symbol(description)", with an empty description when there is none.
+fn symbol_descriptive_string(vm: &mut Vm, symbol: u32) -> VmResult<Value> {
+    let mut units: Vec<u16> = "Symbol(".encode_utf16().collect();
+    if let Some(text) = vm.heap.atoms.description(Atom(symbol)).cloned() {
+        text.push_units_to(&mut units);
+    }
+    units.push(u16::from(b')'));
+    vm.alloc_string_value(JsStr::from_units(&units))
 }
 
 /// The target of a Reflect method, which must be an object.
@@ -2852,6 +2960,9 @@ pub fn call_native(
         Native::StringCtor => {
             let string = if args.is_empty() {
                 vm.intern_value("")?
+            } else if let (false, Some(symbol)) = (construct, arg(args, 0).as_symbol()) {
+                // String(symbol) describes the symbol instead of converting it.
+                symbol_descriptive_string(vm, symbol)?
             } else {
                 vm.coerce_string_value(arg(args, 0))?
             };
@@ -3672,7 +3783,80 @@ pub fn call_native(
         }
         Native::ReflectOwnKeys => {
             let target = reflect_object(vm, arg(args, 0))?;
-            own_keys_array(vm, Value::object(target), false)
+            let keys = own_keys_array(vm, Value::object(target), false)?;
+            let array = keys.as_object().ok_or(Exn::Internal("own keys array"))?;
+            let mut index = Heap::element_len(vm.heap.object(array)?);
+            for key in vm.own_symbol_keys(target)? {
+                if let Key::Atom(atom) = key {
+                    store_element(vm, array, index, Value::symbol(atom.0))?;
+                    index += 1;
+                }
+            }
+            Ok(keys)
+        }
+        Native::ObjectGetOwnPropertySymbols => {
+            let subject = arg(args, 0);
+            if subject.is_nullish() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Cannot convert undefined or null to object",
+                ));
+            }
+            let array = new_array(vm)?;
+            if let Some(object) = subject.as_object() {
+                let mut index = 0;
+                for key in vm.own_symbol_keys(object)? {
+                    if let Key::Atom(atom) = key {
+                        store_element(vm, array, index, Value::symbol(atom.0))?;
+                        index += 1;
+                    }
+                }
+            }
+            Ok(Value::object(array))
+        }
+        Native::SymbolCtor => {
+            let description = arg(args, 0);
+            let text = if description.is_undefined() {
+                None
+            } else {
+                Some(vm.coerce_js_string(description)?)
+            };
+            let atom = vm.heap.new_symbol(text)?;
+            Ok(Value::symbol(atom.0))
+        }
+        Native::SymbolFor => {
+            let key = vm.coerce_js_string(arg(args, 0))?;
+            if let Some(existing) = vm.heap.atoms.registered_symbol(&key) {
+                return Ok(Value::symbol(existing.0));
+            }
+            let atom = vm.heap.new_symbol(Some(key.clone()))?;
+            vm.heap.atoms.register_symbol(key, atom)?;
+            Ok(Value::symbol(atom.0))
+        }
+        Native::SymbolKeyFor => {
+            let Some(symbol) = arg(args, 0).as_symbol() else {
+                return Err(vm.throw_error(ErrorKind::Type, "Symbol.keyFor requires a symbol"));
+            };
+            let Some(key) = vm.heap.atoms.description(Atom(symbol)).cloned() else {
+                return Ok(Value::UNDEFINED);
+            };
+            if vm.heap.atoms.registered_symbol(&key) == Some(Atom(symbol)) {
+                vm.alloc_string_value(key)
+            } else {
+                Ok(Value::UNDEFINED)
+            }
+        }
+        Native::SymbolToString => {
+            let symbol = this_symbol(vm, this)?;
+            symbol_descriptive_string(vm, symbol)
+        }
+        Native::SymbolValueOf => Ok(Value::symbol(this_symbol(vm, this)?)),
+        Native::SymbolDescription => {
+            let symbol = this_symbol(vm, this)?;
+            match vm.heap.atoms.description(Atom(symbol)).cloned() {
+                Some(text) => vm.alloc_string_value(text),
+                None => Ok(Value::UNDEFINED),
+            }
         }
         Native::ReflectSet => {
             let target = reflect_object(vm, arg(args, 0))?;
