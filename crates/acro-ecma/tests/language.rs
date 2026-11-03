@@ -719,6 +719,82 @@ fn growing_arrays_and_dictionaries_collect_logarithmically() {
 }
 
 #[test]
+fn repeated_evaluations_do_not_retain_their_code_or_constants() {
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: 1024 * 1024,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    let baseline = runtime.compiled_functions();
+    // Each script has a unique 200-unit string constant and a nested function. About 4 MB of
+    // constants in total; a 1 MiB heap fits only if finished scripts are reclaimed.
+    let padding = "p".repeat(190);
+    for i in 0..20_000 {
+        let source = format!("(function () {{ return '{padding}{i:010}'; }})().length");
+        assert_eq!(
+            runtime.eval(&source),
+            Ok(Completion::Number(200.0)),
+            "evaluation {i}"
+        );
+    }
+    runtime.collect_garbage();
+    assert!(
+        runtime.compiled_functions() <= baseline + 4,
+        "{} compiled functions retained",
+        runtime.compiled_functions()
+    );
+}
+
+#[test]
+fn code_growth_triggers_collection_without_heap_pressure() {
+    let mut runtime = runtime();
+    // These scripts allocate nothing on the heap, so only code growth can trigger collection.
+    for i in 0..10_000 {
+        assert_eq!(
+            runtime.eval(&format!("{i} + 1")),
+            Ok(Completion::Number(f64::from(i + 1)))
+        );
+    }
+    assert!(
+        runtime.compiled_functions() <= 2 * 1024 + 8,
+        "{} compiled functions retained",
+        runtime.compiled_functions()
+    );
+    assert!(runtime.heap_stats().collections > 0);
+}
+
+#[test]
+fn code_reachable_from_live_closures_is_kept() {
+    let mut runtime = runtime();
+    runtime
+        .eval("var keep = (function () { const k = 'kept'; return function inner() { return k + '!'; }; })();")
+        .expect("define closure");
+    for i in 0..3000 {
+        runtime
+            .eval(&format!(
+                "var junk = function () {{ return {i}; }}; junk();"
+            ))
+            .expect("churn");
+    }
+    runtime.collect_garbage();
+    assert_eq!(
+        runtime.eval("keep()"),
+        Ok(Completion::String("kept!".into()))
+    );
+    let with_closure = runtime.compiled_functions();
+    runtime
+        .eval("keep = null; junk = null")
+        .expect("drop references");
+    runtime.collect_garbage();
+    assert!(runtime.compiled_functions() < with_closure);
+    // Freed slots are reused and still run correctly.
+    assert_eq!(
+        runtime.eval("(function f(n) { return n < 2 ? n : f(n - 1) + f(n - 2); })(15)"),
+        Ok(Completion::Number(610.0))
+    );
+}
+
+#[test]
 fn collection_preserves_reachable_graphs() {
     let mut runtime = Runtime::new(Limits {
         heap_bytes: 4 * 1024 * 1024,

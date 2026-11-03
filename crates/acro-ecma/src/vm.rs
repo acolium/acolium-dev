@@ -18,6 +18,8 @@ use crate::value::{ObjRef, Value};
 const TICK_CHUNK: u64 = 4096;
 /// Native work units (an element visited or a code unit compared or copied) per tick.
 pub const NATIVE_UNITS_PER_TICK: u64 = 64;
+/// Code slots that may be claimed between collections regardless of the live amount.
+const MIN_CODE_GROWTH: usize = 1024;
 pub const ADD_TRANSITION: u32 = u32::MAX - 1;
 
 /// Wall-clock and host cancellation, shared by the interpreter and the compiler.
@@ -159,6 +161,12 @@ pub struct Vm {
     gc_inhibit: u32,
     /// Shared heap strings for fixed text such as `typeof` results; collector roots.
     pub common_strings: Vec<(&'static str, Value)>,
+    /// Code slots freed by the collector, reused by `claim_code_slot`.
+    free_codes: Vec<u32>,
+    /// Placeholder held by free code slots.
+    empty_code: Rc<Code>,
+    live_codes_after_collection: usize,
+    code_slots_claimed: usize,
 }
 
 struct VmRoots<'a> {
@@ -167,9 +175,39 @@ struct VmRoots<'a> {
     frames: &'a mut [Frame],
     realm: &'a mut Realm,
     exception: &'a mut Value,
+    codes: &'a mut [Rc<Code>],
     constants: &'a mut [Box<[Value]>],
     feedback: &'a mut [Vec<Ic>],
+    free_codes: &'a mut Vec<u32>,
+    empty_code: &'a Rc<Code>,
     acc: &'a mut Value,
+}
+
+impl VmRoots<'_> {
+    /// Code that can still run: code of active frames and live closures, plus everything
+    /// nested in such code, whose `Closure` instructions may create closures later.
+    fn live_codes(&self, closure_codes: &[u32]) -> Vec<bool> {
+        let mut live = vec![false; self.codes.len()];
+        let mut pending: Vec<u32> = self
+            .frames
+            .iter()
+            .map(|frame| frame.code)
+            .chain(closure_codes.iter().copied())
+            .collect();
+        while let Some(index) = pending.pop() {
+            let Some(flag) = live.get_mut(index as usize) else {
+                continue;
+            };
+            if *flag {
+                continue;
+            }
+            *flag = true;
+            if let Some(code) = self.codes.get(index as usize) {
+                pending.extend(code.children.iter().copied());
+            }
+        }
+        live
+    }
 }
 
 impl Roots for VmRoots<'_> {
@@ -198,11 +236,6 @@ impl Roots for VmRoots<'_> {
         }
         visitor(self.exception);
         visitor(self.acc);
-        for table in self.constants.iter_mut() {
-            for constant in table.iter_mut() {
-                visitor(constant);
-            }
-        }
         for entries in self.feedback.iter_mut() {
             for entry in entries.iter_mut() {
                 if entry.holder != NO_OBJECT && entry.holder != ADD_TRANSITION {
@@ -213,6 +246,31 @@ impl Roots for VmRoots<'_> {
                         None => *entry = EMPTY_IC,
                     }
                 }
+            }
+        }
+    }
+
+    /// Frees code that can no longer run, then visits the constants of the code that remains.
+    /// Idempotent for the same `closure_codes`: the forwarding pass frees nothing more.
+    fn visit_code(&mut self, closure_codes: &[u32], visitor: &mut dyn FnMut(&mut Value)) {
+        let live = self.live_codes(closure_codes);
+        for (index, &is_live) in live.iter().enumerate() {
+            let Some(code) = self.codes.get_mut(index) else {
+                continue;
+            };
+            if is_live {
+                if let Some(table) = self.constants.get_mut(index) {
+                    table.iter_mut().for_each(&mut *visitor);
+                }
+            } else if !Rc::ptr_eq(code, self.empty_code) {
+                *code = Rc::clone(self.empty_code);
+                if let Some(table) = self.constants.get_mut(index) {
+                    *table = Box::default();
+                }
+                if let Some(entries) = self.feedback.get_mut(index) {
+                    *entries = Vec::new();
+                }
+                self.free_codes.push(index as u32);
             }
         }
     }
@@ -244,6 +302,18 @@ impl Vm {
             native_depth: 0,
             gc_inhibit: 0,
             common_strings: Vec::new(),
+            free_codes: Vec::new(),
+            empty_code: Rc::new(Code {
+                instrs: Box::default(),
+                names: Box::default(),
+                children: Box::default(),
+                handlers: Box::default(),
+                frame_size: 1,
+                param_count: 0,
+                is_arrow: false,
+            }),
+            live_codes_after_collection: 0,
+            code_slots_claimed: 0,
         }
     }
 
@@ -314,6 +384,63 @@ impl Vm {
         }
     }
 
+    #[must_use]
+    pub fn live_code_count(&self) -> usize {
+        self.codes.len() - self.free_codes.len()
+    }
+
+    /// Reserves a code slot, reusing one freed by the collector when possible. The slot holds
+    /// the empty placeholder until [`Self::install_code`].
+    pub fn claim_code_slot(&mut self) -> Result<u32, Fault> {
+        self.code_slots_claimed += 1;
+        if let Some(index) = self.free_codes.pop() {
+            return Ok(index);
+        }
+        let index = u32::try_from(self.codes.len()).map_err(|_| Fault::OutOfMemory)?;
+        self.codes.push(Rc::clone(&self.empty_code));
+        self.constants.push(Box::default());
+        self.feedback.push(Vec::new());
+        Ok(index)
+    }
+
+    pub fn install_code(&mut self, index: u32, code: Code, constants: Box<[Value]>, ics: usize) {
+        let index = index as usize;
+        if let (Some(slot), Some(table), Some(entries)) = (
+            self.codes.get_mut(index),
+            self.constants.get_mut(index),
+            self.feedback.get_mut(index),
+        ) {
+            *slot = Rc::new(code);
+            *table = constants;
+            *entries = vec![EMPTY_IC; ics];
+        }
+    }
+
+    /// Returns claimed slots that were never installed, after a failed registration.
+    pub fn release_code_slots(&mut self, slots: &[u32]) {
+        for &index in slots {
+            if let Some(slot) = self.codes.get_mut(index as usize) {
+                *slot = Rc::clone(&self.empty_code);
+                if let Some(table) = self.constants.get_mut(index as usize) {
+                    *table = Box::default();
+                }
+                if let Some(entries) = self.feedback.get_mut(index as usize) {
+                    *entries = Vec::new();
+                }
+                self.free_codes.push(index);
+            }
+        }
+    }
+
+    /// Whether enough code was registered since the last collection that one should run to
+    /// reclaim finished scripts. Code lives outside the heap, so heap pressure alone may never
+    /// trigger a collection; this keeps retained code below about twice the code that was live
+    /// at the last collection, or `MIN_CODE_GROWTH` slots, whichever is larger.
+    #[must_use]
+    pub fn code_pressure(&self) -> bool {
+        self.code_slots_claimed > self.live_codes_after_collection.max(MIN_CODE_GROWTH)
+    }
+
     pub fn collect_now(&mut self, acc: &mut Value) {
         let live_end = self.live_stack_end();
         self.stack.truncate(live_end);
@@ -323,11 +450,16 @@ impl Vm {
             frames: &mut self.frames,
             realm: &mut self.realm,
             exception: &mut self.exception,
+            codes: &mut self.codes,
             constants: &mut self.constants,
             feedback: &mut self.feedback,
+            free_codes: &mut self.free_codes,
+            empty_code: &self.empty_code,
             acc,
         };
         self.heap.collect(&mut roots);
+        self.live_codes_after_collection = self.codes.len() - self.free_codes.len();
+        self.code_slots_claimed = 0;
     }
 
     // ------------------------------------------------------------------ errors

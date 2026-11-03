@@ -204,6 +204,11 @@ pub struct HeapStats {
 /// Visits every root slot so the collector can mark and then forward it.
 pub trait Roots {
     fn visit(&mut self, visitor: &mut dyn FnMut(&mut Value));
+
+    /// Called once object marking is complete, with the code index of every live closure, and
+    /// again when forwarding. The implementation decides which compiled code stays alive and
+    /// visits its constants. Constants must not refer to objects: object marking is finished.
+    fn visit_code(&mut self, _closure_codes: &[u32], _visitor: &mut dyn FnMut(&mut Value)) {}
 }
 
 pub struct Heap {
@@ -996,6 +1001,27 @@ impl Heap {
                 }
             }
         }
+        // Many closures usually share a few code indices; report each once.
+        let mut closure_codes: Vec<u32> = Vec::new();
+        let mut code_seen: Vec<bool> = Vec::new();
+        for (object, &live) in self.objects.iter().zip(&object_live) {
+            if let (Kind::Closure { code, .. }, true) = (object.kind, live) {
+                let index = code as usize;
+                if index >= code_seen.len() {
+                    code_seen.resize(index + 1, false);
+                }
+                if let Some(seen) = code_seen.get_mut(index) {
+                    if !*seen {
+                        *seen = true;
+                        closure_codes.push(code);
+                    }
+                }
+            }
+        }
+        roots.visit_code(&closure_codes, &mut |value| {
+            mark(*value, &mut stack, &mut object_live, &mut string_live);
+        });
+        debug_assert!(stack.is_empty(), "code constants must not refer to objects");
         // Strings reference only strings (rope children), so they are traced after objects.
         let mut pending: Vec<u32> = string_live
             .iter()
@@ -1157,6 +1183,9 @@ impl Heap {
         self.dicts = dicts;
         self.accounted = self.recount();
         roots.visit(&mut |value| *value = value.forwarded(&object_map, &string_map));
+        roots.visit_code(&closure_codes, &mut |value| {
+            *value = value.forwarded(&object_map, &string_map);
+        });
         self.collections += 1;
         let used = self.used_bytes();
         self.gc_threshold = used.saturating_mul(2).max(MIN_GC_THRESHOLD).min(self.limit);

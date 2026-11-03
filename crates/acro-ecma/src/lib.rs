@@ -20,7 +20,6 @@ mod string;
 mod value;
 mod vm;
 
-use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -32,7 +31,7 @@ use bytecode::{Code, Constant};
 use heap::{Heap, Kind};
 use string::number_to_string;
 use value::Value;
-use vm::{EMPTY_IC, Exn, Vm, VmLimits};
+use vm::{Exn, Vm, VmLimits};
 
 /// Execution and memory limits for one runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +123,12 @@ impl Runtime {
         self.vm.heap.stats()
     }
 
+    /// Number of compiled functions (including script bodies) currently retained.
+    #[must_use]
+    pub fn compiled_functions(&self) -> usize {
+        self.vm.live_code_count()
+    }
+
     /// Runs a full compacting collection now.
     pub fn collect_garbage(&mut self) {
         let mut acc = Value::UNDEFINED;
@@ -149,6 +154,10 @@ impl Runtime {
                 })?;
         drop(body);
         self.preflight()?;
+        if self.vm.code_pressure() {
+            // No script is running between evaluations, so this is a safe collection point.
+            self.collect_garbage();
+        }
         let script = self.register(templates).map_err(Self::map_fault)?;
         let result = self.vm.run_script(script);
         match result {
@@ -180,9 +189,9 @@ impl Runtime {
         }
     }
 
-    /// Installs compiled templates, returning the runtime index of the script code.
+    /// Installs compiled templates, returning the runtime index of the script code. Slots freed
+    /// by the collector are reused, so template indices are mapped through `slots`.
     fn register(&mut self, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, heap::Fault> {
-        let offset = self.vm.codes.len();
         let global = self.vm.realm.global;
         for template in &templates {
             for &atom in &template.globals {
@@ -191,34 +200,57 @@ impl Runtime {
                 }
             }
         }
-        for template in templates {
+        let mut slots = Vec::with_capacity(templates.len());
+        for _ in 0..templates.len() {
+            match self.vm.claim_code_slot() {
+                Ok(slot) => slots.push(slot),
+                Err(fault) => {
+                    self.vm.release_code_slots(&slots);
+                    return Err(fault);
+                }
+            }
+        }
+        let script = slots
+            .first()
+            .copied()
+            .ok_or(heap::Fault::Internal("empty script"))?;
+        for (template, &slot) in templates.into_iter().zip(&slots) {
             let mut constants = Vec::with_capacity(template.constants.len());
             for constant in template.constants {
                 constants.push(match constant {
                     Constant::Number(number) => Value::number(number),
-                    Constant::String(string) => Value::string(self.vm.heap.alloc_string(string)?),
+                    Constant::String(string) => match self.vm.heap.alloc_string(string) {
+                        Ok(handle) => Value::string(handle),
+                        Err(fault) => {
+                            // No collection runs during registration, so nothing else can
+                            // have claimed or freed these slots meanwhile.
+                            self.vm.release_code_slots(&slots);
+                            return Err(fault);
+                        }
+                    },
                 });
             }
             let children = template
                 .children
                 .iter()
-                .map(|&child| (offset + child) as u32)
+                .map(|&child| slots.get(child).copied().unwrap_or(u32::MAX))
                 .collect();
-            self.vm.constants.push(constants.into());
-            self.vm
-                .feedback
-                .push(vec![EMPTY_IC; usize::from(template.ic_count)]);
-            self.vm.codes.push(Rc::new(Code {
-                instrs: template.instrs.into(),
-                names: template.names.into(),
-                children,
-                handlers: template.handlers.into(),
-                frame_size: template.frame_size,
-                param_count: template.param_count,
-                is_arrow: template.is_arrow,
-            }));
+            self.vm.install_code(
+                slot,
+                Code {
+                    instrs: template.instrs.into(),
+                    names: template.names.into(),
+                    children,
+                    handlers: template.handlers.into(),
+                    frame_size: template.frame_size,
+                    param_count: template.param_count,
+                    is_arrow: template.is_arrow,
+                },
+                constants.into(),
+                usize::from(template.ic_count),
+            );
         }
-        Ok(offset as u32)
+        Ok(script)
     }
 
     fn completion(&mut self, value: Value) -> Completion {
