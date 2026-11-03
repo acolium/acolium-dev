@@ -19,7 +19,7 @@ An external agent wrote this audit without a Rust toolchain, and delivered thirt
 | P1-02 indexOf ignores fromIndex | **Partial.** Fixed, and the delivered version's ordering (fromIndex coerced before the length was read) is corrected. Inherited indexed properties are still open. | `690f4cc3` |
 | P1-13 hasOwnProperty receivers | **Partial.** Fixed, and the delivered version's ordering (receiver checked before key conversion) is corrected. | `b3a20d59` |
 | P1-10 new on non-constructor natives | **Partial.** Fixed; `new String` and `new Number` throw until wrapper objects exist (P1-11). | `ffc902fc` |
-| P0-04 combined heap charges | **Partial.** The string payload plus table growth case is fixed. Shape extras and dictionary charges are still open. | `d48fdf24` |
+| P0-04 combined heap charges | Fixed. Strings were fixed first; then shape transitions (reproduced 16 bytes over the limit) and dictionary conversion (reproduced 448 bytes over). A property test now holds usage within the limit for eight allocation kinds at every headroom from 0 to 8 KiB. The per-entry and per-shape sizes remain estimates (P0-06). | `d48fdf24`, `5e9fd087` |
 | P1-01 Math.round(-0.5) returns +0 | **Not a bug.** `(-0.5..0.0)` includes -0.5, so the existing code returns -0. The proposed change was not applied; the assertion was added. | `5f29e13e` |
 
 Every other finding below is still open. Their REF/RISK labels are the auditor's and have not been reproduced. The original audit text follows unchanged.
