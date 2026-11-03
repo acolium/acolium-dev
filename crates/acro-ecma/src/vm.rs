@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use crate::bytecode::{Code, Compare, Instr};
+use crate::bytecode::{Code, Compare, Handler, Instr};
 use crate::error::InterruptReason;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
 use crate::value::{ObjRef, Value};
@@ -21,6 +21,47 @@ pub const NATIVE_UNITS_PER_TICK: u64 = 64;
 /// Code slots that may be claimed between collections regardless of the live amount.
 const MIN_CODE_GROWTH: usize = 1024;
 pub const ADD_TRANSITION: u32 = u32::MAX - 1;
+/// Bytes per code slot across `codes`, `constants`, `feedback` and `free_codes`.
+const CODE_SLOT_BYTES: usize = core::mem::size_of::<Rc<Code>>()
+    + core::mem::size_of::<Box<[Value]>>()
+    + core::mem::size_of::<Vec<Ic>>()
+    + core::mem::size_of::<u32>();
+
+/// Heap-limit charge for one installed code: its `Rc` allocation, arrays, constants and
+/// inline caches.
+#[must_use]
+pub fn code_bytes(
+    instrs: usize,
+    names: usize,
+    children: usize,
+    handlers: usize,
+    constants: usize,
+    ics: usize,
+) -> usize {
+    2 * core::mem::size_of::<usize>()
+        + core::mem::size_of::<Code>()
+        + instrs * core::mem::size_of::<Instr>()
+        + names * core::mem::size_of::<Atom>()
+        + children * core::mem::size_of::<u32>()
+        + handlers * core::mem::size_of::<Handler>()
+        + constants * core::mem::size_of::<Value>()
+        + ics * core::mem::size_of::<Ic>()
+}
+
+/// The charge held by an installed slot; the shared empty placeholder holds none.
+fn slot_bytes(code: &Rc<Code>, empty: &Rc<Code>, constants: &[Value], feedback: &[Ic]) -> usize {
+    if Rc::ptr_eq(code, empty) {
+        return 0;
+    }
+    code_bytes(
+        code.instrs.len(),
+        code.names.len(),
+        code.children.len(),
+        code.handlers.len(),
+        constants.len(),
+        feedback.len(),
+    )
+}
 
 /// Wall-clock and host cancellation, shared by the interpreter and the compiler.
 #[derive(Clone)]
@@ -167,6 +208,8 @@ pub struct Vm {
     empty_code: Rc<Code>,
     live_codes_after_collection: usize,
     code_slots_claimed: usize,
+    /// Slot capacity of the code tables, charged to the heap limit.
+    code_table_capacity: usize,
 }
 
 struct VmRoots<'a> {
@@ -181,6 +224,8 @@ struct VmRoots<'a> {
     free_codes: &'a mut Vec<u32>,
     empty_code: &'a Rc<Code>,
     acc: &'a mut Value,
+    /// Charges of code freed by `visit_code`, released by the heap after collection.
+    released: usize,
 }
 
 impl VmRoots<'_> {
@@ -274,16 +319,22 @@ impl Roots for VmRoots<'_> {
                     table.iter_mut().for_each(&mut *visitor);
                 }
             } else if !Rc::ptr_eq(code, self.empty_code) {
+                let table = self.constants.get_mut(index).map(core::mem::take);
+                let entries = self.feedback.get_mut(index).map(core::mem::take);
+                self.released += slot_bytes(
+                    code,
+                    self.empty_code,
+                    table.as_deref().unwrap_or_default(),
+                    entries.as_deref().unwrap_or_default(),
+                );
                 *code = Rc::clone(self.empty_code);
-                if let Some(table) = self.constants.get_mut(index) {
-                    *table = Box::default();
-                }
-                if let Some(entries) = self.feedback.get_mut(index) {
-                    *entries = Vec::new();
-                }
                 self.free_codes.push(index as u32);
             }
         }
+    }
+
+    fn take_released_bytes(&mut self) -> usize {
+        core::mem::take(&mut self.released)
     }
 }
 
@@ -325,6 +376,7 @@ impl Vm {
             }),
             live_codes_after_collection: 0,
             code_slots_claimed: 0,
+            code_table_capacity: 0,
         }
     }
 
@@ -408,37 +460,98 @@ impl Vm {
             return Ok(index);
         }
         let index = u32::try_from(self.codes.len()).map_err(|_| Fault::OutOfMemory)?;
+        if self.codes.len() == self.code_table_capacity {
+            self.grow_code_tables()?;
+        }
         self.codes.push(Rc::clone(&self.empty_code));
         self.constants.push(Box::default());
         self.feedback.push(Vec::new());
         Ok(index)
     }
 
-    pub fn install_code(&mut self, index: u32, code: Code, constants: Box<[Value]>, ics: usize) {
+    /// Grows every code table to the same slot capacity, charging the growth before reserving
+    /// it. `free_codes` never outgrows its reservation, since it holds at most one entry per
+    /// slot.
+    fn grow_code_tables(&mut self) -> Result<(), Fault> {
+        let target = self.code_table_capacity.saturating_mul(2).max(16);
+        let added = target - self.code_table_capacity;
+        self.heap.charge_external(added * CODE_SLOT_BYTES)?;
+        let reserved = self
+            .codes
+            .try_reserve_exact(target - self.codes.len())
+            .and_then(|()| {
+                self.constants
+                    .try_reserve_exact(target - self.constants.len())
+            })
+            .and_then(|()| {
+                self.feedback
+                    .try_reserve_exact(target - self.feedback.len())
+            })
+            .and_then(|()| {
+                self.free_codes
+                    .try_reserve_exact(target - self.free_codes.len())
+            });
+        if reserved.is_err() {
+            // Capacity reserved by earlier tables in the chain stays, uncharged but bounded
+            // by one doubling; the slot itself is refused.
+            self.heap.release_external(added * CODE_SLOT_BYTES);
+            return Err(Fault::OutOfMemory);
+        }
+        self.code_table_capacity = target;
+        Ok(())
+    }
+
+    /// Installs compiled code in a claimed slot, charging it against the heap limit.
+    pub fn install_code(
+        &mut self,
+        index: u32,
+        code: Code,
+        constants: Box<[Value]>,
+        ics: usize,
+    ) -> Result<(), Fault> {
         let index = index as usize;
-        if let (Some(slot), Some(table), Some(entries)) = (
+        let bytes = code_bytes(
+            code.instrs.len(),
+            code.names.len(),
+            code.children.len(),
+            code.handlers.len(),
+            constants.len(),
+            ics,
+        );
+        let (Some(slot), Some(table), Some(entries)) = (
             self.codes.get_mut(index),
             self.constants.get_mut(index),
             self.feedback.get_mut(index),
-        ) {
-            *slot = Rc::new(code);
-            *table = constants;
-            *entries = vec![EMPTY_IC; ics];
-        }
+        ) else {
+            return Err(Fault::Internal("bad code slot"));
+        };
+        let mut feedback = Vec::new();
+        feedback
+            .try_reserve_exact(ics)
+            .map_err(|_| Fault::OutOfMemory)?;
+        self.heap.charge_external(bytes)?;
+        feedback.resize(ics, EMPTY_IC);
+        *slot = Rc::new(code);
+        *table = constants;
+        *entries = feedback;
+        Ok(())
     }
 
-    /// Returns claimed slots that were never installed, after a failed registration.
+    /// Returns claimed slots after a failed registration, releasing any installed code.
     pub fn release_code_slots(&mut self, slots: &[u32]) {
         for &index in slots {
-            if let Some(slot) = self.codes.get_mut(index as usize) {
+            let index = index as usize;
+            if let Some(slot) = self.codes.get_mut(index) {
+                let table = self.constants.get_mut(index).map(core::mem::take);
+                let entries = self.feedback.get_mut(index).map(core::mem::take);
+                self.heap.release_external(slot_bytes(
+                    slot,
+                    &self.empty_code,
+                    table.as_deref().unwrap_or_default(),
+                    entries.as_deref().unwrap_or_default(),
+                ));
                 *slot = Rc::clone(&self.empty_code);
-                if let Some(table) = self.constants.get_mut(index as usize) {
-                    *table = Box::default();
-                }
-                if let Some(entries) = self.feedback.get_mut(index as usize) {
-                    *entries = Vec::new();
-                }
-                self.free_codes.push(index);
+                self.free_codes.push(index as u32);
             }
         }
     }
@@ -467,6 +580,7 @@ impl Vm {
             free_codes: &mut self.free_codes,
             empty_code: &self.empty_code,
             acc,
+            released: 0,
         };
         // A skipped collection leaves the heap intact; later allocations then report
         // OutOfMemory against the limit as usual. Both triggers still advance, so a failing
@@ -474,6 +588,23 @@ impl Vm {
         let _skipped = self.heap.collect(&mut roots).is_err();
         self.live_codes_after_collection = self.codes.len() - self.free_codes.len();
         self.code_slots_claimed = 0;
+        debug_assert_eq!(
+            self.heap.stats().external_bytes,
+            self.code_charges(),
+            "code charges drifted"
+        );
+    }
+
+    /// Recomputes the external charge from the code tables; the reference for debug checks.
+    fn code_charges(&self) -> usize {
+        let installed: usize = self
+            .codes
+            .iter()
+            .zip(&self.constants)
+            .zip(&self.feedback)
+            .map(|((code, table), entries)| slot_bytes(code, &self.empty_code, table, entries))
+            .sum();
+        installed + self.code_table_capacity * CODE_SLOT_BYTES
     }
 
     // ------------------------------------------------------------------ errors

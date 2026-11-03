@@ -195,6 +195,8 @@ struct Dict {
 pub struct HeapStats {
     pub used_bytes: usize,
     pub limit_bytes: usize,
+    /// Part of `used_bytes` held outside the heap arenas, such as compiled code.
+    pub external_bytes: usize,
     pub objects: usize,
     pub strings: usize,
     pub shapes: usize,
@@ -244,6 +246,11 @@ pub trait Roots {
     /// again when forwarding. The implementation decides which compiled code stays alive and
     /// visits its constants. Constants must not refer to objects: object marking is finished.
     fn visit_code(&mut self, _closure_codes: &[u32], _visitor: &mut dyn FnMut(&mut Value)) {}
+
+    /// External bytes freed by `visit_code` since the last call, released after collection.
+    fn take_released_bytes(&mut self) -> usize {
+        0
+    }
 }
 
 pub struct Heap {
@@ -267,6 +274,8 @@ pub struct Heap {
     allocated: bool,
     /// Running total of [`Heap::recount`], updated at every capacity or payload change.
     accounted: usize,
+    /// Bytes charged by the owner for memory outside the arenas, such as compiled code.
+    external: usize,
 }
 
 /// Accounted per-shape cost of transition tables beyond the `Shape` record itself.
@@ -307,6 +316,7 @@ impl Heap {
     pub fn new(limit: usize) -> Self {
         let mut heap = Self {
             accounted: 0,
+            external: 0,
             objects: Vec::new(),
             slots: Vec::new(),
             elems: Vec::new(),
@@ -333,12 +343,35 @@ impl Heap {
         heap
     }
 
-    /// Engine heap bytes: arena capacities, string and dictionary payloads, shapes and atoms.
-    /// Maintained incrementally; [`Self::recount`] is the reference definition.
+    /// Engine heap bytes: arena capacities, string and dictionary payloads, shapes, atoms and
+    /// external charges. Maintained incrementally; [`Self::recount`] defines the arena part.
     #[inline]
     #[must_use]
     pub fn used_bytes(&self) -> usize {
-        self.accounted + self.atoms.bytes
+        self.accounted + self.atoms.bytes + self.external
+    }
+
+    /// Charges memory the owner keeps outside the arenas, such as compiled code, against the
+    /// limit. The owner must release exactly what it charged when that memory is freed.
+    pub fn charge_external(&mut self, bytes: usize) -> HeapResult<()> {
+        self.charge(bytes)?;
+        self.external += bytes;
+        self.allocated = true;
+        Ok(())
+    }
+
+    pub fn release_external(&mut self, bytes: usize) {
+        debug_assert!(
+            bytes <= self.external,
+            "external release exceeds its charges"
+        );
+        self.external = self.external.saturating_sub(bytes);
+    }
+
+    /// Whether charging `extra` bytes would cross the collection trigger.
+    #[must_use]
+    pub fn would_collect(&self, extra: usize) -> bool {
+        self.used_bytes().saturating_add(extra) > self.gc_threshold
     }
 
     /// Recomputes `accounted` from scratch (everything in `used_bytes` except atoms).
@@ -359,6 +392,7 @@ impl Heap {
         HeapStats {
             used_bytes: self.used_bytes(),
             limit_bytes: self.limit,
+            external_bytes: self.external,
             objects: self.objects.len(),
             strings: self.strings.len(),
             shapes: self.shapes.len(),
@@ -1050,6 +1084,8 @@ impl Heap {
     /// already have released code that cannot run; that code is unreachable either way.)
     pub fn collect(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
         let result = self.try_collect(roots);
+        let released = roots.take_released_bytes();
+        self.release_external(released);
         if result.is_err() {
             self.collections_skipped += 1;
         }

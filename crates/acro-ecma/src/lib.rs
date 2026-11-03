@@ -36,7 +36,8 @@ use vm::{Exn, Vm, VmLimits};
 /// Execution and memory limits for one runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// Engine heap bytes: objects, slots, elements, strings, shapes and atoms.
+    /// Engine heap bytes: objects, slots, elements, strings, shapes, atoms and retained
+    /// compiled code (instructions, constants and inline caches).
     pub heap_bytes: usize,
     /// Maximum register-stack values across all active frames.
     pub stack_values: usize,
@@ -154,7 +155,8 @@ impl Runtime {
                 })?;
         drop(body);
         self.preflight()?;
-        if self.vm.code_pressure() {
+        let code_bytes = templates.iter().map(template_bytes).sum();
+        if self.vm.code_pressure() || self.vm.heap.would_collect(code_bytes) {
             // No script is running between evaluations, so this is a safe collection point.
             self.collect_garbage();
         }
@@ -235,7 +237,7 @@ impl Runtime {
                 .iter()
                 .map(|&child| slots.get(child).copied().unwrap_or(u32::MAX))
                 .collect();
-            self.vm.install_code(
+            let installed = self.vm.install_code(
                 slot,
                 Code {
                     instrs: template.instrs.into(),
@@ -249,6 +251,10 @@ impl Runtime {
                 constants.into(),
                 usize::from(template.ic_count),
             );
+            if let Err(fault) = installed {
+                self.vm.release_code_slots(&slots);
+                return Err(fault);
+            }
         }
         Ok(script)
     }
@@ -280,6 +286,18 @@ impl Runtime {
         }
         Completion::Undefined
     }
+}
+
+/// The heap-limit charge that installing `template` will make.
+fn template_bytes(template: &bytecode::CodeTemplate) -> usize {
+    vm::code_bytes(
+        template.instrs.len(),
+        template.names.len(),
+        template.children.len(),
+        template.handlers.len(),
+        template.constants.len(),
+        usize::from(template.ic_count),
+    )
 }
 
 impl Completion {

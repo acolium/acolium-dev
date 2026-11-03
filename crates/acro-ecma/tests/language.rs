@@ -746,6 +746,46 @@ fn repeated_evaluations_do_not_retain_their_code_or_constants() {
 }
 
 #[test]
+fn retained_code_is_charged_against_the_heap_limit() {
+    let limit = 1024 * 1024;
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: limit,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    runtime.eval("var keep = [];").expect("setup");
+    // Each function has about 10 KB of instructions and constants and stays reachable, so the
+    // runtime must stop with OutOfMemory instead of retaining code beyond the limit.
+    let body: String = (0..200).map(|line| format!("x = x + {line};")).collect();
+    let mut stopped = false;
+    for i in 0..400 {
+        let source = format!("keep.push(function () {{ var x = {i}; {body} return x; }});");
+        match runtime.eval(&source) {
+            Ok(_) => {}
+            Err(EvalError::OutOfMemory) => {
+                stopped = true;
+                break;
+            }
+            Err(error) => panic!("evaluation {i}: {error}"),
+        }
+        let stats = runtime.heap_stats();
+        assert!(stats.used_bytes <= limit, "evaluation {i}: {stats:?}");
+    }
+    assert!(stopped, "400 retained functions fit in 1 MiB");
+    let charged = runtime.heap_stats().external_bytes;
+    assert!(charged > limit / 2, "only {charged} bytes of code charged");
+    // Dropping the functions releases their charge, and the runtime is usable again.
+    runtime.eval("keep = null").expect("drop references");
+    runtime.collect_garbage();
+    let released = runtime.heap_stats().external_bytes;
+    assert!(
+        released < charged / 4,
+        "{released} of {charged} bytes still charged"
+    );
+    assert_eq!(runtime.eval("1 + 1"), Ok(Completion::Number(2.0)));
+}
+
+#[test]
 fn code_growth_triggers_collection_without_heap_pressure() {
     let mut runtime = runtime();
     // These scripts allocate nothing on the heap, so only code growth can trigger collection.
