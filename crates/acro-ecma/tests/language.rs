@@ -1636,6 +1636,22 @@ fn builtin_function_name_and_length() {
 }
 
 #[test]
+fn index_attributes_follow_their_named_property() {
+    assert_eq!(
+        text(
+            "var a = []; Object.defineProperty(a, '0', {value: 1}); a[0] = 2; a[0] + ' ' + Object.getOwnPropertyDescriptor(a, '0').writable"
+        ),
+        "1 false"
+    );
+    assert_eq!(
+        text(
+            "var arr = []; Object.defineProperties(arr, {'0': {enumerable: true}}); Object.getOwnPropertyDescriptor(arr, '0').configurable"
+        ),
+        "false"
+    );
+}
+
+#[test]
 fn non_constructor_native_functions_throw() {
     for source in [
         "new Math.abs(1)",

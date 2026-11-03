@@ -1498,6 +1498,13 @@ impl Vm {
                     // A String wrapper's characters are read-only, so the assignment is ignored.
                     return Ok(());
                 }
+                // An index that has a named property keeps that property's attributes, so the
+                // write goes through the named path rather than shadowing it with an element.
+                if let Some(atom) = self.index_atom(index, false)? {
+                    if self.heap.own_property(&record, atom).is_some() {
+                        return self.set_named_with(target, atom, value, None);
+                    }
+                }
                 if !self.heap.set_element(object, index, value)? {
                     // Too sparse for dense elements: keep it as a named property.
                     let atom = self
