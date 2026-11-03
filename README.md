@@ -35,6 +35,19 @@ Detailed current scope is recorded under `docs/evidence/`, including [interactiv
 
 ## Local verification
 
+For a faster edit loop, check and test the package being changed first. For example,
+for `acro-style`:
+
+```sh
+cargo check -p acro-style --all-targets --locked
+cargo test -p acro-style --locked
+```
+
+Replace `acro-style` with the affected package, and run relevant dependent-package
+or example tests when the change crosses their boundaries. These focused commands
+do not replace the workspace and rendering checks below. Keep Cargo's existing
+`target/` directory between runs so it can reuse compiled artifacts.
+
 Hosted CI is intentionally disabled unless the user explicitly authorizes it. Run the platform-neutral checks locally:
 
 ```sh

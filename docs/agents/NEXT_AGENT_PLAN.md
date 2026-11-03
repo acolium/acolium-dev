@@ -1,5 +1,11 @@
 # Next Agent Plan
 
+## Development verification loop — 2026-11-03
+
+Documented package-scoped Cargo check and test commands in `README.md` for fast edit feedback, while retaining the existing complete local gate. On the existing worktree with warm artifacts, the full all-target workspace check took 0.45 seconds; the `acro-style` library tests passed 394 tests in 0.57 seconds, and the documented full package test passed in 8.87 seconds including doc tests. These are single observations, not controlled benchmarks or a claim that the compiler itself is faster. An earlier invalidated workspace check took 2m 47s. The default workspace test build also compiled normal examples, so the full gate was not changed: dropping that step could lose link-time coverage.
+
+The workspace test run was interrupted after 88 seconds while the `acro-gpu-wgpu` test binary was still running; it did not pass or fail. No rendering, Clippy or performance benchmark was run in this session. The previously existing uncommitted CSS and other work was preserved. The target was limited to a safer fast iteration path; no engine or Cargo profile change was justified by the evidence. Resume the pending CSS composition work described below after confirming its current state. Preserve public APIs and resource bounds, keep external-page scripts disabled and hosted CI absent, and do not push or create a PR without explicit authorization.
+
 ## Workspace compilation check — 2026-11-03
 
 On branch `codex/product-readiness-css-js-2026-10-23`, `cargo +1.95.0 check --workspace --all-targets --locked` passed with no errors or warnings in 2m 47s against the existing worktree. No compilation fix was needed. No tests, Clippy, rendering, or runtime verification were performed in this session. No source changes or commits were created for this check; the pre-existing uncommitted CSS work and unrelated files remain untouched.
