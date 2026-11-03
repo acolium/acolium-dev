@@ -124,7 +124,11 @@ impl Compiler<'_> {
     fn function(&mut self, function: &FunctionNode) -> CResult<usize> {
         let index = self.templates.len();
         self.templates.push(None);
-        let params = u16::try_from(function.params.len()).map_err(|_| too_large(function.pos))?;
+        // Register zero is reserved for `this`, so a full u16 parameter count is invalid.
+        let params = u16::try_from(function.params.len())
+            .ok()
+            .and_then(|count| count.checked_add(1).map(|_| count))
+            .ok_or_else(|| too_large(function.pos))?;
         let captured = captured_names(&mut self.free_cache, &function.body);
         let base_level = self.current_level();
         let state = Self::new_fn(captured, base_level, params);
@@ -916,7 +920,8 @@ impl Compiler<'_> {
         let argc = u16::try_from(args.len()).map_err(|_| too_large(pos))?;
         let callee_temp = self.temp(pos)?;
         let mut callee_reg = callee_temp;
-        let window = self.temps(argc + 1, pos)?;
+        let window_size = argc.checked_add(1).ok_or_else(|| too_large(pos))?;
+        let window = self.temps(window_size, pos)?;
         let mut receiver = false;
         match callee {
             Expr::Member(object, name) if !construct => {

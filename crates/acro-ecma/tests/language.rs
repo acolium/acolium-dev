@@ -382,6 +382,24 @@ fn instruction_budget_interrupts_and_runtime_recovers() {
 }
 
 #[test]
+fn maximum_formal_parameter_count_is_rejected_without_overflow() {
+    let source = format!("function f({}) {{}}", vec!["a"; 65_535].join(","));
+    assert!(matches!(
+        runtime().eval(&source),
+        Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Unsupported
+    ));
+}
+
+#[test]
+fn maximum_call_argument_count_is_rejected_without_overflow() {
+    let source = format!("function f() {{}} f({});", vec!["0"; 65_535].join(","));
+    assert!(matches!(
+        runtime().eval(&source),
+        Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Unsupported
+    ));
+}
+
+#[test]
 fn terminate_handle_stops_a_running_script_from_another_thread() {
     let mut runtime = runtime();
     let handle = runtime.terminate_handle();

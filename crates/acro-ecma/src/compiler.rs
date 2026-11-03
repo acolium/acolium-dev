@@ -549,6 +549,9 @@ impl Compiler<'_> {
     }
 
     fn new_fn(captured: NameSet, base_level: u32, params: u16) -> FnState {
+        // Every function frame has a `this` slot before its parameters. Callers check that
+        // `params` leaves space for it before constructing this state.
+        let first_local = params + 1;
         FnState {
             instrs: Vec::new(),
             constants: Vec::new(),
@@ -559,8 +562,8 @@ impl Compiler<'_> {
             children: Vec::new(),
             handlers: Vec::new(),
             ic_count: 0,
-            next_reg: 1 + params,
-            max_reg: 1 + params,
+            next_reg: first_local,
+            max_reg: first_local,
             scopes: Vec::new(),
             captured,
             base_level,
