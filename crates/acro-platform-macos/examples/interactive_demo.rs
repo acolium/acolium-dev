@@ -114,9 +114,11 @@ mod demo {
     const ADDRESS_STATUS_OVERLAY_INDEX: usize = 15;
     const SINGLE_SELECT_LABEL_OVERLAY_INDEX: usize = 16;
     const SINGLE_SELECT_ARROW_OVERLAY_INDEX: usize = 17;
+    const SINGLE_SELECT_MENU_BACKGROUND_OVERLAY_INDEX: usize = 18;
+    const SINGLE_SELECT_MENU_ACTIVE_OVERLAY_INDEX: usize = 19;
     const SINGLE_SELECT_FACE_FONT_SIZE: f32 = 13.0;
     const SINGLE_SELECT_LABEL_MAX_BYTES: usize = 128;
-    const SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX: usize = 18;
+    const SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX: usize = 20;
     const SINGLE_SELECT_MENU_VISIBLE_ROWS: usize = 8;
     const SINGLE_SELECT_MENU_ROW_HEIGHT: f32 = 24.0;
     const SINGLE_SELECT_MENU_MINIMUM_WIDTH: f32 = 180.0;
@@ -968,7 +970,16 @@ mod demo {
     }
 
     fn single_select_menu_overlay_commands() -> Vec<DisplayCommand> {
-        let mut commands = Vec::with_capacity(SINGLE_SELECT_MENU_VISIBLE_ROWS * 2);
+        let mut commands = Vec::with_capacity(2 + SINGLE_SELECT_MENU_VISIBLE_ROWS * 2);
+        let hidden_rect = Rect::new(-1.0, -1.0, 1.0, 1.0);
+        commands.push(DisplayCommand::FillRect {
+            rect: hidden_rect,
+            color: Color::rgb(250, 250, 252),
+        });
+        commands.push(DisplayCommand::FillRect {
+            rect: hidden_rect,
+            color: Color::rgb(191, 219, 254),
+        });
         for _ in 0..SINGLE_SELECT_MENU_VISIBLE_ROWS {
             for color in [Color::rgb(31, 41, 55), Color::rgb(107, 114, 128)] {
                 commands.push(DisplayCommand::DrawViewportText {
@@ -3658,6 +3669,44 @@ mod demo {
                 )
             });
             let mut changed = false;
+
+            let hidden_rect = Rect::new(-1.0, -1.0, 1.0, 1.0);
+            let mut background_rect = hidden_rect;
+            let mut active_rect = hidden_rect;
+            if let Some((rect, row_height, visible_rows, first_visible, active_option)) =
+                menu_geometry
+            {
+                background_rect = rect;
+                let active_row = self.single_select_menu.as_ref().and_then(|menu| {
+                    menu.options
+                        .iter()
+                        .skip(first_visible)
+                        .take(visible_rows)
+                        .position(|option| Some(*option) == active_option)
+                });
+                if let Some(row) = active_row {
+                    active_rect = Rect::new(
+                        rect.origin.x,
+                        rect.origin.y + row_height * row as f32,
+                        rect.size.width,
+                        row_height,
+                    );
+                }
+            }
+            changed |= self
+                .scene
+                .update_viewport_overlay_fill_rect(
+                    SINGLE_SELECT_MENU_BACKGROUND_OVERLAY_INDEX,
+                    background_rect,
+                )
+                .expect("select menu background uses a bounded viewport rectangle");
+            changed |= self
+                .scene
+                .update_viewport_overlay_fill_rect(
+                    SINGLE_SELECT_MENU_ACTIVE_OVERLAY_INDEX,
+                    active_rect,
+                )
+                .expect("select menu active row uses a bounded viewport rectangle");
 
             let empty_text: Arc<str> = Arc::from("");
             let font_size = SINGLE_SELECT_FACE_FONT_SIZE * zoom;
@@ -6490,7 +6539,7 @@ mod demo {
         }
 
         fn update_chrome_feedback(&mut self) -> bool {
-            let mut rects = [(Rect::default(), Color::WHITE); CHROME_CONTROLS.len() + 7];
+            let mut rects = [(Rect::default(), Color::WHITE); CHROME_CONTROLS.len() + 5];
             let mut len = 0;
             let width = self.chrome_width();
             for control in CHROME_CONTROLS {
@@ -6542,34 +6591,6 @@ mod demo {
                         Color::rgb(248, 250, 252),
                     );
                     len += 1;
-                }
-            }
-            if let Some(metrics) = self.metrics {
-                if let Some((rect, row_height, visible_rows)) =
-                    self.single_select_menu_layout(metrics.logical_viewport())
-                {
-                    rects[len] = (rect, Color::rgb(250, 250, 252));
-                    len += 1;
-                    if let Some(menu) = self.single_select_menu.as_ref() {
-                        if let Some(row) = menu
-                            .options
-                            .iter()
-                            .skip(menu.first_visible)
-                            .take(visible_rows)
-                            .position(|option| Some(*option) == menu.active_option)
-                        {
-                            rects[len] = (
-                                Rect::new(
-                                    rect.origin.x,
-                                    rect.origin.y + row_height * row as f32,
-                                    rect.size.width,
-                                    row_height,
-                                ),
-                                Color::rgb(191, 219, 254),
-                            );
-                            len += 1;
-                        }
-                    }
                 }
             }
             let scrollbar_style = self.viewport_scrollbar_style();
@@ -12951,7 +12972,8 @@ mod demo {
         use super::{
             PendingRadioDefaultClick, RenderInstallOptions, SINGLE_SELECT_ARROW_OVERLAY_INDEX,
             SINGLE_SELECT_FACE_FONT_SIZE, SINGLE_SELECT_LABEL_MAX_BYTES,
-            SINGLE_SELECT_LABEL_OVERLAY_INDEX,
+            SINGLE_SELECT_LABEL_OVERLAY_INDEX, SINGLE_SELECT_MENU_ACTIVE_OVERLAY_INDEX,
+            SINGLE_SELECT_MENU_BACKGROUND_OVERLAY_INDEX,
         };
         use acro_browser::{
             BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshot, DocumentSnapshotLimits,
@@ -29545,13 +29567,35 @@ mod demo {
                 DisplayCommand::DrawViewportText { text, color, .. }
                     if text.as_ref() == "Unavailable" && *color == Color::rgb(107, 114, 128)
             ));
+            assert!(matches!(
+                &application.model.scene.commands()[overlay_start
+                    + 1
+                    + SINGLE_SELECT_MENU_BACKGROUND_OVERLAY_INDEX],
+                DisplayCommand::FillRect { rect, color }
+                    if *rect == menu_rect && *color == Color::rgb(250, 250, 252)
+            ));
+            assert!(matches!(
+                &application.model.scene.commands()[overlay_start
+                    + 1
+                    + SINGLE_SELECT_MENU_ACTIVE_OVERLAY_INDEX],
+                DisplayCommand::FillRect { rect, color }
+                    if *rect == Rect::new(
+                        menu_rect.origin.x,
+                        menu_rect.origin.y,
+                        menu_rect.size.width,
+                        row_height,
+                    ) && *color == Color::rgb(191, 219, 254)
+            ));
+            assert!(
+                SINGLE_SELECT_MENU_BACKGROUND_OVERLAY_INDEX < SINGLE_SELECT_MENU_ROWS_OVERLAY_INDEX
+            );
             assert!(
                 application
                     .model
                     .scene
                     .viewport_feedback_rects()
                     .iter()
-                    .any(|(rect, color)| *rect == menu_rect && *color == Color::rgb(250, 250, 252))
+                    .all(|(rect, _)| *rect != menu_rect)
             );
             let disabled_position = Point::new(
                 menu_rect.origin.x + menu_rect.size.width * 0.5,
