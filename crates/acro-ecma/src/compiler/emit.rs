@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use super::{
-    BindingKind, CResult, Compiler, Decl, JumpContext, ORIGIN, Resolved, Source, THIS,
-    captured_names, collect_var_names, too_large,
+    ARGUMENTS, BindingKind, CResult, Compiler, Decl, JumpContext, ORIGIN, Resolved, Source, THIS,
+    captured_names, collect_var_names, needs_arguments_object, too_large,
 };
 use crate::ast::{
     BinOp, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, FunctionNode, LogicOp,
@@ -143,6 +143,17 @@ impl Compiler<'_> {
                 BindingKind::Var,
                 function.pos,
                 Source::Reg(0),
+            ));
+        }
+        // The first temporary after the parameters receives the arguments object at entry.
+        if needs_arguments_object(&mut self.free_cache, function) {
+            let arguments = self.temp(function.pos)?;
+            self.f().arguments_reg = Some(arguments);
+            decls.push(Decl::new(
+                Rc::from(ARGUMENTS),
+                BindingKind::Var,
+                function.pos,
+                Source::Reg(arguments),
             ));
         }
         // In a sloppy simple parameter list the last duplicate owns the binding. Walking

@@ -209,6 +209,9 @@ pub enum Kind {
     Bound {
         data: u32,
     },
+    /// An unmapped arguments object: elements hold the argument values, and its `length` and
+    /// `callee` are ordinary properties.
+    Arguments,
 }
 
 #[derive(Clone, Copy, Debug)]

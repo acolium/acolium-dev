@@ -259,6 +259,7 @@ impl Runtime {
                     handlers: template.handlers.into(),
                     frame_size: template.frame_size,
                     param_count: template.param_count,
+                    arguments_reg: template.arguments_reg,
                     is_arrow: template.is_arrow,
                 },
                 constants.into(),

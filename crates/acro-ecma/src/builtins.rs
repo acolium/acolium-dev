@@ -531,6 +531,7 @@ fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
     } else if let Some(object) = this.as_object() {
         match vm.heap.object(object)?.kind {
             Kind::Array => "[object Array]",
+            Kind::Arguments => "[object Arguments]",
             Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => "[object Function]",
             _ => "[object Object]",
         }

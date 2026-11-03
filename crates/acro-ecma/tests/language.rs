@@ -149,6 +149,50 @@ fn bound_functions_prepend_arguments_and_fix_this() {
 }
 
 #[test]
+fn arguments_object_holds_the_call_arguments() {
+    assert_eq!(
+        text("function f() { return arguments.length; } f(1, 2, 3)"),
+        "3"
+    );
+    assert_eq!(
+        text("function f(a) { return arguments[1] + a; } f(1, 2)"),
+        "3"
+    );
+    assert_eq!(
+        text("function f() { return Object.prototype.toString.call(arguments); } f()"),
+        "[object Arguments]"
+    );
+    assert_eq!(
+        text("function f() { return [].slice.call(arguments).join('|'); } f(4, 5)"),
+        "4|5"
+    );
+    assert_eq!(
+        text("function f(a) { var arguments = 7; return arguments; } f(1)"),
+        "7"
+    );
+    assert_eq!(
+        text("function f() { return (() => arguments[0])(); } f(9)"),
+        "9"
+    );
+    assert_eq!(
+        text(
+            "function f() { function g() { return arguments.length; } return g(1, 2) + arguments.length; } f(1)"
+        ),
+        "3"
+    );
+    assert_eq!(
+        text(
+            "function f() { Object.defineProperty(arguments, '0', {value: 8}); return arguments[0]; } f(1)"
+        ),
+        "8"
+    );
+    assert_eq!(
+        text("function f() { return typeof arguments.callee; } f()"),
+        "function"
+    );
+}
+
+#[test]
 fn for_in_visits_enumerable_keys_once_and_skips_deleted_ones() {
     assert_eq!(
         text("var out = ''; for (var k in {a: 1, b: 2}) { out += k; } out"),

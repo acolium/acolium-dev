@@ -389,6 +389,7 @@ impl Vm {
                 handlers: Box::default(),
                 frame_size: 1,
                 param_count: 0,
+                arguments_reg: None,
                 is_arrow: false,
             }),
             live_codes_after_collection: 0,
@@ -716,9 +717,42 @@ impl Vm {
     /// The register stack only grows while frames are active: everything above a frame's call
     /// window is dead, so returns leave stale values in place instead of resizing, and a
     /// collection trims them first. Entry frames truncate back to their base when they return.
+    /// Builds an unmapped arguments object from the `count` stack values starting at `first`.
+    fn create_arguments(&mut self, callee: Value, first: usize, count: usize) -> VmResult<ObjRef> {
+        let proto = Value::object(self.realm.object_proto);
+        let object = self.heap.alloc_object(proto, Kind::Arguments)?;
+        for index in 0..count {
+            let value = self
+                .stack
+                .get(first + index)
+                .copied()
+                .unwrap_or(Value::UNDEFINED);
+            let index = u32::try_from(index)
+                .map_err(|_| self.throw_error(ErrorKind::Range, "Invalid array length"))?;
+            if !self.heap.set_element(object, index, value)? {
+                return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
+            }
+        }
+        let length = Value::number(count as f64);
+        self.heap.add_property_with(
+            object,
+            crate::heap::names::LENGTH,
+            length,
+            crate::heap::ATTR_WRITABLE | crate::heap::ATTR_CONFIGURABLE,
+        )?;
+        let callee_name = self.heap.intern_str("callee")?;
+        self.heap.add_property_with(
+            object,
+            callee_name,
+            callee,
+            crate::heap::ATTR_WRITABLE | crate::heap::ATTR_CONFIGURABLE,
+        )?;
+        Ok(object)
+    }
+
     fn push_frame(&mut self, frame: Frame, argc: usize) -> VmResult<()> {
         let window = frame.base as usize;
-        let (frame_size, param_count, is_arrow) = {
+        let (frame_size, param_count, is_arrow, arguments_reg) = {
             let code = self
                 .codes
                 .get(frame.code as usize)
@@ -727,6 +761,7 @@ impl Vm {
                 usize::from(code.frame_size),
                 usize::from(code.param_count),
                 code.is_arrow,
+                code.arguments_reg,
             )
         };
         let needed = window + frame_size.max(1 + argc.min(param_count));
@@ -739,9 +774,19 @@ impl Vm {
                 .map_err(|_| Exn::OutOfMemory)?;
             self.stack.resize(needed, Value::UNDEFINED);
         }
+        // The arguments object copies the values before the locals below overwrite the extras.
+        let arguments = match arguments_reg {
+            Some(_) => Some(self.create_arguments(frame.callee, window + 1, argc)?),
+            None => None,
+        };
         let first_local = window + 1 + argc.min(param_count);
         if let Some(locals) = self.stack.get_mut(first_local..needed) {
             locals.fill(Value::UNDEFINED);
+        }
+        if let (Some(reg), Some(object)) = (arguments_reg, arguments) {
+            if let Some(cell) = self.stack.get_mut(window + usize::from(reg)) {
+                *cell = Value::object(object);
+            }
         }
         if !is_arrow {
             // Sloppy-mode functions see the global object for a nullish `this`.

@@ -32,15 +32,15 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
-| `test/built-ins/Boolean` | 51 | 50 | 20 | `new Boolean` wrappers (TypeError), `for-of`, `Symbol`. |
+| `test/built-ins/Boolean` | 51 | 50 | 21 | `new Boolean` wrappers (TypeError), `for-of`, `Symbol`. |
 | `test/language/statements/switch` | 111 | 108 | 24 | Async functions, generators and classes (Unsupported). |
-| `test/built-ins/Math` | 327 | 327 | 174 | `Math.random` and `Math.f16round` missing. |
-| `test/built-ins/Array` | 3083 | 3067 | 586 | `Symbol` and `for-of`, generic receivers, missing methods. |
-| `test/built-ins/Object` | 3411 | 3410 | 1004 | `arguments` (604), missing `Object` statics (915 "not a function"), `Date`, `Symbol`, `RegExp`, `Proxy`, `JSON`. |
+| `test/built-ins/Math` | 327 | 327 | 211 | `Math.random` and `Math.f16round` missing. |
+| `test/built-ins/Array` | 3083 | 3067 | 619 | `Symbol` and `for-of`, generic receivers, missing methods. |
+| `test/built-ins/Object` | 3411 | 3410 | 1340 | Missing `Object` statics (959 "not a function"), `Date`, `Symbol`, `RegExp`, `Proxy`, `JSON`. |
 
-Union of the five subsets: 6983 tests, oracle passes 6962, acro-ecma passes 1808, parity gap 5154.
+Union of the five subsets: 6983 tests, oracle passes 6962, acro-ecma passes 2215, parity gap 4747.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 1808 paths acro-ecma passes across the five subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 2215 paths acro-ecma passes across the five subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
 
 Blocker counts in the `Object` subset, from the ledger's error messages (current run):
 

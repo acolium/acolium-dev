@@ -25,6 +25,7 @@ type NameSet = HashSet<Name, BuildHasherDefault<FastHasher>>;
 type CResult<T> = Result<T, SourceError>;
 
 const THIS: &str = "this";
+const ARGUMENTS: &str = "arguments";
 
 fn too_large(pos: Pos) -> SourceError {
     SourceError {
@@ -270,6 +271,9 @@ fn function_scope_names(function: &FunctionNode) -> Vec<Name> {
     names.extend(lexical_names(&function.body));
     if !function.is_arrow {
         names.push(Rc::from(THIS));
+        // Every non-arrow function binds its own `arguments`, so a nested function's use of it
+        // does not count as a free reference of the enclosing function.
+        names.push(Rc::from(ARGUMENTS));
     }
     if function.self_binding {
         if let Some(name) = &function.name {
@@ -277,6 +281,42 @@ fn function_scope_names(function: &FunctionNode) -> Vec<Name> {
         }
     }
     names
+}
+
+/// Whether a non-arrow function refers to its implicit `arguments` object. A parameter, `var`
+/// or lexical declaration of that name takes precedence over the implicit object.
+fn needs_arguments_object(
+    cache: &mut FastMap<usize, Rc<NameSet>>,
+    function: &FunctionNode,
+) -> bool {
+    if function.is_arrow {
+        return false;
+    }
+    let mut declared: Vec<Name> = function
+        .params
+        .iter()
+        .map(|(name, _)| Rc::clone(name))
+        .collect();
+    let mut vars = Vec::new();
+    collect_var_names(&function.body, &mut vars);
+    declared.extend(vars.into_iter().map(|(name, _)| name));
+    declared.extend(lexical_names(&function.body));
+    if declared.iter().any(|name| &**name == ARGUMENTS) {
+        return false;
+    }
+    let scope: Vec<Name> = function_scope_names(function)
+        .into_iter()
+        .filter(|name| &**name != ARGUMENTS)
+        .collect();
+    let mut analyzer = FreeNames {
+        cache: &mut *cache,
+        scopes: vec![scope],
+        free: NameSet::default(),
+    };
+    for stmt in &function.body {
+        analyzer.stmt(stmt);
+    }
+    analyzer.free.iter().any(|name| &**name == ARGUMENTS)
 }
 
 /// Names a function references that are not bound inside it.
@@ -525,6 +565,8 @@ struct JumpContext {
 }
 
 struct FnState {
+    /// The register that the prologue fills with the implicit `arguments` object.
+    arguments_reg: Option<u16>,
     instrs: Vec<Instr>,
     constants: Vec<Constant>,
     number_constants: FastMap<u64, u16>,
@@ -647,6 +689,7 @@ impl Compiler<'_> {
         // `params` leaves space for it before constructing this state.
         let first_local = params + 1;
         FnState {
+            arguments_reg: None,
             instrs: Vec::new(),
             constants: Vec::new(),
             number_constants: FastMap::default(),
@@ -679,6 +722,7 @@ impl Compiler<'_> {
             handlers: state.handlers,
             frame_size: state.max_reg,
             param_count,
+            arguments_reg: state.arguments_reg,
             ic_count: state.ic_count,
             is_arrow,
             globals: state.globals,
