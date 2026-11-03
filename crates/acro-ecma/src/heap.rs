@@ -227,6 +227,8 @@ pub struct Heap {
 
 /// Accounted per-shape cost of transition tables beyond the `Shape` record itself.
 const SHAPE_EXTRA_BYTES: usize = 16;
+/// Accounted cost of one dictionary entry: its key in the ordered list and its index entry.
+const DICT_ENTRY_BYTES: usize = 16;
 
 fn vec_bytes<T>(vec: &Vec<T>) -> usize {
     vec.capacity() * core::mem::size_of::<T>()
@@ -348,6 +350,15 @@ impl Heap {
 
     pub fn intern_str(&mut self, name: &str) -> HeapResult<Atom> {
         self.intern(JsStr::from_str_lossless(name))
+    }
+
+    /// Usage after charging `extra` bytes, or out-of-memory if that exceeds the limit. Pass the
+    /// result to `reserve` so arena growth and the extra are checked as one delta.
+    fn charged_total(&self, extra: usize) -> HeapResult<usize> {
+        self.used_bytes()
+            .checked_add(extra)
+            .filter(|&total| total <= self.limit)
+            .ok_or(Fault::OutOfMemory)
     }
 
     fn charge(&self, extra: usize) -> HeapResult<()> {
@@ -650,9 +661,11 @@ impl Heap {
         if let Some(next) = existing {
             return Ok(next);
         }
-        let used = self.used_bytes();
-        self.accounted += reserve(&mut self.shapes, 1, used, self.limit)?;
-        let next = self.shapes.len() as u32;
+        // The shape record and its accounted transition-table extra are one allocation: the
+        // vector may only grow into headroom left after the extra is charged.
+        let used_with_extra = self.charged_total(SHAPE_EXTRA_BYTES)?;
+        self.accounted += reserve(&mut self.shapes, 1, used_with_extra, self.limit)?;
+        let next = u32::try_from(self.shapes.len()).map_err(|_| Fault::OutOfMemory)?;
         let count = self.shapes.get(shape as usize).map_or(0, |node| node.count) + 1;
         self.shapes.push(Shape {
             parent: shape,
@@ -777,15 +790,15 @@ impl Heap {
         self.ensure_slot_capacity(handle, count + 1)?;
         if object.shape & DICT_FLAG != 0 {
             let index = (object.shape & !DICT_FLAG) as usize;
-            self.charge(16)?;
+            self.charge(DICT_ENTRY_BYTES)?;
             let dict = self
                 .dicts
                 .get_mut(index)
                 .ok_or(Fault::Internal("bad dictionary"))?;
             dict.keys.push(key);
             dict.index.insert(key, count);
-            self.dict_bytes += 16;
-            self.accounted += 16;
+            self.dict_bytes += DICT_ENTRY_BYTES;
+            self.accounted += DICT_ENTRY_BYTES;
         } else {
             let next = self.shape_transition(object.shape, key)?;
             self.object_mut(handle)?.shape = next;
@@ -820,6 +833,12 @@ impl Heap {
     fn convert_to_dictionary(&mut self, handle: ObjRef) -> HeapResult<()> {
         let object = *self.object(handle)?;
         let count = self.property_count(&object) as usize;
+        // The dictionary payload and any growth of the dictionary list are one allocation.
+        // Check before building the key table, so a failing conversion allocates nothing.
+        let bytes = count
+            .checked_mul(DICT_ENTRY_BYTES)
+            .ok_or(Fault::OutOfMemory)?;
+        let used_with_payload = self.charged_total(bytes)?;
         let mut keys = vec![Atom(0); count];
         let mut shape = object.shape;
         while shape != ROOT_SHAPE {
@@ -837,12 +856,10 @@ impl Heap {
             .enumerate()
             .map(|(slot, &key)| (key, slot as u32))
             .collect();
-        self.charge(count * 16)?;
-        let used = self.used_bytes();
-        self.accounted += reserve(&mut self.dicts, 1, used, self.limit)?;
-        self.dict_bytes += count * 16;
-        self.accounted += count * 16;
-        let dict_index = self.dicts.len() as u32;
+        self.accounted += reserve(&mut self.dicts, 1, used_with_payload, self.limit)?;
+        self.dict_bytes += bytes;
+        self.accounted += bytes;
+        let dict_index = u32::try_from(self.dicts.len()).map_err(|_| Fault::OutOfMemory)?;
         self.dicts.push(Dict { keys, index });
         self.object_mut(handle)?.shape = DICT_FLAG | dict_index;
         Ok(())
@@ -1130,7 +1147,10 @@ impl Heap {
             }
         }
         self.string_bytes = self.strings.iter().map(StrEntry::payload_bytes).sum();
-        self.dict_bytes = dicts.iter().map(|dict: &Dict| dict.keys.len() * 16).sum();
+        self.dict_bytes = dicts
+            .iter()
+            .map(|dict: &Dict| dict.keys.len() * DICT_ENTRY_BYTES)
+            .sum();
         self.objects = objects;
         self.slots = slots;
         self.elems = elems;
@@ -1319,6 +1339,110 @@ mod tests {
         assert_eq!(heap.accounted, heap.recount());
         heap.collect(&mut VecRoots(roots));
         assert_eq!(heap.accounted, heap.recount());
+    }
+
+    /// Runs `op` on a freshly prepared heap at every limit from 0 to 8 KiB above its current
+    /// usage, asserting that usage never exceeds the limit, whether `op` succeeds or fails.
+    fn limit_always_holds<T>(
+        label: &str,
+        setup: impl Fn(&mut Heap) -> T,
+        op: impl Fn(&mut Heap, &T) -> HeapResult<()>,
+    ) {
+        let mut succeeded_at = None;
+        for extra in (0..=8192).step_by(4) {
+            let mut heap = Heap::new(64 << 20);
+            let state = setup(&mut heap);
+            heap.limit = heap.used_bytes() + extra;
+            let result = op(&mut heap, &state);
+            assert!(
+                heap.used_bytes() <= heap.limit,
+                "{label}: used {} > limit {} (headroom {extra}, result {result:?})",
+                heap.used_bytes(),
+                heap.limit
+            );
+            if result.is_ok() && succeeded_at.is_none() {
+                succeeded_at = Some(extra);
+            }
+        }
+        assert!(
+            succeeded_at.is_some(),
+            "{label}: never succeeded within 8 KiB"
+        );
+    }
+
+    #[test]
+    fn every_allocation_kind_respects_the_limit_at_every_headroom() {
+        let fresh_object = |heap: &mut Heap| {
+            let key = heap.intern_str("added").expect("intern");
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("object");
+            (object, key)
+        };
+        let object_with = |count: u32| {
+            move |heap: &mut Heap| {
+                let object = heap
+                    .alloc_object(Value::NULL, Kind::Ordinary)
+                    .expect("object");
+                for index in 0..count {
+                    let key = heap.intern_str(&format!("p{index}")).expect("intern");
+                    heap.add_property(object, key, Value::NULL)
+                        .expect("property");
+                }
+                let key = heap.intern_str("added").expect("intern");
+                (object, key)
+            }
+        };
+        let add = |heap: &mut Heap, &(object, key): &(ObjRef, Atom)| {
+            heap.add_property(object, key, Value::TRUE).map(|_| ())
+        };
+        limit_always_holds("new shape transition", fresh_object, add);
+        limit_always_holds("dictionary conversion", object_with(64), add);
+        limit_always_holds("dictionary insertion", object_with(70), add);
+        limit_always_holds(
+            "string",
+            |_| (),
+            |heap, ()| {
+                heap.alloc_string(JsStr::from_str_lossless(&"s".repeat(300)))
+                    .map(|_| ())
+            },
+        );
+        limit_always_holds(
+            "rope and flatten",
+            |heap| {
+                heap.alloc_string(JsStr::from_str_lossless(&"r".repeat(400)))
+                    .expect("string")
+            },
+            |heap, &piece| {
+                let rope = heap.concat(piece, piece)?;
+                heap.flat(rope).map(|_| ())
+            },
+        );
+        limit_always_holds(
+            "element growth",
+            |heap| {
+                let array = heap.alloc_object(Value::NULL, Kind::Array).expect("array");
+                for index in 0..16 {
+                    heap.set_element(array, index, Value::TRUE)
+                        .expect("element");
+                }
+                array
+            },
+            |heap, &array| heap.set_element(array, 16, Value::TRUE).map(|_| ()),
+        );
+        limit_always_holds(
+            "environment and clone",
+            |_| (),
+            |heap, ()| {
+                let env = heap.alloc_env(NO_OBJECT, 12)?;
+                heap.clone_env(env).map(|_| ())
+            },
+        );
+        limit_always_holds(
+            "atom",
+            |_| (),
+            |heap, ()| heap.intern_str(&"a".repeat(200)).map(|_| ()),
+        );
     }
 
     #[test]
