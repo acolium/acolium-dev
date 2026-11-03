@@ -1630,6 +1630,7 @@ impl ShapedTextId {
 pub struct TextResources {
     sources: Arc<[TextSource]>,
     shaped_text: Arc<[Arc<ShapedText>]>,
+    transform_budget_fallback_count: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1787,6 +1788,13 @@ impl TextResources {
     #[must_use]
     pub fn rendered_source(&self, id: TextResourceId) -> Option<&str> {
         self.sources.get(id.index()).map(TextSource::rendered_str)
+    }
+
+    /// Returns the number of text resources kept in identity form because a transform exceeded
+    /// its rendered-text or crosswalk retention budget.
+    #[must_use]
+    pub const fn transform_budget_fallback_count(&self) -> usize {
+        self.transform_budget_fallback_count
     }
 
     #[must_use]
@@ -1992,6 +2000,7 @@ pub struct TextResourcesBuilder {
     shaped_text: Vec<Arc<ShapedText>>,
     rendered_source_bytes: usize,
     crosswalk_bytes: usize,
+    transform_budget_fallback_count: usize,
 }
 
 impl TextResourcesBuilder {
@@ -2179,23 +2188,33 @@ impl TextResourcesBuilder {
             MAX_RENDERED_TEXT_BYTES_PER_COLLECTION.saturating_sub(self.rendered_source_bytes),
             MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION.saturating_sub(self.crosswalk_bytes),
         );
-        if let Some((rendered, crosswalk)) = transformed {
-            self.rendered_source_bytes = self.rendered_source_bytes.saturating_add(rendered.len());
-            self.crosswalk_bytes = self.crosswalk_bytes.saturating_add(
-                crosswalk
-                    .len()
-                    .saturating_mul(std::mem::size_of::<TextTransformCheckpoint>()),
-            );
-            self.sources.push(TextSource::TransformedShared {
-                source,
-                rendered: Arc::clone(&rendered),
-                crosswalk,
-                transform,
-            });
-            Ok((id, Some(rendered)))
-        } else {
-            self.sources.push(TextSource::Shared(source));
-            Ok((id, None))
+        match transformed {
+            TextTransformPreparation::Ready(rendered, crosswalk) => {
+                self.rendered_source_bytes =
+                    self.rendered_source_bytes.saturating_add(rendered.len());
+                self.crosswalk_bytes = self.crosswalk_bytes.saturating_add(
+                    crosswalk
+                        .len()
+                        .saturating_mul(std::mem::size_of::<TextTransformCheckpoint>()),
+                );
+                self.sources.push(TextSource::TransformedShared {
+                    source,
+                    rendered: Arc::clone(&rendered),
+                    crosswalk,
+                    transform,
+                });
+                Ok((id, Some(rendered)))
+            }
+            TextTransformPreparation::Unchanged => {
+                self.sources.push(TextSource::Shared(source));
+                Ok((id, None))
+            }
+            TextTransformPreparation::BudgetExceeded => {
+                self.transform_budget_fallback_count =
+                    self.transform_budget_fallback_count.saturating_add(1);
+                self.sources.push(TextSource::Shared(source));
+                Ok((id, None))
+            }
         }
     }
 
@@ -2208,7 +2227,7 @@ impl TextResourcesBuilder {
         let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
         let transform =
             TextTransformOptions::new(TextCaseOperation::Uppercase, false, false, false);
-        let Some((expected, crosswalk)) = prepare_text_transform(
+        let TextTransformPreparation::Ready(expected, crosswalk) = prepare_text_transform(
             &source,
             transform,
             MAX_RENDERED_TEXT_BYTES_PER_RESOURCE,
@@ -2319,6 +2338,7 @@ impl TextResourcesBuilder {
         TextResources {
             sources: self.sources.into(),
             shaped_text: self.shaped_text.into(),
+            transform_budget_fallback_count: self.transform_budget_fallback_count,
         }
     }
 }
@@ -2506,43 +2526,58 @@ fn append_transformed_grapheme(
     }
 }
 
+enum TextTransformPreparation {
+    Unchanged,
+    BudgetExceeded,
+    Ready(Arc<str>, Arc<[TextTransformCheckpoint]>),
+}
+
 fn prepare_text_transform(
     source: &str,
     transform: TextTransformKind,
     maximum_resource_bytes: usize,
     remaining_collection_bytes: usize,
     remaining_crosswalk_bytes: usize,
-) -> Option<(Arc<str>, Arc<[TextTransformCheckpoint]>)> {
-    let source_len = u32::try_from(source.len()).ok()?;
+) -> TextTransformPreparation {
+    let source_len = u32::try_from(source.len()).ok();
     let mut grapheme_count = 0usize;
     let mut rendered_bytes = 0usize;
     let mut changed = false;
     let mut requires_crosswalk = false;
+    let mut rendered_budget_exceeded = false;
     for grapheme in source.graphemes(true) {
         grapheme_count = grapheme_count.saturating_add(1);
         let (grapheme_bytes, grapheme_scalars, grapheme_changed, has_non_ascii_mapping) =
             transformed_grapheme_metrics(grapheme, transform);
-        rendered_bytes = rendered_bytes.checked_add(grapheme_bytes)?;
+        rendered_bytes = rendered_bytes.saturating_add(grapheme_bytes);
         changed |= grapheme_changed;
         requires_crosswalk |= grapheme_bytes != grapheme.len()
             || grapheme_scalars != grapheme.chars().count()
             || has_non_ascii_mapping;
-        if rendered_bytes > maximum_resource_bytes || rendered_bytes > remaining_collection_bytes {
-            return None;
+        rendered_budget_exceeded |=
+            rendered_bytes > maximum_resource_bytes || rendered_bytes > remaining_collection_bytes;
+        if changed && (source_len.is_none() || rendered_budget_exceeded) {
+            return TextTransformPreparation::BudgetExceeded;
         }
     }
     if !changed {
-        return None;
+        return TextTransformPreparation::Unchanged;
+    }
+    if source_len.is_none() || rendered_budget_exceeded {
+        return TextTransformPreparation::BudgetExceeded;
     }
     let checkpoint_count = if requires_crosswalk {
         1 + grapheme_count / TEXT_TRANSFORM_CHECKPOINT_GRAPHEMES
     } else {
         0
     };
-    let checkpoint_bytes =
-        checkpoint_count.checked_mul(std::mem::size_of::<TextTransformCheckpoint>())?;
+    let Some(checkpoint_bytes) =
+        checkpoint_count.checked_mul(std::mem::size_of::<TextTransformCheckpoint>())
+    else {
+        return TextTransformPreparation::BudgetExceeded;
+    };
     if checkpoint_bytes > remaining_crosswalk_bytes {
-        return None;
+        return TextTransformPreparation::BudgetExceeded;
     }
 
     let mut rendered = String::with_capacity(rendered_bytes);
@@ -2556,18 +2591,28 @@ fn prepare_text_transform(
     let mut source_offset = 0usize;
     for (index, grapheme) in source.graphemes(true).enumerate() {
         append_transformed_grapheme(grapheme, transform, source, source_offset, &mut rendered);
-        source_offset = source_offset.checked_add(grapheme.len())?;
+        let Some(next_source_offset) = source_offset.checked_add(grapheme.len()) else {
+            return TextTransformPreparation::BudgetExceeded;
+        };
+        source_offset = next_source_offset;
         if requires_crosswalk && (index + 1) % TEXT_TRANSFORM_CHECKPOINT_GRAPHEMES == 0 {
+            let (Some(source_offset), Ok(rendered_offset)) = (
+                u32::try_from(source_offset).ok(),
+                u32::try_from(rendered.len()),
+            ) else {
+                return TextTransformPreparation::BudgetExceeded;
+            };
             crosswalk.push(TextTransformCheckpoint {
-                source_offset: u32::try_from(source_offset).ok()?,
-                rendered_offset: u32::try_from(rendered.len()).ok()?,
+                source_offset,
+                rendered_offset,
             });
         }
     }
-    if rendered.len() != rendered_bytes || source_offset != source_len as usize {
-        return None;
+    if rendered.len() != rendered_bytes || Some(source_offset) != source_len.map(|len| len as usize)
+    {
+        return TextTransformPreparation::BudgetExceeded;
     }
-    Some((Arc::from(rendered), crosswalk.into()))
+    TextTransformPreparation::Ready(Arc::from(rendered), crosswalk.into())
 }
 
 fn map_rendered_range_to_source(
@@ -3382,6 +3427,33 @@ mod tests {
             assert_eq!(rendered, None);
             assert_eq!(builder.rendered_source(source), Some("İ"));
         }
+    }
+
+    #[test]
+    fn transform_budget_fallback_is_deterministic_and_counted_only_when_needed() {
+        let original: Arc<str> = Arc::from("İ");
+        let mut builder = TextResourcesBuilder {
+            rendered_source_bytes: super::MAX_RENDERED_TEXT_BYTES_PER_COLLECTION,
+            ..TextResourcesBuilder::default()
+        };
+
+        let (source, rendered) = builder
+            .push_lowercase_shared(Arc::clone(&original))
+            .unwrap();
+        assert_eq!(rendered, None);
+        assert_eq!(builder.rendered_source(source), Some("İ"));
+        assert_eq!(builder.transform_budget_fallback_count, 1);
+
+        let (unchanged_source, unchanged_rendering) =
+            builder.push_lowercase_shared(Arc::from("abc")).unwrap();
+        assert_eq!(unchanged_rendering, None);
+        assert_eq!(builder.rendered_source(unchanged_source), Some("abc"));
+        assert_eq!(builder.transform_budget_fallback_count, 1);
+
+        let resources = builder.finish();
+        let stats = resources.stats();
+        assert_eq!(resources.transform_budget_fallback_count(), 1);
+        assert!(resources.transform_budget_fallback_count() <= stats.resource_count);
     }
 
     #[test]
