@@ -362,6 +362,97 @@ fn source_errors_are_deterministic() {
 }
 
 #[test]
+fn nullish_coalescing_requires_parentheses_when_mixed_with_boolean_logic() {
+    for source in [
+        "1 ?? 2 || 3",
+        "1 || 2 ?? 3",
+        "1 && 2 ?? 3",
+        "1 ?? 2 && 3",
+        "null ?? false || true",
+        "false || null ?? true",
+    ] {
+        assert!(
+            matches!(
+                runtime().eval(source),
+                Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+            ),
+            "{source}"
+        );
+    }
+    for (source, expected) in [
+        ("(null ?? false) || true", "true"),
+        ("null ?? (false || true)", "true"),
+        ("false && (null ?? true)", "false"),
+        ("false || (null ?? true)", "true"),
+        ("null ?? (false && true)", "false"),
+        ("(null ?? false) && true", "false"),
+        ("null ?? undefined ?? 7", "7"),
+    ] {
+        assert_eq!(text(source), expected, "{source}");
+    }
+}
+
+#[test]
+fn string_literal_object_keys_keep_lone_utf16_surrogates() {
+    assert_eq!(text("const o = {'\\uD800': 42}; o['\\uD800']"), "42");
+    assert_eq!(
+        text("const o = {'\\uD800': 42}; o.hasOwnProperty('\\uD800')"),
+        "true"
+    );
+    assert_eq!(
+        text("const o = {'\\uD800': 42}; o['\\uFFFD'] === undefined"),
+        "true"
+    );
+    assert_eq!(
+        text("const o = {'\\uD800': 42}; o['\\uDC00'] === undefined"),
+        "true"
+    );
+}
+
+#[test]
+fn object_shorthand_requires_an_identifier_reference() {
+    assert_eq!(text("const x = 7; ({x}).x"), "7");
+    for source in [
+        "const o = {'x'};",
+        "const o = {42};",
+        "const o = {true};",
+        "const o = {['x']};",
+    ] {
+        assert!(
+            matches!(
+                runtime().eval(source),
+                Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+            ),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn object_to_string_tags_primitive_receivers() {
+    assert_eq!(
+        text("Object.prototype.toString.call('hi')"),
+        "[object String]"
+    );
+    assert_eq!(
+        text("Object.prototype.toString.call(42)"),
+        "[object Number]"
+    );
+    assert_eq!(
+        text("Object.prototype.toString.call(true)"),
+        "[object Boolean]"
+    );
+    assert_eq!(
+        text("Object.prototype.toString.call(null)"),
+        "[object Null]"
+    );
+    assert_eq!(
+        text("Object.prototype.toString.call(undefined)"),
+        "[object Undefined]"
+    );
+}
+
+#[test]
 fn instruction_budget_interrupts_and_runtime_recovers() {
     let mut runtime = Runtime::new(Limits {
         tick_budget: 100_000,

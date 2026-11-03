@@ -840,7 +840,9 @@ impl<'a> Parser<'a> {
     }
 
     fn logical_or(&mut self, allow_in: bool) -> PResult<Expr> {
-        let mut left = self.logical_and(allow_in)?;
+        let (mut left, mut has_unparenthesized_and) = self.logical_and(allow_in)?;
+        let mut saw_or = false;
+        let mut saw_nullish = false;
         loop {
             let op = if self.at_punct(P::PipePipe) {
                 LogicOp::Or
@@ -849,23 +851,41 @@ impl<'a> Parser<'a> {
             } else {
                 return Ok(left);
             };
+            // The ECMAScript grammar disallows mixing ?? with && or || without
+            // parentheses. A grouped expression has already been reduced to a
+            // primary by this point, so its operators do not set these flags.
+            if (op == LogicOp::Nullish && (saw_or || has_unparenthesized_and))
+                || (op == LogicOp::Or && saw_nullish)
+            {
+                return Err(self.syntax("nullish coalescing cannot be mixed with && or ||"));
+            }
             self.advance();
             self.enter()?;
             let right = self.logical_and(allow_in);
             self.leave();
-            left = Expr::Logical(op, Box::new(left), Box::new(right?));
+            let (right, right_has_and) = right?;
+            if op == LogicOp::Nullish && right_has_and {
+                return Err(self.syntax("nullish coalescing cannot be mixed with && or ||"));
+            }
+            has_unparenthesized_and |= right_has_and;
+            saw_or |= op == LogicOp::Or;
+            saw_nullish |= op == LogicOp::Nullish;
+            left = Expr::Logical(op, Box::new(left), Box::new(right));
         }
     }
 
-    fn logical_and(&mut self, allow_in: bool) -> PResult<Expr> {
+    /// Returns whether this logical-AND production contains an ungrouped `&&`.
+    fn logical_and(&mut self, allow_in: bool) -> PResult<(Expr, bool)> {
         let mut left = self.binary(0, allow_in)?;
+        let mut has_and = false;
         while self.eat_punct(P::AmpAmp) {
+            has_and = true;
             self.enter()?;
             let right = self.binary(0, allow_in);
             self.leave();
             left = Expr::Logical(LogicOp::And, Box::new(left), Box::new(right?));
         }
-        Ok(left)
+        Ok((left, has_and))
     }
 
     fn binary(&mut self, min_precedence: u8, allow_in: bool) -> PResult<Expr> {
@@ -1123,6 +1143,7 @@ impl<'a> Parser<'a> {
         let mut properties = Vec::new();
         while !self.at_punct(P::RBrace) {
             let pos = self.pos();
+            let shorthand_allowed = matches!(&self.current().tok, Tok::Ident(_));
             let key = match self.current().tok.clone() {
                 Tok::Punct(P::LBracket) => {
                     self.advance();
@@ -1132,7 +1153,13 @@ impl<'a> Parser<'a> {
                 }
                 Tok::Str(units) => {
                     self.advance();
-                    PropKey::Named(Rc::from(String::from_utf16_lossy(&units)))
+                    match String::from_utf16(&units) {
+                        Ok(name) => PropKey::Named(Rc::from(name)),
+                        // JS property names are UTF-16 sequences, not necessarily
+                        // valid Unicode scalar strings. Preserve lone surrogates
+                        // through the existing computed-string key path.
+                        Err(_) => PropKey::Computed(Expr::Str(Rc::from(&*units))),
+                    }
                 }
                 Tok::Number(value) => {
                     self.advance();
@@ -1169,6 +1196,9 @@ impl<'a> Parser<'a> {
                     pos,
                 }))
             } else {
+                if !shorthand_allowed {
+                    return Err(self.syntax("object shorthand requires an identifier"));
+                }
                 match &key {
                     PropKey::Named(name) => Expr::Ident(Rc::clone(name), pos),
                     PropKey::Computed(_) => return Err(self.syntax("expected ':'")),

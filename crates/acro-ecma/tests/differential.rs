@@ -28,6 +28,11 @@ fn acro(source: &str) -> Result<String, String> {
     match runtime.eval(source) {
         Ok(value) => Ok(value.to_js_string()),
         Err(acro_ecma::EvalError::Thrown { name, .. }) => Err(name),
+        Err(acro_ecma::EvalError::Source(error))
+            if error.kind == acro_ecma::SourceErrorKind::Syntax =>
+        {
+            Err("SyntaxError".to_owned())
+        }
         Err(other) => Err(format!("engine error: {other}")),
     }
 }
@@ -104,6 +109,19 @@ const PROGRAMS: &[&str] = &[
     "new Math.abs(1)",
     "new isNaN(1)",
     "new [].push()",
+    "1 ?? 2 || 3",
+    "1 || 2 ?? 3",
+    "1 && 2 ?? 3",
+    "1 ?? 2 && 3",
+    "(null ?? false) || true",
+    "null ?? (false || true)",
+    "false && (null ?? true)",
+    "null ?? undefined ?? 7",
+    "const o = {'\\uD800': 7}; [o['\\uD800'], o['\\uFFFD'], o.hasOwnProperty('\\uD800')].join()",
+    "const x = 7; ({x}).x",
+    "const o = {'x'};",
+    "const o = {42};",
+    "[Object.prototype.toString.call('hi'), Object.prototype.toString.call(42), Object.prototype.toString.call(true)].join()",
     "'x' in 1",
 ];
 

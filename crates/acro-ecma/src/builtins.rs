@@ -345,6 +345,12 @@ pub fn call_native(
                 "[object Undefined]"
             } else if this.is_null() {
                 "[object Null]"
+            } else if this.as_string().is_some() {
+                "[object String]"
+            } else if this.as_number().is_some() {
+                "[object Number]"
+            } else if this.as_bool().is_some() {
+                "[object Boolean]"
             } else if let Some(object) = this.as_object() {
                 match vm.heap.object(object)?.kind {
                     Kind::Array => "[object Array]",
