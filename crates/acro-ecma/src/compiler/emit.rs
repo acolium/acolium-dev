@@ -10,7 +10,7 @@ use crate::ast::{
     BinOp, DeclKind, Declarator, Expr, ForInit, FunctionNode, LogicOp, Name, Pos, PropKey, Stmt,
     UnaryOp,
 };
-use crate::bytecode::{CodeTemplate, Handler, Instr, Reg};
+use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg};
 use crate::error::{SourceError, SourceErrorKind};
 
 fn syntax(message: &'static str, pos: Pos) -> SourceError {
@@ -233,8 +233,7 @@ impl Compiler<'_> {
             }
             Stmt::Block(body) => self.block(body, ORIGIN),
             Stmt::If(test, consequent, alternate) => {
-                self.expr(test)?;
-                let to_else = self.emit(Instr::JumpIfFalse(0));
+                let to_else = self.branch_unless(test)?;
                 self.stmt(consequent)?;
                 if let Some(alternate) = alternate {
                     let to_end = self.emit(Instr::Jump(0));
@@ -251,8 +250,7 @@ impl Compiler<'_> {
             }
             Stmt::While(test, body) => {
                 let start = self.pc();
-                self.expr(test)?;
-                let exit = self.emit(Instr::JumpIfFalse(0));
+                let exit = self.branch_unless(test)?;
                 self.push_jump_context(true);
                 self.stmt(body)?;
                 self.emit(Instr::Loop(start));
@@ -266,8 +264,7 @@ impl Compiler<'_> {
                 self.push_jump_context(true);
                 self.stmt(body)?;
                 let continue_pc = self.pc();
-                self.expr(test)?;
-                let exit = self.emit(Instr::JumpIfFalse(0));
+                let exit = self.branch_unless(test)?;
                 self.emit(Instr::Loop(start));
                 let end = self.pc();
                 self.patch(exit, end);
@@ -405,10 +402,7 @@ impl Compiler<'_> {
         }
         let start = self.pc();
         let exit = match test {
-            Some(test) => {
-                self.expr(test)?;
-                Some(self.emit(Instr::JumpIfFalse(0)))
-            }
+            Some(test) => Some(self.branch_unless(test)?),
             None => None,
         };
         self.push_jump_context(true);
@@ -549,9 +543,36 @@ impl Compiler<'_> {
         match expr {
             Expr::Update {
                 increment, target, ..
-            } => self.update(*increment, true, target),
+            } => self.update(*increment, true, false, target),
             _ => self.expr(expr),
         }
+    }
+
+    /// Evaluates a branch condition and emits a jump taken when it is false, returning the
+    /// jump to patch. Comparisons fuse into one compare-and-branch instruction.
+    fn branch_unless(&mut self, test: &Expr) -> CResult<usize> {
+        if let Expr::Binary(op, left, right) = test {
+            let compare = match op {
+                BinOp::Lt => Some(Compare::Lt),
+                BinOp::Gt => Some(Compare::Gt),
+                BinOp::Le => Some(Compare::Le),
+                BinOp::Ge => Some(Compare::Ge),
+                BinOp::StrictEq => Some(Compare::StrictEq),
+                BinOp::StrictNe => Some(Compare::StrictNe),
+                _ => None,
+            };
+            if let Some(op) = compare {
+                let (reg, temp) = self.operand(left, &[right])?;
+                self.expr(right)?;
+                let jump = self.emit(Instr::JumpUnlessCompare { op, reg, target: 0 });
+                if temp {
+                    self.release(reg);
+                }
+                return Ok(jump);
+            }
+        }
+        self.expr(test)?;
+        Ok(self.emit(Instr::JumpIfFalse(0)))
     }
 }
 
@@ -649,7 +670,7 @@ impl Compiler<'_> {
                 increment,
                 prefix,
                 target,
-            } => self.update(*increment, *prefix, target)?,
+            } => self.update(*increment, *prefix, true, target)?,
             Expr::Binary(op, left, right) => {
                 let (reg, temp) = self.operand(left, &[right])?;
                 self.expr(right)?;
@@ -670,8 +691,7 @@ impl Compiler<'_> {
                 self.patch(jump, end);
             }
             Expr::Conditional(test, consequent, alternate) => {
-                self.expr(test)?;
-                let to_else = self.emit(Instr::JumpIfFalse(0));
+                let to_else = self.branch_unless(test)?;
                 self.expr(consequent)?;
                 let to_end = self.emit(Instr::Jump(0));
                 let else_pc = self.pc();
@@ -734,9 +754,40 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    fn update(&mut self, increment: bool, prefix: bool, target: &Expr) -> CResult<()> {
+    /// `++`/`--`. With `value_needed` false the accumulator is left unspecified.
+    fn update(
+        &mut self,
+        increment: bool,
+        prefix: bool,
+        value_needed: bool,
+        target: &Expr,
+    ) -> CResult<()> {
         let step = if increment { Instr::Inc } else { Instr::Dec };
         match target {
+            Expr::Ident(name, pos) if prefix || !value_needed => {
+                let writable_local = matches!(
+                    self.binding_kind(name),
+                    Some(BindingKind::Var | BindingKind::Let)
+                );
+                match self.resolve(name, *pos)? {
+                    Resolved::Reg(reg, false) if writable_local => {
+                        self.emit(if increment {
+                            Instr::IncReg(reg)
+                        } else {
+                            Instr::DecReg(reg)
+                        });
+                        if value_needed {
+                            self.emit(Instr::Ldar(reg));
+                        }
+                    }
+                    _ => {
+                        self.load_name(name, *pos)?;
+                        self.emit(Instr::ToNumber);
+                        self.emit(step);
+                        self.store_name(name, *pos, false)?;
+                    }
+                }
+            }
             Expr::Ident(name, pos) => {
                 self.load_name(name, *pos)?;
                 self.emit(Instr::ToNumber);

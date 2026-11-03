@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use crate::bytecode::{Code, Instr};
+use crate::bytecode::{Code, Compare, Instr};
 use crate::error::InterruptReason;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
 use crate::value::{ObjRef, Value};
@@ -262,6 +262,8 @@ impl Vm {
     }
 
     pub fn collect_now(&mut self, acc: &mut Value) {
+        let live_end = self.live_stack_end();
+        self.stack.truncate(live_end);
         let mut roots = VmRoots {
             common_strings: &mut self.common_strings,
             stack: &mut self.stack,
@@ -362,16 +364,24 @@ impl Vm {
 
     /// Pushes `frame`, whose `this` and `argc` arguments already occupy the stack from
     /// `frame.base`.
+    ///
+    /// The register stack only grows while frames are active: everything above a frame's call
+    /// window is dead, so returns leave stale values in place instead of resizing, and a
+    /// collection trims them first. Entry frames truncate back to their base when they return.
     fn push_frame(&mut self, frame: Frame, argc: usize) -> VmResult<()> {
         let window = frame.base as usize;
-        let code = Rc::clone(
-            self.codes
+        let (frame_size, param_count, is_arrow) = {
+            let code = self
+                .codes
                 .get(frame.code as usize)
-                .ok_or(Exn::Internal("bad code index"))?,
-        );
-        let frame_size =
-            usize::from(code.frame_size).max(1 + argc.min(usize::from(code.param_count)));
-        let needed = window + frame_size;
+                .ok_or(Exn::Internal("bad code index"))?;
+            (
+                usize::from(code.frame_size),
+                usize::from(code.param_count),
+                code.is_arrow,
+            )
+        };
+        let needed = window + frame_size.max(1 + argc.min(param_count));
         if needed > self.limits.max_stack_values || self.frames.len() >= self.limits.max_frames {
             return Err(self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
         }
@@ -379,13 +389,13 @@ impl Vm {
             self.stack
                 .try_reserve(needed - self.stack.len())
                 .map_err(|_| Exn::OutOfMemory)?;
+            self.stack.resize(needed, Value::UNDEFINED);
         }
-        self.stack.resize(needed, Value::UNDEFINED);
-        let first_local = window + 1 + argc.min(usize::from(code.param_count));
+        let first_local = window + 1 + argc.min(param_count);
         if let Some(locals) = self.stack.get_mut(first_local..needed) {
             locals.fill(Value::UNDEFINED);
         }
-        if !code.is_arrow {
+        if !is_arrow {
             // Sloppy-mode functions see the global object for a nullish `this`.
             let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
             if this.is_nullish() {
@@ -501,27 +511,28 @@ impl Vm {
                     top.pc = handler.target;
                     top.env = env;
                 }
-                let frame_end = frame.base as usize + usize::from(code.frame_size);
-                self.stack.truncate(frame_end.max(frame.base as usize + 1));
                 return Ok(true);
             }
             if self.frames.len() - 1 <= depth {
                 return Ok(false);
             }
             self.frames.pop();
-            self.restore_caller_stack();
         }
     }
 
-    fn restore_caller_stack(&mut self) {
-        if let Some(caller) = self.frames.last() {
-            let size = self
-                .codes
-                .get(caller.code as usize)
-                .map_or(0, |code| usize::from(code.frame_size));
-            self.stack
-                .resize(caller.base as usize + size.max(1), Value::UNDEFINED);
-        }
+    /// End of the highest register any active frame can read; everything above is dead.
+    fn live_stack_end(&self) -> usize {
+        self.frames
+            .iter()
+            .map(|frame| {
+                let size = self
+                    .codes
+                    .get(frame.code as usize)
+                    .map_or(1, |code| usize::from(code.frame_size).max(1));
+                frame.base as usize + size
+            })
+            .max()
+            .unwrap_or(0)
     }
 
     // ------------------------------------------------------------------ dispatch
@@ -545,7 +556,6 @@ impl Vm {
                         self.stack.truncate(frame.base as usize);
                         return Ok(value);
                     }
-                    self.restore_caller_stack();
                     acc = value;
                 }
                 Exit::Error(Exn::Thrown) => {
@@ -858,6 +868,41 @@ impl Vm {
                         pc = target as usize;
                     }
                 }
+                Instr::JumpUnlessCompare { op, reg, target } => {
+                    let left = tri!(self.reg(base, reg));
+                    let holds = if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
+                        match op {
+                            Compare::Lt => a < b,
+                            Compare::Gt => a > b,
+                            Compare::Le => a <= b,
+                            Compare::Ge => a >= b,
+                            Compare::StrictEq => a == b,
+                            Compare::StrictNe => a != b,
+                        }
+                    } else {
+                        save_pc!();
+                        tri!(self.compare(op, left, acc))
+                    };
+                    if !holds {
+                        pc = target as usize;
+                    }
+                }
+                Instr::IncReg(reg) | Instr::DecReg(reg) => {
+                    let value = tri!(self.reg(base, reg));
+                    let number = match value.as_number() {
+                        Some(number) => number,
+                        None => {
+                            save_pc!();
+                            tri!(self.coerce_number(value))
+                        }
+                    };
+                    let step = if matches!(instr, Instr::IncReg(_)) {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    tri!(self.set_reg(base, reg, Value::number(number + step)));
+                }
                 Instr::Loop(target) => {
                     pc = target as usize;
                     save_pc!();
@@ -982,7 +1027,6 @@ impl Vm {
                     if !frame.construct.is_undefined() && acc.as_object().is_none() {
                         acc = frame.construct;
                     }
-                    self.restore_caller_stack();
                     load_top!();
                 }
                 Instr::Throw => {

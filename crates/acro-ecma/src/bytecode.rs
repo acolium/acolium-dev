@@ -7,6 +7,17 @@ use crate::heap::Atom;
 
 pub type Reg = u16;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Compare {
+    Lt,
+    Gt,
+    Le,
+    Ge,
+    StrictEq,
+    StrictNe,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Instr {
     LdaUndefined,
@@ -73,6 +84,16 @@ pub enum Instr {
     JumpIfTrue(u32),
     JumpIfFalse(u32),
     JumpIfNotNullish(u32),
+    /// Jumps to `target` unless `reg <op> acc`; the accumulator is left unspecified. Used for
+    /// branch conditions, where the comparison result itself is never observed.
+    JumpUnlessCompare {
+        op: Compare,
+        reg: Reg,
+        target: u32,
+    },
+    /// Increments or decrements a numeric local in place (`i++` whose old value is unused).
+    IncReg(Reg),
+    DecReg(Reg),
     /// Backward jump; the interpreter's budget, interrupt and collection safepoint.
     Loop(u32),
     CreateObject,

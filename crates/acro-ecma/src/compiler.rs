@@ -610,6 +610,9 @@ impl Compiler<'_> {
             Some(Instr::JumpIfTrue(_)) => Instr::JumpIfTrue(target),
             Some(Instr::JumpIfFalse(_)) => Instr::JumpIfFalse(target),
             Some(Instr::JumpIfNotNullish(_)) => Instr::JumpIfNotNullish(target),
+            Some(Instr::JumpUnlessCompare { op, reg, .. }) => {
+                Instr::JumpUnlessCompare { op, reg, target }
+            }
             _ => return,
         };
         if let Some(slot) = self.f().instrs.get_mut(at) {

@@ -1,5 +1,6 @@
 //! ECMA-262 abstract operations and property access for the interpreter.
 
+use crate::bytecode::Compare;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, names};
 use crate::string::{JsStr, number_to_string, parse_array_index, string_to_number};
 use crate::value::{ObjRef, StrRef, Value};
@@ -234,6 +235,18 @@ impl Vm {
             return Ok(None);
         }
         Ok(Some(a < b))
+    }
+
+    /// `left <op> right` with full abstract-operation semantics.
+    pub fn compare(&mut self, op: Compare, left: Value, right: Value) -> VmResult<bool> {
+        Ok(match op {
+            Compare::Lt => self.less_than(left, right, true)? == Some(true),
+            Compare::Gt => self.less_than(right, left, false)? == Some(true),
+            Compare::Le => self.less_than(right, left, false)? == Some(false),
+            Compare::Ge => self.less_than(left, right, true)? == Some(false),
+            Compare::StrictEq => self.strict_equals(left, right)?,
+            Compare::StrictNe => !self.strict_equals(left, right)?,
+        })
     }
 
     pub fn strict_equals(&mut self, a: Value, b: Value) -> VmResult<bool> {
