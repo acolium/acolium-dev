@@ -1754,6 +1754,70 @@ fn for_in_and_for_of_bind_destructuring_patterns() {
 }
 
 #[test]
+fn typed_arrays_convert_elements_and_share_buffers() {
+    assert_eq!(
+        text(
+            "var a = new Uint8Array(4); a[0] = 257; a[1] = -1; a[2] = 3.9; a[9] = 5; [a.length, a[0], a[1], a[2], a[3], a[9], Object.keys(a).join(',')].join('|')"
+        ),
+        "4|1|255|3|0||0,1,2,3"
+    );
+    assert_eq!(
+        text(
+            "Array.prototype.join.call(new Uint8ClampedArray([300, -5, 1.5, 2.5, NaN]), ',') + '|' + Array.prototype.join.call(new Int16Array(new ArrayBuffer(8)).fill(40000), ',')"
+        ),
+        "255,0,2,2,0|-25536,-25536,-25536,-25536"
+    );
+    assert_eq!(
+        text(
+            "var buf = new ArrayBuffer(8); var v32 = new Uint32Array(buf); var v8 = new Uint8Array(buf, 4, 4); v32[1] = 0x01020304; [v8[0], v8[1], v8[2], v8[3], v8.byteOffset].join(',')"
+        ),
+        "4,3,2,1,4"
+    );
+    assert_eq!(
+        text(
+            "var b64 = new BigInt64Array(2); b64[0] = -5n; b64[1] = 2n ** 63n; String(b64[0]) + ',' + String(b64[1]) + ',' + String(new BigUint64Array([-1n])[0])"
+        ),
+        "-5,-9223372036854775808,18446744073709551615"
+    );
+    assert_eq!(
+        text(
+            "var s = new Float64Array([3, NaN, -0, 0, -1, Infinity]); s.sort(); Object.is(s[1], -0) + ',' + Object.is(s[2], 0) + ',' + s.join(',')"
+        ),
+        "true,true,-1,0,0,3,Infinity,NaN"
+    );
+    assert_eq!(
+        text(
+            "var t = new Uint8Array(6); t.set([1, 2, 3], 2); t.set(new Uint8Array([9]), 0); t.join(',')"
+        ),
+        "9,0,1,2,3,0"
+    );
+    assert_eq!(
+        text(
+            "var sub = new Uint8Array([1, 2, 3, 4]).subarray(1, 3); sub[0] = 77; [sub.join(','), sub.byteOffset, sub.length].join('|')"
+        ),
+        "77,3|1|2"
+    );
+    assert_eq!(
+        text(
+            "var rb = new ArrayBuffer(4, { maxByteLength: 16 }); var ta = new Uint8Array(rb); rb.resize(8); [ta.length, rb.resizable, rb.maxByteLength].join(',')"
+        ),
+        "8,true,16"
+    );
+    assert_eq!(
+        text(
+            "var ab = new ArrayBuffer(4); var tr = ab.transfer(8); [String(ab.detached), ab.byteLength, tr.byteLength].join(',')"
+        ),
+        "true,0,8"
+    );
+    assert_eq!(
+        thrown("new Uint8Array(new ArrayBuffer(3), 1, 5)").0,
+        "RangeError"
+    );
+    assert_eq!(thrown("new BigInt64Array([1])").0, "TypeError");
+    assert_eq!(thrown("new Uint8Array(1).fill(1n)").0, "TypeError");
+}
+
+#[test]
 fn array_flat_from_and_copy_methods() {
     assert_eq!(text("[1, [2, [3, [4]]]].flat().join('|')"), "1|2|3,4");
     assert_eq!(text("[1, [2, [3, [4]]]].flat(Infinity).join()"), "1,2,3,4");

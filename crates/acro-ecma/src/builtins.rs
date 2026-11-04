@@ -364,9 +364,70 @@ pub(crate) enum Native {
     BigIntToString,
     BigIntToLocaleString,
     BigIntValueOf,
+    ArrayBufferCtor,
+    ArrayBufferIsView,
+    ArrayBufferByteLength,
+    ArrayBufferMaxByteLength,
+    ArrayBufferResizable,
+    ArrayBufferDetached,
+    ArrayBufferSpecies,
+    TypedArrayAbstractCtor,
+    TypedArraySpecies,
+    TypedArrayBuffer,
+    TypedArrayByteLength,
+    TypedArrayByteOffset,
+    TypedArrayLength,
+    TypedArrayToStringTag,
+    Int8ArrayCtor,
+    Uint8ArrayCtor,
+    Uint8ClampedArrayCtor,
+    Int16ArrayCtor,
+    Uint16ArrayCtor,
+    Int32ArrayCtor,
+    Uint32ArrayCtor,
+    Float32ArrayCtor,
+    Float64ArrayCtor,
+    BigInt64ArrayCtor,
+    BigUint64ArrayCtor,
+    TypedArrayAt,
+    TypedArrayCopyWithin,
+    TypedArrayEntries,
+    TypedArrayEvery,
+    TypedArrayFill,
+    TypedArrayFilter,
+    TypedArrayFind,
+    TypedArrayFindIndex,
+    TypedArrayFindLast,
+    TypedArrayFindLastIndex,
+    TypedArrayForEach,
+    TypedArrayIncludes,
+    TypedArrayIndexOf,
+    TypedArrayJoin,
+    TypedArrayKeys,
+    TypedArrayLastIndexOf,
+    TypedArrayMap,
+    TypedArrayReduce,
+    TypedArrayReduceRight,
+    TypedArrayReverse,
+    TypedArraySet,
+    TypedArraySlice,
+    TypedArraySome,
+    TypedArraySort,
+    TypedArraySubarray,
+    TypedArrayToLocaleString,
+    TypedArrayToReversed,
+    TypedArrayToSorted,
+    TypedArrayWith,
+    TypedArrayValues,
+    TypedArrayFrom,
+    TypedArrayOf,
+    ArrayBufferSlice,
+    ArrayBufferResize,
+    ArrayBufferTransfer,
+    ArrayBufferTransferToFixedLength,
 }
 
-const ALL: [Native; 351] = [
+const ALL: [Native; 412] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -718,6 +779,67 @@ const ALL: [Native; 351] = [
     Native::BigIntToString,
     Native::BigIntToLocaleString,
     Native::BigIntValueOf,
+    Native::ArrayBufferCtor,
+    Native::ArrayBufferIsView,
+    Native::ArrayBufferByteLength,
+    Native::ArrayBufferMaxByteLength,
+    Native::ArrayBufferResizable,
+    Native::ArrayBufferDetached,
+    Native::ArrayBufferSpecies,
+    Native::TypedArrayAbstractCtor,
+    Native::TypedArraySpecies,
+    Native::TypedArrayBuffer,
+    Native::TypedArrayByteLength,
+    Native::TypedArrayByteOffset,
+    Native::TypedArrayLength,
+    Native::TypedArrayToStringTag,
+    Native::Int8ArrayCtor,
+    Native::Uint8ArrayCtor,
+    Native::Uint8ClampedArrayCtor,
+    Native::Int16ArrayCtor,
+    Native::Uint16ArrayCtor,
+    Native::Int32ArrayCtor,
+    Native::Uint32ArrayCtor,
+    Native::Float32ArrayCtor,
+    Native::Float64ArrayCtor,
+    Native::BigInt64ArrayCtor,
+    Native::BigUint64ArrayCtor,
+    Native::TypedArrayAt,
+    Native::TypedArrayCopyWithin,
+    Native::TypedArrayEntries,
+    Native::TypedArrayEvery,
+    Native::TypedArrayFill,
+    Native::TypedArrayFilter,
+    Native::TypedArrayFind,
+    Native::TypedArrayFindIndex,
+    Native::TypedArrayFindLast,
+    Native::TypedArrayFindLastIndex,
+    Native::TypedArrayForEach,
+    Native::TypedArrayIncludes,
+    Native::TypedArrayIndexOf,
+    Native::TypedArrayJoin,
+    Native::TypedArrayKeys,
+    Native::TypedArrayLastIndexOf,
+    Native::TypedArrayMap,
+    Native::TypedArrayReduce,
+    Native::TypedArrayReduceRight,
+    Native::TypedArrayReverse,
+    Native::TypedArraySet,
+    Native::TypedArraySlice,
+    Native::TypedArraySome,
+    Native::TypedArraySort,
+    Native::TypedArraySubarray,
+    Native::TypedArrayToLocaleString,
+    Native::TypedArrayToReversed,
+    Native::TypedArrayToSorted,
+    Native::TypedArrayWith,
+    Native::TypedArrayValues,
+    Native::TypedArrayFrom,
+    Native::TypedArrayOf,
+    Native::ArrayBufferSlice,
+    Native::ArrayBufferResize,
+    Native::ArrayBufferTransfer,
+    Native::ArrayBufferTransferToFixedLength,
 ];
 
 const _: () = {
@@ -798,7 +920,69 @@ fn native_length(native: Native) -> u8 {
         | Native::IteratorTagGet
         | Native::BigIntToString
         | Native::BigIntToLocaleString
-        | Native::BigIntValueOf => 0,
+        | Native::BigIntValueOf
+        | Native::ArrayBufferByteLength
+        | Native::ArrayBufferMaxByteLength
+        | Native::ArrayBufferResizable
+        | Native::ArrayBufferDetached
+        | Native::ArrayBufferSpecies
+        | Native::TypedArrayAbstractCtor
+        | Native::TypedArraySpecies
+        | Native::TypedArrayBuffer
+        | Native::TypedArrayByteLength
+        | Native::TypedArrayByteOffset
+        | Native::TypedArrayLength
+        | Native::TypedArrayToStringTag => 0,
+        Native::ArrayBufferCtor => 1,
+        Native::TypedArrayEntries
+        | Native::TypedArrayKeys
+        | Native::TypedArrayReverse
+        | Native::TypedArrayToLocaleString
+        | Native::TypedArrayToReversed
+        | Native::TypedArrayValues
+        | Native::TypedArrayOf
+        | Native::ArrayBufferTransfer
+        | Native::ArrayBufferTransferToFixedLength => 0,
+        Native::TypedArrayAt
+        | Native::TypedArrayEvery
+        | Native::TypedArrayFill
+        | Native::TypedArrayFilter
+        | Native::TypedArrayFind
+        | Native::TypedArrayFindIndex
+        | Native::TypedArrayFindLast
+        | Native::TypedArrayFindLastIndex
+        | Native::TypedArrayForEach
+        | Native::TypedArrayIncludes
+        | Native::TypedArrayIndexOf
+        | Native::TypedArrayJoin
+        | Native::TypedArrayLastIndexOf
+        | Native::TypedArrayMap
+        | Native::TypedArrayReduce
+        | Native::TypedArrayReduceRight
+        | Native::TypedArraySet
+        | Native::TypedArraySome
+        | Native::TypedArraySort
+        | Native::TypedArrayToSorted
+        | Native::TypedArrayFrom
+        | Native::ArrayBufferResize => 1,
+        Native::TypedArrayCopyWithin
+        | Native::TypedArraySlice
+        | Native::TypedArraySubarray
+        | Native::TypedArrayWith
+        | Native::ArrayBufferSlice => 2,
+        Native::ArrayBufferIsView => 1,
+        Native::Int8ArrayCtor => 3,
+        Native::Uint8ArrayCtor => 3,
+        Native::Uint8ClampedArrayCtor => 3,
+        Native::Int16ArrayCtor => 3,
+        Native::Uint16ArrayCtor => 3,
+        Native::Int32ArrayCtor => 3,
+        Native::Uint32ArrayCtor => 3,
+        Native::Float32ArrayCtor => 3,
+        Native::Float64ArrayCtor => 3,
+        Native::BigInt64ArrayCtor => 3,
+        Native::BigUint64ArrayCtor => 3,
+
         Native::IteratorTagSet | Native::BigIntCtor => 1,
         Native::BigIntAsIntN | Native::BigIntAsUintN => 2,
         Native::MapGet
@@ -1752,7 +1936,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(array_ctor, "of", Native::ArrayOf)?;
     b.method(array_ctor, "fromAsync", Native::ArrayFromAsync)?;
     // Array.prototype.toString looks up the current `join` method on each call.
-    b.method(array_proto, "toString", Native::ArrayToString)?;
+    let array_to_string = b.method(array_proto, "toString", Native::ArrayToString)?;
 
     let mut error_ctor: Option<ObjRef> = None;
     for (name, id, proto) in [
@@ -1875,6 +2059,234 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let tag = b.string("BigInt")?;
     b.heap
         .add_property_with(bigint_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+
+    // ArrayBuffer and the typed arrays, whose element prototypes inherit from %TypedArray%.
+    let array_buffer_proto = b.object(object_proto)?;
+    let array_buffer_ctor = b.constructor(
+        global,
+        "ArrayBuffer",
+        Native::ArrayBufferCtor,
+        array_buffer_proto,
+    )?;
+    b.method(array_buffer_ctor, "isView", Native::ArrayBufferIsView)?;
+    b.accessor_under(
+        array_buffer_ctor,
+        names::SPECIES,
+        "[Symbol.species]",
+        Native::ArrayBufferSpecies,
+        None,
+    )?;
+    b.getter(
+        array_buffer_proto,
+        "byteLength",
+        Native::ArrayBufferByteLength,
+    )?;
+    b.getter(
+        array_buffer_proto,
+        "maxByteLength",
+        Native::ArrayBufferMaxByteLength,
+    )?;
+    b.getter(
+        array_buffer_proto,
+        "resizable",
+        Native::ArrayBufferResizable,
+    )?;
+    b.getter(array_buffer_proto, "detached", Native::ArrayBufferDetached)?;
+    let tag = b.string("ArrayBuffer")?;
+    b.heap.add_property_with(
+        array_buffer_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
+    let typed_array_proto = b.object(object_proto)?;
+    let typed_array_ctor = b.native(Native::TypedArrayAbstractCtor)?;
+    b.function_properties(typed_array_ctor, "TypedArray", 0)?;
+    b.heap.add_property_with(
+        typed_array_ctor,
+        names::PROTOTYPE,
+        Value::object(typed_array_proto),
+        0,
+    )?;
+    b.heap.add_property_with(
+        typed_array_proto,
+        names::CONSTRUCTOR,
+        Value::object(typed_array_ctor),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    b.accessor_under(
+        typed_array_ctor,
+        names::SPECIES,
+        "[Symbol.species]",
+        Native::TypedArraySpecies,
+        None,
+    )?;
+    b.getter(typed_array_proto, "buffer", Native::TypedArrayBuffer)?;
+    b.getter(
+        typed_array_proto,
+        "byteLength",
+        Native::TypedArrayByteLength,
+    )?;
+    b.getter(
+        typed_array_proto,
+        "byteOffset",
+        Native::TypedArrayByteOffset,
+    )?;
+    b.getter(typed_array_proto, "length", Native::TypedArrayLength)?;
+    b.accessor_under(
+        typed_array_proto,
+        names::TO_STRING_TAG,
+        "[Symbol.toStringTag]",
+        Native::TypedArrayToStringTag,
+        None,
+    )?;
+    b.method(typed_array_proto, "at", Native::TypedArrayAt)?;
+    b.method(
+        typed_array_proto,
+        "copyWithin",
+        Native::TypedArrayCopyWithin,
+    )?;
+    b.method(typed_array_proto, "every", Native::TypedArrayEvery)?;
+    b.method(typed_array_proto, "fill", Native::TypedArrayFill)?;
+    b.method(typed_array_proto, "filter", Native::TypedArrayFilter)?;
+    b.method(typed_array_proto, "find", Native::TypedArrayFind)?;
+    b.method(typed_array_proto, "findIndex", Native::TypedArrayFindIndex)?;
+    b.method(typed_array_proto, "findLast", Native::TypedArrayFindLast)?;
+    b.method(
+        typed_array_proto,
+        "findLastIndex",
+        Native::TypedArrayFindLastIndex,
+    )?;
+    b.method(typed_array_proto, "forEach", Native::TypedArrayForEach)?;
+    b.method(typed_array_proto, "includes", Native::TypedArrayIncludes)?;
+    b.method(typed_array_proto, "indexOf", Native::TypedArrayIndexOf)?;
+    b.method(typed_array_proto, "join", Native::TypedArrayJoin)?;
+    b.method(
+        typed_array_proto,
+        "lastIndexOf",
+        Native::TypedArrayLastIndexOf,
+    )?;
+    b.method(typed_array_proto, "map", Native::TypedArrayMap)?;
+    b.method(typed_array_proto, "reduce", Native::TypedArrayReduce)?;
+    b.method(
+        typed_array_proto,
+        "reduceRight",
+        Native::TypedArrayReduceRight,
+    )?;
+    b.method(typed_array_proto, "reverse", Native::TypedArrayReverse)?;
+    b.method(typed_array_proto, "set", Native::TypedArraySet)?;
+    b.method(typed_array_proto, "slice", Native::TypedArraySlice)?;
+    b.method(typed_array_proto, "some", Native::TypedArraySome)?;
+    b.method(typed_array_proto, "sort", Native::TypedArraySort)?;
+    b.method(typed_array_proto, "subarray", Native::TypedArraySubarray)?;
+    b.method(
+        typed_array_proto,
+        "toLocaleString",
+        Native::TypedArrayToLocaleString,
+    )?;
+    b.method(
+        typed_array_proto,
+        "toReversed",
+        Native::TypedArrayToReversed,
+    )?;
+    b.method(typed_array_proto, "toSorted", Native::TypedArrayToSorted)?;
+    b.method(typed_array_proto, "with", Native::TypedArrayWith)?;
+    let typed_values = b.method(typed_array_proto, "values", Native::TypedArrayValues)?;
+    b.heap.add_property_with(
+        typed_array_proto,
+        names::ITERATOR,
+        Value::object(typed_values),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    let typed_keys = b.method(typed_array_proto, "keys", Native::TypedArrayKeys)?;
+    let typed_entries = b.method(typed_array_proto, "entries", Native::TypedArrayEntries)?;
+    let _ = (typed_keys, typed_entries);
+    b.heap.add_property_with(
+        typed_array_proto,
+        names::TO_STRING,
+        Value::object(array_to_string),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    b.method(typed_array_ctor, "from", Native::TypedArrayFrom)?;
+    b.method(typed_array_ctor, "of", Native::TypedArrayOf)?;
+    b.method(array_buffer_proto, "slice", Native::ArrayBufferSlice)?;
+    b.method(array_buffer_proto, "resize", Native::ArrayBufferResize)?;
+    b.method(array_buffer_proto, "transfer", Native::ArrayBufferTransfer)?;
+    b.method(
+        array_buffer_proto,
+        "transferToFixedLength",
+        Native::ArrayBufferTransferToFixedLength,
+    )?;
+    let bytes_name = b.heap.intern_str("BYTES_PER_ELEMENT")?;
+    let mut typed_protos = [object_proto; 11];
+    let mut typed_ctors = [object_proto; 11];
+    let concrete = [
+        (
+            "Int8Array",
+            Native::Int8ArrayCtor,
+            crate::typed_array::Element::Int8,
+        ),
+        (
+            "Uint8Array",
+            Native::Uint8ArrayCtor,
+            crate::typed_array::Element::Uint8,
+        ),
+        (
+            "Uint8ClampedArray",
+            Native::Uint8ClampedArrayCtor,
+            crate::typed_array::Element::Uint8Clamped,
+        ),
+        (
+            "Int16Array",
+            Native::Int16ArrayCtor,
+            crate::typed_array::Element::Int16,
+        ),
+        (
+            "Uint16Array",
+            Native::Uint16ArrayCtor,
+            crate::typed_array::Element::Uint16,
+        ),
+        (
+            "Int32Array",
+            Native::Int32ArrayCtor,
+            crate::typed_array::Element::Int32,
+        ),
+        (
+            "Uint32Array",
+            Native::Uint32ArrayCtor,
+            crate::typed_array::Element::Uint32,
+        ),
+        (
+            "Float32Array",
+            Native::Float32ArrayCtor,
+            crate::typed_array::Element::Float32,
+        ),
+        (
+            "Float64Array",
+            Native::Float64ArrayCtor,
+            crate::typed_array::Element::Float64,
+        ),
+        (
+            "BigInt64Array",
+            Native::BigInt64ArrayCtor,
+            crate::typed_array::Element::BigInt64,
+        ),
+        (
+            "BigUint64Array",
+            Native::BigUint64ArrayCtor,
+            crate::typed_array::Element::BigUint64,
+        ),
+    ];
+    for (name, native, element) in concrete {
+        let proto = b.object(typed_array_proto)?;
+        let ctor = b.constructor(global, name, native, proto)?;
+        b.heap.object_mut(ctor)?.proto = Value::object(typed_array_ctor);
+        let size = Value::number(element.size() as f64);
+        b.heap.add_property_with(ctor, bytes_name, size, 0)?;
+        b.heap.add_property_with(proto, bytes_name, size, 0)?;
+        typed_protos[usize::from(element.index())] = proto;
+        typed_ctors[usize::from(element.index())] = ctor;
+    }
 
     let string_ctor = b.constructor(global, "String", Native::StringCtor, string_proto)?;
     b.method(string_ctor, "fromCharCode", Native::StringFromCharCode)?;
@@ -2090,6 +2502,10 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         map_iterator_proto,
         set_iterator_proto,
         bigint_proto,
+        array_buffer_proto,
+        typed_array_proto,
+        typed_protos,
+        typed_ctors,
     })
 }
 
@@ -4051,6 +4467,9 @@ pub(crate) fn own_descriptor(
     target: ObjRef,
     key: Key,
 ) -> VmResult<Option<PropertyDescriptor>> {
+    if let Some(desc) = crate::typed_array::own_descriptor_key(vm, target, key)? {
+        return Ok(desc);
+    }
     if matches!(vm.heap.object(target)?.kind, Kind::Proxy { .. }) {
         return crate::proxy::get_own_property(vm, target, key);
     }
@@ -4410,6 +4829,18 @@ fn is_constructible(native: Native) -> bool {
             | Native::SetCtor
             | Native::WeakMapCtor
             | Native::WeakSetCtor
+            | Native::ArrayBufferCtor
+            | Native::Int8ArrayCtor
+            | Native::Uint8ArrayCtor
+            | Native::Uint8ClampedArrayCtor
+            | Native::Int16ArrayCtor
+            | Native::Uint16ArrayCtor
+            | Native::Int32ArrayCtor
+            | Native::Uint32ArrayCtor
+            | Native::Float32ArrayCtor
+            | Native::Float64ArrayCtor
+            | Native::BigInt64ArrayCtor
+            | Native::BigUint64ArrayCtor
             | Native::ProxyCtor
     )
 }
@@ -6102,6 +6533,144 @@ pub fn call_native(
             vm.alloc_string_value(JsStr::from_units(&units))
         }
         Native::ArrayGetSpecies => Ok(this),
+        Native::TypedArrayAt => crate::typed_array_methods::at(vm, this, args),
+        Native::TypedArrayCopyWithin => crate::typed_array_methods::copy_within(vm, this, args),
+        Native::TypedArrayEntries => crate::builtins::array_iterator(vm, this, 2),
+        Native::TypedArrayEvery => crate::typed_array_methods::every(vm, this, args),
+        Native::TypedArrayFill => crate::typed_array_methods::fill(vm, this, args),
+        Native::TypedArrayFilter => crate::typed_array_methods::filter(vm, this, args),
+        Native::TypedArrayFind => crate::typed_array_methods::find(vm, this, args),
+        Native::TypedArrayFindIndex => crate::typed_array_methods::find_index(vm, this, args),
+        Native::TypedArrayFindLast => crate::typed_array_methods::find_last(vm, this, args),
+        Native::TypedArrayFindLastIndex => {
+            crate::typed_array_methods::find_last_index(vm, this, args)
+        }
+        Native::TypedArrayForEach => crate::typed_array_methods::for_each(vm, this, args),
+        Native::TypedArrayIncludes => crate::typed_array_methods::includes(vm, this, args),
+        Native::TypedArrayIndexOf => crate::typed_array_methods::index_of(vm, this, args),
+        Native::TypedArrayJoin => crate::typed_array_methods::join(vm, this, args),
+        Native::TypedArrayKeys => crate::builtins::array_iterator(vm, this, 1),
+        Native::TypedArrayLastIndexOf => crate::typed_array_methods::last_index_of(vm, this, args),
+        Native::TypedArrayMap => crate::typed_array_methods::map(vm, this, args),
+        Native::TypedArrayReduce => crate::typed_array_methods::reduce(vm, this, args),
+        Native::TypedArrayReduceRight => crate::typed_array_methods::reduce_right(vm, this, args),
+        Native::TypedArrayReverse => crate::typed_array_methods::reverse(vm, this),
+        Native::TypedArraySet => crate::typed_array_methods::set(vm, this, args),
+        Native::TypedArraySlice => crate::typed_array_methods::slice(vm, this, args),
+        Native::TypedArraySome => crate::typed_array_methods::some(vm, this, args),
+        Native::TypedArraySort => crate::typed_array_methods::sort(vm, this, args),
+        Native::TypedArraySubarray => crate::typed_array_methods::subarray(vm, this, args),
+        Native::TypedArrayToLocaleString => crate::typed_array_methods::to_locale_string(vm, this),
+        Native::TypedArrayToReversed => crate::typed_array_methods::to_reversed(vm, this),
+        Native::TypedArrayToSorted => crate::typed_array_methods::to_sorted(vm, this, args),
+        Native::TypedArrayWith => crate::typed_array_methods::with(vm, this, args),
+        Native::TypedArrayValues => crate::builtins::array_iterator(vm, this, 0),
+        Native::TypedArrayFrom => crate::typed_array_methods::from(vm, this, args),
+        Native::TypedArrayOf => crate::typed_array_methods::of(vm, this, args),
+        Native::ArrayBufferSlice => crate::typed_array_builtins::array_buffer_slice(vm, this, args),
+        Native::ArrayBufferResize => {
+            crate::typed_array_builtins::array_buffer_resize(vm, this, args)
+        }
+        Native::ArrayBufferTransfer => {
+            crate::typed_array_builtins::array_buffer_transfer(vm, this, args, true)
+        }
+        Native::ArrayBufferTransferToFixedLength => {
+            crate::typed_array_builtins::array_buffer_transfer(vm, this, args, false)
+        }
+        Native::ArrayBufferCtor => {
+            crate::typed_array_builtins::array_buffer_constructor(vm, args, construct)
+        }
+        Native::ArrayBufferIsView => crate::typed_array_builtins::array_buffer_is_view(vm, args),
+        Native::ArrayBufferByteLength => {
+            crate::typed_array_builtins::array_buffer_byte_length(vm, this)
+        }
+        Native::ArrayBufferMaxByteLength => {
+            crate::typed_array_builtins::array_buffer_max_byte_length(vm, this)
+        }
+        Native::ArrayBufferResizable => {
+            crate::typed_array_builtins::array_buffer_resizable(vm, this)
+        }
+        Native::ArrayBufferDetached => crate::typed_array_builtins::array_buffer_detached(vm, this),
+        Native::ArrayBufferSpecies => Ok(this),
+        Native::TypedArrayAbstractCtor => crate::typed_array_builtins::abstract_constructor(vm),
+        Native::TypedArraySpecies => Ok(this),
+        Native::TypedArrayBuffer => crate::typed_array_builtins::typed_array_buffer(vm, this),
+        Native::TypedArrayByteLength => {
+            crate::typed_array_builtins::typed_array_byte_length(vm, this)
+        }
+        Native::TypedArrayByteOffset => {
+            crate::typed_array_builtins::typed_array_byte_offset(vm, this)
+        }
+        Native::TypedArrayLength => crate::typed_array_builtins::typed_array_length(vm, this),
+        Native::TypedArrayToStringTag => {
+            crate::typed_array_builtins::typed_array_to_string_tag(vm, this)
+        }
+        Native::Int8ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::Int8,
+        ),
+        Native::Uint8ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::Uint8,
+        ),
+        Native::Uint8ClampedArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::Uint8Clamped,
+        ),
+        Native::Int16ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::Int16,
+        ),
+        Native::Uint16ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::Uint16,
+        ),
+        Native::Int32ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::Int32,
+        ),
+        Native::Uint32ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::Uint32,
+        ),
+        Native::Float32ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::Float32,
+        ),
+        Native::Float64ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::Float64,
+        ),
+        Native::BigInt64ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::BigInt64,
+        ),
+        Native::BigUint64ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::BigUint64,
+        ),
         Native::BigIntCtor => {
             if construct {
                 return Err(vm.throw_error(ErrorKind::Type, "BigInt is not a constructor"));

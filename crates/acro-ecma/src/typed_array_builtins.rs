@@ -1,0 +1,458 @@
+//! The ArrayBuffer and typed array constructors, and their accessors.
+
+use crate::builtins::arg;
+use crate::heap::{Kind, names};
+use crate::ops::Key;
+use crate::typed_array::{
+    Element, View, allocate_buffer, buffer_detached, buffer_len, buffer_max_length, convert, view,
+};
+use crate::value::{ObjRef, Value};
+use crate::vm::{ErrorKind, Vm, VmResult};
+
+/// ToIndex: an integer from 0 to 2^53 - 1, where undefined is zero.
+pub(crate) fn to_index(vm: &mut Vm, value: Value, message: &str) -> VmResult<usize> {
+    if value.is_undefined() {
+        return Ok(0);
+    }
+    let number = vm.coerce_number(value)?;
+    let integer = if number.is_nan() { 0.0 } else { number.trunc() };
+    if !(0.0..=9_007_199_254_740_991.0).contains(&integer) {
+        return Err(vm.throw_error(ErrorKind::Range, message));
+    }
+    Ok(integer as usize)
+}
+
+/// `new ArrayBuffer(length, { maxByteLength })`.
+pub(crate) fn array_buffer_constructor(
+    vm: &mut Vm,
+    args: &[Value],
+    construct: bool,
+) -> VmResult<Value> {
+    if !construct {
+        return Err(vm.throw_error(ErrorKind::Type, "Constructor ArrayBuffer requires 'new'"));
+    }
+    let length = to_index(vm, arg(args, 0), "Invalid array buffer length")?;
+    let mut max = None;
+    if let Some(options) = arg(args, 1).as_object() {
+        let key = Key::Atom(vm.heap.intern_str("maxByteLength")?);
+        let value = vm.get_by_key(Value::object(options), key)?;
+        if !value.is_undefined() {
+            let limit = to_index(vm, value, "Invalid array buffer max length")?;
+            if length > limit {
+                return Err(vm.throw_error(ErrorKind::Range, "Invalid array buffer max length"));
+            }
+            max = Some(limit);
+        }
+    }
+    let proto = vm.realm.array_buffer_proto;
+    Ok(Value::object(allocate_buffer(vm, length, max, proto)?))
+}
+
+/// The buffer object `value` names, or a TypeError.
+fn this_buffer(vm: &mut Vm, this: Value, method: &str) -> VmResult<ObjRef> {
+    if let Some(object) = this.as_object() {
+        if matches!(vm.heap.object(object)?.kind, Kind::ArrayBuffer { .. }) {
+            return Ok(object);
+        }
+    }
+    let message = format!("{method} called on incompatible receiver");
+    Err(vm.throw_error(ErrorKind::Type, &message))
+}
+
+/// ArrayBuffer.prototype.byteLength, which is zero once the buffer is detached.
+pub(crate) fn array_buffer_byte_length(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let buffer = this_buffer(vm, this, "ArrayBuffer.prototype.byteLength")?;
+    if buffer_detached(vm, buffer)? {
+        return Ok(Value::number(0.0));
+    }
+    Ok(Value::number(buffer_len(vm, buffer)? as f64))
+}
+
+/// ArrayBuffer.prototype.maxByteLength.
+pub(crate) fn array_buffer_max_byte_length(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let buffer = this_buffer(vm, this, "ArrayBuffer.prototype.maxByteLength")?;
+    if buffer_detached(vm, buffer)? {
+        return Ok(Value::number(0.0));
+    }
+    let length = match buffer_max_length(vm, buffer)? {
+        Some(max) => max,
+        None => buffer_len(vm, buffer)?,
+    };
+    Ok(Value::number(length as f64))
+}
+
+/// ArrayBuffer.prototype.resizable.
+pub(crate) fn array_buffer_resizable(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let buffer = this_buffer(vm, this, "ArrayBuffer.prototype.resizable")?;
+    Ok(Value::bool(buffer_max_length(vm, buffer)?.is_some()))
+}
+
+/// ArrayBuffer.prototype.detached.
+pub(crate) fn array_buffer_detached(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let buffer = this_buffer(vm, this, "ArrayBuffer.prototype.detached")?;
+    Ok(Value::bool(buffer_detached(vm, buffer)?))
+}
+
+/// ArrayBuffer.isView: whether an argument is a typed array.
+pub(crate) fn array_buffer_is_view(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let Some(object) = arg(args, 0).as_object() else {
+        return Ok(Value::FALSE);
+    };
+    Ok(Value::bool(view(vm, object)?.is_some()))
+}
+
+/// The constructor of a typed array of `element`.
+pub(crate) fn typed_array_constructor(
+    vm: &mut Vm,
+    args: &[Value],
+    construct: bool,
+    element: Element,
+) -> VmResult<Value> {
+    if !construct {
+        let message = format!("Constructor {} requires 'new'", element.name());
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
+    let proto = vm.realm.typed_protos[usize::from(element.index())];
+    let first = arg(args, 0);
+    let Some(source) = first.as_object() else {
+        let length = to_index(vm, first, "Invalid typed array length")?;
+        return allocate_typed(vm, element, length, proto);
+    };
+    if let Kind::ArrayBuffer { .. } = vm.heap.object(source)?.kind {
+        return from_buffer(vm, element, source, arg(args, 1), arg(args, 2), proto);
+    }
+    if let Some(from) = view(vm, source)? {
+        return from_typed(vm, element, from, proto);
+    }
+    from_object(vm, element, source, proto)
+}
+
+/// A typed array of `length` zero elements, over a new buffer.
+fn allocate_typed(vm: &mut Vm, element: Element, length: usize, proto: ObjRef) -> VmResult<Value> {
+    let bytes = length
+        .checked_mul(element.size())
+        .ok_or_else(|| vm.throw_error(ErrorKind::Range, "Invalid typed array length"))?;
+    let buffer_proto = vm.realm.array_buffer_proto;
+    let buffer = allocate_buffer(vm, bytes, None, buffer_proto)?;
+    Ok(Value::object(vm.new_typed_array(
+        element,
+        buffer,
+        0,
+        Some(length),
+        proto,
+    )?))
+}
+
+/// `new X(buffer, byteOffset, length)`.
+fn from_buffer(
+    vm: &mut Vm,
+    element: Element,
+    buffer: ObjRef,
+    offset_value: Value,
+    length_value: Value,
+    proto: ObjRef,
+) -> VmResult<Value> {
+    let size = element.size();
+    let offset = to_index(vm, offset_value, "Invalid typed array offset")?;
+    if offset % size != 0 {
+        let message = format!(
+            "start offset of {} should be a multiple of {size}",
+            element.name()
+        );
+        return Err(vm.throw_error(ErrorKind::Range, &message));
+    }
+    if buffer_detached(vm, buffer)? {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Cannot perform Construct on a detached ArrayBuffer",
+        ));
+    }
+    let bytes = buffer_len(vm, buffer)?;
+    let resizable = buffer_max_length(vm, buffer)?.is_some();
+    let length = if length_value.is_undefined() {
+        if resizable {
+            if offset > bytes {
+                return Err(vm.throw_error(
+                    ErrorKind::Range,
+                    "Start offset is outside the bounds of the buffer",
+                ));
+            }
+            None
+        } else {
+            if bytes % size != 0 {
+                let message = format!(
+                    "byte length of {} should be a multiple of {size}",
+                    element.name()
+                );
+                return Err(vm.throw_error(ErrorKind::Range, &message));
+            }
+            if offset > bytes {
+                return Err(vm.throw_error(
+                    ErrorKind::Range,
+                    "Start offset is outside the bounds of the buffer",
+                ));
+            }
+            Some((bytes - offset) / size)
+        }
+    } else {
+        let length = to_index(vm, length_value, "Invalid typed array length")?;
+        if offset + length * size > bytes {
+            return Err(vm.throw_error(ErrorKind::Range, "Invalid typed array length"));
+        }
+        Some(length)
+    };
+    Ok(Value::object(
+        vm.new_typed_array(element, buffer, offset, length, proto)?,
+    ))
+}
+
+/// `new X(typedArray)`: a copy of the source's elements, which must share the content type.
+fn from_typed(vm: &mut Vm, element: Element, source: View, proto: ObjRef) -> VmResult<Value> {
+    if buffer_detached_view(vm, &source)? {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Cannot perform Construct on a detached ArrayBuffer",
+        ));
+    }
+    if element.is_bigint() != source.element.is_bigint() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Content types of the typed arrays do not match",
+        ));
+    }
+    let length = source.length(vm)?.unwrap_or(0);
+    let target = allocate_typed(vm, element, length, proto)?
+        .as_object()
+        .ok_or(crate::vm::Exn::Internal("typed array"))?;
+    let target_view = view(vm, target)?.ok_or(crate::vm::Exn::Internal("typed array"))?;
+    for index in 0..length {
+        let value = source.get(vm, index)?;
+        let converted = convert(vm, element, value)?;
+        target_view.store(vm, index, &converted)?;
+    }
+    Ok(Value::object(target))
+}
+
+fn buffer_detached_view(vm: &Vm, source: &View) -> VmResult<bool> {
+    buffer_detached(vm, source.buffer)
+}
+
+/// `new X(iterable)` or `new X(arrayLike)`.
+fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> VmResult<Value> {
+    let source_value = Value::object(source);
+    let iterator_method = vm.get_by_key(source_value, Key::Atom(names::ITERATOR))?;
+    let values = if vm.is_callable(iterator_method) {
+        let iterator = vm.get_iterator(source_value)?;
+        let mut collected = Vec::new();
+        while let Some(value) = vm.iterator_step(iterator)? {
+            collected.push(value);
+        }
+        collected
+    } else {
+        let length_value = vm.get_by_key(source_value, Key::Atom(names::LENGTH))?;
+        let length = vm.coerce_number(length_value)?;
+        let length = (if length.is_nan() {
+            0.0
+        } else {
+            length.trunc().max(0.0)
+        }) as usize;
+        let mut collected = Vec::with_capacity(length.min(1 << 20));
+        for index in 0..length {
+            collected.push(vm.get_keyed(source_value, Value::number(index as f64))?);
+        }
+        collected
+    };
+    let target = allocate_typed(vm, element, values.len(), proto)?;
+    let target_object = target
+        .as_object()
+        .ok_or(crate::vm::Exn::Internal("typed array"))?;
+    let target_view = view(vm, target_object)?.ok_or(crate::vm::Exn::Internal("typed array"))?;
+    for (index, value) in values.into_iter().enumerate() {
+        let converted = convert(vm, element, value)?;
+        target_view.store(vm, index, &converted)?;
+    }
+    Ok(target)
+}
+
+/// `%TypedArray%` itself, which only subclasses may call.
+pub(crate) fn abstract_constructor(vm: &mut Vm) -> VmResult<Value> {
+    Err(vm.throw_error(
+        ErrorKind::Type,
+        "Abstract class TypedArray not directly constructable",
+    ))
+}
+
+/// The typed array `this` names, or a TypeError.
+pub(crate) fn this_view(vm: &mut Vm, this: Value, method: &str) -> VmResult<View> {
+    vm.typed_array_view(this, method)
+}
+
+/// The window's buffer, for `TypedArray.prototype.buffer`.
+pub(crate) fn typed_array_buffer(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let view = this_view(vm, this, "get TypedArray.prototype.buffer")?;
+    Ok(Value::object(view.buffer))
+}
+
+/// `byteLength`: the window's size in bytes, zero when it is out of bounds.
+pub(crate) fn typed_array_byte_length(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let view = this_view(vm, this, "get TypedArray.prototype.byteLength")?;
+    let length = view.length(vm)?.unwrap_or(0);
+    Ok(Value::number((length * view.element.size()) as f64))
+}
+
+/// `byteOffset`: the window's offset, zero when it is out of bounds.
+pub(crate) fn typed_array_byte_offset(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let view = this_view(vm, this, "get TypedArray.prototype.byteOffset")?;
+    if view.length(vm)?.is_none() {
+        return Ok(Value::number(0.0));
+    }
+    Ok(Value::number(view.offset as f64))
+}
+
+/// `length`: the element count, zero when it is out of bounds.
+pub(crate) fn typed_array_length(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let view = this_view(vm, this, "get TypedArray.prototype.length")?;
+    Ok(Value::number(view.length(vm)?.unwrap_or(0) as f64))
+}
+
+/// `@@toStringTag`: the element type's name for a typed array, and undefined otherwise.
+pub(crate) fn typed_array_to_string_tag(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let Some(object) = this.as_object() else {
+        return Ok(Value::UNDEFINED);
+    };
+    match view(vm, object)? {
+        Some(view) => {
+            vm.alloc_string_value(crate::string::JsStr::from_str_lossless(view.element.name()))
+        }
+        None => Ok(Value::UNDEFINED),
+    }
+}
+
+/// `ArrayBuffer.prototype.slice(start, end)`: a new buffer of the bytes in the window.
+pub(crate) fn array_buffer_slice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let buffer = this_buffer(vm, this, "ArrayBuffer.prototype.slice")?;
+    if buffer_detached(vm, buffer)? {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "ArrayBuffer.prototype.slice called on a detached buffer",
+        ));
+    }
+    let length = buffer_len(vm, buffer)?;
+    let start = relative_index(vm, arg(args, 0), length, 0)?;
+    let end = relative_index(vm, arg(args, 1), length, length)?;
+    let count = end.saturating_sub(start);
+    let proto = vm.realm.array_buffer_proto;
+    let result = allocate_buffer(vm, count, None, proto)?;
+    for offset in 0..count {
+        let byte = vm
+            .heap
+            .element(vm.heap.object(buffer)?, (start + offset) as u32)?;
+        vm.heap
+            .set_element(result, offset as u32, byte.unwrap_or(Value::number(0.0)))?;
+    }
+    Ok(Value::object(result))
+}
+
+/// A relative index clamped to [0, length], for the buffer methods.
+fn relative_index(vm: &mut Vm, value: Value, length: usize, default: usize) -> VmResult<usize> {
+    if value.is_undefined() {
+        return Ok(default);
+    }
+    let number = vm.coerce_number(value)?;
+    let number = if number.is_nan() { 0.0 } else { number.trunc() };
+    let length = length as f64;
+    Ok(if number < 0.0 {
+        (length + number).max(0.0) as usize
+    } else {
+        number.min(length) as usize
+    })
+}
+
+/// `ArrayBuffer.prototype.resize(newLength)`.
+pub(crate) fn array_buffer_resize(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let buffer = this_buffer(vm, this, "ArrayBuffer.prototype.resize")?;
+    let Some(max) = buffer_max_length(vm, buffer)? else {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "ArrayBuffer.prototype.resize called on a fixed-length buffer",
+        ));
+    };
+    if buffer_detached(vm, buffer)? {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "ArrayBuffer.prototype.resize called on a detached buffer",
+        ));
+    }
+    let new_length = to_index(vm, arg(args, 0), "Invalid array buffer length")?;
+    if new_length > max {
+        return Err(vm.throw_error(
+            ErrorKind::Range,
+            "ArrayBuffer.prototype.resize past the maximum length",
+        ));
+    }
+    let current = buffer_len(vm, buffer)?;
+    if new_length < current {
+        vm.heap.truncate_elements(buffer, new_length as u32)?;
+    } else {
+        for index in current..new_length {
+            vm.heap
+                .set_element(buffer, index as u32, Value::number(0.0))?;
+        }
+    }
+    Ok(Value::UNDEFINED)
+}
+
+/// `transfer` and `transferToFixedLength`: a new buffer with the bytes, and the old one detached.
+pub(crate) fn array_buffer_transfer(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    keep_resizable: bool,
+) -> VmResult<Value> {
+    let method = if keep_resizable {
+        "ArrayBuffer.prototype.transfer"
+    } else {
+        "ArrayBuffer.prototype.transferToFixedLength"
+    };
+    let buffer = this_buffer(vm, this, method)?;
+    if buffer_detached(vm, buffer)? {
+        let message = format!("{method} called on a detached buffer");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
+    let current = buffer_len(vm, buffer)?;
+    let new_length = if arg(args, 0).is_undefined() {
+        current
+    } else {
+        to_index(vm, arg(args, 0), "Invalid array buffer length")?
+    };
+    let max = if keep_resizable {
+        buffer_max_length(vm, buffer)?
+    } else {
+        None
+    };
+    if let Some(max) = max {
+        if new_length > max {
+            return Err(vm.throw_error(ErrorKind::Range, "transfer past the maximum length"));
+        }
+    }
+    let proto = vm.realm.array_buffer_proto;
+    let result = allocate_buffer(vm, new_length, max, proto)?;
+    for index in 0..new_length.min(current) {
+        let byte = vm.heap.element(vm.heap.object(buffer)?, index as u32)?;
+        vm.heap
+            .set_element(result, index as u32, byte.unwrap_or(Value::number(0.0)))?;
+    }
+    let resizable = matches!(
+        vm.heap.object(buffer)?.kind,
+        Kind::ArrayBuffer {
+            resizable: true,
+            ..
+        }
+    );
+    vm.heap.truncate_elements(buffer, 0)?;
+    vm.heap.object_mut(buffer)?.kind = Kind::ArrayBuffer {
+        resizable,
+        detached: true,
+    };
+    Ok(Value::object(result))
+}

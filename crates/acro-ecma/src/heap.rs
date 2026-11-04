@@ -86,6 +86,12 @@ pub mod names {
     pub const COLLECTION: Atom = Atom(31);
     /// The identity number of an object used as a collection key.
     pub const OBJECT_HASH: Atom = Atom(32);
+    /// The `maxByteLength` of a resizable ArrayBuffer.
+    pub const BUFFER_MAX: Atom = Atom(33);
+    /// The byte offset of a typed array's window.
+    pub const TA_OFFSET: Atom = Atom(34);
+    /// The element count of a typed array's window, undefined when it tracks a resizable buffer.
+    pub const TA_LENGTH: Atom = Atom(35);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,7 +171,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..13 {
+        for _ in 0..16 {
             let _ = table.new_private_symbol(usize::MAX);
         }
         table
@@ -388,6 +394,17 @@ pub enum Kind {
     /// `negative` is set. Zero has no limbs.
     BigInt {
         negative: bool,
+    },
+    /// An ArrayBuffer, whose bytes are its elements. A resizable buffer records its maximum in a
+    /// private slot, and a detached one has lost its bytes.
+    ArrayBuffer {
+        resizable: bool,
+        detached: bool,
+    },
+    /// A typed array over the buffer object `buffer`, with element type index `element`.
+    TypedArray {
+        element: u8,
+        buffer: u32,
     },
     /// A Proxy. `handler` is `NO_OBJECT` once the proxy is revoked.
     Proxy {

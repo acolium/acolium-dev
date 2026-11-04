@@ -1,0 +1,829 @@
+//! The methods of %TypedArray%.prototype and the statics of %TypedArray%.
+
+use crate::builtins::{arg, to_object_value};
+use crate::ops::Key;
+use crate::string::JsStr;
+use crate::typed_array::{Element, Numeric, View, allocate_buffer, convert, view};
+use crate::value::{ObjRef, Value};
+use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+
+/// ValidateTypedArray: the receiver must be a typed array whose buffer is in bounds. Its length is
+/// returned with the view.
+pub(crate) fn validate(vm: &mut Vm, this: Value, method: &str) -> VmResult<(View, usize)> {
+    let view = vm.typed_array_view(this, method)?;
+    match view.length(vm)? {
+        Some(length) => Ok((view, length)),
+        None => {
+            let message = format!("{method} called on a detached or out-of-bounds typed array");
+            Err(vm.throw_error(ErrorKind::Type, &message))
+        }
+    }
+}
+
+/// ToIntegerOrInfinity of an argument, with NaN as zero.
+fn integer(vm: &mut Vm, value: Value) -> VmResult<f64> {
+    if value.is_undefined() {
+        return Ok(0.0);
+    }
+    let number = vm.coerce_number(value)?;
+    Ok(if number.is_nan() { 0.0 } else { number.trunc() })
+}
+
+/// A relative index clamped to [0, length]: a negative value counts from the end.
+fn relative(vm: &mut Vm, value: Value, length: usize, default: usize) -> VmResult<usize> {
+    if value.is_undefined() {
+        return Ok(default);
+    }
+    let number = integer(vm, value)?;
+    let length = length as f64;
+    Ok(if number < 0.0 {
+        (length + number).max(0.0) as usize
+    } else {
+        number.min(length) as usize
+    })
+}
+
+/// The element values of a view, read in order.
+fn read_all(vm: &mut Vm, view: &View, length: usize) -> VmResult<Vec<Value>> {
+    let mut values = Vec::with_capacity(length);
+    for index in 0..length {
+        values.push(view.get(vm, index)?);
+    }
+    Ok(values)
+}
+
+/// A new typed array of the same element type, over a new buffer of `length` elements.
+fn allocate_same(vm: &mut Vm, element: Element, length: usize) -> VmResult<ObjRef> {
+    let proto = vm.realm.typed_protos[usize::from(element.index())];
+    let bytes = length
+        .checked_mul(element.size())
+        .ok_or_else(|| vm.throw_error(ErrorKind::Range, "Invalid typed array length"))?;
+    let buffer_proto = vm.realm.array_buffer_proto;
+    let buffer = allocate_buffer(vm, bytes, None, buffer_proto)?;
+    vm.new_typed_array(element, buffer, 0, Some(length), proto)
+}
+
+/// TypedArraySpeciesCreate: the constructor the exemplar's species names, called with `args`. The
+/// result must be a typed array of the same content type.
+fn species_create(vm: &mut Vm, exemplar: &View, args: &[Value]) -> VmResult<ObjRef> {
+    let default = vm.realm.typed_ctors[usize::from(exemplar.element.index())];
+    let exemplar_value = Value::object(exemplar.object);
+    let constructor_name = vm.heap.intern_str("constructor")?;
+    let mut constructor = vm.get_named_uncached(exemplar_value, constructor_name)?;
+    let species = if constructor.is_undefined() {
+        Value::object(default)
+    } else {
+        if constructor.as_object().is_none() {
+            return Err(
+                vm.throw_error(ErrorKind::Type, "The constructor property is not an object")
+            );
+        }
+        let picked = vm.get_by_key(constructor, Key::Atom(crate::heap::names::SPECIES))?;
+        if picked.is_nullish() {
+            Value::object(default)
+        } else {
+            picked
+        }
+    };
+    if !vm.is_constructor(species) {
+        return Err(vm.throw_error(ErrorKind::Type, "species is not a constructor"));
+    }
+    constructor = species;
+    let result = vm.construct_value(constructor, args)?;
+    let Some(object) = result.as_object() else {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "species constructor did not return a typed array",
+        ));
+    };
+    let result_view = view(vm, object)?.ok_or_else(|| {
+        vm.throw_error(
+            ErrorKind::Type,
+            "species constructor did not return a typed array",
+        )
+    })?;
+    let Some(length) = result_view.length(vm)? else {
+        return Err(vm.throw_error(ErrorKind::Type, "species result is detached"));
+    };
+    if result_view.element.is_bigint() != exemplar.element.is_bigint() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Content types of the typed arrays do not match",
+        ));
+    }
+    if args.len() == 1 {
+        if let Some(wanted) = args[0].as_number() {
+            if (length as f64) < wanted {
+                return Err(vm.throw_error(ErrorKind::Type, "species result is too short"));
+            }
+        }
+    }
+    Ok(object)
+}
+
+/// Calls `callback` with each element, the index and the receiver.
+fn callback_arg(vm: &mut Vm, args: &[Value], method: &str) -> VmResult<Value> {
+    let callback = arg(args, 0);
+    if !vm.is_callable(callback) {
+        let message = format!("{method} callback is not a function");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
+    Ok(callback)
+}
+
+/// `at`.
+pub(crate) fn at(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.at")?;
+    let relative_index = integer(vm, arg(args, 0))?;
+    let index = if relative_index >= 0.0 {
+        relative_index
+    } else {
+        length as f64 + relative_index
+    };
+    if index < 0.0 || index >= length as f64 {
+        return Ok(Value::UNDEFINED);
+    }
+    view.get(vm, index as usize)
+}
+
+/// `copyWithin`.
+pub(crate) fn copy_within(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.copyWithin")?;
+    let to = relative(vm, arg(args, 0), length, 0)?;
+    let from = relative(vm, arg(args, 1), length, 0)?;
+    let end = relative(vm, arg(args, 2), length, length)?;
+    let count = end.saturating_sub(from).min(length - to);
+    if count > 0 {
+        let values = read_all(vm, &view, length)?;
+        for offset in 0..count {
+            let converted = convert(vm, view.element, values[from + offset])?;
+            view.store(vm, to + offset, &converted)?;
+        }
+    }
+    Ok(Value::object(view.object))
+}
+
+/// Calls the callback for each index in order, with each index's value, until `stop` says so.
+fn walk(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    method: &str,
+    reverse: bool,
+    stop: &dyn Fn(bool) -> bool,
+) -> VmResult<Option<(usize, Value, bool)>> {
+    let (view, length) = validate(vm, this, method)?;
+    let callback = callback_arg(vm, args, method)?;
+    let this_arg = arg(args, 1);
+    for step in 0..length {
+        let index = if reverse { length - 1 - step } else { step };
+        let value = view.get(vm, index)?;
+        let result = vm.call_value(
+            callback,
+            this_arg,
+            &[value, Value::number(index as f64), this],
+        )?;
+        let truthy = vm.to_boolean(result)?;
+        if stop(truthy) {
+            return Ok(Some((index, value, truthy)));
+        }
+    }
+    Ok(None)
+}
+
+pub(crate) fn every(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let found = walk(
+        vm,
+        this,
+        args,
+        "%TypedArray%.prototype.every",
+        false,
+        &|truthy| !truthy,
+    )?;
+    Ok(Value::bool(found.is_none()))
+}
+
+pub(crate) fn some(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let found = walk(
+        vm,
+        this,
+        args,
+        "%TypedArray%.prototype.some",
+        false,
+        &|truthy| truthy,
+    )?;
+    Ok(Value::bool(found.is_some()))
+}
+
+pub(crate) fn find(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let found = walk(
+        vm,
+        this,
+        args,
+        "%TypedArray%.prototype.find",
+        false,
+        &|truthy| truthy,
+    )?;
+    Ok(found.map_or(Value::UNDEFINED, |(_, value, _)| value))
+}
+
+pub(crate) fn find_index(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let found = walk(
+        vm,
+        this,
+        args,
+        "%TypedArray%.prototype.findIndex",
+        false,
+        &|truthy| truthy,
+    )?;
+    Ok(Value::number(
+        found.map_or(-1.0, |(index, _, _)| index as f64),
+    ))
+}
+
+pub(crate) fn find_last(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let found = walk(
+        vm,
+        this,
+        args,
+        "%TypedArray%.prototype.findLast",
+        true,
+        &|truthy| truthy,
+    )?;
+    Ok(found.map_or(Value::UNDEFINED, |(_, value, _)| value))
+}
+
+pub(crate) fn find_last_index(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let found = walk(
+        vm,
+        this,
+        args,
+        "%TypedArray%.prototype.findLastIndex",
+        true,
+        &|truthy| truthy,
+    )?;
+    Ok(Value::number(
+        found.map_or(-1.0, |(index, _, _)| index as f64),
+    ))
+}
+
+pub(crate) fn for_each(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    walk(
+        vm,
+        this,
+        args,
+        "%TypedArray%.prototype.forEach",
+        false,
+        &|_| false,
+    )?;
+    Ok(Value::UNDEFINED)
+}
+
+/// `map`: a species-created array holds each callback result.
+pub(crate) fn map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.map")?;
+    let callback = callback_arg(vm, args, "%TypedArray%.prototype.map")?;
+    let this_arg = arg(args, 1);
+    let result = species_create(vm, &view, &[Value::number(length as f64)])?;
+    let result_view = view_of(vm, result)?;
+    for index in 0..length {
+        let value = view.get(vm, index)?;
+        let mapped = vm.call_value(
+            callback,
+            this_arg,
+            &[value, Value::number(index as f64), this],
+        )?;
+        let converted = convert(vm, result_view.element, mapped)?;
+        result_view.store(vm, index, &converted)?;
+    }
+    Ok(Value::object(result))
+}
+
+fn view_of(vm: &mut Vm, object: ObjRef) -> VmResult<View> {
+    view(vm, object)?.ok_or(Exn::Internal("typed array species"))
+}
+
+/// `filter`: a species-created array of the elements the callback keeps.
+pub(crate) fn filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.filter")?;
+    let callback = callback_arg(vm, args, "%TypedArray%.prototype.filter")?;
+    let this_arg = arg(args, 1);
+    let mut kept = Vec::new();
+    for index in 0..length {
+        let value = view.get(vm, index)?;
+        let result = vm.call_value(
+            callback,
+            this_arg,
+            &[value, Value::number(index as f64), this],
+        )?;
+        if vm.to_boolean(result)? {
+            kept.push(value);
+        }
+    }
+    let result = species_create(vm, &view, &[Value::number(kept.len() as f64)])?;
+    let result_view = view_of(vm, result)?;
+    for (index, value) in kept.into_iter().enumerate() {
+        let converted = convert(vm, result_view.element, value)?;
+        result_view.store(vm, index, &converted)?;
+    }
+    Ok(Value::object(result))
+}
+
+/// `reduce` and `reduceRight`.
+fn reduce_with(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    method: &str,
+    reverse: bool,
+) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, method)?;
+    let callback = callback_arg(vm, args, method)?;
+    let mut steps: Vec<usize> = (0..length).collect();
+    if reverse {
+        steps.reverse();
+    }
+    let mut iter = steps.into_iter();
+    let mut accumulator = if args.len() >= 2 {
+        args[1]
+    } else {
+        match iter.next() {
+            Some(index) => view.get(vm, index)?,
+            None => {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Reduce of empty array with no initial value",
+                ));
+            }
+        }
+    };
+    for index in iter {
+        let value = view.get(vm, index)?;
+        accumulator = vm.call_value(
+            callback,
+            Value::UNDEFINED,
+            &[accumulator, value, Value::number(index as f64), this],
+        )?;
+    }
+    Ok(accumulator)
+}
+
+pub(crate) fn reduce(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    reduce_with(vm, this, args, "%TypedArray%.prototype.reduce", false)
+}
+
+pub(crate) fn reduce_right(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    reduce_with(vm, this, args, "%TypedArray%.prototype.reduceRight", true)
+}
+
+/// `fill(value, start, end)`.
+pub(crate) fn fill(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.fill")?;
+    let value = convert(vm, view.element, arg(args, 0))?;
+    let start = relative(vm, arg(args, 1), length, 0)?;
+    let end = relative(vm, arg(args, 2), length, length)?;
+    for index in start..end {
+        view.store(vm, index, &value)?;
+    }
+    Ok(Value::object(view.object))
+}
+
+/// `includes` (SameValueZero) and `indexOf` (strict equality).
+fn search(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    method: &str,
+    same_value_zero: bool,
+) -> VmResult<Option<usize>> {
+    let (view, length) = validate(vm, this, method)?;
+    if length == 0 {
+        return Ok(None);
+    }
+    let start = relative(vm, arg(args, 1), length, 0)?;
+    let needle = arg(args, 0);
+    for index in start..length {
+        let value = view.get(vm, index)?;
+        let equal = if same_value_zero {
+            match (value.as_number(), needle.as_number()) {
+                (Some(x), Some(y)) if x.is_nan() && y.is_nan() => true,
+                _ => vm.strict_equals(value, needle)?,
+            }
+        } else {
+            vm.strict_equals(value, needle)?
+        };
+        if equal {
+            return Ok(Some(index));
+        }
+    }
+    Ok(None)
+}
+
+pub(crate) fn includes(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    Ok(Value::bool(
+        search(vm, this, args, "%TypedArray%.prototype.includes", true)?.is_some(),
+    ))
+}
+
+pub(crate) fn index_of(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    Ok(Value::number(
+        search(vm, this, args, "%TypedArray%.prototype.indexOf", false)?
+            .map_or(-1.0, |index| index as f64),
+    ))
+}
+
+/// `lastIndexOf`: searches downward from `fromIndex`.
+pub(crate) fn last_index_of(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.lastIndexOf")?;
+    if length == 0 {
+        return Ok(Value::number(-1.0));
+    }
+    let from = if args.len() >= 2 {
+        let number = integer(vm, args[1])?;
+        if number < 0.0 {
+            length as f64 + number
+        } else {
+            number.min(length as f64 - 1.0)
+        }
+    } else {
+        length as f64 - 1.0
+    };
+    if from < 0.0 {
+        return Ok(Value::number(-1.0));
+    }
+    let needle = arg(args, 0);
+    let mut index = from as usize;
+    loop {
+        let value = view.get(vm, index)?;
+        if vm.strict_equals(value, needle)? {
+            return Ok(Value::number(index as f64));
+        }
+        if index == 0 {
+            return Ok(Value::number(-1.0));
+        }
+        index -= 1;
+    }
+}
+
+/// `join(separator)`.
+pub(crate) fn join(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.join")?;
+    let separator = if arg(args, 0).is_undefined() {
+        JsStr::from_str_lossless(",")
+    } else {
+        vm.coerce_js_string(arg(args, 0))?
+    };
+    let mut units: Vec<u16> = Vec::new();
+    for index in 0..length {
+        if index > 0 {
+            separator.push_units_to(&mut units);
+        }
+        let value = view.get(vm, index)?;
+        let text = vm.coerce_js_string(value)?;
+        text.push_units_to(&mut units);
+    }
+    vm.alloc_string_value(JsStr::from_units(&units))
+}
+
+/// `toLocaleString`: each element's `toLocaleString`, joined with commas.
+pub(crate) fn to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.toLocaleString")?;
+    let mut units: Vec<u16> = Vec::new();
+    for index in 0..length {
+        if index > 0 {
+            ",".encode_utf16().for_each(|unit| units.push(unit));
+        }
+        let value = view.get(vm, index)?;
+        let text = vm.coerce_js_string(value)?;
+        text.push_units_to(&mut units);
+    }
+    vm.alloc_string_value(JsStr::from_units(&units))
+}
+
+/// `reverse`, in place.
+pub(crate) fn reverse(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.reverse")?;
+    let mut values = read_all(vm, &view, length)?;
+    values.reverse();
+    for (index, value) in values.into_iter().enumerate() {
+        let converted = convert(vm, view.element, value)?;
+        view.store(vm, index, &converted)?;
+    }
+    Ok(Value::object(view.object))
+}
+
+/// `set(source, offset)`.
+pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let target = vm.typed_array_view(this, "%TypedArray%.prototype.set")?;
+    let offset = integer(vm, arg(args, 1))?;
+    if offset < 0.0 {
+        return Err(vm.throw_error(ErrorKind::Range, "offset is out of bounds"));
+    }
+    let Some(target_length) = target.length(vm)? else {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "set called on a detached or out-of-bounds typed array",
+        ));
+    };
+    let source = arg(args, 0);
+    let values: Vec<Value> = match source.as_object().map(|object| view(vm, object)) {
+        Some(Ok(Some(from))) => {
+            let Some(from_length) = from.length(vm)? else {
+                return Err(vm.throw_error(ErrorKind::Type, "source is detached or out of bounds"));
+            };
+            if from.element.is_bigint() != target.element.is_bigint() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Content types of the typed arrays do not match",
+                ));
+            }
+            if from_length as f64 + offset > target_length as f64 {
+                return Err(vm.throw_error(ErrorKind::Range, "offset is out of bounds"));
+            }
+            read_all(vm, &from, from_length)?
+        }
+        _ => {
+            let object = to_object_value(vm, source)?;
+            let length_value = vm.get_named_uncached(object, crate::heap::names::LENGTH)?;
+            let length = vm.coerce_number(length_value)?;
+            let length = if length.is_nan() {
+                0.0
+            } else {
+                length.trunc().max(0.0)
+            };
+            if length + offset > target_length as f64 {
+                return Err(vm.throw_error(ErrorKind::Range, "offset is out of bounds"));
+            }
+            let mut collected = Vec::new();
+            for index in 0..length as usize {
+                collected.push(vm.get_keyed(object, Value::number(index as f64))?);
+            }
+            collected
+        }
+    };
+    for (index, value) in values.into_iter().enumerate() {
+        let converted = convert(vm, target.element, value)?;
+        target.store(vm, offset as usize + index, &converted)?;
+    }
+    Ok(Value::UNDEFINED)
+}
+
+/// `slice(start, end)`: a species-created array of the window's elements.
+pub(crate) fn slice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.slice")?;
+    let start = relative(vm, arg(args, 0), length, 0)?;
+    let end = relative(vm, arg(args, 1), length, length)?;
+    let count = end.saturating_sub(start);
+    let result = species_create(vm, &view, &[Value::number(count as f64)])?;
+    if count > 0 {
+        let (_, current) = validate(vm, this, "%TypedArray%.prototype.slice")?;
+        let source_end = end.min(current);
+        let result_view = view_of(vm, result)?;
+        for (offset, index) in (start..source_end).enumerate() {
+            let value = view.get(vm, index)?;
+            let converted = convert(vm, result_view.element, value)?;
+            result_view.store(vm, offset, &converted)?;
+        }
+    }
+    Ok(Value::object(result))
+}
+
+/// `subarray(begin, end)`: a view of the same buffer.
+pub(crate) fn subarray(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let view = vm.typed_array_view(this, "%TypedArray%.prototype.subarray")?;
+    let source_length = view.length(vm)?.unwrap_or(0);
+    let begin = relative(vm, arg(args, 0), source_length, 0)?;
+    let size = view.element.size();
+    let begin_offset = view.offset + begin * size;
+    let mut arguments = vec![
+        Value::object(view.buffer),
+        Value::number(begin_offset as f64),
+    ];
+    if view.fixed.is_some() || !arg(args, 1).is_undefined() {
+        let end = relative(vm, arg(args, 1), source_length, source_length)?;
+        arguments.push(Value::number(end.saturating_sub(begin) as f64));
+    }
+    let object = species_create(vm, &view, &arguments)?;
+    Ok(Value::object(object))
+}
+
+/// `sort(comparefn)`: a stable sort, in place. The default order is numeric, with NaN last.
+pub(crate) fn sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let comparator = arg(args, 0);
+    if !comparator.is_undefined() && !vm.is_callable(comparator) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "The comparison function must be either a function or undefined",
+        ));
+    }
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.sort")?;
+    let values = read_all(vm, &view, length)?;
+    let sorted = sorted_values(vm, values, comparator)?;
+    for (index, value) in sorted.into_iter().enumerate() {
+        let converted = convert(vm, view.element, value)?;
+        view.store(vm, index, &converted)?;
+    }
+    Ok(Value::object(view.object))
+}
+
+/// The values in sorted order, by the comparator or by the default numeric order.
+pub(crate) fn sorted_values(
+    vm: &mut Vm,
+    values: Vec<Value>,
+    comparator: Value,
+) -> VmResult<Vec<Value>> {
+    if comparator.is_undefined() {
+        let mut keyed: Vec<(Value, Value)> = values.iter().map(|&value| (value, value)).collect();
+        keyed.sort_by(|left, right| default_order(vm, left.0, right.0));
+        return Ok(keyed.into_iter().map(|(value, _)| value).collect());
+    }
+    // A merge sort, because the comparator may throw and may be inconsistent.
+    let mut items = values;
+    let mut width = 1;
+    while width < items.len() {
+        let mut merged = Vec::with_capacity(items.len());
+        let mut start = 0;
+        while start < items.len() {
+            let middle = (start + width).min(items.len());
+            let end = (start + 2 * width).min(items.len());
+            let (mut left, mut right) = (start, middle);
+            while left < middle && right < end {
+                let result =
+                    vm.call_value(comparator, Value::UNDEFINED, &[items[right], items[left]])?;
+                let number = vm.coerce_number(result)?;
+                if number < 0.0 {
+                    merged.push(items[right]);
+                    right += 1;
+                } else {
+                    merged.push(items[left]);
+                    left += 1;
+                }
+            }
+            merged.extend_from_slice(&items[left..middle]);
+            merged.extend_from_slice(&items[right..end]);
+            start = end;
+        }
+        items = merged;
+        width *= 2;
+    }
+    Ok(items)
+}
+
+/// The default order of typed array elements: numbers by value, with -0 before +0 and NaN last,
+/// and BigInts by value.
+fn default_order(vm: &mut Vm, left: Value, right: Value) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    if let (Some(x), Some(y)) = (left.as_number(), right.as_number()) {
+        return match (x.is_nan(), y.is_nan()) {
+            (true, true) => Ordering::Equal,
+            (true, false) => Ordering::Greater,
+            (false, true) => Ordering::Less,
+            _ => {
+                if x < y {
+                    Ordering::Less
+                } else if x > y {
+                    Ordering::Greater
+                } else if x == 0.0 && y == 0.0 {
+                    x.is_sign_positive().cmp(&y.is_sign_positive())
+                } else {
+                    Ordering::Equal
+                }
+            }
+        };
+    }
+    match (vm.read_bigint(left), vm.read_bigint(right)) {
+        (Ok(x), Ok(y)) => x.compare(&y),
+        _ => Ordering::Equal,
+    }
+}
+
+/// `toReversed`, `toSorted` and `with`: a new array of the same element type.
+pub(crate) fn to_reversed(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.toReversed")?;
+    let mut values = read_all(vm, &view, length)?;
+    values.reverse();
+    store_new(vm, view.element, values)
+}
+
+pub(crate) fn to_sorted(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let comparator = arg(args, 0);
+    if !comparator.is_undefined() && !vm.is_callable(comparator) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "The comparison function must be either a function or undefined",
+        ));
+    }
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.toSorted")?;
+    let values = read_all(vm, &view, length)?;
+    let sorted = sorted_values(vm, values, comparator)?;
+    store_new(vm, view.element, sorted)
+}
+
+pub(crate) fn with(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (view, length) = validate(vm, this, "%TypedArray%.prototype.with")?;
+    let relative_index = integer(vm, arg(args, 0))?;
+    let index = if relative_index >= 0.0 {
+        relative_index
+    } else {
+        length as f64 + relative_index
+    };
+    let value = convert(vm, view.element, arg(args, 1))?;
+    if index < 0.0 || index >= length as f64 {
+        return Err(vm.throw_error(ErrorKind::Range, "Invalid typed array index"));
+    }
+    let mut values = read_all(vm, &view, length)?;
+    let target = index as usize;
+    let replacement = match value {
+        Numeric::Number(number) => Value::number(number),
+        Numeric::Big(number) => vm.bigint_value(&number)?,
+    };
+    values[target] = replacement;
+    store_new(vm, view.element, values)
+}
+
+/// A new typed array of `element` holding `values`.
+fn store_new(vm: &mut Vm, element: Element, values: Vec<Value>) -> VmResult<Value> {
+    let array = allocate_same(vm, element, values.len())?;
+    let array_view = view_of(vm, array)?;
+    for (index, value) in values.into_iter().enumerate() {
+        let converted = convert(vm, element, value)?;
+        array_view.store(vm, index, &converted)?;
+    }
+    Ok(Value::object(array))
+}
+
+/// `%TypedArray%.from(source, mapfn, thisArg)`.
+pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    if !vm.is_constructor(this) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "TypedArray.from called on a non-constructor",
+        ));
+    }
+    let mapper = arg(args, 1);
+    if !mapper.is_undefined() && !vm.is_callable(mapper) {
+        return Err(vm.throw_error(ErrorKind::Type, "TypedArray.from mapper is not a function"));
+    }
+    let source = arg(args, 0);
+    let iterator_method = vm.get_by_key(source, Key::Atom(crate::heap::names::ITERATOR))?;
+    let values: Vec<Value> = if vm.is_callable(iterator_method) {
+        let iterator = vm.get_iterator(source)?;
+        let mut collected = Vec::new();
+        while let Some(value) = vm.iterator_step(iterator)? {
+            collected.push(value);
+        }
+        collected
+    } else {
+        let object = to_object_value(vm, source)?;
+        let length_value = vm.get_named_uncached(object, crate::heap::names::LENGTH)?;
+        let length = vm.coerce_number(length_value)?;
+        let length = if length.is_nan() {
+            0.0
+        } else {
+            length.trunc().max(0.0)
+        } as usize;
+        let mut collected = Vec::with_capacity(length.min(1 << 20));
+        for index in 0..length {
+            collected.push(vm.get_keyed(object, Value::number(index as f64))?);
+        }
+        collected
+    };
+    let target = vm.construct_value(this, &[Value::number(values.len() as f64)])?;
+    let target_object = target.as_object().ok_or_else(|| {
+        vm.throw_error(
+            ErrorKind::Type,
+            "TypedArray.from did not construct a typed array",
+        )
+    })?;
+    let target_view = view_of(vm, target_object)?;
+    for (index, value) in values.into_iter().enumerate() {
+        let mapped = if mapper.is_undefined() {
+            value
+        } else {
+            vm.call_value(mapper, arg(args, 2), &[value, Value::number(index as f64)])?
+        };
+        let converted = convert(vm, target_view.element, mapped)?;
+        target_view.store(vm, index, &converted)?;
+    }
+    Ok(target)
+}
+
+/// `%TypedArray%.of(...items)`.
+pub(crate) fn of(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    if !vm.is_constructor(this) {
+        return Err(vm.throw_error(ErrorKind::Type, "TypedArray.of called on a non-constructor"));
+    }
+    let target = vm.construct_value(this, &[Value::number(args.len() as f64)])?;
+    let target_object = target.as_object().ok_or_else(|| {
+        vm.throw_error(
+            ErrorKind::Type,
+            "TypedArray.of did not construct a typed array",
+        )
+    })?;
+    let target_view = view_of(vm, target_object)?;
+    for (index, &value) in args.iter().enumerate() {
+        let converted = convert(vm, target_view.element, value)?;
+        target_view.store(vm, index, &converted)?;
+    }
+    Ok(target)
+}

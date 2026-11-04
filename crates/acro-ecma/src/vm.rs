@@ -183,11 +183,17 @@ pub struct Realm {
     pub map_iterator_proto: ObjRef,
     pub set_iterator_proto: ObjRef,
     pub bigint_proto: ObjRef,
+    pub array_buffer_proto: ObjRef,
+    pub typed_array_proto: ObjRef,
+    /// The prototypes of the eleven typed array constructors, in `Element::ALL` order.
+    pub typed_protos: [ObjRef; 11],
+    /// The constructors of the eleven typed arrays, in `Element::ALL` order.
+    pub typed_ctors: [ObjRef; 11],
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 33] {
-        [
+    fn handles_mut(&mut self) -> Vec<&mut ObjRef> {
+        let mut handles: Vec<&mut ObjRef> = vec![
             &mut self.global,
             &mut self.object_proto,
             &mut self.function_proto,
@@ -221,7 +227,12 @@ impl Realm {
             &mut self.map_iterator_proto,
             &mut self.set_iterator_proto,
             &mut self.bigint_proto,
-        ]
+            &mut self.array_buffer_proto,
+            &mut self.typed_array_proto,
+        ];
+        handles.extend(self.typed_protos.iter_mut());
+        handles.extend(self.typed_ctors.iter_mut());
+        handles
     }
 }
 

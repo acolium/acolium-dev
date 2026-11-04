@@ -691,6 +691,9 @@ impl Vm {
 
     /// Whether `key` is an own or inherited property of `object`.
     pub fn has_in_chain(&mut self, object: ObjRef, key: Key) -> VmResult<bool> {
+        if let Some(present) = crate::typed_array::has_key(self, object, key)? {
+            return Ok(present);
+        }
         let mut current = Some(object);
         for _ in 0..MAX_PROTO_DEPTH {
             let Some(handle) = current else {
@@ -760,6 +763,9 @@ impl Vm {
     }
 
     pub fn has_own(&mut self, handle: ObjRef, key: Key) -> VmResult<bool> {
+        if let Some(present) = crate::typed_array::has_key(self, handle, key)? {
+            return Ok(present);
+        }
         let object = *self.heap.object(handle)?;
         if matches!(object.kind, Kind::Proxy { .. }) {
             return Ok(crate::proxy::get_own_property(self, handle, key)?.is_some());
@@ -1418,6 +1424,13 @@ impl Vm {
         // Indices come first in ascending order, whether they are elements or named properties
         // past the element store.
         let mut indices: Vec<u32> = Vec::new();
+        if let Some(typed) = crate::typed_array::own_index_keys(self, target)? {
+            for key in typed {
+                if let Key::Index(index) = key {
+                    indices.push(index);
+                }
+            }
+        }
         indices
             .try_reserve_exact(Heap::element_len(&record) as usize)
             .map_err(|_| Exn::OutOfMemory)?;
@@ -1667,6 +1680,9 @@ impl Vm {
         key: Key,
         desc: PropertyDescriptor,
     ) -> VmResult<bool> {
+        if let Some(defined) = crate::typed_array::define_key(self, target, key, desc)? {
+            return Ok(defined);
+        }
         if self.is_proxy(target) {
             return crate::proxy::define_property(self, target, key, desc);
         }
@@ -1791,6 +1807,14 @@ impl Vm {
 
     /// The `delete` operator on a property reference. Primitives have no own properties here.
     pub fn delete_property(&mut self, target: Value, key: Value) -> VmResult<bool> {
+        if let Some(object) = target.as_object() {
+            if crate::typed_array::view(self, object)?.is_some() {
+                let key = self.property_key(key, true)?;
+                if let Some(deleted) = crate::typed_array::delete_key(self, object, key)? {
+                    return Ok(deleted);
+                }
+            }
+        }
         let Some(object) = target.as_object() else {
             return Ok(true);
         };
@@ -1995,6 +2019,9 @@ impl Vm {
             if self.is_proxy(object) {
                 return crate::proxy::get(self, object, key, target);
             }
+            if let Some(value) = crate::typed_array::get_key(self, object, key)? {
+                return Ok(value);
+            }
         }
         match key {
             Key::Atom(atom) => self.get_named_uncached(target, atom),
@@ -2067,6 +2094,14 @@ impl Vm {
 
     /// Stores a keyed property. The result is `false` when the store was refused.
     fn put_keyed(&mut self, target: Value, key: Value, value: Value) -> VmResult<bool> {
+        if let Some(object) = target.as_object() {
+            if crate::typed_array::view(self, object)?.is_some() {
+                let key = self.property_key(key, true)?;
+                if let Some(stored) = crate::typed_array::set_key(self, object, key, value)? {
+                    return Ok(stored);
+                }
+            }
+        }
         if target.is_nullish() {
             let kind = if target.is_null() {
                 "null"

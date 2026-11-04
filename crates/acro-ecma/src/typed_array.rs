@@ -1,0 +1,578 @@
+//! ArrayBuffer and the typed arrays. A buffer keeps one element of its heap object per byte, so a
+//! byte is a number from 0 to 255. A typed array is an exotic object over a window of its buffer:
+//! its integer-indexed properties read and write that window, and every other property is ordinary.
+
+use crate::bigint::BigNum;
+use crate::heap::{Heap, Kind, names};
+use crate::ops::{Key, PropertyDescriptor};
+use crate::string::{number_to_string, string_to_number, to_uint32};
+use crate::value::{ObjRef, Value};
+use crate::vm::{ErrorKind, Vm, VmResult};
+
+/// The element types of the typed arrays, in the order of their constructors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Element {
+    Int8,
+    Uint8,
+    Uint8Clamped,
+    Int16,
+    Uint16,
+    Int32,
+    Uint32,
+    Float32,
+    Float64,
+    BigInt64,
+    BigUint64,
+}
+
+impl Element {
+    pub(crate) const ALL: [Element; 11] = [
+        Element::Int8,
+        Element::Uint8,
+        Element::Uint8Clamped,
+        Element::Int16,
+        Element::Uint16,
+        Element::Int32,
+        Element::Uint32,
+        Element::Float32,
+        Element::Float64,
+        Element::BigInt64,
+        Element::BigUint64,
+    ];
+
+    pub(crate) fn size(self) -> usize {
+        match self {
+            Element::Int8 | Element::Uint8 | Element::Uint8Clamped => 1,
+            Element::Int16 | Element::Uint16 => 2,
+            Element::Int32 | Element::Uint32 | Element::Float32 => 4,
+            Element::Float64 | Element::BigInt64 | Element::BigUint64 => 8,
+        }
+    }
+
+    pub(crate) fn is_bigint(self) -> bool {
+        matches!(self, Element::BigInt64 | Element::BigUint64)
+    }
+
+    /// The constructor's name, such as `Int8Array`.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Element::Int8 => "Int8Array",
+            Element::Uint8 => "Uint8Array",
+            Element::Uint8Clamped => "Uint8ClampedArray",
+            Element::Int16 => "Int16Array",
+            Element::Uint16 => "Uint16Array",
+            Element::Int32 => "Int32Array",
+            Element::Uint32 => "Uint32Array",
+            Element::Float32 => "Float32Array",
+            Element::Float64 => "Float64Array",
+            Element::BigInt64 => "BigInt64Array",
+            Element::BigUint64 => "BigUint64Array",
+        }
+    }
+
+    pub(crate) fn index(self) -> u8 {
+        Element::ALL
+            .iter()
+            .position(|&kind| kind == self)
+            .unwrap_or(0) as u8
+    }
+
+    pub(crate) fn from_index(index: u8) -> Element {
+        Element::ALL[usize::from(index) % Element::ALL.len()]
+    }
+}
+
+/// A value to store in a typed array: a number, or a BigInt for the BigInt element types.
+#[derive(Clone, Debug)]
+pub(crate) enum Numeric {
+    Number(f64),
+    Big(BigNum),
+}
+
+/// The most bytes an ArrayBuffer may hold in this engine, past which allocation is a RangeError.
+const MAX_BUFFER_BYTES: usize = 1 << 30;
+
+/// The byte length of a buffer, which is the number of its elements.
+pub(crate) fn buffer_len(vm: &Vm, buffer: ObjRef) -> VmResult<usize> {
+    Ok(Heap::element_len(vm.heap.object(buffer)?) as usize)
+}
+
+/// Whether a buffer has been detached by a transfer.
+pub(crate) fn buffer_detached(vm: &Vm, buffer: ObjRef) -> VmResult<bool> {
+    Ok(matches!(
+        vm.heap.object(buffer)?.kind,
+        Kind::ArrayBuffer { detached: true, .. }
+    ))
+}
+
+/// The `maxByteLength` of a resizable buffer, or `None` for a fixed-length one.
+pub(crate) fn buffer_max_length(vm: &Vm, buffer: ObjRef) -> VmResult<Option<usize>> {
+    let record = *vm.heap.object(buffer)?;
+    let Kind::ArrayBuffer {
+        resizable: true, ..
+    } = record.kind
+    else {
+        return Ok(None);
+    };
+    let max = match vm.heap.own_property(&record, names::BUFFER_MAX) {
+        Some((slot, _)) => vm
+            .heap
+            .slot_value(&record, slot)?
+            .as_number()
+            .unwrap_or(0.0),
+        None => 0.0,
+    };
+    Ok(Some(max as usize))
+}
+
+/// A new ArrayBuffer of `length` zero bytes, resizable up to `max` bytes when it is given.
+pub(crate) fn allocate_buffer(
+    vm: &mut Vm,
+    length: usize,
+    max: Option<usize>,
+    proto: ObjRef,
+) -> VmResult<ObjRef> {
+    if length > MAX_BUFFER_BYTES || max.is_some_and(|max| max > MAX_BUFFER_BYTES) {
+        return Err(vm.throw_error(ErrorKind::Range, "Array buffer allocation failed"));
+    }
+    let buffer = vm.heap.alloc_object(
+        Value::object(proto),
+        Kind::ArrayBuffer {
+            resizable: max.is_some(),
+            detached: false,
+        },
+    )?;
+    if let Some(max) = max {
+        vm.heap
+            .add_property_with(buffer, names::BUFFER_MAX, Value::number(max as f64), 0)?;
+    }
+    for index in 0..length {
+        vm.heap
+            .set_element(buffer, index as u32, Value::number(0.0))?;
+    }
+    Ok(buffer)
+}
+
+/// Reads `count` bytes of a buffer from `start`, little-endian in the low bytes of the result.
+fn read_bytes(vm: &Vm, buffer: ObjRef, start: usize, count: usize) -> VmResult<[u8; 8]> {
+    let record = *vm.heap.object(buffer)?;
+    let mut raw = [0u8; 8];
+    for (offset, byte) in raw.iter_mut().enumerate().take(count) {
+        let value = vm.heap.element(&record, (start + offset) as u32)?;
+        *byte = value.and_then(|value| value.as_number()).unwrap_or(0.0) as u8;
+    }
+    Ok(raw)
+}
+
+/// Writes the low `count` bytes of `raw` into a buffer from `start`.
+fn write_bytes(
+    vm: &mut Vm,
+    buffer: ObjRef,
+    start: usize,
+    count: usize,
+    raw: [u8; 8],
+) -> VmResult<()> {
+    for (offset, &byte) in raw.iter().enumerate().take(count) {
+        vm.heap.set_element(
+            buffer,
+            (start + offset) as u32,
+            Value::number(f64::from(byte)),
+        )?;
+    }
+    Ok(())
+}
+
+/// Decodes the element of `element` whose bytes are `raw`, in little-endian order.
+fn decode(vm: &mut Vm, element: Element, raw: [u8; 8]) -> VmResult<Value> {
+    Ok(match element {
+        Element::Int8 => Value::number(f64::from(raw[0] as i8)),
+        Element::Uint8 | Element::Uint8Clamped => Value::number(f64::from(raw[0])),
+        Element::Int16 => Value::number(f64::from(i16::from_le_bytes([raw[0], raw[1]]))),
+        Element::Uint16 => Value::number(f64::from(u16::from_le_bytes([raw[0], raw[1]]))),
+        Element::Int32 => Value::number(f64::from(i32::from_le_bytes([
+            raw[0], raw[1], raw[2], raw[3],
+        ]))),
+        Element::Uint32 => Value::number(f64::from(u32::from_le_bytes([
+            raw[0], raw[1], raw[2], raw[3],
+        ]))),
+        Element::Float32 => Value::number(f64::from(f32::from_le_bytes([
+            raw[0], raw[1], raw[2], raw[3],
+        ]))),
+        Element::Float64 => Value::number(f64::from_le_bytes(raw)),
+        Element::BigInt64 => {
+            let value = i64::from_le_bytes(raw);
+            let magnitude = BigNum::from_u64(value.unsigned_abs());
+            let number = if value < 0 {
+                magnitude.negate()
+            } else {
+                magnitude
+            };
+            vm.bigint_value(&number)?
+        }
+        Element::BigUint64 => vm.bigint_value(&BigNum::from_u64(u64::from_le_bytes(raw)))?,
+    })
+}
+
+/// The bytes of `value` as `element` stores them. A BigInt element takes the value modulo 2^64.
+fn encode(element: Element, value: &Numeric) -> [u8; 8] {
+    let mut raw = [0u8; 8];
+    match (element, value) {
+        (Element::BigInt64 | Element::BigUint64, Numeric::Big(number)) => {
+            let low = number.as_uint_n(64);
+            let bits = u64::from(*low.limbs.first().unwrap_or(&0))
+                | (u64::from(*low.limbs.get(1).unwrap_or(&0)) << 32);
+            raw = bits.to_le_bytes();
+        }
+        (_, Numeric::Number(number)) => {
+            let number = *number;
+            match element {
+                Element::Int8 | Element::Uint8 => raw[0] = to_uint32(number) as u8,
+                Element::Uint8Clamped => raw[0] = clamp_u8(number),
+                Element::Int16 | Element::Uint16 => {
+                    raw[..2].copy_from_slice(&(to_uint32(number) as u16).to_le_bytes());
+                }
+                Element::Int32 | Element::Uint32 => {
+                    raw[..4].copy_from_slice(&to_uint32(number).to_le_bytes());
+                }
+                Element::Float32 => raw[..4].copy_from_slice(&(number as f32).to_le_bytes()),
+                Element::Float64 => raw = number.to_le_bytes(),
+                Element::BigInt64 | Element::BigUint64 => {}
+            }
+        }
+        _ => {}
+    }
+    raw
+}
+
+/// ToUint8Clamp: NaN and values up to zero become zero, values from 255 up become 255, and a
+/// fraction rounds half to even.
+fn clamp_u8(number: f64) -> u8 {
+    if number.is_nan() || number <= 0.0 {
+        return 0;
+    }
+    if number >= 255.0 {
+        return 255;
+    }
+    let floor = number.floor();
+    let fraction = number - floor;
+    let rounded = if fraction < 0.5 {
+        floor
+    } else if fraction > 0.5 {
+        floor + 1.0
+    } else if floor % 2.0 == 0.0 {
+        floor
+    } else {
+        floor + 1.0
+    };
+    rounded as u8
+}
+
+/// The window of a buffer that a typed array addresses.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct View {
+    pub(crate) object: ObjRef,
+    pub(crate) element: Element,
+    pub(crate) buffer: ObjRef,
+    pub(crate) offset: usize,
+    /// The element count, or `None` for a length-tracking view of a resizable buffer.
+    pub(crate) fixed: Option<usize>,
+}
+
+/// The view of a typed array object, or `None` when `object` is not one.
+pub(crate) fn view(vm: &Vm, object: ObjRef) -> VmResult<Option<View>> {
+    let record = *vm.heap.object(object)?;
+    let Kind::TypedArray { element, buffer } = record.kind else {
+        return Ok(None);
+    };
+    let offset = match vm.heap.own_property(&record, names::TA_OFFSET) {
+        Some((slot, _)) => vm
+            .heap
+            .slot_value(&record, slot)?
+            .as_number()
+            .unwrap_or(0.0),
+        None => 0.0,
+    };
+    let fixed = match vm.heap.own_property(&record, names::TA_LENGTH) {
+        Some((slot, _)) => vm
+            .heap
+            .slot_value(&record, slot)?
+            .as_number()
+            .map(|length| length as usize),
+        None => Some(0),
+    };
+    Ok(Some(View {
+        object,
+        element: Element::from_index(element),
+        buffer: ObjRef(buffer),
+        offset: offset as usize,
+        fixed,
+    }))
+}
+
+impl View {
+    /// The element count now, or `None` when the buffer is detached or the window no longer fits.
+    pub(crate) fn length(&self, vm: &Vm) -> VmResult<Option<usize>> {
+        if buffer_detached(vm, self.buffer)? {
+            return Ok(None);
+        }
+        let bytes = buffer_len(vm, self.buffer)?;
+        let size = self.element.size();
+        match self.fixed {
+            Some(length) => {
+                if self.offset + length * size > bytes {
+                    Ok(None)
+                } else {
+                    Ok(Some(length))
+                }
+            }
+            None => {
+                if self.offset > bytes {
+                    Ok(None)
+                } else {
+                    Ok(Some((bytes - self.offset) / size))
+                }
+            }
+        }
+    }
+
+    /// The element at `index` as a value, or undefined when the index is not in the window.
+    pub(crate) fn get(&self, vm: &mut Vm, index: usize) -> VmResult<Value> {
+        let length = self.length(vm)?;
+        match length {
+            Some(length) if index < length => {
+                let size = self.element.size();
+                let raw = read_bytes(vm, self.buffer, self.offset + index * size, size)?;
+                decode(vm, self.element, raw)
+            }
+            _ => Ok(Value::UNDEFINED),
+        }
+    }
+
+    /// Stores an already converted value at `index`, if the index is in the window.
+    pub(crate) fn store(&self, vm: &mut Vm, index: usize, value: &Numeric) -> VmResult<()> {
+        let length = self.length(vm)?;
+        if let Some(length) = length {
+            if index < length {
+                let size = self.element.size();
+                let raw = encode(self.element, value);
+                write_bytes(vm, self.buffer, self.offset + index * size, size, raw)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// ToNumber, or ToBigInt for the BigInt element types, of a value about to be stored.
+pub(crate) fn convert(vm: &mut Vm, element: Element, value: Value) -> VmResult<Numeric> {
+    if element.is_bigint() {
+        Ok(Numeric::Big(crate::bigint_builtins::to_bigint(vm, value)?))
+    } else {
+        Ok(Numeric::Number(vm.coerce_number(value)?))
+    }
+}
+
+/// The numeric value of a key that names an integer-indexed property. A key that is not a
+/// canonical numeric string names an ordinary property, which gives `None`.
+pub(crate) fn numeric_key(vm: &Vm, key: Key) -> Option<f64> {
+    match key {
+        Key::Index(index) => Some(f64::from(index)),
+        Key::Atom(atom) => {
+            if vm.heap.atoms.is_symbol(atom) {
+                return None;
+            }
+            let text = vm.atom_text(atom);
+            if text == "-0" {
+                return Some(-0.0);
+            }
+            let number = string_to_number(&crate::string::JsStr::from_str_lossless(&text));
+            if number_to_string(number) == text {
+                Some(number)
+            } else {
+                None
+            }
+        }
+        Key::Absent => None,
+    }
+}
+
+/// Whether `number` is an index in the window of `view`, and which one.
+fn valid_index(vm: &Vm, view: &View, number: f64) -> VmResult<Option<usize>> {
+    if number.fract() != 0.0 || (number == 0.0 && number.is_sign_negative()) || number < 0.0 {
+        return Ok(None);
+    }
+    let Some(length) = view.length(vm)? else {
+        return Ok(None);
+    };
+    if number < length as f64 {
+        Ok(Some(number as usize))
+    } else {
+        Ok(None)
+    }
+}
+
+/// [[Get]] for an integer-indexed key. `None` leaves the key to the ordinary path.
+pub(crate) fn get_key(vm: &mut Vm, object: ObjRef, key: Key) -> VmResult<Option<Value>> {
+    let Some(view) = view(vm, object)? else {
+        return Ok(None);
+    };
+    let Some(number) = numeric_key(vm, key) else {
+        return Ok(None);
+    };
+    match valid_index(vm, &view, number)? {
+        Some(index) => Ok(Some(view.get(vm, index)?)),
+        None => Ok(Some(Value::UNDEFINED)),
+    }
+}
+
+/// [[Set]] for an integer-indexed key. The value converts before the index is checked.
+pub(crate) fn set_key(
+    vm: &mut Vm,
+    object: ObjRef,
+    key: Key,
+    value: Value,
+) -> VmResult<Option<bool>> {
+    let Some(view) = view(vm, object)? else {
+        return Ok(None);
+    };
+    let Some(number) = numeric_key(vm, key) else {
+        return Ok(None);
+    };
+    let converted = convert(vm, view.element, value)?;
+    if let Some(index) = valid_index(vm, &view, number)? {
+        view.store(vm, index, &converted)?;
+    }
+    Ok(Some(true))
+}
+
+/// [[HasProperty]] for an integer-indexed key.
+pub(crate) fn has_key(vm: &Vm, object: ObjRef, key: Key) -> VmResult<Option<bool>> {
+    let Some(view) = view(vm, object)? else {
+        return Ok(None);
+    };
+    let Some(number) = numeric_key(vm, key) else {
+        return Ok(None);
+    };
+    Ok(Some(valid_index(vm, &view, number)?.is_some()))
+}
+
+/// The own property of an integer-indexed key, which is writable, enumerable and configurable.
+pub(crate) fn own_descriptor_key(
+    vm: &mut Vm,
+    object: ObjRef,
+    key: Key,
+) -> VmResult<Option<Option<PropertyDescriptor>>> {
+    let Some(view) = view(vm, object)? else {
+        return Ok(None);
+    };
+    let Some(number) = numeric_key(vm, key) else {
+        return Ok(None);
+    };
+    match valid_index(vm, &view, number)? {
+        Some(index) => {
+            let value = view.get(vm, index)?;
+            Ok(Some(Some(PropertyDescriptor {
+                value: Some(value),
+                writable: Some(true),
+                enumerable: Some(true),
+                configurable: Some(true),
+                ..PropertyDescriptor::default()
+            })))
+        }
+        None => Ok(Some(None)),
+    }
+}
+
+/// The indices a typed array lists among its own keys, in order.
+pub(crate) fn own_index_keys(vm: &Vm, object: ObjRef) -> VmResult<Option<Vec<Key>>> {
+    let Some(view) = view(vm, object)? else {
+        return Ok(None);
+    };
+    let length = view.length(vm)?.unwrap_or(0);
+    Ok(Some(
+        (0..length).map(|index| Key::Index(index as u32)).collect(),
+    ))
+}
+
+/// [[DefineOwnProperty]] for an integer-indexed key. The property must be writable, enumerable
+/// and configurable, and it may carry a value.
+pub(crate) fn define_key(
+    vm: &mut Vm,
+    object: ObjRef,
+    key: Key,
+    desc: PropertyDescriptor,
+) -> VmResult<Option<bool>> {
+    let Some(view) = view(vm, object)? else {
+        return Ok(None);
+    };
+    let Some(number) = numeric_key(vm, key) else {
+        return Ok(None);
+    };
+    let Some(index) = valid_index(vm, &view, number)? else {
+        return Ok(Some(false));
+    };
+    if desc.configurable == Some(false)
+        || desc.enumerable == Some(false)
+        || desc.is_accessor()
+        || desc.writable == Some(false)
+    {
+        return Ok(Some(false));
+    }
+    if let Some(value) = desc.value {
+        let converted = convert(vm, view.element, value)?;
+        view.store(vm, index, &converted)?;
+    }
+    Ok(Some(true))
+}
+
+/// [[Delete]] for an integer-indexed key: an index in the window cannot be deleted.
+pub(crate) fn delete_key(vm: &Vm, object: ObjRef, key: Key) -> VmResult<Option<bool>> {
+    let Some(view) = view(vm, object)? else {
+        return Ok(None);
+    };
+    let Some(number) = numeric_key(vm, key) else {
+        return Ok(None);
+    };
+    Ok(Some(valid_index(vm, &view, number)?.is_none()))
+}
+
+/// The `Vm` helpers of this module, which the constructors use.
+impl Vm {
+    /// A typed array of `element` over `buffer`, with the given byte offset and element count
+    /// (`None` for a length-tracking view).
+    pub(crate) fn new_typed_array(
+        &mut self,
+        element: Element,
+        buffer: ObjRef,
+        offset: usize,
+        length: Option<usize>,
+        proto: ObjRef,
+    ) -> VmResult<ObjRef> {
+        let object = self.heap.alloc_object(
+            Value::object(proto),
+            Kind::TypedArray {
+                element: element.index(),
+                buffer: buffer.0,
+            },
+        )?;
+        self.heap
+            .add_property_with(object, names::TA_OFFSET, Value::number(offset as f64), 0)?;
+        let length_value = match length {
+            Some(length) => Value::number(length as f64),
+            None => Value::UNDEFINED,
+        };
+        self.heap
+            .add_property_with(object, names::TA_LENGTH, length_value, 0)?;
+        Ok(object)
+    }
+
+    /// The element type of a typed array, or a TypeError when `value` is not one.
+    pub(crate) fn typed_array_view(&mut self, value: Value, method: &str) -> VmResult<View> {
+        if let Some(object) = value.as_object() {
+            if let Some(view) = view(self, object)? {
+                return Ok(view);
+            }
+        }
+        let message = format!("{method} called on incompatible receiver");
+        Err(self.throw_error(ErrorKind::Type, &message))
+    }
+}
