@@ -36,19 +36,18 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 | `test/built-ins/Boolean` | 51 | 50 | 50 | None. |
 | `test/language/statements/switch` | 111 | 108 | 108 | None. |
 | `test/built-ins/Math` | 327 | 327 | 327 | None. |
-| `test/built-ins/Array` | 3083 | 3067 | 3061 | `Array.fromAsync` (6): every one needs async generator objects, and two also need `yield*`. |
+| `test/built-ins/Array` | 3083 | 3067 | 3067 | None. |
 | `test/built-ins/Object` | 3411 | 3410 | 3410 | None. |
 | `test/built-ins/String` | 1223 | 1220 | 1219 | A `with` statement (1). |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 8175, parity gap 7.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 8181, parity gap 1.
 
 Outside the gate, `test/built-ins/Date` (594 files) passed 575 of the oracle's 583 when it was last measured. It is not part of the union.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 8175 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 8181 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
 
 Blocker counts across the six subsets, from the ledger's error messages (current run):
 
-- Async generator objects and `yield*` (6): the `Array.fromAsync` cases above. Four throw the `not supported yet` TypeError and two hit `yield delegation`.
-- `Unsupported: with statements` (1).
+- `Unsupported: with statements` (1): the `with` statement, which needs object environment records and name resolution through them.
 
-The next target is async generator objects with `yield*` (6), then the `with` statement (1).
+The next target is the `with` statement (1), the last gap in the gate.

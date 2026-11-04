@@ -87,7 +87,10 @@ test/built-ins/Array/from/source-object-length.js
 test/built-ins/Array/from/source-object-missing.js
 test/built-ins/Array/from/source-object-without.js
 test/built-ins/Array/from/this-null.js
+test/built-ins/Array/fromAsync/async-iterable-async-mapped-awaits-once.js
 test/built-ins/Array/fromAsync/async-iterable-input-does-not-await-input.js
+test/built-ins/Array/fromAsync/async-iterable-input-iteration-err.js
+test/built-ins/Array/fromAsync/async-iterable-input.js
 test/built-ins/Array/fromAsync/asyncitems-array-add-to-empty.js
 test/built-ins/Array/fromAsync/asyncitems-array-add-to-singleton.js
 test/built-ins/Array/fromAsync/asyncitems-array-add.js
@@ -98,6 +101,7 @@ test/built-ins/Array/fromAsync/asyncitems-arraylike-holes.js
 test/built-ins/Array/fromAsync/asyncitems-arraylike-length-accessor-throws.js
 test/built-ins/Array/fromAsync/asyncitems-arraylike-promise.js
 test/built-ins/Array/fromAsync/asyncitems-arraylike-too-long.js
+test/built-ins/Array/fromAsync/asyncitems-asynciterator-exists.js
 test/built-ins/Array/fromAsync/asyncitems-asynciterator-not-callable.js
 test/built-ins/Array/fromAsync/asyncitems-asynciterator-null.js
 test/built-ins/Array/fromAsync/asyncitems-asynciterator-sync.js
@@ -120,6 +124,7 @@ test/built-ins/Array/fromAsync/asyncitems-uses-intrinsic-iterator-symbols.js
 test/built-ins/Array/fromAsync/builtin.js
 test/built-ins/Array/fromAsync/length.js
 test/built-ins/Array/fromAsync/mapfn-async-arraylike.js
+test/built-ins/Array/fromAsync/mapfn-async-iterable-async.js
 test/built-ins/Array/fromAsync/mapfn-async-iterable-sync.js
 test/built-ins/Array/fromAsync/mapfn-async-throws-close-async-iterator.js
 test/built-ins/Array/fromAsync/mapfn-async-throws-close-sync-iterator.js
@@ -127,6 +132,7 @@ test/built-ins/Array/fromAsync/mapfn-async-throws.js
 test/built-ins/Array/fromAsync/mapfn-not-callable.js
 test/built-ins/Array/fromAsync/mapfn-result-awaited-once-per-iteration.js
 test/built-ins/Array/fromAsync/mapfn-sync-arraylike.js
+test/built-ins/Array/fromAsync/mapfn-sync-iterable-async.js
 test/built-ins/Array/fromAsync/mapfn-sync-iterable-sync.js
 test/built-ins/Array/fromAsync/mapfn-sync-throws-close-async-iterator.js
 test/built-ins/Array/fromAsync/mapfn-sync-throws-close-sync-iterator.js
