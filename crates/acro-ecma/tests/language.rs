@@ -3415,6 +3415,18 @@ fn match_results_name_the_string_they_matched() {
 }
 
 #[test]
+fn is_regexp_reads_symbol_match_before_the_brand() {
+    assert_eq!(
+        thrown("var o = {}; Object.defineProperty(o, Symbol.match, { get() { throw new RangeError('x'); } }); ''.endsWith(o)").0,
+        "RangeError"
+    );
+    assert_eq!(
+        text("var re = /a/; re[Symbol.match] = false; String('/a/'.startsWith(re))"),
+        "true"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

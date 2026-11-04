@@ -37,7 +37,17 @@ fn text_of(units: &[u16]) -> String {
 }
 
 /// Whether a value is a RegExp object.
-pub fn is_regexp(vm: &Vm, value: Value) -> VmResult<bool> {
+/// IsRegExp. A `Symbol.match` property that is not undefined decides by its truthiness, and a
+/// RegExp object without one is a RegExp. The property is read with a full Get, so a getter's
+/// error propagates.
+pub fn is_regexp(vm: &mut Vm, value: Value) -> VmResult<bool> {
+    if value.as_object().is_none() {
+        return Ok(false);
+    }
+    let matcher = vm.get_by_key(value, Key::Atom(names::MATCH))?;
+    if !matcher.is_undefined() {
+        return vm.to_boolean(matcher);
+    }
     Ok(entry_of(vm, value)?.is_some())
 }
 
