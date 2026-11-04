@@ -24,6 +24,7 @@ const LENGTH: u32 = 8;
 const RESOLVE: u32 = 9;
 const REJECT: u32 = 10;
 const STAGE: u32 = 11;
+const REASON: u32 = 12;
 
 /// Kinds of source: an async iterator, a sync iterator, or an array-like.
 const ASYNC_ITERATOR_KIND: f64 = 0.0;
@@ -36,13 +37,15 @@ const MAPPED: f64 = 1.0;
 const ELEMENT: f64 = 2.0;
 const ELEMENT_MAPPED: f64 = 3.0;
 const SYNC_VALUE: f64 = 4.0;
+/// The await of the iterator's `return` after an abrupt completion, which keeps `REASON`.
+const CLOSE: f64 = 5.0;
 
 /// Array.fromAsync(items, mapfn, thisArg). Its result promise settles when collection ends.
 pub(crate) fn from_async(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let promise = vm.new_promise(vm.realm.promise_proto)?;
     let (resolve, reject) = vm.resolving_functions(promise)?;
     let state = new_array(vm)?;
-    for slot in 0..=STAGE {
+    for slot in 0..=REASON {
         store_element(vm, state, slot, Value::UNDEFINED)?;
     }
     store_element(vm, state, RESOLVE, resolve)?;
@@ -66,7 +69,17 @@ pub(crate) fn fulfilled(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 
 pub(crate) fn rejected(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let state = state_of(args)?;
-    reject(vm, state, arg(args, 1))?;
+    let stage = number(vm, state, STAGE)?;
+    match stage {
+        // A rejected value from a sync iterator, or a rejected mapping, closes the iterator.
+        SYNC_VALUE | MAPPED | ELEMENT_MAPPED => close_and_reject(vm, state, arg(args, 1))?,
+        // The `return` call failed after an abrupt completion, which keeps its own reason.
+        CLOSE => {
+            let reason = entry(vm, state, REASON)?;
+            reject(vm, state, reason)?;
+        }
+        _ => reject(vm, state, arg(args, 1))?,
+    }
     Ok(Value::UNDEFINED)
 }
 
@@ -221,6 +234,10 @@ fn resume(vm: &mut Vm, state: ObjRef, value: Value) -> VmResult<()> {
         SYNC_VALUE => accept(vm, state, value, MAPPED),
         MAPPED => store(vm, state, value),
         ELEMENT => accept(vm, state, value, ELEMENT_MAPPED),
+        CLOSE => {
+            let reason = entry(vm, state, REASON)?;
+            reject(vm, state, reason)
+        }
         _ => store(vm, state, value),
     }
 }
@@ -233,17 +250,62 @@ fn accept(vm: &mut Vm, state: ObjRef, item: Value, mapped_stage: f64) -> VmResul
     }
     let this_arg = entry(vm, state, THIS_ARG)?;
     let index = number(vm, state, INDEX)?;
-    let mapped = vm.call_value(mapper, this_arg, &[item, Value::number(index)])?;
-    await_value(vm, state, mapped, mapped_stage)
+    match vm.call_value(mapper, this_arg, &[item, Value::number(index)]) {
+        Ok(mapped) => await_value(vm, state, mapped, mapped_stage),
+        Err(error) => fail_and_close(vm, state, error),
+    }
 }
 
 /// Stores the item at the current index and moves on to the next one.
 fn store(vm: &mut Vm, state: ObjRef, value: Value) -> VmResult<()> {
     let result = entry(vm, state, RESULT)?;
     let index = number(vm, state, INDEX)?;
-    create_data_index(vm, result, index as u32, value)?;
+    if let Err(error) = create_data_index(vm, result, index as u32, value) {
+        return fail_and_close(vm, state, error);
+    }
     set_entry(vm, state, INDEX, Value::number(index + 1.0))?;
     step(vm, state)
+}
+
+/// Rejects with the reason of an error thrown by the collection itself, closing the iterator
+/// first when the error is one the spec closes on.
+fn fail_and_close(vm: &mut Vm, state: ObjRef, error: Exn) -> VmResult<()> {
+    let reason = vm.thrown_value(error)?;
+    close_and_reject(vm, state, reason)
+}
+
+/// AsyncIteratorClose for an abrupt completion with `reason`. The iterator's `return` runs, and
+/// its errors are dropped, because the original reason wins. An async iterator's `return` result
+/// is awaited first, so the rejection waits for it.
+fn close_and_reject(vm: &mut Vm, state: ObjRef, reason: Value) -> VmResult<()> {
+    if number(vm, state, KIND)? == ARRAY_LIKE_KIND {
+        return reject(vm, state, reason);
+    }
+    let iterator = entry(vm, state, ITERATOR)?;
+    let return_name = vm.heap.intern_str("return")?;
+    // An exception from `return` is dropped; an internal failure still propagates.
+    let method = match vm.get_named_uncached(iterator, return_name) {
+        Ok(method) => method,
+        Err(error) => {
+            vm.thrown_value(error)?;
+            return reject(vm, state, reason);
+        }
+    };
+    if method.is_nullish() || !vm.is_callable(method) {
+        return reject(vm, state, reason);
+    }
+    let result = match vm.call_value(method, iterator, &[]) {
+        Ok(result) => result,
+        Err(error) => {
+            vm.thrown_value(error)?;
+            return reject(vm, state, reason);
+        }
+    };
+    if number(vm, state, KIND)? == SYNC_ITERATOR_KIND {
+        return reject(vm, state, reason);
+    }
+    set_entry(vm, state, REASON, reason)?;
+    await_value(vm, state, result, CLOSE)
 }
 
 fn resolve(vm: &mut Vm, state: ObjRef, result: Value) -> VmResult<()> {
