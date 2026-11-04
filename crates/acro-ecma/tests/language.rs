@@ -3483,6 +3483,29 @@ fn uri_functions_encode_and_decode_utf8_escapes() {
 }
 
 #[test]
+fn math_sum_precise_rounds_the_exact_sum_once() {
+    // node has no Math.sumPrecise, so these follow the specified exact sum.
+    assert_eq!(
+        text("String(Math.sumPrecise([1e308, 1e308, -1e308]) === 1e308)"),
+        "true"
+    );
+    assert_eq!(text("String(Math.sumPrecise([0.1, 0.1]) === 0.2)"), "true");
+    assert_eq!(text("String(Math.sumPrecise([1, 2, 3]) === 6)"), "true");
+    assert_eq!(
+        text(
+            "String(Math.sumPrecise([1e308, 1e308, 0.1, 0.1, 1e30, 0.1, -1e30, -1e308, -1e308]) === 0.30000000000000004)"
+        ),
+        "true"
+    );
+    assert_eq!(text("String(Object.is(Math.sumPrecise([]), -0))"), "true");
+    assert_eq!(
+        text("String(isNaN(Math.sumPrecise([Infinity, -Infinity])))"),
+        "true"
+    );
+    assert_eq!(thrown("Math.sumPrecise(['1'])").0, "TypeError");
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

@@ -167,6 +167,7 @@ pub(crate) enum Native {
     ArrayWith,
     MathRandom,
     MathF16Round,
+    MathSumPrecise,
     ObjectFromEntries,
     ObjectGroupBy,
     ReflectApply,
@@ -315,7 +316,7 @@ pub(crate) enum Native {
     GlobalDecodeUriComponent,
 }
 
-const ALL: [Native; 300] = [
+const ALL: [Native; 301] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -470,6 +471,7 @@ const ALL: [Native; 300] = [
     Native::ArrayWith,
     Native::MathRandom,
     Native::MathF16Round,
+    Native::MathSumPrecise,
     Native::ObjectFromEntries,
     Native::ObjectGroupBy,
     Native::ReflectApply,
@@ -873,6 +875,7 @@ fn native_length(native: Native) -> u8 {
         | Native::ArrayFrom
         | Native::ArrayToSorted
         | Native::MathF16Round
+        | Native::MathSumPrecise
         | Native::ObjectFromEntries
         | Native::ReflectGetPrototypeOf
         | Native::ReflectOwnKeys
@@ -1687,6 +1690,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         ("clz32", Native::MathClz32),
         ("random", Native::MathRandom),
         ("f16round", Native::MathF16Round),
+        ("sumPrecise", Native::MathSumPrecise),
     ] {
         b.method(math, name, id)?;
     }
@@ -3195,6 +3199,49 @@ pub(crate) fn create_data_index(
 
 /// Array.from. A string yields its code points, and anything else yields the elements its
 /// `length` describes. Each element is mapped when a mapper is given.
+/// Math.sumPrecise: the exact sum of an iterable of numbers, rounded once. An entry that is not a
+/// number is a TypeError, and it closes the iterator.
+fn math_sum_precise(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let iterator = vm.get_iterator(arg(args, 0))?;
+    let mut values = Vec::new();
+    let mut work = Work::new();
+    let mut count = 0usize;
+    let (mut has_nan, mut positive_infinity, mut negative_infinity) = (false, false, false);
+    let mut all_negative_zero = true;
+    while let Some(entry) = vm.iterator_step(iterator)? {
+        work.add(vm, 1)?;
+        let Some(number) = entry.as_number() else {
+            let error = vm.throw_error(ErrorKind::Type, "Math.sumPrecise requires numbers");
+            return Err(vm.close_iterator_on_error(iterator, error));
+        };
+        count += 1;
+        all_negative_zero &= number == 0.0 && number.is_sign_negative();
+        if number.is_nan() {
+            has_nan = true;
+        } else if number == f64::INFINITY {
+            positive_infinity = true;
+        } else if number == f64::NEG_INFINITY {
+            negative_infinity = true;
+        } else {
+            values.push(number);
+        }
+    }
+    work.finish(vm)?;
+    if has_nan || (positive_infinity && negative_infinity) {
+        return Ok(Value::number(f64::NAN));
+    }
+    if positive_infinity {
+        return Ok(Value::number(f64::INFINITY));
+    }
+    if negative_infinity {
+        return Ok(Value::number(f64::NEG_INFINITY));
+    }
+    if count == 0 || all_negative_zero {
+        return Ok(Value::number(-0.0));
+    }
+    Ok(Value::number(crate::exact_sum::sum_finite(&values)))
+}
+
 fn array_from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let items = arg(args, 0);
     let mapper = arg(args, 1);
@@ -5013,6 +5060,7 @@ pub fn call_native(
         Native::ArrayWith => array_with(vm, this, args),
         Native::MathRandom => Ok(Value::number(random_unit())),
         Native::MathF16Round => Ok(Value::number(round_to_f16(number_arg(vm, args, 0)?))),
+        Native::MathSumPrecise => math_sum_precise(vm, args),
         Native::ObjectFromEntries => object_from_entries(vm, args),
         Native::ObjectGroupBy => object_group_by(vm, args),
         Native::PromiseCtor => {
