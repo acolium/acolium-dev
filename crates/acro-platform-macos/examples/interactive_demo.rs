@@ -15251,12 +15251,23 @@ mod demo {
                 ..InteractiveDemo::default()
             };
 
-            assert_eq!(
-                application
-                    .submit_page_task_for_generation(generation, blocking_event)
-                    .expect("matching worker is active"),
-                PageWorkerSubmitOutcome::Queued
-            );
+            let initial_outcome = application
+                .submit_page_task_for_generation(generation, blocking_event)
+                .expect("matching worker is active");
+            assert!(matches!(
+                initial_outcome,
+                PageWorkerSubmitOutcome::Queued | PageWorkerSubmitOutcome::Contended
+            ));
+            let admission_deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while application.pending_page_tasks.is_some() {
+                let remaining =
+                    admission_deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("worker capacity wakes the owner to retry initial input");
+                let _ = application.take_page_snapshot();
+                application.flush_pending_page_tasks();
+            }
             dispatch_started_receiver
                 .recv_timeout(Duration::from_secs(5))
                 .expect("first task blocks in its worker callback");
