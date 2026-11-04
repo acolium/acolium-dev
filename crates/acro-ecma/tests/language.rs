@@ -3427,6 +3427,17 @@ fn is_regexp_reads_symbol_match_before_the_brand() {
 }
 
 #[test]
+fn array_of_constructs_its_result_from_this() {
+    assert_eq!(
+        text(
+            "function C(n) { this.n = n; } var r = Array.of.call(C, 1, 2); String(r.n) + ':' + String(r.length) + ':' + String(r[1])"
+        ),
+        "2:2:2"
+    );
+    assert_eq!(text("String(Array.of(7).length)"), "1");
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

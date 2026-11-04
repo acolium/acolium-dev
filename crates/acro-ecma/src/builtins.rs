@@ -5553,13 +5553,17 @@ pub fn call_native(
             Ok(this)
         }
         Native::ArrayOf => {
-            let result = new_array(vm)?;
+            let length = u32::try_from(args.len())
+                .map_err(|_| vm.throw_error(ErrorKind::Range, "Invalid array length"))?;
+            // The result is constructed from `this` with the count, as Array.of specifies.
+            let target = create_result(vm, this, &[Value::number(f64::from(length))])?;
             for (index, &value) in args.iter().enumerate() {
                 let index = u32::try_from(index)
                     .map_err(|_| vm.throw_error(ErrorKind::Range, "Invalid array length"))?;
-                store_element(vm, result, index, value)?;
+                create_data_index(vm, target, index, value)?;
             }
-            Ok(Value::object(result))
+            set_length(vm, target, length)?;
+            Ok(target)
         }
         Native::ObjectIsPrototypeOf => {
             let Some(mut current) = arg(args, 0).as_object() else {

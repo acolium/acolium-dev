@@ -197,6 +197,7 @@ test/built-ins/Array/length/define-own-prop-length-error.js
 test/built-ins/Array/length/define-own-prop-length-no-value-order.js
 test/built-ins/Array/length/define-own-prop-length-overflow-order.js
 test/built-ins/Array/name.js
+test/built-ins/Array/of/construct-this-with-the-number-of-arguments.js
 test/built-ins/Array/of/creates-a-new-array-from-arguments.js
 test/built-ins/Array/of/does-not-use-prototype-properties.js
 test/built-ins/Array/of/does-not-use-set-for-indices.js
@@ -204,7 +205,10 @@ test/built-ins/Array/of/length.js
 test/built-ins/Array/of/name.js
 test/built-ins/Array/of/not-a-constructor.js
 test/built-ins/Array/of/of.js
+test/built-ins/Array/of/return-a-custom-instance.js
 test/built-ins/Array/of/return-a-new-array-object.js
+test/built-ins/Array/of/return-abrupt-from-contructor.js
+test/built-ins/Array/of/return-abrupt-from-data-property.js
 test/built-ins/Array/prop-desc.js
 test/built-ins/Array/property-cast-boolean-primitive.js
 test/built-ins/Array/property-cast-nan-infinity.js
