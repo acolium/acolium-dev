@@ -182,18 +182,23 @@ fn collect(root: &Path, dir: &Path, out: &mut BTreeSet<String>) -> std::io::Resu
 fn execute(root: &Path, files: &[String]) -> Vec<Record> {
     let threads = std::thread::available_parallelism().map_or(1, |count| count.get());
     let next = AtomicUsize::new(0);
+    // Workers get a large stack: the matcher recurses per step, and a deep pattern would otherwise
+    // abort the whole run instead of failing one test.
     std::thread::scope(|scope| {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
-                scope.spawn(|| {
-                    let mut local = Vec::new();
-                    loop {
-                        let index = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(path) = files.get(index) else { break };
-                        local.push(run_test(root, path));
-                    }
-                    local
-                })
+                std::thread::Builder::new()
+                    .stack_size(256 << 20)
+                    .spawn_scoped(scope, || {
+                        let mut local = Vec::new();
+                        loop {
+                            let index = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(path) = files.get(index) else { break };
+                            local.push(run_test(root, path));
+                        }
+                        local
+                    })
+                    .expect("worker thread")
             })
             .collect();
         workers
