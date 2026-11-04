@@ -14748,6 +14748,36 @@ mod tests {
     }
 
     #[test]
+    fn lowercase_final_sigma_context_stops_at_replaced_inline_elements() {
+        let expected_without_preceding_cased = [
+            ("Ο".to_owned(), "ο".to_owned()),
+            ("Σ".to_owned(), "σ".to_owned()),
+        ];
+        let expected_without_following_cased = [
+            ("ΟΣ".to_owned(), "ος".to_owned()),
+            ("Α".to_owned(), "α".to_owned()),
+        ];
+
+        for element in ["img", "input"] {
+            let separator = format!("<{element}>");
+            assert_eq!(
+                rendered_text_resources(&format!(
+                    "<div style='text-transform:lowercase'>Ο{separator}Σ</div>"
+                )),
+                expected_without_preceding_cased,
+                "{element} separates preceding sigma context"
+            );
+            assert_eq!(
+                rendered_text_resources(&format!(
+                    "<div style='text-transform:lowercase'>ΟΣ{separator}Α</div>"
+                )),
+                expected_without_following_cased,
+                "{element} separates following sigma context"
+            );
+        }
+    }
+
+    #[test]
     fn final_sigma_context_storage_is_skipped_without_lowercase_text() {
         let plain_document = parse("<div>text</div>").unwrap();
         let plain_styles = compute_styles(&plain_document);
