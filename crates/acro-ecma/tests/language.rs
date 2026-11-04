@@ -3608,6 +3608,104 @@ fn proxies_forward_to_their_handler_traps() {
 }
 
 #[test]
+fn own_key_listings_and_proxy_invariants_follow_the_spec() {
+    assert_eq!(text("Object.values('ab').join(',')"), "a,b");
+    assert_eq!(text("String(Object.entries('ab').length)"), "2");
+    assert_eq!(
+        text(
+            "String(Reflect.ownKeys(Object.getOwnPropertyDescriptors({ [Symbol('a')]: 1 })).length)"
+        ),
+        "1"
+    );
+    assert_eq!(
+        text("Reflect.ownKeys(Object.getOwnPropertyDescriptors([1])).join(',')"),
+        "0,length"
+    );
+    assert_eq!(
+        text("Object.keys(Object.getOwnPropertyDescriptors('ab')).join(',')"),
+        "0,1,length"
+    );
+    assert_eq!(
+        text("const a = []; a[5] = 1; a.foo = 2; Object.getOwnPropertyNames(a).join(',')"),
+        "5,length,foo"
+    );
+    assert_eq!(
+        thrown("Object.getOwnPropertyNames(new Proxy({}, { ownKeys() { return ['a', 'a']; } }))").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "Object.keys(new Proxy({}, { ownKeys() { return [Symbol('s'), 'x']; }, getOwnPropertyDescriptor() { return { value: 1, enumerable: true, configurable: true }; } })).join(',')"
+        ),
+        "x"
+    );
+    assert_eq!(
+        text(
+            "let n = 0; Object.getOwnPropertyNames(new Proxy({ a: 1 }, { getOwnPropertyDescriptor() { n++; return undefined; } })); String(n)"
+        ),
+        "0"
+    );
+    assert_eq!(
+        text(
+            "let n = 0; Object.assign({}, new Proxy({ a: 1 }, { getOwnPropertyDescriptor(t, k) { n++; return Reflect.getOwnPropertyDescriptor(t, k); } })); String(n)"
+        ),
+        "1"
+    );
+    assert_eq!(
+        text("const o = new String('abc'); Object.freeze(o); String(Object.isFrozen(o))"),
+        "true"
+    );
+    assert_eq!(
+        text("const a = [1, 2]; Object.freeze(a); String(Object.isFrozen(a)) + ':' + a.length"),
+        "true:2"
+    );
+    assert_eq!(
+        thrown("Object.freeze(new Proxy({ a: 1 }, { defineProperty() { return false; } }))").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("Object.freeze(new Proxy({ a: 1 }, { preventExtensions() { return false; } }))").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "String(Reflect.preventExtensions(new Proxy({}, { preventExtensions() { return false; } })))"
+        ),
+        "false"
+    );
+    assert_eq!(
+        text(
+            "const o = { get a() { Object.defineProperty(this, 'b', { enumerable: false }); return 1; }, b: 2, c: 3 }; Object.values(o).join(',')"
+        ),
+        "1,3"
+    );
+    assert_eq!(
+        thrown("Object.getOwnPropertyDescriptor(new Proxy(Object.freeze({ a: 1 }), { getOwnPropertyDescriptor() { return undefined; } }), 'a')").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("Object.defineProperty(new Proxy({}, { defineProperty() { return true; } }), 'a', { value: 1, configurable: false })").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "const s = Symbol('k'); Object.getOwnPropertyDescriptor(Object.defineProperties({}, { [s]: { value: 4, enumerable: true } }), s).value"
+        ),
+        "4"
+    );
+    assert_eq!(
+        text(
+            "const keys = []; for (const k in new Proxy({ a: 1 }, { ownKeys() { return ['a', Symbol('s')]; } })) keys.push(k); keys.join(',')"
+        ),
+        "a"
+    );
+    assert_eq!(
+        text("JSON.stringify(new Proxy({ a: 1 }, { ownKeys() { return ['a', Symbol('s')]; } }))"),
+        "{\"a\":1}"
+    );
+}
+
+#[test]
 fn array_length_stays_logical_beyond_the_element_store() {
     assert_eq!(
         text("var x = []; x.length = 4294967295; String(x.length)"),

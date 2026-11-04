@@ -44,7 +44,7 @@ impl PropertyDescriptor {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
     Atom(Atom),
     Index(u32),
@@ -135,6 +135,75 @@ impl Vm {
             self.heap.object(object).map(|record| record.kind),
             Ok(Kind::Proxy { .. })
         )
+    }
+
+    /// IsCompatiblePropertyDescriptor: whether `desc` may be applied to an own property `current`,
+    /// or to no property when `current` is `None`, which needs an extensible object.
+    pub(crate) fn is_compatible_descriptor(
+        &mut self,
+        extensible: bool,
+        desc: &PropertyDescriptor,
+        current: Option<&PropertyDescriptor>,
+    ) -> VmResult<bool> {
+        let Some(current) = current else {
+            return Ok(extensible);
+        };
+        if current.configurable != Some(false) {
+            return Ok(true);
+        }
+        if desc.configurable == Some(true) {
+            return Ok(false);
+        }
+        if desc
+            .enumerable
+            .is_some_and(|flag| Some(flag) != current.enumerable)
+        {
+            return Ok(false);
+        }
+        let generic = !desc.is_accessor() && !desc.is_data();
+        if !generic && desc.is_accessor() != current.is_accessor() {
+            return Ok(false);
+        }
+        if current.is_accessor() {
+            let undefined = Value::UNDEFINED;
+            if let Some(get) = desc.get {
+                if !self.same_value(get, current.get.unwrap_or(undefined))? {
+                    return Ok(false);
+                }
+            }
+            if let Some(set) = desc.set {
+                if !self.same_value(set, current.set.unwrap_or(undefined))? {
+                    return Ok(false);
+                }
+            }
+        } else if current.writable == Some(false) {
+            if desc.writable == Some(true) {
+                return Ok(false);
+            }
+            if let Some(value) = desc.value {
+                if !self.same_value(value, current.value.unwrap_or(Value::UNDEFINED))? {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// [[IsExtensible]] for any object. A proxy asks its handler.
+    pub(crate) fn is_extensible_object(&mut self, object: ObjRef) -> VmResult<bool> {
+        if self.is_proxy(object) {
+            return crate::proxy::is_extensible(self, object);
+        }
+        Ok(!self.heap.object(object)?.non_extensible)
+    }
+
+    /// [[PreventExtensions]] for any object. A proxy asks its handler.
+    pub(crate) fn prevent_extensions_object(&mut self, object: ObjRef) -> VmResult<bool> {
+        if self.is_proxy(object) {
+            return crate::proxy::prevent_extensions(self, object);
+        }
+        self.heap.object_mut(object)?.non_extensible = true;
+        Ok(true)
     }
 
     // ------------------------------------------------------------------ conversions
@@ -1181,63 +1250,49 @@ impl Vm {
         Ok(())
     }
 
-    /// Own property keys in specification order: element indices ascending, then named keys in
-    /// insertion order. Each key carries its attribute bits; elements are always default.
-    pub fn own_property_keys(&mut self, target: ObjRef) -> VmResult<Vec<(Key, u8)>> {
+    /// [[OwnPropertyKeys]]: element indices ascending, then the string keys in insertion order,
+    /// then the symbol keys. An array's `length` is its first string key. A proxy's keys come
+    /// from its trap, without any [[GetOwnProperty]] calls.
+    pub fn own_keys(&mut self, target: ObjRef) -> VmResult<Vec<Key>> {
         if self.is_proxy(target) {
-            let mut listed = Vec::new();
-            for key in crate::proxy::own_keys(self, target)? {
-                let enumerable = crate::proxy::get_own_property(self, target, key)?
-                    .is_some_and(|desc| desc.enumerable == Some(true));
-                listed.push((key, if enumerable { ATTR_ENUMERABLE } else { 0 }));
-            }
-            return Ok(listed);
+            return crate::proxy::own_keys(self, target);
         }
         let record = *self.heap.object(target)?;
         let named = self.heap.own_named(&record)?;
         let mut keys = Vec::new();
-        keys.try_reserve_exact(Heap::element_len(&record) as usize + named.len())
+        keys.try_reserve_exact(Heap::element_len(&record) as usize + named.len() + 1)
             .map_err(|_| Exn::OutOfMemory)?;
         for index in 0..Heap::element_len(&record) {
             if self.heap.element(&record, index)?.is_some() {
-                keys.push((Key::Index(index), ATTR_DEFAULT));
+                keys.push(Key::Index(index));
             }
         }
-        // A String wrapper lists its characters as enumerable, read-only indices.
+        // A String wrapper lists its characters as read-only indices.
         if let Some(length) = self.string_wrapper_length(&record)? {
             keys.try_reserve(length).map_err(|_| Exn::OutOfMemory)?;
             for index in 0..length {
-                keys.push((Key::Index(index as u32), ATTR_ENUMERABLE));
+                keys.push(Key::Index(index as u32));
             }
+        }
+        let is_array = record.kind == Kind::Array;
+        if is_array {
+            keys.push(Key::Atom(names::LENGTH));
         }
         keys.extend(
             named
-                .into_iter()
-                .filter(|&(atom, _)| !self.heap.atoms.is_symbol(atom))
-                .map(|(atom, attrs)| (Key::Atom(atom), attrs)),
+                .iter()
+                .filter(|&&(atom, _)| {
+                    !(self.heap.atoms.is_symbol(atom) || is_array && atom == names::LENGTH)
+                })
+                .map(|&(atom, _)| Key::Atom(atom)),
+        );
+        keys.extend(
+            named
+                .iter()
+                .filter(|&&(atom, _)| self.heap.atoms.is_public_symbol(atom))
+                .map(|&(atom, _)| Key::Atom(atom)),
         );
         Ok(keys)
-    }
-
-    /// The symbol keys an object owns, in property order. [[OwnPropertyKeys]] lists them after
-    /// the string keys.
-    pub fn own_symbol_keys(&mut self, target: ObjRef) -> VmResult<Vec<Key>> {
-        if self.is_proxy(target) {
-            let keys = crate::proxy::own_keys(self, target)?;
-            return Ok(keys
-                .into_iter()
-                .filter(
-                    |key| matches!(key, Key::Atom(atom) if self.heap.atoms.is_public_symbol(*atom)),
-                )
-                .collect());
-        }
-        let record = *self.heap.object(target)?;
-        let named = self.heap.own_named(&record)?;
-        Ok(named
-            .into_iter()
-            .filter(|&(atom, _)| self.heap.atoms.is_public_symbol(atom))
-            .map(|(atom, _)| Key::Atom(atom))
-            .collect())
     }
 
     /// The getter and setter stored in an accessor pair. `None` stands for undefined.
@@ -1457,6 +1512,21 @@ impl Vm {
                     Some(atom) => self.heap.own_property(&record, atom).is_some(),
                     None => false,
                 };
+                // A String wrapper's character is a fixed, read-only property, so a definition
+                // is only checked against it.
+                if element.is_none() && !named {
+                    if let Some(unit) = self.string_wrapper_unit(&record, index)? {
+                        let value = self.alloc_string_value(JsStr::from_units(&[unit]))?;
+                        let current = PropertyDescriptor {
+                            value: Some(value),
+                            writable: Some(false),
+                            enumerable: Some(true),
+                            configurable: Some(false),
+                            ..PropertyDescriptor::default()
+                        };
+                        return self.is_compatible_descriptor(false, &desc, Some(&current));
+                    }
+                }
                 if record.non_extensible && element.is_none() && !named {
                     return Ok(false);
                 }
@@ -1473,17 +1543,13 @@ impl Vm {
                 let atom = self
                     .index_atom(index, true)?
                     .ok_or(Exn::Internal("index atom"))?;
-                let mut desc = desc;
                 if let Some(value) = element {
-                    // The element moves to the named property, keeping its current attributes
-                    // for every field the descriptor leaves out.
+                    // The element moves to a named property with the default attributes an
+                    // element has, and the descriptor then applies to it. Moving it first keeps
+                    // the object's extensibility out of a change to a property it already has.
                     self.heap.set_element(target, index, Value::HOLE)?;
-                    if !desc.is_accessor() {
-                        desc.value.get_or_insert(value);
-                        desc.writable.get_or_insert(true);
-                    }
-                    desc.enumerable.get_or_insert(true);
-                    desc.configurable.get_or_insert(true);
+                    self.heap
+                        .add_property_with(target, atom, value, ATTR_DEFAULT)?;
                 }
                 let defined = self.define_named(target, atom, desc)?;
                 if defined && record.kind == Kind::Array {
@@ -1670,8 +1736,9 @@ impl Vm {
                 break;
             };
             let record = *self.heap.object(handle)?;
-            for (key, attrs) in self.own_property_keys(handle)? {
+            for key in self.own_keys(handle)? {
                 let atom = match key {
+                    Key::Atom(atom) if self.heap.atoms.is_symbol(atom) => continue,
                     Key::Atom(atom) => atom,
                     Key::Index(index) => self
                         .index_atom(index, true)?
@@ -1683,7 +1750,9 @@ impl Vm {
                 }
                 seen.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
                 seen.insert(atom, ());
-                if attrs & ATTR_ENUMERABLE == 0 {
+                let enumerable = crate::builtins::own_descriptor(self, handle, key)?
+                    .is_some_and(|desc| desc.enumerable == Some(true));
+                if !enumerable {
                     continue;
                 }
                 let text = match key {

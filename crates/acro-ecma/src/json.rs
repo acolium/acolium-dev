@@ -1,6 +1,6 @@
 //! The JSON object: `JSON.parse` and `JSON.stringify` over the engine's values.
 
-use crate::heap::{ATTR_ENUMERABLE, Kind, names};
+use crate::heap::{Kind, names};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::string::{JsStr, number_to_string};
 use crate::value::{ObjRef, Value};
@@ -35,12 +35,18 @@ fn key_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
 
 /// The own enumerable string-keyed properties of `object`, in property order.
 fn enumerable_keys(vm: &mut Vm, object: ObjRef) -> VmResult<Vec<Key>> {
-    Ok(vm
-        .own_property_keys(object)?
-        .into_iter()
-        .filter(|&(_, attrs)| attrs & ATTR_ENUMERABLE != 0)
-        .map(|(key, _)| key)
-        .collect())
+    let mut keys = Vec::new();
+    for key in vm.own_keys(object)? {
+        if matches!(key, Key::Atom(atom) if vm.heap.atoms.is_symbol(atom)) {
+            continue;
+        }
+        let enumerable = crate::builtins::own_descriptor(vm, object, key)?
+            .is_some_and(|desc| desc.enumerable == Some(true));
+        if enumerable {
+            keys.push(key);
+        }
+    }
+    Ok(keys)
 }
 
 /// LengthOfArrayLike for the array-like `target`, limited to what the element store addresses.

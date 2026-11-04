@@ -2708,47 +2708,39 @@ fn symbol_descriptive_string(vm: &mut Vm, symbol: u32) -> VmResult<Value> {
     vm.alloc_string_value(JsStr::from_units(&units))
 }
 
-/// The keys the integrity levels visit: every own key, and an array's `length`.
-fn integrity_keys(vm: &mut Vm, object: ObjRef) -> VmResult<Vec<Key>> {
-    let mut keys: Vec<Key> = vm
-        .own_property_keys(object)?
-        .into_iter()
-        .map(|(key, _)| key)
-        .collect();
-    keys.extend(vm.own_symbol_keys(object)?);
-    if vm.heap.object(object)?.kind == Kind::Array {
-        keys.push(Key::Atom(names::LENGTH));
-    }
-    Ok(keys)
-}
-
-/// SetIntegrityLevel. Properties become non-configurable, and a frozen object's data properties
-/// read-only. The object becomes non-extensible last, so the properties can still be defined.
+/// SetIntegrityLevel. The object stops extending first. Each own property then becomes
+/// non-configurable, and a frozen object's data properties read-only. A refused definition throws.
 fn set_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<()> {
-    for key in integrity_keys(vm, object)? {
-        let Some(current) = own_descriptor(vm, object, key)? else {
-            continue;
-        };
+    if !vm.prevent_extensions_object(object)? {
+        return Err(vm.throw_error(ErrorKind::Type, "Cannot prevent extensions"));
+    }
+    for key in vm.own_keys(object)? {
         let mut desc = PropertyDescriptor {
             configurable: Some(false),
             ..PropertyDescriptor::default()
         };
-        if frozen && current.is_data() {
-            desc.writable = Some(false);
+        if frozen {
+            let Some(current) = own_descriptor(vm, object, key)? else {
+                continue;
+            };
+            if current.is_data() {
+                desc.writable = Some(false);
+            }
         }
-        vm.define_property(object, key, desc)?;
+        if !vm.define_property(object, key, desc)? {
+            return Err(vm.throw_error(ErrorKind::Type, "Cannot redefine property"));
+        }
     }
-    vm.heap.object_mut(object)?.non_extensible = true;
     Ok(())
 }
 
 /// TestIntegrityLevel: whether `object` is non-extensible and its properties are non-configurable,
 /// and read-only as well for a frozen check.
 fn test_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<bool> {
-    if !vm.heap.object(object)?.non_extensible {
+    if vm.is_extensible_object(object)? {
         return Ok(false);
     }
-    for key in integrity_keys(vm, object)? {
+    for key in vm.own_keys(object)? {
         let Some(current) = own_descriptor(vm, object, key)? else {
             continue;
         };
@@ -3536,8 +3528,10 @@ fn define_properties(vm: &mut Vm, target: ObjRef, props: Value) -> VmResult<()> 
         return Ok(());
     };
     let mut pending: Vec<(Key, PropertyDescriptor)> = Vec::new();
-    for (key, attrs) in vm.own_property_keys(source)? {
-        if attrs & ATTR_ENUMERABLE == 0 {
+    for key in vm.own_keys(source)? {
+        let enumerable =
+            own_descriptor(vm, source, key)?.is_some_and(|desc| desc.enumerable == Some(true));
+        if !enumerable {
             continue;
         }
         let attributes = get_own_key_value(vm, props, key)?;
@@ -3567,28 +3561,40 @@ fn enumerable_pairs(vm: &mut Vm, subject: Value, entries: bool) -> VmResult<Valu
             "Cannot convert undefined or null to object",
         ));
     }
+    let source = to_object_value(vm, subject)?;
+    let source_object = source
+        .as_object()
+        .ok_or(Exn::Internal("enumerable source"))?;
     let array = new_array(vm)?;
     let mut count = 0u32;
-    if let Some(source) = subject.as_object() {
-        for (key, attrs) in vm.own_property_keys(source)? {
-            if attrs & ATTR_ENUMERABLE == 0 {
-                continue;
-            }
-            let value = get_own_key_value(vm, subject, key)?;
-            let item = if entries {
-                let name = key_string_value(vm, key)?;
-                let pair = new_array(vm)?;
-                store_element(vm, pair, 0, name)?;
-                store_element(vm, pair, 1, value)?;
-                Value::object(pair)
-            } else {
-                value
-            };
-            store_element(vm, array, count, item)?;
-            count += 1;
+    for key in vm.own_keys(source_object)? {
+        if is_symbol_key(vm, key) {
+            continue;
         }
+        let enumerable = own_descriptor(vm, source_object, key)?
+            .is_some_and(|desc| desc.enumerable == Some(true));
+        if !enumerable {
+            continue;
+        }
+        let value = get_own_key_value(vm, source, key)?;
+        let item = if entries {
+            let name = key_string_value(vm, key)?;
+            let pair = new_array(vm)?;
+            store_element(vm, pair, 0, name)?;
+            store_element(vm, pair, 1, value)?;
+            Value::object(pair)
+        } else {
+            value
+        };
+        store_element(vm, array, count, item)?;
+        count += 1;
     }
     Ok(Value::object(array))
+}
+
+/// Whether `key` names a symbol, which the string-keyed listings skip.
+fn is_symbol_key(vm: &Vm, key: Key) -> bool {
+    matches!(key, Key::Atom(atom) if vm.heap.atoms.is_symbol(atom))
 }
 
 /// A data descriptor for a property whose attribute bits are `attrs`.
@@ -3753,30 +3759,23 @@ fn own_keys_array(vm: &mut Vm, subject: Value, enumerable_only: bool) -> VmResul
     let array = new_array(vm)?;
     let mut count = 0u32;
     if let Some(target) = subject.as_object() {
-        let record = *vm.heap.object(target)?;
-        // A stored `length` entry (a read-only length) is listed among the named keys instead.
-        let has_length_entry = vm.heap.own_property(&record, names::LENGTH).is_some();
-        let is_array = record.kind == Kind::Array;
-        let mut pending_length = is_array && !enumerable_only && !has_length_entry;
-        for (key, attrs) in vm.own_property_keys(target)? {
-            if enumerable_only && attrs & ATTR_ENUMERABLE == 0 {
+        for key in vm.own_keys(target)? {
+            if is_symbol_key(vm, key) {
                 continue;
             }
-            let named = matches!(key, Key::Atom(_));
+            if enumerable_only {
+                let enumerable = own_descriptor(vm, target, key)?
+                    .is_some_and(|desc| desc.enumerable == Some(true));
+                if !enumerable {
+                    continue;
+                }
+            }
             let text = match key {
                 Key::Index(index) => index.to_string(),
                 Key::Atom(atom) => vm.atom_text(atom),
                 Key::Absent => continue,
             };
-            // An array's virtual `length` follows its indices and precedes its named keys.
-            if pending_length && named {
-                push_key_text(vm, array, &mut count, "length")?;
-                pending_length = false;
-            }
             push_key_text(vm, array, &mut count, &text)?;
-        }
-        if pending_length {
-            push_key_text(vm, array, &mut count, "length")?;
         }
     } else if let Some(string) = subject.as_string() {
         let length = vm.heap.string_len(string)?;
@@ -5258,16 +5257,12 @@ pub fn call_native(
         }
         Native::ReflectOwnKeys => {
             let target = reflect_object(vm, arg(args, 0))?;
-            let keys = own_keys_array(vm, Value::object(target), false)?;
-            let array = keys.as_object().ok_or(Exn::Internal("own keys array"))?;
-            let mut index = Heap::element_len(vm.heap.object(array)?);
-            for key in vm.own_symbol_keys(target)? {
-                if let Key::Atom(atom) = key {
-                    store_element(vm, array, index, Value::symbol(atom.0))?;
-                    index += 1;
-                }
+            let array = new_array(vm)?;
+            for (index, key) in vm.own_keys(target)?.into_iter().enumerate() {
+                let name = key_value(vm, key)?;
+                store_element(vm, array, index as u32, name)?;
             }
-            Ok(keys)
+            Ok(Value::object(array))
         }
         Native::ObjectGetOwnPropertySymbols => {
             let subject = arg(args, 0);
@@ -5280,10 +5275,12 @@ pub fn call_native(
             let array = new_array(vm)?;
             if let Some(object) = subject.as_object() {
                 let mut index = 0;
-                for key in vm.own_symbol_keys(object)? {
+                for key in vm.own_keys(object)? {
                     if let Key::Atom(atom) = key {
-                        store_element(vm, array, index, Value::symbol(atom.0))?;
-                        index += 1;
+                        if vm.heap.atoms.is_symbol(atom) {
+                            store_element(vm, array, index, Value::symbol(atom.0))?;
+                            index += 1;
+                        }
                     }
                 }
             }
@@ -5582,22 +5579,16 @@ pub fn call_native(
         Native::ObjectPreventExtensions => {
             let subject = arg(args, 0);
             if let Some(object) = subject.as_object() {
-                if vm.is_proxy(object) {
-                    if !crate::proxy::prevent_extensions(vm, object)? {
-                        return Err(vm.throw_error(
-                            ErrorKind::Type,
-                            "proxy preventExtensions returned false",
-                        ));
-                    }
-                } else {
-                    vm.heap.object_mut(object)?.non_extensible = true;
+                if !vm.prevent_extensions_object(object)? {
+                    return Err(
+                        vm.throw_error(ErrorKind::Type, "proxy preventExtensions returned false")
+                    );
                 }
             }
             Ok(subject)
         }
         Native::ObjectIsExtensible => Ok(Value::bool(match arg(args, 0).as_object() {
-            Some(object) if vm.is_proxy(object) => crate::proxy::is_extensible(vm, object)?,
-            Some(object) => !vm.heap.object(object)?.non_extensible,
+            Some(object) => vm.is_extensible_object(object)?,
             None => false,
         })),
         Native::ObjectFreeze | Native::ObjectSeal => {
@@ -5616,12 +5607,11 @@ pub fn call_native(
         },
         Native::ReflectPreventExtensions => {
             let target = reflect_object(vm, arg(args, 0))?;
-            vm.heap.object_mut(target)?.non_extensible = true;
-            Ok(Value::bool(true))
+            Ok(Value::bool(vm.prevent_extensions_object(target)?))
         }
         Native::ReflectIsExtensible => {
             let target = reflect_object(vm, arg(args, 0))?;
-            Ok(Value::bool(!vm.heap.object(target)?.non_extensible))
+            Ok(Value::bool(vm.is_extensible_object(target)?))
         }
         Native::SymbolCtor => {
             let description = arg(args, 0);
@@ -5923,17 +5913,19 @@ pub fn call_native(
                     "Cannot convert undefined or null to object",
                 ));
             }
+            let source = to_object_value(vm, subject)?;
+            let source_object = source
+                .as_object()
+                .ok_or(Exn::Internal("descriptor source"))?;
             let proto = Value::object(vm.realm.object_proto);
             let result = vm.heap.alloc_object(proto, Kind::Ordinary)?;
-            if let Some(source) = subject.as_object() {
-                for (key, _) in vm.own_property_keys(source)? {
-                    let Some(desc) = own_descriptor(vm, source, key)? else {
-                        continue;
-                    };
-                    let descriptor = descriptor_object(vm, desc)?;
-                    let name = key_atom(vm, key)?;
-                    vm.heap.add_property(result, name, descriptor)?;
-                }
+            for key in vm.own_keys(source_object)? {
+                let Some(desc) = own_descriptor(vm, source_object, key)? else {
+                    continue;
+                };
+                let descriptor = descriptor_object(vm, desc)?;
+                let name = key_atom(vm, key)?;
+                vm.heap.add_property(result, name, descriptor)?;
             }
             Ok(Value::object(result))
         }
@@ -5949,13 +5941,7 @@ pub fn call_native(
                 let source_object = source.as_object().ok_or(Exn::Internal("assign source"))?;
                 // The string keys come before the symbols, and each key's enumerability is read
                 // when its turn comes.
-                let mut keys: Vec<Key> = vm
-                    .own_property_keys(source_object)?
-                    .into_iter()
-                    .map(|(key, _)| key)
-                    .collect();
-                keys.extend(vm.own_symbol_keys(source_object)?);
-                for key in keys {
+                for key in vm.own_keys(source_object)? {
                     let enumerable = own_descriptor(vm, source_object, key)?
                         .is_some_and(|desc| desc.enumerable == Some(true));
                     if !enumerable {

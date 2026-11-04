@@ -158,31 +158,65 @@ pub(crate) fn delete(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
     }
 }
 
-/// [[OwnPropertyKeys]]: the keys in the order the trap gives them.
+/// [[OwnPropertyKeys]]: the keys the trap gives, checked against the target's keys.
 pub(crate) fn own_keys(vm: &mut Vm, proxy: ObjRef) -> VmResult<Vec<Key>> {
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "ownKeys")? else {
-        return Ok(vm
-            .own_property_keys(target)?
-            .into_iter()
-            .map(|(key, _)| key)
-            .collect());
+        return vm.own_keys(target);
     };
     let list = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
     if list.as_object().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "proxy ownKeys did not return an object"));
     }
     let length = vm.get_by_key(list, Key::Atom(crate::heap::names::LENGTH))?;
-    let length = vm.coerce_number(length)?;
+    let length = vm.coerce_number(length)?.clamp(0.0, f64::from(u32::MAX));
     let mut keys = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let mut index = 0u32;
     while f64::from(index) < length {
         let element = vm.get_by_key(list, Key::Index(index))?;
         if element.as_string().is_none() && element.as_symbol().is_none() {
             return Err(vm.throw_error(ErrorKind::Type, "proxy ownKeys entry is not a key"));
         }
-        keys.push(vm.property_key(element, true)?);
+        let key = vm.property_key(element, true)?;
+        if !seen.insert(key) {
+            return Err(vm.throw_error(ErrorKind::Type, "proxy ownKeys lists a key twice"));
+        }
+        keys.push(key);
         index += 1;
+    }
+    let extensible = vm.is_extensible_object(target)?;
+    let mut nonconfigurable = Vec::new();
+    let mut configurable = Vec::new();
+    for key in vm.own_keys(target)? {
+        let fixed =
+            own_descriptor(vm, target, key)?.is_some_and(|desc| desc.configurable == Some(false));
+        if fixed {
+            nonconfigurable.push(key);
+        } else {
+            configurable.push(key);
+        }
+    }
+    if extensible && nonconfigurable.is_empty() {
+        return Ok(keys);
+    }
+    let mut unchecked: std::collections::HashSet<Key> = keys.iter().copied().collect();
+    for key in nonconfigurable {
+        if !unchecked.remove(&key) {
+            return Err(vm.throw_error(ErrorKind::Type, "proxy ownKeys hides a fixed property"));
+        }
+    }
+    if extensible {
+        return Ok(keys);
+    }
+    for key in configurable {
+        unchecked.remove(&key);
+    }
+    if !unchecked.is_empty() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "proxy ownKeys adds a key to a non-extensible target",
+        ));
     }
     Ok(keys)
 }
@@ -203,7 +237,23 @@ pub(crate) fn get_own_property(
         Value::object(handler),
         &[Value::object(target), key_value],
     )?;
+    let target_desc = own_descriptor(vm, target, key)?;
     if result.is_undefined() {
+        let Some(current) = target_desc else {
+            return Ok(None);
+        };
+        if current.configurable == Some(false) {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "proxy getOwnPropertyDescriptor hides a fixed property",
+            ));
+        }
+        if !vm.is_extensible_object(target)? {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "proxy getOwnPropertyDescriptor hides a property of a non-extensible target",
+            ));
+        }
         return Ok(None);
     }
     if result.as_object().is_none() {
@@ -222,6 +272,27 @@ pub(crate) fn get_own_property(
     }
     desc.enumerable.get_or_insert(false);
     desc.configurable.get_or_insert(false);
+    let extensible = vm.is_extensible_object(target)?;
+    if !vm.is_compatible_descriptor(extensible, &desc, target_desc.as_ref())? {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "proxy getOwnPropertyDescriptor reports an incompatible descriptor",
+        ));
+    }
+    if desc.configurable == Some(false) {
+        let fixed_writable = target_desc.is_some_and(|current| {
+            current.is_data()
+                && current.configurable == Some(false)
+                && current.writable == Some(true)
+        });
+        let reported_fixed = target_desc.is_some_and(|current| current.configurable == Some(false));
+        if !reported_fixed || (desc.writable == Some(false) && fixed_writable) {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "proxy getOwnPropertyDescriptor reports a fixed property the target lacks",
+            ));
+        }
+    }
     Ok(Some(desc))
 }
 
@@ -233,19 +304,63 @@ pub(crate) fn define_property(
     desc: PropertyDescriptor,
 ) -> VmResult<bool> {
     let (target, handler) = parts(vm, proxy)?;
-    match trap(vm, handler, "defineProperty")? {
-        Some(method) => {
-            let key = key_value(vm, key)?;
-            let descriptor = descriptor_object(vm, desc)?;
-            let result = vm.call_value(
-                method,
-                Value::object(handler),
-                &[Value::object(target), key, descriptor],
-            )?;
-            vm.to_boolean(result)
-        }
-        None => vm.define_property(target, key, desc),
+    let Some(method) = trap(vm, handler, "defineProperty")? else {
+        return vm.define_property(target, key, desc);
+    };
+    let key_arg = key_value(vm, key)?;
+    let descriptor = descriptor_object(vm, desc)?;
+    let result = vm.call_value(
+        method,
+        Value::object(handler),
+        &[Value::object(target), key_arg, descriptor],
+    )?;
+    if !vm.to_boolean(result)? {
+        return Ok(false);
     }
+    let target_desc = own_descriptor(vm, target, key)?;
+    let setting_fixed = desc.configurable == Some(false);
+    match target_desc {
+        None => {
+            if !vm.is_extensible_object(target)? {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "proxy defineProperty adds a property to a non-extensible target",
+                ));
+            }
+            if setting_fixed {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "proxy defineProperty reports a fixed property the target lacks",
+                ));
+            }
+        }
+        Some(current) => {
+            let extensible = vm.is_extensible_object(target)?;
+            if !vm.is_compatible_descriptor(extensible, &desc, Some(&current))? {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "proxy defineProperty is incompatible with the target property",
+                ));
+            }
+            if setting_fixed && current.configurable == Some(true) {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "proxy defineProperty fixes a property the target leaves configurable",
+                ));
+            }
+            if current.is_data()
+                && current.configurable == Some(false)
+                && current.writable == Some(true)
+                && desc.writable == Some(false)
+            {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "proxy defineProperty makes a writable fixed property read-only",
+                ));
+            }
+        }
+    }
+    Ok(true)
 }
 
 /// [[GetPrototypeOf]].
@@ -305,7 +420,7 @@ pub(crate) fn is_extensible(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
             let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
             vm.to_boolean(result)
         }
-        None => Ok(!vm.heap.object(target)?.non_extensible),
+        None => vm.is_extensible_object(target),
     }
 }
 
@@ -317,10 +432,7 @@ pub(crate) fn prevent_extensions(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
             let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
             vm.to_boolean(result)
         }
-        None => {
-            vm.heap.object_mut(target)?.non_extensible = true;
-            Ok(true)
-        }
+        None => vm.prevent_extensions_object(target),
     }
 }
 
