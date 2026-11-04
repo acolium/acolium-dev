@@ -1714,6 +1714,26 @@ impl Heap {
                         &mut string_live,
                     );
                 }
+                Kind::TypedArray { buffer, .. } => {
+                    mark(
+                        Value::object(ObjRef(buffer)),
+                        &mut stack,
+                        &mut object_live,
+                        &mut string_live,
+                    );
+                }
+                Kind::Proxy { target, handler } => {
+                    for part in [target, handler] {
+                        if part != NO_OBJECT {
+                            mark(
+                                Value::object(ObjRef(part)),
+                                &mut stack,
+                                &mut object_live,
+                                &mut string_live,
+                            );
+                        }
+                    }
+                }
                 _ => {}
             }
             let start = object.slots as usize;
@@ -1819,6 +1839,14 @@ impl Heap {
                 },
                 Kind::Bound { data } => Kind::Bound {
                     data: forward_object(data),
+                },
+                Kind::TypedArray { element, buffer } => Kind::TypedArray {
+                    element,
+                    buffer: forward_object(buffer),
+                },
+                Kind::Proxy { target, handler } => Kind::Proxy {
+                    target: forward_object(target),
+                    handler: forward_object(handler),
                 },
                 Kind::Wrapper { .. } => Kind::wrapper(
                     object
