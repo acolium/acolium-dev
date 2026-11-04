@@ -286,6 +286,7 @@ test/built-ins/Array/prototype/concat/S15.4.4.4_A3_T1.js
 test/built-ins/Array/prototype/concat/S15.4.4.4_A3_T2.js
 test/built-ins/Array/prototype/concat/S15.4.4.4_A3_T3.js
 test/built-ins/Array/prototype/concat/arg-length-exceeding-integer-limit.js
+test/built-ins/Array/prototype/concat/arg-length-near-integer-limit.js
 test/built-ins/Array/prototype/concat/call-with-boolean.js
 test/built-ins/Array/prototype/concat/create-ctor-non-object.js
 test/built-ins/Array/prototype/concat/create-ctor-poisoned.js
@@ -324,6 +325,7 @@ test/built-ins/Array/prototype/copyWithin/coerced-values-start-change-target.js
 test/built-ins/Array/prototype/copyWithin/coerced-values-start.js
 test/built-ins/Array/prototype/copyWithin/coerced-values-target.js
 test/built-ins/Array/prototype/copyWithin/fill-holes.js
+test/built-ins/Array/prototype/copyWithin/length-near-integer-limit.js
 test/built-ins/Array/prototype/copyWithin/length.js
 test/built-ins/Array/prototype/copyWithin/name.js
 test/built-ins/Array/prototype/copyWithin/negative-end.js
@@ -401,6 +403,7 @@ test/built-ins/Array/prototype/every/15.4.4.16-3-10.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-11.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-12.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-13.js
+test/built-ins/Array/prototype/every/15.4.4.16-3-14.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-15.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-16.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-17.js
@@ -413,11 +416,13 @@ test/built-ins/Array/prototype/every/15.4.4.16-3-22.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-23.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-24.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-25.js
+test/built-ins/Array/prototype/every/15.4.4.16-3-29.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-3.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-4.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-5.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-6.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-7.js
+test/built-ins/Array/prototype/every/15.4.4.16-3-8.js
 test/built-ins/Array/prototype/every/15.4.4.16-3-9.js
 test/built-ins/Array/prototype/every/15.4.4.16-4-1.js
 test/built-ins/Array/prototype/every/15.4.4.16-4-10.js
@@ -581,6 +586,7 @@ test/built-ins/Array/prototype/fill/fill-values-custom-start-and-end.js
 test/built-ins/Array/prototype/fill/fill-values-relative-end.js
 test/built-ins/Array/prototype/fill/fill-values-relative-start.js
 test/built-ins/Array/prototype/fill/fill-values.js
+test/built-ins/Array/prototype/fill/length-near-integer-limit.js
 test/built-ins/Array/prototype/fill/length.js
 test/built-ins/Array/prototype/fill/name.js
 test/built-ins/Array/prototype/fill/not-a-constructor.js
@@ -871,6 +877,7 @@ test/built-ins/Array/prototype/findIndex/return-negative-one-if-predicate-return
 test/built-ins/Array/prototype/findLast/array-altered-during-loop.js
 test/built-ins/Array/prototype/findLast/call-with-boolean.js
 test/built-ins/Array/prototype/findLast/length.js
+test/built-ins/Array/prototype/findLast/maximum-index.js
 test/built-ins/Array/prototype/findLast/name.js
 test/built-ins/Array/prototype/findLast/not-a-constructor.js
 test/built-ins/Array/prototype/findLast/predicate-call-parameters.js
@@ -890,6 +897,7 @@ test/built-ins/Array/prototype/findLast/return-undefined-if-predicate-returns-fa
 test/built-ins/Array/prototype/findLastIndex/array-altered-during-loop.js
 test/built-ins/Array/prototype/findLastIndex/call-with-boolean.js
 test/built-ins/Array/prototype/findLastIndex/length.js
+test/built-ins/Array/prototype/findLastIndex/maximum-index.js
 test/built-ins/Array/prototype/findLastIndex/name.js
 test/built-ins/Array/prototype/findLastIndex/not-a-constructor.js
 test/built-ins/Array/prototype/findLastIndex/predicate-call-parameters.js
@@ -1195,6 +1203,7 @@ test/built-ins/Array/prototype/indexOf/15.4.4.14-3-10.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-11.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-12.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-13.js
+test/built-ins/Array/prototype/indexOf/15.4.4.14-3-14.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-15.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-16.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-17.js
@@ -1207,11 +1216,14 @@ test/built-ins/Array/prototype/indexOf/15.4.4.14-3-22.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-23.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-24.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-25.js
+test/built-ins/Array/prototype/indexOf/15.4.4.14-3-28.js
+test/built-ins/Array/prototype/indexOf/15.4.4.14-3-29.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-3.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-4.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-5.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-6.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-7.js
+test/built-ins/Array/prototype/indexOf/15.4.4.14-3-8.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-3-9.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-4-1.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-4-10.js
@@ -1342,6 +1354,7 @@ test/built-ins/Array/prototype/indexOf/15.4.4.14-9-b-iii-2.js
 test/built-ins/Array/prototype/indexOf/call-with-boolean.js
 test/built-ins/Array/prototype/indexOf/calls-only-has-on-prototype-after-length-zeroed.js
 test/built-ins/Array/prototype/indexOf/fromindex-zero-conversion.js
+test/built-ins/Array/prototype/indexOf/length-near-integer-limit.js
 test/built-ins/Array/prototype/indexOf/length-zero-returns-minus-one.js
 test/built-ins/Array/prototype/indexOf/length.js
 test/built-ins/Array/prototype/indexOf/name.js
@@ -1427,6 +1440,7 @@ test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-3-22.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-3-23.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-3-24.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-3-25.js
+test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-3-28.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-3-3.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-3-4.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-3-5.js
@@ -1564,6 +1578,7 @@ test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-9-2.js
 test/built-ins/Array/prototype/lastIndexOf/call-with-boolean.js
 test/built-ins/Array/prototype/lastIndexOf/calls-only-has-on-prototype-after-length-zeroed.js
 test/built-ins/Array/prototype/lastIndexOf/fromindex-zero-conversion.js
+test/built-ins/Array/prototype/lastIndexOf/length-near-integer-limit.js
 test/built-ins/Array/prototype/lastIndexOf/length-zero-returns-minus-one.js
 test/built-ins/Array/prototype/lastIndexOf/length.js
 test/built-ins/Array/prototype/lastIndexOf/name.js
@@ -1784,12 +1799,17 @@ test/built-ins/Array/prototype/methods-called-as-functions.js
 test/built-ins/Array/prototype/pop/S15.4.4.6_A1.1_T1.js
 test/built-ins/Array/prototype/pop/S15.4.4.6_A1.2_T1.js
 test/built-ins/Array/prototype/pop/S15.4.4.6_A2_T1.js
+test/built-ins/Array/prototype/pop/S15.4.4.6_A2_T2.js
 test/built-ins/Array/prototype/pop/S15.4.4.6_A2_T3.js
 test/built-ins/Array/prototype/pop/S15.4.4.6_A2_T4.js
+test/built-ins/Array/prototype/pop/S15.4.4.6_A3_T1.js
+test/built-ins/Array/prototype/pop/S15.4.4.6_A3_T2.js
 test/built-ins/Array/prototype/pop/S15.4.4.6_A3_T3.js
 test/built-ins/Array/prototype/pop/S15.4.4.6_A4_T1.js
 test/built-ins/Array/prototype/pop/S15.4.4.6_A4_T2.js
 test/built-ins/Array/prototype/pop/call-with-boolean.js
+test/built-ins/Array/prototype/pop/clamps-to-integer-limit.js
+test/built-ins/Array/prototype/pop/length-near-integer-limit.js
 test/built-ins/Array/prototype/pop/length.js
 test/built-ins/Array/prototype/pop/name.js
 test/built-ins/Array/prototype/pop/not-a-constructor.js
@@ -1806,9 +1826,14 @@ test/built-ins/Array/prototype/push/S15.4.4.7_A1_T2.js
 test/built-ins/Array/prototype/push/S15.4.4.7_A2_T1.js
 test/built-ins/Array/prototype/push/S15.4.4.7_A2_T2.js
 test/built-ins/Array/prototype/push/S15.4.4.7_A2_T3.js
+test/built-ins/Array/prototype/push/S15.4.4.7_A4_T1.js
+test/built-ins/Array/prototype/push/S15.4.4.7_A4_T2.js
 test/built-ins/Array/prototype/push/S15.4.4.7_A4_T3.js
 test/built-ins/Array/prototype/push/S15.4.4.7_A5_T1.js
 test/built-ins/Array/prototype/push/call-with-boolean.js
+test/built-ins/Array/prototype/push/clamps-to-integer-limit.js
+test/built-ins/Array/prototype/push/length-near-integer-limit-set-failure.js
+test/built-ins/Array/prototype/push/length-near-integer-limit.js
 test/built-ins/Array/prototype/push/length.js
 test/built-ins/Array/prototype/push/name.js
 test/built-ins/Array/prototype/push/not-a-constructor.js
@@ -2326,6 +2351,7 @@ test/built-ins/Array/prototype/reduceRight/15.4.4.22-9-c-ii-7.js
 test/built-ins/Array/prototype/reduceRight/15.4.4.22-9-c-ii-8.js
 test/built-ins/Array/prototype/reduceRight/15.4.4.22-9-c-ii-9.js
 test/built-ins/Array/prototype/reduceRight/call-with-boolean.js
+test/built-ins/Array/prototype/reduceRight/length-near-integer-limit.js
 test/built-ins/Array/prototype/reduceRight/length.js
 test/built-ins/Array/prototype/reduceRight/name.js
 test/built-ins/Array/prototype/reduceRight/not-a-constructor.js
@@ -2341,6 +2367,7 @@ test/built-ins/Array/prototype/reverse/S15.4.4.8_A4_T2.js
 test/built-ins/Array/prototype/reverse/array-has-one-entry.js
 test/built-ins/Array/prototype/reverse/call-with-boolean.js
 test/built-ins/Array/prototype/reverse/get_if_present_with_delete.js
+test/built-ins/Array/prototype/reverse/length-exceeding-integer-limit-with-object.js
 test/built-ins/Array/prototype/reverse/length.js
 test/built-ins/Array/prototype/reverse/name.js
 test/built-ins/Array/prototype/reverse/not-a-constructor.js
@@ -2422,6 +2449,8 @@ test/built-ins/Array/prototype/slice/create-species-null.js
 test/built-ins/Array/prototype/slice/create-species-poisoned.js
 test/built-ins/Array/prototype/slice/create-species-undef.js
 test/built-ins/Array/prototype/slice/create-species.js
+test/built-ins/Array/prototype/slice/length-exceeding-integer-limit-proxied-array.js
+test/built-ins/Array/prototype/slice/length-exceeding-integer-limit.js
 test/built-ins/Array/prototype/slice/length.js
 test/built-ins/Array/prototype/slice/name.js
 test/built-ins/Array/prototype/slice/not-a-constructor.js
@@ -2466,6 +2495,7 @@ test/built-ins/Array/prototype/some/15.4.4.17-3-10.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-11.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-12.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-13.js
+test/built-ins/Array/prototype/some/15.4.4.17-3-14.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-15.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-16.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-17.js
@@ -2478,11 +2508,14 @@ test/built-ins/Array/prototype/some/15.4.4.17-3-22.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-23.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-24.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-25.js
+test/built-ins/Array/prototype/some/15.4.4.17-3-28.js
+test/built-ins/Array/prototype/some/15.4.4.17-3-29.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-3.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-4.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-5.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-6.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-7.js
+test/built-ins/Array/prototype/some/15.4.4.17-3-8.js
 test/built-ins/Array/prototype/some/15.4.4.17-3-9.js
 test/built-ins/Array/prototype/some/15.4.4.17-4-1.js
 test/built-ins/Array/prototype/some/15.4.4.17-4-10.js
@@ -2729,6 +2762,7 @@ test/built-ins/Array/prototype/splice/S15.4.4.12_A2_T1.js
 test/built-ins/Array/prototype/splice/S15.4.4.12_A2_T2.js
 test/built-ins/Array/prototype/splice/S15.4.4.12_A2_T3.js
 test/built-ins/Array/prototype/splice/S15.4.4.12_A2_T4.js
+test/built-ins/Array/prototype/splice/S15.4.4.12_A3_T1.js
 test/built-ins/Array/prototype/splice/S15.4.4.12_A3_T3.js
 test/built-ins/Array/prototype/splice/S15.4.4.12_A4_T1.js
 test/built-ins/Array/prototype/splice/S15.4.4.12_A4_T2.js
@@ -2738,6 +2772,7 @@ test/built-ins/Array/prototype/splice/S15.4.4.12_A6.1_T2.js
 test/built-ins/Array/prototype/splice/S15.4.4.12_A6.1_T3.js
 test/built-ins/Array/prototype/splice/call-with-boolean.js
 test/built-ins/Array/prototype/splice/called_with_one_argument.js
+test/built-ins/Array/prototype/splice/clamps-length-to-integer-limit.js
 test/built-ins/Array/prototype/splice/create-ctor-non-object.js
 test/built-ins/Array/prototype/splice/create-ctor-poisoned.js
 test/built-ins/Array/prototype/splice/create-non-array-invalid-len.js
@@ -2745,6 +2780,7 @@ test/built-ins/Array/prototype/splice/create-non-array.js
 test/built-ins/Array/prototype/splice/create-proxy.js
 test/built-ins/Array/prototype/splice/create-revoked-proxy.js
 test/built-ins/Array/prototype/splice/create-species-abrupt.js
+test/built-ins/Array/prototype/splice/create-species-length-exceeding-integer-limit.js
 test/built-ins/Array/prototype/splice/create-species-neg-zero.js
 test/built-ins/Array/prototype/splice/create-species-non-ctor.js
 test/built-ins/Array/prototype/splice/create-species-null.js
@@ -2752,6 +2788,9 @@ test/built-ins/Array/prototype/splice/create-species-poisoned.js
 test/built-ins/Array/prototype/splice/create-species-undef-invalid-len.js
 test/built-ins/Array/prototype/splice/create-species-undef.js
 test/built-ins/Array/prototype/splice/create-species.js
+test/built-ins/Array/prototype/splice/length-and-deleteCount-exceeding-integer-limit.js
+test/built-ins/Array/prototype/splice/length-exceeding-integer-limit-shrink-array.js
+test/built-ins/Array/prototype/splice/length-near-integer-limit-grow-array.js
 test/built-ins/Array/prototype/splice/length.js
 test/built-ins/Array/prototype/splice/name.js
 test/built-ins/Array/prototype/splice/not-a-constructor.js
@@ -2852,6 +2891,8 @@ test/built-ins/Array/prototype/unshift/S15.4.4.13_A3_T2.js
 test/built-ins/Array/prototype/unshift/S15.4.4.13_A4_T1.js
 test/built-ins/Array/prototype/unshift/S15.4.4.13_A4_T2.js
 test/built-ins/Array/prototype/unshift/call-with-boolean.js
+test/built-ins/Array/prototype/unshift/clamps-to-integer-limit.js
+test/built-ins/Array/prototype/unshift/length-near-integer-limit.js
 test/built-ins/Array/prototype/unshift/length.js
 test/built-ins/Array/prototype/unshift/name.js
 test/built-ins/Array/prototype/unshift/not-a-constructor.js

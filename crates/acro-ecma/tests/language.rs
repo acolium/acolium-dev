@@ -1629,6 +1629,32 @@ fn arrow_parameters_take_rest_defaults_and_patterns() {
 }
 
 #[test]
+fn generic_array_methods_take_lengths_past_u32() {
+    assert_eq!(
+        text(
+            "var accessed = false; var obj = { 0: 9, length: Infinity }; var r = Array.prototype.every.call(obj, function (v) { accessed = true; return v > 10; }); String(r) + '|' + String(accessed)"
+        ),
+        "false|true"
+    );
+    assert_eq!(
+        text(
+            "var al = { '9007199254740989': 'a', '9007199254740991': 'c', length: 2 ** 53 - 2 }; Array.prototype.push.call(al, 'new'); String(al.length) + '|' + al['9007199254740990']"
+        ),
+        "9007199254740991|new"
+    );
+    assert_eq!(
+        text(
+            "var e = ''; try { Array.prototype.toReversed.call({ length: 2 ** 32 }); } catch (x) { e = x.name; } e"
+        ),
+        "RangeError"
+    );
+    assert_eq!(
+        text("String(Array.prototype.indexOf.call({ 0: true, length: Infinity }, true))"),
+        "0"
+    );
+}
+
+#[test]
 fn array_flat_from_and_copy_methods() {
     assert_eq!(text("[1, [2, [3, [4]]]].flat().join('|')"), "1|2|3,4");
     assert_eq!(text("[1, [2, [3, [4]]]].flat(Infinity).join()"), "1,2,3,4");

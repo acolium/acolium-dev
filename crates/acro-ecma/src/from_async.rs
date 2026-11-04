@@ -178,7 +178,7 @@ fn step(vm: &mut Vm, state: ObjRef) -> VmResult<()> {
         let length = number(vm, state, LENGTH)?;
         if index >= length {
             let result = entry(vm, state, RESULT)?;
-            set_length(vm, result, index as u32)?;
+            set_length(vm, result, index as u64)?;
             return resolve(vm, state, result);
         }
         let array_like = entry(vm, state, ARRAY_LIKE)?;
@@ -220,7 +220,7 @@ fn resume(vm: &mut Vm, state: ObjRef, value: Value) -> VmResult<()> {
         if vm.to_boolean(done)? {
             let result = entry(vm, state, RESULT)?;
             let index = number(vm, state, INDEX)?;
-            set_length(vm, result, index as u32)?;
+            set_length(vm, result, index as u64)?;
             return resolve(vm, state, result);
         }
         let value_name = vm.heap.intern_str("value")?;
@@ -260,7 +260,7 @@ fn accept(vm: &mut Vm, state: ObjRef, item: Value, mapped_stage: f64) -> VmResul
 fn store(vm: &mut Vm, state: ObjRef, value: Value) -> VmResult<()> {
     let result = entry(vm, state, RESULT)?;
     let index = number(vm, state, INDEX)?;
-    if let Err(error) = create_data_index(vm, result, index as u32, value) {
+    if let Err(error) = create_data_index(vm, result, index as u64, value) {
         return fail_and_close(vm, state, error);
     }
     set_entry(vm, state, INDEX, Value::number(index + 1.0))?;
