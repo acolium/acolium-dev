@@ -425,9 +425,15 @@ pub(crate) enum Native {
     ArrayBufferResize,
     ArrayBufferTransfer,
     ArrayBufferTransferToFixedLength,
+    AggregateErrorCtor,
+    WeakRefCtor,
+    WeakRefDeref,
+    FinalizationRegistryCtor,
+    FinalizationRegistryRegister,
+    FinalizationRegistryUnregister,
 }
 
-const ALL: [Native; 412] = [
+const ALL: [Native; 418] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -840,6 +846,12 @@ const ALL: [Native; 412] = [
     Native::ArrayBufferResize,
     Native::ArrayBufferTransfer,
     Native::ArrayBufferTransferToFixedLength,
+    Native::AggregateErrorCtor,
+    Native::WeakRefCtor,
+    Native::WeakRefDeref,
+    Native::FinalizationRegistryCtor,
+    Native::FinalizationRegistryRegister,
+    Native::FinalizationRegistryUnregister,
 ];
 
 const _: () = {
@@ -999,6 +1011,11 @@ fn native_length(native: Native) -> u8 {
         | Native::WeakSetDelete
         | Native::SetAdd
         | Native::WeakSetAdd => 1,
+        Native::WeakRefDeref => 0,
+        Native::AggregateErrorCtor | Native::FinalizationRegistryRegister => 2,
+        Native::WeakRefCtor
+        | Native::FinalizationRegistryCtor
+        | Native::FinalizationRegistryUnregister => 1,
         Native::MapSet | Native::WeakMapSet => 2,
         Native::DateCtor | Native::DateUtc => 7,
         Native::Noop
@@ -1460,6 +1477,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let syntax_error_proto = b.object(error_proto)?;
     let eval_error_proto = b.object(error_proto)?;
     let uri_error_proto = b.object(error_proto)?;
+    let aggregate_error_proto = b.object(error_proto)?;
     let number_proto = b.heap.alloc_object(
         Value::object(object_proto),
         Kind::wrapper(Value::number(0.0)),
@@ -1951,6 +1969,11 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         ("SyntaxError", Native::SyntaxErrorCtor, syntax_error_proto),
         ("EvalError", Native::EvalErrorCtor, eval_error_proto),
         ("URIError", Native::URIErrorCtor, uri_error_proto),
+        (
+            "AggregateError",
+            Native::AggregateErrorCtor,
+            aggregate_error_proto,
+        ),
     ] {
         let constructor = b.constructor(global, name, id, proto)?;
         // Each native error constructor inherits from %Error%, which is registered first.
@@ -2030,6 +2053,36 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let tag = b.string("WeakSet")?;
     b.heap
         .add_property_with(weak_set_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    let weak_ref_proto = b.object(object_proto)?;
+    b.constructor(global, "WeakRef", Native::WeakRefCtor, weak_ref_proto)?;
+    b.method(weak_ref_proto, "deref", Native::WeakRefDeref)?;
+    let tag = b.string("WeakRef")?;
+    b.heap
+        .add_property_with(weak_ref_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    let finalization_registry_proto = b.object(object_proto)?;
+    b.constructor(
+        global,
+        "FinalizationRegistry",
+        Native::FinalizationRegistryCtor,
+        finalization_registry_proto,
+    )?;
+    b.method(
+        finalization_registry_proto,
+        "register",
+        Native::FinalizationRegistryRegister,
+    )?;
+    b.method(
+        finalization_registry_proto,
+        "unregister",
+        Native::FinalizationRegistryUnregister,
+    )?;
+    let tag = b.string("FinalizationRegistry")?;
+    b.heap.add_property_with(
+        finalization_registry_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
     let map_iterator_proto = b.object(iterator_proto)?;
     b.method(map_iterator_proto, "next", Native::MapIteratorNext)?;
     let tag = b.string("Map Iterator")?;
@@ -2481,6 +2534,9 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         syntax_error_proto,
         eval_error_proto,
         uri_error_proto,
+        aggregate_error_proto,
+        weak_ref_proto,
+        finalization_registry_proto,
         number_proto,
         boolean_proto,
         symbol_proto,
@@ -4808,6 +4864,9 @@ fn is_constructible(native: Native) -> bool {
     matches!(
         native,
         Native::ObjectCtor
+            | Native::AggregateErrorCtor
+            | Native::WeakRefCtor
+            | Native::FinalizationRegistryCtor
             | Native::StringCtor
             | Native::NumberCtor
             | Native::BooleanCtor
@@ -6744,6 +6803,30 @@ fn dispatch_native(
         }
         Native::SetCtor => {
             crate::collections::construct(vm, args, construct, crate::collections::SET)
+        }
+        Native::WeakRefCtor => crate::weak_refs::weak_ref_construct(vm, args, construct),
+        Native::WeakRefDeref => crate::weak_refs::weak_ref_deref(vm, this),
+        Native::FinalizationRegistryCtor => {
+            crate::weak_refs::registry_construct(vm, args, construct)
+        }
+        Native::FinalizationRegistryRegister => crate::weak_refs::registry_register(vm, this, args),
+        Native::FinalizationRegistryUnregister => {
+            crate::weak_refs::registry_unregister(vm, this, args)
+        }
+        Native::AggregateErrorCtor => {
+            let proto = vm.realm.aggregate_error_proto;
+            let error = create_error(vm, proto, arg(args, 1))?;
+            let errors = crate::weak_refs::aggregate_errors(vm, arg(args, 0))?;
+            if let Some(object) = error.as_object() {
+                let key = vm.heap.intern_str("errors")?;
+                vm.heap.add_property_with(
+                    object,
+                    key,
+                    errors,
+                    ATTR_WRITABLE | ATTR_CONFIGURABLE,
+                )?;
+            }
+            Ok(error)
         }
         Native::WeakMapCtor => {
             crate::collections::construct(vm, args, construct, crate::collections::WEAK_MAP)

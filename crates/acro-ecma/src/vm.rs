@@ -161,6 +161,9 @@ pub struct Realm {
     pub syntax_error_proto: ObjRef,
     pub eval_error_proto: ObjRef,
     pub uri_error_proto: ObjRef,
+    pub aggregate_error_proto: ObjRef,
+    pub weak_ref_proto: ObjRef,
+    pub finalization_registry_proto: ObjRef,
     pub number_proto: ObjRef,
     pub boolean_proto: ObjRef,
     pub symbol_proto: ObjRef,
@@ -208,6 +211,7 @@ impl Realm {
             &mut self.syntax_error_proto,
             &mut self.eval_error_proto,
             &mut self.uri_error_proto,
+            &mut self.aggregate_error_proto,
             &mut self.number_proto,
             &mut self.boolean_proto,
             &mut self.symbol_proto,
@@ -231,6 +235,8 @@ impl Realm {
             &mut self.bigint_proto,
             &mut self.array_buffer_proto,
             &mut self.typed_array_proto,
+            &mut self.weak_ref_proto,
+            &mut self.finalization_registry_proto,
         ];
         handles.extend(self.typed_protos.iter_mut());
         handles.extend(self.typed_ctors.iter_mut());
@@ -2272,7 +2278,7 @@ impl Vm {
 
     /// Starts a call. Script callees get a new frame and `None`; natives complete immediately.
     /// The values of an array, with holes read as undefined.
-    fn array_values(&self, array: Value) -> VmResult<Vec<Value>> {
+    pub(crate) fn array_values(&self, array: Value) -> VmResult<Vec<Value>> {
         let object = array.as_object().ok_or(Exn::Internal("argument array"))?;
         let record = *self.heap.object(object)?;
         let length = Heap::element_len(&record);

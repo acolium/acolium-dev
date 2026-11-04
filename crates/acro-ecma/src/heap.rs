@@ -94,6 +94,10 @@ pub mod names {
     pub const TA_LENGTH: Atom = Atom(35);
     /// The home object of a method, which the `super` forms of its body search from.
     pub const HOME_OBJECT: Atom = Atom(36);
+    /// The target a WeakRef holds.
+    pub const WEAK_REF_TARGET: Atom = Atom(37);
+    /// The flat array of target, held value and token triples a FinalizationRegistry holds.
+    pub const REGISTRY_CELLS: Atom = Atom(38);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,7 +177,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..17 {
+        for _ in 0..19 {
             let _ = table.new_private_symbol(usize::MAX);
         }
         table

@@ -36,6 +36,7 @@ mod typed_array_methods;
 mod uri;
 mod value;
 mod vm;
+mod weak_refs;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

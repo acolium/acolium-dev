@@ -4472,3 +4472,26 @@ fn built_in_constructors_follow_new_target_and_iterator_tags_fall_back() {
         Completion::String("[object Array Iterator] | [object Object] | [object Iterator]".into())
     );
 }
+
+#[test]
+fn weak_references_and_aggregate_errors_are_built_in() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var o = {}; var r = new WeakRef(o); var f = new FinalizationRegistry(function () {}); f.register(o, 1, o); [r.deref() === o, f.unregister(o), f.unregister(o), Object.prototype.toString.call(r)].join(',')")
+            .expect("WeakRef and FinalizationRegistry"),
+        Completion::String("true,true,false,[object WeakRef]".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var e = new AggregateError([1, 2], 'm'); [e.name, e.message, e.errors.length, e.errors[1], e instanceof Error].join(',')")
+            .expect("AggregateError"),
+        Completion::String("AggregateError,m,2,2,true".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("try { new WeakRef(1); 'no' } catch (e) { e.name }")
+            .expect("WeakRef target check"),
+        Completion::String("TypeError".into())
+    );
+}

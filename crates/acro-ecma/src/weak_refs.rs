@@ -1,0 +1,162 @@
+//! WeakRef and FinalizationRegistry. A target is held strongly and no cleanup callback ever runs,
+//! so a script cannot observe the difference from a registry whose targets are never collected.
+//! A WeakRef's target lives in its private `WEAK_REF_TARGET` slot. A registry's cells live in its
+//! private `REGISTRY_CELLS` slot as a flat array of target, held value and token triples.
+
+use crate::builtins::{arg, array_of_values, new_array, store_element};
+use crate::heap::{Atom, Kind, names};
+use crate::value::{ObjRef, Value};
+use crate::vm::{ErrorKind, Vm, VmResult};
+
+/// Whether `value` can be held weakly, which in this engine means it is an object.
+fn can_be_held(value: Value) -> bool {
+    value.as_object().is_some()
+}
+
+/// The private slot `atom` of `this`, or `None` when `this` lacks it.
+fn private_slot(vm: &Vm, this: Value, atom: Atom) -> VmResult<Option<Value>> {
+    let Some(object) = this.as_object() else {
+        return Ok(None);
+    };
+    let record = *vm.heap.object(object)?;
+    Ok(match vm.heap.own_property(&record, atom) {
+        Some((slot, _)) => Some(vm.heap.slot_value(&record, slot)?),
+        None => None,
+    })
+}
+
+/// The `WeakRef` constructor.
+pub(crate) fn weak_ref_construct(vm: &mut Vm, args: &[Value], construct: bool) -> VmResult<Value> {
+    if !construct {
+        return Err(vm.throw_error(ErrorKind::Type, "Constructor WeakRef requires 'new'"));
+    }
+    let target = arg(args, 0);
+    if !can_be_held(target) {
+        return Err(vm.throw_error(ErrorKind::Type, "WeakRef: target must be an object"));
+    }
+    let proto = Value::object(vm.realm.weak_ref_proto);
+    let object = vm.heap.alloc_object(proto, Kind::Ordinary)?;
+    vm.heap
+        .add_property_with(object, names::WEAK_REF_TARGET, target, 0)?;
+    Ok(Value::object(object))
+}
+
+/// WeakRef.prototype.deref.
+pub(crate) fn weak_ref_deref(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    match private_slot(vm, this, names::WEAK_REF_TARGET)? {
+        Some(target) => Ok(target),
+        None => Err(vm.throw_error(
+            ErrorKind::Type,
+            "WeakRef.prototype.deref called on an incompatible receiver",
+        )),
+    }
+}
+
+/// The `FinalizationRegistry` constructor.
+pub(crate) fn registry_construct(vm: &mut Vm, args: &[Value], construct: bool) -> VmResult<Value> {
+    if !construct {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Constructor FinalizationRegistry requires 'new'",
+        ));
+    }
+    if !vm.is_callable(arg(args, 0)) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "FinalizationRegistry: cleanup must be callable",
+        ));
+    }
+    let proto = Value::object(vm.realm.finalization_registry_proto);
+    let object = vm.heap.alloc_object(proto, Kind::Ordinary)?;
+    let cells = new_array(vm)?;
+    vm.heap
+        .add_property_with(object, names::REGISTRY_CELLS, Value::object(cells), 0)?;
+    Ok(Value::object(object))
+}
+
+/// The registry object and its cells array, or a TypeError naming the method that got the wrong
+/// receiver.
+fn registry_cells(vm: &mut Vm, this: Value, method: &str) -> VmResult<(ObjRef, ObjRef)> {
+    let cells = private_slot(vm, this, names::REGISTRY_CELLS)?.and_then(|cells| cells.as_object());
+    match (this.as_object(), cells) {
+        (Some(object), Some(cells)) => Ok((object, cells)),
+        _ => {
+            let message = format!("{method} called on an incompatible receiver");
+            Err(vm.throw_error(ErrorKind::Type, &message))
+        }
+    }
+}
+
+/// FinalizationRegistry.prototype.register: records a cell for the target.
+pub(crate) fn registry_register(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (_, cells) = registry_cells(vm, this, "FinalizationRegistry.prototype.register")?;
+    let target = arg(args, 0);
+    let held = arg(args, 1);
+    let token = arg(args, 2);
+    if !can_be_held(target) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "FinalizationRegistry.prototype.register: target must be an object",
+        ));
+    }
+    if target == held {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "FinalizationRegistry.prototype.register: target and held value must differ",
+        ));
+    }
+    if !token.is_undefined() && !can_be_held(token) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "FinalizationRegistry.prototype.register: unregister token must be an object",
+        ));
+    }
+    let length = vm.array_values(Value::object(cells))?.len();
+    let index =
+        u32::try_from(length).map_err(|_| vm.throw_error(ErrorKind::Range, "too many cells"))?;
+    store_element(vm, cells, index, target)?;
+    store_element(vm, cells, index + 1, held)?;
+    store_element(vm, cells, index + 2, token)?;
+    Ok(Value::UNDEFINED)
+}
+
+/// FinalizationRegistry.prototype.unregister: removes every cell registered with the token.
+pub(crate) fn registry_unregister(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (object, cells) = registry_cells(vm, this, "FinalizationRegistry.prototype.unregister")?;
+    let token = arg(args, 0);
+    if !can_be_held(token) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "FinalizationRegistry.prototype.unregister: unregister token must be an object",
+        ));
+    }
+    let values = vm.array_values(Value::object(cells))?;
+    let kept = new_array(vm)?;
+    let mut removed = false;
+    let mut index = 0_u32;
+    for cell in values.chunks(3) {
+        if cell.get(2) == Some(&token) {
+            removed = true;
+            continue;
+        }
+        for &value in cell {
+            store_element(vm, kept, index, value)?;
+            index += 1;
+        }
+    }
+    let record = *vm.heap.object(object)?;
+    if let Some((slot, _)) = vm.heap.own_property(&record, names::REGISTRY_CELLS) {
+        vm.heap.set_slot_value(object, slot, Value::object(kept))?;
+    }
+    Ok(Value::bool(removed))
+}
+
+/// The `errors` array of an AggregateError, built from the iterable it was given.
+pub(crate) fn aggregate_errors(vm: &mut Vm, iterable: Value) -> VmResult<Value> {
+    let iterator = vm.get_iterator(iterable)?;
+    let mut errors = Vec::new();
+    while let Some(error) = vm.iterator_step(iterator)? {
+        errors.push(error);
+    }
+    array_of_values(vm, &errors)
+}
