@@ -9,8 +9,15 @@ use acro_platform::PlatformEvent;
 /// already reserved one. Input events are held until the staged transition completes.
 pub const OWNER_FOCUS_TRANSITION_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY + 1;
 
+/// Additional deferred-event capacity for focus and input changes after the normal queue fills.
+pub const DEFERRED_FOCUS_EVENT_RESERVE_CAPACITY: usize = 3;
+
 /// Maximum deferred native input events retained by the macOS adapter.
-pub const DEFERRED_FOCUS_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
+///
+/// Resizes use the normal page-worker capacity. Other events may use the three reserved slots so
+/// focus and pressed-state changes can follow a saturated resize backlog.
+pub const DEFERRED_FOCUS_EVENT_CAPACITY: usize =
+    PAGE_WORKER_DISPATCH_RESULT_CAPACITY + DEFERRED_FOCUS_EVENT_RESERVE_CAPACITY;
 
 /// Retains owner-focus transitions until their matching page-worker result arrives.
 #[derive(Debug)]
@@ -132,8 +139,16 @@ impl OwnerFocusQueue {
     }
 
     /// Defers one platform event while a transition or related default is in flight.
+    ///
+    /// `false` means the hard queue bound was reached; the adapter must stop instead of continuing
+    /// with an unprocessed focus or input change.
     pub fn defer_event(&mut self, event: PlatformEvent) -> bool {
-        if self.deferred_events.len() == DEFERRED_FOCUS_EVENT_CAPACITY {
+        let event_capacity = if can_use_reserved_capacity(event) {
+            DEFERRED_FOCUS_EVENT_CAPACITY
+        } else {
+            PAGE_WORKER_DISPATCH_RESULT_CAPACITY
+        };
+        if self.deferred_events.len() >= event_capacity {
             return false;
         }
         self.deferred_events.push_back(event);
@@ -162,13 +177,22 @@ impl OwnerFocusQueue {
     }
 }
 
+fn can_use_reserved_capacity(event: PlatformEvent) -> bool {
+    !matches!(event, PlatformEvent::Resized { .. })
+}
+
 #[cfg(test)]
 mod tests {
-    use acro_browser::{BrowserTask, BrowserTaskEvent, NavigationController};
+    use acro_browser::{
+        BrowserTask, BrowserTaskEvent, NavigationController, PAGE_WORKER_DISPATCH_RESULT_CAPACITY,
+    };
     use acro_foundation::NodeId;
-    use acro_platform::{KeyboardKey, PlatformEvent, PointerButton, WindowId};
+    use acro_platform::{KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics, WindowId};
 
-    use super::{DEFERRED_FOCUS_EVENT_CAPACITY, OWNER_FOCUS_TRANSITION_CAPACITY, OwnerFocusQueue};
+    use super::{
+        DEFERRED_FOCUS_EVENT_CAPACITY, DEFERRED_FOCUS_EVENT_RESERVE_CAPACITY,
+        OWNER_FOCUS_TRANSITION_CAPACITY, OwnerFocusQueue,
+    };
     use acro_geometry::Point;
 
     fn generation() -> acro_browser::NavigationGeneration {
@@ -288,6 +312,86 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn deactivation_and_release_events_use_reserved_capacity_after_resize_saturation() {
+        let mut queue = OwnerFocusQueue::new();
+        let pointer = transition(Some(1), Some(2)).with_dispatch_result_id(42);
+        assert!(queue.push_transition(pointer));
+        assert!(queue.mark_submitted(42));
+
+        let window = WindowId::new(1);
+        for index in 0..PAGE_WORKER_DISPATCH_RESULT_CAPACITY {
+            assert!(queue.defer_event(PlatformEvent::Resized {
+                window,
+                metrics: SurfaceMetrics {
+                    logical_size: acro_geometry::Size::new(index as f32 + 1.0, 20.0),
+                    scale_factor: 1.0,
+                },
+            }));
+        }
+        assert_eq!(
+            queue.deferred_events().len(),
+            PAGE_WORKER_DISPATCH_RESULT_CAPACITY
+        );
+
+        let keyup = PlatformEvent::KeyUp {
+            window,
+            key: KeyboardKey::Tab,
+            shift: false,
+        };
+        let pointer_up = PlatformEvent::PointerUp {
+            window,
+            button: PointerButton::Primary,
+            position: Point::new(8.0, 13.0),
+        };
+        let deactivation = PlatformEvent::FocusChanged {
+            window,
+            focused: false,
+        };
+        assert!(queue.defer_event(keyup));
+        assert!(queue.defer_event(pointer_up));
+        assert!(queue.defer_event(deactivation));
+        assert_eq!(
+            queue.deferred_events().len(),
+            PAGE_WORKER_DISPATCH_RESULT_CAPACITY + DEFERRED_FOCUS_EVENT_RESERVE_CAPACITY
+        );
+        assert_eq!(
+            queue
+                .deferred_events()
+                .iter()
+                .rev()
+                .take(3)
+                .copied()
+                .collect::<Vec<_>>(),
+            [deactivation, pointer_up, keyup]
+        );
+        assert!(!queue.defer_event(PlatformEvent::FocusChanged {
+            window,
+            focused: true,
+        }));
+
+        assert!(queue.complete(42));
+        assert_eq!(
+            queue.pop_deferred_event(),
+            Some(PlatformEvent::Resized {
+                window,
+                metrics: SurfaceMetrics {
+                    logical_size: acro_geometry::Size::new(1.0, 20.0),
+                    scale_factor: 1.0,
+                },
+            })
+        );
+        for _ in 1..PAGE_WORKER_DISPATCH_RESULT_CAPACITY {
+            queue
+                .pop_deferred_event()
+                .expect("saturated input stays queued");
+        }
+        assert_eq!(queue.pop_deferred_event(), Some(keyup));
+        assert_eq!(queue.pop_deferred_event(), Some(pointer_up));
+        assert_eq!(queue.pop_deferred_event(), Some(deactivation));
+        assert!(queue.deferred_events().is_empty());
     }
 
     #[test]

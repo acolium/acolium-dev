@@ -10224,7 +10224,10 @@ mod demo {
             {
                 self.exclude_deferred_probe_input(probe_input);
                 if !self.owner_focus.defer_event(event) {
-                    eprintln!("interactive demo: dropping excess input during focus dispatch");
+                    self.error = Some(
+                        "deferred focus event queue is full; stopping to avoid stale focus state"
+                            .into(),
+                    );
                 }
                 return;
             }
@@ -19027,6 +19030,43 @@ mod demo {
         }
 
         #[test]
+        fn deferred_focus_event_capacity_exhaustion_stops_the_demo() {
+            let mut application = InteractiveDemo::default();
+            let generation =
+                NavigationController::new("fixture://focus-overflow").current_generation();
+            let transition = BrowserTask::new(
+                generation,
+                BrowserTaskEvent::FocusTransition {
+                    previous_target: None,
+                    next_target: None,
+                    focus_visible: false,
+                    owner_focus_revision: 0,
+                },
+            )
+            .with_dispatch_result_id(9);
+            assert!(application.owner_focus.push_transition(transition));
+            assert!(application.owner_focus.mark_submitted(9));
+            for _ in 0..acro_platform_macos::owner_focus::DEFERRED_FOCUS_EVENT_CAPACITY {
+                assert!(application.owner_focus.defer_event(PlatformEvent::KeyDown {
+                    window: WindowId::new(1),
+                    key: KeyboardKey::ArrowDown,
+                    shift: false,
+                }));
+            }
+
+            application.event(PlatformEvent::FocusChanged {
+                window: WindowId::new(1),
+                focused: false,
+            });
+
+            assert!(application.should_exit());
+            assert_eq!(
+                application.error.as_deref(),
+                Some("deferred focus event queue is full; stopping to avoid stale focus state")
+            );
+        }
+
+        #[test]
         fn pointer_focus_waits_for_transition_result_before_replaying_input() {
             let mut model = rendered_model(800.0);
             let previous = focus_fixture_keyboard_button(&mut model);
@@ -19099,20 +19139,42 @@ mod demo {
                 .expect("the pointer task blocks before the transition");
             assert!(application.owner_focus.is_waiting_for_result());
 
+            let window = WindowId::new(1);
+            for _ in 0..super::PAGE_WORKER_DISPATCH_RESULT_CAPACITY {
+                application.event(PlatformEvent::Resized {
+                    window,
+                    metrics: SurfaceMetrics {
+                        logical_size: Size::new(800.0, 600.0),
+                        scale_factor: 1.0,
+                    },
+                });
+            }
+
             let deactivation = PlatformEvent::FocusChanged {
-                window: WindowId::new(1),
+                window,
                 focused: false,
             };
             let keyup = PlatformEvent::KeyUp {
-                window: WindowId::new(1),
+                window,
                 key: KeyboardKey::Tab,
                 shift: false,
             };
             application.event(keyup);
             application.event(deactivation);
             assert_eq!(
-                application.owner_focus.deferred_events(),
-                &VecDeque::from([keyup, deactivation])
+                application.owner_focus.deferred_events().len(),
+                super::PAGE_WORKER_DISPATCH_RESULT_CAPACITY + 2
+            );
+            assert_eq!(
+                application
+                    .owner_focus
+                    .deferred_events()
+                    .iter()
+                    .rev()
+                    .take(2)
+                    .copied()
+                    .collect::<Vec<_>>(),
+                [deactivation, keyup]
             );
             assert_eq!(application.model.focus_target(), Some(checkbox));
 
