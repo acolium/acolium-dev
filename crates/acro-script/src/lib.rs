@@ -2959,8 +2959,10 @@ mod tests {
                     const first = iterator.next();
                     const closed = iterator.return();
                     const closedAgain = iterator.return();
-                    const afterClose = calls.join(',');
-                    const afterCloseNext = iterator.next();
+                    const callsAtClose = calls.join(',');
+                    const firstAfterClose = iterator.next();
+                    const secondAfterClose = iterator.next();
+                    const callsAfterClose = calls.join(',');
 
                     return [
                         afterCreate,
@@ -2969,13 +2971,15 @@ mod tests {
                         first.done,
                         closed.done,
                         closedAgain.done,
-                        afterCloseNext.done,
-                        afterClose,
+                        firstAfterClose.done,
+                        secondAfterClose.done,
+                        callsAfterClose === callsAtClose,
+                        callsAtClose,
                     ].join('|');
                 })()"#
             ),
             Ok(ScriptValue::String(
-                "get:first,get:second|true|first|false|true|true|true|get:first,get:second,open:first,next:first,return:first".into()
+                "get:first,get:second|true|first|false|true|true|true|true|true|get:first,get:second,open:first,next:first,return:first".into()
             ))
         );
     }
