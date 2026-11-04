@@ -1611,6 +1611,24 @@ fn key_order_prototype_walks_and_function_kind_tags() {
 }
 
 #[test]
+fn arrow_parameters_take_rest_defaults_and_patterns() {
+    assert_eq!(
+        text(
+            "var f = (...r) => r.length; var g = ([a, b] = [1, 2], {c} = {c: 3}) => a + b + c; var h = (x, y = 5) => x + y; [f(1, 2, 3), g(), g([10, 20], {c: 0}), h(1)].join('|')"
+        ),
+        "3|6|30|6"
+    );
+    assert_eq!(
+        text("var k = async (...xs) => xs.length; typeof k"),
+        "function"
+    );
+    assert_eq!(
+        thrown("var target = {}; Object.defineProperty(target, 'p', { value: 2, writable: true, enumerable: false, configurable: true }); Object.preventExtensions(target); Object.keys(new Proxy(target, { ownKeys() { return []; } }))").0,
+        "TypeError"
+    );
+}
+
+#[test]
 fn array_flat_from_and_copy_methods() {
     assert_eq!(text("[1, [2, [3, [4]]]].flat().join('|')"), "1|2|3,4");
     assert_eq!(text("[1, [2, [3, [4]]]].flat(Infinity).join()"), "1,2,3,4");

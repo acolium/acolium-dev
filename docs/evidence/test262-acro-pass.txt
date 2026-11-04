@@ -6240,6 +6240,7 @@ test/built-ins/Object/keys/not-a-constructor.js
 test/built-ins/Object/keys/order-after-define-property-with-function.js
 test/built-ins/Object/keys/order-after-define-property.js
 test/built-ins/Object/keys/property-traps-order-with-proxied-array.js
+test/built-ins/Object/keys/proxy-keys.js
 test/built-ins/Object/keys/proxy-non-enumerable-prop-invariant-1.js
 test/built-ins/Object/keys/proxy-non-enumerable-prop-invariant-2.js
 test/built-ins/Object/keys/proxy-non-enumerable-prop-invariant-3.js

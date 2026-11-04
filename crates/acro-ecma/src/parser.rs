@@ -1046,12 +1046,7 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    fn arrow_function(
-        &mut self,
-        params: Vec<(Name, Pos)>,
-        pos: Pos,
-        is_async: bool,
-    ) -> PResult<Expr> {
+    fn arrow_function(&mut self, params: Params, pos: Pos, is_async: bool) -> PResult<Expr> {
         self.expect_punct(P::Arrow, "expected '=>'")?;
         let body = if self.at_punct(P::LBrace) {
             self.function_body(false, is_async)?
@@ -1066,11 +1061,12 @@ impl<'a> Parser<'a> {
             self.in_async = saved_async;
             vec![Stmt::Return(Some(value?))]
         };
+        let body = with_parameter_bindings(params.patterns, body);
         Ok(Expr::Function(Rc::new(FunctionNode {
             name: None,
-            params,
-            defaults: Vec::new(),
-            rest: None,
+            params: params.names,
+            defaults: params.defaults,
+            rest: params.rest,
             body,
             is_arrow: true,
             is_generator: false,
@@ -1104,17 +1100,25 @@ impl<'a> Parser<'a> {
         match self.peek_tok(start) {
             Tok::Ident(_) => *self.peek_tok(start + 1) == Tok::Punct(P::Arrow),
             Tok::Punct(P::LParen) => {
-                // Scan the parenthesised parameter list: identifiers and commas only.
+                // Scan the parenthesised parameter list. It may hold names, a rest element, defaults
+                // and destructuring patterns, but no calls or nested parentheses.
                 let mut offset = start + 1;
+                let mut depth = 0usize;
                 loop {
                     self.fill(offset + 1);
                     match self.peek_tok(offset) {
-                        Tok::Punct(P::RParen) => {
+                        Tok::Punct(P::RParen) if depth == 0 => {
                             return *self.peek_tok(offset + 1) == Tok::Punct(P::Arrow);
                         }
-                        Tok::Ident(_) | Tok::Punct(P::Comma) => offset += 1,
+                        Tok::Punct(P::LBracket | P::LBrace) => depth += 1,
+                        Tok::Punct(P::RBracket | P::RBrace) if depth > 0 => depth -= 1,
+                        Tok::Ident(_)
+                        | Tok::Number(_)
+                        | Tok::Str(_)
+                        | Tok::Punct(P::Comma | P::Ellipsis | P::Assign | P::Colon) => {}
                         _ => return false,
                     }
+                    offset += 1;
                 }
             }
             _ => false,
@@ -1131,19 +1135,17 @@ impl<'a> Parser<'a> {
     }
 
     /// The parameters of an arrow head: one identifier, or a parenthesised list.
-    fn arrow_params(&mut self) -> PResult<Vec<(Name, Pos)>> {
-        if !self.eat_punct(P::LParen) {
-            return Ok(vec![self.identifier()?]);
+    fn arrow_params(&mut self) -> PResult<Params> {
+        if !self.at_punct(P::LParen) {
+            let name = self.identifier()?;
+            return Ok(Params {
+                names: vec![name],
+                defaults: vec![None],
+                rest: None,
+                patterns: Vec::new(),
+            });
         }
-        let mut params = Vec::new();
-        while !self.at_punct(P::RParen) {
-            params.push(self.identifier()?);
-            if !self.eat_punct(P::Comma) {
-                break;
-            }
-        }
-        self.expect_punct(P::RParen, "expected ')'")?;
-        Ok(params)
+        self.parameters()
     }
 
     /// A yield expression. `yield*` is not supported yet.
