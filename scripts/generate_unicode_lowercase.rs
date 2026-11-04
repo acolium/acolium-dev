@@ -72,7 +72,11 @@ fn file_sha256(path: &Path) -> String {
         .arg(path)
         .output()
         .expect("shasum is required to verify DerivedCoreProperties.txt");
-    assert!(output.status.success(), "shasum failed for {}", path.display());
+    assert!(
+        output.status.success(),
+        "shasum failed for {}",
+        path.display()
+    );
     String::from_utf8(output.stdout)
         .expect("shasum output is UTF-8")
         .split_whitespace()
@@ -94,7 +98,10 @@ fn write_ranges(output: &mut String, name: &str, ranges: &[(u32, u32)]) {
 fn parse_property_ranges(input: &str, property_name: &str) -> Vec<(u32, u32)> {
     let mut ranges: Vec<(u32, u32)> = Vec::new();
     for line in input.lines() {
-        let fields = line.split_once('#').map_or(line, |(fields, _)| fields).trim();
+        let fields = line
+            .split_once('#')
+            .map_or(line, |(fields, _)| fields)
+            .trim();
         if fields.is_empty() {
             continue;
         }
@@ -112,7 +119,10 @@ fn parse_property_ranges(input: &str, property_name: &str) -> Vec<(u32, u32)> {
         };
         assert!(start <= end, "property range is reversed");
         if let Some((_, previous_end)) = ranges.last_mut() {
-            assert!(start > *previous_end, "property ranges overlap or are unsorted");
+            assert!(
+                start > *previous_end,
+                "property ranges overlap or are unsorted"
+            );
             if start == previous_end.saturating_add(1) {
                 *previous_end = end;
                 continue;
@@ -125,7 +135,10 @@ fn parse_property_ranges(input: &str, property_name: &str) -> Vec<(u32, u32)> {
 
 fn parse_code_point(value: &str) -> u32 {
     let code_point = u32::from_str_radix(value, 16).expect("property range uses hexadecimal");
-    assert!(code_point <= char::MAX as u32, "property range exceeds Unicode");
+    assert!(
+        code_point <= char::MAX as u32,
+        "property range exceeds Unicode"
+    );
     code_point
 }
 
@@ -137,6 +150,13 @@ mod tests {
     fn property_ranges_merge_adjacent_records_and_ignore_other_properties() {
         assert_eq!(
             parse_property_ranges(
+                "0001..0002 ; Lowercase # first\n0003 ; Lowercase\n0004 ; Other\n0006 ; Lowercase",
+                "Lowercase"
+            ),
+            [(1, 3), (6, 6)]
+        );
+        assert_eq!(
+            parse_property_ranges(
                 "0001..0002 ; Alphabetic # first\n0003 ; Alphabetic\n0004 ; Other\n0006 ; Alphabetic",
                 "Alphabetic"
             ),
@@ -146,17 +166,21 @@ mod tests {
 
     #[test]
     fn property_ranges_reject_overlap_or_unsorted_input() {
-        assert!(std::panic::catch_unwind(|| {
-            parse_property_ranges("0002 ; Lowercase\n0001 ; Lowercase", "Lowercase")
-        })
-        .is_err());
+        assert!(
+            std::panic::catch_unwind(|| {
+                parse_property_ranges("0002 ; Lowercase\n0001 ; Lowercase", "Lowercase")
+            })
+            .is_err()
+        );
     }
 
     #[test]
     fn property_ranges_reject_code_points_outside_unicode() {
-        assert!(std::panic::catch_unwind(|| {
-            parse_property_ranges("110000 ; Lowercase", "Lowercase")
-        })
-        .is_err());
+        assert!(
+            std::panic::catch_unwind(|| {
+                parse_property_ranges("110000 ; Lowercase", "Lowercase")
+            })
+            .is_err()
+        );
     }
 }

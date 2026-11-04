@@ -2608,6 +2608,15 @@ pub fn is_unicode_17_lowercase(character: char) -> bool {
     )
 }
 
+/// Returns whether a scalar belongs to Unicode 17's Letter or Number categories.
+#[must_use]
+pub fn is_unicode_17_typographic_letter(character: char) -> bool {
+    unicode_property_contains(
+        character,
+        unicode_titlecase_data::UNICODE_17_LETTER_OR_NUMBER_RANGES,
+    )
+}
+
 fn is_unicode_cased(character: char) -> bool {
     unicode_property_contains(character, unicode_lowercase_data::UNICODE_17_CASED_RANGES)
 }
@@ -3722,12 +3731,14 @@ mod tests {
     }
 
     #[test]
-    fn capitalization_uses_pinned_unicode_17_alphabetic_and_lowercase_properties() {
-        assert!(super::is_unicode_17_alphabetic('ǅ'));
+    fn capitalization_uses_pinned_unicode_17_letter_and_lowercase_properties() {
+        assert!(super::is_unicode_17_typographic_letter('ǅ'));
         assert!(!super::is_unicode_17_lowercase('ǅ'));
-        assert!(super::is_unicode_17_alphabetic('ª'));
+        assert!(super::is_unicode_17_typographic_letter('ª'));
         assert!(super::is_unicode_17_lowercase('ª'));
-        assert!(!super::is_unicode_17_alphabetic('1'));
+        assert!(super::is_unicode_17_typographic_letter('1'));
+        assert!(super::is_unicode_17_alphabetic('\u{345}'));
+        assert!(!super::is_unicode_17_typographic_letter('\u{345}'));
         assert!(super::is_unicode_17_lowercase('a'));
         assert!(!super::is_unicode_17_lowercase('A'));
     }

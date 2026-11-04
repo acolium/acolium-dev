@@ -22,8 +22,9 @@ use acro_text::{
     PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId, TextCaseOperation,
     TextDirection, TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
     TextTransformOptions, TextWrapMode, WordBreakMode, effective_letter_spacing,
-    is_break_spaces_separator, is_keep_all_unit, is_unicode_17_alphabetic, is_unicode_17_lowercase,
-    is_zero_width_formatting_text, plan_text_lines_with_letter_spacing,
+    is_break_spaces_separator, is_keep_all_unit, is_unicode_17_lowercase,
+    is_unicode_17_typographic_letter, is_zero_width_formatting_text,
+    plan_text_lines_with_letter_spacing,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -1015,7 +1016,7 @@ fn assign_capitalize_marks(
     for (word_start, word) in run.split_word_bound_indices() {
         let Some((letter_offset, letter)) = word
             .char_indices()
-            .find(|(_, character)| is_unicode_17_alphabetic(*character))
+            .find(|(_, character)| is_unicode_17_typographic_letter(*character))
         else {
             continue;
         };
@@ -15112,7 +15113,18 @@ mod tests {
             .map(|(_, rendered)| rendered.as_str())
             .collect::<String>();
 
-        assert_eq!(rendered, "Can't 123Abc E\u{301}lan");
+        assert_eq!(rendered, "Can't 123abc E\u{301}lan");
+    }
+
+    #[test]
+    fn capitalize_skips_lowercase_alphabetic_marks_before_the_first_letter() {
+        let resources =
+            rendered_text_resources("<div style='text-transform:capitalize'>\u{345}alpha</div>");
+
+        assert_eq!(
+            resources,
+            [("\u{345}alpha".to_owned(), "\u{345}Alpha".to_owned())]
+        );
     }
 
     #[test]
