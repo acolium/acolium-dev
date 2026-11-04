@@ -234,6 +234,10 @@ Trusted-fixture `Element.focus()` and `Element.blur()` dispatch the ordinary fou
 - Completed target: the bounded programmatic focus-event slice was implemented, verified and reviewed.
 - Details: this checkpoint ended before the next bounded source slice, native Tab focus-event delivery. The CUA attachment failure limits native acceptance evidence but does not block deterministic worker-side work.
 
+## Superseded native-acceptance checkpoint — 2026-11-04
+
+Archived from `NEXT_AGENT_PLAN.md` before the 2026-11-05 live CUA check, at source HEAD `66736881b0579055f069dc48623aafdb3f21369e`. The superseded disposition said native acceptance was unavailable because the CUA bridge could not attach to an inspectable window; findings 1–9 were listed as addressed. Its next target was CSS Text Level 3 `text-indent: <length-percentage> each-line` for supported blocks and table cells, with first-line/forced-break, soft-wrap and inheritance regressions. The old acceptance statement is superseded by the live-app observations in the current handover; the prior `text-indent` target remains useful follow-on CSS work. Earlier verification and review provenance remain in the checkpoint above.
+
 ## Next bounded target
 
 Implement trusted focus events after an accepted native keyboard Tab default changes focus. Cover page-element movement and entry/exit from browser chrome with null related targets. Queue the focus transition before replaying deferred Tab input. Exclude native pointer focus, radio-arrow focus, application-deactivation events and focus options.
