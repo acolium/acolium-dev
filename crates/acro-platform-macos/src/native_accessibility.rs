@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use accesskit::{
     Action, ActionRequest, Node, NodeId as AccessNodeId, Rect as AccessRect, Role, Toggled, TreeId,
@@ -10,12 +10,13 @@ use acro_interaction::{AccessibilityRole, AccessibilitySnapshot};
 
 const ROOT_NODE_ID: AccessNodeId = AccessNodeId(1);
 const FIRST_PAGE_NODE_ID: u64 = 2;
-const MAX_RETAINED_NODE_IDS: usize = 65_536;
+const MAX_ACTIVE_NODE_IDS: usize = 65_536;
 
 pub(crate) struct NativeAccessibilityTree {
     document_generation: Option<u64>,
     next_node_id: Option<u64>,
     node_ids: HashMap<NodeId, AccessNodeId>,
+    current_snapshot_nodes: HashSet<NodeId>,
     action_targets: HashMap<AccessNodeId, ActionTarget>,
 }
 
@@ -25,6 +26,7 @@ impl Default for NativeAccessibilityTree {
             document_generation: None,
             next_node_id: Some(FIRST_PAGE_NODE_ID),
             node_ids: HashMap::new(),
+            current_snapshot_nodes: HashSet::new(),
             action_targets: HashMap::new(),
         }
     }
@@ -50,10 +52,12 @@ impl NativeAccessibilityTree {
                     self.node_ids.clear();
                     self.document_generation = Some(generation);
                 }
+                self.retain_current_node_ids(snapshot.items().iter().map(|item| item.node));
                 Some(snapshot)
             }
             None => {
                 self.node_ids.clear();
+                self.current_snapshot_nodes.clear();
                 self.document_generation = None;
                 None
             }
@@ -65,8 +69,8 @@ impl NativeAccessibilityTree {
         let mut focus = ROOT_NODE_ID;
 
         if let Some(snapshot) = snapshot {
-            children.reserve(snapshot.items().len().min(MAX_RETAINED_NODE_IDS));
-            nodes.reserve(snapshot.items().len().min(MAX_RETAINED_NODE_IDS) + 1);
+            children.reserve(snapshot.items().len().min(MAX_ACTIVE_NODE_IDS));
+            nodes.reserve(snapshot.items().len().min(MAX_ACTIVE_NODE_IDS) + 1);
 
             for (index, item) in snapshot.items().iter().enumerate() {
                 let Some(id) = self.access_node_id(item.node) else {
@@ -171,13 +175,25 @@ impl NativeAccessibilityTree {
         if let Some(id) = self.node_ids.get(&node) {
             return Some(*id);
         }
-        if self.node_ids.len() >= MAX_RETAINED_NODE_IDS {
+        if self.node_ids.len() >= MAX_ACTIVE_NODE_IDS {
             return None;
         }
         let id = AccessNodeId(self.next_node_id?);
         self.next_node_id = id.0.checked_add(1);
         self.node_ids.insert(node, id);
         Some(id)
+    }
+
+    fn retain_current_node_ids(&mut self, nodes: impl Iterator<Item = NodeId>) {
+        self.current_snapshot_nodes.clear();
+        self.current_snapshot_nodes.extend(nodes);
+
+        let previous_len = self.node_ids.len();
+        let current_nodes = &self.current_snapshot_nodes;
+        self.node_ids.retain(|node, _| current_nodes.contains(node));
+        if self.node_ids.len().saturating_mul(2) < previous_len {
+            self.node_ids.shrink_to(self.node_ids.len());
+        }
     }
 }
 
@@ -205,7 +221,7 @@ mod tests {
     use acro_scene::Scene;
     use acro_text::{TextDirection, TextRange, TextResourcesBuilder};
 
-    use super::NativeAccessibilityTree;
+    use super::{FIRST_PAGE_NODE_ID, MAX_ACTIVE_NODE_IDS, NativeAccessibilityTree};
 
     fn item_node(document: &acro_dom::Document, tag: &str, id: &str) -> NodeId {
         document
@@ -459,5 +475,29 @@ mod tests {
         assert_ne!(first_id, second_id);
         assert!(!tree.action_targets.contains_key(&first_id));
         assert_eq!(second_id, AccessNodeId(3));
+    }
+
+    #[test]
+    fn removed_nodes_free_id_slots_without_reusing_native_ids() {
+        let mut tree = NativeAccessibilityTree::default();
+        for index in 0..MAX_ACTIVE_NODE_IDS {
+            let node = NodeId::from_index(index).unwrap();
+            tree.node_ids
+                .insert(node, AccessNodeId(FIRST_PAGE_NODE_ID + index as u64));
+        }
+        tree.next_node_id = Some(FIRST_PAGE_NODE_ID + MAX_ACTIVE_NODE_IDS as u64);
+        let new_node = NodeId::from_index(MAX_ACTIVE_NODE_IDS + 1).unwrap();
+
+        assert_eq!(tree.access_node_id(new_node), None);
+        tree.retain_current_node_ids([new_node].into_iter());
+
+        assert_eq!(tree.node_ids.len(), 0);
+        assert_eq!(
+            tree.access_node_id(new_node),
+            Some(AccessNodeId(
+                FIRST_PAGE_NODE_ID + MAX_ACTIVE_NODE_IDS as u64
+            ))
+        );
+        assert_eq!(tree.node_ids.len(), 1);
     }
 }
