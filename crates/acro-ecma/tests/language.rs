@@ -3308,6 +3308,20 @@ fn async_generator_functions_parse_and_redeclare_like_generators() {
 }
 
 #[test]
+fn array_mutators_throw_when_a_write_is_refused() {
+    assert_eq!(thrown("Object.freeze([1]).push(2)").0, "TypeError");
+    assert_eq!(
+        thrown("Array.prototype.unshift.call(Object.freeze([1]), 0)").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("var o = { length: 1, 0: 'a' }; Object.defineProperty(o, 'length', { writable: false }); Array.prototype.push.call(o, 'b')").0,
+        "TypeError"
+    );
+    assert_eq!(text("var b = [1]; b.push(2); String(b.length)"), "2");
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

@@ -2791,6 +2791,7 @@ test/built-ins/Array/prototype/unshift/length.js
 test/built-ins/Array/prototype/unshift/name.js
 test/built-ins/Array/prototype/unshift/not-a-constructor.js
 test/built-ins/Array/prototype/unshift/prop-desc.js
+test/built-ins/Array/prototype/unshift/read-only-property.js
 test/built-ins/Array/prototype/unshift/set-length-zero-array-is-frozen.js
 test/built-ins/Array/prototype/unshift/set-length-zero-array-length-is-non-writable.js
 test/built-ins/Array/prototype/unshift/throws-if-integer-limit-exceeded.js

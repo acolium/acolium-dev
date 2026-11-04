@@ -859,6 +859,19 @@ impl Vm {
         Ok(())
     }
 
+    /// `Set(O, P, V, true)` with a named key from native code: a refused write throws a TypeError.
+    pub fn set_named_throwing(&mut self, target: Value, atom: Atom, value: Value) -> VmResult<()> {
+        if !self.put_named(target, atom, value, None)? {
+            return Err(self.refused_write());
+        }
+        Ok(())
+    }
+
+    /// `Set(O, P, V, true)` with a keyed key from native code: a refused write throws a TypeError.
+    pub fn set_keyed_throwing(&mut self, target: Value, key: Value, value: Value) -> VmResult<()> {
+        self.set_keyed_checked(target, key, value, true)
+    }
+
     /// The TypeError for a write that [[Set]] refuses in strict code.
     fn refused_write(&mut self) -> Exn {
         self.throw_error(ErrorKind::Type, "Cannot assign to read only property")

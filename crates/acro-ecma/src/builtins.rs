@@ -3649,7 +3649,7 @@ pub(crate) fn array_receiver(vm: &mut Vm, this: Value) -> VmResult<Value> {
 
 /// Set(O, index, value, true) for the generic Array methods.
 fn set_index(vm: &mut Vm, target: Value, index: u32, value: Value) -> VmResult<()> {
-    vm.set_keyed(target, Value::number(f64::from(index)), value)
+    vm.set_keyed_throwing(target, Value::number(f64::from(index)), value)
 }
 
 /// DeletePropertyOrThrow(O, index) for the generic Array methods.
@@ -3668,12 +3668,7 @@ pub(crate) fn set_length(vm: &mut Vm, target: Value, length: u32) -> VmResult<()
             "Cannot assign to read only property 'length' of object",
         ));
     }
-    vm.set_named_with(
-        target,
-        names::LENGTH,
-        Value::number(f64::from(length)),
-        None,
-    )
+    vm.set_named_throwing(target, names::LENGTH, Value::number(f64::from(length)))
 }
 
 /// The largest length an array-like object can have, 2^53 - 1.
