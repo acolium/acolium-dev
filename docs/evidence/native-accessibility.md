@@ -1,0 +1,29 @@
+# Native macOS accessibility bridge
+
+Date: 2026-11-05
+
+## Contract
+
+The macOS platform adapter maps the bounded `acro_interaction::accessibility_snapshot` into a flat AccessKit `RootWebArea` tree. It exposes snapshot links and supported form controls with their computed names, supported disabled/checked state, focused item, and clipped viewport bounds. The tree inherits the snapshot's 2,048-item and name-storage limits and caps simultaneously retained native node IDs at 65,536. It retains IDs only for nodes in the current snapshot, preserves IDs while a node remains present, and assigns a fresh monotonically increasing ID if an absent node later returns; IDs are not reused across document generations or snapshot changes.
+
+The adapter creates its AccessKit Winit adapter while the native window is hidden and before showing it. It processes Winit events before normal window handling, accepts actions only for the root tree and currently mapped nodes, advertises Focus and Click only when the current handler supports them, and refreshes the tree before resolving an incoming action. The interactive demo routes those actions through its current focus and page-task checks.
+
+Bounds come from retained link and box hit regions, apply the bounded clip-context chain, then follow the page scroll, zoom, viewport and native backing scale. The accessibility revision includes these inputs so the native tree receives updated locations after resize, scroll, zoom, focus, or document changes.
+
+## Verification
+
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-platform-macos --lib native_accessibility::tests -- --nocapture`: final run passed 5/5, including a 65,536-entry stale-ID saturation regression. Earlier attempts exposed and corrected a test assertion type mismatch and missing test import.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-platform-macos --example interactive_demo accessibility_bounds_follow_viewport_transform_and_backing_scale -- --nocapture`: after replacing a fixture button absent from hit testing with a rendered link, the test passed 4/4 focused reruns; the first fixture attempt failed before that correction.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-platform-macos --example interactive_demo pointer_focus_waits_for_transition_result_before_replaying_input -- --nocapture`: passed in 3 explicit focused reruns. It also passed within each full local-gate test run.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-platform-macos --example interactive_demo --no-run`: passed after each final code edit.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh`: first attempt reached strict Clippy but failed on a test-only `unnecessary_get_then_check` lint; after correction, the rerun exited 0. The successful run included 304/304 `interactive_demo` tests, 2/2 `native_render` tests, workspace checks/tests/doctests and strict Clippy. It ran before the ID-pruning correction.
+- After the ID-pruning correction, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo clippy --locked -p acro-platform-macos --all-targets -- -D warnings` exited 0.
+- `cargo fmt --all -- --check`, `git diff --check`, and the local no-hosted-CI guard passed on the committed source tree.
+
+## Scope and limits
+
+This is a flat macOS tree for the snapshot's current role subset, not full native accessibility support. It does not create hierarchical relationships, listbox option children, text-control values or selection ranges, editable SetValue actions, complete ARIA state mapping, or a complete Accessible Name implementation. Only Focus and Click are routed. Cross-platform adapters are not implemented.
+
+Native UI acceptance could not be run on 2026-11-05: the Mac was locked and the computer-use surface reported that automatic unlock could not unlock it. No source-bound app window or AX tree could be inspected, and VoiceOver, native accessibility navigation/actions, physical pointer/keyboard, IME, and clipboard behavior remain unverified. The passing tests establish deterministic mapping and source compilation, not macOS runtime acceptance. No native accessibility benchmark was run and no performance claim is made.
+
+The AccessKit Winit adapter must be initialized before the window becomes visible; see the [versioned adapter documentation](https://docs.rs/accesskit_winit/0.34.1/accesskit_winit/struct.Adapter.html). The platform-specific bounds conversion follows the [AccessKit macOS adapter implementation](https://docs.rs/accesskit_macos/0.27.2/accesskit_macos/).

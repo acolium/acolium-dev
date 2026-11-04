@@ -179,7 +179,7 @@ Source inspection found that the Winit adapter retained Shift and Command/Contro
 
 ## Fixture control focus outlines — 2026-10-25
 
-Focused button, checkbox and text-input controls now draw a clipped blue four-edge outline through the existing transient selection overlay. The outline uses the control's box when present; inline controls fall back to the clipped bounds of their visible box/text/image descendants in the retained document. The scene appends the outline rectangles to existing text/image selections in its reusable vector, so the update does not create a temporary combined list. Focus invalidation or window focus loss clears the outline with the existing controller state. This remains fixture-specific and does not add generalized HTML focusability or an accessibility tree.
+Focused button, checkbox and text-input controls now draw a clipped blue four-edge outline through the existing transient selection overlay. The outline uses the control's box when present; inline controls fall back to the clipped bounds of their visible box/text/image descendants in the retained document. The scene appends the outline rectangles to existing text/image selections in its reusable vector, so the update does not create a temporary combined list. Focus invalidation or window focus loss clears the outline with the existing controller state. This remains fixture-specific and does not add generalized HTML focusability or complete tree semantics; the bounded native bridge is described in [native accessibility evidence](native-accessibility.md).
 
 Focused regression commands passed:
 

@@ -4,7 +4,7 @@
 
 In a committed static HTTPS document, the first direct `summary` child of each `details` element joins sequential Tab focus and toggles its owning disclosure through primary-pointer activation, Enter, or Space. HTML tag matching is ASCII-case-insensitive, including elements created directly through the DOM API. A closed disclosure hides its non-summary content from layout, paint and hit testing; opening or closing updates the `open` attribute and follows the ordinary style/layout/paint snapshot path. Layout emits a synthetic `▶` or `▼` marker for the first summary.
 
-External workers do not install trusted-fixture event listeners. Page scripts and inline event-handler attributes remain inert. The current subset does not reflect `details.open` as a JavaScript property, queue or coalesce `toggle` events, implement named disclosure groups, or expose an accessibility tree. Only the first direct summary is interactive; the full HTML interactive-descendant rules are not implemented.
+External workers do not install trusted-fixture event listeners. Page scripts and inline event-handler attributes remain inert. The current subset does not reflect `details.open` as a JavaScript property, queue or coalesce `toggle` events, implement named disclosure groups, or expose accessible disclosure semantics in the native tree. Only the first direct summary is interactive; the full HTML interactive-descendant rules are not implemented.
 
 ## Deterministic coverage
 

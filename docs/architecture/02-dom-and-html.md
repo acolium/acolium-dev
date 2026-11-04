@@ -94,7 +94,7 @@ The host serializes supported successful controls in tree order and accepts only
 
 ## Static HTTPS details disclosure
 
-External static documents use the first direct `summary` child of a `details` element as its disclosure control. DOM ownership, boolean `open` state and layout/style tag handling accept ASCII-case-insensitive HTML names. The external page worker toggles `open` after an uncanceled primary click or Enter/Space activation; external scripts and inline event attributes remain inert. Closed content is hidden from layout, paint and hit testing, and the first summary receives a synthetic direction marker. The bounded subset does not reflect an `open` property, dispatch `toggle`, implement named groups or provide an accessibility tree. See [static HTTPS details disclosure evidence](../evidence/external-details-disclosure.md).
+External static documents use the first direct `summary` child of a `details` element as its disclosure control. DOM ownership, boolean `open` state and layout/style tag handling accept ASCII-case-insensitive HTML names. The external page worker toggles `open` after an uncanceled primary click or Enter/Space activation; external scripts and inline event attributes remain inert. Closed content is hidden from layout, paint and hit testing, and the first summary receives a synthetic direction marker. The bounded subset does not reflect an `open` property, dispatch `toggle`, implement named groups or expose accessible disclosure semantics. See [static HTTPS details disclosure evidence](../evidence/external-details-disclosure.md).
 
 ## Static HTTPS form reset controls
 

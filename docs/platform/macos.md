@@ -12,6 +12,12 @@ Command+L focuses and selects the complete address field value so committed text
 
 On macOS, `CARGO_NET_OFFLINE=true ./scripts/package-preview-macos.sh` builds the demo, copies its executable into `target/AcroliumPreview.app` and ad-hoc signs the bundle with the `dev.acrolium.preview` identifier. The script validates the bundle layout, executable copy, `Info.plist`, signature and identifier. Launch it with `/usr/bin/open -n "$PWD/target/AcroliumPreview.app"`. This local signature binds the bundle identity but is not developer signing, release signing or notarization. The app's address bar supports validated static HTTPS documents under the same bounded network and script-free interaction policy as the demo.
 
+## Native accessibility subset
+
+The Winit adapter initializes AccessKit before showing the native window. `MacWindowHandler` can provide a bounded accessibility snapshot, a revision, batched node bounds, supported actions and action dispatch. `interactive_demo` maps the current snapshot to a flat `RootWebArea` with names, supported disabled/checked/focused states, viewport-clipped physical-pixel bounds and handler-approved Focus/Click actions. Bounds revisions include resize, backing scale, scroll and page zoom; stale action requests refresh the map before dispatch. Native node IDs remain stable while a node stays in the snapshot and are not recycled after removal.
+
+This does not provide hierarchical relationships, listbox option children, editable text values/selections, complete ARIA states, complete Accessible Name behavior, or verified VoiceOver behavior. The source-bound AX tree could not be inspected on 2026-11-05 because the Mac was locked and automatic unlock failed. See [native macOS accessibility bridge evidence](../evidence/native-accessibility.md) for deterministic checks and the remaining runtime acceptance.
+
 ## Responsibilities
 
 - application/event-loop lifecycle;
