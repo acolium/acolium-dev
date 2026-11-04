@@ -4794,3 +4794,32 @@ fn mapped_arguments_keep_their_parameters_across_collections() {
         Completion::Number(7.0)
     );
 }
+
+#[test]
+fn sloppy_functions_box_a_primitive_this_and_strict_ones_do_not() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("function f() { return typeof this; } f.call(1)")
+            .expect("sloppy number this"),
+        Completion::String("object".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("function f() { return this instanceof String; } f.call('x')")
+            .expect("sloppy string this"),
+        Completion::Bool(true)
+    );
+    assert_eq!(
+        runtime
+            .eval("function f() { 'use strict'; return typeof this; } f.call(1)")
+            .expect("strict number this"),
+        Completion::String("number".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("function f() { return this === globalThis; } f.call(undefined)")
+            .expect("sloppy nullish this"),
+        Completion::Bool(true)
+    );
+}

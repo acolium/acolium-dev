@@ -969,12 +969,18 @@ impl Vm {
             }
         }
         if !is_arrow && !is_strict {
-            // Sloppy-mode functions see the global object for a nullish `this`.
+            // Sloppy-mode functions see the global object for a nullish `this`, and a wrapper
+            // object for a primitive one.
             let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
-            if this.is_nullish() {
-                if let Some(cell) = self.stack.get_mut(window) {
-                    *cell = Value::object(self.realm.global);
-                }
+            let this = if this.is_nullish() {
+                Value::object(self.realm.global)
+            } else if this.as_object().is_none() {
+                crate::builtins::to_object_value(self, this)?
+            } else {
+                this
+            };
+            if let Some(cell) = self.stack.get_mut(window) {
+                *cell = this;
             }
         }
         self.frames.push(frame);
