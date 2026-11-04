@@ -2044,12 +2044,16 @@ pub(crate) fn new_array(vm: &mut Vm) -> VmResult<ObjRef> {
     vm.heap.alloc_object(proto, Kind::Array).map_err(Exn::from)
 }
 
-/// Stores `value` at `index` of a new array. The element store rejects `u32::MAX`.
+/// Stores `value` at `index` of a new array. The element store rejects `u32::MAX`, and an index too
+/// sparse for it is defined as a named property, which also extends the length.
 pub(crate) fn store_element(vm: &mut Vm, array: ObjRef, index: u32, value: Value) -> VmResult<()> {
-    if index == u32::MAX || !vm.heap.set_element(array, index, value)? {
+    if index == u32::MAX {
         return Err(vm.throw_error(ErrorKind::Range, "Invalid array length"));
     }
-    Ok(())
+    if vm.heap.set_element(array, index, value)? {
+        return Ok(());
+    }
+    create_data_index(vm, Value::object(array), index, value)
 }
 
 /// Sets the length of `array` to `length` when the last indices were skipped as holes.
@@ -4065,11 +4069,7 @@ pub fn call_native(
                     if !valid {
                         return Err(vm.throw_error(ErrorKind::Range, "Invalid array length"));
                     }
-                    if number > 0.0
-                        && !vm.heap.set_element(array, number as u32 - 1, Value::HOLE)?
-                    {
-                        return Err(vm.throw_error(ErrorKind::Range, "Invalid array length"));
-                    }
+                    vm.store_array_length(array, number as u32)?;
                     return Ok(Value::object(array));
                 }
             }

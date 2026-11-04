@@ -3584,6 +3584,33 @@ fn proxies_forward_to_their_handler_traps() {
 }
 
 #[test]
+fn array_length_stays_logical_beyond_the_element_store() {
+    assert_eq!(
+        text("var x = []; x.length = 4294967295; String(x.length)"),
+        "4294967295"
+    );
+    assert_eq!(
+        text("var y = []; y[4294967294] = 1; String(y.length)"),
+        "4294967295"
+    );
+    assert_eq!(text("var z = []; z.length = 5; String(z.length)"), "5");
+    assert_eq!(
+        text("var w = [1, 2, 3]; w.length = 1; String(w.length) + ':' + String(w[1])"),
+        "1:undefined"
+    );
+    assert_eq!(
+        text("var q = []; try { q.length = 4294967296; 'no' } catch (e) { e.name }"),
+        "RangeError"
+    );
+    assert_eq!(text("var s = []; s[10] = 'a'; String(s.length)"), "11");
+    assert_eq!(text("String(new Array(1000000).length)"), "1000000");
+    assert_eq!(
+        text("var c = [0, 1]; c[999999] = 2; String(c.map(function (x) { return x; }).length)"),
+        "1000000"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

@@ -575,7 +575,9 @@ impl Vm {
     fn special_own(&mut self, handle: ObjRef, atom: Atom) -> VmResult<Option<Value>> {
         let object = *self.heap.object(handle)?;
         if atom == names::LENGTH && object.kind == Kind::Array {
-            return Ok(Some(Value::number(f64::from(Heap::element_len(&object)))));
+            return Ok(Some(Value::number(f64::from(
+                self.array_length_of(&object),
+            ))));
         }
         if atom == names::PROTOTYPE && self.lazy_prototype_applies(&object) {
             if let Kind::Closure { code, .. } = object.kind {
@@ -783,7 +785,11 @@ impl Vm {
                 return Ok(value);
             }
             if let Some(value) = self.special_own(current, atom)? {
-                if depth == 0 && atom == names::LENGTH && receiver.kind == Kind::Array {
+                if depth == 0
+                    && atom == names::LENGTH
+                    && receiver.kind == Kind::Array
+                    && self.heap.own_slot(&receiver, names::LENGTH).is_none()
+                {
                     if let Some((code, ic)) = site {
                         if Heap::cacheable_shape(receiver.shape) {
                             self.update_ic(
@@ -971,8 +977,7 @@ impl Vm {
             return Ok(true);
         }
         if atom == names::LENGTH && record.kind == Kind::Array {
-            self.set_array_length(object, value)?;
-            return Ok(true);
+            return self.set_array_length(object, value);
         }
         match self.inherited_property(object, atom)? {
             InheritedProperty::Writable => {}
@@ -1004,20 +1009,14 @@ impl Vm {
         Ok(true)
     }
 
-    fn set_array_length(&mut self, array: ObjRef, value: Value) -> VmResult<()> {
+    fn set_array_length(&mut self, array: ObjRef, value: Value) -> VmResult<bool> {
         let number = self.coerce_number(value)?;
         let Some(length) =
             index_of_number(number).or((number == 4_294_967_295.0).then_some(u32::MAX))
         else {
             return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
         };
-        let current = Heap::element_len(self.heap.object(array)?);
-        if length < current {
-            self.heap.truncate_elements(array, length)?;
-        } else if length > current && !self.heap.set_element(array, length - 1, Value::HOLE)? {
-            return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
-        }
-        Ok(())
+        self.store_array_length(array, length)
     }
 
     /// The target, bound `this` and bound arguments stored in a bound function's data array.
@@ -1107,33 +1106,79 @@ impl Vm {
 
     /// Sets an array's length to a value already validated by `array_length_value`.
     fn resize_array(&mut self, target: ObjRef, length: u32) -> VmResult<bool> {
-        let record = *self.heap.object(target)?;
-        let current = Heap::element_len(&record);
-        if length >= current {
-            if length > current && !self.heap.set_element(target, length - 1, Value::HOLE)? {
-                return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
-            }
-            return Ok(true);
-        }
-        let named = self.heap.own_named(&record)?;
-        let mut blocked: Option<u32> = None;
-        for &(atom, attrs) in &named {
-            if let Some(index) = self.array_index_of(atom) {
-                if index >= length && attrs & ATTR_CONFIGURABLE == 0 {
-                    blocked = Some(blocked.map_or(index, |highest| highest.max(index)));
+        self.store_array_length(target, length)
+    }
+
+    /// An array's length: its dense elements, or the length kept in its own `length` slot when
+    /// that is larger, which happens for a length the dense store cannot hold.
+    pub(crate) fn array_length_of(&self, record: &Object) -> u32 {
+        let dense = Heap::element_len(record);
+        let kept = self
+            .heap
+            .own_slot(record, names::LENGTH)
+            .and_then(|slot| self.heap.slot_value(record, slot).ok())
+            .and_then(|value| value.as_number())
+            .map_or(0, |number| number as u32);
+        dense.max(kept)
+    }
+
+    /// Stores an array's length. Growing extends the dense store when it can and otherwise keeps
+    /// the length in the `length` slot. Shrinking removes the elements past the new length, and a
+    /// non-configurable element stops it, so the result is false when the length did not reach
+    /// the request.
+    pub(crate) fn store_array_length(&mut self, array: ObjRef, length: u32) -> VmResult<bool> {
+        let record = *self.heap.object(array)?;
+        let current = self.array_length_of(&record);
+        let mut reached = true;
+        let mut target = length;
+        if length > current {
+            self.heap.set_element(array, length - 1, Value::HOLE)?;
+        } else if length < current {
+            let named = self.heap.own_named(&record)?;
+            let mut blocked: Option<u32> = None;
+            for &(atom, attrs) in &named {
+                if let Some(index) = self.array_index_of(atom) {
+                    if index >= length && attrs & ATTR_CONFIGURABLE == 0 {
+                        blocked = Some(blocked.map_or(index, |highest| highest.max(index)));
+                    }
                 }
             }
-        }
-        let keep = blocked.map_or(length, |index| index + 1).min(current);
-        self.heap.truncate_elements(target, keep)?;
-        for &(atom, attrs) in &named {
-            if let Some(index) = self.array_index_of(atom) {
-                if index >= keep && attrs & ATTR_CONFIGURABLE != 0 {
-                    self.heap.remove_property(target, atom)?;
+            let keep = blocked.map_or(length, |index| index + 1).min(current);
+            self.heap.truncate_elements(array, keep)?;
+            for &(atom, attrs) in &named {
+                if let Some(index) = self.array_index_of(atom) {
+                    if index >= keep && attrs & ATTR_CONFIGURABLE != 0 {
+                        self.heap.remove_property(array, atom)?;
+                    }
                 }
             }
+            target = keep;
+            reached = blocked.is_none();
         }
-        Ok(blocked.is_none())
+        if target > Heap::element_len(self.heap.object(array)?) {
+            let value = Value::number(f64::from(target));
+            match self.heap.own_slot(self.heap.object(array)?, names::LENGTH) {
+                Some(slot) => self.heap.set_slot_value(array, slot, value)?,
+                None => {
+                    self.heap
+                        .add_property_with(array, names::LENGTH, value, ATTR_WRITABLE)?;
+                }
+            }
+        } else if let Some(slot) = self.heap.own_slot(self.heap.object(array)?, names::LENGTH) {
+            self.heap
+                .set_slot_value(array, slot, Value::number(f64::from(target)))?;
+        }
+        Ok(reached)
+    }
+
+    /// Records that `index` was stored in an array, extending the length when it is past the end.
+    fn note_array_index(&mut self, array: ObjRef, index: u32) -> VmResult<()> {
+        let record = *self.heap.object(array)?;
+        if index < self.array_length_of(&record) {
+            return Ok(());
+        }
+        self.store_array_length(array, index + 1)?;
+        Ok(())
     }
 
     /// Own property keys in specification order: element indices ascending, then named keys in
@@ -1402,7 +1447,7 @@ impl Vm {
                 let record = *self.heap.object(target)?;
                 // A read-only array length refuses a new index at or beyond it.
                 if record.kind == Kind::Array
-                    && index >= Heap::element_len(&record)
+                    && index >= self.array_length_of(&record)
                     && !self.array_length_writable(&record)
                 {
                     return Ok(false);
@@ -1441,9 +1486,9 @@ impl Vm {
                     desc.configurable.get_or_insert(true);
                 }
                 let defined = self.define_named(target, atom, desc)?;
-                if defined && record.kind == Kind::Array && index >= Heap::element_len(&record) {
+                if defined && record.kind == Kind::Array {
                     // A named index beyond the element store still extends the array's length.
-                    self.heap.set_element(target, index, Value::HOLE)?;
+                    self.note_array_index(target, index)?;
                 }
                 Ok(defined)
             }
@@ -1800,7 +1845,7 @@ impl Vm {
             Key::Index(index) => {
                 let record = *self.heap.object(object)?;
                 if record.kind == Kind::Array
-                    && index >= Heap::element_len(&record)
+                    && index >= self.array_length_of(&record)
                     && !self.array_length_writable(&record)
                 {
                     // A read-only length refuses growth.
@@ -1839,7 +1884,11 @@ impl Vm {
                     let atom = self
                         .index_atom(index, true)?
                         .ok_or(Exn::Internal("index atom"))?;
-                    return self.put_named(target, atom, value, None);
+                    let stored = self.put_named(target, atom, value, None)?;
+                    if stored && record.kind == Kind::Array {
+                        self.note_array_index(object, index)?;
+                    }
+                    return Ok(stored);
                 }
                 Ok(true)
             }
