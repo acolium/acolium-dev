@@ -36,15 +36,15 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 | `test/built-ins/Boolean` | 51 | 50 | 49 | `Symbol`, plus user-defined functions' `name` and `length`. |
 | `test/language/statements/switch` | 111 | 108 | 67 | Strict-mode early errors (duplicate functions under `onlyStrict`), classes, and direct `eval`. |
 | `test/built-ins/Math` | 327 | 327 | 317 | `Math.sumPrecise` and `Symbol.toStringTag` checks remain. |
-| `test/built-ins/Array` | 3083 | 3067 | 2785 | Typed arrays (69), sparse array length (`length` near 2^32, 40), `Array.fromAsync` (34, causes not yet classified), and `Array[Symbol.species]` as a getter. |
+| `test/built-ins/Array` | 3083 | 3067 | 2801 | Typed arrays (69), sparse array length (`length` near 2^32, 40), `Array.fromAsync` (33, causes not yet classified), and `Array[Symbol.species]` as a getter. |
 | `test/built-ins/Object` | 3411 | 3410 | 3212 | `Proxy` (57), `Object.seal` (28), and `Object.defineProperties` (28). |
-| `test/built-ins/String` | 1223 | 1220 | 1162 | `normalize` (needs Unicode tables), BigInt literals (11), and syntax the parser rejects (10). |
+| `test/built-ins/String` | 1223 | 1220 | 1165 | `normalize` (needs Unicode tables), BigInt literals (11), and syntax the parser rejects (10). |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7592, parity gap 590.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7611, parity gap 571.
 
 Outside the gate, `test/built-ins/Date` (594 files) passed 575 of the oracle's 583 when it was last measured. It is not part of the union.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7592 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7611 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
 
 Blocker counts across the six subsets, from the ledger's error messages (current run):
 
