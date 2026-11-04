@@ -369,6 +369,37 @@ pub struct PlannedTextLine {
     pub ends_with_mandatory_break: bool,
 }
 
+/// Width constraints applied according to where a formatted line starts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextLineWidths {
+    /// Default width for lines without another applicable constraint.
+    pub maximum: f32,
+    /// Optional width for the first line.
+    pub first_line: Option<f32>,
+    /// Optional width for lines after soft wraps.
+    pub after_soft_wrap: Option<f32>,
+    /// Optional width for lines after mandatory breaks.
+    pub after_mandatory_break: Option<f32>,
+    /// Optional width for the final line.
+    pub last_line: Option<f32>,
+    /// Optional width when the first line is also the final line.
+    pub first_and_last_line: Option<f32>,
+}
+
+impl TextLineWidths {
+    #[must_use]
+    pub const fn uniform(maximum: f32) -> Self {
+        Self {
+            maximum,
+            first_line: None,
+            after_soft_wrap: None,
+            after_mandatory_break: None,
+            last_line: None,
+            first_and_last_line: None,
+        }
+    }
+}
+
 /// Reusable working storage for line planning.
 ///
 /// Keep this scoped to one layout pass to reuse allocations across text runs. Its retained
@@ -458,10 +489,7 @@ pub fn plan_text_lines(
     plan_text_lines_in_scratch(
         text,
         clusters,
-        max_width,
-        None,
-        None,
-        None,
+        TextLineWidths::uniform(max_width),
         TextWrapMode::Wrap,
         WordBreakMode::Normal,
         &[],
@@ -483,10 +511,7 @@ pub fn plan_text_lines_with_scratch<'a>(
     plan_text_lines_in_scratch(
         text,
         clusters,
-        max_width,
-        None,
-        None,
-        None,
+        TextLineWidths::uniform(max_width),
         TextWrapMode::Wrap,
         WordBreakMode::Normal,
         &[],
@@ -509,10 +534,10 @@ pub fn plan_text_lines_with_first_line_width<'a>(
     plan_text_lines_in_scratch(
         text,
         clusters,
-        max_width,
-        Some(first_line_width),
-        None,
-        None,
+        TextLineWidths {
+            first_line: Some(first_line_width),
+            ..TextLineWidths::uniform(max_width)
+        },
         TextWrapMode::Wrap,
         WordBreakMode::Normal,
         &[],
@@ -597,16 +622,45 @@ pub fn plan_text_lines_with_edge_widths_and_modes<'a>(
     word_break_mode: WordBreakMode,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
-    plan_text_lines_in_scratch(
+    plan_text_lines_with_widths_and_modes(
         text,
         clusters,
-        max_width,
-        first_line_width,
-        last_line_width,
-        first_and_last_line_width,
+        TextLineWidths {
+            maximum: max_width,
+            first_line: first_line_width,
+            after_soft_wrap: None,
+            after_mandatory_break: None,
+            last_line: last_line_width,
+            first_and_last_line: first_and_last_line_width,
+        },
         wrap_mode,
         word_break_mode,
         &[],
+        scratch,
+    )
+}
+
+/// Plan lines with per-boundary widths, preserving the same source and cluster guarantees.
+///
+/// `after_soft_wrap` applies to lines following a soft wrap; `after_mandatory_break` applies to
+/// lines following a mandatory break. Missing widths use `maximum`. Edge widths constrain the
+/// first and final line in addition to the applicable boundary width.
+pub fn plan_text_lines_with_widths_and_modes<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    widths: TextLineWidths,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+    letter_spacing: &[LetterSpacingMetric],
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
+    plan_text_lines_in_scratch(
+        text,
+        clusters,
+        widths,
+        wrap_mode,
+        word_break_mode,
+        letter_spacing,
         scratch,
     )?;
     Ok(&scratch.lines)
@@ -626,34 +680,42 @@ pub fn plan_text_lines_with_letter_spacing<'a>(
     word_break_mode: WordBreakMode,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
-    plan_text_lines_in_scratch(
+    plan_text_lines_with_widths_and_modes(
         text,
         clusters,
-        max_width,
-        first_line_width,
-        last_line_width,
-        first_and_last_line_width,
+        TextLineWidths {
+            maximum: max_width,
+            first_line: first_line_width,
+            after_soft_wrap: None,
+            after_mandatory_break: None,
+            last_line: last_line_width,
+            first_and_last_line: first_and_last_line_width,
+        },
         wrap_mode,
         word_break_mode,
         letter_spacing,
         scratch,
-    )?;
-    Ok(&scratch.lines)
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
 fn plan_text_lines_in_scratch(
     text: &str,
     clusters: &[ShapedClusterMetric],
-    max_width: f32,
-    first_line_width: Option<f32>,
-    last_line_width: Option<f32>,
-    first_and_last_line_width: Option<f32>,
+    widths: TextLineWidths,
     wrap_mode: TextWrapMode,
     word_break_mode: WordBreakMode,
     letter_spacing: &[LetterSpacingMetric],
     scratch: &mut TextLinePlanScratch,
 ) -> Result<(), LineBreakPlanError> {
+    let TextLineWidths {
+        maximum: max_width,
+        first_line: first_line_width,
+        after_soft_wrap: soft_wrap_line_width,
+        after_mandatory_break: mandatory_line_width,
+        last_line: last_line_width,
+        first_and_last_line: first_and_last_line_width,
+    } = widths;
     scratch.ordered_clusters.clear();
     scratch.prefix.clear();
     scratch.letter_spacing_prefix.clear();
@@ -662,6 +724,8 @@ fn plan_text_lines_in_scratch(
     if !max_width.is_finite()
         || max_width < 0.0
         || first_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
+        || soft_wrap_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
+        || mandatory_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
         || last_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
         || first_and_last_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
     {
@@ -868,30 +932,35 @@ fn plan_text_lines_in_scratch(
             .map(|boundary| (boundary, false))
             .or_else(|| first_content_boundary.map(|boundary| (boundary, true)))
     };
+    let final_line_floor = if last_line_width.is_some() && wrap_mode != TextWrapMode::NoWrap {
+        line_break_opportunities_for_mode(text, wrap_mode, word_break_mode)
+            .filter(|opportunity| {
+                opportunity.kind == LineBreakKind::Mandatory && opportunity.byte_offset < text.len()
+            })
+            .map(|opportunity| opportunity.byte_offset)
+            .last()
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let final_line_width = |line_start: usize, last_width: f32| {
+        if line_start == 0 {
+            first_and_last_line_width
+                .unwrap_or_else(|| last_width.min(first_line_width.unwrap_or(max_width)))
+        } else if final_line_floor > 0 && line_start == final_line_floor {
+            last_width.min(mandatory_line_width.unwrap_or(max_width))
+        } else {
+            last_width.min(soft_wrap_line_width.unwrap_or(max_width))
+        }
+    };
     let terminal_start = if wrap_mode == TextWrapMode::NoWrap {
         None
     } else {
         last_line_width.map(|last_width| {
-            let first_width = first_line_width.unwrap_or(max_width);
-            let final_first_width =
-                first_and_last_line_width.unwrap_or_else(|| last_width.min(first_width));
-            let final_line_floor =
-                line_break_opportunities_for_mode(text, wrap_mode, word_break_mode)
-                    .filter(|opportunity| {
-                        opportunity.kind == LineBreakKind::Mandatory
-                            && opportunity.byte_offset < text.len()
-                    })
-                    .map(|opportunity| opportunity.byte_offset)
-                    .last()
-                    .unwrap_or(0);
             // Do not force an optional break when the entire final segment already fits.
             // Mandatory breaks before the segment remain owned by the normal planner.
             let (tail_width, has_tail_content) = line_fit_width(final_line_floor, text.len());
-            let unsplit_width = if final_line_floor == 0 {
-                final_first_width
-            } else {
-                last_width
-            };
+            let unsplit_width = final_line_width(final_line_floor, last_width);
             if !has_tail_content || tail_width <= unsplit_width {
                 final_line_floor
             } else {
@@ -910,11 +979,7 @@ fn plan_text_lines_in_scratch(
                     }
                     latest_candidate = candidate;
                     let (width, has_content) = line_fit_width(candidate, text.len());
-                    let candidate_width = if candidate == 0 {
-                        final_first_width
-                    } else {
-                        last_width
-                    };
+                    let candidate_width = final_line_width(candidate, last_width);
                     if has_content && width <= candidate_width {
                         fitting_candidate = Some(candidate);
                         break;
@@ -931,7 +996,8 @@ fn plan_text_lines_in_scratch(
                                 return None;
                             }
                             let (width, has_content) = line_fit_width(candidate, text.len());
-                            (has_content && width <= last_width).then_some(candidate)
+                            (has_content && width <= final_line_width(candidate, last_width))
+                                .then_some(candidate)
                         },
                     )
                 } else {
@@ -952,7 +1018,7 @@ fn plan_text_lines_in_scratch(
                         }
                         latest_anywhere_candidate = Some(candidate);
                         let (width, has_content) = line_fit_width(candidate, text.len());
-                        if !has_content || width <= last_width {
+                        if !has_content || width <= final_line_width(candidate, last_width) {
                             fitting_anywhere_candidate = Some(candidate);
                             break;
                         }
@@ -973,14 +1039,17 @@ fn plan_text_lines_in_scratch(
     let mut next_keep_all_opportunity = keep_all_opportunities.next();
     let lines = &mut scratch.lines;
     let mut line_start = 0usize;
+    let mut previous_ends_with_mandatory_break = false;
     let mut break_all_cluster_index = 0usize;
 
     let prefix_end = terminal_start.unwrap_or(text.len());
     while line_start < prefix_end {
         let line_max_width = if lines.is_empty() {
             first_line_width.unwrap_or(max_width)
+        } else if previous_ends_with_mandatory_break {
+            mandatory_line_width.unwrap_or(max_width)
         } else {
-            max_width
+            soft_wrap_line_width.unwrap_or(max_width)
         };
         let mut break_all_prefix_index = if word_break_mode == WordBreakMode::BreakAll {
             prefix.partition_point(|(end, _)| *end <= line_start as u32)
@@ -1177,17 +1246,13 @@ fn plan_text_lines_in_scratch(
             ends_with_mandatory_break,
         });
         line_start = line_end;
+        previous_ends_with_mandatory_break = ends_with_mandatory_break;
     }
 
     if let (Some(final_start), Some(last_width)) = (terminal_start, last_line_width) {
         if final_start < text.len() {
             let (width, has_content) = line_fit_width(final_start, text.len());
-            let final_width = if final_start == 0 {
-                first_and_last_line_width
-                    .unwrap_or_else(|| last_width.min(first_line_width.unwrap_or(max_width)))
-            } else {
-                last_width
-            };
+            let final_width = final_line_width(final_start, last_width);
             let start = u32::try_from(final_start).map_err(|_| LineBreakPlanError::TextTooLarge)?;
             lines.push(PlannedTextLine {
                 range: TextRange {
@@ -3093,14 +3158,15 @@ mod tests {
     use super::{
         FontFaceId, LetterSpacingMetric, LineBreakKind, LineBreakPlanError, PlannedTextLine,
         ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, TextCaseOperation, TextDirection,
-        TextLinePlanScratch, TextRange, TextResourceMemoryStats, TextResourcesBuilder, TextSource,
-        TextTransformOptions, TextWrapMode, WordBreakMode, apply_shaped_letter_spacing,
-        full_width_mapping, is_break_spaces_separator, is_keep_all_unit,
-        keep_all_fallback_opportunities, line_break_opportunities,
+        TextLinePlanScratch, TextLineWidths, TextRange, TextResourceMemoryStats,
+        TextResourcesBuilder, TextSource, TextTransformOptions, TextWrapMode, WordBreakMode,
+        apply_shaped_letter_spacing, full_width_mapping, is_break_spaces_separator,
+        is_keep_all_unit, keep_all_fallback_opportunities, line_break_opportunities,
         line_break_opportunities_for_mode, lowercase_mapping, plan_text_lines,
         plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_modes,
         plan_text_lines_with_edge_widths_and_wrap_mode, plan_text_lines_with_first_line_width,
         plan_text_lines_with_letter_spacing, plan_text_lines_with_scratch,
+        plan_text_lines_with_widths_and_modes,
     };
     use std::sync::Arc;
     use unicode_segmentation::UnicodeSegmentation;
@@ -5607,6 +5673,43 @@ mod tests {
         );
         assert!(lines.iter().all(|line| !line.overflows));
         assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_planner_uses_boundary_specific_widths_after_forced_breaks() {
+        let text = "a b cdef\ngh ijkl";
+        let clusters = one_cluster_per_character(text);
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_widths_and_modes(
+            text,
+            &clusters,
+            TextLineWidths {
+                maximum: 8.0,
+                first_line: Some(2.0),
+                after_soft_wrap: Some(8.0),
+                after_mandatory_break: Some(4.0),
+                last_line: Some(4.0),
+                first_and_last_line: None,
+            },
+            TextWrapMode::Wrap,
+            WordBreakMode::Normal,
+            &[],
+            &mut scratch,
+        )
+        .unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 2 },
+                TextRange { start: 2, len: 7 },
+                TextRange { start: 9, len: 3 },
+                TextRange { start: 12, len: 4 },
+            ]
+        );
+        assert!(lines[1].ends_with_mandatory_break);
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, lines);
     }
 
     #[test]

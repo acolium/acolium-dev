@@ -20,11 +20,11 @@ use acro_text::{
     FinalSigmaContext, FinalSigmaContextScanner, LetterSpacingMetric, LineBreakPlanError,
     MAX_RENDERED_TEXT_BYTES_PER_COLLECTION, MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION,
     PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId, TextCaseOperation,
-    TextDirection, TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
-    TextTransformOptions, TextWrapMode, WordBreakMode, effective_letter_spacing,
-    is_break_spaces_separator, is_keep_all_unit, is_unicode_17_lowercase,
+    TextDirection, TextLinePlanScratch, TextLineWidths, TextResourceId, TextResources,
+    TextResourcesBuilder, TextTransformOptions, TextWrapMode, WordBreakMode,
+    effective_letter_spacing, is_break_spaces_separator, is_keep_all_unit, is_unicode_17_lowercase,
     is_unicode_17_typographic_letter, is_zero_width_formatting_text,
-    plan_text_lines_with_letter_spacing,
+    plan_text_lines_with_widths_and_modes,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -4808,6 +4808,7 @@ fn plan_textarea_visual_rows(
             None,
             None,
             content_width,
+            None,
             TextWrapMode::Anywhere,
             WordBreakMode::Normal,
             &mut scratch.line_plan,
@@ -6864,7 +6865,13 @@ fn layout_text(
         scratch.space_width = Some(width);
     }
 
-    let available_width = (flow.width - flow.line_start_x).max(0.0);
+    let base_line_start_x = flow
+        .first_line_unindented_start_x
+        .unwrap_or(flow.line_start_x);
+    let available_width = (flow.width - base_line_start_x).max(0.0);
+    let (text_indent, each_line_indent) = flow.active_text_indent(styles, boxes)?;
+    let after_mandatory_break_width =
+        each_line_indent.then(|| (available_width - text_indent).max(0.0));
     if word_break == WordBreak::KeepAll
         && overflow_wrap == OverflowWrap::Normal
         && white_space == WhiteSpace::Normal
@@ -6881,7 +6888,7 @@ fn layout_text(
         );
     }
     let starts_midline = flow.x > flow.line_start_x;
-    let first_line_width = if starts_midline {
+    let first_line_width = if starts_midline || flow.first_line_unindented_start_x.is_some() {
         let pending_space_width = if flow.pending_space {
             pending_collapsed_space_width(
                 flow.pending_space_width,
@@ -6940,6 +6947,7 @@ fn layout_text(
         last_line_width,
         first_and_last_line_width,
         available_width,
+        after_mandatory_break_width,
         wrap_mode,
         word_break_mode,
         &mut scratch.line_plan,
@@ -6963,6 +6971,7 @@ fn layout_text(
             last_line_width,
             first_and_last_line_width,
             available_width,
+            after_mandatory_break_width,
             wrap_mode,
             word_break_mode,
             &mut scratch.line_plan,
@@ -6991,6 +7000,7 @@ fn layout_text(
                 last_line_width,
                 first_and_last_line_width,
                 available_width,
+                after_mandatory_break_width,
                 wrap_mode,
                 word_break_mode,
                 &mut scratch.line_plan,
@@ -7014,6 +7024,7 @@ fn layout_text(
                     last_line_width,
                     first_and_last_line_width,
                     available_width,
+                    after_mandatory_break_width,
                     wrap_mode,
                     word_break_mode,
                     &mut scratch.line_plan,
@@ -7030,6 +7041,7 @@ fn layout_text(
                 last_line_width,
                 first_and_last_line_width,
                 available_width,
+                after_mandatory_break_width,
                 word_break_mode,
                 planner_line_advance,
                 tab_metrics,
@@ -7051,6 +7063,7 @@ fn layout_text(
                     last_line_width,
                     first_and_last_line_width,
                     available_width,
+                    after_mandatory_break_width,
                     word_break_mode,
                     planner_line_advance,
                     tab_metrics,
@@ -7092,6 +7105,7 @@ fn layout_text(
                 last_line_width,
                 first_and_last_line_width,
                 available_width,
+                after_mandatory_break_width,
                 wrap_mode,
                 word_break_mode,
                 &mut scratch.line_plan,
@@ -7239,20 +7253,25 @@ fn plan_layout_text_lines<'a>(
     last_line_width: Option<f32>,
     first_and_last_line_width: Option<f32>,
     max_width: f32,
+    after_mandatory_break_width: Option<f32>,
     wrap_mode: TextWrapMode,
     word_break_mode: WordBreakMode,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LayoutError> {
-    plan_text_lines_with_letter_spacing(
+    plan_text_lines_with_widths_and_modes(
         text,
         clusters,
-        letter_spacing,
-        first_line_width,
-        last_line_width,
-        first_and_last_line_width,
-        max_width,
+        TextLineWidths {
+            maximum: max_width,
+            first_line: first_line_width,
+            after_soft_wrap: None,
+            after_mandatory_break: after_mandatory_break_width,
+            last_line: last_line_width,
+            first_and_last_line: first_and_last_line_width,
+        },
         wrap_mode,
         word_break_mode,
+        letter_spacing,
         scratch,
     )
     .map_err(|error| match error {
@@ -7328,6 +7347,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
     last_line_width: Option<f32>,
     first_and_last_line_width: Option<f32>,
     max_width: f32,
+    after_mandatory_break_width: Option<f32>,
     word_break_mode: WordBreakMode,
     initial_line_advance: f32,
     tab_metrics: (f32, f32, f32),
@@ -7341,6 +7361,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
         last_line_width,
         first_and_last_line_width,
         max_width,
+        after_mandatory_break_width,
         TextWrapMode::NoWrap,
         word_break_mode,
         scratch,
@@ -7354,6 +7375,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
         last_line_width,
         first_and_last_line_width,
         max_width,
+        after_mandatory_break_width,
         TextWrapMode::NoWrap,
         word_break_mode,
         scratch,
@@ -9965,29 +9987,38 @@ impl Flow {
         Ok(())
     }
 
-    fn indent_after_forced_break(
-        &mut self,
+    fn active_text_indent(
+        &self,
         styles: &StyleTree,
         boxes: &[BoxFragment],
-    ) -> Result<(), LayoutError> {
+    ) -> Result<(f32, bool), LayoutError> {
         let Some((box_index, content_width)) = self.blocks.last().and_then(|context| {
             context
                 .box_index
                 .map(|index| (index, context.used_content_width))
         }) else {
-            return Ok(());
+            return Ok((0.0, false));
         };
         let block = boxes
             .get(box_index)
             .ok_or(LayoutError::InvalidTextMetrics)?;
         let style = styles.get(block.node);
-        if !style.text_indent_each_line {
-            return Ok(());
-        }
         let indent = style
             .text_indent
             .resolve(content_width)
             .ok_or(LayoutError::InvalidTextMetrics)?;
+        Ok((indent, style.text_indent_each_line))
+    }
+
+    fn indent_after_forced_break(
+        &mut self,
+        styles: &StyleTree,
+        boxes: &[BoxFragment],
+    ) -> Result<(), LayoutError> {
+        let (indent, each_line) = self.active_text_indent(styles, boxes)?;
+        if !each_line {
+            return Ok(());
+        }
         self.indent_first_formatted_line(indent)
     }
 
@@ -13724,6 +13755,52 @@ mod tests {
     }
 
     #[test]
+    fn text_indent_soft_wraps_use_the_unindented_content_width() {
+        let document = parse(
+            "<div id='first' style='width:40px;text-indent:8px'>aa bb cc dd</div><div id='each-line' style='width:40px;text-indent:8px each-line'>xx<br>aa bb cc dd</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 200.0), &FixedMeasurer).unwrap();
+        let fragment_position = |container: &str, expected_text: &str| {
+            let container_node = node_with_id(&document, container);
+            output
+                .text
+                .iter()
+                .find_map(|fragment| {
+                    let source = output.text_sources.source(fragment.source)?;
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    if source.get(start..end) != Some(expected_text) {
+                        return None;
+                    }
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            return Some(fragment.rect.origin);
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    None
+                })
+                .unwrap_or_else(|| panic!("missing {expected_text:?} in {container}"))
+        };
+
+        let first_bb = fragment_position("first", "bb");
+        let first_cc = fragment_position("first", "cc");
+        assert_eq!(first_bb.y, first_cc.y);
+        assert_eq!(first_bb.x, 0.0);
+
+        let each_line_aa = fragment_position("each-line", "aa");
+        let each_line_bb = fragment_position("each-line", "bb");
+        let each_line_cc = fragment_position("each-line", "cc");
+        assert_eq!(each_line_aa.x, 8.0);
+        assert_eq!(each_line_bb.x, 0.0);
+        assert_eq!(each_line_bb.y, each_line_cc.y);
+    }
+
+    #[test]
     fn font_relative_text_indent_only_moves_the_first_wrapped_line() {
         let document = parse(
             "<html style='font-size:20px'><body style='margin:0'><div id='target' style='width:48px;font-size:10px;text-indent:calc(1em + 1rem)'>ab cd ef</div></body></html>",
@@ -14713,6 +14790,7 @@ mod tests {
             None,
             None,
             40.0,
+            None,
             acro_text::TextWrapMode::WrapPreservedWhitespace,
             acro_text::WordBreakMode::Normal,
             &mut line_plan,
@@ -14736,6 +14814,7 @@ mod tests {
             None,
             None,
             40.0,
+            None,
             acro_text::TextWrapMode::WrapPreservedWhitespace,
             acro_text::WordBreakMode::Normal,
             &mut line_plan,
@@ -14767,6 +14846,7 @@ mod tests {
             None,
             None,
             76.0,
+            None,
             acro_text::WordBreakMode::Normal,
             0.0,
             (32.0, 16.0, 8.0),
