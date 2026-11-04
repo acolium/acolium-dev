@@ -2806,6 +2806,46 @@ line2"
 }
 
 #[test]
+fn default_and_rest_parameters() {
+    assert_eq!(
+        text(
+            "function f(a, b = a + 1, c = 10) { return [a, b, c].join(','); } [f(1), f(1, undefined, undefined), f(1, 5, null)].join(' ')"
+        ),
+        "1,2,10 1,2,10 1,5,"
+    );
+    assert_eq!(
+        text(
+            "function g(a, ...rest) { return rest.length + ':' + rest.join('|'); } g(1, 2, 3) + ' ' + g()"
+        ),
+        "2:2|3 0:"
+    );
+    assert_eq!(
+        text("function h(...all) { return all.length; } h() + ' ' + h(1, 2)"),
+        "0 2"
+    );
+    assert_eq!(
+        text(
+            "var o = { m(x = 'd') { return x; } }; o.m() + ' ' + (function (a = 1) { return a; })(undefined)"
+        ),
+        "d 1"
+    );
+    assert_eq!(
+        text("function p(a = () => q, q = 2) { return a(); } String(p())"),
+        "2"
+    );
+    assert_eq!(
+        text(
+            "function w(x, y = x * 2, ...z) { return x + y + z.length; } w(1) + ' ' + w(1, 1, 7, 8)"
+        ),
+        "3 4"
+    );
+    assert!(matches!(
+        runtime().eval("function bad(...a, b) {}"),
+        Err(EvalError::Source(_))
+    ));
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

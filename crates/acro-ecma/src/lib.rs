@@ -272,6 +272,7 @@ impl Runtime {
                     frame_size: template.frame_size,
                     param_count: template.param_count,
                     arguments_reg: template.arguments_reg,
+                    rest_reg: template.rest_reg,
                     is_arrow: template.is_arrow,
                     is_generator: template.is_generator,
                     is_async: template.is_async,

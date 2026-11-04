@@ -216,6 +216,7 @@ pub struct Code {
     pub frame_size: u16,
     pub param_count: u16,
     pub arguments_reg: Option<u16>,
+    pub rest_reg: Option<u16>,
     pub is_arrow: bool,
     pub is_generator: bool,
     pub is_async: bool,
@@ -234,6 +235,7 @@ pub struct CodeTemplate {
     pub param_count: u16,
     /// The register that receives the implicit `arguments` object, when the body uses it.
     pub arguments_reg: Option<u16>,
+    pub rest_reg: Option<u16>,
     pub ic_count: u16,
     pub is_arrow: bool,
     pub is_generator: bool,

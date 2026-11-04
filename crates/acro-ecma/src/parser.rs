@@ -155,6 +155,13 @@ fn binary_precedence(tok: &Tok, allow_in: bool) -> Option<(u8, BinOp)> {
     })
 }
 
+/// A parameter list: the names, the default of each name, and the rest parameter.
+struct Params {
+    names: Vec<(Name, Pos)>,
+    defaults: Vec<Option<Expr>>,
+    rest: Option<(Name, Pos)>,
+}
+
 fn assignment_operator(punct: P) -> Option<Option<BinOp>> {
     Some(match punct {
         P::Assign => None,
@@ -844,20 +851,31 @@ impl<'a> Parser<'a> {
         body
     }
 
-    fn parameters(&mut self) -> PResult<Vec<(Name, Pos)>> {
+    fn parameters(&mut self) -> PResult<Params> {
         self.expect_punct(P::LParen, "expected '('")?;
-        let mut params = Vec::new();
+        let mut params = Params {
+            names: Vec::new(),
+            defaults: Vec::new(),
+            rest: None,
+        };
         while !self.at_punct(P::RParen) {
-            if self.at_punct(P::Ellipsis) {
-                return Err(self.unsupported("rest parameters"));
+            if self.eat_punct(P::Ellipsis) {
+                params.rest = Some(self.identifier()?);
+                if !self.at_punct(P::RParen) {
+                    return Err(self.syntax("rest parameter must be last"));
+                }
+                break;
             }
             if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
                 return Err(self.unsupported("destructuring parameters"));
             }
-            params.push(self.identifier()?);
-            if self.at_punct(P::Assign) {
-                return Err(self.unsupported("default parameters"));
-            }
+            params.names.push(self.identifier()?);
+            let default = if self.eat_punct(P::Assign) {
+                Some(self.assignment(true)?)
+            } else {
+                None
+            };
+            params.defaults.push(default);
             if !self.eat_punct(P::Comma) {
                 break;
             }
@@ -878,12 +896,18 @@ impl<'a> Parser<'a> {
             _ if expression => None,
             _ => return Err(self.syntax("expected function name")),
         };
-        let params = self.parameters()?;
+        let Params {
+            names,
+            defaults,
+            rest,
+        } = self.parameters()?;
         let body = self.function_body(generator, is_async)?;
         Ok(Rc::new(FunctionNode {
             self_binding: expression && name.is_some(),
             name,
-            params,
+            params: names,
+            defaults,
+            rest,
             body,
             is_arrow: false,
             is_generator: generator,
@@ -908,6 +932,8 @@ impl<'a> Parser<'a> {
         Ok(Expr::Function(Rc::new(FunctionNode {
             name: None,
             params,
+            defaults: Vec::new(),
+            rest: None,
             body,
             is_arrow: true,
             is_generator: false,
@@ -1410,7 +1436,11 @@ impl<'a> Parser<'a> {
                 if !self.at_punct(P::LParen) {
                     return Err(self.syntax("expected '('"));
                 }
-                let params = self.parameters()?;
+                let Params {
+                    names,
+                    defaults,
+                    rest,
+                } = self.parameters()?;
                 let body = self.function_body(false, false)?;
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
@@ -1420,7 +1450,9 @@ impl<'a> Parser<'a> {
                     setter,
                     function: Rc::new(FunctionNode {
                         name,
-                        params,
+                        params: names,
+                        defaults,
+                        rest,
                         body,
                         is_arrow: false,
                         is_generator: false,
@@ -1432,7 +1464,11 @@ impl<'a> Parser<'a> {
             } else if self.eat_punct(P::Colon) {
                 self.assignment(true)?
             } else if self.at_punct(P::LParen) {
-                let params = self.parameters()?;
+                let Params {
+                    names,
+                    defaults,
+                    rest,
+                } = self.parameters()?;
                 let body = self.function_body(generator, is_async)?;
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
@@ -1440,7 +1476,9 @@ impl<'a> Parser<'a> {
                 };
                 Expr::Function(Rc::new(FunctionNode {
                     name,
-                    params,
+                    params: names,
+                    defaults,
+                    rest,
                     body,
                     is_arrow: false,
                     is_generator: generator,

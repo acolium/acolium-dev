@@ -25,7 +25,7 @@ fn syntax(message: &'static str, pos: Pos) -> SourceError {
 
 impl Compiler<'_> {
     pub(super) fn script(&mut self, body: &[Stmt]) -> CResult<CodeTemplate> {
-        let captured = captured_names(&mut self.free_cache, body);
+        let captured = captured_names(&mut self.free_cache, body, &[]);
         let state = Self::new_fn(captured, 0, 0);
         self.fns.push(state);
         let mut decls = vec![Decl::new(
@@ -132,7 +132,7 @@ impl Compiler<'_> {
             .ok()
             .and_then(|count| count.checked_add(1).map(|_| count))
             .ok_or_else(|| too_large(function.pos))?;
-        let captured = captured_names(&mut self.free_cache, &function.body);
+        let captured = captured_names(&mut self.free_cache, &function.body, &function.defaults);
         let base_level = self.current_level();
         let state = Self::new_fn(captured, base_level, params);
         self.fns.push(state);
@@ -158,6 +158,16 @@ impl Compiler<'_> {
         }
         // In a sloppy simple parameter list the last duplicate owns the binding. Walking
         // backwards also stops a captured copy from reading a shadowed argument register.
+        if let Some((name, pos)) = &function.rest {
+            let rest = self.temp(*pos)?;
+            self.f().rest_reg = Some(rest);
+            decls.push(Decl::new(
+                Rc::clone(name),
+                BindingKind::Var,
+                *pos,
+                Source::Reg(rest),
+            ));
+        }
         let mut seen = super::NameSet::default();
         for (position, (name, pos)) in function.params.iter().enumerate().rev() {
             if !seen.insert(Rc::clone(name)) {
@@ -196,6 +206,24 @@ impl Compiler<'_> {
         }
         decls.append(&mut body_decls);
         self.open_scope(decls, function.pos)?;
+        for (index, default) in function.defaults.iter().enumerate() {
+            let Some(default) = default else {
+                continue;
+            };
+            let (name, pos) = &function.params[index];
+            // A default applies only to an undefined argument.
+            self.expr(&Expr::Ident(Rc::clone(name), *pos))?;
+            let current = self.temp(*pos)?;
+            self.emit(Instr::Star(current));
+            self.emit(Instr::LdaUndefined);
+            self.emit(Instr::StrictEq(current));
+            let skip = self.emit(Instr::JumpIfFalse(0));
+            self.expr(default)?;
+            self.store_name(name, *pos, true)?;
+            let end = self.pc();
+            self.patch(skip, end);
+            self.release(current);
+        }
         self.hoist_functions(&function.body)?;
         if function.is_generator {
             self.emit(Instr::GeneratorStart);

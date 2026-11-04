@@ -431,6 +431,7 @@ impl Vm {
                 frame_size: 1,
                 param_count: 0,
                 arguments_reg: None,
+                rest_reg: None,
                 is_arrow: false,
                 is_generator: false,
                 is_async: false,
@@ -796,7 +797,7 @@ impl Vm {
 
     fn push_frame(&mut self, frame: Frame, argc: usize) -> VmResult<()> {
         let window = frame.base as usize;
-        let (frame_size, param_count, is_arrow, arguments_reg) = {
+        let (frame_size, param_count, is_arrow, arguments_reg, rest_reg) = {
             let code = self
                 .codes
                 .get(frame.code as usize)
@@ -806,6 +807,7 @@ impl Vm {
                 usize::from(code.param_count),
                 code.is_arrow,
                 code.arguments_reg,
+                code.rest_reg,
             )
         };
         let needed = window + frame_size.max(1 + argc.min(param_count));
@@ -823,9 +825,26 @@ impl Vm {
             Some(_) => Some(self.create_arguments(frame.callee, window + 1, argc)?),
             None => None,
         };
+        // The rest parameter collects the arguments that no named parameter takes.
+        let rest = match rest_reg {
+            Some(_) => {
+                let extra: Vec<Value> = if argc > param_count {
+                    self.stack[window + 1 + param_count..window + 1 + argc].to_vec()
+                } else {
+                    Vec::new()
+                };
+                Some(crate::builtins::array_of_values(self, &extra)?)
+            }
+            None => None,
+        };
         let first_local = window + 1 + argc.min(param_count);
         if let Some(locals) = self.stack.get_mut(first_local..needed) {
             locals.fill(Value::UNDEFINED);
+        }
+        if let (Some(reg), Some(array)) = (rest_reg, rest) {
+            if let Some(cell) = self.stack.get_mut(window + usize::from(reg)) {
+                *cell = array;
+            }
         }
         if let (Some(reg), Some(object)) = (arguments_reg, arguments) {
             if let Some(cell) = self.stack.get_mut(window + usize::from(reg)) {

@@ -334,13 +334,20 @@ fn free_names(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) 
     for stmt in &function.body {
         analyzer.stmt(stmt);
     }
+    for default in function.defaults.iter().flatten() {
+        analyzer.expr(default);
+    }
     let set = Rc::new(analyzer.free);
     cache.insert(key, Rc::clone(&set));
     set
 }
 
 /// Names that nested functions of `body` reference freely.
-fn captured_names(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) -> NameSet {
+fn captured_names(
+    cache: &mut FastMap<usize, Rc<NameSet>>,
+    body: &[Stmt],
+    defaults: &[Option<Expr>],
+) -> NameSet {
     struct Collector<'c> {
         cache: &'c mut FastMap<usize, Rc<NameSet>>,
         out: NameSet,
@@ -440,6 +447,9 @@ fn captured_names(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) -> Nam
     };
     for stmt in body {
         collector.stmt(stmt);
+    }
+    for default in defaults.iter().flatten() {
+        collector.expr(default);
     }
     collector.out
 }
@@ -568,6 +578,7 @@ struct JumpContext {
 struct FnState {
     /// The register that the prologue fills with the implicit `arguments` object.
     arguments_reg: Option<u16>,
+    rest_reg: Option<u16>,
     instrs: Vec<Instr>,
     constants: Vec<Constant>,
     number_constants: FastMap<u64, u16>,
@@ -691,6 +702,7 @@ impl Compiler<'_> {
         let first_local = params + 1;
         FnState {
             arguments_reg: None,
+            rest_reg: None,
             instrs: Vec::new(),
             constants: Vec::new(),
             number_constants: FastMap::default(),
@@ -730,6 +742,7 @@ impl Compiler<'_> {
             frame_size: state.max_reg,
             param_count,
             arguments_reg: state.arguments_reg,
+            rest_reg: state.rest_reg,
             ic_count: state.ic_count,
             is_arrow,
             is_generator,

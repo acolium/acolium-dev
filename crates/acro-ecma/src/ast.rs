@@ -374,6 +374,10 @@ pub struct TryStmt {
 pub struct FunctionNode {
     pub name: Option<Name>,
     pub params: Vec<(Name, Pos)>,
+    /// The default value of each parameter, in the same order as `params`.
+    pub defaults: Vec<Option<Expr>>,
+    /// The rest parameter, which collects the arguments after `params`.
+    pub rest: Option<(Name, Pos)>,
     pub body: Vec<Stmt>,
     pub is_arrow: bool,
     pub is_generator: bool,

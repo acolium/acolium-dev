@@ -2470,7 +2470,7 @@ fn read_all(vm: &mut Vm, object: Value) -> VmResult<Vec<Value>> {
 }
 
 /// A new array holding `values` in order.
-fn array_of_values(vm: &mut Vm, values: &[Value]) -> VmResult<Value> {
+pub(crate) fn array_of_values(vm: &mut Vm, values: &[Value]) -> VmResult<Value> {
     let array = new_array(vm)?;
     for (index, &value) in values.iter().enumerate() {
         store_element(vm, array, index as u32, value)?;
