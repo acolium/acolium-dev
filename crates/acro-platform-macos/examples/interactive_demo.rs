@@ -16428,13 +16428,9 @@ mod demo {
                 generation
             );
             application.submit_page_task(task);
-            wake_receiver
-                .recv_timeout(Duration::from_secs(5))
-                .expect("the same worker wakes after fragment navigation");
-            let snapshot = application
-                .take_page_snapshot()
-                .expect("the owner can take the second published snapshot");
-            application.apply_page_snapshot(snapshot, &TestMeasurer);
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                fixture_status_text(&application.model) == "Trusted fixture received click 1."
+            });
             let document = &application.model.retained_document.as_ref().unwrap().1;
             let picture = element_with_id(document, "picture").unwrap();
             assert_eq!(application.model.rendered_target_target, Some(picture));
