@@ -15566,7 +15566,7 @@ mod tests {
     #[test]
     fn line_break_anywhere_keeps_split_graphemes_together_under_preserved_whitespace() {
         let document = parse(
-            "<div id='pre-wrap' style='width:8px;white-space:pre-wrap;line-break:anywhere'>a<span id='pre-wrap-first-mark'>\u{301}</span><span id='pre-wrap-second-mark'>\u{302}</span>b</div><div id='break-spaces' style='width:8px;white-space:break-spaces;line-break:anywhere'>a<span id='break-spaces-first-mark'>\u{301}</span><span id='break-spaces-second-mark'>\u{302}</span>b</div>",
+            "<div id='pre-line' style='width:8px;white-space:pre-line;line-break:anywhere'>a<span id='pre-line-first-mark'>\u{301}</span><span id='pre-line-second-mark'>\u{302}</span>b</div><div id='pre-wrap' style='width:8px;white-space:pre-wrap;line-break:anywhere'>a<span id='pre-wrap-first-mark'>\u{301}</span><span id='pre-wrap-second-mark'>\u{302}</span>b</div><div id='break-spaces' style='width:8px;white-space:break-spaces;line-break:anywhere'>a<span id='break-spaces-first-mark'>\u{301}</span><span id='break-spaces-second-mark'>\u{302}</span>b</div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -15595,7 +15595,7 @@ mod tests {
                 .y
         };
 
-        for id in ["pre-wrap", "break-spaces"] {
+        for id in ["pre-line", "pre-wrap", "break-spaces"] {
             let first_mark = text_node_for(&format!("{id}-first-mark"), "\u{301}");
             let second_mark = text_node_for(&format!("{id}-second-mark"), "\u{302}");
             let base = text_node_for(id, "a");
