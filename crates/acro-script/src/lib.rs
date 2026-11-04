@@ -2996,16 +2996,27 @@ mod tests {
                     const source = {
                         [Symbol.asyncIterator]() {
                             calls.push('open');
-                            return {
+                            const iterator = {
                                 next() {
                                     calls.push('next');
                                     return Promise.resolve({ value: 'item', done: false });
                                 },
                                 return() {
                                     calls.push('return');
-                                    return Promise.resolve({ done: true });
+                                    globalThis.__acroliumFromAsyncClose = calls.join(',');
+                                    return new Promise(resolve => {
+                                        globalThis.__acroliumFromAsyncCloseRelease = () => {
+                                            calls.push('close-settled');
+                                            resolve({ done: true });
+                                        };
+                                    });
                                 },
                             };
+                            iterator.return.call = () => {
+                                calls.push('poisoned-call');
+                                throw new Error('poisoned call');
+                            };
+                            return iterator;
                         },
                     };
 
@@ -3027,13 +3038,135 @@ mod tests {
 
         let jobs = runtime
             .pump_jobs(MAX_JOBS_PER_PUMP)
-            .expect("rejection and asynchronous close settle within the job bound");
+            .expect("mapper rejection reaches the pending asynchronous close");
         assert!(jobs.jobs_attempted > 0);
         assert!(!jobs.has_pending_jobs);
         assert_eq!(jobs.stop_reason, JobPumpStopReason::QueueEmpty);
         assert_eq!(
             runtime.evaluate("globalThis.__acroliumFromAsyncClose"),
-            Ok(ScriptValue::String("true|open,next,return".into()))
+            Ok(ScriptValue::String("open,next,return".into()))
+        );
+
+        assert_eq!(
+            runtime.evaluate("globalThis.__acroliumFromAsyncCloseRelease()"),
+            Ok(ScriptValue::Undefined)
+        );
+        let close_jobs = runtime
+            .pump_jobs(MAX_JOBS_PER_PUMP)
+            .expect("asynchronous close and mapper rejection settle within the job bound");
+        assert!(close_jobs.jobs_attempted > 0);
+        assert!(!close_jobs.has_pending_jobs);
+        assert_eq!(close_jobs.stop_reason, JobPumpStopReason::QueueEmpty);
+        assert_eq!(
+            runtime.evaluate("globalThis.__acroliumFromAsyncClose"),
+            Ok(ScriptValue::String(
+                "true|open,next,return,close-settled".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn array_from_async_does_not_close_source_after_normal_completion() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                    const calls = [];
+                    const source = {
+                        [Symbol.asyncIterator]() {
+                            calls.push('open');
+                            return {
+                                next() {
+                                    calls.push('next');
+                                    return Promise.resolve({ done: true });
+                                },
+                                return() {
+                                    calls.push('return');
+                                    return Promise.resolve({ done: true });
+                                },
+                            };
+                        },
+                    };
+
+                    globalThis.__acroliumFromAsyncNormalCompletion = 'pending';
+                    Array.fromAsync(source).then(
+                        values => {
+                            globalThis.__acroliumFromAsyncNormalCompletion = [
+                                values.length,
+                                calls.join(','),
+                            ].join('|');
+                        },
+                        () => { globalThis.__acroliumFromAsyncNormalCompletion = 'rejected'; },
+                    );
+                    return 1;
+                })()"#
+            ),
+            Ok(ScriptValue::Number(1.0))
+        );
+
+        let jobs = runtime
+            .pump_jobs(MAX_JOBS_PER_PUMP)
+            .expect("normal async-iterator completion settles within the job bound");
+        assert!(jobs.jobs_attempted > 0);
+        assert!(!jobs.has_pending_jobs);
+        assert_eq!(jobs.stop_reason, JobPumpStopReason::QueueEmpty);
+        assert_eq!(
+            runtime.evaluate("globalThis.__acroliumFromAsyncNormalCompletion"),
+            Ok(ScriptValue::String("0|open,next".into()))
+        );
+    }
+
+    #[test]
+    fn array_from_async_propagates_next_rejection_without_closing() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                    const calls = [];
+                    const rejection = {};
+                    const source = {
+                        [Symbol.asyncIterator]() {
+                            calls.push('open');
+                            return {
+                                next() {
+                                    calls.push('next');
+                                    return Promise.reject(rejection);
+                                },
+                                return() {
+                                    calls.push('return');
+                                    return Promise.resolve({ done: true });
+                                },
+                            };
+                        },
+                    };
+
+                    globalThis.__acroliumFromAsyncNextRejection = 'pending';
+                    Array.fromAsync(source).then(
+                        () => { globalThis.__acroliumFromAsyncNextRejection = 'resolved'; },
+                        error => {
+                            globalThis.__acroliumFromAsyncNextRejection = [
+                                error === rejection,
+                                calls.join(','),
+                            ].join('|');
+                        },
+                    );
+                    return 1;
+                })()"#
+            ),
+            Ok(ScriptValue::Number(1.0))
+        );
+
+        let jobs = runtime
+            .pump_jobs(MAX_JOBS_PER_PUMP)
+            .expect("next rejection settles within the job bound");
+        assert!(jobs.jobs_attempted > 0);
+        assert!(!jobs.has_pending_jobs);
+        assert_eq!(jobs.stop_reason, JobPumpStopReason::QueueEmpty);
+        assert_eq!(
+            runtime.evaluate("globalThis.__acroliumFromAsyncNextRejection"),
+            Ok(ScriptValue::String("true|open,next".into()))
         );
     }
 
