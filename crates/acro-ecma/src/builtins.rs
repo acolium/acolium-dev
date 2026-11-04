@@ -461,9 +461,10 @@ pub(crate) enum Native {
     DataViewSetFloat64,
     DataViewSetBigInt64,
     DataViewSetBigUint64,
+    SymbolToPrimitive,
 }
 
-const ALL: [Native; 448] = [
+const ALL: [Native; 449] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -912,6 +913,7 @@ const ALL: [Native; 448] = [
     Native::DataViewSetFloat64,
     Native::DataViewSetBigInt64,
     Native::DataViewSetBigUint64,
+    Native::SymbolToPrimitive,
 ];
 
 const _: () = {
@@ -1103,7 +1105,8 @@ fn native_length(native: Native) -> u8 {
         Native::AggregateErrorCtor | Native::FinalizationRegistryRegister => 2,
         Native::WeakRefCtor
         | Native::FinalizationRegistryCtor
-        | Native::FinalizationRegistryUnregister => 1,
+        | Native::FinalizationRegistryUnregister
+        | Native::SymbolToPrimitive => 1,
         Native::MapSet | Native::WeakMapSet => 2,
         Native::DateCtor | Native::DateUtc => 7,
         Native::Noop
@@ -1631,6 +1634,12 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     }
     b.method(symbol_proto, "toString", Native::SymbolToString)?;
     b.method(symbol_proto, "valueOf", Native::SymbolValueOf)?;
+    b.symbol_method(
+        symbol_proto,
+        names::TO_PRIMITIVE,
+        "[Symbol.toPrimitive]",
+        Native::SymbolToPrimitive,
+    )?;
     let iterator_proto = b.object(object_proto)?;
     b.accessor_under(
         iterator_proto,
@@ -7345,7 +7354,9 @@ fn dispatch_native(
             let symbol = this_symbol(vm, this)?;
             symbol_descriptive_string(vm, symbol)
         }
-        Native::SymbolValueOf => Ok(Value::symbol(this_symbol(vm, this)?)),
+        Native::SymbolValueOf | Native::SymbolToPrimitive => {
+            Ok(Value::symbol(this_symbol(vm, this)?))
+        }
         Native::SymbolDescription => {
             let symbol = this_symbol(vm, this)?;
             match vm.heap.atoms.description(Atom(symbol)).cloned() {

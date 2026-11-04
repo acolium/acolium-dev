@@ -4530,3 +4530,26 @@ fn data_views_read_both_byte_orders_and_shared_buffers_grow() {
         Completion::String("TypeError".into())
     );
 }
+
+#[test]
+fn string_replace_follows_the_regexp_protocol_and_symbol_wrappers() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var poison = { toString() { throw new Error('early'); } }; var calls = 0; var search = { [Symbol.match]: true, get flags() { calls++; return null; } }; var names = []; try { ''.replaceAll.call(poison, search, poison); } catch (e) { names.push(e.name); } names.push(calls); names.join(',')")
+            .expect("replaceAll checks flags first"),
+        Completion::String("TypeError,1".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var seen = []; var obj = new String(''); var result = obj.replaceAll(new String(''), function () { seen.push(arguments[2]); return 'abc'; }); [result, seen.length, seen[0] === obj.toString(), typeof seen[0]].join('|')")
+            .expect("functional replacer gets the string"),
+        Completion::String("abc|1|true|string".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("try { ''.indexOf(Object(Symbol('1'))); 'no' } catch (e) { e.name }")
+            .expect("Symbol wrapper converts to a symbol"),
+        Completion::String("TypeError".into())
+    );
+}

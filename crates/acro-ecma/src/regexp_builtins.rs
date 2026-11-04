@@ -823,32 +823,38 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
         let message = format!("String.prototype.{method} called on null or undefined");
         return Err(vm.throw_error(ErrorKind::Type, &message));
     }
-    let pattern = arg(args, 0);
+    let search = arg(args, 0);
     let replace_value = arg(args, 1);
-    if all && entry_of(vm, pattern)?.is_some() {
-        let flags = vm.regexp_entries[entry_of(vm, pattern)?.unwrap_or(0)]
-            .compiled
-            .flags;
-        if !flags.global {
-            return Err(vm.throw_error(
-                ErrorKind::Type,
-                "replaceAll must be called with a global RegExp",
-            ));
+    if !search.is_nullish() {
+        if all && is_regexp(vm, search)? {
+            let flags_name = vm.heap.intern_str("flags")?;
+            let flags = vm.get_named_uncached(search, flags_name)?;
+            if flags.is_nullish() {
+                return Err(vm.throw_error(ErrorKind::Type, "RegExp flags are null or undefined"));
+            }
+            let flags = vm.coerce_js_string(flags)?;
+            if !flags.to_rust_string().contains('g') {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "replaceAll must be called with a global RegExp",
+                ));
+            }
+        }
+        if let Some(function) = get_method(vm, search, names::REPLACE)? {
+            return vm.call_value(function, search, &[this, replace_value]);
         }
     }
-    if !pattern.is_nullish() {
-        if let Some(function) = get_method(vm, pattern, names::REPLACE)? {
-            return vm.call_value(function, pattern, &[this, replace_value]);
-        }
-    }
-    let input = units_of(vm, this)?;
-    let needle = units_of(vm, pattern)?;
+    let input_value = vm.coerce_string_value(this)?;
+    let input = units_of(vm, input_value)?;
+    let needle = units_of(vm, search)?;
     let functional = vm.is_callable(replace_value);
     let template = if functional {
         Vec::new()
     } else {
         units_of(vm, replace_value)?
     };
+    // Matches are found from the start, advancing by the needle's length (or one for an empty
+    // needle), so an empty needle matches at every position up to and including the end.
     let mut positions = Vec::new();
     let mut from = 0;
     while let Some(found) = find(&input, &needle, from) {
@@ -871,7 +877,7 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
             let result = vm.call_value(
                 replace_value,
                 Value::UNDEFINED,
-                &[matched, position_value, this],
+                &[matched, position_value, input_value],
             )?;
             units_of(vm, result)?
         } else {
