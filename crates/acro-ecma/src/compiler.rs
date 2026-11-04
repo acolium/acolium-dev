@@ -828,6 +828,7 @@ impl Compiler<'_> {
             is_async,
             is_strict: state.is_strict,
             is_class_constructor: false,
+            length: 0,
             globals: state.globals,
         }
     }

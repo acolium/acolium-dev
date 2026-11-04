@@ -3269,6 +3269,29 @@ fn classes_without_heritage_define_their_members() {
 }
 
 #[test]
+fn functions_have_a_length_that_stops_at_the_first_default() {
+    assert_eq!(text("String((function (a, b) {}).length)"), "2");
+    assert_eq!(text("String((function (a, b = 1, c) {}).length)"), "1");
+    assert_eq!(text("String((function (...r) {}).length)"), "0");
+    assert_eq!(text("String(((a, b) => 0).length)"), "2");
+    assert_eq!(text("String((function ({ x }, y) {}).length)"), "2");
+    assert_eq!(
+        text("var f = function (a) {}; String(delete f.length) + ':' + String(f.length)"),
+        "true:undefined"
+    );
+    assert_eq!(
+        text("String(Object.getOwnPropertyDescriptor(function (a) {}, 'length').writable)"),
+        "false"
+    );
+    assert_eq!(
+        text(
+            "var obj = function (a, b) { return a + b; }; obj[1] = true; String(Array.prototype.indexOf.call(obj, true))"
+        ),
+        "1"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

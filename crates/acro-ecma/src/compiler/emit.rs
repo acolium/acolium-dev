@@ -319,12 +319,13 @@ impl Compiler<'_> {
         }
         self.emit(Instr::LdaUndefined);
         self.emit(Instr::Return);
-        let template = self.finish_fn(
+        let mut template = self.finish_fn(
             params,
             function.is_arrow,
             function.is_generator,
             function.is_async,
         );
+        template.length = expected_length(function);
         if let Some(slot) = self.templates.get_mut(index) {
             *slot = Some(template);
         }
@@ -1014,6 +1015,17 @@ impl Compiler<'_> {
 }
 
 // ---------------------------------------------------------------------- expressions
+
+/// A function's `length`: the parameters before the first one with a default value. A rest
+/// parameter is not counted.
+fn expected_length(function: &FunctionNode) -> u16 {
+    let count = function
+        .defaults
+        .iter()
+        .position(Option::is_some)
+        .unwrap_or(function.params.len());
+    u16::try_from(count).unwrap_or(u16::MAX)
+}
 
 /// Whether evaluating `expr` can assign the binding `name` of the current function. Nested
 /// functions are excluded: they cannot write a register-resident binding of this frame.

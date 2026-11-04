@@ -263,6 +263,8 @@ pub struct Code {
     pub is_strict: bool,
     /// The constructor of a class, which only `new` may call.
     pub is_class_constructor: bool,
+    /// The function's `length`: its parameters before the first default value.
+    pub length: u16,
 }
 
 /// Compiler output before constants are materialised in the heap.
@@ -285,5 +287,6 @@ pub struct CodeTemplate {
     pub is_async: bool,
     pub is_strict: bool,
     pub is_class_constructor: bool,
+    pub length: u16,
     pub globals: Vec<Atom>,
 }

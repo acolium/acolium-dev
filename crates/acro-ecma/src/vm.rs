@@ -441,6 +441,7 @@ impl Vm {
                 is_async: false,
                 is_strict: false,
                 is_class_constructor: false,
+                length: 0,
             }),
             live_codes_after_collection: 0,
             code_slots_claimed: 0,
@@ -1654,6 +1655,21 @@ impl Vm {
                                     code: code_ref,
                                     env
                                 }
+                            )
+                            .map_err(Exn::from)
+                    );
+                    // A function's `length` is an own, read-only, configurable property.
+                    let length = self
+                        .codes
+                        .get(code_ref as usize)
+                        .map_or(0, |code| code.length);
+                    tri!(
+                        self.heap
+                            .add_property_with(
+                                closure,
+                                crate::heap::names::LENGTH,
+                                Value::number(f64::from(length)),
+                                crate::heap::ATTR_CONFIGURABLE,
                             )
                             .map_err(Exn::from)
                     );
