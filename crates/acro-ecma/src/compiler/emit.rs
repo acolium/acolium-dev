@@ -713,6 +713,10 @@ impl Compiler<'_> {
         let mark = self.f().next_reg;
         let discriminant = self.temp(ORIGIN)?;
         self.emit(Instr::Star(discriminant));
+        if let Some(completion) = self.f().completion {
+            self.emit(Instr::LdaUndefined);
+            self.emit(Instr::Star(completion));
+        }
         let mut decls = Vec::new();
         for case in &node.cases {
             Self::lexical_decls(&case.body, &mut decls, true);

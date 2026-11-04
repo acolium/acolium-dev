@@ -70,6 +70,30 @@ fn switch_matches_strictly_and_falls_through() {
 }
 
 #[test]
+fn switch_completion_value_starts_undefined() {
+    assert_eq!(text("1; switch (null) {}"), "undefined");
+    assert_eq!(text("2; switch ('a') { case null: 3; }"), "undefined");
+    assert_eq!(text("1; switch ('a') { default: case 'a': }"), "undefined");
+    assert_eq!(text("2; switch ('a') { default: case 'a': 3; }"), "3");
+    assert_eq!(
+        text("7; switch ('b') { default: case 'a': 8; case 'b': }"),
+        "undefined"
+    );
+    assert_eq!(
+        text("9; switch ('b') { default: case 'a': 10; case 'b': 11; }"),
+        "11"
+    );
+    assert_eq!(
+        text("1; switch ('a') { case 'a': break; default: }"),
+        "undefined"
+    );
+    assert_eq!(
+        text("2; switch ('a') { case 'a': { 3; break; } default: }"),
+        "3"
+    );
+}
+
+#[test]
 fn switch_scopes_its_bindings_and_routes_jumps() {
     assert_eq!(
         text("var out; let x = 'outer'; switch (1) { case 1: let x = 'inner'; out = x; } out + x"),
