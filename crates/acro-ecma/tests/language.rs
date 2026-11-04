@@ -2506,6 +2506,47 @@ fn array_unscopables_lists_the_array_methods() {
 }
 
 #[test]
+fn array_species_and_concat_spreadable() {
+    assert_eq!(
+        text(
+            "function C(n) { this.len = n; } var a = [1, 2, 3]; a.constructor = {}; a.constructor[Symbol.species] = C; var m = a.map(function (x) { return x * 2; }); (m instanceof C) + ' ' + m.len + ' ' + m[2] + ' ' + Object.keys(m).join(',')"
+        ),
+        "true 3 6 0,1,2,len"
+    );
+    assert_eq!(
+        text(
+            "function C(n) { this.len = n; } var a = [1, 2, 3]; a.constructor = {}; a.constructor[Symbol.species] = C; var s = a.slice(1); s.len + ' ' + s[0]"
+        ),
+        "2 2"
+    );
+    assert_eq!(
+        text(
+            "var o = {length: 2, 0: 'x', 1: 'y'}; o[Symbol.isConcatSpreadable] = true; [1].concat(o).join(',')"
+        ),
+        "1,x,y"
+    );
+    assert_eq!(
+        text("var p = [2, 3]; p[Symbol.isConcatSpreadable] = false; String([1].concat(p).length)"),
+        "2"
+    );
+    assert_eq!(
+        thrown(
+            "var q = {length: Math.pow(2, 53)}; q[Symbol.isConcatSpreadable] = true; [1].concat(q)"
+        )
+        .0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("var b = [1]; b.constructor = {}; b.constructor[Symbol.species] = 5; b.slice()").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("var c = [1]; c.constructor = 1; c.map(function (x) { return x; })").0,
+        "TypeError"
+    );
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

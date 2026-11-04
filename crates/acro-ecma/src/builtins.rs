@@ -1814,17 +1814,6 @@ fn present_element(vm: &mut Vm, receiver: Value, index: u32) -> VmResult<Option<
     vm.get_by_key(receiver, Key::Index(index)).map(Some)
 }
 
-/// The element count of `value` when it is an Array, which is what concat spreads.
-fn spread_length(vm: &mut Vm, value: Value) -> VmResult<Option<u32>> {
-    match value.as_object() {
-        Some(object) => {
-            let record = vm.heap.object(object)?;
-            Ok((record.kind == Kind::Array).then(|| Heap::element_len(record)))
-        }
-        None => Ok(None),
-    }
-}
-
 pub(crate) fn new_array(vm: &mut Vm) -> VmResult<ObjRef> {
     let proto = Value::object(vm.realm.array_proto);
     vm.heap.alloc_object(proto, Kind::Array).map_err(Exn::from)
@@ -1896,26 +1885,77 @@ fn callback_arg(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     Err(vm.throw_error(ErrorKind::Type, "callback is not a function"))
 }
 
-/// ArraySpeciesCreate without @@species, which this engine does not have yet. The result is a
-/// plain array of `length`. An array receiver whose `constructor` is neither undefined nor an
-/// object is a TypeError, as ECMA-262 requires for a value that is not a constructor.
-fn species_array(vm: &mut Vm, original: Value, length: u32) -> VmResult<ObjRef> {
-    let is_array = match original.as_object() {
-        Some(object) => vm.heap.object(object)?.kind == Kind::Array,
-        None => false,
-    };
-    if is_array {
-        let constructor = vm.get_by_key(original, Key::Atom(names::CONSTRUCTOR))?;
-        if !constructor.is_undefined() && constructor.as_object().is_none() {
-            return Err(vm.throw_error(
-                ErrorKind::Type,
-                "array species constructor is not a constructor",
-            ));
+/// The object a map, filter, slice, splice or concat result is written into. A plain array is
+/// written with the element store. An object a species constructor returned is written with
+/// CreateDataPropertyOrThrow, which can refuse.
+enum Output {
+    Plain(ObjRef),
+    Species(Value),
+}
+
+impl Output {
+    fn value(&self) -> Value {
+        match self {
+            Output::Plain(array) => Value::object(*array),
+            Output::Species(object) => *object,
         }
     }
-    let array = new_array(vm)?;
-    extend_length(vm, array, length)?;
-    Ok(array)
+
+    fn store(&self, vm: &mut Vm, index: u32, value: Value) -> VmResult<()> {
+        match self {
+            Output::Plain(array) => store_element(vm, *array, index, value),
+            Output::Species(object) => create_data_index(vm, *object, index, value),
+        }
+    }
+
+    /// Set(A, "length", length, true) for the methods that set the length of their result.
+    fn set_length(&self, vm: &mut Vm, length: u32) -> VmResult<()> {
+        match self {
+            Output::Plain(array) => extend_length(vm, *array, length),
+            Output::Species(object) => set_length(vm, *object, length),
+        }
+    }
+}
+
+/// ArraySpeciesCreate. The result is a plain array unless `original` is an array whose
+/// constructor has a Symbol.species that is a constructor, which is constructed with `length`.
+fn species_array(vm: &mut Vm, original: Value, length: u32) -> VmResult<Output> {
+    let mut constructor = Value::UNDEFINED;
+    if is_array_value(vm, original)? {
+        constructor = vm.get_by_key(original, Key::Atom(names::CONSTRUCTOR))?;
+        if constructor.as_object().is_some() {
+            constructor = vm.get_by_key(constructor, Key::Atom(names::SPECIES))?;
+            if constructor == Value::NULL {
+                constructor = Value::UNDEFINED;
+            }
+        }
+    }
+    if constructor.is_undefined() {
+        let array = new_array(vm)?;
+        extend_length(vm, array, length)?;
+        return Ok(Output::Plain(array));
+    }
+    if !vm.is_constructor(constructor) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "array species constructor is not a constructor",
+        ));
+    }
+    let length = Value::number(f64::from(length));
+    Ok(Output::Species(vm.construct_value(constructor, &[length])?))
+}
+
+/// IsConcatSpreadable: Symbol.isConcatSpreadable when it is set, and otherwise whether the value
+/// is an array.
+fn is_concat_spreadable(vm: &mut Vm, value: Value) -> VmResult<bool> {
+    if value.as_object().is_none() {
+        return Ok(false);
+    }
+    let flag = vm.get_by_key(value, Key::Atom(names::IS_CONCAT_SPREADABLE))?;
+    if flag.is_undefined() {
+        return is_array_value(vm, value);
+    }
+    vm.to_boolean(flag)
 }
 
 /// Array.prototype.forEach, which skips holes and returns undefined.
@@ -1949,11 +1989,11 @@ fn array_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         if let Some(value) = present_element(vm, this, index)? {
             let position = Value::number(f64::from(index));
             let result = vm.call_value(callback, this_arg, &[value, position, this])?;
-            store_element(vm, mapped, index, result)?;
+            mapped.store(vm, index, result)?;
         }
     }
     work.finish(vm)?;
-    Ok(Value::object(mapped))
+    Ok(mapped.value())
 }
 
 /// Array.prototype.filter, which keeps the present elements whose verdict is truthy.
@@ -1973,12 +2013,12 @@ fn array_filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         let position = Value::number(f64::from(index));
         let verdict = vm.call_value(callback, this_arg, &[value, position, this])?;
         if vm.to_boolean(verdict)? {
-            store_element(vm, kept, count, value)?;
+            kept.store(vm, count, value)?;
             count += 1;
         }
     }
     work.finish(vm)?;
-    Ok(Value::object(kept))
+    Ok(kept.value())
 }
 
 /// Shared body of some and every. Some stops at the first truthy verdict, every at the first
@@ -2141,9 +2181,10 @@ fn array_splice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     for offset in 0..delete_count {
         work.add(vm, 1)?;
         if let Some(value) = present_element(vm, object, start + offset)? {
-            store_element(vm, removed, offset, value)?;
+            removed.store(vm, offset, value)?;
         }
     }
+    removed.set_length(vm, delete_count)?;
     let item_count = u32::try_from(items.len())
         .map_err(|_| vm.throw_error(ErrorKind::Range, "Invalid array length"))?;
     if item_count < delete_count {
@@ -2174,7 +2215,7 @@ fn array_splice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         set_index(vm, object, start + offset as u32, value)?;
     }
     set_length(vm, object, length - delete_count + item_count)?;
-    Ok(Value::object(removed))
+    Ok(removed.value())
 }
 
 /// The values in sorted order: undefined values last, and the rest by `comparator` or, when it is
@@ -4343,54 +4384,62 @@ pub fn call_native(
             Ok(Value::number(f64::from(bits.leading_zeros())))
         }
         Native::ArrayConcat => {
-            let result = new_array(vm)?;
+            let object = array_receiver(vm, this)?;
+            let result = species_array(vm, object, 0)?;
             let mut count = 0u32;
             let mut work = Work::new();
-            for item in core::iter::once(this).chain(args.iter().copied()) {
-                match spread_length(vm, item)? {
-                    Some(length) => {
-                        if count.checked_add(length).is_none_or(|end| end == u32::MAX) {
-                            return Err(vm.throw_error(ErrorKind::Range, "Invalid array length"));
-                        }
-                        for index in 0..length {
-                            work.add(vm, 1)?;
-                            if let Some(value) = present_element(vm, item, index)? {
-                                store_element(vm, result, count, value)?;
-                            }
-                            count += 1;
-                        }
+            for item in core::iter::once(object).chain(args.iter().copied()) {
+                if !is_concat_spreadable(vm, item)? {
+                    result.store(vm, count, item)?;
+                    count += 1;
+                    continue;
+                }
+                let length = array_like_length(vm, item)?;
+                if (count as usize).saturating_add(length) > MAX_SAFE_INTEGER_LENGTH {
+                    return Err(vm.throw_error(
+                        ErrorKind::Type,
+                        "Array length exceeds the safe integer limit",
+                    ));
+                }
+                let length = u32::try_from(length)
+                    .map_err(|_| vm.throw_error(ErrorKind::Range, "Invalid array length"))?;
+                if count.checked_add(length).is_none_or(|end| end == u32::MAX) {
+                    return Err(vm.throw_error(ErrorKind::Range, "Invalid array length"));
+                }
+                for index in 0..length {
+                    work.add(vm, 1)?;
+                    if let Some(value) = present_element(vm, item, index)? {
+                        result.store(vm, count, value)?;
                     }
-                    None => {
-                        store_element(vm, result, count, item)?;
-                        count += 1;
-                    }
+                    count += 1;
                 }
             }
-            extend_length(vm, result, count)?;
+            result.set_length(vm, count)?;
             work.finish(vm)?;
-            Ok(Value::object(result))
+            Ok(result.value())
         }
         Native::ArraySlice => {
-            let length = array_index_length(vm, this)?;
+            let object = array_receiver(vm, this)?;
+            let length = array_index_length(vm, object)?;
             let start = relative_index(number_arg(vm, args, 0)?, length as usize) as u32;
             let end = if arg(args, 1) == Value::UNDEFINED {
                 length
             } else {
                 relative_index(number_arg(vm, args, 1)?, length as usize) as u32
             };
-            let result = new_array(vm)?;
+            let result = species_array(vm, object, end.saturating_sub(start))?;
             let mut count = 0u32;
             let mut work = Work::new();
             for index in start..end.max(start) {
                 work.add(vm, 1)?;
-                if let Some(value) = present_element(vm, this, index)? {
-                    store_element(vm, result, count, value)?;
+                if let Some(value) = present_element(vm, object, index)? {
+                    result.store(vm, count, value)?;
                 }
                 count += 1;
             }
-            extend_length(vm, result, count)?;
+            result.set_length(vm, count)?;
             work.finish(vm)?;
-            Ok(Value::object(result))
+            Ok(result.value())
         }
         Native::ArrayLastIndexOf => {
             let this = array_receiver(vm, this)?;
