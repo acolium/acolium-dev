@@ -1495,6 +1495,13 @@ enum LineAlignment {
     Last,
 }
 
+#[derive(Clone, Copy)]
+enum LineBreakCause {
+    SoftWrap,
+    Forced,
+    Boundary,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct ActiveLink {
     node: NodeId,
@@ -1818,6 +1825,7 @@ fn layout_document_with_tab_refinement_limit(
                                 &mut output.images,
                                 &mut output.boxes,
                                 LineAlignment::Normal,
+                                LineBreakCause::SoftWrap,
                             );
                         }
                         if flow.pending_space && flow.x > flow.line_start_x {
@@ -2198,6 +2206,7 @@ fn layout_document_with_tab_refinement_limit(
                             &mut output.images,
                             &mut output.boxes,
                             LineAlignment::Last,
+                            LineBreakCause::Boundary,
                         );
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
@@ -2229,6 +2238,7 @@ fn layout_document_with_tab_refinement_limit(
                             &mut output.images,
                             &mut output.boxes,
                             LineAlignment::Last,
+                            LineBreakCause::Boundary,
                         );
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
@@ -2269,6 +2279,10 @@ fn layout_document_with_tab_refinement_limit(
                             - border_widths[3]
                             - style.padding_left)
                             .max(0.0);
+                        let text_indent = style
+                            .text_indent
+                            .resolve(content_width)
+                            .ok_or(LayoutError::InvalidTextMetrics)?;
                         let tracks_horizontal_extent = flow
                             .blocks
                             .last()
@@ -2279,6 +2293,9 @@ fn layout_document_with_tab_refinement_limit(
                             content_start_y,
                             content_start_x,
                             used_content_width: content_width,
+                            text_indent,
+                            text_indent_each_line: style.text_indent_each_line,
+                            text_indent_hanging: style.text_indent_hanging,
                             content_right: content_start_x + content_width,
                             border_right_x: cell_x + cell_width,
                             specified_height: style.height.map(|height| {
@@ -2334,12 +2351,11 @@ fn layout_document_with_tab_refinement_limit(
                         flow.text_justify_allowed = previous_text_justify_allowed
                             && style.display != Display::Flex
                             && flex_item.is_none();
-                        let cell_content_width = (flow.width - flow.line_start_x).max(0.0);
-                        let indent = style
-                            .text_indent
-                            .resolve(cell_content_width)
-                            .ok_or(LayoutError::InvalidTextMetrics)?;
-                        flow.indent_first_formatted_line(indent)?;
+                        flow.indent_first_formatted_line(if style.text_indent_hanging {
+                            0.0
+                        } else {
+                            text_indent
+                        })?;
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
@@ -2367,8 +2383,8 @@ fn layout_document_with_tab_refinement_limit(
                             &mut output.images,
                             &mut output.boxes,
                             LineAlignment::Last,
+                            LineBreakCause::Forced,
                         );
-                        flow.indent_after_forced_break(styles, &output.boxes)?;
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.saturating_add(1);
                     }
@@ -2399,6 +2415,7 @@ fn layout_document_with_tab_refinement_limit(
                             &mut output.images,
                             &mut output.boxes,
                             LineAlignment::Last,
+                            LineBreakCause::Boundary,
                         );
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
@@ -2500,6 +2517,9 @@ fn layout_document_with_tab_refinement_limit(
                             content_start_y,
                             content_start_x,
                             used_content_width: width,
+                            text_indent: 0.0,
+                            text_indent_each_line: false,
+                            text_indent_hanging: false,
                             content_right,
                             border_right_x,
                             specified_height: None,
@@ -2629,6 +2649,7 @@ fn layout_document_with_tab_refinement_limit(
                             &mut output.images,
                             &mut output.boxes,
                             LineAlignment::Last,
+                            LineBreakCause::Boundary,
                         );
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.max(1);
@@ -2727,6 +2748,16 @@ fn layout_document_with_tab_refinement_limit(
                             .map_or(base_content_width, |item| {
                                 (item.width - horizontal_edges).max(0.0)
                             });
+                        let supports_text_indent =
+                            style.display != Display::Flex && element.tag_name.as_ref() != "table";
+                        let text_indent = if supports_text_indent {
+                            style
+                                .text_indent
+                                .resolve(content_width)
+                                .ok_or(LayoutError::InvalidTextMetrics)?
+                        } else {
+                            0.0
+                        };
                         let box_width = content_width
                             + style.padding_left
                             + style.padding_right
@@ -2779,6 +2810,10 @@ fn layout_document_with_tab_refinement_limit(
                             start_y,
                             content_start_x,
                             used_content_width: content_width,
+                            text_indent,
+                            text_indent_each_line: supports_text_indent
+                                && style.text_indent_each_line,
+                            text_indent_hanging: supports_text_indent && style.text_indent_hanging,
                             content_right,
                             border_right_x,
                             specified_height: style.height.map(|height| {
@@ -3004,13 +3039,11 @@ fn layout_document_with_tab_refinement_limit(
                             }
                             _ => {}
                         }
-                        if style.display != Display::Flex && element.tag_name.as_ref() != "table" {
-                            let indent = style
-                                .text_indent
-                                .resolve(content_width)
-                                .ok_or(LayoutError::InvalidTextMetrics)?;
-                            flow.indent_first_formatted_line(indent)?;
-                        }
+                        flow.indent_first_formatted_line(if style.text_indent_hanging {
+                            0.0
+                        } else {
+                            text_indent
+                        })?;
                         if let Some(child) = node.first_child() {
                             events.push(Event::Visit {
                                 node_id: child,
@@ -3142,7 +3175,6 @@ fn layout_document_with_tab_refinement_limit(
                             node_id,
                             source,
                             rendered_text.as_deref().unwrap_or(text),
-                            styles,
                             style.font_size,
                             style.line_height,
                             style.color,
@@ -3261,6 +3293,7 @@ fn layout_document_with_tab_refinement_limit(
                     &mut output.images,
                     &mut output.boxes,
                     LineAlignment::Last,
+                    LineBreakCause::Boundary,
                 );
                 copy_hard_breaks_before_next_text = copy_hard_breaks_before_next_text.max(1);
                 flow.flush_pending_margin();
@@ -3283,6 +3316,7 @@ fn layout_document_with_tab_refinement_limit(
         &mut output.images,
         &mut output.boxes,
         LineAlignment::Last,
+        LineBreakCause::Boundary,
     );
     if flow.invalid_text_metrics {
         return Err(LayoutError::InvalidTextMetrics);
@@ -4808,6 +4842,7 @@ fn plan_textarea_visual_rows(
             None,
             None,
             content_width,
+            None,
             None,
             TextWrapMode::Anywhere,
             WordBreakMode::Normal,
@@ -6387,6 +6422,7 @@ fn place_inline_image(
             image_fragments,
             boxes,
             LineAlignment::Normal,
+            LineBreakCause::SoftWrap,
         );
     }
     if flow.pending_space && flow.x > flow.line_start_x {
@@ -6633,7 +6669,6 @@ fn layout_text(
     node: NodeId,
     source: TextResourceId,
     text: &str,
-    styles: &StyleTree,
     font_size: f32,
     line_height: LineHeight,
     color: Color,
@@ -6774,7 +6809,6 @@ fn layout_text(
             node,
             source,
             &fallback_text,
-            styles,
             font_size,
             line_height,
             color,
@@ -6869,9 +6903,10 @@ fn layout_text(
         .first_line_unindented_start_x
         .unwrap_or(flow.line_start_x);
     let available_width = (flow.width - base_line_start_x).max(0.0);
-    let (text_indent, each_line_indent) = flow.active_text_indent(styles, boxes)?;
+    let (text_indent, each_line_indent, hanging_indent) = flow.active_text_indent();
+    let after_soft_wrap_width = hanging_indent.then(|| (available_width - text_indent).max(0.0));
     let after_mandatory_break_width =
-        each_line_indent.then(|| (available_width - text_indent).max(0.0));
+        (each_line_indent != hanging_indent).then(|| (available_width - text_indent).max(0.0));
     if word_break == WordBreak::KeepAll
         && overflow_wrap == OverflowWrap::Normal
         && white_space == WhiteSpace::Normal
@@ -6947,6 +6982,7 @@ fn layout_text(
         last_line_width,
         first_and_last_line_width,
         available_width,
+        after_soft_wrap_width,
         after_mandatory_break_width,
         wrap_mode,
         word_break_mode,
@@ -6956,7 +6992,13 @@ fn layout_text(
         && starts_midline
         && planned_lines.first().is_some_and(|line| line.overflows)
     {
-        flow.break_line(fragments, images, boxes, LineAlignment::Normal);
+        flow.break_line(
+            fragments,
+            images,
+            boxes,
+            LineAlignment::Normal,
+            LineBreakCause::SoftWrap,
+        );
         boundary_spacing = 0.0;
         planner_line_advance = 0.0;
         midline_line_break = true;
@@ -6971,6 +7013,7 @@ fn layout_text(
             last_line_width,
             first_and_last_line_width,
             available_width,
+            after_soft_wrap_width,
             after_mandatory_break_width,
             wrap_mode,
             word_break_mode,
@@ -7000,6 +7043,7 @@ fn layout_text(
                 last_line_width,
                 first_and_last_line_width,
                 available_width,
+                after_soft_wrap_width,
                 after_mandatory_break_width,
                 wrap_mode,
                 word_break_mode,
@@ -7009,7 +7053,13 @@ fn layout_text(
                 && starts_midline
                 && planned_lines.first().is_some_and(|line| line.overflows)
             {
-                flow.break_line(fragments, images, boxes, LineAlignment::Normal);
+                flow.break_line(
+                    fragments,
+                    images,
+                    boxes,
+                    LineAlignment::Normal,
+                    LineBreakCause::SoftWrap,
+                );
                 boundary_spacing = 0.0;
                 planner_line_advance = 0.0;
                 midline_line_break = true;
@@ -7024,6 +7074,7 @@ fn layout_text(
                     last_line_width,
                     first_and_last_line_width,
                     available_width,
+                    after_soft_wrap_width,
                     after_mandatory_break_width,
                     wrap_mode,
                     word_break_mode,
@@ -7041,6 +7092,7 @@ fn layout_text(
                 last_line_width,
                 first_and_last_line_width,
                 available_width,
+                after_soft_wrap_width,
                 after_mandatory_break_width,
                 word_break_mode,
                 planner_line_advance,
@@ -7051,7 +7103,13 @@ fn layout_text(
                 && starts_midline
                 && planned_lines.first().is_some_and(|line| line.overflows)
             {
-                flow.break_line(fragments, images, boxes, LineAlignment::Normal);
+                flow.break_line(
+                    fragments,
+                    images,
+                    boxes,
+                    LineAlignment::Normal,
+                    LineBreakCause::SoftWrap,
+                );
                 planner_line_advance = 0.0;
                 first_line_width = Some((flow.width - flow.x).max(0.0));
                 first_and_last_line_width = last_line_width
@@ -7063,6 +7121,7 @@ fn layout_text(
                     last_line_width,
                     first_and_last_line_width,
                     available_width,
+                    after_soft_wrap_width,
                     after_mandatory_break_width,
                     word_break_mode,
                     planner_line_advance,
@@ -7105,6 +7164,7 @@ fn layout_text(
                 last_line_width,
                 first_and_last_line_width,
                 available_width,
+                after_soft_wrap_width,
                 after_mandatory_break_width,
                 wrap_mode,
                 word_break_mode,
@@ -7213,10 +7273,12 @@ fn layout_text(
                 } else {
                     LineAlignment::Normal
                 },
+                if line.ends_with_mandatory_break {
+                    LineBreakCause::Forced
+                } else {
+                    LineBreakCause::SoftWrap
+                },
             );
-            if line.ends_with_mandatory_break {
-                flow.indent_after_forced_break(styles, boxes)?;
-            }
         }
     }
     if !preserves_whitespace
@@ -7238,8 +7300,13 @@ fn layout_text(
                 .height;
             flow.line_height = used_line_height(line_height, font_size, measured_height);
         }
-        flow.break_line(fragments, images, boxes, LineAlignment::Last);
-        flow.indent_after_forced_break(styles, boxes)?;
+        flow.break_line(
+            fragments,
+            images,
+            boxes,
+            LineAlignment::Last,
+            LineBreakCause::Forced,
+        );
     }
     Ok(())
 }
@@ -7253,6 +7320,7 @@ fn plan_layout_text_lines<'a>(
     last_line_width: Option<f32>,
     first_and_last_line_width: Option<f32>,
     max_width: f32,
+    after_soft_wrap_width: Option<f32>,
     after_mandatory_break_width: Option<f32>,
     wrap_mode: TextWrapMode,
     word_break_mode: WordBreakMode,
@@ -7264,7 +7332,7 @@ fn plan_layout_text_lines<'a>(
         TextLineWidths {
             maximum: max_width,
             first_line: first_line_width,
-            after_soft_wrap: None,
+            after_soft_wrap: after_soft_wrap_width,
             after_mandatory_break: after_mandatory_break_width,
             last_line: last_line_width,
             first_and_last_line: first_and_last_line_width,
@@ -7347,6 +7415,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
     last_line_width: Option<f32>,
     first_and_last_line_width: Option<f32>,
     max_width: f32,
+    after_soft_wrap_width: Option<f32>,
     after_mandatory_break_width: Option<f32>,
     word_break_mode: WordBreakMode,
     initial_line_advance: f32,
@@ -7361,6 +7430,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
         last_line_width,
         first_and_last_line_width,
         max_width,
+        after_soft_wrap_width,
         after_mandatory_break_width,
         TextWrapMode::NoWrap,
         word_break_mode,
@@ -7375,6 +7445,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
         last_line_width,
         first_and_last_line_width,
         max_width,
+        after_soft_wrap_width,
         after_mandatory_break_width,
         TextWrapMode::NoWrap,
         word_break_mode,
@@ -8334,7 +8405,13 @@ fn emit_directional_word(
         && flow.line_box.is_some()
         && flow.x + space_width + boundary_spacing + word_width > flow.width
     {
-        flow.break_line(fragments, images, boxes, LineAlignment::Normal);
+        flow.break_line(
+            fragments,
+            images,
+            boxes,
+            LineAlignment::Normal,
+            LineBreakCause::SoftWrap,
+        );
         boundary_spacing = 0.0;
     }
     if boundary_spacing != 0.0 {
@@ -8908,6 +8985,9 @@ struct BlockContext {
     content_start_y: f32,
     content_start_x: f32,
     used_content_width: f32,
+    text_indent: f32,
+    text_indent_each_line: bool,
+    text_indent_hanging: bool,
     content_right: f32,
     border_right_x: f32,
     specified_height: Option<f32>,
@@ -9648,6 +9728,7 @@ impl Flow {
         image_fragments: &mut [ImageFragment],
         boxes: &mut Vec<BoxFragment>,
         line_alignment: LineAlignment,
+        cause: LineBreakCause,
     ) {
         let available_width = self.width - self.line_start_x;
         let mut line_width = self.x - self.line_start_x;
@@ -9828,6 +9909,10 @@ impl Flow {
         self.clear_text_boundary_tail();
         self.justify_opportunities.clear();
         self.line_justify_eligible = true;
+        let next_line_indent = self.text_indent_after_break(cause);
+        if next_line_indent != 0.0 && self.indent_first_formatted_line(next_line_indent).is_err() {
+            self.invalid_text_metrics = true;
+        }
         for index in 0..self.inline_boxes.len() {
             let mut context = self.inline_boxes[index];
             if context.continues_after_break {
@@ -9987,39 +10072,31 @@ impl Flow {
         Ok(())
     }
 
-    fn active_text_indent(
-        &self,
-        styles: &StyleTree,
-        boxes: &[BoxFragment],
-    ) -> Result<(f32, bool), LayoutError> {
-        let Some((box_index, content_width)) = self.blocks.last().and_then(|context| {
-            context
-                .box_index
-                .map(|index| (index, context.used_content_width))
-        }) else {
-            return Ok((0.0, false));
-        };
-        let block = boxes
-            .get(box_index)
-            .ok_or(LayoutError::InvalidTextMetrics)?;
-        let style = styles.get(block.node);
-        let indent = style
-            .text_indent
-            .resolve(content_width)
-            .ok_or(LayoutError::InvalidTextMetrics)?;
-        Ok((indent, style.text_indent_each_line))
+    fn active_text_indent(&self) -> (f32, bool, bool) {
+        self.blocks.last().map_or((0.0, false, false), |context| {
+            (
+                context.text_indent,
+                context.text_indent_each_line,
+                context.text_indent_hanging,
+            )
+        })
     }
 
-    fn indent_after_forced_break(
-        &mut self,
-        styles: &StyleTree,
-        boxes: &[BoxFragment],
-    ) -> Result<(), LayoutError> {
-        let (indent, each_line) = self.active_text_indent(styles, boxes)?;
-        if !each_line {
-            return Ok(());
+    fn text_indent_after_break(&self, cause: LineBreakCause) -> f32 {
+        let Some(context) = self.blocks.last() else {
+            return 0.0;
+        };
+        match (
+            cause,
+            context.text_indent_hanging,
+            context.text_indent_each_line,
+        ) {
+            (LineBreakCause::SoftWrap, true, _) => context.text_indent,
+            (LineBreakCause::Forced, true, false) | (LineBreakCause::Forced, false, true) => {
+                context.text_indent
+            }
+            _ => 0.0,
         }
-        self.indent_first_formatted_line(indent)
     }
 
     fn mark_inline_content(&mut self) {
@@ -10075,7 +10152,13 @@ impl Flow {
         let [_, _, _, border_left] = style.border.used_widths();
         let left_advance = style.margin_left + border_left + style.padding_left;
         if self.x > self.line_start_x && self.x + left_advance > self.width {
-            self.break_line(text, images, boxes, LineAlignment::Normal);
+            self.break_line(
+                text,
+                images,
+                boxes,
+                LineAlignment::Normal,
+                LineBreakCause::SoftWrap,
+            );
         } else if consumed_space {
             self.note_justify_opportunity();
         }
@@ -10342,7 +10425,13 @@ impl Flow {
         text: &mut [TextFragment],
         images: &mut [ImageFragment],
     ) -> (f32, f32, f32, f32) {
-        self.break_line(text, images, boxes, LineAlignment::Last);
+        self.break_line(
+            text,
+            images,
+            boxes,
+            LineAlignment::Last,
+            LineBreakCause::Boundary,
+        );
         let context = *self
             .blocks
             .last()
@@ -13801,6 +13890,62 @@ mod tests {
     }
 
     #[test]
+    fn text_indent_hanging_composes_with_each_line_and_forced_breaks() {
+        let document = parse(
+            "<div id='soft' style='width:40px;text-indent:8px hanging'>aa bb cc dd</div><div id='forced' style='width:40px;text-indent:hanging 8px'>xx<br>aa bb cc dd</div><div id='both' style='width:40px;text-indent:8px hanging each-line'>xx<br>aa bb cc dd</div><div id='inline' style='width:40px;text-indent:8px hanging'>aa bb <span>cc dd</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 200.0), &FixedMeasurer).unwrap();
+        let fragment_position = |container: &str, expected_text: &str| {
+            let container_node = node_with_id(&document, container);
+            output
+                .text
+                .iter()
+                .find_map(|fragment| {
+                    let source = output.text_sources.source(fragment.source)?;
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    if source.get(start..end) != Some(expected_text) {
+                        return None;
+                    }
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            return Some(fragment.rect.origin);
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    None
+                })
+                .unwrap_or_else(|| panic!("missing {expected_text:?} in {container}"))
+        };
+
+        let soft_first = fragment_position("soft", "aa");
+        let soft_last = fragment_position("soft", "dd");
+        assert_eq!(soft_first.x, 0.0);
+        assert_eq!(soft_last.x, 8.0);
+        assert!(soft_last.y > soft_first.y);
+
+        let forced_first = fragment_position("forced", "xx");
+        let forced_after_break = fragment_position("forced", "aa");
+        let forced_soft_wrap = fragment_position("forced", "cc");
+        assert_eq!(forced_first.x, 0.0);
+        assert_eq!(forced_after_break.x, 8.0);
+        assert_eq!(forced_soft_wrap.x, 8.0);
+
+        let both_after_break = fragment_position("both", "aa");
+        let both_soft_wrap = fragment_position("both", "dd");
+        assert_eq!(both_after_break.x, 0.0);
+        assert_eq!(both_soft_wrap.x, 8.0);
+        assert!(both_soft_wrap.y > both_after_break.y);
+
+        let inline_soft_wrap = fragment_position("inline", "dd");
+        assert_eq!(inline_soft_wrap.x, 8.0);
+    }
+
+    #[test]
     fn font_relative_text_indent_only_moves_the_first_wrapped_line() {
         let document = parse(
             "<html style='font-size:20px'><body style='margin:0'><div id='target' style='width:48px;font-size:10px;text-indent:calc(1em + 1rem)'>ab cd ef</div></body></html>",
@@ -14791,6 +14936,7 @@ mod tests {
             None,
             40.0,
             None,
+            None,
             acro_text::TextWrapMode::WrapPreservedWhitespace,
             acro_text::WordBreakMode::Normal,
             &mut line_plan,
@@ -14814,6 +14960,7 @@ mod tests {
             None,
             None,
             40.0,
+            None,
             None,
             acro_text::TextWrapMode::WrapPreservedWhitespace,
             acro_text::WordBreakMode::Normal,
@@ -14846,6 +14993,7 @@ mod tests {
             None,
             None,
             76.0,
+            None,
             None,
             acro_text::WordBreakMode::Normal,
             0.0,

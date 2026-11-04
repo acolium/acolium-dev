@@ -1127,6 +1127,7 @@ pub struct ComputedStyle {
     pub text_align_last: TextAlignLast,
     pub text_indent: LengthPercentage,
     pub text_indent_each_line: bool,
+    pub text_indent_hanging: bool,
     pub word_spacing: f32,
     pub letter_spacing: f32,
     pub white_space: WhiteSpace,
@@ -1211,6 +1212,7 @@ impl Default for ComputedStyle {
             text_align_last: TextAlignLast::Auto,
             text_indent: LengthPercentage::Length(0.0),
             text_indent_each_line: false,
+            text_indent_hanging: false,
             word_spacing: 0.0,
             letter_spacing: 0.0,
             white_space: WhiteSpace::Normal,
@@ -3588,6 +3590,7 @@ fn apply_property(
             {
                 style.text_indent = text_indent;
                 style.text_indent_each_line = value.each_line;
+                style.text_indent_hanging = value.hanging;
             }
         }
         Property::WordSpacing(value) => {
@@ -3953,6 +3956,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         text_align_last: inherited.text_align_last,
         text_indent: inherited.text_indent,
         text_indent_each_line: inherited.text_indent_each_line,
+        text_indent_hanging: inherited.text_indent_hanging,
         word_spacing: inherited.word_spacing,
         letter_spacing: inherited.letter_spacing,
         white_space: inherited.white_space,
@@ -9460,9 +9464,9 @@ mod tests {
     }
 
     #[test]
-    fn text_indent_inherits_lengths_percentages_and_each_line_modifier() {
+    fn text_indent_inherits_lengths_percentages_and_composed_modifiers() {
         let document = parse(
-            "<style>#parent { text-indent: 12px each-line; } #percentage { text-indent: 25%; } #override { text-indent: -4px; } #invalid { text-indent: calc(1% + 2em); }</style><div id='parent'><span id='inherited'><b id='deep'>text</b></span><span id='reset' style='text-indent:0'>text</span></div><div id='percentage'><span id='percentage-child'>text</span></div><div id='override'>text</div><div id='invalid'>text</div>",
+            "<style>#parent { text-indent: 12px each-line hanging; } #percentage { text-indent: 25%; } #override { text-indent: -4px; } #invalid { text-indent: calc(1% + 2em); }</style><div id='parent'><span id='inherited'><b id='deep'>text</b></span><span id='reset' style='text-indent:0'>text</span></div><div id='percentage'><span id='percentage-child'>text</span></div><div id='override'>text</div><div id='invalid'>text</div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -9488,16 +9492,21 @@ mod tests {
         assert!(style_for("parent").text_indent_each_line);
         assert!(style_for("inherited").text_indent_each_line);
         assert!(style_for("deep").text_indent_each_line);
+        assert!(style_for("parent").text_indent_hanging);
+        assert!(style_for("inherited").text_indent_hanging);
+        assert!(style_for("deep").text_indent_hanging);
         assert_eq!(
             style_for("reset").text_indent,
             LengthPercentage::Length(0.0)
         );
         assert!(!style_for("reset").text_indent_each_line);
+        assert!(!style_for("reset").text_indent_hanging);
         assert_eq!(
             style_for("percentage-child").text_indent,
             LengthPercentage::Percentage(25.0)
         );
         assert!(!style_for("percentage-child").text_indent_each_line);
+        assert!(!style_for("percentage-child").text_indent_hanging);
         assert_eq!(
             style_for("override").text_indent,
             LengthPercentage::Length(-4.0)

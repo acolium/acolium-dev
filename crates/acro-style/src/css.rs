@@ -217,6 +217,7 @@ pub(super) enum GapValue {
 pub(super) struct TextIndentValue {
     pub(super) value: TextIndentLength,
     pub(super) each_line: bool,
+    pub(super) hanging: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -5093,32 +5094,58 @@ fn parse_length_percentage(source: &str, allow_negative: bool) -> Option<LengthP
 
 fn parse_text_indent_value(source: &str) -> Option<TextIndentValue> {
     let source = trim_css_whitespace(source);
-    let (source, each_line) = if source
-        .get(.."each-line".len())
-        .is_some_and(|keyword| keyword.eq_ignore_ascii_case("each-line"))
-    {
-        let remainder = source.get("each-line".len()..)?;
-        let trimmed = trim_css_whitespace(remainder);
-        if trimmed.len() == remainder.len() {
-            return None;
-        }
-        (trimmed, true)
-    } else if source
-        .get(source.len().saturating_sub("each-line".len())..)
-        .is_some_and(|keyword| keyword.eq_ignore_ascii_case("each-line"))
-    {
-        let prefix = source.get(..source.len() - "each-line".len())?;
-        let trimmed = trim_css_whitespace(prefix);
-        if trimmed.len() == prefix.len() {
-            return None;
-        }
-        (trimmed, true)
-    } else {
-        (source, false)
-    };
+    let bytes = source.as_bytes();
+    let mut index = 0;
+    let mut value = None;
+    let mut each_line = false;
+    let mut hanging = false;
 
-    let value = parse_text_indent_length(source)?;
-    Some(TextIndentValue { value, each_line })
+    while index < bytes.len() {
+        while index < bytes.len() && is_css_whitespace_byte(bytes[index]) {
+            index += 1;
+        }
+        if index == bytes.len() {
+            break;
+        }
+
+        let start = index;
+        let mut depth = 0usize;
+        while index < bytes.len() {
+            match bytes[index] {
+                b'(' => depth = depth.checked_add(1)?,
+                b')' => {
+                    depth = depth.checked_sub(1)?;
+                }
+                byte if depth == 0 && is_css_whitespace_byte(byte) => break,
+                _ => {}
+            }
+            index += source.get(index..)?.chars().next()?.len_utf8();
+        }
+        if depth != 0 {
+            return None;
+        }
+
+        let component = source.get(start..index)?;
+        if component.eq_ignore_ascii_case("each-line") {
+            if each_line {
+                return None;
+            }
+            each_line = true;
+        } else if component.eq_ignore_ascii_case("hanging") {
+            if hanging {
+                return None;
+            }
+            hanging = true;
+        } else if value.replace(component).is_some() {
+            return None;
+        }
+    }
+
+    Some(TextIndentValue {
+        value: parse_text_indent_length(value?)?,
+        each_line,
+        hanging,
+    })
 }
 
 fn parse_text_indent_length(source: &str) -> Option<TextIndentLength> {
@@ -9854,37 +9881,81 @@ mod tests {
                 Property::TextIndent(TextIndentValue {
                     value: TextIndentLength::Length(12.0),
                     each_line: false,
+                    hanging: false,
                 }),
                 Property::TextIndent(TextIndentValue {
                     value: TextIndentLength::Length(-4.0),
                     each_line: false,
+                    hanging: false,
                 }),
                 Property::TextIndent(TextIndentValue {
                     value: TextIndentLength::Percentage(25.0),
                     each_line: false,
+                    hanging: false,
                 }),
                 Property::TextIndent(TextIndentValue {
                     value: TextIndentLength::Percentage(-10.0),
                     each_line: false,
+                    hanging: false,
                 }),
                 Property::TextIndent(TextIndentValue {
                     value: TextIndentLength::Length(0.0),
                     each_line: false,
+                    hanging: false,
                 }),
                 Property::TextIndent(TextIndentValue {
                     value: TextIndentLength::Em(2.0),
                     each_line: true,
+                    hanging: false,
                 }),
                 Property::TextIndent(TextIndentValue {
                     value: TextIndentLength::Rem(-3.0),
                     each_line: true,
+                    hanging: false,
                 }),
                 Property::TextIndent(TextIndentValue {
                     value: TextIndentLength::Percentage(-25.0),
                     each_line: true,
+                    hanging: false,
+                }),
+                Property::TextIndent(TextIndentValue {
+                    value: TextIndentLength::Em(1.0),
+                    each_line: false,
+                    hanging: true,
+                }),
+                Property::TextIndent(TextIndentValue {
+                    value: TextIndentLength::Em(1.0),
+                    each_line: false,
+                    hanging: true,
                 }),
             ]
         );
+    }
+
+    #[test]
+    fn parses_text_indent_modifiers_in_any_order_and_composes_them() {
+        let declarations = parse_declarations(
+            "text-indent:hanging each-line 1em;text-indent:1em hanging each-line;text-indent:each-line 1em hanging;",
+        );
+        assert_eq!(declarations.len(), 3);
+        assert!(declarations.iter().all(|declaration| matches!(
+            declaration,
+            Property::TextIndent(TextIndentValue {
+                value: TextIndentLength::Em(1.0),
+                each_line: true,
+                hanging: true,
+            })
+        )));
+
+        let calculation = parse_declarations("text-indent:calc(1em + 2px) hanging each-line;");
+        assert!(matches!(
+            calculation.as_slice(),
+            [Property::TextIndent(TextIndentValue {
+                value: TextIndentLength::Calculation(_),
+                each_line: true,
+                hanging: true,
+            })]
+        ));
     }
 
     #[test]
@@ -9904,6 +9975,8 @@ mod tests {
             "text-indent:calc(1em / 2);",
             "text-indent:calc(1em +2px);",
             "text-indent:calc(1em+ 2px);",
+            "text-indent:calc(1em + 2px) hanging hanging;",
+            "text-indent:1em 2em;",
         ] {
             assert!(parse_declarations(invalid).is_empty(), "{invalid}");
         }
