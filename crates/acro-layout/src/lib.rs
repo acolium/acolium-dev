@@ -18,11 +18,12 @@ use acro_style::{
 };
 use acro_text::{
     FinalSigmaContext, FinalSigmaContextScanner, LetterSpacingMetric, LineBreakPlanError,
+    MAX_RENDERED_TEXT_BYTES_PER_COLLECTION, MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION,
     PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId, TextCaseOperation,
     TextDirection, TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
     TextTransformOptions, TextWrapMode, WordBreakMode, effective_letter_spacing,
-    is_break_spaces_separator, is_keep_all_unit, is_zero_width_formatting_text,
-    plan_text_lines_with_letter_spacing,
+    is_break_spaces_separator, is_keep_all_unit, is_unicode_17_alphabetic, is_unicode_17_lowercase,
+    is_zero_width_formatting_text, plan_text_lines_with_letter_spacing,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -589,6 +590,41 @@ struct FinalSigmaContextMap {
     peak_capacity_bytes: usize,
 }
 
+#[derive(Clone)]
+struct CapitalizeNodeMarks {
+    node: NodeId,
+    offsets: Arc<[u32]>,
+}
+
+struct CapitalizeTextSpan {
+    node: NodeId,
+    start: usize,
+    end: usize,
+    capitalize: bool,
+}
+
+#[derive(Clone, Copy)]
+struct CapitalizePoint {
+    node: NodeId,
+    source_offset: u32,
+}
+
+struct CapitalizeMarkMap {
+    by_node: Vec<CapitalizeNodeMarks>,
+    peak_capacity_bytes: usize,
+    budget_fallback: bool,
+}
+
+impl CapitalizeMarkMap {
+    fn offsets_for(&self, node: NodeId) -> &[u32] {
+        self.by_node
+            .binary_search_by_key(&node.index(), |entry| entry.node.index())
+            .ok()
+            .and_then(|index| self.by_node.get(index))
+            .map_or(&[], |entry| entry.offsets.as_ref())
+    }
+}
+
 fn build_final_sigma_context_map(
     document: &Document,
     styles: &StyleTree,
@@ -648,6 +684,377 @@ fn build_final_sigma_context_map(
         contexts,
         peak_capacity_bytes,
     })
+}
+
+fn build_capitalize_mark_map(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+) -> Option<CapitalizeMarkMap> {
+    if !styles.has_capitalize_text_transform() {
+        return None;
+    }
+
+    let mut run = String::new();
+    let mut spans = Vec::new();
+    let mut points = Vec::new();
+    let mut traversal = Vec::new();
+    let mut scanned_bytes = 0usize;
+    let mut budget_fallback = false;
+    for root in document.node_ids() {
+        let Some(node) = document.node(root) else {
+            continue;
+        };
+        let style = style_for_viewport(styles, root, viewport);
+        if !is_final_sigma_context_root(document, styles, viewport, root, node.kind(), style) {
+            continue;
+        }
+        if style.display == Display::Flex {
+            collect_flex_capitalize_marks(
+                document,
+                styles,
+                viewport,
+                root,
+                &mut run,
+                &mut spans,
+                &mut points,
+                &mut scanned_bytes,
+                &mut budget_fallback,
+            );
+        } else {
+            collect_inline_capitalize_marks(
+                document,
+                styles,
+                viewport,
+                root,
+                &mut run,
+                &mut spans,
+                &mut points,
+                &mut traversal,
+                &mut scanned_bytes,
+                &mut budget_fallback,
+            );
+        }
+        if budget_fallback {
+            break;
+        }
+    }
+
+    points.sort_unstable_by_key(|point| (point.node.index(), point.source_offset));
+    let mut by_node = Vec::new();
+    let mut cursor = 0usize;
+    while cursor < points.len() {
+        let node = points[cursor].node;
+        let start = cursor;
+        while points.get(cursor).is_some_and(|point| point.node == node) {
+            cursor += 1;
+        }
+        let offsets = points[start..cursor]
+            .iter()
+            .map(|point| point.source_offset)
+            .collect::<Vec<_>>();
+        by_node.push(CapitalizeNodeMarks {
+            node,
+            offsets: offsets.into(),
+        });
+    }
+    if budget_fallback {
+        by_node.clear();
+    }
+    let peak_capacity_bytes = run
+        .capacity()
+        .saturating_add(
+            spans
+                .capacity()
+                .saturating_mul(std::mem::size_of::<CapitalizeTextSpan>()),
+        )
+        .saturating_add(
+            points
+                .capacity()
+                .saturating_mul(std::mem::size_of::<CapitalizePoint>()),
+        )
+        .saturating_add(
+            traversal
+                .capacity()
+                .saturating_mul(std::mem::size_of::<NodeId>()),
+        )
+        .saturating_add(
+            by_node
+                .capacity()
+                .saturating_mul(std::mem::size_of::<CapitalizeNodeMarks>()),
+        )
+        .saturating_add(
+            by_node
+                .iter()
+                .map(|entry| {
+                    entry
+                        .offsets
+                        .len()
+                        .saturating_mul(std::mem::size_of::<u32>())
+                })
+                .fold(0usize, usize::saturating_add),
+        );
+    Some(CapitalizeMarkMap {
+        by_node,
+        peak_capacity_bytes,
+        budget_fallback,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_inline_capitalize_marks(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    root: NodeId,
+    run: &mut String,
+    spans: &mut Vec<CapitalizeTextSpan>,
+    points: &mut Vec<CapitalizePoint>,
+    traversal: &mut Vec<NodeId>,
+    scanned_bytes: &mut usize,
+    budget_fallback: &mut bool,
+) {
+    run.clear();
+    spans.clear();
+    traversal.clear();
+    let Some(root_node) = document.node(root) else {
+        return;
+    };
+    if matches!(root_node.kind(), NodeKind::Element(element) if is_final_sigma_atomic_inline(element))
+    {
+        return;
+    }
+    let mut current = root_node.first_child();
+    while current.is_some() || !traversal.is_empty() {
+        let Some(node_id) = current else {
+            current = traversal.pop();
+            continue;
+        };
+        let Some(node) = document.node(node_id) else {
+            current = None;
+            continue;
+        };
+        let next_sibling = node.next_sibling();
+        match node.kind() {
+            NodeKind::Text(text) => {
+                let style = style_for_viewport(styles, node_id, viewport);
+                if style.display != Display::None {
+                    append_capitalize_text(
+                        node_id,
+                        text,
+                        styles.text_transform_components(node_id).has_capitalize(),
+                        run,
+                        spans,
+                        scanned_bytes,
+                        budget_fallback,
+                    );
+                }
+                current = next_sibling;
+            }
+            NodeKind::Element(element) => {
+                let style = style_for_viewport(styles, node_id, viewport);
+                if style.display == Display::None
+                    || matches!(style.position, Position::Absolute | Position::Fixed)
+                {
+                    current = next_sibling;
+                } else if matches!(style.display, Display::Block | Display::Flex)
+                    || is_final_sigma_atomic_inline(element)
+                {
+                    assign_capitalize_marks(run, spans, points, budget_fallback);
+                    current = next_sibling;
+                } else {
+                    if let Some(next_sibling) = next_sibling {
+                        if !push_capitalize_traversal(next_sibling, traversal, budget_fallback) {
+                            break;
+                        }
+                    }
+                    current = node.first_child();
+                }
+            }
+            NodeKind::Document => {
+                if let Some(next_sibling) = next_sibling {
+                    if !push_capitalize_traversal(next_sibling, traversal, budget_fallback) {
+                        break;
+                    }
+                }
+                current = node.first_child();
+            }
+        }
+        if *budget_fallback {
+            break;
+        }
+    }
+    assign_capitalize_marks(run, spans, points, budget_fallback);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_flex_capitalize_marks(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    root: NodeId,
+    run: &mut String,
+    spans: &mut Vec<CapitalizeTextSpan>,
+    points: &mut Vec<CapitalizePoint>,
+    scanned_bytes: &mut usize,
+    budget_fallback: &mut bool,
+) {
+    run.clear();
+    spans.clear();
+    let Some(root_node) = document.node(root) else {
+        return;
+    };
+    let mut child = root_node.first_child();
+    while let Some(node_id) = child {
+        let Some(node) = document.node(node_id) else {
+            break;
+        };
+        child = node.next_sibling();
+        match node.kind() {
+            NodeKind::Text(text) => {
+                if style_for_viewport(styles, node_id, viewport).display != Display::None {
+                    append_capitalize_text(
+                        node_id,
+                        text,
+                        styles.text_transform_components(node_id).has_capitalize(),
+                        run,
+                        spans,
+                        scanned_bytes,
+                        budget_fallback,
+                    );
+                }
+            }
+            NodeKind::Element(_) => {
+                let style = style_for_viewport(styles, node_id, viewport);
+                if style.display != Display::None
+                    && !matches!(style.position, Position::Absolute | Position::Fixed)
+                {
+                    assign_capitalize_marks(run, spans, points, budget_fallback);
+                }
+            }
+            NodeKind::Document => assign_capitalize_marks(run, spans, points, budget_fallback),
+        }
+        if *budget_fallback {
+            break;
+        }
+    }
+    assign_capitalize_marks(run, spans, points, budget_fallback);
+}
+
+fn append_capitalize_text(
+    node: NodeId,
+    text: &str,
+    capitalize: bool,
+    run: &mut String,
+    spans: &mut Vec<CapitalizeTextSpan>,
+    scanned_bytes: &mut usize,
+    budget_fallback: &mut bool,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let Some(next_scanned_bytes) = scanned_bytes.checked_add(text.len()) else {
+        *budget_fallback = true;
+        return;
+    };
+    if next_scanned_bytes > MAX_RENDERED_TEXT_BYTES_PER_COLLECTION
+        || spans
+            .len()
+            .saturating_add(1)
+            .saturating_mul(std::mem::size_of::<CapitalizeTextSpan>())
+            > MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION
+    {
+        *budget_fallback = true;
+        return;
+    }
+    let start = run.len();
+    run.push_str(text);
+    spans.push(CapitalizeTextSpan {
+        node,
+        start,
+        end: run.len(),
+        capitalize,
+    });
+    *scanned_bytes = next_scanned_bytes;
+}
+
+fn push_capitalize_traversal(
+    node: NodeId,
+    traversal: &mut Vec<NodeId>,
+    budget_fallback: &mut bool,
+) -> bool {
+    if traversal
+        .len()
+        .saturating_add(1)
+        .saturating_mul(std::mem::size_of::<NodeId>())
+        > MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION
+    {
+        *budget_fallback = true;
+        return false;
+    }
+    traversal.push(node);
+    true
+}
+
+fn assign_capitalize_marks(
+    run: &mut String,
+    spans: &mut Vec<CapitalizeTextSpan>,
+    points: &mut Vec<CapitalizePoint>,
+    budget_fallback: &mut bool,
+) {
+    if *budget_fallback {
+        run.clear();
+        spans.clear();
+        return;
+    }
+    if run.is_empty() {
+        spans.clear();
+        return;
+    }
+    let mut span_index = 0usize;
+    for (word_start, word) in run.split_word_bound_indices() {
+        let Some((letter_offset, letter)) = word
+            .char_indices()
+            .find(|(_, character)| is_unicode_17_alphabetic(*character))
+        else {
+            continue;
+        };
+        if !is_unicode_17_lowercase(letter) {
+            continue;
+        }
+        let absolute_offset = word_start.saturating_add(letter_offset);
+        while spans
+            .get(span_index)
+            .is_some_and(|span| span.end <= absolute_offset)
+        {
+            span_index += 1;
+        }
+        let Some(span) = spans.get(span_index) else {
+            continue;
+        };
+        if span.capitalize && span.start <= absolute_offset && absolute_offset < span.end {
+            if let Ok(source_offset) = u32::try_from(absolute_offset - span.start) {
+                if points
+                    .len()
+                    .saturating_add(1)
+                    .saturating_mul(std::mem::size_of::<CapitalizePoint>())
+                    > MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION
+                {
+                    points.clear();
+                    *budget_fallback = true;
+                    run.clear();
+                    spans.clear();
+                    return;
+                }
+                points.push(CapitalizePoint {
+                    node: span.node,
+                    source_offset,
+                });
+            }
+        }
+    }
+    run.clear();
+    spans.clear();
 }
 
 fn is_final_sigma_context_root(
@@ -871,7 +1278,7 @@ pub struct LayoutOutput {
     pub peak_textarea_visual_row_capacity_bytes: usize,
     /// Peak capacity of per-line word-space justification scratch, excluding allocator overhead.
     pub peak_justify_opportunity_capacity_bytes: usize,
-    /// Peak capacity of the bounded per-node Final_Sigma context map and its traversal scratch.
+    /// Peak capacity of bounded Unicode casing/word context maps and their traversal scratch.
     pub peak_text_transform_context_capacity_bytes: usize,
 }
 
@@ -1134,6 +1541,7 @@ fn layout_document_with_tab_refinement_limit(
     tab_plan_refinement_limit: usize,
 ) -> Result<LayoutOutput, LayoutError> {
     let final_sigma_context_map = build_final_sigma_context_map(document, styles, viewport);
+    let capitalize_mark_map = build_capitalize_mark_map(document, styles, viewport);
     let mut output = LayoutOutput {
         canvas_background: styles.canvas_background(document),
         canvas_cursor: styles.canvas_cursor(document),
@@ -1143,6 +1551,12 @@ fn layout_document_with_tab_refinement_limit(
     let mut text_input_selection_seed = None;
     let mut text_input_hit_seed = None;
     let mut text_sources = TextResourcesBuilder::default();
+    if capitalize_mark_map
+        .as_ref()
+        .is_some_and(|map| map.budget_fallback)
+    {
+        text_sources.record_transform_context_fallback();
+    }
     let mut flow = Flow::new(viewport.width.max(0.0));
     let viewport_overflow = styles.viewport_overflow(document);
     let mut text_scratch = LayoutTextScratch::default();
@@ -2661,8 +3075,10 @@ fn layout_document_with_tab_refinement_limit(
                             text_transform.has_full_width(),
                             full_size_kana_transform,
                             full_width_transform && preserves_whitespace(style.white_space),
-                        );
+                        )
+                        .with_capitalize(text_transform.has_capitalize());
                         let (source, rendered_text) = if case == TextCaseOperation::None
+                            && !text_transform.has_capitalize()
                             && !full_width_transform
                             && !full_size_kana_transform
                         {
@@ -2675,10 +3091,13 @@ fn layout_document_with_tab_refinement_limit(
                                 .and_then(|map| map.contexts.get(node_id.index()))
                                 .copied()
                                 .unwrap_or_default();
-                            text_sources.push_text_transform_shared_with_final_sigma_context(
+                            text_sources.push_text_transform_shared_with_capitalization_offsets(
                                 Arc::clone(text),
                                 options,
                                 final_sigma_context,
+                                capitalize_mark_map
+                                    .as_ref()
+                                    .map_or(&[], |map| map.offsets_for(node_id)),
                             )
                         }
                         .map_err(|_| LayoutError::TooManyTextResources)?;
@@ -2701,6 +3120,7 @@ fn layout_document_with_tab_refinement_limit(
                         };
                         let following_keep_all_width = if rendered_text.is_none()
                             && case == TextCaseOperation::None
+                            && !text_transform.has_capitalize()
                             && !full_width_transform
                             && !full_size_kana_transform
                             && style.word_break == WordBreak::KeepAll
@@ -3185,7 +3605,12 @@ fn layout_document_with_tab_refinement_limit(
         .saturating_mul(std::mem::size_of::<TextareaVisualRow>());
     output.peak_text_transform_context_capacity_bytes = final_sigma_context_map
         .as_ref()
-        .map_or(0, |map| map.peak_capacity_bytes);
+        .map_or(0, |map| map.peak_capacity_bytes)
+        .saturating_add(
+            capitalize_mark_map
+                .as_ref()
+                .map_or(0, |map| map.peak_capacity_bytes),
+        );
     for region in &mut output.textarea_scroll_hit_regions {
         let Some(box_fragment) = output.boxes.get(region.box_index) else {
             return Err(LayoutError::TooManyBoxFragments);
@@ -10243,8 +10668,8 @@ mod tests {
         compute_styles_with_linked_stylesheets_for_viewport,
     };
     use acro_text::{
-        FontFaceId, ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, TextDirection,
-        TextRange, TextResourcesBuilder,
+        FontFaceId, MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION, ShapedClusterMetric, ShapedGlyph,
+        ShapedRun, ShapedText, TextDirection, TextRange, TextResourcesBuilder,
     };
     use unicode_bidi::BidiInfo;
     use unicode_segmentation::UnicodeSegmentation;
@@ -14650,6 +15075,102 @@ mod tests {
                 .text_sources
                 .rendered_source(joined_layout.text[0].source),
             Some("οσ\u{301}α")
+        );
+    }
+
+    #[test]
+    fn capitalize_word_context_crosses_inline_text_resources_and_preserves_copy() {
+        let document = parse(
+            "<div style='text-transform:capitalize'>ß<span>eta </span><span style='text-transform:none'>b</span><span>c</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(120.0, 40.0), &FixedMeasurer).unwrap();
+        let rendered = layout
+            .copy_text_nodes
+            .iter()
+            .map(|copy| layout.text_sources.rendered_source(copy.source).unwrap())
+            .collect::<String>();
+        let copied = layout
+            .copy_text_nodes
+            .iter()
+            .map(|copy| layout.text_sources.source(copy.source).unwrap())
+            .collect::<String>();
+
+        assert_eq!(rendered, "Sseta bc");
+        assert_eq!(copied, "ßeta bc");
+    }
+
+    #[test]
+    fn capitalize_uses_unicode_word_boundaries_across_text_nodes() {
+        let resources = rendered_text_resources(
+            "<div style='text-transform:capitalize'>can<span>'t</span> 123<span>abc</span> e<span>\u{301}lan</span></div>",
+        );
+        let rendered = resources
+            .iter()
+            .map(|(_, rendered)| rendered.as_str())
+            .collect::<String>();
+
+        assert_eq!(rendered, "Can't 123Abc E\u{301}lan");
+    }
+
+    #[test]
+    fn capitalize_leaves_a_word_unchanged_when_its_first_letter_is_not_lowercase() {
+        let resources = rendered_text_resources(
+            "<div style='text-transform:capitalize'>McDONalds aLREADY already</div>",
+        );
+        let rendered = resources
+            .iter()
+            .map(|(_, rendered)| rendered.as_str())
+            .collect::<String>();
+
+        assert_eq!(rendered, "McDONalds ALREADY Already");
+    }
+
+    #[test]
+    fn capitalize_composes_with_full_size_kana_after_titlecasing() {
+        let resources = rendered_text_resources(
+            "<div style='text-transform:capitalize full-size-kana'>aｧ</div>",
+        );
+
+        assert_eq!(resources, [("aｧ".to_owned(), "Aｱ".to_owned())]);
+    }
+
+    #[test]
+    fn capitalize_marker_budget_falls_back_for_the_whole_context_map() {
+        let word_count = MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION
+            / std::mem::size_of::<super::CapitalizePoint>()
+            + 1;
+        let words = "a ".repeat(word_count);
+        let document = parse(&format!(
+            "<div style='text-transform:capitalize'>{words}</div>"
+        ))
+        .unwrap();
+        let styles = compute_styles(&document);
+        let map =
+            super::build_capitalize_mark_map(&document, &styles, Size::new(160.0, 40.0)).unwrap();
+
+        assert!(map.budget_fallback);
+        assert!(map.by_node.is_empty());
+    }
+
+    #[test]
+    fn capitalize_ignores_hidden_and_out_of_flow_text_for_inline_word_boundaries() {
+        let resources = rendered_text_resources(
+            "<div style='text-transform:capitalize;position:relative'>w<span style='display:none'>hidden</span>ord <div style='position:absolute'>out</div>side</div>",
+        );
+        let visible = resources
+            .iter()
+            .filter(|(source, _)| source != "hidden")
+            .map(|(_, rendered)| rendered.as_str())
+            .collect::<String>();
+
+        assert!(visible.contains("Word"));
+        assert!(visible.contains("Out"));
+        assert!(
+            visible.contains("Side"),
+            "rendered text: {visible:?}, resources: {resources:?}"
         );
     }
 

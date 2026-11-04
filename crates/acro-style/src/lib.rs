@@ -833,12 +833,13 @@ impl TextTransform {
 
 /// The independently composable parts of a computed CSS text transform.
 ///
-/// [`ComputedStyle::text_transform`] retains its original six-variant compatibility projection.
-/// Query this value from [`StyleTree::text_transform_components`] for exact case, width, and kana
-/// combinations.
+/// [`ComputedStyle::text_transform`] retains its original six-variant compatibility projection
+/// and projects `capitalize` to `None`; query this value from
+/// [`StyleTree::text_transform_components`] for the exact computed operations.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextTransformComponents {
     case: TextTransformCase,
+    capitalize: bool,
     full_width: bool,
     full_size_kana: bool,
 }
@@ -848,6 +849,22 @@ impl TextTransformComponents {
     pub const fn new(case: TextTransformCase, full_width: bool, full_size_kana: bool) -> Self {
         Self {
             case,
+            capitalize: false,
+            full_width,
+            full_size_kana,
+        }
+    }
+
+    #[must_use]
+    pub const fn new_with_capitalize(
+        case: TextTransformCase,
+        capitalize: bool,
+        full_width: bool,
+        full_size_kana: bool,
+    ) -> Self {
+        Self {
+            case,
+            capitalize,
             full_width,
             full_size_kana,
         }
@@ -856,6 +873,11 @@ impl TextTransformComponents {
     #[must_use]
     pub const fn case(self) -> TextTransformCase {
         self.case
+    }
+
+    #[must_use]
+    pub const fn has_capitalize(self) -> bool {
+        self.capitalize
     }
 
     #[must_use]
@@ -880,6 +902,7 @@ impl TextTransformComponents {
         match self.case {
             TextTransformCase::Lowercase => TextTransform::Lowercase,
             TextTransformCase::Uppercase => TextTransform::Uppercase,
+            TextTransformCase::None if self.capitalize => TextTransform::None,
             TextTransformCase::None => match (self.full_width, self.full_size_kana) {
                 (true, true) => TextTransform::FullWidthFullSizeKana,
                 (true, false) => TextTransform::FullWidth,
@@ -1271,6 +1294,7 @@ pub struct StyleTree {
     styles: Vec<ComputedStyle>,
     text_transform_overrides: Vec<TextTransformOverride>,
     has_lowercase_text_transform: bool,
+    has_capitalize_text_transform: bool,
     placeholder_colors: Vec<(NodeId, Color)>,
     placeholder_decorations: Vec<(NodeId, TextDecorationLine, TextDecorationStyle, Color)>,
     scrollbar_overrides: Vec<ScrollbarStyleOverride>,
@@ -1426,6 +1450,12 @@ impl StyleTree {
     #[must_use]
     pub const fn has_lowercase_text_transform(&self) -> bool {
         self.has_lowercase_text_transform
+    }
+
+    /// Returns whether a visible text node needs adjacent-text capitalization context.
+    #[must_use]
+    pub const fn has_capitalize_text_transform(&self) -> bool {
+        self.has_capitalize_text_transform
     }
 
     /// Returns whether a supported absolute block is anchored to its right or bottom inset.
@@ -1855,6 +1885,7 @@ fn compute_styles_with_resolver(
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut text_transform_overrides = Vec::new();
     let mut has_lowercase_text_transform = false;
+    let mut has_capitalize_text_transform = false;
     let mut placeholder_colors = Vec::new();
     let mut placeholder_decorations = Vec::new();
     let mut scrollbar_overrides = Vec::new();
@@ -2171,6 +2202,9 @@ fn compute_styles_with_resolver(
         has_lowercase_text_transform |= matches!(node.kind(), NodeKind::Text(_))
             && computed.display != Display::None
             && computed_text_transform_components.case() == TextTransformCase::Lowercase;
+        has_capitalize_text_transform |= matches!(node.kind(), NodeKind::Text(_))
+            && computed.display != Display::None
+            && computed_text_transform_components.has_capitalize();
         if computed_text_transform_components
             != TextTransformComponents::from_legacy(computed.text_transform)
         {
@@ -2217,6 +2251,7 @@ fn compute_styles_with_resolver(
         styles,
         text_transform_overrides,
         has_lowercase_text_transform,
+        has_capitalize_text_transform,
         placeholder_colors,
         placeholder_decorations,
         scrollbar_overrides,
@@ -11626,6 +11661,39 @@ mod tests {
         assert_eq!(
             uppercase_full_width.legacy_projection(),
             TextTransform::Uppercase
+        );
+    }
+
+    #[test]
+    fn capitalize_text_transform_inherits_without_expanding_legacy_enums() {
+        let document = parse(
+            "<div id='parent' style='text-transform:capitalize full-width'><span id='inherit'>word</span><span id='initial' style='text-transform:initial'>word</span><span id='width' style='text-transform:full-size-kana capitalize'>word</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let node = |id| node_with_id(&document, id);
+        let inherited = styles.text_transform_components(node("inherit"));
+
+        assert!(styles.has_capitalize_text_transform());
+        assert!(inherited.has_capitalize());
+        assert!(inherited.has_full_width());
+        assert_eq!(inherited.case(), TextTransformCase::None);
+        assert_eq!(
+            styles.get(node("parent")).text_transform,
+            TextTransform::None
+        );
+        assert_eq!(
+            styles.text_transform_components(node("initial")),
+            TextTransformComponents::default()
+        );
+        assert_eq!(
+            styles.text_transform_components(node("width")),
+            TextTransformComponents::new_with_capitalize(
+                TextTransformCase::None,
+                true,
+                false,
+                true,
+            )
         );
     }
 

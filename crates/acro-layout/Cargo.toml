@@ -27,6 +27,10 @@ name = "final_sigma_context"
 harness = false
 
 [[bench]]
+name = "capitalize_context"
+harness = false
+
+[[bench]]
 name = "inline_formatting"
 harness = false
 

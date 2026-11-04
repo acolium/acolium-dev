@@ -10,12 +10,14 @@ use unicode_segmentation::UnicodeSegmentation;
 mod unicode_full_size_kana_data;
 mod unicode_full_width_data;
 mod unicode_lowercase_data;
+mod unicode_titlecase_data;
 mod unicode_uppercase_data;
 
 const TEXT_TRANSFORM_CHECKPOINT_GRAPHEMES: usize = 64;
 pub const MAX_RENDERED_TEXT_BYTES_PER_RESOURCE: usize = 4 * 1024 * 1024;
 pub const MAX_RENDERED_TEXT_BYTES_PER_COLLECTION: usize = 16 * 1024 * 1024;
 pub const MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION: usize = 1024 * 1024;
+pub const MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION: usize = 1024 * 1024;
 
 /// A source string slot scoped to one immutable `TextResources` collection.
 /// Renderers that cache derived resources across scene replacements must also
@@ -62,6 +64,7 @@ pub enum TextCaseOperation {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextTransformOptions {
     case: TextCaseOperation,
+    capitalize: bool,
     full_width: bool,
     full_size_kana: bool,
     preserve_spaces: bool,
@@ -77,16 +80,27 @@ impl TextTransformOptions {
     ) -> Self {
         Self {
             case,
+            capitalize: false,
             full_width,
             full_size_kana,
             preserve_spaces,
         }
     }
 
+    #[must_use]
+    pub const fn with_capitalize(mut self, capitalize: bool) -> Self {
+        self.capitalize = capitalize;
+        self
+    }
+
     const IDENTITY: Self = Self::new(TextCaseOperation::None, false, false, false);
 
     const fn case(self) -> TextCaseOperation {
         self.case
+    }
+
+    const fn capitalize(self) -> bool {
+        self.capitalize
     }
 
     const fn full_width(self) -> bool {
@@ -171,6 +185,7 @@ pub struct TextRangeMapper<'a> {
     rendered: &'a str,
     crosswalk: &'a [TextTransformCheckpoint],
     transform: TextTransformKind,
+    capitalization_offsets: &'a [u32],
     source_graphemes: unicode_segmentation::Graphemes<'a>,
     source_cursor: usize,
     rendered_cursor: usize,
@@ -196,6 +211,7 @@ impl TextRangeMapper<'_> {
                 self.rendered,
                 self.crosswalk,
                 self.transform,
+                self.capitalization_offsets,
                 range,
             );
         }
@@ -205,6 +221,7 @@ impl TextRangeMapper<'_> {
                 self.rendered,
                 self.crosswalk,
                 self.transform,
+                self.capitalization_offsets,
                 range,
             );
         }
@@ -219,8 +236,15 @@ impl TextRangeMapper<'_> {
                     let source_start = self.source_cursor;
                     let source_end = source_start.checked_add(grapheme.len())?;
                     let rendered_start = self.rendered_cursor;
-                    let rendered_end = rendered_start
-                        .checked_add(transformed_grapheme_metrics(grapheme, self.transform).0)?;
+                    let rendered_end = rendered_start.checked_add(
+                        transformed_grapheme_metrics(
+                            grapheme,
+                            self.transform,
+                            source_start,
+                            self.capitalization_offsets,
+                        )
+                        .0,
+                    )?;
                     let span = TextMappingSpan {
                         source_start,
                         source_end,
@@ -1698,6 +1722,7 @@ enum TextSource {
         rendered: Arc<str>,
         crosswalk: Arc<[TextTransformCheckpoint]>,
         transform: TextTransformKind,
+        capitalization_offsets: Arc<[u32]>,
     },
 }
 
@@ -1721,7 +1746,15 @@ impl TextSource {
         match self {
             Self::Owned(source) => source.capacity(),
             Self::Shared(source) => source.len(),
-            Self::TransformedShared { source, .. } => source.len(),
+            Self::TransformedShared {
+                source,
+                capitalization_offsets,
+                ..
+            } => source.len().saturating_add(
+                capitalization_offsets
+                    .len()
+                    .saturating_mul(std::mem::size_of::<u32>()),
+            ),
         }
     }
 
@@ -1755,52 +1788,76 @@ impl TextSource {
         let source = self.as_str();
         let rendered = self.rendered_str();
         rendered.get(start..end)?;
-        let (crosswalk, transform) = match self {
+        let (crosswalk, transform, capitalization_offsets) = match self {
             Self::TransformedShared {
                 crosswalk,
                 transform,
+                capitalization_offsets,
                 ..
-            } => (crosswalk.as_ref(), *transform),
-            Self::Owned(_) | Self::Shared(_) => (&[][..], TextTransformOptions::IDENTITY),
+            } => (
+                crosswalk.as_ref(),
+                *transform,
+                capitalization_offsets.as_ref(),
+            ),
+            Self::Owned(_) | Self::Shared(_) => (&[][..], TextTransformOptions::IDENTITY, &[][..]),
         };
-        map_rendered_range_to_source(source, rendered, crosswalk, transform, range)
+        map_rendered_range_to_source(
+            source,
+            rendered,
+            crosswalk,
+            transform,
+            capitalization_offsets,
+            range,
+        )
     }
 
     fn rendered_range_for_source(&self, range: TextRange) -> Option<TextRange> {
         let start = usize::try_from(range.start).ok()?;
         let end = start.checked_add(usize::try_from(range.len).ok()?)?;
         self.as_str().get(start..end)?;
-        let (crosswalk, transform) = match self {
+        let (crosswalk, transform, capitalization_offsets) = match self {
             Self::TransformedShared {
                 crosswalk,
                 transform,
+                capitalization_offsets,
                 ..
-            } => (crosswalk.as_ref(), *transform),
-            Self::Owned(_) | Self::Shared(_) => (&[][..], TextTransformOptions::IDENTITY),
+            } => (
+                crosswalk.as_ref(),
+                *transform,
+                capitalization_offsets.as_ref(),
+            ),
+            Self::Owned(_) | Self::Shared(_) => (&[][..], TextTransformOptions::IDENTITY, &[][..]),
         };
         map_source_range_to_rendered(
             self.as_str(),
             self.rendered_str(),
             crosswalk,
             transform,
+            capitalization_offsets,
             range,
         )
     }
 
     fn range_mapper(&self, rendered_offset: u32) -> Option<TextRangeMapper<'_>> {
-        let (crosswalk, transform) = match self {
+        let (crosswalk, transform, capitalization_offsets) = match self {
             Self::TransformedShared {
                 crosswalk,
                 transform,
+                capitalization_offsets,
                 ..
-            } => (crosswalk.as_ref(), *transform),
-            Self::Owned(_) | Self::Shared(_) => (&[][..], TextTransformOptions::IDENTITY),
+            } => (
+                crosswalk.as_ref(),
+                *transform,
+                capitalization_offsets.as_ref(),
+            ),
+            Self::Owned(_) | Self::Shared(_) => (&[][..], TextTransformOptions::IDENTITY, &[][..]),
         };
         TextRangeMapper::new(
             self.as_str(),
             self.rendered_str(),
             crosswalk,
             transform,
+            capitalization_offsets,
             rendered_offset as usize,
         )
     }
@@ -1812,6 +1869,7 @@ impl<'a> TextRangeMapper<'a> {
         rendered: &'a str,
         crosswalk: &'a [TextTransformCheckpoint],
         transform: TextTransformKind,
+        capitalization_offsets: &'a [u32],
         rendered_offset: usize,
     ) -> Option<Self> {
         rendered.get(rendered_offset..)?;
@@ -1827,6 +1885,7 @@ impl<'a> TextRangeMapper<'a> {
             rendered,
             crosswalk,
             transform,
+            capitalization_offsets,
             source_graphemes: source.get(source_cursor..)?.graphemes(true),
             source_cursor,
             rendered_cursor,
@@ -1846,8 +1905,8 @@ impl TextResources {
         self.sources.get(id.index()).map(TextSource::rendered_str)
     }
 
-    /// Returns the number of text resources kept in identity form because a transform exceeded
-    /// its rendered-text or crosswalk retention budget.
+    /// Returns the bounded number of resources or context passes that fell back to identity
+    /// because a text-transform retention budget was exhausted.
     #[must_use]
     pub const fn transform_budget_fallback_count(&self) -> usize {
         self.transform_budget_fallback_count
@@ -2057,6 +2116,7 @@ pub struct TextResourcesBuilder {
     rendered_source_bytes: usize,
     crosswalk_bytes: usize,
     transform_budget_fallback_count: usize,
+    capitalization_offset_bytes: usize,
 }
 
 impl TextResourcesBuilder {
@@ -2251,11 +2311,47 @@ impl TextResourcesBuilder {
         transform: TextTransformOptions,
         final_sigma_context: FinalSigmaContext,
     ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        self.push_text_transform_shared_with_capitalization_offsets(
+            source,
+            transform,
+            final_sigma_context,
+            &[],
+        )
+    }
+
+    /// Adds a composed transformation using source offsets selected by the inline word-boundary
+    /// pass. Offsets must be sorted, unique UTF-8 boundaries that point to lowercase scalars.
+    pub fn push_text_transform_shared_with_capitalization_offsets(
+        &mut self,
+        source: Arc<str>,
+        transform: TextTransformOptions,
+        final_sigma_context: FinalSigmaContext,
+        capitalization_offsets: &[u32],
+    ) -> Result<(TextResourceId, Option<Arc<str>>), TextResourceError> {
+        if !transform.capitalize() && !capitalization_offsets.is_empty() {
+            return Err(TextResourceError);
+        }
+        if !valid_capitalization_offsets(&source, capitalization_offsets) {
+            return Err(TextResourceError);
+        }
         let id = TextResourceId::from_index(self.sources.len()).ok_or(TextResourceError)?;
+        let offset_bytes = capitalization_offsets
+            .len()
+            .saturating_mul(std::mem::size_of::<u32>());
+        if offset_bytes
+            > MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION
+                .saturating_sub(self.capitalization_offset_bytes)
+        {
+            self.transform_budget_fallback_count =
+                self.transform_budget_fallback_count.saturating_add(1);
+            self.sources.push(TextSource::Shared(source));
+            return Ok((id, None));
+        }
         let transformed = prepare_text_transform(
             &source,
             transform,
             final_sigma_context,
+            capitalization_offsets,
             MAX_RENDERED_TEXT_BYTES_PER_RESOURCE,
             MAX_RENDERED_TEXT_BYTES_PER_COLLECTION.saturating_sub(self.rendered_source_bytes),
             MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION.saturating_sub(self.crosswalk_bytes),
@@ -2269,11 +2365,16 @@ impl TextResourcesBuilder {
                         .len()
                         .saturating_mul(std::mem::size_of::<TextTransformCheckpoint>()),
                 );
+                let capitalization_offsets: Arc<[u32]> = capitalization_offsets.into();
+                self.capitalization_offset_bytes = self
+                    .capitalization_offset_bytes
+                    .saturating_add(offset_bytes);
                 self.sources.push(TextSource::TransformedShared {
                     source,
                     rendered: Arc::clone(&rendered),
                     crosswalk,
                     transform,
+                    capitalization_offsets,
                 });
                 Ok((id, Some(rendered)))
             }
@@ -2290,6 +2391,12 @@ impl TextResourcesBuilder {
         }
     }
 
+    /// Records a bounded text-transform context fallback that is not owned by one resource.
+    pub fn record_transform_context_fallback(&mut self) {
+        self.transform_budget_fallback_count =
+            self.transform_budget_fallback_count.saturating_add(1);
+    }
+
     /// Retains a source and its exact Unicode 17 per-scalar uppercase rendering.
     pub fn push_validated_uppercase_shared(
         &mut self,
@@ -2303,6 +2410,7 @@ impl TextResourcesBuilder {
             &source,
             transform,
             FinalSigmaContext::default(),
+            &[],
             MAX_RENDERED_TEXT_BYTES_PER_RESOURCE,
             MAX_RENDERED_TEXT_BYTES_PER_COLLECTION.saturating_sub(self.rendered_source_bytes),
             MAX_TEXT_CROSSWALK_BYTES_PER_COLLECTION.saturating_sub(self.crosswalk_bytes),
@@ -2323,6 +2431,7 @@ impl TextResourcesBuilder {
             rendered,
             crosswalk,
             transform,
+            capitalization_offsets: Arc::from([]),
         });
         Ok(id)
     }
@@ -2343,25 +2452,33 @@ impl TextResourcesBuilder {
     /// shared source remains valid while the builder is updated to use identity rendering.
     pub fn fallback_to_source(&mut self, id: TextResourceId) -> Option<Arc<str>> {
         let index = id.index();
-        let (source, rendered_bytes, crosswalk_bytes) = match self.sources.get(index)? {
-            TextSource::TransformedShared {
-                source,
-                rendered,
-                crosswalk,
-                ..
-            } => (
-                Arc::clone(source),
-                rendered.len(),
-                crosswalk
-                    .len()
-                    .saturating_mul(std::mem::size_of::<TextTransformCheckpoint>()),
-            ),
-            TextSource::Shared(source) => return Some(Arc::clone(source)),
-            TextSource::Owned(source) => return Some(Arc::from(source.as_str())),
-        };
+        let (source, rendered_bytes, crosswalk_bytes, capitalization_offset_bytes) =
+            match self.sources.get(index)? {
+                TextSource::TransformedShared {
+                    source,
+                    rendered,
+                    crosswalk,
+                    capitalization_offsets,
+                    ..
+                } => (
+                    Arc::clone(source),
+                    rendered.len(),
+                    crosswalk
+                        .len()
+                        .saturating_mul(std::mem::size_of::<TextTransformCheckpoint>()),
+                    capitalization_offsets
+                        .len()
+                        .saturating_mul(std::mem::size_of::<u32>()),
+                ),
+                TextSource::Shared(source) => return Some(Arc::clone(source)),
+                TextSource::Owned(source) => return Some(Arc::from(source.as_str())),
+            };
         self.sources[index] = TextSource::Shared(Arc::clone(&source));
         self.rendered_source_bytes = self.rendered_source_bytes.saturating_sub(rendered_bytes);
         self.crosswalk_bytes = self.crosswalk_bytes.saturating_sub(crosswalk_bytes);
+        self.capitalization_offset_bytes = self
+            .capitalization_offset_bytes
+            .saturating_sub(capitalization_offset_bytes);
         Some(source)
     }
 
@@ -2423,6 +2540,40 @@ fn uppercase_mapping(character: char) -> Option<&'static str> {
         .map(|index| unicode_uppercase_data::UNICODE_17_UPPERCASE[index].1)
 }
 
+fn titlecase_mapping(character: char) -> Option<&'static str> {
+    unicode_titlecase_data::UNICODE_17_TITLECASE_OVERRIDES
+        .binary_search_by_key(&(character as u32), |(code_point, _)| *code_point)
+        .ok()
+        .map(|index| unicode_titlecase_data::UNICODE_17_TITLECASE_OVERRIDES[index].1)
+        .or_else(|| uppercase_mapping(character))
+}
+
+fn valid_capitalization_offsets(source: &str, offsets: &[u32]) -> bool {
+    let mut previous = None;
+    for offset in offsets.iter().copied() {
+        let Ok(offset) = usize::try_from(offset) else {
+            return false;
+        };
+        if previous.is_some_and(|previous| previous >= offset) {
+            return false;
+        }
+        let Some(character) = source.get(offset..).and_then(|tail| tail.chars().next()) else {
+            return false;
+        };
+        if !is_unicode_17_lowercase(character) {
+            return false;
+        }
+        previous = Some(offset);
+    }
+    true
+}
+
+fn is_capitalization_offset(source_offset: usize, offsets: &[u32]) -> bool {
+    u32::try_from(source_offset)
+        .ok()
+        .is_some_and(|offset| offsets.binary_search(&offset).is_ok())
+}
+
 fn lowercase_mapping(character: char) -> Option<&'static str> {
     unicode_lowercase_data::UNICODE_17_LOWERCASE
         .binary_search_by_key(&(character as u32), |(code_point, _)| *code_point)
@@ -2437,6 +2588,24 @@ fn unicode_property_contains(character: char, ranges: &[(u32, u32)]) -> bool {
         .checked_sub(1)
         .and_then(|index| ranges.get(index))
         .is_some_and(|(start, end)| *start <= code_point && code_point <= *end)
+}
+
+/// Returns whether a scalar has the Unicode 17 `Alphabetic` property.
+#[must_use]
+pub fn is_unicode_17_alphabetic(character: char) -> bool {
+    unicode_property_contains(
+        character,
+        unicode_lowercase_data::UNICODE_17_ALPHABETIC_RANGES,
+    )
+}
+
+/// Returns whether a scalar has the Unicode 17 `Lowercase` property.
+#[must_use]
+pub fn is_unicode_17_lowercase(character: char) -> bool {
+    unicode_property_contains(
+        character,
+        unicode_lowercase_data::UNICODE_17_LOWERCASE_RANGES,
+    )
 }
 
 fn is_unicode_cased(character: char) -> bool {
@@ -2484,6 +2653,7 @@ fn for_each_text_transform_scalar(
     character: char,
     transform: TextTransformKind,
     final_sigma: bool,
+    capitalize: bool,
     mut visit: impl FnMut(char),
 ) {
     if transform.preserve_spaces() && transform.full_width() && character == ' ' {
@@ -2504,6 +2674,17 @@ fn for_each_text_transform_scalar(
         };
         visit(full_size_kana);
     };
+
+    if capitalize {
+        if let Some(titlecase) = titlecase_mapping(character) {
+            for mapped in titlecase.chars() {
+                emit_mapped(mapped);
+            }
+        } else {
+            emit_mapped(character);
+        }
+        return;
+    }
 
     match transform.case() {
         TextCaseOperation::None => emit_mapped(character),
@@ -2553,15 +2734,21 @@ fn full_size_kana_mapping(character: char) -> Option<char> {
 fn transformed_grapheme_metrics(
     grapheme: &str,
     transform: TextTransformKind,
+    source_offset: usize,
+    capitalization_offsets: &[u32],
 ) -> (usize, usize, bool, bool) {
     let mut rendered_bytes = 0usize;
     let mut rendered_scalars = 0usize;
     let mut changed = false;
     let mut has_non_ascii_mapping = false;
-    for character in grapheme.chars() {
+    for (relative_offset, character) in grapheme.char_indices() {
         let mut mapping_scalars = 0usize;
         let mut first_mapping = None;
-        for_each_text_transform_scalar(character, transform, false, |mapped| {
+        let capitalize = is_capitalization_offset(
+            source_offset.saturating_add(relative_offset),
+            capitalization_offsets,
+        );
+        for_each_text_transform_scalar(character, transform, false, capitalize, |mapped| {
             rendered_bytes = rendered_bytes.saturating_add(mapped.len_utf8());
             rendered_scalars = rendered_scalars.saturating_add(1);
             mapping_scalars = mapping_scalars.saturating_add(1);
@@ -2585,6 +2772,7 @@ fn append_transformed_grapheme(
     source: &str,
     source_offset: usize,
     final_sigma_context: FinalSigmaContext,
+    capitalization_offsets: &[u32],
     rendered: &mut String,
 ) {
     for (relative_offset, character) in grapheme.char_indices() {
@@ -2595,7 +2783,11 @@ fn append_transformed_grapheme(
         } else {
             false
         };
-        for_each_text_transform_scalar(character, transform, final_sigma, |mapped| {
+        let capitalize = is_capitalization_offset(
+            source_offset.saturating_add(relative_offset),
+            capitalization_offsets,
+        );
+        for_each_text_transform_scalar(character, transform, final_sigma, capitalize, |mapped| {
             rendered.push(mapped)
         });
     }
@@ -2611,6 +2803,7 @@ fn prepare_text_transform(
     source: &str,
     transform: TextTransformKind,
     final_sigma_context: FinalSigmaContext,
+    capitalization_offsets: &[u32],
     maximum_resource_bytes: usize,
     remaining_collection_bytes: usize,
     remaining_crosswalk_bytes: usize,
@@ -2621,10 +2814,16 @@ fn prepare_text_transform(
     let mut changed = false;
     let mut requires_crosswalk = false;
     let mut rendered_budget_exceeded = false;
+    let mut source_offset = 0usize;
     for grapheme in source.graphemes(true) {
         grapheme_count = grapheme_count.saturating_add(1);
         let (grapheme_bytes, grapheme_scalars, grapheme_changed, has_non_ascii_mapping) =
-            transformed_grapheme_metrics(grapheme, transform);
+            transformed_grapheme_metrics(
+                grapheme,
+                transform,
+                source_offset,
+                capitalization_offsets,
+            );
         rendered_bytes = rendered_bytes.saturating_add(grapheme_bytes);
         changed |= grapheme_changed;
         requires_crosswalk |= grapheme_bytes != grapheme.len()
@@ -2635,6 +2834,7 @@ fn prepare_text_transform(
         if changed && (source_len.is_none() || rendered_budget_exceeded) {
             return TextTransformPreparation::BudgetExceeded;
         }
+        source_offset = source_offset.saturating_add(grapheme.len());
     }
     if !changed {
         return TextTransformPreparation::Unchanged;
@@ -2672,6 +2872,7 @@ fn prepare_text_transform(
             source,
             source_offset,
             final_sigma_context,
+            capitalization_offsets,
             &mut rendered,
         );
         let Some(next_source_offset) = source_offset.checked_add(grapheme.len()) else {
@@ -2703,6 +2904,7 @@ fn map_rendered_range_to_source(
     rendered: &str,
     crosswalk: &[TextTransformCheckpoint],
     transform: TextTransformKind,
+    capitalization_offsets: &[u32],
     range: TextRange,
 ) -> Option<TextRange> {
     let start = usize::try_from(range.start).ok()?;
@@ -2712,7 +2914,13 @@ fn map_rendered_range_to_source(
         return Some(range);
     }
     if start == end {
-        let source_offset = source_offset_for_rendered(source, crosswalk, transform, start)?;
+        let source_offset = source_offset_for_rendered(
+            source,
+            crosswalk,
+            transform,
+            capitalization_offsets,
+            start,
+        )?;
         return Some(TextRange {
             start: u32::try_from(source_offset).ok()?,
             len: 0,
@@ -2733,8 +2941,15 @@ fn map_rendered_range_to_source(
     for (relative_start, grapheme) in source[source_base..].grapheme_indices(true) {
         let grapheme_start = source_base + relative_start;
         let grapheme_end = grapheme_start.checked_add(grapheme.len())?;
-        let rendered_end =
-            rendered_cursor.checked_add(transformed_grapheme_metrics(grapheme, transform).0)?;
+        let rendered_end = rendered_cursor.checked_add(
+            transformed_grapheme_metrics(
+                grapheme,
+                transform,
+                grapheme_start,
+                capitalization_offsets,
+            )
+            .0,
+        )?;
         if rendered_end > start && rendered_cursor < end {
             mapped_start.get_or_insert(grapheme_start);
             mapped_end = Some(grapheme_end);
@@ -2757,6 +2972,7 @@ fn map_source_range_to_rendered(
     rendered: &str,
     crosswalk: &[TextTransformCheckpoint],
     transform: TextTransformKind,
+    capitalization_offsets: &[u32],
     range: TextRange,
 ) -> Option<TextRange> {
     let start = usize::try_from(range.start).ok()?;
@@ -2765,8 +2981,10 @@ fn map_source_range_to_rendered(
     if crosswalk.is_empty() {
         return Some(range);
     }
-    let rendered_start = rendered_offset_for_source(source, crosswalk, transform, start)?;
-    let rendered_end = rendered_offset_for_source(source, crosswalk, transform, end)?;
+    let rendered_start =
+        rendered_offset_for_source(source, crosswalk, transform, capitalization_offsets, start)?;
+    let rendered_end =
+        rendered_offset_for_source(source, crosswalk, transform, capitalization_offsets, end)?;
     let rendered_range = TextRange {
         start: u32::try_from(rendered_start).ok()?,
         len: u32::try_from(rendered_end.checked_sub(rendered_start)?).ok()?,
@@ -2781,6 +2999,7 @@ fn source_offset_for_rendered(
     source: &str,
     crosswalk: &[TextTransformCheckpoint],
     transform: TextTransformKind,
+    capitalization_offsets: &[u32],
     offset: usize,
 ) -> Option<usize> {
     let checkpoint_index =
@@ -2796,8 +3015,15 @@ fn source_offset_for_rendered(
     }
     for grapheme in source[source_cursor..].graphemes(true) {
         let source_end = source_cursor.checked_add(grapheme.len())?;
-        let rendered_end =
-            rendered_cursor.checked_add(transformed_grapheme_metrics(grapheme, transform).0)?;
+        let rendered_end = rendered_cursor.checked_add(
+            transformed_grapheme_metrics(
+                grapheme,
+                transform,
+                source_cursor,
+                capitalization_offsets,
+            )
+            .0,
+        )?;
         if offset == rendered_end {
             return Some(source_end);
         }
@@ -2814,6 +3040,7 @@ fn rendered_offset_for_source(
     source: &str,
     crosswalk: &[TextTransformCheckpoint],
     transform: TextTransformKind,
+    capitalization_offsets: &[u32],
     offset: usize,
 ) -> Option<usize> {
     let checkpoint_index =
@@ -2829,8 +3056,15 @@ fn rendered_offset_for_source(
     }
     for grapheme in source[source_cursor..].graphemes(true) {
         let source_end = source_cursor.checked_add(grapheme.len())?;
-        rendered_cursor =
-            rendered_cursor.checked_add(transformed_grapheme_metrics(grapheme, transform).0)?;
+        rendered_cursor = rendered_cursor.checked_add(
+            transformed_grapheme_metrics(
+                grapheme,
+                transform,
+                source_cursor,
+                capitalization_offsets,
+            )
+            .0,
+        )?;
         if offset == source_end {
             return Some(rendered_cursor);
         }
@@ -2846,6 +3080,7 @@ fn rendered_offset_for_source(
 mod tests {
     use super::unicode_full_width_data;
     use super::unicode_lowercase_data;
+    use super::unicode_titlecase_data;
     use super::{
         FontFaceId, LetterSpacingMetric, LineBreakKind, LineBreakPlanError, PlannedTextLine,
         ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, TextCaseOperation, TextDirection,
@@ -3429,6 +3664,72 @@ mod tests {
             resources.rendered_range_for_source(source, TextRange { start: 0, len: 4 }),
             Some(TextRange { start: 0, len: 4 })
         );
+    }
+
+    #[test]
+    fn capitalization_offsets_apply_titlecase_before_full_width_and_keep_source_ranges() {
+        let mut builder = TextResourcesBuilder::default();
+        let (source, rendered) = builder
+            .push_text_transform_shared_with_capitalization_offsets(
+                Arc::from("ßeta ﬃle"),
+                TextTransformOptions::new(TextCaseOperation::None, true, false, true)
+                    .with_capitalize(true),
+                super::FinalSigmaContext::default(),
+                &[0, 6],
+            )
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some("Ｓｓｅｔａ　Ｆｆｉｌｅ"));
+        let resources = builder.finish();
+        assert_eq!(resources.source(source), Some("ßeta ﬃle"));
+        assert_eq!(
+            resources.rendered_range_for_source(source, TextRange { start: 0, len: 2 }),
+            Some(TextRange { start: 0, len: 6 })
+        );
+        assert_eq!(
+            resources.source_range_for_rendered(source, TextRange { start: 0, len: 6 }),
+            Some(TextRange { start: 0, len: 2 })
+        );
+    }
+
+    #[test]
+    fn capitalization_offsets_reject_unordered_nonletter_and_out_of_range_offsets() {
+        let mut builder = TextResourcesBuilder::default();
+        let options = TextTransformOptions::default().with_capitalize(true);
+        for offsets in [&[2, 0][..], &[1][..], &[4][..]] {
+            assert!(
+                builder
+                    .push_text_transform_shared_with_capitalization_offsets(
+                        Arc::from("a b"),
+                        options,
+                        super::FinalSigmaContext::default(),
+                        offsets,
+                    )
+                    .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn unicode_titlecase_override_table_is_sorted_and_covers_special_mappings() {
+        let overrides = unicode_titlecase_data::UNICODE_17_TITLECASE_OVERRIDES;
+
+        assert!(overrides.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        assert_eq!(super::titlecase_mapping('ß'), Some("Ss"));
+        assert_eq!(super::titlecase_mapping('ǆ'), Some("ǅ"));
+        assert_eq!(super::titlecase_mapping('ﬃ'), Some("Ffi"));
+        assert_eq!(super::titlecase_mapping('a'), Some("A"));
+    }
+
+    #[test]
+    fn capitalization_uses_pinned_unicode_17_alphabetic_and_lowercase_properties() {
+        assert!(super::is_unicode_17_alphabetic('ǅ'));
+        assert!(!super::is_unicode_17_lowercase('ǅ'));
+        assert!(super::is_unicode_17_alphabetic('ª'));
+        assert!(super::is_unicode_17_lowercase('ª'));
+        assert!(!super::is_unicode_17_alphabetic('1'));
+        assert!(super::is_unicode_17_lowercase('a'));
+        assert!(!super::is_unicode_17_lowercase('A'));
     }
 
     #[test]

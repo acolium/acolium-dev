@@ -42,6 +42,16 @@ fn main() {
     output.push_str("];\n");
     write_ranges(
         &mut output,
+        "UNICODE_17_ALPHABETIC_RANGES",
+        &parse_property_ranges(&properties, "Alphabetic"),
+    );
+    write_ranges(
+        &mut output,
+        "UNICODE_17_LOWERCASE_RANGES",
+        &parse_property_ranges(&properties, "Lowercase"),
+    );
+    write_ranges(
+        &mut output,
         "UNICODE_17_CASED_RANGES",
         &parse_property_ranges(&properties, "Cased"),
     );
@@ -127,8 +137,8 @@ mod tests {
     fn property_ranges_merge_adjacent_records_and_ignore_other_properties() {
         assert_eq!(
             parse_property_ranges(
-                "0001..0002 ; Cased # first\n0003 ; Cased\n0004 ; Other\n0006 ; Cased",
-                "Cased"
+                "0001..0002 ; Alphabetic # first\n0003 ; Alphabetic\n0004 ; Other\n0006 ; Alphabetic",
+                "Alphabetic"
             ),
             [(1, 3), (6, 6)]
         );
@@ -137,7 +147,7 @@ mod tests {
     #[test]
     fn property_ranges_reject_overlap_or_unsorted_input() {
         assert!(std::panic::catch_unwind(|| {
-            parse_property_ranges("0002 ; Cased\n0001 ; Cased", "Cased")
+            parse_property_ranges("0002 ; Lowercase\n0001 ; Lowercase", "Lowercase")
         })
         .is_err());
     }
@@ -145,7 +155,7 @@ mod tests {
     #[test]
     fn property_ranges_reject_code_points_outside_unicode() {
         assert!(std::panic::catch_unwind(|| {
-            parse_property_ranges("110000 ; Cased", "Cased")
+            parse_property_ranges("110000 ; Lowercase", "Lowercase")
         })
         .is_err());
     }

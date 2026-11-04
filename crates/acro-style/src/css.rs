@@ -4566,19 +4566,25 @@ fn parse_text_transform(source: &str) -> Option<Property> {
     }
 
     let mut case = None;
+    let mut capitalize = false;
     let mut full_width = false;
     let mut full_size_kana = false;
     let mut keyword_count = 0usize;
     for keyword in split_css_whitespace(value) {
         keyword_count += 1;
         if keyword.eq_ignore_ascii_case("lowercase") {
-            if case.replace(TextTransformCase::Lowercase).is_some() {
+            if capitalize || case.replace(TextTransformCase::Lowercase).is_some() {
                 return None;
             }
         } else if keyword.eq_ignore_ascii_case("uppercase") {
-            if case.replace(TextTransformCase::Uppercase).is_some() {
+            if capitalize || case.replace(TextTransformCase::Uppercase).is_some() {
                 return None;
             }
+        } else if keyword.eq_ignore_ascii_case("capitalize") {
+            if capitalize || case.is_some() {
+                return None;
+            }
+            capitalize = true;
         } else if keyword.eq_ignore_ascii_case("full-width") {
             if std::mem::replace(&mut full_width, true) {
                 return None;
@@ -4595,8 +4601,12 @@ fn parse_text_transform(source: &str) -> Option<Property> {
         return None;
     }
 
-    let components =
-        TextTransformComponents::new(case.unwrap_or_default(), full_width, full_size_kana);
+    let components = TextTransformComponents::new_with_capitalize(
+        case.unwrap_or_default(),
+        capitalize,
+        full_width,
+        full_size_kana,
+    );
     let projection = components.legacy_projection();
     if TextTransformComponents::from_legacy(projection) == components {
         Some(Property::TextTransform(projection))
@@ -10048,7 +10058,7 @@ mod tests {
     fn parses_bounded_text_transform_values_and_ignores_unsupported_values() {
         assert_eq!(
             parse_declarations(
-                "text-transform:none;text-transform:lowercase;text-transform:uppercase;text-transform:UPPERCASE;text-transform:full-width;text-transform:FULL-WIDTH;text-transform:full-size-kana;text-transform:FULL-SIZE-KANA;text-transform:full-width full-size-kana;text-transform:FULL-SIZE-KANA FULL-WIDTH;text-transform:uppercase full-width;text-transform:full-width uppercase;text-transform:full-size-kana uppercase;text-transform:lowercase full-width;text-transform:full-width lowercase;text-transform:full-width\u{000b}full-size-kana;text-transform:initial;text-transform:inherit;text-transform:unset;text-transform:capitalize;text-transform:revert"
+                "text-transform:none;text-transform:lowercase;text-transform:uppercase;text-transform:UPPERCASE;text-transform:full-width;text-transform:FULL-WIDTH;text-transform:full-size-kana;text-transform:FULL-SIZE-KANA;text-transform:full-width full-size-kana;text-transform:FULL-SIZE-KANA FULL-WIDTH;text-transform:uppercase full-width;text-transform:full-width uppercase;text-transform:full-size-kana uppercase;text-transform:lowercase full-width;text-transform:full-width lowercase;text-transform:full-width\u{000b}full-size-kana;text-transform:initial;text-transform:inherit;text-transform:unset;text-transform:revert"
             ),
             [
                 Property::TextTransform(TextTransform::None),
@@ -10089,6 +10099,43 @@ mod tests {
                 Property::TextTransform(TextTransform::None),
                 Property::TextTransformInherit,
                 Property::TextTransformInherit,
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_capitalize_compositions_and_rejects_conflicting_case_operations() {
+        let declarations = parse_declarations(
+            "text-transform:capitalize;text-transform:capitalize full-width;text-transform:full-size-kana capitalize;text-transform:capitalize full-width full-size-kana;text-transform:capitalize capitalize;text-transform:capitalize lowercase;text-transform:uppercase capitalize;text-transform:lowercase uppercase",
+        );
+
+        assert_eq!(
+            declarations,
+            [
+                Property::TextTransformComponents(TextTransformComponents::new_with_capitalize(
+                    TextTransformCase::None,
+                    true,
+                    false,
+                    false,
+                )),
+                Property::TextTransformComponents(TextTransformComponents::new_with_capitalize(
+                    TextTransformCase::None,
+                    true,
+                    true,
+                    false,
+                )),
+                Property::TextTransformComponents(TextTransformComponents::new_with_capitalize(
+                    TextTransformCase::None,
+                    true,
+                    false,
+                    true,
+                )),
+                Property::TextTransformComponents(TextTransformComponents::new_with_capitalize(
+                    TextTransformCase::None,
+                    true,
+                    true,
+                    true,
+                )),
             ]
         );
     }
@@ -10173,7 +10220,7 @@ mod tests {
     #[test]
     fn rejects_duplicate_and_mutually_exclusive_text_transform_keywords() {
         assert!(parse_declarations(
-            "text-transform:lowercase uppercase;text-transform:full-width full-width;text-transform:full-size-kana full-size-kana;text-transform:none full-width;text-transform:capitalize full-width"
+            "text-transform:lowercase uppercase;text-transform:full-width full-width;text-transform:full-size-kana full-size-kana;text-transform:none full-width;text-transform:capitalize lowercase;text-transform:lowercase capitalize"
         )
         .is_empty());
     }
