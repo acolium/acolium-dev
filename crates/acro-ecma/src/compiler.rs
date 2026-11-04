@@ -1006,6 +1006,7 @@ impl Compiler<'_> {
                 iterator,
                 exit: target,
             },
+            Some(Instr::AsyncIteratorResult { .. }) => Instr::AsyncIteratorResult { exit: target },
             Some(Instr::JumpUnlessCompare { op, reg, .. }) => {
                 Instr::JumpUnlessCompare { op, reg, target }
             }

@@ -79,6 +79,14 @@ pub enum Instr {
         iterator: Reg,
         exit: u32,
     },
+    /// The async iterator of the accumulator's iterable, which a `for await` loop steps.
+    AsyncIterator,
+    /// Checks the accumulator as the result of an async iterator step, as `IteratorNext` checks
+    /// a sync one: a done result jumps to `exit`, and any other leaves its value in the
+    /// accumulator.
+    AsyncIteratorResult {
+        exit: u32,
+    },
     StaGlobal {
         name: u16,
         ic: u16,

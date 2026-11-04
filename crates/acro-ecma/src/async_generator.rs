@@ -395,7 +395,7 @@ fn method_named(vm: &mut Vm, target: Value, name: &str) -> VmResult<Option<Value
 
 /// The iterator of an operand of `yield*`. An async generator takes the async iterator of the
 /// operand, which an operand without one replaces with its sync iterator, wrapped.
-fn async_iterator_of(vm: &mut Vm, iterable: Value) -> VmResult<Value> {
+pub(crate) fn async_iterator_of(vm: &mut Vm, iterable: Value) -> VmResult<Value> {
     let method = if iterable.is_nullish() {
         Value::UNDEFINED
     } else {

@@ -816,9 +816,23 @@ impl<'a> Parser<'a> {
 
     fn for_statement(&mut self) -> PResult<Stmt> {
         self.advance();
-        if self.at(&Tok::Ident("await".into())) {
-            return Err(self.unsupported("for await"));
+        if !self.at(&Tok::Ident("await".into())) {
+            return self.for_loop();
         }
+        if !self.in_async {
+            return Err(self.syntax("'for await' is only valid in an async function"));
+        }
+        self.advance();
+        match self.for_loop()? {
+            Stmt::ForIn(mut node) if node.of => {
+                node.is_await = true;
+                Ok(Stmt::ForIn(node))
+            }
+            _ => Err(self.syntax("'for await' needs an 'of' loop")),
+        }
+    }
+
+    fn for_loop(&mut self) -> PResult<Stmt> {
         self.expect_punct(P::LParen, "expected '(' after for")?;
         let init = match self.current().tok {
             Tok::Punct(P::Semicolon) => None,
@@ -916,6 +930,7 @@ impl<'a> Parser<'a> {
             object,
             body,
             of,
+            is_await: false,
         })))
     }
 

@@ -1107,13 +1107,31 @@ impl Compiler<'_> {
     fn for_in(&mut self, node: &ForInStmt) -> CResult<()> {
         let mark = self.f().next_reg;
         self.expr(&node.object)?;
-        self.emit(if node.of {
+        self.emit(if node.is_await {
+            Instr::AsyncIterator
+        } else if node.of {
             Instr::GetIterator
         } else {
             Instr::ForInStart
         });
         let state = self.temp(ORIGIN)?;
         self.emit(Instr::Star(state));
+        // A `for await` loop reads its `next` method once, as GetIterator does, and calls it
+        // through a window whose first slot is the iterator.
+        let await_next = if node.is_await {
+            let next = self.temp(ORIGIN)?;
+            let name = self.name_slot("next", ORIGIN)?;
+            let ic = self.ic(ORIGIN)?;
+            self.emit(Instr::GetNamed {
+                obj: state,
+                name,
+                ic,
+            });
+            self.emit(Instr::Star(next));
+            Some((next, self.temp(ORIGIN)?))
+        } else {
+            None
+        };
         let mut decls = Vec::new();
         if let ForInTarget::Decl(kind @ (DeclKind::Let | DeclKind::Const), name, pos) = &node.target
         {
@@ -1143,7 +1161,17 @@ impl Compiler<'_> {
             self.open_scope(decls, ORIGIN)?;
         }
         let start = self.pc();
-        let exit = if node.of {
+        let exit = if let Some((next, window)) = await_next {
+            self.emit(Instr::Ldar(state));
+            self.emit(Instr::Star(window));
+            self.emit(Instr::Call {
+                callee: next,
+                args: window,
+                argc: 0,
+            });
+            self.emit(Instr::Await);
+            self.emit(Instr::AsyncIteratorResult { exit: 0 })
+        } else if node.of {
             self.emit(Instr::IteratorNext {
                 iterator: state,
                 exit: 0,

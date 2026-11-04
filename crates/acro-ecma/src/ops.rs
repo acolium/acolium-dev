@@ -2120,6 +2120,11 @@ impl Vm {
             return Err(self.throw_error(ErrorKind::Type, "iterator.next is not a function"));
         }
         let result = self.call_value(next, iterator, &[])?;
+        self.iterator_result(result)
+    }
+
+    /// The value of an iterator result, or `None` once the result is done.
+    pub fn iterator_result(&mut self, result: Value) -> VmResult<Option<Value>> {
         if result.as_object().is_none() {
             return Err(self.throw_error(ErrorKind::Type, "Iterator result is not an object"));
         }

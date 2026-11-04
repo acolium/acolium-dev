@@ -1169,8 +1169,8 @@ fn source_errors_are_deterministic() {
         ("let a; let a;", SourceErrorKind::Syntax),
         ("break;", SourceErrorKind::Syntax),
         (
-            "async function f() { for await (x of y) {} }",
-            SourceErrorKind::Unsupported,
+            "function f() { for await (x of y) {} }",
+            SourceErrorKind::Syntax,
         ),
         ("x => { yield }", SourceErrorKind::Syntax),
     ] {
@@ -5267,4 +5267,30 @@ fn private_methods_and_accessors_follow_the_specification() {
         ),
         "TypeError"
     );
+}
+
+#[test]
+fn for_await_steps_async_and_sync_iterables() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            "var log = []; \
+             async function f() { for await (const x of [Promise.resolve(1), 2]) log.push(x); log.push('end'); } \
+             f(); \
+             const it = { [Symbol.asyncIterator]() { let i = 0; return { next() { i++; return Promise.resolve({ value: i, done: i > 3 }); } }; } }; \
+             async function g() { for await (const { a } of [{ a: 'p' }]) log.push(a); for await (const x of it) log.push(x * 10); } \
+             g(); \
+             async function* gen() { yield 'y1'; yield 'y2'; } \
+             async function h() { for await (const x of gen()) log.push(x); } \
+             h();",
+        )
+        .expect("schedule");
+    assert_eq!(
+        runtime.eval("log.join(' ')").expect("read"),
+        Completion::String("1 p y1 2 y2 10 end 20 30".into())
+    );
+    assert!(matches!(
+        crate::runtime().eval("function f() { for await (const x of []) {} }"),
+        Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+    ));
 }

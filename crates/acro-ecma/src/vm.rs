@@ -1968,6 +1968,17 @@ impl Vm {
                         None => pc = exit as usize,
                     }
                 }
+                Instr::AsyncIterator => {
+                    save_pc!();
+                    acc = tri!(crate::async_generator::async_iterator_of(self, acc));
+                }
+                Instr::AsyncIteratorResult { exit } => {
+                    save_pc!();
+                    match tri!(self.iterator_result(acc)) {
+                        Some(value) => acc = value,
+                        None => pc = exit as usize,
+                    }
+                }
                 Instr::ForInNext { state, exit } => {
                     save_pc!();
                     let state = tri!(self.reg(base, state));

@@ -659,6 +659,8 @@ pub struct ForInStmt {
     pub body: Stmt,
     /// `for (target of object)`, which iterates the object's values instead of its keys.
     pub of: bool,
+    /// `for await (target of object)`, which awaits the result of each step.
+    pub is_await: bool,
 }
 
 /// The rare large statements are boxed so they do not widen every `Stmt`.
