@@ -306,9 +306,12 @@ pub(crate) enum Native {
     FromAsyncRejected,
     StringIterator,
     StringIteratorNext,
+    StringMatchAll,
+    RegExpSymbolMatchAll,
+    RegExpStringIteratorNext,
 }
 
-const ALL: [Native; 293] = [
+const ALL: [Native; 296] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -602,6 +605,9 @@ const ALL: [Native; 293] = [
     Native::FromAsyncRejected,
     Native::StringIterator,
     Native::StringIteratorNext,
+    Native::StringMatchAll,
+    Native::RegExpSymbolMatchAll,
+    Native::RegExpStringIteratorNext,
 ];
 
 const _: () = {
@@ -706,6 +712,7 @@ fn native_length(native: Native) -> u8 {
         | Native::ArrayEntries
         | Native::IteratorSelf
         | Native::StringIterator
+        | Native::RegExpStringIteratorNext
         | Native::StringIteratorNext => 0,
         Native::StringSlice
         | Native::ObjectHasOwn
@@ -905,6 +912,8 @@ fn native_length(native: Native) -> u8 {
         | Native::ArrayFromAsync
         | Native::FromAsyncFulfilled
         | Native::FromAsyncRejected
+        | Native::StringMatchAll
+        | Native::RegExpSymbolMatchAll
         | Native::StringSearch => 1,
     }
 }
@@ -1308,6 +1317,18 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         "[Symbol.split]",
         Native::RegExpSymbolSplit,
     )?;
+    b.symbol_method(
+        regexp_proto,
+        names::MATCH_ALL,
+        "[Symbol.matchAll]",
+        Native::RegExpSymbolMatchAll,
+    )?;
+    let regexp_string_iterator_proto = b.object(iterator_proto)?;
+    b.method(
+        regexp_string_iterator_proto,
+        "next",
+        Native::RegExpStringIteratorNext,
+    )?;
     b.method(string_proto, "match", Native::StringMatch)?;
     b.method(string_proto, "search", Native::StringSearch)?;
     b.method(string_proto, "replace", Native::StringReplace)?;
@@ -1525,6 +1546,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(string_proto, "padStart", Native::StringPadStart)?;
     b.method(string_proto, "padEnd", Native::StringPadEnd)?;
     b.method(string_proto, "toLowerCase", Native::StringToLowerCase)?;
+    b.method(string_proto, "matchAll", Native::StringMatchAll)?;
     b.symbol_method(
         string_proto,
         names::ITERATOR,
@@ -1684,6 +1706,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         promise_proto,
         job_queue,
         string_iterator_proto,
+        regexp_string_iterator_proto,
     })
 }
 
@@ -4929,6 +4952,9 @@ pub fn call_native(
         Native::PromiseValueThunk => Ok(arg(args, 0)),
         Native::PromiseThrower => Err(vm.throw_value(arg(args, 0))),
         Native::StringIterator => string_iterator(vm, this),
+        Native::StringMatchAll => crate::regexp_builtins::string_match_all(vm, this, args),
+        Native::RegExpSymbolMatchAll => crate::regexp_builtins::symbol_match_all(vm, this, args),
+        Native::RegExpStringIteratorNext => crate::regexp_builtins::string_iterator_next(vm, this),
         Native::StringIteratorNext => string_iterator_next(vm, this),
         Native::ArrayFromAsync => crate::from_async::from_async(vm, this, args),
         Native::FromAsyncFulfilled => crate::from_async::fulfilled(vm, args),

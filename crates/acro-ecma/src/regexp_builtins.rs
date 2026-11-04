@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use crate::builtins::{arg, data_descriptor, new_array, store_element};
+use crate::builtins::{arg, data_descriptor, iter_result, new_array, store_element};
 use crate::heap::{ATTR_DEFAULT, ATTR_WRITABLE, Atom, Kind, names};
 use crate::ops::Key;
 use crate::regexp::{self, Captures, Compiled, Flags};
@@ -869,4 +869,142 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
     }
     out.extend_from_slice(&input[next.min(input.len())..]);
     string_of(vm, &out)
+}
+
+/// Bits of the flags slot of a RegExp string iterator.
+const ITERATOR_GLOBAL: u32 = 1;
+const ITERATOR_UNICODE: u32 = 2;
+const ITERATOR_DONE: u32 = 4;
+
+/// String.prototype.matchAll. A non-global RegExp is rejected; any other pattern goes through its
+/// own @@matchAll, and a string is compiled as a global RegExp first.
+pub fn string_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    if this.is_nullish() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "String.prototype.matchAll called on null or undefined",
+        ));
+    }
+    let pattern = arg(args, 0);
+    if !pattern.is_nullish() {
+        if is_regexp(vm, pattern)? {
+            let flags_name = vm.heap.intern_str("flags")?;
+            let flags = vm.get_named_uncached(pattern, flags_name)?;
+            if flags.is_nullish() {
+                return Err(vm.throw_error(ErrorKind::Type, "RegExp flags are null or undefined"));
+            }
+            let flags = vm.coerce_js_string(flags)?;
+            if !flags.to_rust_string().contains('g') {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "String.prototype.matchAll called with a non-global RegExp",
+                ));
+            }
+        }
+        if let Some(function) = get_method(vm, pattern, names::MATCH_ALL)? {
+            return vm.call_value(function, pattern, &[this]);
+        }
+    }
+    let proto = vm.realm.regexp_proto;
+    let global = vm.alloc_string_value(JsStr::from_str_lossless("g"))?;
+    let regexp = create(vm, pattern, global, proto)?;
+    let function =
+        get_method(vm, regexp, names::MATCH_ALL)?.ok_or(Exn::Internal("RegExp symbol method"))?;
+    vm.call_value(function, regexp, &[this])
+}
+
+/// RegExp.prototype[Symbol.matchAll]: an iterator over the matches of a copy of this regexp, which
+/// starts at this regexp's lastIndex.
+pub fn symbol_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let index = receiver_entry(vm, this, "[Symbol.matchAll]")?;
+    let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
+    let input = vm.coerce_js_string(arg(args, 0))?;
+    let input_value = vm.alloc_string_value(input)?;
+    let (source, flags, compiled) = {
+        let entry = &vm.regexp_entries[index];
+        (
+            entry.source.clone(),
+            entry.flags.clone(),
+            Rc::clone(&entry.compiled),
+        )
+    };
+    let source_value = vm.alloc_string_value(JsStr::from_units(&source))?;
+    let flags_value = vm.alloc_string_value(JsStr::from_units(&flags))?;
+    let proto = vm.realm.regexp_proto;
+    let matcher = create(vm, source_value, flags_value, proto)?;
+    let matcher_object = matcher.as_object().ok_or(Exn::Internal("regexp copy"))?;
+    let last = last_index(vm, object)?;
+    set_last_index(vm, matcher_object, last)?;
+    let mut bits = 0;
+    if compiled.flags.global {
+        bits |= ITERATOR_GLOBAL;
+    }
+    if compiled.flags.unicode {
+        bits |= ITERATOR_UNICODE;
+    }
+    let iterator_proto = vm.realm.regexp_string_iterator_proto;
+    let iterator = vm
+        .heap
+        .alloc_object(Value::object(iterator_proto), Kind::Ordinary)?;
+    vm.heap
+        .add_property_with(iterator, names::ITER_TARGET, matcher, ATTR_WRITABLE)?;
+    vm.heap.add_property_with(
+        iterator,
+        names::REGEXP_ITERATOR_STRING,
+        input_value,
+        ATTR_WRITABLE,
+    )?;
+    vm.heap.add_property_with(
+        iterator,
+        names::REGEXP_ITERATOR_FLAGS,
+        Value::number(f64::from(bits)),
+        ATTR_WRITABLE,
+    )?;
+    Ok(Value::object(iterator))
+}
+
+/// %RegExpStringIteratorPrototype%.next: the next match, advancing past an empty match when the
+/// regexp is global.
+pub fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let flags = vm.get_named_uncached(this, names::REGEXP_ITERATOR_FLAGS)?;
+    let Some(bits) = flags.as_number().map(|number| number as u32) else {
+        return Err(vm.throw_error(ErrorKind::Type, "not a RegExp string iterator"));
+    };
+    if bits & ITERATOR_DONE != 0 {
+        return iter_result(vm, Value::UNDEFINED, true);
+    }
+    let matcher = vm.get_named_uncached(this, names::ITER_TARGET)?;
+    let matcher_object = matcher
+        .as_object()
+        .ok_or(Exn::Internal("regexp iterator matcher"))?;
+    let input_value = vm.get_named_uncached(this, names::REGEXP_ITERATOR_STRING)?;
+    let input = units_of(vm, input_value)?;
+    let index = entry_of(vm, matcher)?.ok_or(Exn::Internal("regexp iterator entry"))?;
+    let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
+    let Some(captures) = exec_captures(vm, matcher_object, index, &input)? else {
+        vm.set_named_with(
+            this,
+            names::REGEXP_ITERATOR_FLAGS,
+            Value::number(f64::from(bits | ITERATOR_DONE)),
+            None,
+        )?;
+        return iter_result(vm, Value::UNDEFINED, true);
+    };
+    let (start, end) = captures[0].unwrap_or((0, 0));
+    let result = match_result(vm, &compiled, &captures, input_value, &input)?;
+    if bits & ITERATOR_GLOBAL == 0 {
+        vm.set_named_with(
+            this,
+            names::REGEXP_ITERATOR_FLAGS,
+            Value::number(f64::from(bits | ITERATOR_DONE)),
+            None,
+        )?;
+    } else if start == end {
+        set_last_index(
+            vm,
+            matcher_object,
+            advance(&input, end, compiled.flags.unicode),
+        )?;
+    }
+    iter_result(vm, result, false)
 }

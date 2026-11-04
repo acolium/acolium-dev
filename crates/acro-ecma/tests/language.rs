@@ -2961,6 +2961,52 @@ fn string_iterator_steps_by_code_point() {
 }
 
 #[test]
+fn string_match_all_and_regexp_iterator() {
+    assert_eq!(
+        text("[...'a1b2c3'.matchAll(/\\d/g)].map(m => m[0] + '@' + m.index).join(',')"),
+        "1@1,2@3,3@5"
+    );
+    assert_eq!(
+        text("[...'xaxbx'.matchAll('x')].map(m => m.index).join(',')"),
+        "0,2,4"
+    );
+    assert_eq!(
+        text("[...'ab'.matchAll(/(?:)/g)].map(m => m.index).join(',')"),
+        "0,1,2"
+    );
+    assert_eq!(
+        text("[...'ab'.matchAll()].map(m => m.index).join(',')"),
+        "0,1,2"
+    );
+    assert_eq!(thrown("'a'.matchAll(/a/)").0, "TypeError");
+    assert_eq!(
+        text(
+            "var r = /a/g; r.lastIndex = 2; [...'aaaa'.matchAll(r)].map(m => m.index).join(',') + ':' + r.lastIndex"
+        ),
+        "2,3:2"
+    );
+    assert_eq!(
+        text(
+            "var it = 'a'.matchAll(/a/g); it.next(); String(it.next().done) + String(it.next().done)"
+        ),
+        "truetrue"
+    );
+    assert_eq!(
+        text("var it = 'a'.matchAll(/a/g); String(it[Symbol.iterator]() === it)"),
+        "true"
+    );
+    assert_eq!(
+        text("[...'a1'.matchAll(/([a-z])(\\d)/g)][0].slice(1).join('|')"),
+        "a|1"
+    );
+    assert_eq!(
+        text("String([...RegExp.prototype[Symbol.matchAll].call(/a/, 'aa')].length)"),
+        "1"
+    );
+    assert_eq!(text("String('abc'.matchAll(/z/g).next().done)"), "true");
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

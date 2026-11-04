@@ -170,10 +170,11 @@ pub struct Realm {
     /// The queue of promise jobs; entries before `job_head` have already run.
     pub job_queue: ObjRef,
     pub string_iterator_proto: ObjRef,
+    pub regexp_string_iterator_proto: ObjRef,
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 23] {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 24] {
         [
             &mut self.global,
             &mut self.object_proto,
@@ -198,6 +199,7 @@ impl Realm {
             &mut self.promise_proto,
             &mut self.job_queue,
             &mut self.string_iterator_proto,
+            &mut self.regexp_string_iterator_proto,
         ]
     }
 }

@@ -78,6 +78,10 @@ pub mod names {
     pub const PROMISE_REJECT: Atom = Atom(27);
     /// The promise an async body's result settles.
     pub const ASYNC_PROMISE: Atom = Atom(28);
+    /// The string a RegExp string iterator matches against.
+    pub const REGEXP_ITERATOR_STRING: Atom = Atom(29);
+    /// The flags of a RegExp string iterator: global, unicode, and done.
+    pub const REGEXP_ITERATOR_FLAGS: Atom = Atom(30);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,7 +161,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..9 {
+        for _ in 0..11 {
             let _ = table.new_private_symbol(usize::MAX);
         }
         table
