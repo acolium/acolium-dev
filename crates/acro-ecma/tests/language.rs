@@ -1554,6 +1554,35 @@ fn array_generic_receivers_and_mutators() {
 }
 
 #[test]
+fn function_prototype_array_species_and_number_formats() {
+    assert_eq!(
+        text(
+            "var d = Object.getOwnPropertyDescriptor(Array, Symbol.species); [typeof d.get, d.get.name, String(Array[Symbol.species] === Array), String(d.enumerable), String(d.configurable)].join('|')"
+        ),
+        "function|get [Symbol.species]|true|false|true"
+    );
+    assert_eq!(
+        text(
+            "Function.prototype.toString.call(Math.max) + '|' + String(Function.prototype.name === '') + '|' + Function.prototype.length"
+        ),
+        "function max() { [native code] }|true|0"
+    );
+    assert_eq!(
+        text(
+            "[(123.456).toExponential(2), (2.5).toExponential(0), (0.00015).toExponential(), (-1.25).toExponential(1), (123456).toExponential(3)].join(' ')"
+        ),
+        "1.23e+2 3e+0 1.5e-4 -1.3e+0 1.235e+5"
+    );
+    assert_eq!(
+        text(
+            "[(123.456).toPrecision(4), (0.000123).toPrecision(2), (99.99).toPrecision(3), (1e21).toPrecision(3), (1.45).toPrecision(2), (0).toPrecision(3), (1e-7).toPrecision(1)].join(' ')"
+        ),
+        "123.5 0.00012 100 1.00e+21 1.4 0.00 1e-7"
+    );
+    assert_eq!(thrown("(1).toPrecision(0)").0, "RangeError");
+}
+
+#[test]
 fn array_flat_from_and_copy_methods() {
     assert_eq!(text("[1, [2, [3, [4]]]].flat().join('|')"), "1|2|3,4");
     assert_eq!(text("[1, [2, [3, [4]]]].flat(Infinity).join()"), "1,2,3,4");
@@ -3347,7 +3376,7 @@ fn functions_have_a_length_that_stops_at_the_first_default() {
     assert_eq!(text("String((function ({ x }, y) {}).length)"), "2");
     assert_eq!(
         text("var f = function (a) {}; String(delete f.length) + ':' + String(f.length)"),
-        "true:undefined"
+        "true:0"
     );
     assert_eq!(
         text("String(Object.getOwnPropertyDescriptor(function (a) {}, 'length').writable)"),

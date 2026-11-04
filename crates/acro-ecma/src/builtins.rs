@@ -318,9 +318,14 @@ pub(crate) enum Native {
     ProxyCtor,
     ProxyRevocable,
     ProxyRevoke,
+    FunctionToString,
+    ArrayGetSpecies,
+    NumberToLocaleString,
+    NumberToExponential,
+    NumberToPrecision,
 }
 
-const ALL: [Native; 305] = [
+const ALL: [Native; 310] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -626,6 +631,11 @@ const ALL: [Native; 305] = [
     Native::ProxyCtor,
     Native::ProxyRevocable,
     Native::ProxyRevoke,
+    Native::FunctionToString,
+    Native::ArrayGetSpecies,
+    Native::NumberToLocaleString,
+    Native::NumberToExponential,
+    Native::NumberToPrecision,
 ];
 
 const _: () = {
@@ -666,7 +676,10 @@ fn native_length(native: Native) -> u8 {
         | Native::DateToUtcString
         | Native::DateToLocaleString
         | Native::DateToLocaleDateString
-        | Native::DateToLocaleTimeString => 0,
+        | Native::DateToLocaleTimeString
+        | Native::FunctionToString
+        | Native::ArrayGetSpecies
+        | Native::NumberToLocaleString => 0,
         Native::DateParse
         | Native::DateSetTime
         | Native::DateSetDate
@@ -684,6 +697,7 @@ fn native_length(native: Native) -> u8 {
         | Native::DateSetMinutes
         | Native::DateSetUtcMinutes => 3,
         Native::DateSetHours | Native::DateSetUtcHours => 4,
+        Native::NumberToExponential | Native::NumberToPrecision => 1,
         Native::DateCtor | Native::DateUtc => 7,
         Native::Noop
         | Native::ObjectToString
@@ -995,6 +1009,20 @@ impl Builder<'_> {
         get: Native,
         set: Option<Native>,
     ) -> Result<(), Fault> {
+        let key = self.heap.intern_str(name)?;
+        self.accessor_under(target, key, name, get, set)
+    }
+
+    /// Defines a built-in accessor under the key `key`. Its functions are named after `name`,
+    /// which is how a symbol key is written, such as `[Symbol.species]`.
+    fn accessor_under(
+        &mut self,
+        target: ObjRef,
+        key: Atom,
+        name: &str,
+        get: Native,
+        set: Option<Native>,
+    ) -> Result<(), Fault> {
         let function = self.native(get)?;
         self.function_properties(function, &format!("get {name}"), native_length(get))?;
         let setter = match set {
@@ -1010,12 +1038,13 @@ impl Builder<'_> {
             set: setter,
         };
         let pair = self.heap.alloc_object(Value::NULL, kind)?;
-        self.define_with(
+        self.heap.add_property_with(
             target,
-            name,
+            key,
             Value::object(pair),
             ATTR_ACCESSOR | ATTR_CONFIGURABLE,
-        )
+        )?;
+        Ok(())
     }
 
     /// Defines a built-in method under a symbol key. Its function name is `name`, such as
@@ -1486,12 +1515,29 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         Native::ObjectPropertyIsEnumerable,
     )?;
     b.method(function_proto, "call", Native::FunctionCall)?;
+    b.method(function_proto, "toString", Native::FunctionToString)?;
+    let empty_name = b.string("")?;
+    b.heap
+        .add_property_with(function_proto, names::NAME, empty_name, ATTR_CONFIGURABLE)?;
+    b.heap.add_property_with(
+        function_proto,
+        names::LENGTH,
+        Value::number(0.0),
+        ATTR_CONFIGURABLE,
+    )?;
     b.method(function_proto, "apply", Native::FunctionApply)?;
     b.method(function_proto, "bind", Native::FunctionBind)?;
     b.constructor(global, "Function", Native::FunctionCtor, function_proto)?;
 
     let array_ctor = b.constructor(global, "Array", Native::ArrayCtor, array_proto)?;
     b.method(array_ctor, "isArray", Native::ArrayIsArray)?;
+    b.accessor_under(
+        array_ctor,
+        names::SPECIES,
+        "[Symbol.species]",
+        Native::ArrayGetSpecies,
+        None,
+    )?;
     b.method(array_ctor, "from", Native::ArrayFrom)?;
     b.method(array_proto, "push", Native::ArrayPush)?;
     b.method(array_proto, "pop", Native::ArrayPop)?;
@@ -1626,6 +1672,9 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.constant(number_ctor, "EPSILON", Value::number(f64::EPSILON))?;
     b.method(number_proto, "valueOf", Native::NumberValueOf)?;
     b.method(number_proto, "toString", Native::NumberToString)?;
+    b.method(number_proto, "toLocaleString", Native::NumberToLocaleString)?;
+    b.method(number_proto, "toExponential", Native::NumberToExponential)?;
+    b.method(number_proto, "toPrecision", Native::NumberToPrecision)?;
     b.method(number_proto, "toFixed", Native::NumberToFixed)?;
     for (name, id) in [
         ("isFinite", Native::NumberIsFinite),
@@ -2010,6 +2059,83 @@ fn fixed_string(magnitude: f64, digits: usize) -> String {
         text.insert(text.len() - digits, '.');
     }
     text
+}
+
+/// The first `count` significant decimal digits of `magnitude`, rounded half up from its exact
+/// value, and the exponent of the first digit. Zero gives zeros at exponent zero.
+fn significant_digits(magnitude: f64, count: usize) -> (Vec<u8>, i32) {
+    if magnitude == 0.0 {
+        return (vec![b'0'; count], 0);
+    }
+    // Every finite f64 has at most 1074 fractional digits, so this expansion is exact.
+    let exact = format!("{magnitude:.1074}");
+    let (whole, fraction) = exact.split_once('.').unwrap_or((exact.as_str(), ""));
+    let all: Vec<u8> = whole.bytes().chain(fraction.bytes()).collect();
+    let first = all.iter().position(|&digit| digit != b'0').unwrap_or(0);
+    let mut exponent = whole.len() as i32 - 1 - first as i32;
+    let mut digits: Vec<u8> = all[first..].iter().take(count).copied().collect();
+    digits.resize(count, b'0');
+    if all.get(first + count).is_some_and(|&next| next >= b'5') {
+        let mut carry = true;
+        for digit in digits.iter_mut().rev() {
+            if *digit == b'9' {
+                *digit = b'0';
+            } else {
+                *digit += 1;
+                carry = false;
+                break;
+            }
+        }
+        if carry {
+            digits.insert(0, b'1');
+            digits.pop();
+            exponent += 1;
+        }
+    }
+    (digits, exponent)
+}
+
+/// The shortest digits that round-trip `magnitude`, and the exponent of the first digit.
+fn shortest_digits(magnitude: f64) -> (Vec<u8>, i32) {
+    if magnitude == 0.0 {
+        return (vec![b'0'], 0);
+    }
+    let text = format!("{magnitude:e}");
+    let (mantissa, exponent) = text.split_once('e').unwrap_or((text.as_str(), "0"));
+    let digits: Vec<u8> = mantissa.bytes().filter(|&byte| byte != b'.').collect();
+    (digits, exponent.parse().unwrap_or(0))
+}
+
+/// The exponential form `d.ddde+x` of `digits`, whose first digit has `exponent`.
+fn exponential_string(digits: &[u8], exponent: i32) -> String {
+    let mut text = String::new();
+    text.push(char::from(digits[0]));
+    if digits.len() > 1 {
+        text.push('.');
+        text.extend(digits[1..].iter().map(|&digit| char::from(digit)));
+    }
+    text.push('e');
+    text.push(if exponent < 0 { '-' } else { '+' });
+    text.push_str(&exponent.unsigned_abs().to_string());
+    text
+}
+
+/// The `toPrecision` form of `digits`: fixed notation when the exponent is in range, and the
+/// exponential form otherwise.
+fn precision_string(digits: &[u8], exponent: i32) -> String {
+    let count = digits.len() as i32;
+    if exponent < -6 || exponent >= count {
+        return exponential_string(digits, exponent);
+    }
+    let text: String = digits.iter().map(|&digit| char::from(digit)).collect();
+    if exponent == count - 1 {
+        text
+    } else if exponent >= 0 {
+        let split = (exponent + 1) as usize;
+        format!("{}.{}", &text[..split], &text[split..])
+    } else {
+        format!("0.{}{}", "0".repeat((-(exponent + 1)) as usize), text)
+    }
 }
 
 fn this_string(vm: &mut Vm, this: Value) -> VmResult<JsStr> {
@@ -4795,6 +4921,64 @@ pub fn call_native(
             };
             vm.alloc_string_value(JsStr::from_str_lossless(&text))
         }
+        Native::NumberToLocaleString => {
+            // Without locale data, the result is the same as `toString()` in radix 10.
+            let number = this_number(vm, this)?;
+            vm.alloc_string_value(JsStr::from_str_lossless(&number_to_string(number)))
+        }
+        Native::NumberToExponential => {
+            let number = this_number(vm, this)?;
+            let requested = if arg(args, 0).is_undefined() {
+                None
+            } else {
+                Some(integer_arg(vm, args, 0)?)
+            };
+            let text = if !number.is_finite() {
+                number_to_string(number)
+            } else {
+                if requested.is_some_and(|digits| !(0.0..=100.0).contains(&digits)) {
+                    return Err(vm.throw_error(
+                        ErrorKind::Range,
+                        "toExponential() argument must be between 0 and 100",
+                    ));
+                }
+                let (digits, exponent) = match requested {
+                    Some(fraction) => significant_digits(number.abs(), fraction as usize + 1),
+                    None => shortest_digits(number.abs()),
+                };
+                let body = exponential_string(&digits, exponent);
+                if number < 0.0 {
+                    format!("-{body}")
+                } else {
+                    body
+                }
+            };
+            vm.alloc_string_value(JsStr::from_str_lossless(&text))
+        }
+        Native::NumberToPrecision => {
+            let number = this_number(vm, this)?;
+            if arg(args, 0).is_undefined() {
+                return vm.alloc_string_value(JsStr::from_str_lossless(&number_to_string(number)));
+            }
+            let precision = integer_arg(vm, args, 0)?;
+            if !number.is_finite() {
+                return vm.alloc_string_value(JsStr::from_str_lossless(&number_to_string(number)));
+            }
+            if !(1.0..=100.0).contains(&precision) {
+                return Err(vm.throw_error(
+                    ErrorKind::Range,
+                    "toPrecision() argument must be between 1 and 100",
+                ));
+            }
+            let (digits, exponent) = significant_digits(number.abs(), precision as usize);
+            let body = precision_string(&digits, exponent);
+            let text = if number < 0.0 {
+                format!("-{body}")
+            } else {
+                body
+            };
+            vm.alloc_string_value(JsStr::from_str_lossless(&text))
+        }
         Native::NumberToFixed => {
             let number = this_number(vm, this)?;
             let digits = integer_arg(vm, args, 0)?;
@@ -5591,6 +5775,24 @@ pub fn call_native(
             }
             Ok(Value::UNDEFINED)
         }
+        Native::FunctionToString => {
+            if !vm.is_callable(this) {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Function.prototype.toString requires that 'this' be a Function",
+                ));
+            }
+            // Function source text is not kept, so every function shows the native form.
+            let name = vm.get_named_uncached(this, names::NAME)?;
+            let mut units: Vec<u16> = "function ".encode_utf16().collect();
+            if name.as_string().is_some() {
+                let text = vm.coerce_js_string(name)?;
+                text.push_units_to(&mut units);
+            }
+            units.extend("() { [native code] }".encode_utf16());
+            vm.alloc_string_value(JsStr::from_units(&units))
+        }
+        Native::ArrayGetSpecies => Ok(this),
         Native::ObjectPreventExtensions => {
             let subject = arg(args, 0);
             if let Some(object) = subject.as_object() {

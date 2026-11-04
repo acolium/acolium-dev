@@ -36,6 +36,10 @@ test/built-ins/Array/S15.4_A1.1_T6.js
 test/built-ins/Array/S15.4_A1.1_T7.js
 test/built-ins/Array/S15.4_A1.1_T8.js
 test/built-ins/Array/S15.4_A1.1_T9.js
+test/built-ins/Array/Symbol.species/length.js
+test/built-ins/Array/Symbol.species/return-value.js
+test/built-ins/Array/Symbol.species/symbol-species-name.js
+test/built-ins/Array/Symbol.species/symbol-species.js
 test/built-ins/Array/constructor.js
 test/built-ins/Array/from/Array.from-descriptor.js
 test/built-ins/Array/from/Array.from-name.js
@@ -269,6 +273,7 @@ test/built-ins/Array/prototype/concat/Array.prototype.concat_spreadable-function
 test/built-ins/Array/prototype/concat/Array.prototype.concat_spreadable-getter-throws.js
 test/built-ins/Array/prototype/concat/Array.prototype.concat_spreadable-number-wrapper.js
 test/built-ins/Array/prototype/concat/Array.prototype.concat_spreadable-reg-exp.js
+test/built-ins/Array/prototype/concat/Array.prototype.concat_spreadable-sparse-object.js
 test/built-ins/Array/prototype/concat/Array.prototype.concat_spreadable-string-wrapper.js
 test/built-ins/Array/prototype/concat/Array.prototype.concat_strict-arguments.js
 test/built-ins/Array/prototype/concat/S15.4.4.4_A1_T1.js
@@ -5761,6 +5766,7 @@ test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-31.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-32.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-33.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-34.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-35.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-36.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-37.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-38.js
@@ -5818,7 +5824,10 @@ test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-86.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-88.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-89.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-9.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-90.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-91.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-92.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-93.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-94.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-96.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-97.js
