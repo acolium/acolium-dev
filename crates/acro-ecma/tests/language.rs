@@ -3438,6 +3438,22 @@ fn array_of_constructs_its_result_from_this() {
 }
 
 #[test]
+fn object_assign_copies_enumerable_symbol_keys() {
+    assert_eq!(
+        text(
+            "var sym = Symbol(); var t = { [sym]: 1 }; Object.seal(t); Object.assign(t, { [sym]: 2 }); String(t[sym])"
+        ),
+        "2"
+    );
+    assert_eq!(
+        text(
+            "var s = Symbol('hidden'); var src = {}; Object.defineProperty(src, s, { value: 5, enumerable: false }); String(s in Object.assign({}, src))"
+        ),
+        "false"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

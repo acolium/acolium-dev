@@ -3360,6 +3360,16 @@ fn key_string_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
     vm.alloc_string_value(JsStr::from_str_lossless(&text))
 }
 
+/// An own key as a value: a symbol for a symbol atom, and the key's string otherwise.
+fn key_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
+    if let Key::Atom(atom) = key {
+        if vm.heap.atoms.is_public_symbol(atom) {
+            return Ok(Value::symbol(atom.0));
+        }
+    }
+    key_string_value(vm, key)
+}
+
 /// The atom that names an own key.
 fn key_atom(vm: &mut Vm, key: Key) -> VmResult<Atom> {
     match key {
@@ -5775,13 +5785,23 @@ pub fn call_native(
                 }
                 let source = to_object_value(vm, source_value)?;
                 let source_object = source.as_object().ok_or(Exn::Internal("assign source"))?;
-                for (key, attrs) in vm.own_property_keys(source_object)? {
-                    if attrs & ATTR_ENUMERABLE == 0 {
+                // The string keys come before the symbols, and each key's enumerability is read
+                // when its turn comes.
+                let mut keys: Vec<Key> = vm
+                    .own_property_keys(source_object)?
+                    .into_iter()
+                    .map(|(key, _)| key)
+                    .collect();
+                keys.extend(vm.own_symbol_keys(source_object)?);
+                for key in keys {
+                    let enumerable = own_descriptor(vm, source_object, key)?
+                        .is_some_and(|desc| desc.enumerable == Some(true));
+                    if !enumerable {
                         continue;
                     }
                     let value = get_own_key_value(vm, source, key)?;
                     // Object.assign uses a throwing [[Set]], so a refused property is a TypeError.
-                    let name = key_string_value(vm, key)?;
+                    let name = key_value(vm, key)?;
                     vm.set_keyed_throwing(target, name, value)?;
                 }
             }
