@@ -11,20 +11,20 @@ use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AbsoluteInsetEdges, AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground,
     Color, ComputedStyle, Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent,
-    LengthPercentage, LineHeight, MAX_WORD_SPACING_PX, ObjectFit, ObjectPosition, Outline,
-    Overflow, OverflowWrap, PointerEvents, Position, StyleTree, TabSize, TextAlign, TextAlignLast,
-    TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility, WhiteSpace,
-    WordBreak,
+    LengthPercentage, LineBreak, LineHeight, MAX_WORD_SPACING_PX, ObjectFit, ObjectPosition,
+    Outline, Overflow, OverflowWrap, PointerEvents, Position, StyleTree, TabSize, TextAlign,
+    TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility,
+    WhiteSpace, WordBreak,
 };
 use acro_text::{
-    FinalSigmaContext, FinalSigmaContextScanner, LetterSpacingMetric, LineBreakPlanError,
-    MAX_RENDERED_TEXT_BYTES_PER_COLLECTION, MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION,
-    PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId, TextCaseOperation,
-    TextDirection, TextLinePlanScratch, TextLineWidths, TextResourceId, TextResources,
-    TextResourcesBuilder, TextTransformOptions, TextWrapMode, WordBreakMode,
-    effective_letter_spacing, is_break_spaces_separator, is_keep_all_unit, is_unicode_17_lowercase,
-    is_unicode_17_typographic_letter, is_zero_width_formatting_text,
-    plan_text_lines_with_widths_and_modes,
+    FinalSigmaContext, FinalSigmaContextScanner, LetterSpacingMetric, LineBreakMode,
+    LineBreakPlanError, MAX_RENDERED_TEXT_BYTES_PER_COLLECTION,
+    MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION, PlannedTextLine, ShapedClusterMetric, ShapedText,
+    ShapedTextId, TextCaseOperation, TextDirection, TextLinePlanScratch, TextLineWidths,
+    TextResourceId, TextResources, TextResourcesBuilder, TextTransformOptions, TextWrapMode,
+    WordBreakMode, effective_letter_spacing, is_break_spaces_separator, is_keep_all_unit,
+    is_unicode_17_lowercase, is_unicode_17_typographic_letter, is_zero_width_formatting_text,
+    plan_text_lines_with_widths_and_line_break_mode,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
@@ -3161,6 +3161,7 @@ fn layout_document_with_tab_refinement_limit(
                             && !full_width_transform
                             && !full_size_kana_transform
                             && style.word_break == WordBreak::KeepAll
+                            && style.line_break != LineBreak::Anywhere
                             && style.overflow_wrap == OverflowWrap::Normal
                             && style.white_space == WhiteSpace::Normal
                             && style.letter_spacing == 0.0
@@ -3195,6 +3196,7 @@ fn layout_document_with_tab_refinement_limit(
                             style.tab_size,
                             style.overflow_wrap,
                             style.word_break,
+                            style.line_break,
                             link_target.as_ref(),
                             measurer,
                             &mut text_sources,
@@ -4849,6 +4851,7 @@ fn plan_textarea_visual_rows(
             None,
             TextWrapMode::Anywhere,
             WordBreakMode::Normal,
+            LineBreakMode::Auto,
             &mut scratch.line_plan,
         )?;
         for line in planned_lines {
@@ -6781,6 +6784,7 @@ fn layout_text(
     tab_size: TabSize,
     overflow_wrap: OverflowWrap,
     word_break: WordBreak,
+    line_break: LineBreak,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
@@ -6922,6 +6926,7 @@ fn layout_text(
             tab_size,
             overflow_wrap,
             word_break,
+            line_break,
             link_target,
             &fallback_measurer,
             text_resources,
@@ -6939,8 +6944,8 @@ fn layout_text(
 
     let grapheme_boundary_style = GraphemeBoundaryStyle::new(font_size, font_weight, italic);
     let can_track_grapheme_boundary = transform_compatible_grapheme_context
-        && word_break == WordBreak::BreakAll
-        && overflow_wrap == OverflowWrap::Normal
+        && ((word_break == WordBreak::BreakAll && overflow_wrap == OverflowWrap::Normal)
+            || line_break == LineBreak::Anywhere)
         && white_space == WhiteSpace::Normal
         && word_spacing == 0.0
         && letter_spacing == 0.0
@@ -7092,6 +7097,10 @@ fn layout_text(
         WordBreak::KeepAll => WordBreakMode::KeepAll,
         WordBreak::BreakAll => WordBreakMode::BreakAll,
     };
+    let line_break_mode = match line_break {
+        LineBreak::Auto => LineBreakMode::Auto,
+        LineBreak::Anywhere => LineBreakMode::Anywhere,
+    };
     let mut planner_line_advance = initial_line_advance;
     let mut midline_line_break = false;
     let mut first_line_width = first_line_width;
@@ -7108,6 +7117,7 @@ fn layout_text(
         after_mandatory_break_width,
         wrap_mode,
         word_break_mode,
+        line_break_mode,
         &mut scratch.line_plan,
     )?;
     if wrap_mode != TextWrapMode::NoWrap
@@ -7140,6 +7150,7 @@ fn layout_text(
             after_mandatory_break_width,
             wrap_mode,
             word_break_mode,
+            line_break_mode,
             &mut scratch.line_plan,
         )?;
     }
@@ -7170,6 +7181,7 @@ fn layout_text(
                 after_mandatory_break_width,
                 wrap_mode,
                 word_break_mode,
+                line_break_mode,
                 &mut scratch.line_plan,
             )?;
             if !midline_line_break
@@ -7202,6 +7214,7 @@ fn layout_text(
                     after_mandatory_break_width,
                     wrap_mode,
                     word_break_mode,
+                    line_break_mode,
                     &mut scratch.line_plan,
                 )?;
             }
@@ -7219,6 +7232,7 @@ fn layout_text(
                 after_soft_wrap_width,
                 after_mandatory_break_width,
                 word_break_mode,
+                line_break_mode,
                 planner_line_advance,
                 tab_metrics,
                 &mut scratch.line_plan,
@@ -7249,6 +7263,7 @@ fn layout_text(
                     after_soft_wrap_width,
                     after_mandatory_break_width,
                     word_break_mode,
+                    line_break_mode,
                     planner_line_advance,
                     tab_metrics,
                     &mut scratch.line_plan,
@@ -7293,6 +7308,7 @@ fn layout_text(
                 after_mandatory_break_width,
                 wrap_mode,
                 word_break_mode,
+                line_break_mode,
                 &mut scratch.line_plan,
             )?;
         }
@@ -7469,9 +7485,10 @@ fn plan_layout_text_lines<'a>(
     after_mandatory_break_width: Option<f32>,
     wrap_mode: TextWrapMode,
     word_break_mode: WordBreakMode,
+    line_break_mode: LineBreakMode,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LayoutError> {
-    plan_text_lines_with_widths_and_modes(
+    plan_text_lines_with_widths_and_line_break_mode(
         text,
         clusters,
         TextLineWidths {
@@ -7484,6 +7501,7 @@ fn plan_layout_text_lines<'a>(
         },
         wrap_mode,
         word_break_mode,
+        line_break_mode,
         letter_spacing,
         scratch,
     )
@@ -7563,6 +7581,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
     after_soft_wrap_width: Option<f32>,
     after_mandatory_break_width: Option<f32>,
     word_break_mode: WordBreakMode,
+    line_break_mode: LineBreakMode,
     initial_line_advance: f32,
     tab_metrics: (f32, f32, f32),
     scratch: &'a mut TextLinePlanScratch,
@@ -7579,6 +7598,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
         after_mandatory_break_width,
         TextWrapMode::NoWrap,
         word_break_mode,
+        line_break_mode,
         scratch,
     )?;
     refresh_planned_tab_advances(text, lines, clusters, initial_line_advance, tab_metrics)?;
@@ -7594,6 +7614,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
         after_mandatory_break_width,
         TextWrapMode::NoWrap,
         word_break_mode,
+        line_break_mode,
         scratch,
     )
 }
@@ -15122,6 +15143,7 @@ mod tests {
             None,
             acro_text::TextWrapMode::WrapPreservedWhitespace,
             acro_text::WordBreakMode::Normal,
+            acro_text::LineBreakMode::Auto,
             &mut line_plan,
         )
         .unwrap();
@@ -15147,6 +15169,7 @@ mod tests {
             None,
             acro_text::TextWrapMode::WrapPreservedWhitespace,
             acro_text::WordBreakMode::Normal,
+            acro_text::LineBreakMode::Auto,
             &mut line_plan,
         )
         .unwrap();
@@ -15179,6 +15202,7 @@ mod tests {
             None,
             None,
             acro_text::WordBreakMode::Normal,
+            acro_text::LineBreakMode::Auto,
             0.0,
             (32.0, 16.0, 8.0),
             &mut line_plan,
@@ -15432,6 +15456,110 @@ mod tests {
                 TextRange { start: 3, len: 2 }
             ]
         );
+    }
+
+    #[test]
+    fn line_break_anywhere_adds_normal_soft_wrap_opportunities() {
+        let document = parse(
+            "<div id='auto' style='width:32px'>ab cd</div><div id='anywhere' style='width:32px;line-break:anywhere'>ab cd</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let placements_for =
+            |element_id: &str| {
+                let parent = node_with_id(&document, element_id);
+                let text_node = document
+                    .node_ids()
+                    .find(|&node| {
+                        document.node(node).is_some_and(|node| {
+                            node.parent() == Some(parent)
+                                && matches!(node.kind(), NodeKind::Text(text) if &**text == "ab cd")
+                        })
+                    })
+                    .expect("missing line-break fixture text");
+                let fragments = layout
+                    .text
+                    .iter()
+                    .filter(|fragment| fragment.node == text_node)
+                    .collect::<Vec<_>>();
+                let first_y = fragments
+                    .iter()
+                    .map(|fragment| fragment.rect.origin.y)
+                    .min_by(f32::total_cmp)
+                    .expect("missing line-break fixture fragments");
+                let mut placements = Vec::new();
+                for fragment in fragments {
+                    let source = layout.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    placements.extend(source[start..end].char_indices().map(
+                        |(offset, character)| {
+                            (start + offset, character, fragment.rect.origin.y - first_y)
+                        },
+                    ));
+                }
+                placements.sort_by_key(|(offset, _, _)| *offset);
+                placements
+                    .into_iter()
+                    .map(|(_, character, y)| (character, y))
+                    .collect::<Vec<_>>()
+            };
+
+        assert_eq!(
+            placements_for("auto"),
+            [('a', 0.0), ('b', 0.0), ('c', 16.0), ('d', 16.0)]
+        );
+        assert_eq!(
+            placements_for("anywhere"),
+            [('a', 0.0), ('b', 0.0), ('c', 0.0), ('d', 16.0)]
+        );
+    }
+
+    #[test]
+    fn line_break_anywhere_keeps_split_graphemes_together_across_inline_nodes() {
+        let document = parse(
+            "<div id='split' style='width:8px;line-break:anywhere'>a<span id='first-mark'>\u{301}</span><span id='second-mark'>\u{302}</span>b</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let text_node_for = |parent_id: &str, content: &str| {
+            let parent = node_with_id(&document, parent_id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing line-break grapheme fixture text")
+        };
+        let fragment_y = |node| {
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .expect("missing line-break grapheme fragment")
+                .rect
+                .origin
+                .y
+        };
+        let split_base = text_node_for("split", "a");
+        let split_first_mark = text_node_for("first-mark", "\u{301}");
+        let split_second_mark = text_node_for("second-mark", "\u{302}");
+        let split_final = text_node_for("split", "b");
+        let split_base_y = fragment_y(split_base);
+        let split_mark_y = fragment_y(split_first_mark);
+        let split_second_mark_y = fragment_y(split_second_mark);
+        let split_final_y = fragment_y(split_final);
+
+        assert_eq!(split_mark_y, split_base_y);
+        assert_eq!(split_second_mark_y, split_base_y);
+        assert!(split_final_y > split_base_y);
     }
 
     #[test]

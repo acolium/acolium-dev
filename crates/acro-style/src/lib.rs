@@ -996,6 +996,13 @@ pub enum WordBreak {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LineBreak {
+    #[default]
+    Auto,
+    Anywhere,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VerticalAlign {
     #[default]
     Baseline,
@@ -1138,6 +1145,7 @@ pub struct ComputedStyle {
     pub tab_size: TabSize,
     pub overflow_wrap: OverflowWrap,
     pub word_break: WordBreak,
+    pub line_break: LineBreak,
     pub vertical_align: VerticalAlign,
     pub position: Position,
     pub relative_offset_x: f32,
@@ -1224,6 +1232,7 @@ impl Default for ComputedStyle {
             tab_size: TabSize::default(),
             overflow_wrap: OverflowWrap::Normal,
             word_break: WordBreak::Normal,
+            line_break: LineBreak::Auto,
             vertical_align: VerticalAlign::Baseline,
             position: Position::Static,
             relative_offset_x: 0.0,
@@ -2024,6 +2033,7 @@ fn compute_styles_with_resolver(
                         line_height: inherited.line_height,
                         font_weight: inherited.font_weight,
                         italic: inherited.italic,
+                        line_break: inherited.line_break,
                         text_transform: inherited.text_transform,
                         text_transform_components: inherited_text_transform_components,
                         display: if has_element_parent {
@@ -2156,6 +2166,7 @@ fn compute_styles_with_resolver(
                                 line_height: computed.line_height,
                                 font_weight: computed.font_weight,
                                 italic: computed.italic,
+                                line_break: computed.line_break,
                                 text_transform: computed.text_transform,
                                 text_transform_components: computed_text_transform_components,
                                 display: computed.display,
@@ -2762,6 +2773,7 @@ struct InheritedValueBasis {
     line_height: LineHeight,
     font_weight: u16,
     italic: bool,
+    line_break: LineBreak,
     text_transform: TextTransform,
     text_transform_components: TextTransformComponents,
     display: Display,
@@ -3650,6 +3662,8 @@ fn apply_property(
         }
         Property::OverflowWrap(value) => style.overflow_wrap = value,
         Property::WordBreak(value) => style.word_break = value,
+        Property::LineBreak(value) => style.line_break = value,
+        Property::LineBreakInherit => style.line_break = inherited_values.line_break,
         Property::VerticalAlign(value) => style.vertical_align = value,
         Property::Position(value) => style.position = value,
         Property::Left(value) => {
@@ -4003,6 +4017,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         tab_size: inherited.tab_size,
         overflow_wrap: inherited.overflow_wrap,
         word_break: inherited.word_break,
+        line_break: inherited.line_break,
         font_size: inherited.font_size,
         line_height: inherited.line_height,
         font_weight: inherited.font_weight,
@@ -4149,16 +4164,16 @@ mod tests {
     use super::{
         AbsoluteInsetEdges, AbsoluteInsetOverride, AlignContent, AlignItems, AlignSelf,
         BackgroundClip, BorderStyle, BoxSizing, CanvasBackground, CaretColor, Color, ComputedStyle,
-        Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineHeight,
-        LinkedStylesheetError, LinkedStylesheetSource, MAX_LINKED_STYLESHEET_SOURCE_BYTES,
-        MAX_LINKED_STYLESHEET_SOURCES, MediaViewport, ObjectFit, ObjectPosition, OutlineStyle,
-        Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorAxes, PointerEvents,
-        Position, RadiusPair, ScrollbarColor, ScrollbarStyle, ScrollbarWidth,
-        StyleInteractionState, TabSize, TextAlign, TextAlignLast, TextDecorationLine,
-        TextDecorationStyle, TextTransform, TextTransformCase, TextTransformComponents, UserSelect,
-        VerticalAlign, Visibility, WhiteSpace, WordBreak, author_styles, compute_styles,
-        compute_styles_with_hover_target, compute_styles_with_interaction_state,
-        compute_styles_with_linked_stylesheets,
+        Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineBreak,
+        LineHeight, LinkedStylesheetError, LinkedStylesheetSource,
+        MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES, MediaViewport,
+        ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior,
+        OverscrollBehaviorAxes, PointerEvents, Position, RadiusPair, ScrollbarColor,
+        ScrollbarStyle, ScrollbarWidth, StyleInteractionState, TabSize, TextAlign, TextAlignLast,
+        TextDecorationLine, TextDecorationStyle, TextTransform, TextTransformCase,
+        TextTransformComponents, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        author_styles, compute_styles, compute_styles_with_hover_target,
+        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
         compute_styles_with_linked_stylesheets_for_viewport, should_build_author_rule_index,
     };
     use acro_foundation::{Cursor, NodeId};
@@ -9833,6 +9848,24 @@ mod tests {
         assert_eq!(style_for("keep-all-inherited"), WordBreak::KeepAll);
         assert_eq!(style_for("unsupported"), WordBreak::BreakAll);
         assert_eq!(style_for("initial"), WordBreak::Normal);
+    }
+
+    #[test]
+    fn line_break_anywhere_inherits_and_initial_resets_to_auto() {
+        let document = parse(
+            "<div id='outer' style='line-break:ANYWHERE'><span id='inherited'>a b</span><span id='explicit-inherit' style='line-break:inherit'>a b</span><span id='unset' style='line-break:unset'>a b</span><span id='initial' style='line-break:initial'>a b</span><span id='unsupported' style='line-break:strict'>a b</span></div><p id='default'>a b</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.get(node_with_id(&document, target)).line_break;
+
+        assert_eq!(style_for("outer"), LineBreak::Anywhere);
+        assert_eq!(style_for("inherited"), LineBreak::Anywhere);
+        assert_eq!(style_for("explicit-inherit"), LineBreak::Anywhere);
+        assert_eq!(style_for("unset"), LineBreak::Anywhere);
+        assert_eq!(style_for("initial"), LineBreak::Auto);
+        assert_eq!(style_for("unsupported"), LineBreak::Anywhere);
+        assert_eq!(style_for("default"), LineBreak::Auto);
     }
 
     #[test]

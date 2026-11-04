@@ -6,7 +6,7 @@ use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color,
-    Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
+    Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineBreak,
     MAX_LETTER_SPACING_PX, MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MAX_WORD_SPACING_PX,
     MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
     OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, ScrollbarColorValue,
@@ -163,6 +163,8 @@ pub(super) enum Property {
     TabSize(TabSizeValue),
     OverflowWrap(OverflowWrap),
     WordBreak(WordBreak),
+    LineBreak(LineBreak),
+    LineBreakInherit,
     VerticalAlign(VerticalAlign),
     Position(Position),
     Left(Option<f32>),
@@ -4303,6 +4305,24 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             }
             .into_iter()
             .collect(),
+            "line-break" => {
+                let value = trim_css_whitespace(value);
+                if value.eq_ignore_ascii_case("initial") {
+                    vec![Property::LineBreak(LineBreak::Auto)]
+                } else if value.eq_ignore_ascii_case("inherit")
+                    || value.eq_ignore_ascii_case("unset")
+                {
+                    vec![Property::LineBreakInherit]
+                } else {
+                    match value.to_ascii_lowercase().as_str() {
+                        "auto" => Some(Property::LineBreak(LineBreak::Auto)),
+                        "anywhere" => Some(Property::LineBreak(LineBreak::Anywhere)),
+                        _ => None,
+                    }
+                    .into_iter()
+                    .collect()
+                }
+            }
             "vertical-align" => match value.to_ascii_lowercase().as_str() {
                 "baseline" => Some(Property::VerticalAlign(VerticalAlign::Baseline)),
                 "top" => Some(Property::VerticalAlign(VerticalAlign::Top)),
@@ -7050,7 +7070,7 @@ mod tests {
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
         Color, Cursor, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
-        MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
+        LineBreak, MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
         OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, ScrollbarColorValue,
         ScrollbarWidth, ScrollbarWidthValue, TextAlign, TextAlignLast, TextDecorationLine,
         TextDecorationStyle, TextTransform, TextTransformCase, TextTransformComponents, UserSelect,
@@ -10504,6 +10524,22 @@ mod tests {
                 Property::WordBreak(WordBreak::BreakAll),
                 Property::WordBreak(WordBreak::Normal),
                 Property::WordBreak(WordBreak::KeepAll),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_supported_line_break_values_and_inheritance_keywords() {
+        assert_eq!(
+            parse_declarations(
+                "line-break: ANYWHERE; line-break: auto; line-break: initial; line-break: inherit; line-break: unset; line-break: loose;"
+            ),
+            [
+                Property::LineBreak(LineBreak::Anywhere),
+                Property::LineBreak(LineBreak::Auto),
+                Property::LineBreak(LineBreak::Auto),
+                Property::LineBreakInherit,
+                Property::LineBreakInherit,
             ]
         );
     }

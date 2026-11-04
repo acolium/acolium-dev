@@ -3,10 +3,11 @@ use std::mem::size_of;
 use std::time::Instant;
 
 use acro_text::{
-    LetterSpacingMetric, PlannedTextLine, ShapedClusterMetric, TextLinePlanScratch, TextRange,
-    TextWrapMode, WordBreakMode, line_break_opportunities, plan_text_lines,
-    plan_text_lines_with_edge_widths_and_modes, plan_text_lines_with_edge_widths_and_wrap_mode,
-    plan_text_lines_with_letter_spacing, plan_text_lines_with_scratch,
+    LetterSpacingMetric, LineBreakMode, PlannedTextLine, ShapedClusterMetric, TextLinePlanScratch,
+    TextLineWidths, TextRange, TextWrapMode, WordBreakMode, line_break_opportunities,
+    plan_text_lines, plan_text_lines_with_edge_widths_and_modes,
+    plan_text_lines_with_edge_widths_and_wrap_mode, plan_text_lines_with_letter_spacing,
+    plan_text_lines_with_scratch, plan_text_lines_with_widths_and_line_break_mode,
 };
 
 const SOURCE_SIZES: [usize; 2] = [4 * 1024, 64 * 1024];
@@ -57,6 +58,7 @@ fn main() {
         print_preserved_whitespace_measurement(source_size);
         print_overflow_wrap_measurement(source_size);
         print_word_break_measurement(source_size);
+        print_line_break_anywhere_measurement(source_size);
     }
 }
 
@@ -437,6 +439,77 @@ fn print_word_break_measurement(target_bytes: usize) {
                 ),
             );
         }
+    }
+}
+
+fn print_line_break_anywhere_measurement(target_bytes: usize) {
+    let fixture = scalar_fixture(
+        "punctuation-rich",
+        "Check /etc paths: (日本語) ‘quoted’ text — and URLs?",
+        target_bytes,
+        latin_advance,
+    );
+    let iterations = if target_bytes < 8 * 1024 { 24 } else { 2 };
+    let workspace_capacity_lower_bound_bytes = fixture.clusters.len()
+        * (size_of::<ShapedClusterMetric>() + size_of::<(u32, f32)>() + size_of::<u32>());
+
+    for (name, line_break_mode) in [
+        ("auto", LineBreakMode::Auto),
+        ("anywhere", LineBreakMode::Anywhere),
+    ] {
+        let opportunities = if line_break_mode == LineBreakMode::Anywhere {
+            fixture.source.chars().count()
+        } else {
+            line_break_opportunities(&fixture.source).count()
+        };
+        let widths = TextLineWidths::uniform(MAX_WIDTH);
+        let mut scratch = TextLinePlanScratch::default();
+        let line_count = plan_text_lines_with_widths_and_line_break_mode(
+            &fixture.source,
+            &fixture.clusters,
+            widths,
+            TextWrapMode::Wrap,
+            WordBreakMode::Normal,
+            line_break_mode,
+            &[],
+            &mut scratch,
+        )
+        .expect("synthetic clusters cover the source")
+        .len();
+        let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+        for _ in 0..SAMPLE_COUNT {
+            let started = Instant::now();
+            for _ in 0..iterations {
+                black_box(
+                    plan_text_lines_with_widths_and_line_break_mode(
+                        black_box(&fixture.source),
+                        black_box(&fixture.clusters),
+                        widths,
+                        TextWrapMode::Wrap,
+                        WordBreakMode::Normal,
+                        line_break_mode,
+                        &[],
+                        black_box(&mut scratch),
+                    )
+                    .expect("synthetic clusters cover the source"),
+                );
+            }
+            samples.push(started.elapsed().as_nanos() as f64 / iterations as f64);
+        }
+        samples.sort_by(f64::total_cmp);
+        let mode = format!("reused-scratch-line-break-{name}");
+        print_row(
+            &mode,
+            &fixture,
+            opportunities,
+            line_count,
+            iterations,
+            samples[SAMPLE_COUNT / 2] / 1_000.0,
+            (
+                workspace_capacity_lower_bound_bytes,
+                scratch.retained_capacity_bytes(),
+            ),
+        );
     }
 }
 

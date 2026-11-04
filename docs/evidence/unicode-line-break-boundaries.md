@@ -33,6 +33,31 @@ and emoji ZWJ clusters, a long URL, an unbreakable Latin token, mixed-direction 
 mandatory newlines, repeated narrow breaks, line-edge whitespace, overlapping clusters from
 multiple runs, overflow reporting and exact once-only byte-range coverage.
 
+## CSS `line-break:anywhere` subset
+
+The current CSS Text Level 3 Candidate Recommendation Draft lists `auto|loose|normal|strict|anywhere`
+with initial value `auto` ([property definition](https://www.w3.org/TR/css-text-3/#line-break-property)).
+This engine increment accepts `auto` and `anywhere`; the strictness values `loose`, `normal`, and
+`strict` remain unsupported, so those declarations are ignored. The property inherits, and its
+supported `initial`, `inherit`, and `unset` keywords follow that behavior.
+
+`line-break:anywhere` adds a soft-wrap opportunity at each grapheme boundary, including around
+punctuation and word-joiner characters, while mandatory Unicode breaks remain mandatory. It
+overrides `word-break:keep-all` suppression. `white-space:nowrap` still suppresses soft wrapping,
+and the line planner continues to reject candidates crossed by any supplied shaping cluster. A
+layout regression confirms that `line-break:anywhere` can choose a later fitting punctuation
+boundary than `overflow-wrap:anywhere`; another keeps a base and two combining marks together
+across three adjacent text resources.
+
+The optimized `acro-text` line-planner benchmark ran on Darwin arm64 with Rust 1.95.0 and compared
+reused scratch for the same punctuation-rich synthetic fixture (3,292 graphemes at 4 KiB; 52,646 at
+64 KiB). The seven-sample
+medians were 134.137 µs (`auto`) versus 467.406 µs (`anywhere`) for the 4 KiB fixture, and
+2,656.438 µs versus 9,687.125 µs for the 64 KiB fixture. Both cases emitted 36/37 and 565/579 lines,
+respectively. This measures planner work with synthetic cluster advances, not full layout, font
+shaping, allocator traffic, or page latency; the increased candidate count is an opt-in cost signal,
+not a general performance claim.
+
 `acro-layout` now consumes the planner. It shapes logical bidi segments to derive cluster advances,
 adds zero-width grapheme guards when shaped glyph clusters do not cover a full grapheme, and plans
 source ranges before applying `unicode-bidi` visual ordering inside each selected line. Exact
