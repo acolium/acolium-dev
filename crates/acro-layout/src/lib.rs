@@ -2368,6 +2368,7 @@ fn layout_document_with_tab_refinement_limit(
                             &mut output.boxes,
                             LineAlignment::Last,
                         );
+                        flow.indent_after_forced_break(styles, &output.boxes)?;
                         copy_hard_breaks_before_next_text =
                             copy_hard_breaks_before_next_text.saturating_add(1);
                     }
@@ -3141,6 +3142,7 @@ fn layout_document_with_tab_refinement_limit(
                             node_id,
                             source,
                             rendered_text.as_deref().unwrap_or(text),
+                            styles,
                             style.font_size,
                             style.line_height,
                             style.color,
@@ -6630,6 +6632,7 @@ fn layout_text(
     node: NodeId,
     source: TextResourceId,
     text: &str,
+    styles: &StyleTree,
     font_size: f32,
     line_height: LineHeight,
     color: Color,
@@ -6770,6 +6773,7 @@ fn layout_text(
             node,
             source,
             &fallback_text,
+            styles,
             font_size,
             line_height,
             color,
@@ -7196,6 +7200,9 @@ fn layout_text(
                     LineAlignment::Normal
                 },
             );
+            if line.ends_with_mandatory_break {
+                flow.indent_after_forced_break(styles, boxes)?;
+            }
         }
     }
     if !preserves_whitespace
@@ -7218,6 +7225,7 @@ fn layout_text(
             flow.line_height = used_line_height(line_height, font_size, measured_height);
         }
         flow.break_line(fragments, images, boxes, LineAlignment::Last);
+        flow.indent_after_forced_break(styles, boxes)?;
     }
     Ok(())
 }
@@ -9955,6 +9963,32 @@ impl Flow {
         self.line_start_x = indented_start_x;
         self.x = indented_start_x;
         Ok(())
+    }
+
+    fn indent_after_forced_break(
+        &mut self,
+        styles: &StyleTree,
+        boxes: &[BoxFragment],
+    ) -> Result<(), LayoutError> {
+        let Some((box_index, content_width)) = self.blocks.last().and_then(|context| {
+            context
+                .box_index
+                .map(|index| (index, context.used_content_width))
+        }) else {
+            return Ok(());
+        };
+        let block = boxes
+            .get(box_index)
+            .ok_or(LayoutError::InvalidTextMetrics)?;
+        let style = styles.get(block.node);
+        if !style.text_indent_each_line {
+            return Ok(());
+        }
+        let indent = style
+            .text_indent
+            .resolve(content_width)
+            .ok_or(LayoutError::InvalidTextMetrics)?;
+        self.indent_first_formatted_line(indent)
     }
 
     fn mark_inline_content(&mut self) {
@@ -13642,6 +13676,51 @@ mod tests {
             .unwrap();
         assert_eq!(fragment_x(forced_line, "bye"), 0.0);
         assert_eq!(fragment_x(text_node("cell"), "cell"), 4.0);
+    }
+
+    #[test]
+    fn text_indent_each_line_reindents_only_after_forced_breaks() {
+        let document = parse(
+            "<div id='soft' style='width:48px;text-indent:8px each-line'>ab cd ef</div><div id='forced' style='width:48px;text-indent:8px each-line'>pq<br>rs tu</div><div id='newline' style='width:48px;text-indent:8px each-line;white-space:pre-line'>vw\nxy</div><div id='percentage' style='width:80px;text-indent:10% each-line'>uv<br>wx</div><table style='width:60px'><tr><td id='cell' style='text-indent:4px each-line'>jk<br>lm</td></tr></table>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 200.0), &FixedMeasurer).unwrap();
+        let fragment_x = |container: &str, expected_text: &str| {
+            let container_node = node_with_id(&document, container);
+            output
+                .text
+                .iter()
+                .find_map(|fragment| {
+                    let source = output.text_sources.source(fragment.source)?;
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    if source.get(start..end) != Some(expected_text) {
+                        return None;
+                    }
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            return Some(fragment.rect.origin.x);
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    None
+                })
+                .unwrap_or_else(|| panic!("missing {expected_text:?} in {container}"))
+        };
+
+        assert_eq!(fragment_x("soft", "ab"), 8.0);
+        assert_eq!(fragment_x("soft", "ef"), 0.0);
+        assert_eq!(fragment_x("forced", "pq"), 8.0);
+        assert_eq!(fragment_x("forced", "rs"), 8.0);
+        assert_eq!(fragment_x("newline", "vw"), 8.0);
+        assert_eq!(fragment_x("newline", "xy"), 8.0);
+        assert_eq!(fragment_x("percentage", "uv"), 8.0);
+        assert_eq!(fragment_x("percentage", "wx"), 8.0);
+        assert_eq!(fragment_x("cell", "jk"), 4.0);
+        assert_eq!(fragment_x("cell", "lm"), 4.0);
     }
 
     #[test]

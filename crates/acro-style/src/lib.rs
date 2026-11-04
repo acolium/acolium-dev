@@ -1126,6 +1126,7 @@ pub struct ComputedStyle {
     pub text_align: TextAlign,
     pub text_align_last: TextAlignLast,
     pub text_indent: LengthPercentage,
+    pub text_indent_each_line: bool,
     pub word_spacing: f32,
     pub letter_spacing: f32,
     pub white_space: WhiteSpace,
@@ -1209,6 +1210,7 @@ impl Default for ComputedStyle {
             text_align: TextAlign::Left,
             text_align_last: TextAlignLast::Auto,
             text_indent: LengthPercentage::Length(0.0),
+            text_indent_each_line: false,
             word_spacing: 0.0,
             letter_spacing: 0.0,
             white_space: WhiteSpace::Normal,
@@ -2962,18 +2964,18 @@ fn resolve_text_indent(
     font_size: f32,
     inherited_values: InheritedValueBasis,
 ) -> Option<LengthPercentage> {
-    match value {
-        css::TextIndentValue::Length(value) => Some(LengthPercentage::Length(value)),
-        css::TextIndentValue::Percentage(value) => Some(LengthPercentage::Percentage(value)),
-        css::TextIndentValue::Em(value) => {
+    match value.value {
+        css::TextIndentLength::Length(value) => Some(LengthPercentage::Length(value)),
+        css::TextIndentLength::Percentage(value) => Some(LengthPercentage::Percentage(value)),
+        css::TextIndentLength::Em(value) => {
             resolve_spacing_length(css::SpacingLength::Em(value), font_size, inherited_values)
                 .map(LengthPercentage::Length)
         }
-        css::TextIndentValue::Rem(value) => {
+        css::TextIndentLength::Rem(value) => {
             resolve_spacing_length(css::SpacingLength::Rem(value), font_size, inherited_values)
                 .map(LengthPercentage::Length)
         }
-        css::TextIndentValue::Calculation(value) => {
+        css::TextIndentLength::Calculation(value) => {
             resolve_relative_length_calculation_value(value, font_size, inherited_values)
                 .map(LengthPercentage::Length)
         }
@@ -3582,8 +3584,10 @@ fn apply_property(
         }
         Property::TextAlignLast(value) => style.text_align_last = value,
         Property::TextIndent(value) => {
-            if let Some(value) = resolve_text_indent(value, style.font_size, inherited_values) {
-                style.text_indent = value;
+            if let Some(text_indent) = resolve_text_indent(value, style.font_size, inherited_values)
+            {
+                style.text_indent = text_indent;
+                style.text_indent_each_line = value.each_line;
             }
         }
         Property::WordSpacing(value) => {
@@ -3948,6 +3952,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         text_align: inherited.text_align,
         text_align_last: inherited.text_align_last,
         text_indent: inherited.text_indent,
+        text_indent_each_line: inherited.text_indent_each_line,
         word_spacing: inherited.word_spacing,
         letter_spacing: inherited.letter_spacing,
         white_space: inherited.white_space,
@@ -9455,9 +9460,9 @@ mod tests {
     }
 
     #[test]
-    fn text_indent_inherits_lengths_and_percentages_and_ignores_unsupported_values() {
+    fn text_indent_inherits_lengths_percentages_and_each_line_modifier() {
         let document = parse(
-            "<style>#parent { text-indent: 12px; } #percentage { text-indent: 25%; } #override { text-indent: -4px; } #invalid { text-indent: calc(1% + 2em); }</style><div id='parent'><span id='inherited'><b id='deep'>text</b></span><span id='reset' style='text-indent:0'>text</span></div><div id='percentage'><span id='percentage-child'>text</span></div><div id='override'>text</div><div id='invalid'>text</div>",
+            "<style>#parent { text-indent: 12px each-line; } #percentage { text-indent: 25%; } #override { text-indent: -4px; } #invalid { text-indent: calc(1% + 2em); }</style><div id='parent'><span id='inherited'><b id='deep'>text</b></span><span id='reset' style='text-indent:0'>text</span></div><div id='percentage'><span id='percentage-child'>text</span></div><div id='override'>text</div><div id='invalid'>text</div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -9480,14 +9485,19 @@ mod tests {
             style_for("deep").text_indent,
             LengthPercentage::Length(12.0)
         );
+        assert!(style_for("parent").text_indent_each_line);
+        assert!(style_for("inherited").text_indent_each_line);
+        assert!(style_for("deep").text_indent_each_line);
         assert_eq!(
             style_for("reset").text_indent,
             LengthPercentage::Length(0.0)
         );
+        assert!(!style_for("reset").text_indent_each_line);
         assert_eq!(
             style_for("percentage-child").text_indent,
             LengthPercentage::Percentage(25.0)
         );
+        assert!(!style_for("percentage-child").text_indent_each_line);
         assert_eq!(
             style_for("override").text_indent,
             LengthPercentage::Length(-4.0)
