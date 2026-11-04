@@ -37,7 +37,13 @@ The snapshot remains a bounded platform-neutral projection, not a hierarchical a
 
 ## Stop reason and next bounded target
 
-The reported static findings are addressed except native UI acceptance, for which no inspectable application surface was available. Continue the broader CSS 3.0, ES2026 JavaScript and user-interactivity readiness work; do not claim completion. Next, inspect the current roadmap and `crates/acro-script` conformance coverage, then implement one bounded ES2026 runtime behavior that the current engine lacks, with deterministic tests and no external-page script execution. Keep native acceptance explicitly open until a live UI surface can be exercised.
+The reported static findings are addressed except native UI acceptance, for which no inspectable application surface was available. Continue the broader CSS 3.0, ES2026 JavaScript and user-interactivity readiness work; do not claim completion.
+
+### Next bounded target — `Iterator.concat` lazy opening and early close
+
+The current wrapper smoke test in `crates/acro-script/src/lib.rs::runs_selected_es2026_intrinsics_through_the_runtime_api` concatenates arrays only. Add a separate deterministic `ScriptRuntime` regression for custom iterable protocol effects, grounded in [ECMA-262 2026 §27.1.3.2.1](https://tc39.es/ecma262/2026/multipage/control-abstraction-objects.html#sec-iterator.concat): `Iterator.concat` retrieves each source's `Symbol.iterator` method when called, but opens and steps inner iterators lazily. If the combined helper is closed while one source is active, it closes that source and must not open later sources.
+
+Use two finite instrumented sources and an ordered call log. Assert method lookup order at construction; no iterator opens before the first `next()`; only the first source opens and yields; `return()` closes that active iterator exactly once; the second source is never opened; repeated `next()` calls after closing do not repeat source effects. Keep the test isolated to `ScriptRuntime` and finite work. Preserve source order, laziness, exactly-once close behavior, existing runtime memory/interrupt limits, and the boundary that external-page scripts remain disabled. First run `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test -p acro-script iterator_concat_is_lazy_and_closes_only_the_active_source`; then run the crate suite and the full local gate at the end of this code batch. If the focused regression exposes a mismatch, patch only the narrow wrapper/engine cause. Stop this target when the regression and gates pass; do not infer full ECMAScript 2026 or browser integration from it.
 
 ## Constraints
 

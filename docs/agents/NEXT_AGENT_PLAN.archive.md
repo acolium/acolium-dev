@@ -3471,3 +3471,7 @@ The old handover reported 5/5 focused tests, 90/90 interaction tests, and a full
 ### Stop reason and limits
 
 The copied checkpoint stopped because native acceptance could not be obtained, kept the broad CSS 3.0 / ES2026 / user-interactivity objective active, and named bounded `aria-labelledby` computation as its next target. Its older Final_Sigma characterization had no matched baseline and supported no performance claim. Do not use this superseded target or its verification counts as current status.
+
+## Superseded handover correction — 2026-11-04
+
+Commit `70e83caa65f8377413fe4dd208ebb1efa0fb60c5` (`docs: record static review closure handover`) passed local link, diff and no-CI checks. Its exact-SHA GPT-6 Luna High review rejected one handover issue: the next target asked the following agent to select any missing ES2026 behavior, without naming a focused test, invariants or stop condition. The reviewer found the other claims, chronology, archive links and standards citation consistent; it ran `git diff --check` and no tests. The active plan replaces that open-ended target with a bounded `Iterator.concat` regression and explicit acceptance criteria.
