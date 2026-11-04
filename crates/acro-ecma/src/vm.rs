@@ -171,10 +171,14 @@ pub struct Realm {
     pub job_queue: ObjRef,
     pub string_iterator_proto: ObjRef,
     pub regexp_string_iterator_proto: ObjRef,
+    /// The prototype of generator functions, which carries `Symbol.toStringTag`.
+    pub generator_function_proto: ObjRef,
+    /// The prototype of async functions, which carries `Symbol.toStringTag`.
+    pub async_function_proto: ObjRef,
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 24] {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 26] {
         [
             &mut self.global,
             &mut self.object_proto,
@@ -200,6 +204,8 @@ impl Realm {
             &mut self.job_queue,
             &mut self.string_iterator_proto,
             &mut self.regexp_string_iterator_proto,
+            &mut self.generator_function_proto,
+            &mut self.async_function_proto,
         ]
     }
 }
@@ -699,6 +705,15 @@ impl Vm {
         match self.make_error(proto, message) {
             Ok(error) => self.throw_value(Value::object(error)),
             Err(fault) => fault.into(),
+        }
+    }
+
+    /// The prototype of a closure of the code at `code_ref`, by the kind of function it is.
+    fn closure_proto(&self, code_ref: u32) -> ObjRef {
+        match self.codes.get(code_ref as usize) {
+            Some(code) if code.is_generator => self.realm.generator_function_proto,
+            Some(code) if code.is_async => self.realm.async_function_proto,
+            _ => self.realm.function_proto,
         }
     }
 
@@ -1675,7 +1690,7 @@ impl Vm {
                             .ok_or(Exn::Internal("bad child"))
                     );
                     let env = self.current_env();
-                    let proto = Value::object(self.realm.function_proto);
+                    let proto = Value::object(self.closure_proto(code_ref));
                     let closure = tri!(
                         self.heap
                             .alloc_object(

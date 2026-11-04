@@ -323,9 +323,11 @@ pub(crate) enum Native {
     NumberToLocaleString,
     NumberToExponential,
     NumberToPrecision,
+    GeneratorFunctionCtor,
+    AsyncFunctionCtor,
 }
 
-const ALL: [Native; 310] = [
+const ALL: [Native; 312] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -636,6 +638,8 @@ const ALL: [Native; 310] = [
     Native::NumberToLocaleString,
     Native::NumberToExponential,
     Native::NumberToPrecision,
+    Native::GeneratorFunctionCtor,
+    Native::AsyncFunctionCtor,
 ];
 
 const _: () = {
@@ -875,6 +879,8 @@ fn native_length(native: Native) -> u8 {
         | Native::ObjectGetOwnPropertyNames
         | Native::ObjectPropertyIsEnumerable
         | Native::FunctionCtor
+        | Native::GeneratorFunctionCtor
+        | Native::AsyncFunctionCtor
         | Native::FunctionBind
         | Native::ObjectGetPrototypeOf
         | Native::ObjectGetOwnPropertyDescriptors
@@ -1229,6 +1235,28 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         Native::IteratorSelf,
     )?;
     let generator_proto = b.object(iterator_proto)?;
+    let generator_function_proto = b.object(function_proto)?;
+    let tag = b.string("GeneratorFunction")?;
+    b.heap.add_property_with(
+        generator_function_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
+    b.heap.add_property_with(
+        generator_function_proto,
+        names::PROTOTYPE,
+        Value::object(generator_proto),
+        ATTR_CONFIGURABLE,
+    )?;
+    let async_function_proto = b.object(function_proto)?;
+    let tag = b.string("AsyncFunction")?;
+    b.heap.add_property_with(
+        async_function_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
     b.method(generator_proto, "next", Native::GeneratorNext)?;
     b.method(generator_proto, "return", Native::GeneratorReturn)?;
     b.method(generator_proto, "throw", Native::GeneratorThrow)?;
@@ -1527,7 +1555,32 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     )?;
     b.method(function_proto, "apply", Native::FunctionApply)?;
     b.method(function_proto, "bind", Native::FunctionBind)?;
-    b.constructor(global, "Function", Native::FunctionCtor, function_proto)?;
+    let function_ctor = b.constructor(global, "Function", Native::FunctionCtor, function_proto)?;
+    // %GeneratorFunction% and %AsyncFunction% are reached through their prototypes, not globals.
+    for (native, name, proto) in [
+        (
+            Native::GeneratorFunctionCtor,
+            "GeneratorFunction",
+            generator_function_proto,
+        ),
+        (
+            Native::AsyncFunctionCtor,
+            "AsyncFunction",
+            async_function_proto,
+        ),
+    ] {
+        let ctor = b.native(native)?;
+        b.function_properties(ctor, name, 1)?;
+        b.heap.object_mut(ctor)?.proto = Value::object(function_ctor);
+        b.heap
+            .add_property_with(ctor, names::PROTOTYPE, Value::object(proto), 0)?;
+        b.heap.add_property_with(
+            proto,
+            names::CONSTRUCTOR,
+            Value::object(ctor),
+            ATTR_CONFIGURABLE,
+        )?;
+    }
 
     let array_ctor = b.constructor(global, "Array", Native::ArrayCtor, array_proto)?;
     b.method(array_ctor, "isArray", Native::ArrayIsArray)?;
@@ -1637,6 +1690,13 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     )?;
     let string_iterator_proto = b.object(object_proto)?;
     b.method(string_iterator_proto, "next", Native::StringIteratorNext)?;
+    let tag = b.string("String Iterator")?;
+    b.heap.add_property_with(
+        string_iterator_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
     b.symbol_method(
         string_iterator_proto,
         names::ITERATOR,
@@ -1805,6 +1865,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         job_queue,
         string_iterator_proto,
         regexp_string_iterator_proto,
+        generator_function_proto,
+        async_function_proto,
     })
 }
 
@@ -2885,6 +2947,21 @@ fn test_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<b
         }
     }
     Ok(true)
+}
+
+/// The dynamic function constructors. The parameters and the body join into one function
+/// expression that starts with `keyword`, and the source must parse as exactly one function.
+fn dynamic_function_of(vm: &mut Vm, args: &[Value], keyword: &str) -> VmResult<Value> {
+    let mut params = Vec::new();
+    let mut body = String::new();
+    if let Some((last, rest)) = args.split_last() {
+        for &param in rest {
+            params.push(vm.coerce_js_string(param)?.to_rust_string());
+        }
+        body = vm.coerce_js_string(*last)?.to_rust_string();
+    }
+    let source = format!("({keyword} ({}\n) {{\n{}\n}})", params.join(","), body);
+    crate::dynamic_function(vm, &source)
 }
 
 /// The iterator object of Array.prototype.values, keys and entries. `kind` is 0, 1 or 2.
@@ -4101,6 +4178,8 @@ fn is_constructible(native: Native) -> bool {
             | Native::DateCtor
             | Native::PromiseCtor
             | Native::FunctionCtor
+            | Native::GeneratorFunctionCtor
+            | Native::AsyncFunctionCtor
             | Native::ProxyCtor
     )
 }
@@ -5952,7 +6031,7 @@ pub fn call_native(
             let mut work = Work::new();
             loop {
                 work.add(vm, 1)?;
-                match vm.heap.object(current)?.proto.as_object() {
+                match vm.prototype_of_object(current)?.as_object() {
                     Some(proto) if proto == target => {
                         work.finish(vm)?;
                         return Ok(Value::TRUE);
@@ -6171,18 +6250,9 @@ pub fn call_native(
             }
             Ok(target)
         }
-        Native::FunctionCtor => {
-            let mut params = Vec::new();
-            let mut body = String::new();
-            if let Some((last, rest)) = args.split_last() {
-                for &param in rest {
-                    params.push(vm.coerce_js_string(param)?.to_rust_string());
-                }
-                body = vm.coerce_js_string(*last)?.to_rust_string();
-            }
-            let source = format!("(function ({}\n) {{\n{}\n}})", params.join(","), body);
-            crate::dynamic_function(vm, &source)
-        }
+        Native::FunctionCtor => dynamic_function_of(vm, args, "function"),
+        Native::GeneratorFunctionCtor => dynamic_function_of(vm, args, "function*"),
+        Native::AsyncFunctionCtor => dynamic_function_of(vm, args, "async function"),
         Native::FunctionBind => {
             let Some(target) = this.as_object() else {
                 return Err(vm.throw_error(

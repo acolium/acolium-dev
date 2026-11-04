@@ -1583,6 +1583,34 @@ fn function_prototype_array_species_and_number_formats() {
 }
 
 #[test]
+fn key_order_prototype_walks_and_function_kind_tags() {
+    assert_eq!(
+        text(
+            "var o = {}; o[5000] = 1; o.b = 2; o[2000] = 3; o[1] = 4; Object.keys(o).join(',') + '|' + Object.getOwnPropertyNames(o).join(',')"
+        ),
+        "1,2000,5000,b|1,2000,5000,b"
+    );
+    assert_eq!(
+        text(
+            "var pp = []; var p = new Proxy({}, { getPrototypeOf() { return pp; } }); String(pp.isPrototypeOf(p))"
+        ),
+        "true"
+    );
+    assert_eq!(
+        text(
+            "var t = Object.prototype.toString; [t.call(''[Symbol.iterator]()), t.call(function* () {}), t.call(Object.getPrototypeOf(async function () {}))].join('|')"
+        ),
+        "[object String Iterator]|[object GeneratorFunction]|[object AsyncFunction]"
+    );
+    assert_eq!(
+        text(
+            "var G = Object.getPrototypeOf(function* () {}).constructor; var g = new G('a', 'yield a; yield a + 1'); var it = g(5); String(it.next().value) + ':' + String(it.next().value) + ':' + Object.prototype.toString.call(g)"
+        ),
+        "5:6:[object GeneratorFunction]"
+    );
+}
+
+#[test]
 fn array_flat_from_and_copy_methods() {
     assert_eq!(text("[1, [2, [3, [4]]]].flat().join('|')"), "1|2|3,4");
     assert_eq!(text("[1, [2, [3, [4]]]].flat(Infinity).join()"), "1,2,3,4");
