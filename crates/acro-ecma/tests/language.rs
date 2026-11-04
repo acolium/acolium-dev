@@ -4679,3 +4679,26 @@ fn string_methods_hand_regexp_protocols_the_converted_string() {
         Completion::String("zzzzzzzzzzzzzzzz|string|/a/giy".into())
     );
 }
+
+#[test]
+fn string_normalize_composes_decomposes_and_checks_its_form() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var s = '\\u1E9B\\u0323'; [s.normalize('NFC') === '\\u1E9B\\u0323', s.normalize('NFD').length, s.normalize('NFKC') === '\\u1E69', s.normalize('NFKD').length, 'e\\u0301'.normalize() === '\\u00e9', '\\u1100\\u1161\\u11A8'.normalize() === '\\uAC01', '\\uAC01'.normalize('NFD').length, '\\ud800'.normalize() === '\\ud800'].join(',')")
+            .expect("the four forms"),
+        Completion::String("true,3,true,3,true,true,3,true".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("try { 'a'.normalize('nfc'); 'no' } catch (e) { e.name }")
+            .expect("unknown form"),
+        Completion::String("RangeError".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("'o\\u0308'.localeCompare('\\u00f6')")
+            .expect("canonically equivalent strings"),
+        Completion::Number(0.0)
+    );
+}

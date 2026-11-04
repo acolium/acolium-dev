@@ -462,9 +462,10 @@ pub(crate) enum Native {
     DataViewSetBigInt64,
     DataViewSetBigUint64,
     SymbolToPrimitive,
+    StringNormalize,
 }
 
-const ALL: [Native; 449] = [
+const ALL: [Native; 450] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -914,6 +915,7 @@ const ALL: [Native; 449] = [
     Native::DataViewSetBigInt64,
     Native::DataViewSetBigUint64,
     Native::SymbolToPrimitive,
+    Native::StringNormalize,
 ];
 
 const _: () = {
@@ -1074,6 +1076,7 @@ fn native_length(native: Native) -> u8 {
         | Native::SetAdd
         | Native::WeakSetAdd => 1,
         Native::WeakRefDeref
+        | Native::StringNormalize
         | Native::SharedArrayBufferByteLength
         | Native::SharedArrayBufferGrowable
         | Native::SharedArrayBufferMaxByteLength
@@ -2522,6 +2525,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(string_ctor, "fromCodePoint", Native::StringFromCodePoint)?;
     b.method(string_ctor, "raw", Native::StringRaw)?;
     b.method(string_proto, "charCodeAt", Native::StringCharCodeAt)?;
+    b.method(string_proto, "normalize", Native::StringNormalize)?;
     b.method(string_proto, "indexOf", Native::StringIndexOf)?;
     b.method(string_proto, "slice", Native::StringSlice)?;
     b.method(string_proto, "includes", Native::StringIncludes)?;
@@ -4279,6 +4283,32 @@ fn string_raw(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     vm.alloc_string_value(text)
 }
 
+/// String.prototype.normalize: the receiver and the form are converted before the form is checked.
+fn string_normalize(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    if this.is_nullish() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "String.prototype.normalize called on null or undefined",
+        ));
+    }
+    let text = vm.coerce_js_string(this)?;
+    let mut units = Vec::new();
+    text.push_units_to(&mut units);
+    let name = if arg(args, 0).is_undefined() {
+        String::from("NFC")
+    } else {
+        vm.coerce_js_string(arg(args, 0))?.to_rust_string()
+    };
+    let Some(form) = crate::normalization::Form::parse(&name) else {
+        return Err(vm.throw_error(
+            ErrorKind::Range,
+            "The normalization form should be one of NFC, NFD, NFKC, NFKD.",
+        ));
+    };
+    let normalized = crate::normalization::normalize(&units, form);
+    vm.alloc_string_value(JsStr::from_units(&normalized))
+}
+
 /// Writes `values` into the result of flat or flatMap, in order.
 fn store_values(vm: &mut Vm, result: &Output, values: &[Value]) -> VmResult<()> {
     for (index, &value) in values.iter().enumerate() {
@@ -5814,9 +5844,16 @@ fn dispatch_native(
             vm.alloc_string_value(JsStr::from_str_lossless(&converted))
         }
         Native::StringLocaleCompare => {
+            // Canonically equivalent strings compare equal, so both are compared in NFC.
             let string = this_string(vm, this)?;
             let other = vm.coerce_js_string(arg(args, 0))?;
-            Ok(Value::number(match string.cmp_units(&other) {
+            let mut left = Vec::new();
+            string.push_units_to(&mut left);
+            let mut right = Vec::new();
+            other.push_units_to(&mut right);
+            let left = crate::normalization::normalize(&left, crate::normalization::Form::Nfc);
+            let right = crate::normalization::normalize(&right, crate::normalization::Form::Nfc);
+            Ok(Value::number(match left.cmp(&right) {
                 core::cmp::Ordering::Less => -1.0,
                 core::cmp::Ordering::Equal => 0.0,
                 core::cmp::Ordering::Greater => 1.0,
@@ -6434,6 +6471,7 @@ fn dispatch_native(
             vm.resume_generator(this, crate::generator::Resume::Throw, arg(args, 0))
         }
         Native::StringRaw => string_raw(vm, args),
+        Native::StringNormalize => string_normalize(vm, this, args),
         Native::JsonParse => crate::json::parse_args(vm, args),
         Native::JsonStringify => crate::json::stringify_args(vm, args),
         Native::ReflectApply => {

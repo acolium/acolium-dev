@@ -24,6 +24,8 @@ mod generator;
 mod heap;
 mod json;
 mod lexer;
+mod normalization;
+mod normalization_data;
 mod ops;
 mod parser;
 mod promise;
