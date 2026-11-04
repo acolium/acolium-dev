@@ -3642,6 +3642,22 @@ fn own_keys_array(vm: &mut Vm, subject: Value, enumerable_only: bool) -> VmResul
     Ok(Value::object(array))
 }
 
+/// ToObject for a native that takes any value: a primitive gets a wrapper object, and null or
+/// undefined is a TypeError.
+pub(crate) fn to_object_value(vm: &mut Vm, value: Value) -> VmResult<Value> {
+    if value.is_nullish() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Cannot convert undefined or null to object",
+        ));
+    }
+    if value.as_object().is_some() {
+        return Ok(value);
+    }
+    let proto = vm.primitive_proto(value, None)?;
+    Ok(Value::object(vm.wrap_primitive(proto, value)?))
+}
+
 /// ToObject(this) for the generic Array methods, which accept any receiver. A primitive gets a
 /// wrapper object, and null or undefined is a TypeError.
 pub(crate) fn array_receiver(vm: &mut Vm, this: Value) -> VmResult<Value> {
@@ -5747,22 +5763,18 @@ pub fn call_native(
         Native::ObjectValues => enumerable_pairs(vm, arg(args, 0), false),
         Native::ObjectEntries => enumerable_pairs(vm, arg(args, 0), true),
         Native::ObjectAssign => {
-            let target = arg(args, 0);
-            if target.is_nullish() {
-                return Err(vm.throw_error(
-                    ErrorKind::Type,
-                    "Cannot convert undefined or null to object",
-                ));
-            }
+            let target = to_object_value(vm, arg(args, 0))?;
             for source_value in args.iter().skip(1).copied() {
-                let Some(source) = source_value.as_object() else {
+                if source_value.is_nullish() {
                     continue;
-                };
-                for (key, attrs) in vm.own_property_keys(source)? {
+                }
+                let source = to_object_value(vm, source_value)?;
+                let source_object = source.as_object().ok_or(Exn::Internal("assign source"))?;
+                for (key, attrs) in vm.own_property_keys(source_object)? {
                     if attrs & ATTR_ENUMERABLE == 0 {
                         continue;
                     }
-                    let value = get_own_key_value(vm, source_value, key)?;
+                    let value = get_own_key_value(vm, source, key)?;
                     // Object.assign uses a throwing [[Set]], so a refused property is a TypeError.
                     let name = key_string_value(vm, key)?;
                     vm.set_keyed_throwing(target, name, value)?;

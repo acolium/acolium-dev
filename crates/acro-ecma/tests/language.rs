@@ -3381,6 +3381,16 @@ fn object_from_entries_and_array_from_close_the_iterator_on_entry_errors() {
 }
 
 #[test]
+fn object_assign_wraps_primitives_and_copies_string_indices() {
+    assert_eq!(text("typeof Object.assign(1)"), "object");
+    assert_eq!(
+        text("var r = Object.assign({}, 'ab'); r[0] + r[1] + String(r.length)"),
+        "abundefined"
+    );
+    assert_eq!(text("String(Object.assign({}, null, { x: 1 }).x)"), "1");
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,
