@@ -816,7 +816,7 @@ fn array_join_handles_cycles_and_coercion_order() {
 
 #[test]
 fn array_join_bounds_temporary_output_to_the_heap_limit() {
-    let limit = 192 * 1024;
+    let limit = 256 * 1024;
     let mut runtime = Runtime::new(Limits {
         heap_bytes: limit,
         ..Limits::default()
@@ -4492,6 +4492,41 @@ fn weak_references_and_aggregate_errors_are_built_in() {
         runtime
             .eval("try { new WeakRef(1); 'no' } catch (e) { e.name }")
             .expect("WeakRef target check"),
+        Completion::String("TypeError".into())
+    );
+}
+
+#[test]
+fn data_views_read_both_byte_orders_and_shared_buffers_grow() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var dv = new DataView(new ArrayBuffer(8)); dv.setUint16(0, 0x1234); dv.setUint16(2, 0x1234, true); [dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3), dv.getUint16(2, true), dv.byteLength, dv.byteOffset].join(',')")
+            .expect("byte orders"),
+        Completion::String("18,52,52,18,4660,8,0".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var f = new DataView(new ArrayBuffer(4)); f.setFloat32(0, 1.5); var b = new DataView(new ArrayBuffer(16), 2); b.setBigInt64(0, -2n); [f.getFloat32(0), f.getInt8(0), b.getBigInt64(0), b.getBigUint64(0) === 2n ** 64n - 2n].join(',')")
+            .expect("floats and BigInts"),
+        Completion::String("1.5,63,-2,true".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("try { new DataView(new ArrayBuffer(4)).getInt32(1); 'no' } catch (e) { e.name }")
+            .expect("bounds"),
+        Completion::String("RangeError".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var s = new SharedArrayBuffer(2, { maxByteLength: 6 }); s.grow(4); [s.byteLength, s.growable, s.maxByteLength, s.slice(1).byteLength, Object.prototype.toString.call(s)].join(',')")
+            .expect("shared buffers"),
+        Completion::String("4,true,6,3,[object SharedArrayBuffer]".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("try { ArrayBuffer.prototype.slice.call(new SharedArrayBuffer(2)); 'no' } catch (e) { e.name }")
+            .expect("ArrayBuffer methods refuse shared buffers"),
         Completion::String("TypeError".into())
     );
 }

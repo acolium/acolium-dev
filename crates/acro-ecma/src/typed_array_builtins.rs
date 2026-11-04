@@ -45,13 +45,18 @@ pub(crate) fn array_buffer_constructor(
         }
     }
     let proto = vm.realm.array_buffer_proto;
-    Ok(Value::object(allocate_buffer(vm, length, max, proto)?))
+    Ok(Value::object(allocate_buffer(
+        vm, length, max, proto, false,
+    )?))
 }
 
 /// The buffer object `value` names, or a TypeError.
 fn this_buffer(vm: &mut Vm, this: Value, method: &str) -> VmResult<ObjRef> {
     if let Some(object) = this.as_object() {
-        if matches!(vm.heap.object(object)?.kind, Kind::ArrayBuffer { .. }) {
+        if matches!(
+            vm.heap.object(object)?.kind,
+            Kind::ArrayBuffer { shared: false, .. }
+        ) {
             return Ok(object);
         }
     }
@@ -133,7 +138,7 @@ fn allocate_typed(vm: &mut Vm, element: Element, length: usize, proto: ObjRef) -
         .checked_mul(element.size())
         .ok_or_else(|| vm.throw_error(ErrorKind::Range, "Invalid typed array length"))?;
     let buffer_proto = vm.realm.array_buffer_proto;
-    let buffer = allocate_buffer(vm, bytes, None, buffer_proto)?;
+    let buffer = allocate_buffer(vm, bytes, None, buffer_proto, false)?;
     Ok(Value::object(vm.new_typed_array(
         element,
         buffer,
@@ -337,12 +342,23 @@ pub(crate) fn array_buffer_slice(vm: &mut Vm, this: Value, args: &[Value]) -> Vm
             "ArrayBuffer.prototype.slice called on a detached buffer",
         ));
     }
+    let proto = vm.realm.array_buffer_proto;
+    copy_window(vm, buffer, args, proto, false)
+}
+
+/// A new buffer of the bytes of `buffer` in the window that `args` names.
+fn copy_window(
+    vm: &mut Vm,
+    buffer: ObjRef,
+    args: &[Value],
+    proto: ObjRef,
+    shared: bool,
+) -> VmResult<Value> {
     let length = buffer_len(vm, buffer)?;
     let start = relative_index(vm, arg(args, 0), length, 0)?;
     let end = relative_index(vm, arg(args, 1), length, length)?;
     let count = end.saturating_sub(start);
-    let proto = vm.realm.array_buffer_proto;
-    let result = allocate_buffer(vm, count, None, proto)?;
+    let result = allocate_buffer(vm, count, None, proto, shared)?;
     for offset in 0..count {
         let byte = vm
             .heap
@@ -436,7 +452,7 @@ pub(crate) fn array_buffer_transfer(
         }
     }
     let proto = vm.realm.array_buffer_proto;
-    let result = allocate_buffer(vm, new_length, max, proto)?;
+    let result = allocate_buffer(vm, new_length, max, proto, false)?;
     for index in 0..new_length.min(current) {
         let byte = vm.heap.element(vm.heap.object(buffer)?, index as u32)?;
         vm.heap
@@ -453,6 +469,106 @@ pub(crate) fn array_buffer_transfer(
     vm.heap.object_mut(buffer)?.kind = Kind::ArrayBuffer {
         resizable,
         detached: true,
+        shared: false,
     };
     Ok(Value::object(result))
+}
+
+/// `new SharedArrayBuffer(length, { maxByteLength })`.
+pub(crate) fn shared_array_buffer_constructor(
+    vm: &mut Vm,
+    args: &[Value],
+    construct: bool,
+) -> VmResult<Value> {
+    if !construct {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Constructor SharedArrayBuffer requires 'new'",
+        ));
+    }
+    let length = to_index(vm, arg(args, 0), "Invalid array buffer length")?;
+    let mut max = None;
+    if let Some(options) = arg(args, 1).as_object() {
+        let key = Key::Atom(vm.heap.intern_str("maxByteLength")?);
+        let value = vm.get_by_key(Value::object(options), key)?;
+        if !value.is_undefined() {
+            let limit = to_index(vm, value, "Invalid array buffer max length")?;
+            if length > limit {
+                return Err(vm.throw_error(ErrorKind::Range, "Invalid array buffer max length"));
+            }
+            max = Some(limit);
+        }
+    }
+    let proto = vm.realm.shared_array_buffer_proto;
+    Ok(Value::object(allocate_buffer(
+        vm, length, max, proto, true,
+    )?))
+}
+
+/// The buffer `this` names when it is a SharedArrayBuffer, or a TypeError.
+fn this_shared(vm: &mut Vm, this: Value, method: &str) -> VmResult<ObjRef> {
+    if let Some(object) = this.as_object() {
+        if matches!(
+            vm.heap.object(object)?.kind,
+            Kind::ArrayBuffer { shared: true, .. }
+        ) {
+            return Ok(object);
+        }
+    }
+    let message = format!("{method} called on incompatible receiver");
+    Err(vm.throw_error(ErrorKind::Type, &message))
+}
+
+/// SharedArrayBuffer.prototype.byteLength.
+pub(crate) fn shared_byte_length(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let buffer = this_shared(vm, this, "SharedArrayBuffer.prototype.byteLength")?;
+    Ok(Value::number(buffer_len(vm, buffer)? as f64))
+}
+
+/// SharedArrayBuffer.prototype.growable.
+pub(crate) fn shared_growable(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let buffer = this_shared(vm, this, "SharedArrayBuffer.prototype.growable")?;
+    Ok(Value::bool(buffer_max_length(vm, buffer)?.is_some()))
+}
+
+/// SharedArrayBuffer.prototype.maxByteLength.
+pub(crate) fn shared_max_byte_length(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let buffer = this_shared(vm, this, "SharedArrayBuffer.prototype.maxByteLength")?;
+    let length = match buffer_max_length(vm, buffer)? {
+        Some(max) => max,
+        None => buffer_len(vm, buffer)?,
+    };
+    Ok(Value::number(length as f64))
+}
+
+/// SharedArrayBuffer.prototype.grow(newLength): a growable buffer only grows, up to its maximum.
+pub(crate) fn shared_grow(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let buffer = this_shared(vm, this, "SharedArrayBuffer.prototype.grow")?;
+    let Some(max) = buffer_max_length(vm, buffer)? else {
+        return Err(vm.throw_error(ErrorKind::Type, "SharedArrayBuffer is not growable"));
+    };
+    let length = to_index(
+        vm,
+        arg(args, 0),
+        "Invalid length for SharedArrayBuffer.prototype.grow",
+    )?;
+    let current = buffer_len(vm, buffer)?;
+    if length > max || length < current {
+        return Err(vm.throw_error(
+            ErrorKind::Range,
+            "SharedArrayBuffer.prototype.grow cannot shrink or exceed the maximum length",
+        ));
+    }
+    for index in current..length {
+        vm.heap
+            .set_element(buffer, index as u32, Value::number(0.0))?;
+    }
+    Ok(Value::UNDEFINED)
+}
+
+/// SharedArrayBuffer.prototype.slice(start, end): a new shared buffer of the bytes in the window.
+pub(crate) fn shared_slice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let buffer = this_shared(vm, this, "SharedArrayBuffer.prototype.slice")?;
+    let proto = vm.realm.shared_array_buffer_proto;
+    copy_window(vm, buffer, args, proto, true)
 }

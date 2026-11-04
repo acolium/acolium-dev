@@ -49,6 +49,22 @@ impl Element {
         }
     }
 
+    /// The suffix of a DataView accessor, such as `Int8` in `getInt8`.
+    pub(crate) fn view_suffix(self) -> &'static str {
+        match self {
+            Element::Int8 => "Int8",
+            Element::Uint8 | Element::Uint8Clamped => "Uint8",
+            Element::Int16 => "Int16",
+            Element::Uint16 => "Uint16",
+            Element::Int32 => "Int32",
+            Element::Uint32 => "Uint32",
+            Element::Float32 => "Float32",
+            Element::Float64 => "Float64",
+            Element::BigInt64 => "BigInt64",
+            Element::BigUint64 => "BigUint64",
+        }
+    }
+
     pub(crate) fn is_bigint(self) -> bool {
         matches!(self, Element::BigInt64 | Element::BigUint64)
     }
@@ -131,6 +147,7 @@ pub(crate) fn allocate_buffer(
     length: usize,
     max: Option<usize>,
     proto: ObjRef,
+    shared: bool,
 ) -> VmResult<ObjRef> {
     if length > MAX_BUFFER_BYTES || max.is_some_and(|max| max > MAX_BUFFER_BYTES) {
         return Err(vm.throw_error(ErrorKind::Range, "Array buffer allocation failed"));
@@ -140,6 +157,7 @@ pub(crate) fn allocate_buffer(
         Kind::ArrayBuffer {
             resizable: max.is_some(),
             detached: false,
+            shared,
         },
     )?;
     if let Some(max) = max {
@@ -154,7 +172,7 @@ pub(crate) fn allocate_buffer(
 }
 
 /// Reads `count` bytes of a buffer from `start`, little-endian in the low bytes of the result.
-fn read_bytes(vm: &Vm, buffer: ObjRef, start: usize, count: usize) -> VmResult<[u8; 8]> {
+pub(crate) fn read_bytes(vm: &Vm, buffer: ObjRef, start: usize, count: usize) -> VmResult<[u8; 8]> {
     let record = *vm.heap.object(buffer)?;
     let mut raw = [0u8; 8];
     for (offset, byte) in raw.iter_mut().enumerate().take(count) {
@@ -165,7 +183,7 @@ fn read_bytes(vm: &Vm, buffer: ObjRef, start: usize, count: usize) -> VmResult<[
 }
 
 /// Writes the low `count` bytes of `raw` into a buffer from `start`.
-fn write_bytes(
+pub(crate) fn write_bytes(
     vm: &mut Vm,
     buffer: ObjRef,
     start: usize,
@@ -183,7 +201,7 @@ fn write_bytes(
 }
 
 /// Decodes the element of `element` whose bytes are `raw`, in little-endian order.
-fn decode(vm: &mut Vm, element: Element, raw: [u8; 8]) -> VmResult<Value> {
+pub(crate) fn decode(vm: &mut Vm, element: Element, raw: [u8; 8]) -> VmResult<Value> {
     Ok(match element {
         Element::Int8 => Value::number(f64::from(raw[0] as i8)),
         Element::Uint8 | Element::Uint8Clamped => Value::number(f64::from(raw[0])),
@@ -214,7 +232,7 @@ fn decode(vm: &mut Vm, element: Element, raw: [u8; 8]) -> VmResult<Value> {
 }
 
 /// The bytes of `value` as `element` stores them. A BigInt element takes the value modulo 2^64.
-fn encode(element: Element, value: &Numeric) -> [u8; 8] {
+pub(crate) fn encode(element: Element, value: &Numeric) -> [u8; 8] {
     let mut raw = [0u8; 8];
     match (element, value) {
         (Element::BigInt64 | Element::BigUint64, Numeric::Big(number)) => {

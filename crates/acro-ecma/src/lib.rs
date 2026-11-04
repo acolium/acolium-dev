@@ -14,6 +14,7 @@ mod builtins;
 mod bytecode;
 mod collections;
 mod compiler;
+mod data_view;
 mod date;
 mod date_builtins;
 mod error;

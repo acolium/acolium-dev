@@ -98,6 +98,12 @@ pub mod names {
     pub const WEAK_REF_TARGET: Atom = Atom(37);
     /// The flat array of target, held value and token triples a FinalizationRegistry holds.
     pub const REGISTRY_CELLS: Atom = Atom(38);
+    /// The buffer a DataView views.
+    pub const DV_BUFFER: Atom = Atom(39);
+    /// The byte offset of a DataView.
+    pub const DV_OFFSET: Atom = Atom(40);
+    /// The byte length of a DataView, undefined when it tracks a resizable buffer.
+    pub const DV_LENGTH: Atom = Atom(41);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,7 +183,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..19 {
+        for _ in 0..22 {
             let _ = table.new_private_symbol(usize::MAX);
         }
         table
@@ -406,6 +412,8 @@ pub enum Kind {
     ArrayBuffer {
         resizable: bool,
         detached: bool,
+        /// Whether this is a SharedArrayBuffer, which the ArrayBuffer methods refuse.
+        shared: bool,
     },
     /// A typed array over the buffer object `buffer`, with element type index `element`.
     TypedArray {

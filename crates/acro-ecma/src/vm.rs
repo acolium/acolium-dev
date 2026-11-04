@@ -164,6 +164,8 @@ pub struct Realm {
     pub aggregate_error_proto: ObjRef,
     pub weak_ref_proto: ObjRef,
     pub finalization_registry_proto: ObjRef,
+    pub shared_array_buffer_proto: ObjRef,
+    pub data_view_proto: ObjRef,
     pub number_proto: ObjRef,
     pub boolean_proto: ObjRef,
     pub symbol_proto: ObjRef,
@@ -237,6 +239,8 @@ impl Realm {
             &mut self.typed_array_proto,
             &mut self.weak_ref_proto,
             &mut self.finalization_registry_proto,
+            &mut self.shared_array_buffer_proto,
+            &mut self.data_view_proto,
         ];
         handles.extend(self.typed_protos.iter_mut());
         handles.extend(self.typed_ctors.iter_mut());

@@ -431,9 +431,39 @@ pub(crate) enum Native {
     FinalizationRegistryCtor,
     FinalizationRegistryRegister,
     FinalizationRegistryUnregister,
+    SharedArrayBufferCtor,
+    SharedArrayBufferByteLength,
+    SharedArrayBufferGrowable,
+    SharedArrayBufferMaxByteLength,
+    SharedArrayBufferGrow,
+    SharedArrayBufferSlice,
+    DataViewCtor,
+    DataViewBuffer,
+    DataViewByteLength,
+    DataViewByteOffset,
+    DataViewGetInt8,
+    DataViewGetUint8,
+    DataViewGetInt16,
+    DataViewGetUint16,
+    DataViewGetInt32,
+    DataViewGetUint32,
+    DataViewGetFloat32,
+    DataViewGetFloat64,
+    DataViewGetBigInt64,
+    DataViewGetBigUint64,
+    DataViewSetInt8,
+    DataViewSetUint8,
+    DataViewSetInt16,
+    DataViewSetUint16,
+    DataViewSetInt32,
+    DataViewSetUint32,
+    DataViewSetFloat32,
+    DataViewSetFloat64,
+    DataViewSetBigInt64,
+    DataViewSetBigUint64,
 }
 
-const ALL: [Native; 418] = [
+const ALL: [Native; 448] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -852,6 +882,36 @@ const ALL: [Native; 418] = [
     Native::FinalizationRegistryCtor,
     Native::FinalizationRegistryRegister,
     Native::FinalizationRegistryUnregister,
+    Native::SharedArrayBufferCtor,
+    Native::SharedArrayBufferByteLength,
+    Native::SharedArrayBufferGrowable,
+    Native::SharedArrayBufferMaxByteLength,
+    Native::SharedArrayBufferGrow,
+    Native::SharedArrayBufferSlice,
+    Native::DataViewCtor,
+    Native::DataViewBuffer,
+    Native::DataViewByteLength,
+    Native::DataViewByteOffset,
+    Native::DataViewGetInt8,
+    Native::DataViewGetUint8,
+    Native::DataViewGetInt16,
+    Native::DataViewGetUint16,
+    Native::DataViewGetInt32,
+    Native::DataViewGetUint32,
+    Native::DataViewGetFloat32,
+    Native::DataViewGetFloat64,
+    Native::DataViewGetBigInt64,
+    Native::DataViewGetBigUint64,
+    Native::DataViewSetInt8,
+    Native::DataViewSetUint8,
+    Native::DataViewSetInt16,
+    Native::DataViewSetUint16,
+    Native::DataViewSetInt32,
+    Native::DataViewSetUint32,
+    Native::DataViewSetFloat32,
+    Native::DataViewSetFloat64,
+    Native::DataViewSetBigInt64,
+    Native::DataViewSetBigUint64,
 ];
 
 const _: () = {
@@ -1011,7 +1071,35 @@ fn native_length(native: Native) -> u8 {
         | Native::WeakSetDelete
         | Native::SetAdd
         | Native::WeakSetAdd => 1,
-        Native::WeakRefDeref => 0,
+        Native::WeakRefDeref
+        | Native::SharedArrayBufferByteLength
+        | Native::SharedArrayBufferGrowable
+        | Native::SharedArrayBufferMaxByteLength
+        | Native::DataViewBuffer
+        | Native::DataViewByteLength
+        | Native::DataViewByteOffset => 0,
+        Native::SharedArrayBufferCtor | Native::SharedArrayBufferGrow | Native::DataViewCtor => 1,
+        Native::SharedArrayBufferSlice => 2,
+        Native::DataViewGetInt8
+        | Native::DataViewGetUint8
+        | Native::DataViewGetInt16
+        | Native::DataViewGetUint16
+        | Native::DataViewGetInt32
+        | Native::DataViewGetUint32
+        | Native::DataViewGetFloat32
+        | Native::DataViewGetFloat64
+        | Native::DataViewGetBigInt64
+        | Native::DataViewGetBigUint64 => 1,
+        Native::DataViewSetInt8
+        | Native::DataViewSetUint8
+        | Native::DataViewSetInt16
+        | Native::DataViewSetUint16
+        | Native::DataViewSetInt32
+        | Native::DataViewSetUint32
+        | Native::DataViewSetFloat32
+        | Native::DataViewSetFloat64
+        | Native::DataViewSetBigInt64
+        | Native::DataViewSetBigUint64 => 2,
         Native::AggregateErrorCtor | Native::FinalizationRegistryRegister => 2,
         Native::WeakRefCtor
         | Native::FinalizationRegistryCtor
@@ -2083,6 +2171,85 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         tag,
         ATTR_CONFIGURABLE,
     )?;
+    let shared_array_buffer_proto = b.object(object_proto)?;
+    b.constructor(
+        global,
+        "SharedArrayBuffer",
+        Native::SharedArrayBufferCtor,
+        shared_array_buffer_proto,
+    )?;
+    b.getter(
+        shared_array_buffer_proto,
+        "byteLength",
+        Native::SharedArrayBufferByteLength,
+    )?;
+    b.getter(
+        shared_array_buffer_proto,
+        "growable",
+        Native::SharedArrayBufferGrowable,
+    )?;
+    b.getter(
+        shared_array_buffer_proto,
+        "maxByteLength",
+        Native::SharedArrayBufferMaxByteLength,
+    )?;
+    b.method(
+        shared_array_buffer_proto,
+        "grow",
+        Native::SharedArrayBufferGrow,
+    )?;
+    b.method(
+        shared_array_buffer_proto,
+        "slice",
+        Native::SharedArrayBufferSlice,
+    )?;
+    let tag = b.string("SharedArrayBuffer")?;
+    b.heap.add_property_with(
+        shared_array_buffer_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
+    let data_view_proto = b.object(object_proto)?;
+    b.constructor(global, "DataView", Native::DataViewCtor, data_view_proto)?;
+    b.getter(data_view_proto, "buffer", Native::DataViewBuffer)?;
+    b.getter(data_view_proto, "byteLength", Native::DataViewByteLength)?;
+    b.getter(data_view_proto, "byteOffset", Native::DataViewByteOffset)?;
+    b.method(data_view_proto, "getInt8", Native::DataViewGetInt8)?;
+    b.method(data_view_proto, "getUint8", Native::DataViewGetUint8)?;
+    b.method(data_view_proto, "getInt16", Native::DataViewGetInt16)?;
+    b.method(data_view_proto, "getUint16", Native::DataViewGetUint16)?;
+    b.method(data_view_proto, "getInt32", Native::DataViewGetInt32)?;
+    b.method(data_view_proto, "getUint32", Native::DataViewGetUint32)?;
+    b.method(data_view_proto, "getFloat32", Native::DataViewGetFloat32)?;
+    b.method(data_view_proto, "getFloat64", Native::DataViewGetFloat64)?;
+    b.method(data_view_proto, "getBigInt64", Native::DataViewGetBigInt64)?;
+    b.method(
+        data_view_proto,
+        "getBigUint64",
+        Native::DataViewGetBigUint64,
+    )?;
+    b.method(data_view_proto, "setInt8", Native::DataViewSetInt8)?;
+    b.method(data_view_proto, "setUint8", Native::DataViewSetUint8)?;
+    b.method(data_view_proto, "setInt16", Native::DataViewSetInt16)?;
+    b.method(data_view_proto, "setUint16", Native::DataViewSetUint16)?;
+    b.method(data_view_proto, "setInt32", Native::DataViewSetInt32)?;
+    b.method(data_view_proto, "setUint32", Native::DataViewSetUint32)?;
+    b.method(data_view_proto, "setFloat32", Native::DataViewSetFloat32)?;
+    b.method(data_view_proto, "setFloat64", Native::DataViewSetFloat64)?;
+    b.method(data_view_proto, "setBigInt64", Native::DataViewSetBigInt64)?;
+    b.method(
+        data_view_proto,
+        "setBigUint64",
+        Native::DataViewSetBigUint64,
+    )?;
+    let tag = b.string("DataView")?;
+    b.heap.add_property_with(
+        data_view_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
     let map_iterator_proto = b.object(iterator_proto)?;
     b.method(map_iterator_proto, "next", Native::MapIteratorNext)?;
     let tag = b.string("Map Iterator")?;
@@ -2537,6 +2704,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         aggregate_error_proto,
         weak_ref_proto,
         finalization_registry_proto,
+        shared_array_buffer_proto,
+        data_view_proto,
         number_proto,
         boolean_proto,
         symbol_proto,
@@ -4867,6 +5036,8 @@ fn is_constructible(native: Native) -> bool {
             | Native::AggregateErrorCtor
             | Native::WeakRefCtor
             | Native::FinalizationRegistryCtor
+            | Native::SharedArrayBufferCtor
+            | Native::DataViewCtor
             | Native::StringCtor
             | Native::NumberCtor
             | Native::BooleanCtor
@@ -6803,6 +6974,82 @@ fn dispatch_native(
         }
         Native::SetCtor => {
             crate::collections::construct(vm, args, construct, crate::collections::SET)
+        }
+        Native::SharedArrayBufferCtor => {
+            crate::typed_array_builtins::shared_array_buffer_constructor(vm, args, construct)
+        }
+        Native::SharedArrayBufferByteLength => {
+            crate::typed_array_builtins::shared_byte_length(vm, this)
+        }
+        Native::SharedArrayBufferGrowable => crate::typed_array_builtins::shared_growable(vm, this),
+        Native::SharedArrayBufferMaxByteLength => {
+            crate::typed_array_builtins::shared_max_byte_length(vm, this)
+        }
+        Native::SharedArrayBufferGrow => crate::typed_array_builtins::shared_grow(vm, this, args),
+        Native::SharedArrayBufferSlice => crate::typed_array_builtins::shared_slice(vm, this, args),
+        Native::DataViewCtor => crate::data_view::construct(vm, args, construct),
+        Native::DataViewBuffer => crate::data_view::buffer(vm, this),
+        Native::DataViewByteLength => crate::data_view::byte_length(vm, this),
+        Native::DataViewByteOffset => crate::data_view::byte_offset(vm, this),
+        Native::DataViewGetInt8 => {
+            crate::data_view::get(vm, this, args, crate::typed_array::Element::Int8)
+        }
+        Native::DataViewGetUint8 => {
+            crate::data_view::get(vm, this, args, crate::typed_array::Element::Uint8)
+        }
+        Native::DataViewGetInt16 => {
+            crate::data_view::get(vm, this, args, crate::typed_array::Element::Int16)
+        }
+        Native::DataViewGetUint16 => {
+            crate::data_view::get(vm, this, args, crate::typed_array::Element::Uint16)
+        }
+        Native::DataViewGetInt32 => {
+            crate::data_view::get(vm, this, args, crate::typed_array::Element::Int32)
+        }
+        Native::DataViewGetUint32 => {
+            crate::data_view::get(vm, this, args, crate::typed_array::Element::Uint32)
+        }
+        Native::DataViewGetFloat32 => {
+            crate::data_view::get(vm, this, args, crate::typed_array::Element::Float32)
+        }
+        Native::DataViewGetFloat64 => {
+            crate::data_view::get(vm, this, args, crate::typed_array::Element::Float64)
+        }
+        Native::DataViewGetBigInt64 => {
+            crate::data_view::get(vm, this, args, crate::typed_array::Element::BigInt64)
+        }
+        Native::DataViewGetBigUint64 => {
+            crate::data_view::get(vm, this, args, crate::typed_array::Element::BigUint64)
+        }
+        Native::DataViewSetInt8 => {
+            crate::data_view::set(vm, this, args, crate::typed_array::Element::Int8)
+        }
+        Native::DataViewSetUint8 => {
+            crate::data_view::set(vm, this, args, crate::typed_array::Element::Uint8)
+        }
+        Native::DataViewSetInt16 => {
+            crate::data_view::set(vm, this, args, crate::typed_array::Element::Int16)
+        }
+        Native::DataViewSetUint16 => {
+            crate::data_view::set(vm, this, args, crate::typed_array::Element::Uint16)
+        }
+        Native::DataViewSetInt32 => {
+            crate::data_view::set(vm, this, args, crate::typed_array::Element::Int32)
+        }
+        Native::DataViewSetUint32 => {
+            crate::data_view::set(vm, this, args, crate::typed_array::Element::Uint32)
+        }
+        Native::DataViewSetFloat32 => {
+            crate::data_view::set(vm, this, args, crate::typed_array::Element::Float32)
+        }
+        Native::DataViewSetFloat64 => {
+            crate::data_view::set(vm, this, args, crate::typed_array::Element::Float64)
+        }
+        Native::DataViewSetBigInt64 => {
+            crate::data_view::set(vm, this, args, crate::typed_array::Element::BigInt64)
+        }
+        Native::DataViewSetBigUint64 => {
+            crate::data_view::set(vm, this, args, crate::typed_array::Element::BigUint64)
         }
         Native::WeakRefCtor => crate::weak_refs::weak_ref_construct(vm, args, construct),
         Native::WeakRefDeref => crate::weak_refs::weak_ref_deref(vm, this),

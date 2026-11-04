@@ -59,7 +59,7 @@ fn allocate_same(vm: &mut Vm, element: Element, length: usize) -> VmResult<ObjRe
         .checked_mul(element.size())
         .ok_or_else(|| vm.throw_error(ErrorKind::Range, "Invalid typed array length"))?;
     let buffer_proto = vm.realm.array_buffer_proto;
-    let buffer = allocate_buffer(vm, bytes, None, buffer_proto)?;
+    let buffer = allocate_buffer(vm, bytes, None, buffer_proto, false)?;
     vm.new_typed_array(element, buffer, 0, Some(length), proto)
 }
 
