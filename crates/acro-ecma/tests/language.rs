@@ -4553,3 +4553,26 @@ fn string_replace_follows_the_regexp_protocol_and_symbol_wrappers() {
         Completion::String("TypeError".into())
     );
 }
+
+#[test]
+fn array_length_assignments_truncate_sparse_elements_and_call_accessors() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var x = [0, 1, 2]; x[4294967294] = 1; x.length = 2; var y = [0, 1, 2]; y[100000] = 1; y.length = 3; [x.length, x[4294967294], Object.keys(x).join(' '), y.length, Object.keys(y).join(',')].join('|')")
+            .expect("sparse truncation"),
+        Completion::String("2||0 1|3|0,1,2".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var x = []; x.length = 4294967295; var p; try { x.push('x'); p = 'no' } catch (e) { p = e.name } [p, x[4294967295], x.length].join('|')")
+            .expect("push past the array limit"),
+        Completion::String("RangeError|x|4294967295".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var hits = 0; function P() { Object.defineProperty(this, 'length', { set: function (v) { hits++; } }); } Array.of.call(P, 1, 2); var a = [1, 2]; Object.defineProperty(a, 'length', { writable: false }); a.length = 0; hits + ' ' + a.length")
+            .expect("accessor length and read-only length"),
+        Completion::String("1 2".into())
+    );
+}

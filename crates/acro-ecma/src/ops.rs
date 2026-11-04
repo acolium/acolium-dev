@@ -1181,6 +1181,10 @@ impl Vm {
             return Ok(false);
         };
         let record = *self.heap.object(object)?;
+        // An array's length is not a plain slot: assigning it truncates or extends the elements.
+        if atom == names::LENGTH && record.kind == Kind::Array {
+            return self.set_array_length(object, value);
+        }
         if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
             if attrs & ATTR_ACCESSOR != 0 {
                 let accessor = self.heap.slot_value(&record, slot)?;
@@ -1206,9 +1210,6 @@ impl Vm {
                 }
             }
             return Ok(true);
-        }
-        if atom == names::LENGTH && record.kind == Kind::Array {
-            return self.set_array_length(object, value);
         }
         match self.inherited_property(object, atom)? {
             InheritedProperty::Writable => {}
@@ -1247,6 +1248,10 @@ impl Vm {
         else {
             return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
         };
+        let record = *self.heap.object(array)?;
+        if !self.array_length_writable(&record) {
+            return Ok(false);
+        }
         self.store_array_length(array, length)
     }
 

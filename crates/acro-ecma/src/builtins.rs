@@ -4981,7 +4981,7 @@ fn length_is_read_only(vm: &mut Vm, target: Value) -> VmResult<bool> {
     Ok(vm
         .heap
         .own_property(&record, names::LENGTH)
-        .is_some_and(|(_, attrs)| attrs & ATTR_WRITABLE == 0))
+        .is_some_and(|(_, attrs)| attrs & (ATTR_ACCESSOR | ATTR_WRITABLE) == 0))
 }
 
 fn relative_index(relative: f64, length: usize) -> usize {
