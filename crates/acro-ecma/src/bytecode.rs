@@ -172,6 +172,12 @@ pub enum Instr {
     AsyncStart,
     /// Suspends an async body until the accumulator's promise settles.
     Await,
+    /// Defines the accumulator function as a getter or setter of the key in `key`, on `obj`.
+    DefineAccessor {
+        obj: Reg,
+        key: Reg,
+        setter: bool,
+    },
     PushEnv(u16),
     PopEnv,
     CloneEnv,

@@ -2671,6 +2671,32 @@ fn async_functions_await_and_settle_their_promises() {
 }
 
 #[test]
+fn object_literal_accessors_define_getters_and_setters() {
+    assert_eq!(
+        text(
+            "var o = { get x() { return 1; }, set x(v) { this.y = v * 2; } }; o.x = 5; var d = Object.getOwnPropertyDescriptor(o, 'x'); [o.x, o.y, typeof d.get, typeof d.set, d.enumerable, d.configurable].join(' ')"
+        ),
+        "1 10 function function true true"
+    );
+    assert_eq!(
+        text("var p = { get a() { return 'a'; } }; p.a + ' ' + Object.keys(p).join(',')"),
+        "a a"
+    );
+    assert_eq!(
+        text(
+            "var q = { ['k' + 1]: 0, get ['k' + 2]() { return 'two'; } }; q.k2 + ' ' + Object.keys(q).join(',')"
+        ),
+        "two k1,k2"
+    );
+    assert_eq!(
+        text(
+            "var r = { set z(v) { this.w = v; }, get z() { return 9; } }; r.z = 4; r.z + ' ' + r.w"
+        ),
+        "9 4"
+    );
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

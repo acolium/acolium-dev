@@ -817,6 +817,27 @@ impl Compiler<'_> {
                 self.emit(Instr::CreateObject);
                 self.emit(Instr::Star(object));
                 for (key, value) in properties {
+                    if let Expr::Accessor { setter, function } = value {
+                        let key_reg = self.temp(ORIGIN)?;
+                        match key {
+                            PropKey::Named(name) => {
+                                let units: Rc<[u16]> =
+                                    name.encode_utf16().collect::<Vec<u16>>().into();
+                                let constant = self.string_constant(&units, ORIGIN)?;
+                                self.emit(Instr::LdaConst(constant));
+                            }
+                            PropKey::Computed(key) => self.expr(key)?,
+                        }
+                        self.emit(Instr::Star(key_reg));
+                        self.expr(&Expr::Function(Rc::clone(function)))?;
+                        self.emit(Instr::DefineAccessor {
+                            obj: object,
+                            key: key_reg,
+                            setter: *setter,
+                        });
+                        self.release(key_reg);
+                        continue;
+                    }
                     match key {
                         PropKey::Named(name) => {
                             self.expr(value)?;
@@ -864,6 +885,9 @@ impl Compiler<'_> {
                 self.patch(to_end, end);
             }
             Expr::Assign { op, target, value } => self.assign(*op, target, value)?,
+            Expr::Accessor { function, .. } => {
+                return Err(syntax("accessor outside an object literal", function.pos));
+            }
             Expr::Await(operand) => {
                 self.expr(operand)?;
                 self.emit(Instr::Await);

@@ -82,6 +82,11 @@ pub enum Expr {
     Yield(Option<Box<Expr>>),
     /// `await value` inside an async body.
     Await(Box<Expr>),
+    /// A getter or a setter, which only an object literal's property value can be.
+    Accessor {
+        setter: bool,
+        function: Rc<FunctionNode>,
+    },
     Ident(Name, Pos),
     Array(Vec<Expr>),
     /// An elision in an array literal, which creates a hole rather than an element.
@@ -140,6 +145,7 @@ impl Expr {
             Self::Unary(_, operand) => out.push(operand),
             Self::Yield(argument) => out.extend(argument.as_deref()),
             Self::Await(operand) => out.push(operand),
+            Self::Accessor { .. } => {}
             Self::Update { target, .. } => out.push(target),
             Self::Binary(_, left, right) | Self::Logical(_, left, right) => {
                 out.push(left);
@@ -196,6 +202,7 @@ impl Expr {
         };
         match self {
             Self::Await(operand) => take(operand),
+            Self::Accessor { .. } => {}
             Self::Yield(argument) => {
                 if let Some(argument) = argument {
                     take(argument);

@@ -1319,6 +1319,17 @@ impl<'a> Parser<'a> {
         while !self.at_punct(P::RBrace) {
             let pos = self.pos();
             let shorthand_allowed = matches!(&self.current().tok, Tok::Ident(_));
+            let accessor = if matches!(&self.current().tok, Tok::Ident(name) if &**name == "get" || &**name == "set")
+                && !matches!(
+                    self.peek_tok(1),
+                    Tok::Punct(P::Colon | P::Comma | P::RBrace | P::LParen)
+                ) {
+                let setter = matches!(&self.current().tok, Tok::Ident(name) if &**name == "set");
+                self.advance();
+                Some(setter)
+            } else {
+                None
+            };
             let is_async = matches!(&self.current().tok, Tok::Ident(name) if &**name == "async")
                 && !matches!(
                     self.peek_tok(1),
@@ -1353,21 +1364,35 @@ impl<'a> Parser<'a> {
                     PropKey::Named(Rc::from(number_to_string(value)))
                 }
                 Tok::Punct(P::Ellipsis) => return Err(self.unsupported("object spread")),
-                Tok::Ident(name)
-                    if matches!(&*name, "get" | "set")
-                        && !matches!(
-                            self.peek_tok(1),
-                            Tok::Punct(P::Colon | P::Comma | P::RBrace | P::LParen)
-                        ) =>
-                {
-                    return Err(self.unsupported("accessor and async methods"));
-                }
                 _ => PropKey::Named(self.property_name()?),
             };
             if (generator || is_async) && !self.at_punct(P::LParen) {
                 return Err(self.syntax("expected '('"));
             }
-            let value = if self.eat_punct(P::Colon) {
+            let value = if let Some(setter) = accessor {
+                if !self.at_punct(P::LParen) {
+                    return Err(self.syntax("expected '('"));
+                }
+                let params = self.parameters()?;
+                let body = self.function_body(false, false)?;
+                let name = match &key {
+                    PropKey::Named(name) => Some(Rc::clone(name)),
+                    PropKey::Computed(_) => None,
+                };
+                Expr::Accessor {
+                    setter,
+                    function: Rc::new(FunctionNode {
+                        name,
+                        params,
+                        body,
+                        is_arrow: false,
+                        is_generator: false,
+                        is_async: false,
+                        self_binding: false,
+                        pos,
+                    }),
+                }
+            } else if self.eat_punct(P::Colon) {
                 self.assignment(true)?
             } else if self.at_punct(P::LParen) {
                 let params = self.parameters()?;

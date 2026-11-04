@@ -12,6 +12,7 @@ use std::time::Instant;
 use crate::bytecode::{Code, Compare, Handler, Instr};
 use crate::error::InterruptReason;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
+use crate::ops::PropertyDescriptor;
 use crate::value::{ObjRef, Value};
 
 /// Ticks between deadline/termination checks; each back-edge and call is one tick.
@@ -1623,6 +1624,24 @@ impl Vm {
                     }
                     self.frames.pop();
                     load_top!();
+                }
+                Instr::DefineAccessor { obj, key, setter } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    let target = tri!(target.as_object().ok_or(Exn::Internal("accessor target")));
+                    let key_value = tri!(self.reg(base, key));
+                    let key = tri!(self.property_key(key_value, true));
+                    let mut desc = PropertyDescriptor {
+                        enumerable: Some(true),
+                        configurable: Some(true),
+                        ..PropertyDescriptor::default()
+                    };
+                    if setter {
+                        desc.set = Some(acc);
+                    } else {
+                        desc.get = Some(acc);
+                    }
+                    tri!(self.define_property(target, key, desc));
                 }
                 Instr::AsyncStart => {
                     save_pc!();
