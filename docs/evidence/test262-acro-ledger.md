@@ -34,25 +34,25 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
 | `test/built-ins/Boolean` | 51 | 50 | 49 | `Symbol`, plus user-defined functions' `name` and `length`. |
-| `test/language/statements/switch` | 111 | 108 | 67 | Strict-mode early errors (duplicate functions under `onlyStrict`), classes, and direct `eval`. |
+| `test/language/statements/switch` | 111 | 108 | 81 | Async generators (16), and statement completion values of an empty `case` (11). |
 | `test/built-ins/Math` | 327 | 327 | 317 | `Math.sumPrecise` and `Symbol.toStringTag` checks remain. |
-| `test/built-ins/Array` | 3083 | 3067 | 2801 | Typed arrays (69), sparse array length (`length` near 2^32, 40), `Array.fromAsync` (33, causes not yet classified), and `Array[Symbol.species]` as a getter. |
+| `test/built-ins/Array` | 3083 | 3067 | 2803 | Typed arrays (69), sparse array length (`length` near 2^32, 40), `Array.fromAsync` (33, causes not yet classified), and `Array[Symbol.species]` as a getter. |
 | `test/built-ins/Object` | 3411 | 3410 | 3212 | `Proxy` (57), `Object.seal` (28), and `Object.defineProperties` (28). |
 | `test/built-ins/String` | 1223 | 1220 | 1165 | `normalize` (needs Unicode tables), BigInt literals (11), and syntax the parser rejects (10). |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7611, parity gap 571.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7627, parity gap 555.
 
 Outside the gate, `test/built-ins/Date` (594 files) passed 575 of the oracle's 583 when it was last measured. It is not part of the union.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7611 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7627 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
 
 Blocker counts across the six subsets, from the ledger's error messages (current run):
 
 - `ReferenceError: Proxy is not defined` (87).
 - `ReferenceError: Uint8Array is not defined` (75), with `Float64Array` (12). 83 of these 87 typed-array tests also use resizable or transferable buffers, so basic typed arrays alone unlock only a few.
 - `RangeError: Invalid array length` (46): a length beyond this engine's dense element store, such as `a.length = 2 ** 32 - 1`.
-- `Unsupported: BigInt literals` (39), `Unsupported: async generators` (21), and `Unsupported: class declarations` (20).
-- `SyntaxError` (13), syntax the parser rejects. Its causes are not yet classified.
+- `Unsupported: BigInt literals` (39), `Unsupported: async generators` (22).
+- `SyntaxError` (12), syntax the parser rejects. Its causes are not yet classified.
 - `TypeError: value is not a function` (8), missing built-in methods.
 
-The next target is classes, then async generators, sparse array length, `Proxy`, typed arrays with resizable buffers, BigInt and direct `eval`.
+The next target is async generators, then class heritage with `super`, sparse array length, `Proxy`, typed arrays with resizable buffers, BigInt and direct `eval`.
