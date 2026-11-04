@@ -313,6 +313,7 @@ impl Compiler<'_> {
         let state = Self::new_fn(captured, base_level, params, is_strict);
         self.fns.push(state);
         self.f().derived = derived;
+        self.f().async_generator = function.is_async && function.is_generator;
         let mut decls = Vec::new();
         if !function.is_arrow {
             // A derived constructor's `this` is in its temporal dead zone until `super(...)`.
@@ -438,7 +439,12 @@ impl Compiler<'_> {
         }
         self.hoist_functions(&function.body)?;
         if function.is_generator {
-            self.emit(Instr::GeneratorStart);
+            let start = if function.is_async {
+                Instr::AsyncGeneratorStart
+            } else {
+                Instr::GeneratorStart
+            };
+            self.emit(start);
         } else if function.is_async {
             self.emit(Instr::AsyncStart);
         }
@@ -656,7 +662,12 @@ impl Compiler<'_> {
             ),
             Stmt::Return(value) => {
                 match value {
-                    Some(value) => self.expr(value)?,
+                    Some(value) => {
+                        self.expr(value)?;
+                        if self.f().async_generator {
+                            self.emit(Instr::Await);
+                        }
+                    }
                     None => {
                         self.emit(Instr::LdaUndefined);
                     }
@@ -1195,6 +1206,69 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// `yield* operand`. The loop calls the operand's iterator with the completion that the last
+    /// resumption sent (see `Instr::DelegateStart`), yields each result that is not done, and ends
+    /// with the value of a done result. Its state lives in four registers, and a throw resumed at
+    /// the `yield` arrives in the handler after it.
+    fn yield_star(&mut self, operand: &Expr) -> CResult<()> {
+        let is_async = self.f().async_generator;
+        let state = self.temps(4, ORIGIN)?;
+        let kind = state + 2;
+        let value = state + 3;
+        let env_reg = self.temp(ORIGIN)?;
+        self.emit(Instr::GetEnv(env_reg));
+        self.expr(operand)?;
+        self.emit(Instr::DelegateStart { state, is_async });
+        let start = self.pc();
+        self.emit(Instr::DelegateCall { state });
+        if is_async {
+            self.emit(Instr::Await);
+        }
+        let check = self.emit(Instr::DelegateCheck { state, done: 0 });
+        self.emit(Instr::Ldar(value));
+        let yielded = self.pc();
+        self.emit(Instr::Yield);
+        let yield_end = self.pc();
+        self.emit(Instr::Star(value));
+        let not_returning = self.emit(Instr::JumpUnlessReturning(0));
+        self.emit(Instr::LdaSmi(2));
+        self.emit(Instr::Star(kind));
+        self.emit(Instr::Loop(start));
+        let normal = self.pc();
+        self.patch(not_returning, normal);
+        self.emit(Instr::LdaSmi(0));
+        self.emit(Instr::Star(kind));
+        self.emit(Instr::Loop(start));
+        let thrown = self.pc();
+        self.f().handlers.push(Handler {
+            start: yielded,
+            end: yield_end,
+            target: thrown,
+            env_reg,
+        });
+        self.emit(Instr::Star(value));
+        self.emit(Instr::LdaSmi(1));
+        self.emit(Instr::Star(kind));
+        self.emit(Instr::Loop(start));
+        let done = self.pc();
+        if let Some(Instr::DelegateCheck { done: target, .. }) = self.f().instrs.get_mut(check) {
+            *target = done;
+        }
+        self.emit(Instr::LdaSmi(4));
+        let to_value = self.emit(Instr::JumpUnlessCompare {
+            op: Compare::StrictEq,
+            reg: kind,
+            target: 0,
+        });
+        self.emit(Instr::Ldar(value));
+        self.return_value()?;
+        let value_pc = self.pc();
+        self.patch(to_value, value_pc);
+        self.emit(Instr::Ldar(value));
+        self.release(state);
+        Ok(())
+    }
+
     /// Loads a binding without its temporal dead zone check, to test whether it is initialized.
     fn load_binding_raw(&mut self, name: &str, pos: Pos) -> CResult<()> {
         match self.resolve(name, pos)? {
@@ -1586,12 +1660,19 @@ impl Compiler<'_> {
                 self.expr(operand)?;
                 self.emit(Instr::Await);
             }
+            Expr::YieldStar(operand) => {
+                self.yield_star(operand)?;
+            }
             Expr::Yield(argument) => {
                 match argument {
                     Some(value) => self.expr(value)?,
                     None => {
                         self.emit(Instr::LdaUndefined);
                     }
+                }
+                // The operand of a yield in an async generator is awaited before it is yielded.
+                if self.f().async_generator {
+                    self.emit(Instr::Await);
                 }
                 self.emit(Instr::Yield);
                 // A `return()` resumes here as a `return` of the sent value, which runs the finally

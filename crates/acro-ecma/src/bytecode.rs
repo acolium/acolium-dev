@@ -177,6 +177,8 @@ pub enum Instr {
     /// Creates the generator for this call, which the call returns, and stops here. The body
     /// runs only when the generator is resumed.
     GeneratorStart,
+    /// The `GeneratorStart` of an async generator, whose requests queue until the body can run.
+    AsyncGeneratorStart,
     /// Suspends the generator with the accumulator as the yielded value.
     Yield,
     /// Converts the accumulator to a string, as a template substitution does.
@@ -278,6 +280,26 @@ pub enum Instr {
     GetEnv(Reg),
     /// Loads the running function, for a named function expression's own binding.
     LdaCallee,
+    /// Starts a `yield*` over the value in the accumulator. The four registers from `state` hold
+    /// the iterator, its `next` method, the kind of the next call (0 next, 1 throw, 2 return) and
+    /// the value to pass it. `is_async` takes the async iterator of an async generator.
+    DelegateStart {
+        state: Reg,
+        is_async: bool,
+    },
+    /// Makes the call that the kind in `state + 2` names, with the value in `state + 3`. The
+    /// result goes to the accumulator. A return with no `return` method leaves its value there,
+    /// and kind 3, which the check turns into a return.
+    DelegateCall {
+        state: Reg,
+    },
+    /// Reads the result of a delegated call in the accumulator. Its value goes to `state + 3`,
+    /// and when it is done the kind at `state + 2` becomes a return (4) or stays a normal
+    /// completion, and the jump goes to `done`.
+    DelegateCheck {
+        state: Reg,
+        done: u32,
+    },
     /// Maps the argument at `index` of the arguments object in the register to the parameter in
     /// `slot` of the current environment.
     MapArgument {

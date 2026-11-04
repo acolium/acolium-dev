@@ -184,6 +184,14 @@ pub struct Realm {
     pub generator_function_proto: ObjRef,
     /// The prototype of async functions, which carries `Symbol.toStringTag`.
     pub async_function_proto: ObjRef,
+    /// The prototype of async generator functions, which carries `Symbol.toStringTag`.
+    pub async_generator_function_proto: ObjRef,
+    /// The prototype of async generator objects, whose `next`, `return` and `throw` queue requests.
+    pub async_generator_proto: ObjRef,
+    /// The prototype of async iterators, which has `Symbol.asyncIterator`.
+    pub async_iterator_proto: ObjRef,
+    /// The prototype of the async iterators that wrap a sync iterator for `yield*`.
+    pub async_from_sync_proto: ObjRef,
     pub map_proto: ObjRef,
     pub set_proto: ObjRef,
     pub weak_map_proto: ObjRef,
@@ -229,6 +237,10 @@ impl Realm {
             &mut self.regexp_string_iterator_proto,
             &mut self.generator_function_proto,
             &mut self.async_function_proto,
+            &mut self.async_generator_function_proto,
+            &mut self.async_generator_proto,
+            &mut self.async_iterator_proto,
+            &mut self.async_from_sync_proto,
             &mut self.map_proto,
             &mut self.set_proto,
             &mut self.weak_map_proto,
@@ -277,6 +289,8 @@ pub struct Vm {
     pub exception: Value,
     /// Set by `Yield` and read by the generator resume that ran it.
     pub(crate) yielded: bool,
+    /// Set by `Await`, so that the resume that ran it can tell an await from a yield.
+    pub(crate) awaiting: bool,
     /// Set when a generator resumes with `return()`, and read by the check after its `yield`.
     pub(crate) resuming_return: bool,
     /// The last identity number handed to an object used as a collection key.
@@ -476,6 +490,7 @@ impl Vm {
             realm,
             exception: Value::UNDEFINED,
             yielded: false,
+            awaiting: false,
             resuming_return: false,
             next_object_hash: 0,
             job_head: 0,
@@ -774,6 +789,9 @@ impl Vm {
     /// The prototype of a closure of the code at `code_ref`, by the kind of function it is.
     fn closure_proto(&self, code_ref: u32) -> ObjRef {
         match self.codes.get(code_ref as usize) {
+            Some(code) if code.is_generator && code.is_async => {
+                self.realm.async_generator_function_proto
+            }
             Some(code) if code.is_generator => self.realm.generator_function_proto,
             Some(code) if code.is_async => self.realm.async_function_proto,
             _ => self.realm.function_proto,
@@ -1270,15 +1288,6 @@ impl Vm {
                         ErrorKind::Type,
                         "Class constructor cannot be invoked without 'new'",
                     ));
-                }
-                if self
-                    .codes
-                    .get(code as usize)
-                    .is_some_and(|code| code.is_async && code.is_generator)
-                {
-                    return Err(
-                        self.throw_error(ErrorKind::Type, "async generators are not supported yet")
-                    );
                 }
                 let window = self.stack.len();
                 self.stack
@@ -2048,6 +2057,20 @@ impl Vm {
                     }
                     acc = Value::object(closure);
                 }
+                Instr::AsyncGeneratorStart => {
+                    save_pc!();
+                    let Some(&frame) = self.frames.last() else {
+                        return Exit::Error(Exn::Internal("generator start without frame"));
+                    };
+                    let size = usize::from(code.frame_size);
+                    acc = tri!(crate::async_generator::create(self, frame, size));
+                    if frame.entry || self.frames.len() - 1 <= depth {
+                        *acc_slot = acc;
+                        return Exit::Return(acc);
+                    }
+                    self.frames.pop();
+                    load_top!();
+                }
                 Instr::GeneratorStart => {
                     save_pc!();
                     let Some(&frame) = self.frames.last() else {
@@ -2383,6 +2406,40 @@ impl Vm {
                         .last()
                         .map_or(Value::UNDEFINED, |frame| frame.callee);
                 }
+                Instr::DelegateStart { state, is_async } => {
+                    save_pc!();
+                    let iterable = acc;
+                    let (iterator, next) = tri!(crate::async_generator::delegate_start(
+                        self, iterable, is_async
+                    ));
+                    tri!(self.set_reg(base, state, iterator));
+                    tri!(self.set_reg(base, state + 1, next));
+                    tri!(self.set_reg(base, state + 2, Value::number(0.0)));
+                    tri!(self.set_reg(base, state + 3, Value::UNDEFINED));
+                }
+                Instr::DelegateCall { state } => {
+                    save_pc!();
+                    let iterator = tri!(self.reg(base, state));
+                    let next = tri!(self.reg(base, state + 1));
+                    let kind = tri!(self.reg(base, state + 2)).as_number().unwrap_or(0.0);
+                    let value = tri!(self.reg(base, state + 3));
+                    let (result, kind) = tri!(crate::async_generator::delegate_call(
+                        self, iterator, next, kind, value
+                    ));
+                    tri!(self.set_reg(base, state + 2, Value::number(kind)));
+                    acc = result;
+                }
+                Instr::DelegateCheck { state, done } => {
+                    save_pc!();
+                    let kind = tri!(self.reg(base, state + 2)).as_number().unwrap_or(0.0);
+                    let (finished, value, kind) =
+                        tri!(crate::async_generator::delegate_check(self, acc, kind));
+                    tri!(self.set_reg(base, state + 2, Value::number(kind)));
+                    tri!(self.set_reg(base, state + 3, value));
+                    if finished {
+                        pc = done as usize;
+                    }
+                }
                 Instr::MapArgument {
                     arguments,
                     index,
@@ -2489,15 +2546,6 @@ impl Vm {
                         ErrorKind::Type,
                         "Class constructor cannot be invoked without 'new'",
                     ));
-                }
-                if self
-                    .codes
-                    .get(code as usize)
-                    .is_some_and(|code| code.is_async && code.is_generator)
-                {
-                    return Err(
-                        self.throw_error(ErrorKind::Type, "async generators are not supported yet")
-                    );
                 }
                 let mut new_object = Value::UNDEFINED;
                 if construct {

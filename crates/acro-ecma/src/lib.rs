@@ -8,6 +8,7 @@
 //! and a compacting collector reclaims memory exactly within an enforced byte limit.
 
 mod ast;
+mod async_generator;
 mod bigint;
 mod bigint_builtins;
 mod builtins;

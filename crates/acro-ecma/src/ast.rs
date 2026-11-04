@@ -123,6 +123,8 @@ pub enum Expr {
     This(Pos),
     /// `yield` or `yield value` inside a generator body.
     Yield(Option<Box<Expr>>),
+    /// `yield* operand`, which delegates to the iterator of the operand.
+    YieldStar(Box<Expr>),
     /// A template literal without a tag: its text chunks, and the substitutions between them.
     Template(Box<TemplateLiteral>),
     /// A tagged template call, which is compiled as a call of `tag` with the template object.
@@ -218,6 +220,7 @@ impl Expr {
             }
             Self::Unary(_, operand) => out.push(operand),
             Self::Yield(argument) => out.extend(argument.as_deref()),
+            Self::YieldStar(operand) => out.push(operand),
             Self::Await(operand) => out.push(operand),
             Self::Spread(operand) => out.push(operand),
             Self::SuperCall(call) => out.extend(call.args.iter()),
@@ -302,6 +305,7 @@ impl Expr {
                     take(argument);
                 }
             }
+            Self::YieldStar(operand) => take(operand),
             Self::Array(items) | Self::Sequence(items) => items.iter_mut().for_each(take),
             Self::RegExp(_) | Self::BigInt(_) => {}
             Self::Object(properties) => {

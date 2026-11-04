@@ -115,6 +115,7 @@ impl Vm {
         self.gc_inhibit -= 1;
         self.native_depth -= 1;
         let yielded = core::mem::take(&mut self.yielded);
+        self.awaiting = false;
         match result {
             Ok(result) if yielded => {
                 self.set_generator_state(generator, SUSPENDED)?;
@@ -131,19 +132,24 @@ impl Vm {
         }
     }
 
-    fn set_generator_state(&mut self, generator: ObjRef, state: u32) -> VmResult<()> {
+    pub(crate) fn set_generator_state(&mut self, generator: ObjRef, state: u32) -> VmResult<()> {
         self.heap.object_mut(generator)?.kind = Kind::Generator { state };
         Ok(())
     }
 
-    fn generator_record(&mut self, generator: ObjRef) -> VmResult<ObjRef> {
+    pub(crate) fn generator_record(&mut self, generator: ObjRef) -> VmResult<ObjRef> {
         self.get_named_uncached(Value::object(generator), names::GENERATOR_RECORD)?
             .as_object()
             .ok_or(Exn::Internal("generator record"))
     }
 
     /// Writes the frame's program counter, environment, callee and registers into `record`.
-    fn save_frame(&mut self, record: ObjRef, frame: Frame, frame_size: usize) -> VmResult<()> {
+    pub(crate) fn save_frame(
+        &mut self,
+        record: ObjRef,
+        frame: Frame,
+        frame_size: usize,
+    ) -> VmResult<()> {
         let header = [
             Value::number(f64::from(frame.pc)),
             Value::number(f64::from(frame.env)),
@@ -172,7 +178,7 @@ impl Vm {
     }
 
     /// Pushes the frame saved in `record` as the entry frame of `generator`.
-    fn restore_frame(&mut self, generator: ObjRef, record: ObjRef) -> VmResult<()> {
+    pub(crate) fn restore_frame(&mut self, generator: ObjRef, record: ObjRef) -> VmResult<()> {
         let record_object = *self.heap.object(record)?;
         let element = |vm: &mut Vm, index: u32| -> VmResult<Value> {
             Ok(vm
@@ -277,7 +283,9 @@ impl Vm {
         let result = self.run_entry(depth, sent, thrown);
         self.gc_inhibit -= 1;
         self.native_depth -= 1;
-        if core::mem::take(&mut self.yielded) {
+        let yielded = core::mem::take(&mut self.yielded);
+        self.awaiting = false;
+        if yielded {
             return self.set_generator_state(coroutine, SUSPENDED);
         }
         self.set_generator_state(coroutine, DONE)?;
@@ -317,6 +325,7 @@ impl Vm {
             &[Value::object(coroutine)],
         )?;
         self.perform_then(promise, on_fulfilled, on_rejected, Value::UNDEFINED)?;
+        self.awaiting = true;
         self.suspend_generator(frame, frame_size)
     }
 }
@@ -327,6 +336,10 @@ pub(crate) fn async_resumed(vm: &mut Vm, args: &[Value], rejected: bool) -> VmRe
     let coroutine = arg(args, 0)
         .as_object()
         .ok_or(Exn::Internal("async coroutine"))?;
+    if crate::async_generator::is_async_generator(vm, coroutine) {
+        crate::async_generator::await_settled(vm, coroutine, arg(args, 1), rejected)?;
+        return Ok(Value::UNDEFINED);
+    }
     let resume = if rejected {
         Resume::Throw
     } else {

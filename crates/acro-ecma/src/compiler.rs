@@ -685,6 +685,8 @@ struct FnState {
     new_target_reg: Option<u16>,
     /// Whether this is a derived class constructor, whose `this` `super(...)` binds.
     derived: bool,
+    /// Whether this is an async generator, whose `yield` operand and `return` value are awaited.
+    async_generator: bool,
     /// The tagged template sites of this function, indexed by `TemplateObject`.
     templates: Vec<crate::bytecode::TemplateSite>,
     instrs: Vec<Instr>,
@@ -853,6 +855,7 @@ impl Compiler<'_> {
             home_reg: None,
             new_target_reg: None,
             derived: false,
+            async_generator: false,
             templates: Vec::new(),
             instrs: Vec::new(),
             constants: Vec::new(),

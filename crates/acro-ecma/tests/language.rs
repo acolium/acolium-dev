@@ -3637,8 +3637,11 @@ fn async_generator_functions_parse_and_redeclare_like_generators() {
         runtime().eval("switch (0) { case 1: async function* f() {} default: var f }"),
         Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
     ));
-    // Calling one is not supported yet, and the call says so rather than running a sync generator.
-    assert_eq!(thrown("(async function* k() {})()").0, "TypeError");
+    // Calling one makes an async generator object, which is tagged as such.
+    assert_eq!(
+        text("Object.prototype.toString.call((async function* k() {})())"),
+        "[object AsyncGenerator]"
+    );
 }
 
 #[test]
@@ -4893,6 +4896,91 @@ fn v_flag_sets_and_strings_follow_the_specification() {
             .expect("set notation and strings"),
         Completion::String(
             r#"["d","x","abc"]|["A","Ä"]|["ab","ab"]|["a","","","",""]|SyntaxError|SyntaxError|true false v gv true false|["x","𠮷","y"]"#
+                .into()
+        )
+    );
+}
+
+#[test]
+fn async_generators_queue_their_requests_in_order() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            r#"var out = [];
+            async function* g() { yield 1; var x = yield await Promise.resolve(2); out.push('x=' + x); return 3; }
+            var it = g();
+            it.next().then((r) => out.push(r.value + ':' + r.done));
+            it.next('A').then((r) => out.push(r.value + ':' + r.done));
+            it.next('B').then((r) => out.push(r.value + ':' + r.done));
+            it.next().then((r) => out.push(r.value + ':' + r.done));
+            it.next().then((r) => out.push(r.value + ':' + r.done));
+            var log = [];
+            async function* h() { try { yield 1; yield 2; } finally { log.push('f'); } }
+            var i = h();
+            i.next().then((r) => log.push('n1:' + r.value));
+            i.return(9).then((r) => log.push('r:' + r.value + r.done));
+            i.next().then((r) => log.push('n2:' + r.value + r.done));
+            async function* k() { try { yield 1; } catch (e) { yield 'caught ' + e; } }
+            var j = k();
+            j.next().then((r) => log.push('k1:' + r.value));
+            j.throw('E').then((r) => log.push('k2:' + r.value + r.done));
+            async function* q() { for (let n = 0; n < 3; n++) yield n; }
+            var a = q();
+            Promise.all([a.next(), a.next(), a.next(), a.next()]).then((rs) => log.push('q:' + rs.map((r) => r.value + '' + r.done).join(',')));
+            async function* e() { yield 1; }
+            var ee = e();
+            ee.return(5).then((r) => log.push('e:' + r.value + r.done));
+            ee.next().then((r) => log.push('e2:' + r.value + r.done));
+            ee.throw(new Error('z')).then(null, (x) => log.push('e3:' + x.message));"#,
+        )
+        .expect("async generators run their requests");
+    assert_eq!(
+        runtime
+            .eval("out.join('|') + ' ## ' + log.join('|')")
+            .expect("the requests complete"),
+        Completion::String(
+            "1:false|x=B|2:false|3:true|undefined:true|undefined:true ## n1:1|f|k1:1|e:5true|e2:undefinedtrue|e3:z|r:9true|n2:undefinedtrue|k2:caught Efalse|q:0false,1false,2false,undefinedtrue"
+                .into()
+        )
+    );
+}
+
+#[test]
+fn yield_star_delegates_to_sync_and_async_iterators() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            r#"var out = [];
+            function* inner() { var r = yield 1; out.push('r=' + r); return 'done'; }
+            function* outer() { var v = yield* inner(); out.push('v=' + v); yield* [7, 8]; }
+            var g = outer();
+            out.push(JSON.stringify(g.next()));
+            out.push(JSON.stringify(g.next('X')));
+            out.push(JSON.stringify(g.next()));
+            out.push(JSON.stringify(g.next()));
+            out.push(JSON.stringify(g.next()));
+            var log = [];
+            async function* a() { yield* [1, 2]; var w = yield* b(); log.push('w=' + w); }
+            async function* b() { var x = yield 'b1'; return 'bret' + x; }
+            var it = a();
+            it.next().then((r) => log.push(JSON.stringify(r)));
+            it.next().then((r) => log.push(JSON.stringify(r)));
+            it.next().then((r) => log.push(JSON.stringify(r)));
+            it.next('Z').then((r) => log.push(JSON.stringify(r)));
+            it.next().then((r) => log.push(JSON.stringify(r)));
+            async function* c() { try { yield* d(); } finally { log.push('cf'); } }
+            async function* d() { try { yield 1; } finally { log.push('df'); } }
+            var ci = c();
+            ci.next().then((r) => log.push('c1:' + JSON.stringify(r)));
+            ci.return(42).then((r) => log.push('c2:' + JSON.stringify(r)));"#,
+        )
+        .expect("yield* runs");
+    assert_eq!(
+        runtime
+            .eval("out.join('|') + ' ## ' + log.join('|')")
+            .expect("the delegations complete"),
+        Completion::String(
+            r#"{"value":1,"done":false}|r=X|v=done|{"value":7,"done":false}|{"value":8,"done":false}|{"done":true}|{"done":true} ## {"value":1,"done":false}|c1:{"value":1,"done":false}|df|{"value":2,"done":false}|cf|c2:{"value":42,"done":true}|{"value":"b1","done":false}|w=bretZ|{"done":true}|{"done":true}"#
                 .into()
         )
     );

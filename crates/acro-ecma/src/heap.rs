@@ -104,6 +104,8 @@ pub mod names {
     pub const DV_OFFSET: Atom = Atom(40);
     /// The byte length of a DataView, undefined when it tracks a resizable buffer.
     pub const DV_LENGTH: Atom = Atom(41);
+    /// The queue of requests an async generator has not yet completed, an array of request records.
+    pub const ASYNC_GENERATOR_QUEUE: Atom = Atom(42);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,7 +185,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..22 {
+        for _ in 0..23 {
             let _ = table.new_private_symbol(usize::MAX);
         }
         table
@@ -391,6 +393,11 @@ pub enum Kind {
     Error,
     /// A generator object. Its suspended frame is the private `GENERATOR_RECORD` property.
     Generator {
+        state: u32,
+    },
+    /// An async generator object, whose state the async generator driver reads. Its suspended
+    /// frame is the private `GENERATOR_RECORD` property, and its requests the `ASYNC_GENERATOR_QUEUE`.
+    AsyncGenerator {
         state: u32,
     },
     /// A promise. Its result and reactions are private properties.

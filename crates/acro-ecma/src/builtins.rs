@@ -464,9 +464,20 @@ pub(crate) enum Native {
     DataViewSetBigUint64,
     SymbolToPrimitive,
     StringNormalize,
+    AsyncGeneratorNext,
+    AsyncGeneratorReturn,
+    AsyncGeneratorThrow,
+    AsyncGenReturnFulfilled,
+    AsyncGenReturnRejected,
+    AsyncGenResumeFulfilled,
+    AsyncGenResumeRejected,
+    AsyncFromSyncNext,
+    AsyncFromSyncReturn,
+    AsyncFromSyncThrow,
+    AsyncFromSyncUnwrap,
 }
 
-const ALL: [Native; 451] = [
+const ALL: [Native; 462] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -918,6 +929,17 @@ const ALL: [Native; 451] = [
     Native::DataViewSetBigUint64,
     Native::SymbolToPrimitive,
     Native::StringNormalize,
+    Native::AsyncGeneratorNext,
+    Native::AsyncGeneratorReturn,
+    Native::AsyncGeneratorThrow,
+    Native::AsyncGenReturnFulfilled,
+    Native::AsyncGenReturnRejected,
+    Native::AsyncGenResumeFulfilled,
+    Native::AsyncGenResumeRejected,
+    Native::AsyncFromSyncNext,
+    Native::AsyncFromSyncReturn,
+    Native::AsyncFromSyncThrow,
+    Native::AsyncFromSyncUnwrap,
 ];
 
 const _: () = {
@@ -1358,6 +1380,17 @@ fn native_length(native: Native) -> u8 {
         | Native::PromiseThrower
         | Native::AsyncFulfilled
         | Native::AsyncRejected
+        | Native::AsyncGeneratorNext
+        | Native::AsyncGeneratorReturn
+        | Native::AsyncGeneratorThrow
+        | Native::AsyncGenReturnFulfilled
+        | Native::AsyncGenReturnRejected
+        | Native::AsyncGenResumeFulfilled
+        | Native::AsyncGenResumeRejected
+        | Native::AsyncFromSyncNext
+        | Native::AsyncFromSyncReturn
+        | Native::AsyncFromSyncThrow
+        | Native::AsyncFromSyncUnwrap
         | Native::PromiseAll
         | Native::PromiseRace
         | Native::PromiseAllSettled
@@ -1689,6 +1722,46 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let tag = b.string("Generator")?;
     b.heap.add_property_with(
         generator_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
+    let async_iterator_proto = b.object(object_proto)?;
+    b.symbol_method(
+        async_iterator_proto,
+        names::ASYNC_ITERATOR,
+        "[Symbol.asyncIterator]",
+        Native::IteratorSelf,
+    )?;
+    let async_generator_proto = b.object(async_iterator_proto)?;
+    let async_generator_function_proto = b.object(function_proto)?;
+    let tag = b.string("AsyncGeneratorFunction")?;
+    b.heap.add_property_with(
+        async_generator_function_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
+    b.heap.add_property_with(
+        async_generator_function_proto,
+        names::PROTOTYPE,
+        Value::object(async_generator_proto),
+        ATTR_CONFIGURABLE,
+    )?;
+    b.method(async_generator_proto, "next", Native::AsyncGeneratorNext)?;
+    b.method(
+        async_generator_proto,
+        "return",
+        Native::AsyncGeneratorReturn,
+    )?;
+    b.method(async_generator_proto, "throw", Native::AsyncGeneratorThrow)?;
+    let async_from_sync_proto = b.object(async_iterator_proto)?;
+    b.method(async_from_sync_proto, "next", Native::AsyncFromSyncNext)?;
+    b.method(async_from_sync_proto, "return", Native::AsyncFromSyncReturn)?;
+    b.method(async_from_sync_proto, "throw", Native::AsyncFromSyncThrow)?;
+    let tag = b.string("AsyncGenerator")?;
+    b.heap.add_property_with(
+        async_generator_proto,
         names::TO_STRING_TAG,
         tag,
         ATTR_CONFIGURABLE,
@@ -2737,6 +2810,10 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         regexp_string_iterator_proto,
         generator_function_proto,
         async_function_proto,
+        async_generator_function_proto,
+        async_generator_proto,
+        async_iterator_proto,
+        async_from_sync_proto,
         map_proto,
         set_proto,
         weak_map_proto,
@@ -6465,6 +6542,41 @@ fn dispatch_native(
         }
         Native::AsyncFulfilled => crate::generator::async_resumed(vm, args, false),
         Native::AsyncRejected => crate::generator::async_resumed(vm, args, true),
+        Native::AsyncGeneratorNext => {
+            crate::async_generator::request(vm, this, crate::generator::Resume::Next, arg(args, 0))
+        }
+        Native::AsyncGeneratorReturn => crate::async_generator::request(
+            vm,
+            this,
+            crate::generator::Resume::Return,
+            arg(args, 0),
+        ),
+        Native::AsyncGeneratorThrow => {
+            crate::async_generator::request(vm, this, crate::generator::Resume::Throw, arg(args, 0))
+        }
+        Native::AsyncGenReturnFulfilled => crate::async_generator::return_settled(vm, args, false),
+        Native::AsyncGenReturnRejected => crate::async_generator::return_settled(vm, args, true),
+        Native::AsyncGenResumeFulfilled => crate::async_generator::resume_settled(vm, args, false),
+        Native::AsyncGenResumeRejected => crate::async_generator::resume_settled(vm, args, true),
+        Native::AsyncFromSyncNext => crate::async_generator::from_sync_request(
+            vm,
+            this,
+            crate::generator::Resume::Next,
+            arg(args, 0),
+        ),
+        Native::AsyncFromSyncReturn => crate::async_generator::from_sync_request(
+            vm,
+            this,
+            crate::generator::Resume::Return,
+            arg(args, 0),
+        ),
+        Native::AsyncFromSyncThrow => crate::async_generator::from_sync_request(
+            vm,
+            this,
+            crate::generator::Resume::Throw,
+            arg(args, 0),
+        ),
+        Native::AsyncFromSyncUnwrap => crate::async_generator::from_sync_unwrap(vm, args),
         Native::GeneratorNext => {
             vm.resume_generator(this, crate::generator::Resume::Next, arg(args, 0))
         }

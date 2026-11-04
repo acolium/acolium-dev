@@ -1226,11 +1226,13 @@ impl<'a> Parser<'a> {
         self.parameters()
     }
 
-    /// A yield expression. `yield*` is not supported yet.
+    /// A yield expression, or `yield*`, which may not have a line break before its `*`.
     fn yield_expression(&mut self, allow_in: bool) -> PResult<Expr> {
         self.advance();
-        if self.at_punct(P::Star) {
-            return Err(self.unsupported("yield delegation"));
+        if self.at_punct(P::Star) && !self.current().newline_before {
+            self.advance();
+            let operand = self.assignment(allow_in)?;
+            return Ok(Expr::YieldStar(Box::new(operand)));
         }
         let ends = self.current().newline_before
             || matches!(
