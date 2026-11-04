@@ -5442,7 +5442,10 @@ test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-174.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-175.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-176.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-177.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-178.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-179.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-18.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-180.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-182.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-183.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-184.js
@@ -6204,8 +6207,14 @@ test/built-ins/Object/prototype/toString/symbol-tag-override-instances.js
 test/built-ins/Object/prototype/toString/symbol-tag-override-primitives.js
 test/built-ins/Object/prototype/toString/symbol-tag-promise-builtin.js
 test/built-ins/Object/prototype/toString/symbol-tag-str.js
+test/built-ins/Object/prototype/valueOf/15.2.4.4-1.js
+test/built-ins/Object/prototype/valueOf/15.2.4.4-2.js
 test/built-ins/Object/prototype/valueOf/S15.2.4.4_A10.js
 test/built-ins/Object/prototype/valueOf/S15.2.4.4_A11.js
+test/built-ins/Object/prototype/valueOf/S15.2.4.4_A12.js
+test/built-ins/Object/prototype/valueOf/S15.2.4.4_A13.js
+test/built-ins/Object/prototype/valueOf/S15.2.4.4_A14.js
+test/built-ins/Object/prototype/valueOf/S15.2.4.4_A15.js
 test/built-ins/Object/prototype/valueOf/S15.2.4.4_A1_T1.js
 test/built-ins/Object/prototype/valueOf/S15.2.4.4_A1_T2.js
 test/built-ins/Object/prototype/valueOf/S15.2.4.4_A1_T3.js
@@ -6558,6 +6567,7 @@ test/built-ins/String/prototype/endsWith/return-false-if-search-start-is-less-th
 test/built-ins/String/prototype/endsWith/return-true-if-searchstring-is-empty.js
 test/built-ins/String/prototype/endsWith/searchstring-found-with-position.js
 test/built-ins/String/prototype/endsWith/searchstring-found-without-position.js
+test/built-ins/String/prototype/endsWith/searchstring-is-regexp-throws.js
 test/built-ins/String/prototype/endsWith/searchstring-not-found-with-position.js
 test/built-ins/String/prototype/endsWith/searchstring-not-found-without-position.js
 test/built-ins/String/prototype/endsWith/this-is-null-throws.js
@@ -6583,6 +6593,7 @@ test/built-ins/String/prototype/includes/return-false-with-out-of-bounds-positio
 test/built-ins/String/prototype/includes/return-true-if-searchstring-is-empty.js
 test/built-ins/String/prototype/includes/searchstring-found-with-position.js
 test/built-ins/String/prototype/includes/searchstring-found-without-position.js
+test/built-ins/String/prototype/includes/searchstring-is-regexp-throws.js
 test/built-ins/String/prototype/includes/searchstring-not-found-with-position.js
 test/built-ins/String/prototype/includes/searchstring-not-found-without-position.js
 test/built-ins/String/prototype/includes/this-is-null-throws.js
@@ -7057,6 +7068,7 @@ test/built-ins/String/prototype/startsWith/return-abrupt-from-this.js
 test/built-ins/String/prototype/startsWith/return-true-if-searchstring-is-empty.js
 test/built-ins/String/prototype/startsWith/searchstring-found-with-position.js
 test/built-ins/String/prototype/startsWith/searchstring-found-without-position.js
+test/built-ins/String/prototype/startsWith/searchstring-is-regexp-throws.js
 test/built-ins/String/prototype/startsWith/searchstring-not-found-with-position.js
 test/built-ins/String/prototype/startsWith/searchstring-not-found-without-position.js
 test/built-ins/String/prototype/startsWith/startsWith.js

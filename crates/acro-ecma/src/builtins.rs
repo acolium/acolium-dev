@@ -1590,6 +1590,9 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(global, "isNaN", Native::IsNaN)?;
     b.method(global, "isFinite", Native::GlobalIsFinite)?;
     b.method(global, "isNaN", Native::GlobalIsNaN)?;
+    b.constant(global, "NaN", Value::number(f64::NAN))?;
+    b.constant(global, "Infinity", Value::number(f64::INFINITY))?;
+    b.constant(global, "undefined", Value::UNDEFINED)?;
     b.method(global, "eval", Native::GlobalEval)?;
     let parse_int = b.method(global, "parseInt", Native::GlobalParseInt)?;
     let parse_float = b.method(global, "parseFloat", Native::GlobalParseFloat)?;
@@ -3783,7 +3786,7 @@ pub fn call_native(
             Ok(Value::object(vm.wrap_primitive(proto, value)?))
         }
         Native::ObjectToString => object_to_string(vm, this),
-        Native::ObjectValueOf => Ok(this),
+        Native::ObjectValueOf => array_receiver(vm, this),
         Native::ObjectHasOwnProperty => {
             // ECMA-262 converts the key before converting the receiver.
             let key = vm.property_key(arg(args, 0), false)?;
@@ -4465,6 +4468,12 @@ pub fn call_native(
         }
         Native::StringIncludes | Native::StringStartsWith | Native::StringEndsWith => {
             let string = this_string(vm, this)?;
+            if crate::regexp_builtins::is_regexp(vm, arg(args, 0))? {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "First argument must not be a regular expression",
+                ));
+            }
             let search = vm.coerce_js_string(arg(args, 0))?;
             let length = string.len();
             let position = if native == Native::StringEndsWith && arg(args, 1).is_undefined() {

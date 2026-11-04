@@ -2961,6 +2961,27 @@ fn string_iterator_steps_by_code_point() {
 }
 
 #[test]
+fn object_value_of_and_regexp_search_arguments() {
+    assert_eq!(
+        thrown("Object.prototype.valueOf.call(undefined)").0,
+        "TypeError"
+    );
+    assert_eq!(text("typeof Object.prototype.valueOf.call(1)"), "object");
+    assert_eq!(thrown("'a'.startsWith(/a/)").0, "TypeError");
+    assert_eq!(thrown("'a'.includes(/a/)").0, "TypeError");
+}
+
+#[test]
+fn global_value_properties_are_fixed() {
+    assert_eq!(
+        text(
+            "var d = Object.getOwnPropertyDescriptor(this, 'NaN'); [d.writable, d.enumerable, d.configurable, 'Infinity' in this, 'undefined' in this].join(' ')"
+        ),
+        "false false false true true"
+    );
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");
