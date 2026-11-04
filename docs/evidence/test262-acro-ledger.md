@@ -33,28 +33,27 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
-| `test/built-ins/Boolean` | 51 | 50 | 47 | `Symbol` and `eval`, plus user-defined functions' `name` and `length`. |
-| `test/language/statements/switch` | 111 | 108 | 55 | Strict-mode early errors (`onlyStrict` duplicate functions), classes, and `eval`. |
+| `test/built-ins/Boolean` | 51 | 50 | 48 | `Symbol`, plus user-defined functions' `name` and `length`. |
+| `test/language/statements/switch` | 111 | 108 | 67 | Strict-mode early errors (duplicate functions under `onlyStrict`), classes, and `eval` in its tests. |
 | `test/built-ins/Math` | 327 | 327 | 317 | `Math.sumPrecise` and `Symbol.toStringTag` checks remain. |
-| `test/built-ins/Array` | 3083 | 3067 | 2700 | `Array.fromAsync` (async iteration) and `Array[Symbol.species]` as a getter. |
-| `test/built-ins/Object` | 3411 | 3410 | 3182 | `Proxy`. |
-| `test/built-ins/String` | 1223 | 1220 | 1119 | `matchAll`, `normalize`, and `String.prototype[Symbol.iterator]`. |
+| `test/built-ins/Array` | 3083 | 3067 | 2707 | `Array.fromAsync` (async iteration), and `Array[Symbol.species]` as a getter. |
+| `test/built-ins/Object` | 3411 | 3410 | 3185 | `Proxy`. |
+| `test/built-ins/String` | 1223 | 1220 | 1131 | `matchAll`, `normalize`, and `String.prototype[Symbol.iterator]`. |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7420, parity gap 762.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7455, parity gap 727.
 
-Outside the gate, `test/built-ins/Date` (594 files) passed 575 of the oracle's 583 when it was last measured, after the Date object landed. Its remaining failures are accessor and async method forms and one subclass case; it is not part of the union.
+Outside the gate, `test/built-ins/Date` (594 files) passed 575 of the oracle's 583 when it was last measured. It is not part of the union.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7420 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7455 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
 
-Blocker counts across the six subsets, from the ledger's error messages (current run). Unsupported syntax is grouped by its feature name:
+Blocker counts across the six subsets, from the ledger's error messages (current run):
 
-- `ReferenceError: Proxy is not defined` (85).
-- `ReferenceError: Uint8Array is not defined` (75), with `Float64Array` (12): typed arrays. Many of these tests also need resizable buffers.
-- `RangeError: Invalid array length` (46), an array-like whose length is beyond this engine's dense element range.
-- `SyntaxError` (43), mostly `Array.fromAsync` and async syntax the parser does not yet accept.
-- `ReferenceError: eval is not defined` (42).
-- `async:Test262:AsyncTestFailure: TypeError: value is not a function` (35), which is `Array.fromAsync` missing.
-- `Unsupported: BigInt literals` (30), `Unsupported: async generators` (21), `Unsupported: class declarations` (20), and `Unsupported: finally blocks` (12).
-- `TypeError: value is not a function` (16), missing built-in methods.
+- `ReferenceError: Proxy is not defined` (87).
+- `ReferenceError: Uint8Array is not defined` (75), with `Float64Array` (12). 83 of these 87 typed-array tests also use resizable or transferable buffers, so basic typed arrays alone unlock only a few.
+- `RangeError: Invalid array length` (46): a length beyond this engine's dense element store, such as `a.length = 2 ** 32 - 1`.
+- `Unsupported: BigInt literals` (39), `Unsupported: async generators` (21), `Unsupported: class declarations` (20), and `Unsupported: finally blocks` (12).
+- `async: TypeError: value is not a function` (35), which is `Array.fromAsync` missing; its tests include `temporalHelpers.js`, which needs destructuring and more.
+- `SyntaxError` (32), mostly `Array.fromAsync` harness code and syntax the parser does not yet accept.
+- `TypeError: value is not a function` (18), missing built-in methods.
 
-The next target is `Promise.all`, `race`, `allSettled` and `any`, followed by `Array.fromAsync`, then strict mode, template literals, default and rest parameters, `finally`, classes, typed arrays, `Proxy`, BigInt and `eval`.
+The next target is destructuring, then spread, then `Array.fromAsync`, strict mode, `finally`, classes, sparse array length, `Proxy`, typed arrays with resizable buffers, BigInt and direct `eval`.
