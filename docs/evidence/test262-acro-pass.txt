@@ -2810,6 +2810,7 @@ test/built-ins/Array/prototype/splice/target-array-with-non-writable-property.js
 test/built-ins/Array/prototype/splice/throws-if-integer-limit-exceeded.js
 test/built-ins/Array/prototype/toLocaleString/S15.4.4.3_A1_T1.js
 test/built-ins/Array/prototype/toLocaleString/S15.4.4.3_A3_T1.js
+test/built-ins/Array/prototype/toLocaleString/invoke-element-tolocalestring.js
 test/built-ins/Array/prototype/toLocaleString/length.js
 test/built-ins/Array/prototype/toLocaleString/name.js
 test/built-ins/Array/prototype/toLocaleString/not-a-constructor.js
@@ -7040,6 +7041,7 @@ test/built-ins/String/prototype/isWellFormed/not-a-constructor.js
 test/built-ins/String/prototype/isWellFormed/prop-desc.js
 test/built-ins/String/prototype/isWellFormed/return-abrupt-from-this.js
 test/built-ins/String/prototype/isWellFormed/returns-boolean.js
+test/built-ins/String/prototype/isWellFormed/to-string-primitive.js
 test/built-ins/String/prototype/isWellFormed/to-string.js
 test/built-ins/String/prototype/lastIndexOf/S15.5.4.8_A10.js
 test/built-ins/String/prototype/lastIndexOf/S15.5.4.8_A11.js
@@ -7671,6 +7673,7 @@ test/built-ins/String/prototype/toWellFormed/not-a-constructor.js
 test/built-ins/String/prototype/toWellFormed/prop-desc.js
 test/built-ins/String/prototype/toWellFormed/return-abrupt-from-this.js
 test/built-ins/String/prototype/toWellFormed/returns-well-formed-string.js
+test/built-ins/String/prototype/toWellFormed/to-string-primitive.js
 test/built-ins/String/prototype/toWellFormed/to-string.js
 test/built-ins/String/prototype/trim/15.5.4.20-0-1.js
 test/built-ins/String/prototype/trim/15.5.4.20-0-2.js

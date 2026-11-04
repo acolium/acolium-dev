@@ -1744,6 +1744,16 @@ fn bigint_arithmetic_bitwise_conversions_and_comparisons() {
 }
 
 #[test]
+fn for_in_and_for_of_bind_destructuring_patterns() {
+    assert_eq!(
+        text(
+            "var out = []; for (const [a, b] of [[1, 2], [3, 4]]) out.push(a + b); for (var [k] in { xy: 1 }) out.push(k); for (let { x, y: z } of [{ x: 5, y: 6 }]) out.push(x * z); for (var [p = 9] of [[undefined]]) out.push(p); out.join(',') + '|' + typeof p"
+        ),
+        "3,7,x,30,9|number"
+    );
+}
+
+#[test]
 fn array_flat_from_and_copy_methods() {
     assert_eq!(text("[1, [2, [3, [4]]]].flat().join('|')"), "1|2|3,4");
     assert_eq!(text("[1, [2, [3, [4]]]].flat(Infinity).join()"), "1,2,3,4");

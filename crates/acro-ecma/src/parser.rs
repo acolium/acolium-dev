@@ -740,7 +740,7 @@ impl<'a> Parser<'a> {
                     Kw::Let => DeclKind::Let,
                     _ => DeclKind::Const,
                 };
-                let declarators = self.declarators(kind, false)?;
+                let mut declarators = self.declarators(kind, false)?;
                 if self.at_kw(Kw::In) {
                     let [declarator] = declarators.as_slice() else {
                         return Err(self.syntax("a for-in loop declares exactly one binding"));
@@ -748,10 +748,11 @@ impl<'a> Parser<'a> {
                     if declarator.init.is_some() {
                         return Err(self.unsupported("initialized for-in bindings"));
                     }
-                    let Binding::Name(name) = &declarator.target else {
-                        return Err(self.unsupported("destructuring for-in and for-of bindings"));
+                    let declarator = declarators.swap_remove(0);
+                    let target = match declarator.target {
+                        Binding::Name(name) => ForInTarget::Decl(kind, name, declarator.pos),
+                        Binding::Pattern(pattern) => ForInTarget::Pattern(kind, pattern),
                     };
-                    let target = ForInTarget::Decl(kind, Rc::clone(name), declarator.pos);
                     self.advance();
                     return self.for_in_rest(target, false);
                 }
@@ -762,10 +763,11 @@ impl<'a> Parser<'a> {
                     if declarator.init.is_some() {
                         return Err(self.unsupported("initialized for-of bindings"));
                     }
-                    let Binding::Name(name) = &declarator.target else {
-                        return Err(self.unsupported("destructuring for-in and for-of bindings"));
+                    let declarator = declarators.swap_remove(0);
+                    let target = match declarator.target {
+                        Binding::Name(name) => ForInTarget::Decl(kind, name, declarator.pos),
+                        Binding::Pattern(pattern) => ForInTarget::Pattern(kind, pattern),
                     };
-                    let target = ForInTarget::Decl(kind, Rc::clone(name), declarator.pos);
                     self.advance();
                     return self.for_in_rest(target, true);
                 }
@@ -1990,11 +1992,12 @@ mod tests {
         parse("try {} finally {}").expect("try with finally");
         parse("class A { constructor() {} static m() {} get g() { return 1; } }")
             .expect("class members");
+        parse("for (let [a] of b) {}").expect("destructuring for-of binding");
         for source in [
             "class A extends B {}",
             "with (a) {}",
             "f`t`",
-            "for (let [a] of b) {}",
+            "for (let [a] = [1] of b) {}",
             "a?.b",
         ] {
             let error = parse(source).expect_err(source);

@@ -461,6 +461,8 @@ pub enum ForInTarget {
     Decl(DeclKind, Name, Pos),
     /// An identifier or a member expression, assigned with each key.
     Target(Expr),
+    /// A destructuring pattern, bound from each key or value.
+    Pattern(DeclKind, Pattern),
 }
 
 /// The rare large statements are boxed so they do not widen every `Stmt`.

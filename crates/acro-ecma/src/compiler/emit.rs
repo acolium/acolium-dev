@@ -638,6 +638,20 @@ impl Compiler<'_> {
             };
             decls.push(Decl::new(Rc::clone(name), binding, *pos, Source::Fresh));
         }
+        if let ForInTarget::Pattern(kind @ (DeclKind::Let | DeclKind::Const), pattern) =
+            &node.target
+        {
+            let binding = if *kind == DeclKind::Let {
+                BindingKind::Let
+            } else {
+                BindingKind::Const
+            };
+            let mut names = Vec::new();
+            pattern.bound_names(&mut names);
+            for (name, pos) in names {
+                decls.push(Decl::new(name, binding, pos, Source::Fresh));
+            }
+        }
         let scoped = !decls.is_empty();
         if scoped {
             self.open_scope(decls, ORIGIN)?;
@@ -670,6 +684,7 @@ impl Compiler<'_> {
     fn bind_for_in_target(&mut self, target: &ForInTarget) -> CResult<()> {
         match target {
             ForInTarget::Decl(_, name, pos) => self.store_name(name, *pos, true)?,
+            ForInTarget::Pattern(_, pattern) => self.bind_pattern(pattern, ORIGIN)?,
             ForInTarget::Target(Expr::Ident(name, pos)) => self.store_name(name, *pos, false)?,
             ForInTarget::Target(Expr::Member(object, name)) => {
                 let mark = self.f().next_reg;

@@ -88,6 +88,9 @@ fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
             if let ForInTarget::Decl(DeclKind::Var, name, pos) = &node.target {
                 out.push((Rc::clone(name), *pos));
             }
+            if let ForInTarget::Pattern(DeclKind::Var, pattern) = &node.target {
+                pattern.bound_names(out);
+            }
             collect_var_names_stmt(&node.body, out);
         }
         _ => {}
@@ -256,7 +259,12 @@ impl FreeNames<'_> {
                     ForInTarget::Decl(DeclKind::Let | DeclKind::Const, name, _) => {
                         vec![Rc::clone(name)]
                     }
-                    ForInTarget::Decl(..) => Vec::new(),
+                    ForInTarget::Pattern(DeclKind::Let | DeclKind::Const, pattern) => {
+                        let mut bound = Vec::new();
+                        pattern.bound_names(&mut bound);
+                        bound.into_iter().map(|(name, _)| name).collect()
+                    }
+                    ForInTarget::Decl(..) | ForInTarget::Pattern(..) => Vec::new(),
                     ForInTarget::Target(target) => {
                         self.expr(target);
                         Vec::new()
@@ -450,6 +458,13 @@ fn captured_names(
                     self.expr(&node.object);
                     if let ForInTarget::Target(target) = &node.target {
                         self.expr(target);
+                    }
+                    if let ForInTarget::Pattern(_, pattern) = &node.target {
+                        let mut inner = Vec::new();
+                        pattern.expressions(&mut inner);
+                        for expr in inner {
+                            self.expr(expr);
+                        }
                     }
                     self.stmt(&node.body);
                 }
