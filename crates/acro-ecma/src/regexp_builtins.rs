@@ -251,7 +251,44 @@ fn match_result(
     set_data(vm, array, "input", input_value)?;
     let groups = groups_object(vm, compiled, captures, input)?;
     set_data(vm, array, "groups", groups)?;
+    if compiled.flags.has_indices {
+        let indices = indices_array(vm, compiled, captures)?;
+        set_data(vm, array, "indices", indices)?;
+    }
     Ok(Value::object(array))
+}
+
+/// The `indices` array of a match under the `d` flag: each group's start and end, or undefined.
+fn indices_array(vm: &mut Vm, compiled: &Compiled, captures: &Captures) -> VmResult<Value> {
+    let array = new_array(vm)?;
+    for (group, capture) in captures.iter().enumerate() {
+        let pair = index_pair(vm, *capture)?;
+        store_element(vm, array, group as u32, pair)?;
+    }
+    let groups = if compiled.names.is_empty() {
+        Value::UNDEFINED
+    } else {
+        let object = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
+        for (name, indices) in &compiled.names {
+            let capture = indices.iter().find_map(|&group| captures[group]);
+            let pair = index_pair(vm, capture)?;
+            set_data(vm, object, name, pair)?;
+        }
+        Value::object(object)
+    };
+    set_data(vm, array, "groups", groups)?;
+    Ok(Value::object(array))
+}
+
+/// The `[start, end]` pair of a capture, in code units, or undefined when the group did not match.
+fn index_pair(vm: &mut Vm, capture: Option<(usize, usize)>) -> VmResult<Value> {
+    let Some((start, end)) = capture else {
+        return Ok(Value::UNDEFINED);
+    };
+    let pair = new_array(vm)?;
+    store_element(vm, pair, 0, Value::number(start as f64))?;
+    store_element(vm, pair, 1, Value::number(end as f64))?;
+    Ok(Value::object(pair))
 }
 
 /// RegExp.prototype.exec.

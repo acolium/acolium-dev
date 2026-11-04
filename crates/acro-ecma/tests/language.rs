@@ -4835,6 +4835,12 @@ fn duplicate_named_groups_share_a_name_across_alternatives() {
     );
     assert_eq!(
         runtime
+            .eval("var r = 'abc'.match(/(?:(?<x>a)|(?<y>a)(?<x>b))(?:(?<z>c)|(?<z>d))/d); [r.indices.groups.x.join(), r.indices.groups.y.join(), r.indices.groups.z.join()].join('|')")
+            .expect("indices of duplicate names"),
+        Completion::String("1,2|0,1|2,3".into())
+    );
+    assert_eq!(
+        runtime
             .eval("typeof 'aac'.match(/(?:(?:(?<x>a)|(?<x>b)|c)\\k<x>){2}/).groups.x")
             .expect("the group of an earlier iteration is undefined"),
         Completion::String("undefined".into())
