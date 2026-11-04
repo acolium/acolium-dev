@@ -34,27 +34,27 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
 | `test/built-ins/Boolean` | 51 | 50 | 47 | `Symbol` and `eval`, plus user-defined functions' `name` and `length`. |
-| `test/language/statements/switch` | 111 | 108 | 25 | Async functions, generators and classes (Unsupported), and `eval`. |
-| `test/built-ins/Math` | 327 | 327 | 317 | `Math.sumPrecise` takes an iterable, and `Symbol.toStringTag` checks remain. |
-| `test/built-ins/Array` | 3083 | 3067 | 2622 | `Array.fromAsync` (async), and `Array[Symbol.species]` is not defined, so the default constructor path is always used. |
-| `test/built-ins/Object` | 3411 | 3410 | 3147 | `Proxy`. |
-| `test/built-ins/String` | 1223 | 1220 | 1091 | `matchAll`, `normalize`, and `String.prototype[Symbol.iterator]`. |
+| `test/language/statements/switch` | 111 | 108 | 55 | Strict-mode early errors (`onlyStrict` duplicate functions), classes, and `eval`. |
+| `test/built-ins/Math` | 327 | 327 | 317 | `Math.sumPrecise` and `Symbol.toStringTag` checks remain. |
+| `test/built-ins/Array` | 3083 | 3067 | 2700 | `Array.fromAsync` (async iteration) and `Array[Symbol.species]` as a getter. |
+| `test/built-ins/Object` | 3411 | 3410 | 3182 | `Proxy`. |
+| `test/built-ins/String` | 1223 | 1220 | 1119 | `matchAll`, `normalize`, and `String.prototype[Symbol.iterator]`. |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7249, parity gap 933.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7420, parity gap 762.
 
-Outside the gate, `test/built-ins/Date` (594 files) passes 575 of the oracle's 583. Seven of the remaining failures are tests that use accessor or async methods, which the parser does not support, and one needs `Reflect.construct` to honour `newTarget`. The Date directory is not part of the union, so these numbers do not change the gap.
+Outside the gate, `test/built-ins/Date` (594 files) passed 575 of the oracle's 583 when it was last measured, after the Date object landed. Its remaining failures are accessor and async method forms and one subclass case; it is not part of the union.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7249 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7420 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
 
 Blocker counts across the six subsets, from the ledger's error messages (current run). Unsupported syntax is grouped by its feature name:
 
-- `Unsupported: async functions` (90) and `Unsupported: accessor and async methods` (77), which need `Promise` and the job queue first.
-- `ReferenceError: Proxy is not defined` (80).
-- `ReferenceError: Uint8Array is not defined` (75): typed arrays.
+- `ReferenceError: Proxy is not defined` (85).
+- `ReferenceError: Uint8Array is not defined` (75), with `Float64Array` (12): typed arrays. Many of these tests also need resizable buffers.
 - `RangeError: Invalid array length` (46), an array-like whose length is beyond this engine's dense element range.
-- `ReferenceError: eval is not defined` (42), `Unsupported: BigInt literals` (30), `Unsupported: generator functions` (21), and `Unsupported: class declarations` (17), and `Unsupported: finally blocks` (10).
-- `SyntaxError` (33), mostly `Array.fromAsync`, which is async.
+- `SyntaxError` (43), mostly `Array.fromAsync` and async syntax the parser does not yet accept.
+- `ReferenceError: eval is not defined` (42).
+- `async:Test262:AsyncTestFailure: TypeError: value is not a function` (35), which is `Array.fromAsync` missing.
+- `Unsupported: BigInt literals` (30), `Unsupported: async generators` (21), `Unsupported: class declarations` (20), and `Unsupported: finally blocks` (12).
+- `TypeError: value is not a function` (16), missing built-in methods.
 
-`Date` is no longer a blocker: `ReferenceError: Date is not defined` was 133 failures before the Date object. Missing built-in methods are down to 15 `value is not a function` failures, from 64.
-
-The next target is `Promise` with async functions, then `Proxy`, typed arrays, `eval` and `BigInt`.
+The next target is `Promise.all`, `race`, `allSettled` and `any`, followed by `Array.fromAsync`, then strict mode, template literals, default and rest parameters, `finally`, classes, typed arrays, `Proxy`, BigInt and `eval`.
