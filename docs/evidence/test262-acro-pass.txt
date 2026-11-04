@@ -174,6 +174,7 @@ test/built-ins/Array/fromAsync/this-non-constructor.js
 test/built-ins/Array/fromAsync/thisarg-object.js
 test/built-ins/Array/fromAsync/thisarg-omitted-sloppy.js
 test/built-ins/Array/fromAsync/thisarg-omitted-strict.js
+test/built-ins/Array/fromAsync/thisarg-primitive-sloppy.js
 test/built-ins/Array/fromAsync/thisarg-primitive-strict.js
 test/built-ins/Array/is-a-constructor.js
 test/built-ins/Array/isArray/15.4.3.2-0-1.js
@@ -230,6 +231,8 @@ test/built-ins/Array/length/S15.4.5.1_A1.2_T3.js
 test/built-ins/Array/length/S15.4.5.1_A1.3_T1.js
 test/built-ins/Array/length/S15.4.5.1_A1.3_T2.js
 test/built-ins/Array/length/S15.4.5.2_A3_T4.js
+test/built-ins/Array/length/define-own-prop-length-coercion-order-set.js
+test/built-ins/Array/length/define-own-prop-length-coercion-order.js
 test/built-ins/Array/length/define-own-prop-length-error.js
 test/built-ins/Array/length/define-own-prop-length-no-value-order.js
 test/built-ins/Array/length/define-own-prop-length-overflow-order.js
@@ -5068,13 +5071,19 @@ test/built-ins/Object/defineProperty/15.2.3.6-4-290-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-290.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-291-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-291.js
+test/built-ins/Object/defineProperty/15.2.3.6-4-292-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-292-2.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-292.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-293-1.js
+test/built-ins/Object/defineProperty/15.2.3.6-4-293-2.js
+test/built-ins/Object/defineProperty/15.2.3.6-4-293-3.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-293-4.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-293.js
+test/built-ins/Object/defineProperty/15.2.3.6-4-294-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-294.js
+test/built-ins/Object/defineProperty/15.2.3.6-4-295-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-295.js
+test/built-ins/Object/defineProperty/15.2.3.6-4-296-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-296.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-297-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-4-297.js
@@ -5614,6 +5623,7 @@ test/built-ins/Object/entries/getter-removing-future-key.js
 test/built-ins/Object/entries/inherited-properties-omitted.js
 test/built-ins/Object/entries/not-a-constructor.js
 test/built-ins/Object/entries/observable-operations.js
+test/built-ins/Object/entries/order-after-define-property-with-function.js
 test/built-ins/Object/entries/order-after-define-property.js
 test/built-ins/Object/entries/primitive-booleans.js
 test/built-ins/Object/entries/primitive-numbers.js
@@ -7206,6 +7216,7 @@ test/built-ins/String/prototype/lastIndexOf/not-a-constructor.js
 test/built-ins/String/prototype/lastIndexOf/not-a-substring.js
 test/built-ins/String/prototype/lastIndexOf/this-value-not-obj-coercible.js
 test/built-ins/String/prototype/localeCompare/15.5.4.9_3.js
+test/built-ins/String/prototype/localeCompare/15.5.4.9_CE.js
 test/built-ins/String/prototype/localeCompare/S15.5.4.9_A10.js
 test/built-ins/String/prototype/localeCompare/S15.5.4.9_A11.js
 test/built-ins/String/prototype/localeCompare/S15.5.4.9_A1_T1.js
@@ -7288,8 +7299,19 @@ test/built-ins/String/prototype/matchAll/regexp-prototype-has-no-matchAll.js
 test/built-ins/String/prototype/matchAll/regexp-prototype-matchAll-invocation.js
 test/built-ins/String/prototype/matchAll/regexp-prototype-matchAll-throws.js
 test/built-ins/String/prototype/matchAll/this-val-non-obj-coercible.js
+test/built-ins/String/prototype/matchAll/toString-this-val.js
+test/built-ins/String/prototype/normalize/form-is-not-valid-throws.js
+test/built-ins/String/prototype/normalize/length.js
+test/built-ins/String/prototype/normalize/name.js
+test/built-ins/String/prototype/normalize/normalize.js
+test/built-ins/String/prototype/normalize/not-a-constructor.js
 test/built-ins/String/prototype/normalize/return-abrupt-from-form-as-symbol.js
+test/built-ins/String/prototype/normalize/return-abrupt-from-form.js
 test/built-ins/String/prototype/normalize/return-abrupt-from-this-as-symbol.js
+test/built-ins/String/prototype/normalize/return-abrupt-from-this.js
+test/built-ins/String/prototype/normalize/return-normalized-string-from-coerced-form.js
+test/built-ins/String/prototype/normalize/return-normalized-string-using-default-parameter.js
+test/built-ins/String/prototype/normalize/return-normalized-string.js
 test/built-ins/String/prototype/normalize/this-is-null-throws.js
 test/built-ins/String/prototype/normalize/this-is-undefined-throws.js
 test/built-ins/String/prototype/padEnd/exception-fill-string-symbol.js
@@ -7420,6 +7442,7 @@ test/built-ins/String/prototype/replaceAll/searchValue-flags-null-undefined-thro
 test/built-ins/String/prototype/replaceAll/searchValue-flags-toString-abrupt.js
 test/built-ins/String/prototype/replaceAll/searchValue-get-flags-abrupt.js
 test/built-ins/String/prototype/replaceAll/searchValue-isRegExp-abrupt.js
+test/built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call-fn.js
 test/built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call.js
 test/built-ins/String/prototype/replaceAll/searchValue-replacer-before-tostring.js
 test/built-ins/String/prototype/replaceAll/searchValue-replacer-call-abrupt.js
@@ -7427,6 +7450,7 @@ test/built-ins/String/prototype/replaceAll/searchValue-replacer-call.js
 test/built-ins/String/prototype/replaceAll/searchValue-replacer-is-null.js
 test/built-ins/String/prototype/replaceAll/searchValue-replacer-method-abrupt.js
 test/built-ins/String/prototype/replaceAll/searchValue-tostring-abrupt.js
+test/built-ins/String/prototype/replaceAll/searchValue-tostring-regexp.js
 test/built-ins/String/prototype/replaceAll/this-is-null-throws.js
 test/built-ins/String/prototype/replaceAll/this-is-undefined-throws.js
 test/built-ins/String/prototype/replaceAll/this-tostring-abrupt.js
@@ -7467,6 +7491,7 @@ test/built-ins/String/prototype/search/cstm-search-on-bigint-primitive.js
 test/built-ins/String/prototype/search/cstm-search-on-boolean-primitive.js
 test/built-ins/String/prototype/search/cstm-search-on-number-primitive.js
 test/built-ins/String/prototype/search/cstm-search-on-string-primitive.js
+test/built-ins/String/prototype/search/invoke-builtin-search-searcher-undef.js
 test/built-ins/String/prototype/search/invoke-builtin-search.js
 test/built-ins/String/prototype/search/name.js
 test/built-ins/String/prototype/search/not-a-constructor.js
@@ -7620,6 +7645,7 @@ test/built-ins/String/prototype/split/separator-regexp-comma-instance-is-string-
 test/built-ins/String/prototype/split/separator-regexp-limit-string-via-eval.js
 test/built-ins/String/prototype/split/separator-regexp.js
 test/built-ins/String/prototype/split/separator-string-instance-is-empty-string-object.js
+test/built-ins/String/prototype/split/separator-tostring-error.js
 test/built-ins/String/prototype/split/separator-undef-limit-custom.js
 test/built-ins/String/prototype/split/separator-undef-limit-zero.js
 test/built-ins/String/prototype/split/separator-undef.js
@@ -8014,11 +8040,13 @@ test/built-ins/String/raw/return-empty-string-if-length-is-zero-boolean.js
 test/built-ins/String/raw/return-empty-string-if-length-is-zero-null.js
 test/built-ins/String/raw/return-empty-string-if-length-is-zero-or-less-number.js
 test/built-ins/String/raw/return-empty-string-if-length-is-zero-or-less-string.js
+test/built-ins/String/raw/return-the-string-value-from-template.js
 test/built-ins/String/raw/return-the-string-value.js
 test/built-ins/String/raw/returns-abrupt-from-next-key-toString.js
 test/built-ins/String/raw/returns-abrupt-from-next-key.js
 test/built-ins/String/raw/returns-abrupt-from-substitution-symbol.js
 test/built-ins/String/raw/returns-abrupt-from-substitution.js
+test/built-ins/String/raw/special-characters.js
 test/built-ins/String/raw/substitutions-are-appended-on-same-index.js
 test/built-ins/String/raw/substitutions-are-limited-to-template-raw-length.js
 test/built-ins/String/raw/template-length-is-symbol-throws.js
@@ -8026,6 +8054,8 @@ test/built-ins/String/raw/template-length-throws.js
 test/built-ins/String/raw/template-not-object-throws.js
 test/built-ins/String/raw/template-raw-not-object-throws.js
 test/built-ins/String/raw/template-raw-throws.js
+test/built-ins/String/raw/template-substitutions-are-appended-on-same-index.js
+test/built-ins/String/raw/zero-literal-segments.js
 test/built-ins/String/symbol-string-coercion.js
 test/built-ins/String/symbol-wrapping.js
 test/language/statements/switch/S12.11_A1_T1.js
