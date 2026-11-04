@@ -315,9 +315,12 @@ pub(crate) enum Native {
     GlobalDecodeUri,
     GlobalDecodeUriComponent,
     ArrayToLocaleString,
+    ProxyCtor,
+    ProxyRevocable,
+    ProxyRevoke,
 }
 
-const ALL: [Native; 302] = [
+const ALL: [Native; 305] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -620,6 +623,9 @@ const ALL: [Native; 302] = [
     Native::GlobalDecodeUri,
     Native::GlobalDecodeUriComponent,
     Native::ArrayToLocaleString,
+    Native::ProxyCtor,
+    Native::ProxyRevocable,
+    Native::ProxyRevoke,
 ];
 
 const _: () = {
@@ -726,7 +732,8 @@ fn native_length(native: Native) -> u8 {
         | Native::StringIterator
         | Native::RegExpStringIteratorNext
         | Native::ArrayToLocaleString
-        | Native::StringIteratorNext => 0,
+        | Native::StringIteratorNext
+        | Native::ProxyRevoke => 0,
         Native::StringSlice
         | Native::ObjectHasOwn
         | Native::ObjectIs
@@ -766,7 +773,9 @@ fn native_length(native: Native) -> u8 {
         | Native::StringReplaceAll
         | Native::GlobalParseInt
         | Native::PromiseThen
-        | Native::StringSplit => 2,
+        | Native::StringSplit
+        | Native::ProxyCtor
+        | Native::ProxyRevocable => 2,
         Native::ObjectDefineProperty
         | Native::ReflectApply
         | Native::ReflectDefineProperty
@@ -1488,6 +1497,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(array_proto, "pop", Native::ArrayPop)?;
     b.method(array_proto, "join", Native::ArrayJoin)?;
     b.method(array_proto, "toLocaleString", Native::ArrayToLocaleString)?;
+    let proxy_ctor = b.method(global, "Proxy", Native::ProxyCtor)?;
+    b.method(proxy_ctor, "revocable", Native::ProxyRevocable)?;
     b.method(array_proto, "indexOf", Native::ArrayIndexOf)?;
     b.method(array_proto, "includes", Native::ArrayIncludes)?;
     b.method(array_proto, "at", Native::ArrayAt)?;
@@ -2573,9 +2584,20 @@ pub(crate) fn array_of_values(vm: &mut Vm, values: &[Value]) -> VmResult<Value> 
 
 /// IsArray for a value.
 fn is_array_value(vm: &mut Vm, value: Value) -> VmResult<bool> {
-    match value.as_object() {
-        Some(object) => Ok(vm.heap.object(object)?.kind == Kind::Array),
-        None => Ok(false),
+    let Some(object) = value.as_object() else {
+        return Ok(false);
+    };
+    match vm.heap.object(object)?.kind {
+        Kind::Array => Ok(true),
+        Kind::Proxy { target, handler } => {
+            if handler == NO_OBJECT {
+                return Err(
+                    vm.throw_error(ErrorKind::Type, "Cannot perform IsArray on a revoked proxy")
+                );
+            }
+            is_array_value(vm, Value::object(ObjRef(target)))
+        }
+        _ => Ok(false),
     }
 }
 
@@ -3460,7 +3482,7 @@ fn key_string_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
 }
 
 /// An own key as a value: a symbol for a symbol atom, and the key's string otherwise.
-fn key_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
+pub(crate) fn key_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
     if let Key::Atom(atom) = key {
         if vm.heap.atoms.is_public_symbol(atom) {
             return Ok(Value::symbol(atom.0));
@@ -3577,7 +3599,14 @@ pub(crate) fn data_descriptor(value: Value, attrs: u8) -> PropertyDescriptor {
 }
 
 /// [[GetOwnProperty]] as a complete descriptor, or `None` when the property is absent.
-fn own_descriptor(vm: &mut Vm, target: ObjRef, key: Key) -> VmResult<Option<PropertyDescriptor>> {
+pub(crate) fn own_descriptor(
+    vm: &mut Vm,
+    target: ObjRef,
+    key: Key,
+) -> VmResult<Option<PropertyDescriptor>> {
+    if matches!(vm.heap.object(target)?.kind, Kind::Proxy { .. }) {
+        return crate::proxy::get_own_property(vm, target, key);
+    }
     let record = *vm.heap.object(target)?;
     match key {
         Key::Absent => Ok(None),
@@ -3624,7 +3653,7 @@ fn own_descriptor(vm: &mut Vm, target: ObjRef, key: Key) -> VmResult<Option<Prop
 }
 
 /// FromPropertyDescriptor: a fresh object holding only the fields the descriptor names.
-fn descriptor_object(vm: &mut Vm, desc: PropertyDescriptor) -> VmResult<Value> {
+pub(crate) fn descriptor_object(vm: &mut Vm, desc: PropertyDescriptor) -> VmResult<Value> {
     let proto = Value::object(vm.realm.object_proto);
     let object = vm.heap.alloc_object(proto, Kind::Ordinary)?;
     if let Some(value) = desc.value {
@@ -3655,7 +3684,10 @@ fn put_field(vm: &mut Vm, object: ObjRef, name: &str, value: Value) -> VmResult<
 }
 
 /// ToPropertyDescriptor for an object argument, reading the fields in specification order.
-fn to_property_descriptor(vm: &mut Vm, attributes: Value) -> VmResult<PropertyDescriptor> {
+pub(crate) fn to_property_descriptor(
+    vm: &mut Vm,
+    attributes: Value,
+) -> VmResult<PropertyDescriptor> {
     let mut desc = PropertyDescriptor::default();
     if let Some(value) = descriptor_field(vm, attributes, "enumerable")? {
         desc.enumerable = Some(vm.to_boolean(value)?);
@@ -3933,6 +3965,7 @@ fn is_constructible(native: Native) -> bool {
             | Native::DateCtor
             | Native::PromiseCtor
             | Native::FunctionCtor
+            | Native::ProxyCtor
     )
 }
 
@@ -4045,13 +4078,7 @@ pub fn call_native(
             }
             Ok(Value::object(array))
         }
-        Native::ArrayIsArray => {
-            let is_array = match arg(args, 0).as_object() {
-                Some(object) => vm.heap.object(object)?.kind == Kind::Array,
-                None => false,
-            };
-            Ok(Value::bool(is_array))
-        }
+        Native::ArrayIsArray => Ok(Value::bool(is_array_value(vm, arg(args, 0))?)),
         Native::ArrayPush => {
             let object = array_receiver(vm, this)?;
             let length = length_before_append(vm, object, args.len())?;
@@ -5119,6 +5146,14 @@ pub fn call_native(
         Native::RegExpStringIteratorNext => crate::regexp_builtins::string_iterator_next(vm, this),
         Native::StringIteratorNext => string_iterator_next(vm, this),
         Native::ArrayToLocaleString => array_to_locale_string(vm, this),
+        Native::ProxyCtor => {
+            if !construct {
+                return Err(vm.throw_error(ErrorKind::Type, "Constructor Proxy requires 'new'"));
+            }
+            crate::proxy::constructor(vm, args)
+        }
+        Native::ProxyRevocable => crate::proxy::revocable(vm, args),
+        Native::ProxyRevoke => crate::proxy::revoke(vm, this),
         Native::GlobalEncodeUri => crate::uri::encode(vm, args, true),
         Native::GlobalEncodeUriComponent => crate::uri::encode(vm, args, false),
         Native::GlobalDecodeUri => crate::uri::decode(vm, args, true),
@@ -5547,11 +5582,21 @@ pub fn call_native(
         Native::ObjectPreventExtensions => {
             let subject = arg(args, 0);
             if let Some(object) = subject.as_object() {
-                vm.heap.object_mut(object)?.non_extensible = true;
+                if vm.is_proxy(object) {
+                    if !crate::proxy::prevent_extensions(vm, object)? {
+                        return Err(vm.throw_error(
+                            ErrorKind::Type,
+                            "proxy preventExtensions returned false",
+                        ));
+                    }
+                } else {
+                    vm.heap.object_mut(object)?.non_extensible = true;
+                }
             }
             Ok(subject)
         }
         Native::ObjectIsExtensible => Ok(Value::bool(match arg(args, 0).as_object() {
+            Some(object) if vm.is_proxy(object) => crate::proxy::is_extensible(vm, object)?,
             Some(object) => !vm.heap.object(object)?.non_extensible,
             None => false,
         })),
@@ -5807,6 +5852,7 @@ pub fn call_native(
                 ));
             }
             match subject.as_object() {
+                Some(object) if vm.is_proxy(object) => crate::proxy::get_prototype(vm, object),
                 Some(object) => Ok(vm.heap.object(object)?.proto),
                 None => Ok(Value::object(vm.primitive_proto(subject, None)?)),
             }
@@ -5827,6 +5873,14 @@ pub fn call_native(
                 ));
             }
             if let Some(object) = target.as_object() {
+                if vm.is_proxy(object) {
+                    if !crate::proxy::set_prototype(vm, object, proto)? {
+                        return Err(
+                            vm.throw_error(ErrorKind::Type, "proxy setPrototypeOf returned false")
+                        );
+                    }
+                    return Ok(target);
+                }
                 // Object.prototype is an immutable prototype exotic object.
                 if object == vm.realm.object_proto && vm.heap.object(object)?.proto != proto {
                     return Err(vm.throw_error(

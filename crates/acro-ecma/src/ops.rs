@@ -107,14 +107,34 @@ impl Vm {
     }
 
     pub fn is_callable(&self, value: Value) -> bool {
-        value.as_object().is_some_and(|object| {
-            self.heap.object(object).is_ok_and(|record| {
-                matches!(
-                    record.kind,
-                    Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. }
-                )
-            })
-        })
+        let Some(object) = value.as_object() else {
+            return false;
+        };
+        match self.heap.object(object) {
+            Ok(record) => match record.kind {
+                Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => true,
+                Kind::Proxy { target, .. } => self.is_callable(Value::object(ObjRef(target))),
+                _ => false,
+            },
+            Err(_) => false,
+        }
+    }
+
+    /// [[Set]] of `key` on `target` by the ordinary path, returning whether the store took effect.
+    pub(crate) fn store_key(&mut self, target: Value, key: Key, value: Value) -> VmResult<bool> {
+        match key {
+            Key::Atom(atom) => self.put_named(target, atom, value, None),
+            Key::Index(index) => self.put_keyed(target, Value::number(f64::from(index)), value),
+            Key::Absent => Err(Exn::Internal("absent key store")),
+        }
+    }
+
+    /// Whether `object` is a proxy, whose internal methods call its handler.
+    pub(crate) fn is_proxy(&self, object: ObjRef) -> bool {
+        matches!(
+            self.heap.object(object).map(|record| record.kind),
+            Ok(Kind::Proxy { .. })
+        )
     }
 
     // ------------------------------------------------------------------ conversions
@@ -440,7 +460,9 @@ impl Vm {
                 "Cannot use 'in' operator to search for a key in a non-object",
             ));
         };
-        let key = self.property_key(key, false)?;
+        // A proxy's trap receives the key as a string, so its name must be interned.
+        let intern = self.is_proxy(object);
+        let key = self.property_key(key, intern)?;
         Ok(Value::bool(self.has_in_chain(object, key)?))
     }
 
@@ -451,6 +473,9 @@ impl Vm {
             let Some(handle) = current else {
                 return Ok(false);
             };
+            if self.is_proxy(handle) {
+                return crate::proxy::has(self, handle, key);
+            }
             if self.has_own(handle, key)? {
                 return Ok(true);
             }
@@ -513,6 +538,9 @@ impl Vm {
 
     pub fn has_own(&mut self, handle: ObjRef, key: Key) -> VmResult<bool> {
         let object = *self.heap.object(handle)?;
+        if matches!(object.kind, Kind::Proxy { .. }) {
+            return Ok(crate::proxy::get_own_property(self, handle, key)?.is_some());
+        }
         match key {
             Key::Index(index) => {
                 if self.heap.element(&object, index)?.is_some()
@@ -623,6 +651,10 @@ impl Vm {
     pub fn get_named_cached(&self, target: Value, code: usize, ic: u16) -> Option<Value> {
         let object = target.as_object()?;
         let record = self.heap.object(object).ok()?;
+        // A proxy's reads go through its handler, so no cached slot applies to it.
+        if matches!(record.kind, Kind::Proxy { .. }) {
+            return None;
+        }
         let entry = *self.feedback.get(code)?.get(usize::from(ic))?;
         if entry.shape != record.shape {
             return None;
@@ -706,6 +738,9 @@ impl Vm {
         let mut current = start;
         for depth in 0..MAX_PROTO_DEPTH {
             let record = *self.heap.object(current)?;
+            if let Kind::Proxy { .. } = record.kind {
+                return crate::proxy::get(self, current, Key::Atom(atom), target);
+            }
             // An array's length is virtual, so a stored `length` entry only carries its flags.
             let virtual_length = atom == names::LENGTH && record.kind == Kind::Array;
             if let Some((slot, attrs)) = self
@@ -805,6 +840,9 @@ impl Vm {
         let Some(object) = target.as_object() else {
             return false;
         };
+        if self.is_proxy(object) {
+            return false;
+        }
         let Some(entry) = self
             .feedback
             .get(code)
@@ -885,6 +923,11 @@ impl Vm {
         value: Value,
         site: Option<(usize, u16)>,
     ) -> VmResult<bool> {
+        if let Some(object) = target.as_object() {
+            if self.is_proxy(object) {
+                return crate::proxy::set(self, object, Key::Atom(atom), value, target);
+            }
+        }
         let Some(object) = target.as_object() else {
             if target.is_nullish() {
                 let kind = if target.is_null() {
@@ -1096,6 +1139,15 @@ impl Vm {
     /// Own property keys in specification order: element indices ascending, then named keys in
     /// insertion order. Each key carries its attribute bits; elements are always default.
     pub fn own_property_keys(&mut self, target: ObjRef) -> VmResult<Vec<(Key, u8)>> {
+        if self.is_proxy(target) {
+            let mut listed = Vec::new();
+            for key in crate::proxy::own_keys(self, target)? {
+                let enumerable = crate::proxy::get_own_property(self, target, key)?
+                    .is_some_and(|desc| desc.enumerable == Some(true));
+                listed.push((key, if enumerable { ATTR_ENUMERABLE } else { 0 }));
+            }
+            return Ok(listed);
+        }
         let record = *self.heap.object(target)?;
         let named = self.heap.own_named(&record)?;
         let mut keys = Vec::new();
@@ -1125,6 +1177,15 @@ impl Vm {
     /// The symbol keys an object owns, in property order. [[OwnPropertyKeys]] lists them after
     /// the string keys.
     pub fn own_symbol_keys(&mut self, target: ObjRef) -> VmResult<Vec<Key>> {
+        if self.is_proxy(target) {
+            let keys = crate::proxy::own_keys(self, target)?;
+            return Ok(keys
+                .into_iter()
+                .filter(
+                    |key| matches!(key, Key::Atom(atom) if self.heap.atoms.is_public_symbol(*atom)),
+                )
+                .collect());
+        }
         let record = *self.heap.object(target)?;
         let named = self.heap.own_named(&record)?;
         Ok(named
@@ -1333,6 +1394,9 @@ impl Vm {
         key: Key,
         desc: PropertyDescriptor,
     ) -> VmResult<bool> {
+        if self.is_proxy(target) {
+            return crate::proxy::define_property(self, target, key, desc);
+        }
         match key {
             Key::Index(index) => {
                 let record = *self.heap.object(target)?;
@@ -1431,6 +1495,9 @@ impl Vm {
     /// [[Delete]] for a named key. A non-configurable property is kept and reports false.
     pub fn delete_named(&mut self, target: ObjRef, key: Atom) -> VmResult<bool> {
         let record = *self.heap.object(target)?;
+        if matches!(record.kind, Kind::Proxy { .. }) {
+            return crate::proxy::delete(self, target, Key::Atom(key));
+        }
         match self.heap.own_property(&record, key) {
             None => Ok(true),
             Some((_, attrs)) if attrs & ATTR_CONFIGURABLE == 0 => Ok(false),
@@ -1443,7 +1510,12 @@ impl Vm {
         let Some(object) = target.as_object() else {
             return Ok(true);
         };
-        match self.property_key(key, false)? {
+        let intern = self.is_proxy(object);
+        let key = self.property_key(key, intern)?;
+        if self.is_proxy(object) {
+            return crate::proxy::delete(self, object, key);
+        }
+        match key {
             Key::Index(index) => {
                 let record = *self.heap.object(object)?;
                 if self.string_wrapper_unit(&record, index)?.is_some() {
@@ -1623,11 +1695,20 @@ impl Vm {
                 }
             }
         }
-        let key = self.property_key(key, false)?;
+        // A proxy's trap receives the key as a string, so its name must be interned.
+        let intern = target
+            .as_object()
+            .is_some_and(|object| self.is_proxy(object));
+        let key = self.property_key(key, intern)?;
         self.get_by_key(target, key)
     }
 
     pub fn get_by_key(&mut self, target: Value, key: Key) -> VmResult<Value> {
+        if let (Some(object), false) = (target.as_object(), matches!(key, Key::Absent)) {
+            if self.is_proxy(object) {
+                return crate::proxy::get(self, object, key, target);
+            }
+        }
         match key {
             Key::Atom(atom) => self.get_named_uncached(target, atom),
             Key::Absent => {
@@ -1712,6 +1793,9 @@ impl Vm {
         let Some(object) = target.as_object() else {
             return Ok(false);
         };
+        if self.is_proxy(object) {
+            return crate::proxy::set(self, object, key, value, target);
+        }
         match key {
             Key::Index(index) => {
                 let record = *self.heap.object(object)?;

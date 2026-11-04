@@ -898,6 +898,7 @@ impl Vm {
                 .get(code as usize)
                 .is_some_and(|code| !code.is_arrow && !code.is_generator && !code.is_async),
             Ok(Kind::Native(id)) => crate::builtins::is_constructible_id(id),
+            Ok(Kind::Proxy { target, .. }) => self.is_constructor(Value::object(ObjRef(target))),
             _ => false,
         }
     }
@@ -911,6 +912,9 @@ impl Vm {
             .as_object()
             .ok_or(Exn::Internal("constructor object"))?;
         let kind = self.heap.object(object)?.kind;
+        if let Kind::Proxy { .. } = kind {
+            return crate::proxy::construct(self, object, args, callee);
+        }
         let Kind::Closure { code, env } = kind else {
             let id = match kind {
                 Kind::Native(id) => id,
@@ -1024,6 +1028,7 @@ impl Vm {
                 bound_args.extend_from_slice(args);
                 self.call_value(target, bound_this, &bound_args)
             }
+            Kind::Proxy { .. } => crate::proxy::call(self, object, this, args),
             _ => Err(self.throw_error(ErrorKind::Type, "value is not a function")),
         }
     }
@@ -1967,6 +1972,24 @@ impl Vm {
         };
         let kind = self.heap.object(object)?.kind;
         match kind {
+            Kind::Proxy { .. } => {
+                let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
+                let mut args = Vec::new();
+                args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+                for index in 0..argc {
+                    args.push(
+                        self.stack
+                            .get(window + 1 + index)
+                            .copied()
+                            .unwrap_or(Value::UNDEFINED),
+                    );
+                }
+                if construct {
+                    crate::proxy::construct(self, object, &args, function).map(Some)
+                } else {
+                    crate::proxy::call(self, object, this, &args).map(Some)
+                }
+            }
             Kind::Bound { data } => {
                 if construct {
                     return Err(

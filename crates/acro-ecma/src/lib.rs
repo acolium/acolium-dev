@@ -23,6 +23,7 @@ mod lexer;
 mod ops;
 mod parser;
 mod promise;
+mod proxy;
 mod regexp;
 mod regexp_builtins;
 mod string;

@@ -1,0 +1,368 @@
+//! Proxy objects. Each internal method of a proxy calls the matching trap of its handler, and when
+//! the handler has no such trap, does the same operation on the target. The object operations in
+//! `ops.rs` and the natives call these functions for a proxy. Invariant checks are not modeled yet.
+
+use crate::builtins::{
+    arg, array_of_values, descriptor_object, key_value, own_descriptor, to_property_descriptor,
+};
+use crate::heap::{Kind, NO_OBJECT};
+use crate::ops::{Key, PropertyDescriptor};
+use crate::value::{ObjRef, Value};
+use crate::vm::{ErrorKind, Vm, VmResult};
+
+/// The target and handler of a proxy. A revoked proxy has no handler, so it throws on use.
+fn parts(vm: &mut Vm, proxy: ObjRef) -> VmResult<(ObjRef, ObjRef)> {
+    match vm.heap.object(proxy)?.kind {
+        Kind::Proxy { target, handler } if handler != NO_OBJECT => {
+            Ok((ObjRef(target), ObjRef(handler)))
+        }
+        Kind::Proxy { .. } => Err(vm.throw_error(
+            ErrorKind::Type,
+            "Cannot perform operation on a revoked proxy",
+        )),
+        _ => Err(vm.throw_error(ErrorKind::Type, "value is not a proxy")),
+    }
+}
+
+/// The trap named `name` on `handler`, or `None` when the handler does not define one.
+fn trap(vm: &mut Vm, handler: ObjRef, name: &str) -> VmResult<Option<Value>> {
+    let atom = vm.heap.intern_str(name)?;
+    let method = vm.get_named_uncached(Value::object(handler), atom)?;
+    if method.is_nullish() {
+        return Ok(None);
+    }
+    if !vm.is_callable(method) {
+        return Err(vm.throw_error(ErrorKind::Type, "proxy trap is not a function"));
+    }
+    Ok(Some(method))
+}
+
+/// The proxy of `new Proxy(target, handler)`.
+pub(crate) fn constructor(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let (Some(target), Some(handler)) = (arg(args, 0).as_object(), arg(args, 1).as_object()) else {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Cannot create proxy with a non-object as target or handler",
+        ));
+    };
+    let kind = Kind::Proxy {
+        target: target.0,
+        handler: handler.0,
+    };
+    Ok(Value::object(vm.heap.alloc_object(Value::NULL, kind)?))
+}
+
+/// Proxy.revocable: the proxy and a function that revokes it.
+pub(crate) fn revocable(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let proxy = constructor(vm, args)?;
+    let revoke = vm.bound_native(crate::builtins::Native::ProxyRevoke, proxy, &[])?;
+    let result = vm
+        .heap
+        .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
+    let proxy_name = vm.heap.intern_str("proxy")?;
+    let revoke_name = vm.heap.intern_str("revoke")?;
+    vm.heap.add_property(result, proxy_name, proxy)?;
+    vm.heap.add_property(result, revoke_name, revoke)?;
+    Ok(Value::object(result))
+}
+
+/// The revocation function: the proxy loses its handler, and every later use throws.
+pub(crate) fn revoke(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    if let Some(proxy) = this.as_object() {
+        if let Kind::Proxy { target, .. } = vm.heap.object(proxy)?.kind {
+            vm.heap.object_mut(proxy)?.kind = Kind::Proxy {
+                target,
+                handler: NO_OBJECT,
+            };
+        }
+    }
+    Ok(Value::UNDEFINED)
+}
+
+/// [[Get]] with `receiver`.
+pub(crate) fn get(vm: &mut Vm, proxy: ObjRef, key: Key, receiver: Value) -> VmResult<Value> {
+    let (target, handler) = parts(vm, proxy)?;
+    match trap(vm, handler, "get")? {
+        Some(method) => {
+            let key = key_value(vm, key)?;
+            vm.call_value(
+                method,
+                Value::object(handler),
+                &[Value::object(target), key, receiver],
+            )
+        }
+        None => vm.get_by_key(Value::object(target), key),
+    }
+}
+
+/// [[Set]] with `receiver`. The result says whether the store took effect.
+pub(crate) fn set(
+    vm: &mut Vm,
+    proxy: ObjRef,
+    key: Key,
+    value: Value,
+    receiver: Value,
+) -> VmResult<bool> {
+    let (target, handler) = parts(vm, proxy)?;
+    match trap(vm, handler, "set")? {
+        Some(method) => {
+            let key = key_value(vm, key)?;
+            let result = vm.call_value(
+                method,
+                Value::object(handler),
+                &[Value::object(target), key, value, receiver],
+            )?;
+            vm.to_boolean(result)
+        }
+        None => vm.store_key(Value::object(target), key, value),
+    }
+}
+
+/// [[HasProperty]].
+pub(crate) fn has(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
+    let (target, handler) = parts(vm, proxy)?;
+    match trap(vm, handler, "has")? {
+        Some(method) => {
+            let key = key_value(vm, key)?;
+            let result = vm.call_value(
+                method,
+                Value::object(handler),
+                &[Value::object(target), key],
+            )?;
+            vm.to_boolean(result)
+        }
+        None => vm.has_in_chain(target, key),
+    }
+}
+
+/// [[Delete]].
+pub(crate) fn delete(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
+    let (target, handler) = parts(vm, proxy)?;
+    match trap(vm, handler, "deleteProperty")? {
+        Some(method) => {
+            let key = key_value(vm, key)?;
+            let result = vm.call_value(
+                method,
+                Value::object(handler),
+                &[Value::object(target), key],
+            )?;
+            vm.to_boolean(result)
+        }
+        None => match key {
+            Key::Atom(atom) => vm.delete_named(target, atom),
+            Key::Index(index) => {
+                vm.delete_property(Value::object(target), Value::number(f64::from(index)))
+            }
+            Key::Absent => Ok(true),
+        },
+    }
+}
+
+/// [[OwnPropertyKeys]]: the keys in the order the trap gives them.
+pub(crate) fn own_keys(vm: &mut Vm, proxy: ObjRef) -> VmResult<Vec<Key>> {
+    let (target, handler) = parts(vm, proxy)?;
+    let Some(method) = trap(vm, handler, "ownKeys")? else {
+        return Ok(vm
+            .own_property_keys(target)?
+            .into_iter()
+            .map(|(key, _)| key)
+            .collect());
+    };
+    let list = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
+    if list.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "proxy ownKeys did not return an object"));
+    }
+    let length = vm.get_by_key(list, Key::Atom(crate::heap::names::LENGTH))?;
+    let length = vm.coerce_number(length)?;
+    let mut keys = Vec::new();
+    let mut index = 0u32;
+    while f64::from(index) < length {
+        let element = vm.get_by_key(list, Key::Index(index))?;
+        if element.as_string().is_none() && element.as_symbol().is_none() {
+            return Err(vm.throw_error(ErrorKind::Type, "proxy ownKeys entry is not a key"));
+        }
+        keys.push(vm.property_key(element, true)?);
+        index += 1;
+    }
+    Ok(keys)
+}
+
+/// [[GetOwnProperty]], completed with the defaults of a complete descriptor.
+pub(crate) fn get_own_property(
+    vm: &mut Vm,
+    proxy: ObjRef,
+    key: Key,
+) -> VmResult<Option<PropertyDescriptor>> {
+    let (target, handler) = parts(vm, proxy)?;
+    let Some(method) = trap(vm, handler, "getOwnPropertyDescriptor")? else {
+        return own_descriptor(vm, target, key);
+    };
+    let key_value = key_value(vm, key)?;
+    let result = vm.call_value(
+        method,
+        Value::object(handler),
+        &[Value::object(target), key_value],
+    )?;
+    if result.is_undefined() {
+        return Ok(None);
+    }
+    if result.as_object().is_none() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "proxy getOwnPropertyDescriptor did not return an object",
+        ));
+    }
+    let mut desc = to_property_descriptor(vm, result)?;
+    if desc.get.is_none() && desc.set.is_none() {
+        desc.value.get_or_insert(Value::UNDEFINED);
+        desc.writable.get_or_insert(false);
+    } else {
+        desc.get.get_or_insert(Value::UNDEFINED);
+        desc.set.get_or_insert(Value::UNDEFINED);
+    }
+    desc.enumerable.get_or_insert(false);
+    desc.configurable.get_or_insert(false);
+    Ok(Some(desc))
+}
+
+/// [[DefineOwnProperty]].
+pub(crate) fn define_property(
+    vm: &mut Vm,
+    proxy: ObjRef,
+    key: Key,
+    desc: PropertyDescriptor,
+) -> VmResult<bool> {
+    let (target, handler) = parts(vm, proxy)?;
+    match trap(vm, handler, "defineProperty")? {
+        Some(method) => {
+            let key = key_value(vm, key)?;
+            let descriptor = descriptor_object(vm, desc)?;
+            let result = vm.call_value(
+                method,
+                Value::object(handler),
+                &[Value::object(target), key, descriptor],
+            )?;
+            vm.to_boolean(result)
+        }
+        None => vm.define_property(target, key, desc),
+    }
+}
+
+/// [[GetPrototypeOf]].
+pub(crate) fn get_prototype(vm: &mut Vm, proxy: ObjRef) -> VmResult<Value> {
+    let (target, handler) = parts(vm, proxy)?;
+    let Some(method) = trap(vm, handler, "getPrototypeOf")? else {
+        return Ok(vm.heap.object(target)?.proto);
+    };
+    let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
+    if result.as_object().is_none() && !result.is_null() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "proxy getPrototypeOf did not return an object or null",
+        ));
+    }
+    Ok(result)
+}
+
+/// [[SetPrototypeOf]]. A non-extensible target keeps its prototype, and a cycle is refused.
+pub(crate) fn set_prototype(vm: &mut Vm, proxy: ObjRef, proto: Value) -> VmResult<bool> {
+    let (target, handler) = parts(vm, proxy)?;
+    match trap(vm, handler, "setPrototypeOf")? {
+        Some(method) => {
+            let result = vm.call_value(
+                method,
+                Value::object(handler),
+                &[Value::object(target), proto],
+            )?;
+            vm.to_boolean(result)
+        }
+        None => {
+            let record = *vm.heap.object(target)?;
+            if record.proto == proto {
+                return Ok(true);
+            }
+            if record.non_extensible {
+                return Ok(false);
+            }
+            let mut current = proto.as_object();
+            while let Some(handle) = current {
+                if handle == target {
+                    return Ok(false);
+                }
+                current = vm.heap.object(handle)?.proto.as_object();
+            }
+            vm.heap.object_mut(target)?.proto = proto;
+            Ok(true)
+        }
+    }
+}
+
+/// [[IsExtensible]].
+pub(crate) fn is_extensible(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
+    let (target, handler) = parts(vm, proxy)?;
+    match trap(vm, handler, "isExtensible")? {
+        Some(method) => {
+            let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
+            vm.to_boolean(result)
+        }
+        None => Ok(!vm.heap.object(target)?.non_extensible),
+    }
+}
+
+/// [[PreventExtensions]].
+pub(crate) fn prevent_extensions(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
+    let (target, handler) = parts(vm, proxy)?;
+    match trap(vm, handler, "preventExtensions")? {
+        Some(method) => {
+            let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
+            vm.to_boolean(result)
+        }
+        None => {
+            vm.heap.object_mut(target)?.non_extensible = true;
+            Ok(true)
+        }
+    }
+}
+
+/// [[Call]] of a proxy whose target is callable.
+pub(crate) fn call(vm: &mut Vm, proxy: ObjRef, this: Value, args: &[Value]) -> VmResult<Value> {
+    let (target, handler) = parts(vm, proxy)?;
+    match trap(vm, handler, "apply")? {
+        Some(method) => {
+            let list = array_of_values(vm, args)?;
+            vm.call_value(
+                method,
+                Value::object(handler),
+                &[Value::object(target), this, list],
+            )
+        }
+        None => vm.call_value(Value::object(target), this, args),
+    }
+}
+
+/// [[Construct]] of a proxy whose target is a constructor.
+pub(crate) fn construct(
+    vm: &mut Vm,
+    proxy: ObjRef,
+    args: &[Value],
+    new_target: Value,
+) -> VmResult<Value> {
+    let (target, handler) = parts(vm, proxy)?;
+    match trap(vm, handler, "construct")? {
+        Some(method) => {
+            let list = array_of_values(vm, args)?;
+            let result = vm.call_value(
+                method,
+                Value::object(handler),
+                &[Value::object(target), list, new_target],
+            )?;
+            if result.as_object().is_none() {
+                return Err(
+                    vm.throw_error(ErrorKind::Type, "proxy construct did not return an object")
+                );
+            }
+            Ok(result)
+        }
+        None => vm.construct_value(Value::object(target), args),
+    }
+}

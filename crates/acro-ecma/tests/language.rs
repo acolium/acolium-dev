@@ -3537,6 +3537,53 @@ fn strict_deletes_throw_and_index_stores_reach_inherited_setters() {
 }
 
 #[test]
+fn proxies_forward_to_their_handler_traps() {
+    assert_eq!(
+        text("new Proxy({ a: 1 }, { get(t, k) { return k === 'a' ? 42 : t[k]; } }).a"),
+        "42"
+    );
+    assert_eq!(
+        text("String('zzq' in new Proxy({}, { has(t, k) { return k === 'zzq'; } }))"),
+        "true"
+    );
+    assert_eq!(
+        text(
+            "String(Reflect.deleteProperty(new Proxy({}, { deleteProperty() { return false; } }), 'qqx'))"
+        ),
+        "false"
+    );
+    assert_eq!(
+        text(
+            "var log = []; var q = new Proxy({}, { set(t, k, v) { log.push(k); t[k] = v; return true; } }); q.z = 3; log.join(',') + ':' + q.z"
+        ),
+        "z:3"
+    );
+    assert_eq!(
+        text("Object.keys(new Proxy({ x: 1, y: 2 }, {})).join(',')"),
+        "x,y"
+    );
+    assert_eq!(text("String(Array.isArray(new Proxy([], {})))"), "true");
+    assert_eq!(
+        text(
+            "String(new Proxy(function () { return 7; }, { apply(t, th, args) { return 9; } })())"
+        ),
+        "9"
+    );
+    assert_eq!(
+        text(
+            "var seen; var p = new Proxy({}, { get(t, k) { seen = k; return 1; } }); var key = 'ab' + 'cd'; String(p[key]) + ':' + seen"
+        ),
+        "1:abcd"
+    );
+    assert_eq!(
+        text(
+            "var r = Proxy.revocable({}, {}); r.revoke(); try { r.proxy.x; 'no' } catch (e) { e.name }"
+        ),
+        "TypeError"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

@@ -377,6 +377,11 @@ pub enum Kind {
         low: u32,
         high: u32,
     },
+    /// A Proxy. `handler` is `NO_OBJECT` once the proxy is revoked.
+    Proxy {
+        target: u32,
+        handler: u32,
+    },
 }
 
 impl Kind {

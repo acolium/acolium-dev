@@ -134,6 +134,7 @@ test/built-ins/Array/fromAsync/sync-iterable-with-thenable-awaits-once.js
 test/built-ins/Array/fromAsync/sync-iterable-with-thenable-sync-mapped-awaits-once.js
 test/built-ins/Array/fromAsync/sync-iterable-with-thenable-sync-mapped-callback-err.js
 test/built-ins/Array/fromAsync/sync-iterable-with-thenable-then-method-err.js
+test/built-ins/Array/fromAsync/this-constructor-operations.js
 test/built-ins/Array/fromAsync/this-constructor-with-bad-length-setter.js
 test/built-ins/Array/fromAsync/this-constructor-with-readonly-elements.js
 test/built-ins/Array/fromAsync/this-constructor-with-readonly-length.js
@@ -171,6 +172,8 @@ test/built-ins/Array/isArray/15.4.3.2-2-3.js
 test/built-ins/Array/isArray/descriptor.js
 test/built-ins/Array/isArray/name.js
 test/built-ins/Array/isArray/not-a-constructor.js
+test/built-ins/Array/isArray/proxy-revoked.js
+test/built-ins/Array/isArray/proxy.js
 test/built-ins/Array/length.js
 test/built-ins/Array/length/15.4.5.1-3.d-1.js
 test/built-ins/Array/length/15.4.5.1-3.d-2.js
@@ -208,6 +211,7 @@ test/built-ins/Array/of/of.js
 test/built-ins/Array/of/return-a-custom-instance.js
 test/built-ins/Array/of/return-a-new-array-object.js
 test/built-ins/Array/of/return-abrupt-from-contructor.js
+test/built-ins/Array/of/return-abrupt-from-data-property-using-proxy.js
 test/built-ins/Array/of/return-abrupt-from-data-property.js
 test/built-ins/Array/prop-desc.js
 test/built-ins/Array/property-cast-boolean-primitive.js
@@ -264,10 +268,13 @@ test/built-ins/Array/prototype/concat/S15.4.4.4_A2_T2.js
 test/built-ins/Array/prototype/concat/S15.4.4.4_A3_T1.js
 test/built-ins/Array/prototype/concat/S15.4.4.4_A3_T2.js
 test/built-ins/Array/prototype/concat/S15.4.4.4_A3_T3.js
+test/built-ins/Array/prototype/concat/arg-length-exceeding-integer-limit.js
 test/built-ins/Array/prototype/concat/call-with-boolean.js
 test/built-ins/Array/prototype/concat/create-ctor-non-object.js
 test/built-ins/Array/prototype/concat/create-ctor-poisoned.js
 test/built-ins/Array/prototype/concat/create-non-array.js
+test/built-ins/Array/prototype/concat/create-proxy.js
+test/built-ins/Array/prototype/concat/create-revoked-proxy.js
 test/built-ins/Array/prototype/concat/create-species-abrupt.js
 test/built-ins/Array/prototype/concat/create-species-non-ctor.js
 test/built-ins/Array/prototype/concat/create-species-non-extensible-spreadable.js
@@ -282,6 +289,9 @@ test/built-ins/Array/prototype/concat/create-species-with-non-writable-property.
 test/built-ins/Array/prototype/concat/create-species.js
 test/built-ins/Array/prototype/concat/is-concat-spreadable-get-err.js
 test/built-ins/Array/prototype/concat/is-concat-spreadable-get-order.js
+test/built-ins/Array/prototype/concat/is-concat-spreadable-is-array-proxy-revoked.js
+test/built-ins/Array/prototype/concat/is-concat-spreadable-proxy-revoked.js
+test/built-ins/Array/prototype/concat/is-concat-spreadable-proxy.js
 test/built-ins/Array/prototype/concat/is-concat-spreadable-val-falsey.js
 test/built-ins/Array/prototype/concat/is-concat-spreadable-val-truthy.js
 test/built-ins/Array/prototype/concat/is-concat-spreadable-val-undefined.js
@@ -311,10 +321,12 @@ test/built-ins/Array/prototype/copyWithin/non-negative-target-and-start.js
 test/built-ins/Array/prototype/copyWithin/non-negative-target-start-and-end.js
 test/built-ins/Array/prototype/copyWithin/not-a-constructor.js
 test/built-ins/Array/prototype/copyWithin/prop-desc.js
+test/built-ins/Array/prototype/copyWithin/return-abrupt-from-delete-proxy-target.js
 test/built-ins/Array/prototype/copyWithin/return-abrupt-from-delete-target.js
 test/built-ins/Array/prototype/copyWithin/return-abrupt-from-end-as-symbol.js
 test/built-ins/Array/prototype/copyWithin/return-abrupt-from-end.js
 test/built-ins/Array/prototype/copyWithin/return-abrupt-from-get-start-value.js
+test/built-ins/Array/prototype/copyWithin/return-abrupt-from-has-start.js
 test/built-ins/Array/prototype/copyWithin/return-abrupt-from-set-target-value.js
 test/built-ins/Array/prototype/copyWithin/return-abrupt-from-start-as-symbol.js
 test/built-ins/Array/prototype/copyWithin/return-abrupt-from-start.js
@@ -786,6 +798,8 @@ test/built-ins/Array/prototype/filter/call-with-boolean.js
 test/built-ins/Array/prototype/filter/create-ctor-non-object.js
 test/built-ins/Array/prototype/filter/create-ctor-poisoned.js
 test/built-ins/Array/prototype/filter/create-non-array.js
+test/built-ins/Array/prototype/filter/create-proxy.js
+test/built-ins/Array/prototype/filter/create-revoked-proxy.js
 test/built-ins/Array/prototype/filter/create-species-abrupt.js
 test/built-ins/Array/prototype/filter/create-species-non-ctor.js
 test/built-ins/Array/prototype/filter/create-species-null.js
@@ -1102,6 +1116,7 @@ test/built-ins/Array/prototype/includes/call-with-boolean.js
 test/built-ins/Array/prototype/includes/fromIndex-equal-or-greater-length-returns-false.js
 test/built-ins/Array/prototype/includes/fromIndex-infinity.js
 test/built-ins/Array/prototype/includes/fromIndex-minus-zero.js
+test/built-ins/Array/prototype/includes/get-prop.js
 test/built-ins/Array/prototype/includes/length-boundaries.js
 test/built-ins/Array/prototype/includes/length-zero-returns-false.js
 test/built-ins/Array/prototype/includes/length.js
@@ -1306,6 +1321,7 @@ test/built-ins/Array/prototype/indexOf/15.4.4.14-9-b-ii-9.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-9-b-iii-1.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-9-b-iii-2.js
 test/built-ins/Array/prototype/indexOf/call-with-boolean.js
+test/built-ins/Array/prototype/indexOf/calls-only-has-on-prototype-after-length-zeroed.js
 test/built-ins/Array/prototype/indexOf/fromindex-zero-conversion.js
 test/built-ins/Array/prototype/indexOf/length-zero-returns-minus-one.js
 test/built-ins/Array/prototype/indexOf/length.js
@@ -1523,6 +1539,7 @@ test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-8-b-iii-1.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-8-b-iii-2.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-9-2.js
 test/built-ins/Array/prototype/lastIndexOf/call-with-boolean.js
+test/built-ins/Array/prototype/lastIndexOf/calls-only-has-on-prototype-after-length-zeroed.js
 test/built-ins/Array/prototype/lastIndexOf/fromindex-zero-conversion.js
 test/built-ins/Array/prototype/lastIndexOf/length-zero-returns-minus-one.js
 test/built-ins/Array/prototype/lastIndexOf/length.js
@@ -1724,10 +1741,13 @@ test/built-ins/Array/prototype/map/create-ctor-non-object.js
 test/built-ins/Array/prototype/map/create-ctor-poisoned.js
 test/built-ins/Array/prototype/map/create-non-array-invalid-len.js
 test/built-ins/Array/prototype/map/create-non-array.js
+test/built-ins/Array/prototype/map/create-proxy.js
+test/built-ins/Array/prototype/map/create-revoked-proxy.js
 test/built-ins/Array/prototype/map/create-species-abrupt.js
 test/built-ins/Array/prototype/map/create-species-non-ctor.js
 test/built-ins/Array/prototype/map/create-species-null.js
 test/built-ins/Array/prototype/map/create-species-poisoned.js
+test/built-ins/Array/prototype/map/create-species-undef-invalid-len.js
 test/built-ins/Array/prototype/map/create-species-undef.js
 test/built-ins/Array/prototype/map/create-species.js
 test/built-ins/Array/prototype/map/length.js
@@ -2369,6 +2389,9 @@ test/built-ins/Array/prototype/slice/create-ctor-non-object.js
 test/built-ins/Array/prototype/slice/create-ctor-poisoned.js
 test/built-ins/Array/prototype/slice/create-non-array-invalid-len.js
 test/built-ins/Array/prototype/slice/create-non-array.js
+test/built-ins/Array/prototype/slice/create-proxied-array-invalid-len.js
+test/built-ins/Array/prototype/slice/create-proxy.js
+test/built-ins/Array/prototype/slice/create-revoked-proxy.js
 test/built-ins/Array/prototype/slice/create-species-abrupt.js
 test/built-ins/Array/prototype/slice/create-species-neg-zero.js
 test/built-ins/Array/prototype/slice/create-species-non-ctor.js
@@ -2696,11 +2719,14 @@ test/built-ins/Array/prototype/splice/create-ctor-non-object.js
 test/built-ins/Array/prototype/splice/create-ctor-poisoned.js
 test/built-ins/Array/prototype/splice/create-non-array-invalid-len.js
 test/built-ins/Array/prototype/splice/create-non-array.js
+test/built-ins/Array/prototype/splice/create-proxy.js
+test/built-ins/Array/prototype/splice/create-revoked-proxy.js
 test/built-ins/Array/prototype/splice/create-species-abrupt.js
 test/built-ins/Array/prototype/splice/create-species-neg-zero.js
 test/built-ins/Array/prototype/splice/create-species-non-ctor.js
 test/built-ins/Array/prototype/splice/create-species-null.js
 test/built-ins/Array/prototype/splice/create-species-poisoned.js
+test/built-ins/Array/prototype/splice/create-species-undef-invalid-len.js
 test/built-ins/Array/prototype/splice/create-species-undef.js
 test/built-ins/Array/prototype/splice/create-species.js
 test/built-ins/Array/prototype/splice/length.js
@@ -3295,6 +3321,8 @@ test/built-ins/Object/assign/name.js
 test/built-ins/Object/assign/not-a-constructor.js
 test/built-ins/Object/assign/source-get-attr-error.js
 test/built-ins/Object/assign/source-non-enum.js
+test/built-ins/Object/assign/source-own-prop-error.js
+test/built-ins/Object/assign/source-own-prop-keys-error.js
 test/built-ins/Object/assign/strings-and-symbol-order.js
 test/built-ins/Object/assign/target-Array.js
 test/built-ins/Object/assign/target-is-frozen-accessor-property-set-succeeds.js
@@ -5772,6 +5800,7 @@ test/built-ins/Object/getOwnPropertyDescriptors/not-a-constructor.js
 test/built-ins/Object/getOwnPropertyDescriptors/primitive-booleans.js
 test/built-ins/Object/getOwnPropertyDescriptors/primitive-numbers.js
 test/built-ins/Object/getOwnPropertyDescriptors/primitive-symbols.js
+test/built-ins/Object/getOwnPropertyDescriptors/proxy-undefined-descriptor.js
 test/built-ins/Object/getOwnPropertyDescriptors/tamper-with-object-keys.js
 test/built-ins/Object/getOwnPropertyNames/15.2.3.4-0-1.js
 test/built-ins/Object/getOwnPropertyNames/15.2.3.4-0-2.js
@@ -6139,6 +6168,7 @@ test/built-ins/Object/keys/name.js
 test/built-ins/Object/keys/not-a-constructor.js
 test/built-ins/Object/keys/order-after-define-property-with-function.js
 test/built-ins/Object/keys/order-after-define-property.js
+test/built-ins/Object/keys/proxy-non-enumerable-prop-invariant-3.js
 test/built-ins/Object/keys/return-order.js
 test/built-ins/Object/preventExtensions/15.2.3.10-0-1.js
 test/built-ins/Object/preventExtensions/15.2.3.10-0-2.js
@@ -6174,10 +6204,12 @@ test/built-ins/Object/preventExtensions/15.2.3.10-3-6.js
 test/built-ins/Object/preventExtensions/15.2.3.10-3-7.js
 test/built-ins/Object/preventExtensions/15.2.3.10-3-8.js
 test/built-ins/Object/preventExtensions/15.2.3.10-3-9.js
+test/built-ins/Object/preventExtensions/abrupt-completion.js
 test/built-ins/Object/preventExtensions/name.js
 test/built-ins/Object/preventExtensions/not-a-constructor.js
 test/built-ins/Object/preventExtensions/symbol-object-contains-symbol-properties-non-strict.js
 test/built-ins/Object/preventExtensions/symbol-object-contains-symbol-properties-strict.js
+test/built-ins/Object/preventExtensions/throws-when-false.js
 test/built-ins/Object/prop-desc.js
 test/built-ins/Object/property-order.js
 test/built-ins/Object/prototype/15.2.3.1.js
@@ -6189,6 +6221,7 @@ test/built-ins/Object/prototype/S15.2.4_A1_T2.js
 test/built-ins/Object/prototype/S15.2.4_A2.js
 test/built-ins/Object/prototype/S15.2.4_A3.js
 test/built-ins/Object/prototype/S15.2.4_A4.js
+test/built-ins/Object/prototype/__defineGetter__/define-abrupt.js
 test/built-ins/Object/prototype/__defineGetter__/define-existing.js
 test/built-ins/Object/prototype/__defineGetter__/define-new.js
 test/built-ins/Object/prototype/__defineGetter__/define-non-configurable.js
@@ -6199,6 +6232,7 @@ test/built-ins/Object/prototype/__defineGetter__/length.js
 test/built-ins/Object/prototype/__defineGetter__/name.js
 test/built-ins/Object/prototype/__defineGetter__/prop-desc.js
 test/built-ins/Object/prototype/__defineGetter__/this-non-obj.js
+test/built-ins/Object/prototype/__defineSetter__/define-abrupt.js
 test/built-ins/Object/prototype/__defineSetter__/define-existing.js
 test/built-ins/Object/prototype/__defineSetter__/define-new.js
 test/built-ins/Object/prototype/__defineSetter__/define-non-configurable.js
@@ -6215,9 +6249,11 @@ test/built-ins/Object/prototype/__lookupGetter__/lookup-not-found.js
 test/built-ins/Object/prototype/__lookupGetter__/lookup-own-acsr-w-getter.js
 test/built-ins/Object/prototype/__lookupGetter__/lookup-own-acsr-wo-getter.js
 test/built-ins/Object/prototype/__lookupGetter__/lookup-own-data.js
+test/built-ins/Object/prototype/__lookupGetter__/lookup-own-get-err.js
 test/built-ins/Object/prototype/__lookupGetter__/lookup-proto-acsr-w-getter.js
 test/built-ins/Object/prototype/__lookupGetter__/lookup-proto-acsr-wo-getter.js
 test/built-ins/Object/prototype/__lookupGetter__/lookup-proto-data.js
+test/built-ins/Object/prototype/__lookupGetter__/lookup-proto-get-err.js
 test/built-ins/Object/prototype/__lookupGetter__/name.js
 test/built-ins/Object/prototype/__lookupGetter__/prop-desc.js
 test/built-ins/Object/prototype/__lookupGetter__/this-non-obj.js
@@ -6227,9 +6263,11 @@ test/built-ins/Object/prototype/__lookupSetter__/lookup-not-found.js
 test/built-ins/Object/prototype/__lookupSetter__/lookup-own-acsr-w-setter.js
 test/built-ins/Object/prototype/__lookupSetter__/lookup-own-acsr-wo-setter.js
 test/built-ins/Object/prototype/__lookupSetter__/lookup-own-data.js
+test/built-ins/Object/prototype/__lookupSetter__/lookup-own-get-err.js
 test/built-ins/Object/prototype/__lookupSetter__/lookup-proto-acsr-w-setter.js
 test/built-ins/Object/prototype/__lookupSetter__/lookup-proto-acsr-wo-setter.js
 test/built-ins/Object/prototype/__lookupSetter__/lookup-proto-data.js
+test/built-ins/Object/prototype/__lookupSetter__/lookup-proto-get-err.js
 test/built-ins/Object/prototype/__lookupSetter__/name.js
 test/built-ins/Object/prototype/__lookupSetter__/prop-desc.js
 test/built-ins/Object/prototype/__lookupSetter__/this-non-obj.js
@@ -6237,6 +6275,7 @@ test/built-ins/Object/prototype/__proto__/get-fn-name.js
 test/built-ins/Object/prototype/__proto__/get-ordinary-obj.js
 test/built-ins/Object/prototype/__proto__/get-to-obj-abrupt.js
 test/built-ins/Object/prototype/__proto__/prop-desc.js
+test/built-ins/Object/prototype/__proto__/set-cycle-shadowed.js
 test/built-ins/Object/prototype/__proto__/set-cycle.js
 test/built-ins/Object/prototype/__proto__/set-fn-name.js
 test/built-ins/Object/prototype/__proto__/set-immutable.js
@@ -6371,6 +6410,7 @@ test/built-ins/Object/prototype/toString/name.js
 test/built-ins/Object/prototype/toString/no-prototype-property.js
 test/built-ins/Object/prototype/toString/not-a-constructor.js
 test/built-ins/Object/prototype/toString/prop-desc.js
+test/built-ins/Object/prototype/toString/proxy-revoked.js
 test/built-ins/Object/prototype/toString/symbol-tag-non-str-builtin.js
 test/built-ins/Object/prototype/toString/symbol-tag-non-str.js
 test/built-ins/Object/prototype/toString/symbol-tag-override-instances.js
@@ -6454,6 +6494,7 @@ test/built-ins/Object/seal/seal-null.js
 test/built-ins/Object/seal/seal-number.js
 test/built-ins/Object/seal/seal-object.js
 test/built-ins/Object/seal/seal-promise.js
+test/built-ins/Object/seal/seal-proxy.js
 test/built-ins/Object/seal/seal-rangeerror.js
 test/built-ins/Object/seal/seal-referenceerror.js
 test/built-ins/Object/seal/seal-regexp.js
@@ -6472,6 +6513,7 @@ test/built-ins/Object/setPrototypeOf/o-not-obj-coercible.js
 test/built-ins/Object/setPrototypeOf/o-not-obj.js
 test/built-ins/Object/setPrototypeOf/property-descriptor.js
 test/built-ins/Object/setPrototypeOf/proto-not-obj.js
+test/built-ins/Object/setPrototypeOf/set-error.js
 test/built-ins/Object/setPrototypeOf/set-failure-cycle.js
 test/built-ins/Object/setPrototypeOf/set-failure-non-extensible.js
 test/built-ins/Object/setPrototypeOf/success.js
@@ -6484,6 +6526,7 @@ test/built-ins/Object/values/function-property-descriptor.js
 test/built-ins/Object/values/getter-adding-key.js
 test/built-ins/Object/values/inherited-properties-omitted.js
 test/built-ins/Object/values/not-a-constructor.js
+test/built-ins/Object/values/order-after-define-property.js
 test/built-ins/Object/values/primitive-booleans.js
 test/built-ins/Object/values/primitive-numbers.js
 test/built-ins/Object/values/primitive-symbols.js
