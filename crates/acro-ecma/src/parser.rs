@@ -9,7 +9,7 @@ use std::rc::Rc;
 use crate::ast::{
     BinOp, Binding, CallExpr, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr,
     ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode, LogicOp, Name, Pattern, Pos, PropKey,
-    RegExpLiteral, Stmt, SwitchCase, SwitchStmt, TemplateLiteral, TryStmt, UnaryOp,
+    RegExpLiteral, Stmt, SuperCall, SwitchCase, SwitchStmt, TemplateLiteral, TryStmt, UnaryOp,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, Tok, Token};
@@ -76,6 +76,24 @@ pub struct Parser<'a> {
     loop_depth: u32,
     switch_depth: u32,
     labels: Vec<Name>,
+    /// The non-arrow function being parsed, which decides the `super` forms it may use.
+    home: FnContext,
+}
+
+/// The function context that decides which `super` forms and `new.target` are allowed. Arrow
+/// functions keep the context of the function they appear in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FnContext {
+    /// Top-level code: `new.target` and `super` are early errors.
+    TopLevel,
+    /// An ordinary function: `new.target` is allowed, `super` is an early error.
+    Ordinary,
+    /// An object literal method. It needs a home object, which is not supported yet.
+    ObjectMethod,
+    /// A class method or base constructor: `super.name` is allowed.
+    Method,
+    /// A derived class constructor: `super(...)` is allowed as well.
+    DerivedConstructor,
 }
 
 type PResult<T> = Result<T, SourceError>;
@@ -221,6 +239,7 @@ impl<'a> Parser<'a> {
             loop_depth: 0,
             switch_depth: 0,
             labels: Vec::new(),
+            home: FnContext::TopLevel,
         };
         parser.fill(1);
         parser
@@ -780,14 +799,14 @@ impl<'a> Parser<'a> {
                 let expr = self.expression(false)?;
                 if self.at_kw(Kw::In) {
                     if !is_assignment_target(&expr) {
-                        return Err(self.syntax("invalid for-in target"));
+                        return Err(self.invalid_target(&expr, "invalid for-in target"));
                     }
                     self.advance();
                     return self.for_in_rest(ForInTarget::Target(expr), false);
                 }
                 if self.at(&Tok::Ident("of".into())) {
                     if !is_assignment_target(&expr) {
-                        return Err(self.syntax("invalid for-of target"));
+                        return Err(self.invalid_target(&expr, "invalid for-of target"));
                     }
                     self.advance();
                     return self.for_in_rest(ForInTarget::Target(expr), true);
@@ -885,6 +904,20 @@ impl<'a> Parser<'a> {
         self.loop_depth = saved.1;
         self.switch_depth = saved.2;
         self.labels = saved.3;
+        body
+    }
+
+    /// The body of a non-arrow function, which sets the context its `super` and `new.target`
+    /// uses are checked against.
+    fn function_body_in(
+        &mut self,
+        context: FnContext,
+        generator: bool,
+        is_async: bool,
+    ) -> PResult<Vec<Stmt>> {
+        let saved = core::mem::replace(&mut self.home, context);
+        let body = self.function_body(generator, is_async);
+        self.home = saved;
         body
     }
 
@@ -1033,7 +1066,10 @@ impl<'a> Parser<'a> {
             rest,
             patterns,
         } = self.parameters()?;
-        let body = with_parameter_bindings(patterns, self.function_body(generator, is_async)?);
+        let body = with_parameter_bindings(
+            patterns,
+            self.function_body_in(FnContext::Ordinary, generator, is_async)?,
+        );
         Ok(Rc::new(FunctionNode {
             self_binding: expression && name.is_some(),
             name,
@@ -1206,6 +1242,9 @@ impl<'a> Parser<'a> {
                     if matches!(target, Expr::Array(_) | Expr::Object(_)) && op.is_none() {
                         return Err(self.unsupported("destructuring assignment"));
                     }
+                    if matches!(target, Expr::SuperMember(..)) {
+                        return Err(self.unsupported("assignment to a super property"));
+                    }
                     return Err(self.syntax("invalid assignment target"));
                 }
                 self.advance();
@@ -1331,7 +1370,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 let target = self.unary()?;
                 if !is_assignment_target(&target) {
-                    return Err(self.syntax("invalid update target"));
+                    return Err(self.invalid_target(&target, "invalid update target"));
                 }
                 return Ok(Expr::Update {
                     increment,
@@ -1344,6 +1383,9 @@ impl<'a> Parser<'a> {
         if let Some(op) = op {
             self.advance();
             let operand = self.unary()?;
+            if op == UnaryOp::Delete && matches!(operand, Expr::SuperMember(..)) {
+                return Err(self.unsupported("delete of a super property"));
+            }
             if self.at_punct(P::StarStar) {
                 return Err(self.syntax("unary operand of '**' must be parenthesized"));
             }
@@ -1354,7 +1396,7 @@ impl<'a> Parser<'a> {
             && !self.current().newline_before
         {
             if !is_assignment_target(&expr) {
-                return Err(self.syntax("invalid update target"));
+                return Err(self.invalid_target(&expr, "invalid update target"));
             }
             let increment = self.at_punct(P::PlusPlus);
             self.advance();
@@ -1388,19 +1430,27 @@ impl<'a> Parser<'a> {
         let mut expr = if self.at_kw(Kw::New) {
             let pos = self.pos();
             self.advance();
-            if self.at_punct(P::Dot) {
-                return Err(self.unsupported("new.target"));
-            }
-            self.enter()?;
-            let callee = self.member_only();
-            self.leave();
-            let callee = callee?;
-            let args = if self.at_punct(P::LParen) {
-                self.arguments()?
+            if self.eat_punct(P::Dot) {
+                let name = self.property_name()?;
+                if &*name != "target" {
+                    return Err(self.syntax("expected 'new.target'"));
+                }
+                if self.home == FnContext::TopLevel {
+                    return Err(self.syntax("'new.target' is only valid in a function"));
+                }
+                Expr::NewTarget(pos)
             } else {
-                Vec::new()
-            };
-            Expr::New(Box::new(CallExpr { callee, args, pos }))
+                self.enter()?;
+                let callee = self.member_only();
+                self.leave();
+                let callee = callee?;
+                let args = if self.at_punct(P::LParen) {
+                    self.arguments()?
+                } else {
+                    Vec::new()
+                };
+                Expr::New(Box::new(CallExpr { callee, args, pos }))
+            }
         } else {
             self.primary()?
         };
@@ -1466,6 +1516,48 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// The error for a target that cannot be assigned, updated or iterated into. A `super`
+    /// property is a valid target, which is not supported yet.
+    fn invalid_target(&self, target: &Expr, message: &'static str) -> SourceError {
+        if matches!(target, Expr::SuperMember(..)) {
+            return self.unsupported("assignment or update of a super property");
+        }
+        self.syntax(message)
+    }
+
+    /// `super(...)`, `super.name` or `super[key]`, which the function context must allow.
+    fn super_reference(&mut self) -> PResult<Expr> {
+        let pos = self.pos();
+        self.advance();
+        if self.at_punct(P::LParen) {
+            if self.home != FnContext::DerivedConstructor {
+                return Err(self.syntax("'super()' is only valid in a derived class constructor"));
+            }
+            let args = self.arguments()?;
+            return Ok(Expr::SuperCall(Box::new(SuperCall { args, pos })));
+        }
+        match self.home {
+            FnContext::TopLevel | FnContext::Ordinary => {
+                return Err(self.syntax("'super' is only valid in a method"));
+            }
+            FnContext::ObjectMethod => {
+                return Err(self.unsupported("super in object literal methods"));
+            }
+            FnContext::Method | FnContext::DerivedConstructor => {}
+        }
+        if self.eat_punct(P::Dot) {
+            let name = self.property_name()?;
+            let key = Expr::Str(name.encode_utf16().collect::<Vec<u16>>().into());
+            return Ok(Expr::SuperMember(Box::new(key), pos));
+        }
+        if self.eat_punct(P::LBracket) {
+            let key = self.expression(true)?;
+            self.expect_punct(P::RBracket, "expected ']'")?;
+            return Ok(Expr::SuperMember(Box::new(key), pos));
+        }
+        Err(self.syntax("'super' must be followed by an argument list or a member"))
+    }
+
     fn primary(&mut self) -> PResult<Expr> {
         let pos = self.pos();
         let tok = self.current().tok.clone();
@@ -1510,7 +1602,7 @@ impl<'a> Parser<'a> {
             }
             Tok::Keyword(Kw::Function) => Ok(Expr::Function(self.function(true, false)?)),
             Tok::Keyword(Kw::Class) => self.class_expression(),
-            Tok::Keyword(Kw::Super) => Err(self.unsupported("super")),
+            Tok::Keyword(Kw::Super) => self.super_reference(),
             Tok::Keyword(Kw::Import) => Err(self.unsupported("modules")),
             Tok::Punct(P::LParen) => {
                 self.advance();
@@ -1605,19 +1697,24 @@ impl<'a> Parser<'a> {
         Ok(Expr::Class(Box::new(self.class_tail(name)?)))
     }
 
-    /// A class body after its name. Heritage and fields are not supported yet.
+    /// A class body after its name: the optional heritage, then the members. Fields are not
+    /// supported yet.
     fn class_tail(&mut self, name: Option<Name>) -> PResult<ClassNode> {
         let pos = self.pos();
-        if self.at_kw(Kw::Extends) {
-            return Err(self.unsupported("class heritage"));
-        }
+        let heritage = if self.at_kw(Kw::Extends) {
+            self.advance();
+            Some(Box::new(self.call_member()?))
+        } else {
+            None
+        };
+        let derived = heritage.is_some();
         self.expect_punct(P::LBrace, "expected '{'")?;
         let mut members = Vec::new();
         while !self.eat_punct(P::RBrace) {
             if self.eat_punct(P::Semicolon) {
                 continue;
             }
-            members.push(self.class_member()?);
+            members.push(self.class_member(derived)?);
         }
         let constructors = members
             .iter()
@@ -1627,6 +1724,17 @@ impl<'a> Parser<'a> {
             return Err(self.syntax("a class may have only one constructor"));
         }
         if constructors == 0 {
+            // A derived class without a constructor passes all of its arguments to the parent.
+            let (rest, body) = if derived {
+                let args: Name = Rc::from("args");
+                let forward = Expr::SuperCall(Box::new(SuperCall {
+                    args: vec![Expr::Spread(Box::new(Expr::Ident(Rc::clone(&args), pos)))],
+                    pos,
+                }));
+                (Some((args, pos)), vec![Stmt::Expr(forward)])
+            } else {
+                (None, Vec::new())
+            };
             members.push(ClassMember {
                 is_static: false,
                 kind: ClassMemberKind::Constructor,
@@ -1635,8 +1743,8 @@ impl<'a> Parser<'a> {
                     name: None,
                     params: Vec::new(),
                     defaults: Vec::new(),
-                    rest: None,
-                    body: Vec::new(),
+                    rest,
+                    body,
                     is_arrow: false,
                     is_generator: false,
                     is_async: false,
@@ -1657,11 +1765,11 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        Ok(ClassNode { members })
+        Ok(ClassNode { heritage, members })
     }
 
     /// One class member: a method, an accessor, or the constructor.
-    fn class_member(&mut self) -> PResult<ClassMember> {
+    fn class_member(&mut self, derived: bool) -> PResult<ClassMember> {
         let pos = self.pos();
         let is_static = matches!(&self.current().tok, Tok::Ident(name) if &**name == "static")
             && !matches!(
@@ -1709,7 +1817,15 @@ impl<'a> Parser<'a> {
             rest,
             patterns,
         } = self.parameters()?;
-        let body = with_parameter_bindings(patterns, self.function_body(generator, is_async)?);
+        let context = if named_constructor && derived {
+            FnContext::DerivedConstructor
+        } else {
+            FnContext::Method
+        };
+        let body = with_parameter_bindings(
+            patterns,
+            self.function_body_in(context, generator, is_async)?,
+        );
         let name = match &key {
             PropKey::Named(name) => Some(Rc::clone(name)),
             PropKey::Computed(_) => None,
@@ -1787,7 +1903,10 @@ impl<'a> Parser<'a> {
                     rest,
                     patterns,
                 } = self.parameters()?;
-                let body = with_parameter_bindings(patterns, self.function_body(false, false)?);
+                let body = with_parameter_bindings(
+                    patterns,
+                    self.function_body_in(FnContext::ObjectMethod, false, false)?,
+                );
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
                     PropKey::Computed(_) => None,
@@ -1816,8 +1935,10 @@ impl<'a> Parser<'a> {
                     rest,
                     patterns,
                 } = self.parameters()?;
-                let body =
-                    with_parameter_bindings(patterns, self.function_body(generator, is_async)?);
+                let body = with_parameter_bindings(
+                    patterns,
+                    self.function_body_in(FnContext::ObjectMethod, generator, is_async)?,
+                );
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
                     PropKey::Computed(_) => None,
@@ -1993,12 +2114,34 @@ mod tests {
         parse("class A { constructor() {} static m() {} get g() { return 1; } }")
             .expect("class members");
         parse("for (let [a] of b) {}").expect("destructuring for-of binding");
+        for source in ["with (a) {}", "f`t`", "for (let [a] = [1] of b) {}", "a?.b"] {
+            let error = parse(source).expect_err(source);
+            assert_eq!(error.kind, SourceErrorKind::Unsupported, "{source}");
+        }
+    }
+
+    #[test]
+    fn heritage_and_super_follow_their_context() {
+        parse("class A extends B { constructor() { super(); } m() { return super.m; } }")
+            .expect("derived class");
+        parse("class A extends B { constructor() { () => super(); } }").expect("arrow super call");
+        parse("function F() { return new.target; }").expect("new.target in a function");
         for source in [
-            "class A extends B {}",
-            "with (a) {}",
-            "f`t`",
-            "for (let [a] = [1] of b) {}",
-            "a?.b",
+            "super.x",
+            "new.target",
+            "function F() { super.x; }",
+            "class A { m() { super(); } }",
+            "class A extends B { m() { super(); } }",
+        ] {
+            let error = parse(source).expect_err(source);
+            assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}");
+        }
+        for source in [
+            "var o = { m() { return super.x; } };",
+            "class A extends B { m() { super.x = 1; } }",
+            "class A extends B { m() { super.x++; } }",
+            "class A extends B { m() { delete super.x; } }",
+            "class A extends B { m() { for (super.x in o) {} } }",
         ] {
             let error = parse(source).expect_err(source);
             assert_eq!(error.kind, SourceErrorKind::Unsupported, "{source}");

@@ -960,7 +960,7 @@ impl Vm {
 
     /// The walk behind [[Get]], from `start` through its prototypes. `target` is the receiver that
     /// accessors see.
-    fn get_named_from(
+    pub(crate) fn get_named_from(
         &mut self,
         target: Value,
         start: ObjRef,

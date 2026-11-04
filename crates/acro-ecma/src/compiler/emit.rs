@@ -3,13 +3,14 @@
 use std::rc::Rc;
 
 use super::{
-    ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FinallyContext, JumpContext, ORIGIN,
-    Resolved, Source, THIS, captured_names, collect_var_names, needs_arguments_object, too_large,
+    ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FUNCTION, FinallyContext, HOME,
+    JumpContext, NEW_TARGET, ORIGIN, Resolved, Source, THIS, captured_names, collect_var_names,
+    needs_arguments_object, needs_implicit, too_large,
 };
 use crate::ast::{
     BinOp, Binding, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr, ForInStmt, ForInTarget,
-    ForInit, FunctionNode, LogicOp, Name, Pattern, Pos, PropKey, Stmt, SwitchStmt, TryStmt,
-    UnaryOp,
+    ForInit, FunctionNode, LogicOp, Name, Pattern, Pos, PropKey, Stmt, SuperCall, SwitchStmt,
+    TryStmt, UnaryOp,
 };
 use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg};
 use crate::error::{SourceError, SourceErrorKind};
@@ -116,17 +117,18 @@ impl Compiler<'_> {
     }
 
     fn closure(&mut self, function: &Rc<FunctionNode>) -> CResult<()> {
-        self.function_closure(function, false)
+        self.function_closure(function, false, false)
     }
 
     /// Emits the closure of `function`. A class constructor's template is marked, so that calling
-    /// it without `new` throws.
+    /// it without `new` throws, and a derived one is marked so that `super(...)` binds its `this`.
     fn function_closure(
         &mut self,
         function: &Rc<FunctionNode>,
         is_class_constructor: bool,
+        derived: bool,
     ) -> CResult<()> {
-        let template = self.function(function)?;
+        let template = self.function_template(function, derived)?;
         if let Some(Some(code)) = self.templates.get_mut(template) {
             code.is_class_constructor = is_class_constructor;
         }
@@ -154,13 +156,31 @@ impl Compiler<'_> {
         let outer_strict = std::mem::replace(&mut self.f().is_strict, true);
         let constructor = self.temp(ORIGIN)?;
         let prototype = self.temp(ORIGIN)?;
-        self.function_closure(&constructor_function, true)?;
+        let parent = self.temp(ORIGIN)?;
+        let derived = class.heritage.is_some();
+        if let Some(heritage) = &class.heritage {
+            self.expr(heritage)?;
+            self.emit(Instr::Star(parent));
+        }
+        self.function_closure(&constructor_function, true, derived)?;
         self.emit(Instr::Star(constructor));
         let prototype_units: Rc<[u16]> = "prototype".encode_utf16().collect::<Vec<u16>>().into();
         let constant = self.string_constant(&prototype_units, ORIGIN)?;
         self.emit(Instr::LdaConst(constant));
         self.emit(Instr::GetKeyed(constructor));
         self.emit(Instr::Star(prototype));
+        if derived {
+            self.emit(Instr::SetupDerived {
+                constructor,
+                prototype,
+                parent,
+            });
+        }
+        // `super.name` in the constructor searches from the prototype, as it does in methods.
+        self.emit(Instr::SetHome {
+            func: constructor,
+            home: prototype,
+        });
         for member in &class.members {
             if member.kind == ClassMemberKind::Constructor {
                 continue;
@@ -180,9 +200,16 @@ impl Compiler<'_> {
                 PropKey::Computed(key) => self.expr(key)?,
             }
             self.emit(Instr::Star(key_reg));
+            let method = self.temp(ORIGIN)?;
             match (member.kind, &member.value) {
                 (ClassMemberKind::Accessor, Expr::Accessor { setter, function }) => {
                     self.expr(&Expr::Function(Rc::clone(function)))?;
+                    self.emit(Instr::Star(method));
+                    self.emit(Instr::SetHome {
+                        func: method,
+                        home: target,
+                    });
+                    self.emit(Instr::Ldar(method));
                     self.emit(Instr::DefineAccessor {
                         obj: target,
                         key: key_reg,
@@ -192,12 +219,19 @@ impl Compiler<'_> {
                 }
                 (_, value) => {
                     self.expr(value)?;
+                    self.emit(Instr::Star(method));
+                    self.emit(Instr::SetHome {
+                        func: method,
+                        home: target,
+                    });
+                    self.emit(Instr::Ldar(method));
                     self.emit(Instr::DefineMethod {
                         obj: target,
                         key: key_reg,
                     });
                 }
             }
+            self.release(method);
             self.release(key_reg);
         }
         self.emit(Instr::Ldar(constructor));
@@ -206,7 +240,8 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    fn function(&mut self, function: &FunctionNode) -> CResult<usize> {
+    /// Compiles `function` into a template. `derived` marks a derived class constructor.
+    fn function_template(&mut self, function: &FunctionNode, derived: bool) -> CResult<usize> {
         let index = self.templates.len();
         self.templates.push(None);
         // Register zero is reserved for `this`, so a full u16 parameter count is invalid.
@@ -220,14 +255,47 @@ impl Compiler<'_> {
         let is_strict = self.f().is_strict || super::has_use_strict(&function.body);
         let state = Self::new_fn(captured, base_level, params, is_strict);
         self.fns.push(state);
+        self.f().derived = derived;
         let mut decls = Vec::new();
         if !function.is_arrow {
-            decls.push(Decl::new(
-                Rc::from(THIS),
-                BindingKind::Var,
-                function.pos,
-                Source::Reg(0),
-            ));
+            // A derived constructor's `this` is in its temporal dead zone until `super(...)`.
+            let this_kind = if derived {
+                BindingKind::Let
+            } else {
+                BindingKind::Var
+            };
+            let mut this_decl = Decl::new(Rc::from(THIS), this_kind, function.pos, Source::Reg(0));
+            // `super(...)` binds `this` after the constructor starts, so every read checks it.
+            this_decl.unordered = derived;
+            decls.push(this_decl);
+            if needs_implicit(&mut self.free_cache, function, HOME) {
+                let home = self.temp(function.pos)?;
+                self.f().home_reg = Some(home);
+                decls.push(Decl::new(
+                    Rc::from(HOME),
+                    BindingKind::Var,
+                    function.pos,
+                    Source::Reg(home),
+                ));
+            }
+            if needs_implicit(&mut self.free_cache, function, FUNCTION) {
+                decls.push(Decl::new(
+                    Rc::from(FUNCTION),
+                    BindingKind::Var,
+                    function.pos,
+                    Source::Callee,
+                ));
+            }
+            if needs_implicit(&mut self.free_cache, function, NEW_TARGET) {
+                let new_target = self.temp(function.pos)?;
+                self.f().new_target_reg = Some(new_target);
+                decls.push(Decl::new(
+                    Rc::from(NEW_TARGET),
+                    BindingKind::Var,
+                    function.pos,
+                    Source::Reg(new_target),
+                ));
+            }
         }
         // The first temporary after the parameters receives the arguments object at entry.
         if needs_arguments_object(&mut self.free_cache, function) {
@@ -318,7 +386,7 @@ impl Compiler<'_> {
             self.stmt(stmt)?;
         }
         self.emit(Instr::LdaUndefined);
-        self.emit(Instr::Return);
+        self.emit_return()?;
         let mut template = self.finish_fn(
             params,
             function.is_arrow,
@@ -1026,10 +1094,113 @@ impl Compiler<'_> {
     /// Returns the accumulator, through the innermost `finally` block when one is open.
     fn return_value(&mut self) -> CResult<()> {
         if self.f().finallies.is_empty() {
-            self.emit(Instr::Return);
+            self.emit_return()?;
             return Ok(());
         }
         self.leave_through_finally(Escape::Return)
+    }
+
+    /// Returns the accumulator from the running function. A derived constructor first resolves
+    /// the result against its `this`: an object is returned as it is, and undefined returns
+    /// `this`, which throws when `super(...)` has not bound it.
+    fn emit_return(&mut self) -> CResult<()> {
+        if self.f().derived {
+            let value = self.temp(ORIGIN)?;
+            self.emit(Instr::Star(value));
+            self.load_binding_raw(THIS, ORIGIN)?;
+            self.emit(Instr::CheckDerivedReturn { value });
+            self.release(value);
+        }
+        self.emit(Instr::Return);
+        Ok(())
+    }
+
+    /// Loads a binding without its temporal dead zone check, to test whether it is initialized.
+    fn load_binding_raw(&mut self, name: &str, pos: Pos) -> CResult<()> {
+        match self.resolve(name, pos)? {
+            Resolved::Reg(reg, _) => {
+                self.emit(Instr::Ldar(reg));
+            }
+            Resolved::Env { depth, slot, .. } => {
+                self.emit(Instr::LdaEnv { depth, slot });
+            }
+            Resolved::Callee => {
+                self.emit(Instr::LdaCallee);
+            }
+            Resolved::Global => {
+                return Err(syntax(
+                    "internal compiler error: unbound implicit binding",
+                    pos,
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// `super[key]`, reading from the prototype of the home object with `this` as the receiver.
+    /// The caller loads `this` first, since the spec checks it before it evaluates the key.
+    fn super_get(&mut self, key: &Expr, pos: Pos, this: Reg) -> CResult<()> {
+        let mark = self.f().next_reg;
+        let home = self.temp(pos)?;
+        self.load_name(HOME, pos)?;
+        self.emit(Instr::Star(home));
+        let key_reg = self.temp(pos)?;
+        self.expr(key)?;
+        self.emit(Instr::Star(key_reg));
+        self.emit(Instr::GetSuper {
+            home,
+            key: key_reg,
+            this,
+        });
+        self.release(mark);
+        Ok(())
+    }
+
+    /// `super(...args)`: constructs the parent of the active function with `new.target`, then
+    /// binds the result as `this`, which must still be uninitialized. The value is the result.
+    fn super_call(&mut self, call: &SuperCall) -> CResult<()> {
+        let pos = call.pos;
+        let mark = self.f().next_reg;
+        let function = self.temp(pos)?;
+        self.load_name(FUNCTION, pos)?;
+        self.emit(Instr::Star(function));
+        let new_target = self.temp(pos)?;
+        self.load_name(NEW_TARGET, pos)?;
+        self.emit(Instr::Star(new_target));
+        if call.args.iter().any(|arg| matches!(arg, Expr::Spread(_))) {
+            let refs: Vec<&Expr> = call.args.iter().collect();
+            let array = self.spread_array(&refs)?;
+            self.emit(Instr::SuperNewArray {
+                callee: function,
+                new_target,
+                array,
+            });
+        } else {
+            let argc = u16::try_from(call.args.len()).map_err(|_| too_large(pos))?;
+            let window_size = argc.checked_add(1).ok_or_else(|| too_large(pos))?;
+            let window = self.temps(window_size, pos)?;
+            // The window's first slot, which a call leaves unused, carries `new.target`.
+            self.emit(Instr::Ldar(new_target));
+            self.emit(Instr::Star(window));
+            for (index, arg) in call.args.iter().enumerate() {
+                self.expr(arg)?;
+                self.emit(Instr::Star(window + 1 + index as u16));
+            }
+            self.emit(Instr::SuperNew {
+                callee: function,
+                args: window,
+                argc,
+            });
+        }
+        let result = self.temp(pos)?;
+        self.emit(Instr::Star(result));
+        self.load_binding_raw(THIS, pos)?;
+        self.emit(Instr::ThrowIfInitialized);
+        self.emit(Instr::Ldar(result));
+        self.store_name(THIS, pos, true)?;
+        self.emit(Instr::Ldar(result));
+        self.release(mark);
+        Ok(())
     }
 }
 
@@ -1180,6 +1351,15 @@ impl Compiler<'_> {
                 self.emit(Instr::LdaNull);
             }
             Expr::This(pos) => self.load_name(THIS, *pos)?,
+            Expr::NewTarget(pos) => self.load_name(NEW_TARGET, *pos)?,
+            Expr::SuperMember(key, pos) => {
+                let this = self.temp(*pos)?;
+                self.load_name(THIS, *pos)?;
+                self.emit(Instr::Star(this));
+                self.super_get(key, *pos, this)?;
+                self.release(this);
+            }
+            Expr::SuperCall(call) => self.super_call(call)?,
             Expr::Ident(name, pos) => self.load_name(name, *pos)?,
             Expr::Hole => {
                 self.emit(Instr::LdaHole);
@@ -1689,6 +1869,14 @@ impl Compiler<'_> {
                 self.emit(Instr::Star(window));
                 self.expr(key)?;
                 self.emit(Instr::GetKeyed(window));
+                self.emit(Instr::Star(callee_reg));
+                receiver = true;
+            }
+            Expr::SuperMember(key, key_pos) if !construct => {
+                // A super method is called with the current `this` as its receiver.
+                self.load_name(THIS, *key_pos)?;
+                self.emit(Instr::Star(window));
+                self.super_get(key, *key_pos, window)?;
                 self.emit(Instr::Star(callee_reg));
                 receiver = true;
             }

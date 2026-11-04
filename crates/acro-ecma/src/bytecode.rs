@@ -43,6 +43,8 @@ pub enum Instr {
         slot: u16,
     },
     ThrowIfHole(u16),
+    /// Throws unless the accumulator is the hole, which `super(...)` requires of `this`.
+    ThrowIfInitialized,
     ThrowConstAssign(u16),
     LdaGlobal {
         name: u16,
@@ -209,6 +211,42 @@ pub enum Instr {
         callee: Reg,
         array: Reg,
     },
+    /// `super(...args)`: constructs the parent of the active function `callee`. The window holds
+    /// `new.target` in its first slot and the arguments after it.
+    SuperNew {
+        callee: Reg,
+        args: Reg,
+        argc: u16,
+    },
+    /// `super(...array)`: the same, with the arguments held by the array.
+    SuperNewArray {
+        callee: Reg,
+        new_target: Reg,
+        array: Reg,
+    },
+    /// `super[key]`: reads `key` from the prototype of the home object, with `this` as receiver.
+    GetSuper {
+        home: Reg,
+        key: Reg,
+        this: Reg,
+    },
+    /// Makes `home` the home object of the method `func`.
+    SetHome {
+        func: Reg,
+        home: Reg,
+    },
+    /// Links a derived class: the constructor inherits from `parent`, and the prototype from the
+    /// parent's prototype.
+    SetupDerived {
+        constructor: Reg,
+        prototype: Reg,
+        parent: Reg,
+    },
+    /// Ends a derived constructor: an object result is returned as it is, undefined returns the
+    /// accumulator (the `this` binding), and anything else is an error.
+    CheckDerivedReturn {
+        value: Reg,
+    },
     /// Runs an async body until its first `await`, and returns the body's promise.
     AsyncStart,
     /// Suspends an async body until the accumulator's promise settles.
@@ -263,6 +301,9 @@ pub struct Code {
     pub param_count: u16,
     pub arguments_reg: Option<u16>,
     pub rest_reg: Option<u16>,
+    /// The registers that the frame fills with the implicit `%home` and `%new.target`.
+    pub home_reg: Option<u16>,
+    pub new_target_reg: Option<u16>,
     pub is_arrow: bool,
     pub is_generator: bool,
     pub is_async: bool,
@@ -270,6 +311,8 @@ pub struct Code {
     pub is_strict: bool,
     /// The constructor of a class, which only `new` may call.
     pub is_class_constructor: bool,
+    /// The constructor of a class with a heritage, whose `this` is bound by `super(...)`.
+    pub is_derived: bool,
     /// The function's `length`: its parameters before the first default value.
     pub length: u16,
 }
@@ -288,12 +331,15 @@ pub struct CodeTemplate {
     /// The register that receives the implicit `arguments` object, when the body uses it.
     pub arguments_reg: Option<u16>,
     pub rest_reg: Option<u16>,
+    pub home_reg: Option<u16>,
+    pub new_target_reg: Option<u16>,
     pub ic_count: u16,
     pub is_arrow: bool,
     pub is_generator: bool,
     pub is_async: bool,
     pub is_strict: bool,
     pub is_class_constructor: bool,
+    pub is_derived: bool,
     pub length: u16,
     pub globals: Vec<Atom>,
 }

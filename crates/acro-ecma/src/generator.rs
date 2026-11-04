@@ -214,6 +214,7 @@ impl Vm {
             env,
             callee,
             construct: Value::UNDEFINED,
+            new_target: Value::UNDEFINED,
             entry: true,
             generator: Value::object(generator),
         });

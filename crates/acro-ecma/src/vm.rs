@@ -139,6 +139,8 @@ pub struct Frame {
     pub callee: Value,
     /// The object allocated by `new`, returned unless the constructor returns an object.
     pub construct: Value,
+    /// The `new.target` of a construct, which is undefined for a call.
+    pub new_target: Value,
     /// Set on frames entered from native code; returning from it leaves [`Vm::run`].
     pub entry: bool,
     /// The generator a resumed generator body belongs to; `Yield` saves the frame into it.
@@ -362,6 +364,7 @@ impl Roots for VmRoots<'_> {
         for frame in self.frames.iter_mut() {
             visitor(&mut frame.callee);
             visitor(&mut frame.construct);
+            visitor(&mut frame.new_target);
             if frame.env != NO_OBJECT {
                 let mut env = Value::object(ObjRef(frame.env));
                 visitor(&mut env);
@@ -475,11 +478,14 @@ impl Vm {
                 param_count: 0,
                 arguments_reg: None,
                 rest_reg: None,
+                home_reg: None,
+                new_target_reg: None,
                 is_arrow: false,
                 is_generator: false,
                 is_async: false,
                 is_strict: false,
                 is_class_constructor: false,
+                is_derived: false,
                 length: 0,
             }),
             live_codes_after_collection: 0,
@@ -851,7 +857,16 @@ impl Vm {
 
     fn push_frame(&mut self, frame: Frame, argc: usize) -> VmResult<()> {
         let window = frame.base as usize;
-        let (frame_size, param_count, is_arrow, is_strict, arguments_reg, rest_reg) = {
+        let (
+            frame_size,
+            param_count,
+            is_arrow,
+            is_strict,
+            arguments_reg,
+            rest_reg,
+            home_reg,
+            new_target_reg,
+        ) = {
             let code = self
                 .codes
                 .get(frame.code as usize)
@@ -863,6 +878,8 @@ impl Vm {
                 code.is_strict,
                 code.arguments_reg,
                 code.rest_reg,
+                code.home_reg,
+                code.new_target_reg,
             )
         };
         let needed = window + frame_size.max(1 + argc.min(param_count));
@@ -906,6 +923,17 @@ impl Vm {
                 *cell = Value::object(object);
             }
         }
+        if let Some(reg) = home_reg {
+            let home = self.get_named_uncached(frame.callee, crate::heap::names::HOME_OBJECT)?;
+            if let Some(cell) = self.stack.get_mut(window + usize::from(reg)) {
+                *cell = home;
+            }
+        }
+        if let Some(reg) = new_target_reg {
+            if let Some(cell) = self.stack.get_mut(window + usize::from(reg)) {
+                *cell = frame.new_target;
+            }
+        }
         if !is_arrow && !is_strict {
             // Sloppy-mode functions see the global object for a nullish `this`.
             let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
@@ -927,6 +955,7 @@ impl Vm {
             env,
             callee,
             construct: Value::UNDEFINED,
+            new_target: Value::UNDEFINED,
             entry,
             generator: Value::UNDEFINED,
         }
@@ -950,6 +979,67 @@ impl Vm {
 
     /// `new callee(...args)` from native code, which runs the constructor to completion.
     pub fn construct_value(&mut self, callee: Value, args: &[Value]) -> VmResult<Value> {
+        self.construct_with_target(callee, args, callee)
+    }
+
+    /// Constructs `callee` with `new_target` as the `new.target` that its body sees. A base
+    /// constructor's object takes its prototype from `new_target`.
+    pub(crate) fn construct_with_target(
+        &mut self,
+        callee: Value,
+        args: &[Value],
+        new_target: Value,
+    ) -> VmResult<Value> {
+        let window = self.stack.len();
+        self.stack
+            .try_reserve(args.len() + 1)
+            .map_err(|_| Exn::OutOfMemory)?;
+        self.stack.push(Value::UNDEFINED);
+        self.stack.extend_from_slice(args);
+        self.gc_inhibit += 1;
+        let result = self.construct_on_stack(callee, window, args.len(), new_target);
+        self.gc_inhibit -= 1;
+        self.stack.truncate(window);
+        result
+    }
+
+    /// `super(...args)`: constructs the parent of `active`, the running derived constructor, with
+    /// `new_target`. The `argc` arguments are on the stack from `first`.
+    pub(crate) fn construct_parent(
+        &mut self,
+        active: Value,
+        first: usize,
+        argc: usize,
+        new_target: Value,
+    ) -> VmResult<Value> {
+        // The parent is a plain prototype field of the active constructor, so reading it runs no
+        // script and cannot move the arguments.
+        let parent = match active.as_object() {
+            Some(object) => self.heap.object(object)?.proto,
+            None => Value::NULL,
+        };
+        let window = self.stack.len();
+        self.stack
+            .try_reserve(argc + 1)
+            .map_err(|_| Exn::OutOfMemory)?;
+        self.stack.push(Value::UNDEFINED);
+        self.stack.extend_from_within(first..first + argc);
+        self.gc_inhibit += 1;
+        let result = self.construct_on_stack(parent, window, argc, new_target);
+        self.gc_inhibit -= 1;
+        self.stack.truncate(window);
+        result
+    }
+
+    /// Constructs `callee` from the stack: the receiver slot is at `window` and the `argc`
+    /// arguments follow it. The caller keeps the arguments rooted and restores the stack.
+    fn construct_on_stack(
+        &mut self,
+        callee: Value,
+        window: usize,
+        argc: usize,
+        new_target: Value,
+    ) -> VmResult<Value> {
         if !self.is_constructor(callee) {
             return Err(self.throw_error(ErrorKind::Type, "value is not a constructor"));
         }
@@ -957,51 +1047,136 @@ impl Vm {
             .as_object()
             .ok_or(Exn::Internal("constructor object"))?;
         let kind = self.heap.object(object)?.kind;
-        if let Kind::Proxy { .. } = kind {
-            return crate::proxy::construct(self, object, args, callee);
+        match kind {
+            Kind::Proxy { .. } => {
+                let args = self.stack[window + 1..window + 1 + argc].to_vec();
+                crate::proxy::construct(self, object, &args, new_target)
+            }
+            Kind::Native(id) => {
+                let args = self.stack[window + 1..window + 1 + argc].to_vec();
+                self.native_depth += 1;
+                let result = crate::builtins::call_native(self, id, Value::UNDEFINED, &args, true);
+                let result = match result {
+                    Ok(created) if new_target != callee => {
+                        self.adopt_prototype(created, new_target)
+                    }
+                    other => other,
+                };
+                self.native_depth -= 1;
+                result
+            }
+            Kind::Closure { code, env } => {
+                let derived = self
+                    .codes
+                    .get(code as usize)
+                    .is_some_and(|code| code.is_derived);
+                // A derived constructor's `this` is bound by `super(...)`, so none is made here.
+                let created = if derived {
+                    Value::UNDEFINED
+                } else {
+                    self.construct_receiver(new_target)?
+                };
+                if let Some(cell) = self.stack.get_mut(window) {
+                    *cell = created;
+                }
+                let mut frame = Self::new_frame(code, window, env, callee, true);
+                frame.construct = created;
+                frame.new_target = new_target;
+                self.native_depth += 1;
+                let result = match self.push_frame(frame, argc) {
+                    Ok(()) => {
+                        let depth = self.frames.len() - 1;
+                        self.run(depth)
+                    }
+                    Err(error) => Err(error),
+                };
+                self.native_depth -= 1;
+                result
+            }
+            _ => Err(Exn::Internal("constructor kind")),
         }
-        let Kind::Closure { code, env } = kind else {
-            let id = match kind {
-                Kind::Native(id) => id,
-                _ => return Err(Exn::Internal("constructor kind")),
-            };
-            self.native_depth += 1;
-            self.gc_inhibit += 1;
-            let result = crate::builtins::call_native(self, id, Value::UNDEFINED, args, true);
-            self.gc_inhibit -= 1;
-            self.native_depth -= 1;
-            return result;
-        };
-        let proto = self.get_named_uncached(callee, crate::heap::names::PROTOTYPE)?;
+    }
+
+    /// The object that `new` allocates for a base constructor. Its prototype is the `prototype`
+    /// of `new_target`, falling back to `Object.prototype`.
+    fn construct_receiver(&mut self, new_target: Value) -> VmResult<Value> {
+        let proto = self.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
         let proto = if proto.as_object().is_some() {
             proto
         } else {
             Value::object(self.realm.object_proto)
         };
-        let created = Value::object(self.heap.alloc_object(proto, Kind::Ordinary)?);
-        let window = self.stack.len();
-        self.stack
-            .try_reserve(args.len() + 1)
-            .map_err(|_| Exn::OutOfMemory)?;
-        self.stack.push(created);
-        self.stack.extend_from_slice(args);
-        self.native_depth += 1;
-        self.gc_inhibit += 1;
-        let mut frame = Self::new_frame(code, window, env, callee, true);
-        frame.construct = created;
-        let result = match self.push_frame(frame, args.len()) {
-            Ok(()) => {
-                let depth = self.frames.len() - 1;
-                self.run(depth)
-            }
-            Err(error) => {
-                self.stack.truncate(window);
-                Err(error)
-            }
+        Ok(Value::object(
+            self.heap.alloc_object(proto, Kind::Ordinary)?,
+        ))
+    }
+
+    /// `super[key]`: reads `key` from the prototype of the home object, with `this` as receiver.
+    fn super_get(&mut self, home: Value, key: Value, this: Value) -> VmResult<Value> {
+        let home = home
+            .as_object()
+            .ok_or(Exn::Internal("super property without a home object"))?;
+        let proto = self.prototype_of_object(home)?;
+        let Some(proto) = proto.as_object() else {
+            return Err(self.throw_error(ErrorKind::Type, "Cannot read properties of null"));
         };
-        self.gc_inhibit -= 1;
-        self.native_depth -= 1;
-        result
+        let intern = self.is_proxy(proto);
+        match self.property_key(key, intern)? {
+            Key::Atom(atom) => self.get_named_from(this, proto, atom, None),
+            Key::Index(index) => match self.index_atom(index, true)? {
+                Some(atom) => self.get_named_from(this, proto, atom, None),
+                None => Ok(Value::UNDEFINED),
+            },
+            Key::Absent => Ok(Value::UNDEFINED),
+        }
+    }
+
+    /// Links a derived class to its parent: the constructor inherits from `parent`, and the
+    /// prototype from the parent's `prototype`. `extends null` leaves the prototype without one.
+    fn setup_derived(
+        &mut self,
+        constructor: Value,
+        prototype: Value,
+        parent: Value,
+    ) -> VmResult<()> {
+        let (prototype_parent, constructor_parent) = if parent.is_null() {
+            (Value::NULL, Value::object(self.realm.function_proto))
+        } else {
+            if !self.is_constructor(parent) {
+                return Err(self.throw_error(
+                    ErrorKind::Type,
+                    "Class extends value is not a constructor or null",
+                ));
+            }
+            let inherited = self.get_named_uncached(parent, crate::heap::names::PROTOTYPE)?;
+            if !inherited.is_null() && inherited.as_object().is_none() {
+                return Err(self.throw_error(
+                    ErrorKind::Type,
+                    "Class extends value does not have valid prototype property",
+                ));
+            }
+            (inherited, parent)
+        };
+        let (Some(constructor), Some(prototype)) = (constructor.as_object(), prototype.as_object())
+        else {
+            return Err(Exn::Internal("class objects"));
+        };
+        self.heap.object_mut(prototype)?.proto = prototype_parent;
+        self.heap.object_mut(constructor)?.proto = constructor_parent;
+        Ok(())
+    }
+
+    /// Gives an object that a built-in constructor made the prototype of `new_target`, so that a
+    /// `super(...)` call to a built-in creates an instance of the derived class.
+    fn adopt_prototype(&mut self, created: Value, new_target: Value) -> VmResult<Value> {
+        let Some(object) = created.as_object() else {
+            return Ok(created);
+        };
+        let proto = self.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
+        if proto.as_object().is_some() {
+            self.heap.object_mut(object)?.proto = proto;
+        }
+        Ok(created)
     }
 
     /// Calls `callee` from native code and runs it to completion.
@@ -1852,6 +2027,96 @@ impl Vm {
                         None => load_top!(),
                     }
                 }
+                Instr::SuperNew { callee, args, argc } => {
+                    save_pc!();
+                    tri!(self.tick());
+                    self.safepoint(&mut acc);
+                    let active = tri!(self.reg(base, callee));
+                    let new_target = tri!(self.reg(base, args));
+                    let first = base + usize::from(args) + 1;
+                    acc = tri!(self.construct_parent(active, first, usize::from(argc), new_target));
+                }
+                Instr::SuperNewArray {
+                    callee,
+                    new_target,
+                    array,
+                } => {
+                    save_pc!();
+                    tri!(self.tick());
+                    self.safepoint(&mut acc);
+                    let active = tri!(self.reg(base, callee));
+                    let new_target = tri!(self.reg(base, new_target));
+                    let array_value = tri!(self.reg(base, array));
+                    let values = tri!(self.array_values(array_value));
+                    let first = self.stack.len();
+                    tri!(
+                        self.stack
+                            .try_reserve(values.len())
+                            .map_err(|_| Exn::OutOfMemory)
+                    );
+                    self.stack.extend_from_slice(&values);
+                    acc = tri!(self.construct_parent(active, first, values.len(), new_target));
+                    self.stack.truncate(first);
+                }
+                Instr::GetSuper { home, key, this } => {
+                    save_pc!();
+                    let home_value = tri!(self.reg(base, home));
+                    let key_value = tri!(self.reg(base, key));
+                    let this_value = tri!(self.reg(base, this));
+                    acc = tri!(self.super_get(home_value, key_value, this_value));
+                }
+                Instr::SetHome { func, home } => {
+                    save_pc!();
+                    let function = tri!(self.reg(base, func));
+                    let home_value = tri!(self.reg(base, home));
+                    if let Some(object) = function.as_object() {
+                        tri!(
+                            self.heap
+                                .add_property_with(
+                                    object,
+                                    crate::heap::names::HOME_OBJECT,
+                                    home_value,
+                                    crate::heap::ATTR_WRITABLE,
+                                )
+                                .map_err(Exn::from)
+                        );
+                    }
+                }
+                Instr::SetupDerived {
+                    constructor,
+                    prototype,
+                    parent,
+                } => {
+                    save_pc!();
+                    let constructor_value = tri!(self.reg(base, constructor));
+                    let prototype_value = tri!(self.reg(base, prototype));
+                    let parent_value = tri!(self.reg(base, parent));
+                    tri!(self.setup_derived(constructor_value, prototype_value, parent_value));
+                }
+                Instr::ThrowIfInitialized => {
+                    if !acc.is_hole() {
+                        tri!(Err(self.throw_error(
+                            ErrorKind::Reference,
+                            "Super constructor may only be called once",
+                        )));
+                    }
+                }
+                Instr::CheckDerivedReturn { value } => {
+                    let result = tri!(self.reg(base, value));
+                    if result.as_object().is_some() {
+                        acc = result;
+                    } else if !result.is_undefined() {
+                        tri!(Err(self.throw_error(
+                            ErrorKind::Type,
+                            "Derived constructors may only return object or undefined",
+                        )));
+                    } else if acc.is_hole() {
+                        tri!(Err(self.throw_error(
+                            ErrorKind::Reference,
+                            "Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
+                        )));
+                    }
+                }
                 Instr::NewArray { callee, array } => {
                     save_pc!();
                     let function = tri!(self.reg(base, callee));
@@ -2107,20 +2372,23 @@ impl Vm {
                     if is_arrow {
                         return Err(self.throw_error(ErrorKind::Type, "value is not a constructor"));
                     }
-                    let proto = self.get_named_uncached(function, crate::heap::names::PROTOTYPE)?;
-                    let proto = if proto.as_object().is_some() {
-                        proto
-                    } else {
-                        Value::object(self.realm.object_proto)
-                    };
-                    let created = self.heap.alloc_object(proto, Kind::Ordinary)?;
-                    new_object = Value::object(created);
-                    if let Some(cell) = self.stack.get_mut(window) {
-                        *cell = new_object;
+                    // A derived constructor's `this` is bound by `super(...)`, so none is made here.
+                    let derived = self
+                        .codes
+                        .get(code as usize)
+                        .is_some_and(|code| code.is_derived);
+                    if !derived {
+                        new_object = self.construct_receiver(function)?;
+                        if let Some(cell) = self.stack.get_mut(window) {
+                            *cell = new_object;
+                        }
                     }
                 }
                 let mut frame = Self::new_frame(code, window, env, function, false);
                 frame.construct = new_object;
+                if construct {
+                    frame.new_target = function;
+                }
                 self.push_frame(frame, argc)?;
                 Ok(None)
             }

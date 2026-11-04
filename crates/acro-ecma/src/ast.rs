@@ -66,6 +66,8 @@ pub enum PropKey {
 /// the members also visits the constructor's body.
 #[derive(Debug)]
 pub struct ClassNode {
+    /// The `extends` expression, if the class has a heritage.
+    pub heritage: Option<Box<Expr>>,
     pub members: Vec<ClassMember>,
 }
 
@@ -124,6 +126,12 @@ pub enum Expr {
     Array(Vec<Expr>),
     /// `...value` in an array literal or an argument list.
     Spread(Box<Expr>),
+    /// `super(...args)`, which constructs the parent of a derived class.
+    SuperCall(Box<SuperCall>),
+    /// `super.name` or `super[key]`: the key is a string expression.
+    SuperMember(Box<Expr>, Pos),
+    /// `new.target`.
+    NewTarget(Pos),
     /// An elision in an array literal, which creates a hole rather than an element.
     Hole,
     Object(Vec<(PropKey, Expr)>),
@@ -162,6 +170,13 @@ pub struct CallExpr {
     pub pos: Pos,
 }
 
+/// The arguments of `super(...)`, which the derived constructor passes to its parent.
+#[derive(Debug)]
+pub struct SuperCall {
+    pub args: Vec<Expr>,
+    pub pos: Pos,
+}
+
 impl Expr {
     /// Appends the direct sub-expressions of `self`. Function bodies are not included:
     /// callers that need them walk the function separately, and function nesting is bounded
@@ -179,6 +194,7 @@ impl Expr {
                 }
             }
             Self::Class(class) => {
+                out.extend(class.heritage.as_deref());
                 for member in &class.members {
                     if let PropKey::Computed(key) = &member.key {
                         out.push(key);
@@ -190,6 +206,9 @@ impl Expr {
             Self::Yield(argument) => out.extend(argument.as_deref()),
             Self::Await(operand) => out.push(operand),
             Self::Spread(operand) => out.push(operand),
+            Self::SuperCall(call) => out.extend(call.args.iter()),
+            Self::SuperMember(key, _) => out.push(key),
+            Self::NewTarget(_) => {}
             Self::Template(template) => out.extend(template.substitutions.iter()),
             Self::Accessor { .. } => {}
             Self::Update { target, .. } => out.push(target),
@@ -249,6 +268,9 @@ impl Expr {
         match self {
             Self::Await(operand) => take(operand),
             Self::Spread(operand) => take(operand),
+            Self::SuperCall(call) => call.args.iter_mut().for_each(take),
+            Self::SuperMember(key, _) => take(key),
+            Self::NewTarget(_) => {}
             Self::Template(template) => template.substitutions.iter_mut().for_each(take),
             Self::Accessor { .. } => {}
             Self::Yield(argument) => {
@@ -267,6 +289,9 @@ impl Expr {
                 }
             }
             Self::Class(class) => {
+                if let Some(heritage) = &mut class.heritage {
+                    take(heritage);
+                }
                 for member in class.members.iter_mut() {
                     if let PropKey::Computed(key) = &mut member.key {
                         take(key);

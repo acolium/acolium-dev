@@ -1168,7 +1168,7 @@ fn source_errors_are_deterministic() {
         ("let = ;", SourceErrorKind::Syntax),
         ("let a; let a;", SourceErrorKind::Syntax),
         ("break;", SourceErrorKind::Syntax),
-        ("class A extends B {}", SourceErrorKind::Unsupported),
+        ("with (a) {}", SourceErrorKind::Unsupported),
         ("x => { yield }", SourceErrorKind::Syntax),
     ] {
         match runtime.eval(source) {
@@ -4362,4 +4362,90 @@ fn collection_preserves_reachable_graphs() {
     runtime.eval("head = null").expect("drop");
     runtime.collect_garbage();
     assert!(runtime.heap_stats().objects < before.objects);
+}
+
+#[test]
+fn derived_classes_bind_this_through_super() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("class A { constructor(x) { this.x = x; } m() { return 'A' + this.x; } } class B extends A { constructor(x) { super(x * 2); this.y = 1; } m() { return 'B' + super.m(); } } var b = new B(3); b.x + ':' + b.y + ':' + b.m() + ':' + (b instanceof A)")
+            .expect("derived"),
+        Completion::String("6:1:BA6:true".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("class A { constructor(a, b) { this.s = a + b; } } class B extends A {} class C extends A { constructor(...a) { super(...a); } } new B(1, 2).s + ',' + new C(3, 4).s")
+            .expect("default and spread constructors"),
+        Completion::String("3,7".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("class A { constructor() { this.a = 1; } } class B extends A { constructor() { var f = () => super(); f(); this.b = this.a + 1; } } new B().b")
+            .expect("super in an arrow"),
+        Completion::Number(2.0)
+    );
+    assert_eq!(
+        runtime
+            .eval("class A { static s() { return 'S'; } get v() { return 7; } } class B extends A { static s() { return super.s() + '!'; } get v() { return super.v + 1; } } B.s() + ':' + new B().v")
+            .expect("super members"),
+        Completion::String("S!:8".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("class MyArr extends Array {} var a = new MyArr(); a.push(1); (a instanceof MyArr) + ':' + a.length")
+            .expect("built-in parent"),
+        Completion::String("true:1".into())
+    );
+}
+
+#[test]
+fn derived_constructors_check_this_and_their_result() {
+    let mut runtime = runtime();
+    for source in [
+        "class A {} class B extends A { constructor() { this.x = 1; super(); } } try { new B(); 'no' } catch (e) { e.name }",
+        "class A {} class B extends A { constructor() { super(); super(); } } try { new B(); 'no' } catch (e) { e.name }",
+        "class A {} class B extends A { constructor() {} } try { new B(); 'no' } catch (e) { e.name }",
+    ] {
+        assert_eq!(
+            runtime.eval(source).expect(source),
+            Completion::String("ReferenceError".into()),
+            "{source}"
+        );
+    }
+    assert_eq!(
+        runtime
+            .eval("class A {} class B extends A { constructor() { super(); return 1; } } try { new B(); 'no' } catch (e) { e.name }")
+            .expect("primitive result"),
+        Completion::String("TypeError".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("class N extends null {} try { new N(); 'no' } catch (e) { e.name }")
+            .expect("extends null"),
+        Completion::String("TypeError".into())
+    );
+}
+
+#[test]
+fn new_target_and_super_members_follow_their_function() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("function F() { this.t = new.target === F; } function G() { return new.target === undefined; } new F().t + ':' + G()")
+            .expect("new.target"),
+        Completion::String("true:true".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("class A { constructor() { this.nt = new.target; } } class B extends A {} new B().nt === B")
+            .expect("new.target through super"),
+        Completion::Bool(true)
+    );
+    assert_eq!(
+        runtime
+            .eval("class A { m() { return 'a'; } } class B extends A { m() { return (() => super.m())() + 'b'; } } new B().m()")
+            .expect("super in an arrow"),
+        Completion::String("ab".into())
+    );
 }

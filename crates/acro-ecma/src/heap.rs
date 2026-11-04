@@ -92,6 +92,8 @@ pub mod names {
     pub const TA_OFFSET: Atom = Atom(34);
     /// The element count of a typed array's window, undefined when it tracks a resizable buffer.
     pub const TA_LENGTH: Atom = Atom(35);
+    /// The home object of a method, which the `super` forms of its body search from.
+    pub const HOME_OBJECT: Atom = Atom(36);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,7 +173,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..16 {
+        for _ in 0..17 {
             let _ = table.new_private_symbol(usize::MAX);
         }
         table

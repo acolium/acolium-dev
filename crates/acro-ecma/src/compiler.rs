@@ -27,6 +27,11 @@ type CResult<T> = Result<T, SourceError>;
 
 const THIS: &str = "this";
 const ARGUMENTS: &str = "arguments";
+/// The implicit bindings of a non-arrow function: its method's home object, the running
+/// function, and `new.target`. Their names are not identifiers, so no source name can clash.
+const HOME: &str = "%home";
+const FUNCTION: &str = "%function";
+const NEW_TARGET: &str = "%new.target";
 
 fn too_large(pos: Pos) -> SourceError {
     SourceError {
@@ -287,6 +292,18 @@ impl FreeNames<'_> {
             match expr {
                 Expr::Ident(name, _) => self.reference(name),
                 Expr::This(_) => self.reference(&Rc::from(THIS)),
+                Expr::NewTarget(_) => self.reference(&Rc::from(NEW_TARGET)),
+                Expr::SuperCall(_) => {
+                    self.reference(&Rc::from(FUNCTION));
+                    self.reference(&Rc::from(NEW_TARGET));
+                    self.reference(&Rc::from(THIS));
+                    expr.push_children(&mut pending);
+                }
+                Expr::SuperMember(..) => {
+                    self.reference(&Rc::from(HOME));
+                    self.reference(&Rc::from(THIS));
+                    expr.push_children(&mut pending);
+                }
                 Expr::Function(function) | Expr::Accessor { function, .. } => {
                     self.function(function)
                 }
@@ -307,6 +324,9 @@ fn function_scope_names(function: &FunctionNode) -> Vec<Name> {
         // Every non-arrow function binds its own `arguments`, so a nested function's use of it
         // does not count as a free reference of the enclosing function.
         names.push(Rc::from(ARGUMENTS));
+        names.push(Rc::from(HOME));
+        names.push(Rc::from(FUNCTION));
+        names.push(Rc::from(NEW_TARGET));
     }
     if function.self_binding {
         if let Some(name) = &function.name {
@@ -350,6 +370,34 @@ fn needs_arguments_object(
         analyzer.stmt(stmt);
     }
     analyzer.free.iter().any(|name| &**name == ARGUMENTS)
+}
+
+/// Whether a non-arrow function refers to the implicit binding `name`, directly or from the
+/// arrow functions inside it. Only those functions declare the binding.
+fn needs_implicit(
+    cache: &mut FastMap<usize, Rc<NameSet>>,
+    function: &FunctionNode,
+    name: &str,
+) -> bool {
+    if function.is_arrow {
+        return false;
+    }
+    let scope: Vec<Name> = function_scope_names(function)
+        .into_iter()
+        .filter(|bound| &**bound != name)
+        .collect();
+    let mut analyzer = FreeNames {
+        cache: &mut *cache,
+        scopes: vec![scope],
+        free: NameSet::default(),
+    };
+    for stmt in &function.body {
+        analyzer.stmt(stmt);
+    }
+    for default in function.defaults.iter().flatten() {
+        analyzer.expr(default);
+    }
+    analyzer.free.iter().any(|free| &**free == name)
 }
 
 /// Names a function references that are not bound inside it.
@@ -632,6 +680,11 @@ struct FnState {
     /// The register that the prologue fills with the implicit `arguments` object.
     arguments_reg: Option<u16>,
     rest_reg: Option<u16>,
+    /// The registers that the frame fills with the implicit `%home` and `%new.target`.
+    home_reg: Option<u16>,
+    new_target_reg: Option<u16>,
+    /// Whether this is a derived class constructor, whose `this` `super(...)` binds.
+    derived: bool,
     instrs: Vec<Instr>,
     constants: Vec<Constant>,
     number_constants: FastMap<u64, u16>,
@@ -795,6 +848,9 @@ impl Compiler<'_> {
         FnState {
             arguments_reg: None,
             rest_reg: None,
+            home_reg: None,
+            new_target_reg: None,
+            derived: false,
             instrs: Vec::new(),
             constants: Vec::new(),
             number_constants: FastMap::default(),
@@ -837,12 +893,15 @@ impl Compiler<'_> {
             param_count,
             arguments_reg: state.arguments_reg,
             rest_reg: state.rest_reg,
+            home_reg: state.home_reg,
+            new_target_reg: state.new_target_reg,
             ic_count: state.ic_count,
             is_arrow,
             is_generator,
             is_async,
             is_strict: state.is_strict,
             is_class_constructor: false,
+            is_derived: state.derived,
             length: 0,
             globals: state.globals,
         }
