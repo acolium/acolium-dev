@@ -323,7 +323,7 @@ pub fn accessibility_snapshot(
     let mut scratch_name = String::new();
     let mut name_node_budget = MAX_NAME_SOURCE_NODES_SCANNED;
     let mut name_reference_path = Vec::with_capacity(MAX_NAME_REFERENCE_DEPTH);
-    let mut name_reference_targets = Vec::with_capacity(MAX_NAME_REFERENCE_DEPTH);
+    let mut name_reference_targets = HashSet::with_capacity(MAX_NAME_REFERENCE_DEPTH);
     let name_sources = NameSources {
         document,
         labels_by_control: &control_relations.labels_by_control,
@@ -735,10 +735,11 @@ fn compute_accessible_name(
     output: &mut String,
     node_budget: &mut usize,
     reference_path: &mut Vec<NodeId>,
-    reference_targets: &mut Vec<NodeId>,
+    reference_targets: &mut HashSet<NodeId>,
     has_unsupported_name_reference: &mut bool,
 ) -> bool {
     reference_path.clear();
+    reference_targets.clear();
     append_accessible_node_name(
         sources,
         node,
@@ -763,7 +764,7 @@ fn append_accessible_node_name(
     output: &mut String,
     node_budget: &mut usize,
     reference_path: &mut Vec<NodeId>,
-    reference_targets: &mut Vec<NodeId>,
+    reference_targets: &mut HashSet<NodeId>,
     has_unsupported_name_reference: &mut bool,
 ) -> bool {
     let initial_len = output.len();
@@ -790,7 +791,6 @@ fn append_accessible_node_name(
             return false;
         }
         reference_path.push(node);
-        let reference_targets_start = reference_targets.len();
         let mut has_valid_reference = false;
         for id in labelled_by.split_ascii_whitespace() {
             if *node_budget == 0 {
@@ -802,13 +802,11 @@ fn append_accessible_node_name(
                 continue;
             };
             has_valid_reference = true;
-            if reference_targets[reference_targets_start..].contains(&referenced_node) {
+            if !reference_targets.insert(referenced_node) {
                 continue;
             }
-            reference_targets.push(referenced_node);
             if *node_budget == 0 {
                 reference_path.pop();
-                reference_targets.truncate(reference_targets_start);
                 return false;
             }
             *node_budget -= 1;
@@ -825,12 +823,10 @@ fn append_accessible_node_name(
                 has_unsupported_name_reference,
             ) {
                 reference_path.pop();
-                reference_targets.truncate(reference_targets_start);
                 return false;
             }
         }
         reference_path.pop();
-        reference_targets.truncate(reference_targets_start);
         if has_valid_reference && output.len() > initial_len {
             return true;
         }
@@ -967,7 +963,7 @@ fn append_visible_subtree_name(
     output: &mut String,
     node_budget: &mut usize,
     reference_path: &mut Vec<NodeId>,
-    reference_targets: &mut Vec<NodeId>,
+    reference_targets: &mut HashSet<NodeId>,
     has_unsupported_name_reference: &mut bool,
 ) -> bool {
     append_subtree_name(
@@ -989,7 +985,7 @@ fn append_hidden_subtree_name(
     output: &mut String,
     node_budget: &mut usize,
     reference_path: &mut Vec<NodeId>,
-    reference_targets: &mut Vec<NodeId>,
+    reference_targets: &mut HashSet<NodeId>,
     has_unsupported_name_reference: &mut bool,
 ) -> bool {
     append_subtree_name(
@@ -1012,7 +1008,7 @@ fn append_subtree_name(
     output: &mut String,
     node_budget: &mut usize,
     reference_path: &mut Vec<NodeId>,
-    reference_targets: &mut Vec<NodeId>,
+    reference_targets: &mut HashSet<NodeId>,
     has_unsupported_name_reference: &mut bool,
 ) -> bool {
     let mut current = sources
@@ -1055,7 +1051,7 @@ fn append_subtree_name(
                         sources,
                         node,
                         None,
-                        false,
+                        include_hidden_subtree,
                         true,
                         output,
                         node_budget,
@@ -1435,7 +1431,7 @@ mod tests {
     #[test]
     fn labelledby_traversal_preserves_order_cycles_hidden_targets_and_self_labels() {
         let document = acro_html::parse(
-            "<html><body><a id='ordered' href='/ordered' aria-labelledby='second first second'>Fallback order</a><span id='first'>First</span><span id='second'>Second</span><a id='cycle-a' href='/cycle' aria-labelledby='cycle-b'>Cycle A</a><span id='cycle-b' aria-labelledby='cycle-a'>Cycle B</span><a id='hidden-reference' href='/hidden' aria-labelledby='hidden-source' aria-label='Ignored fallback'>Visible fallback</a><span id='hidden-source' hidden><span hidden>Hidden </span>label</span><a id='self-reference' href='/self' aria-label='Delete' aria-labelledby='self-reference filename'>Fallback self</a><span id='filename'>report.pdf</span><a id='empty-reference' href='/empty' aria-labelledby='empty-source' aria-label='Empty fallback'>Visible empty</a><span id='empty-source'></span><a id='unresolved-reference' href='/unresolved' aria-labelledby='missing-source' aria-label='Unresolved fallback'>Visible unresolved</a></body></html>",
+            "<html><body><a id='ordered' href='/ordered' aria-labelledby='second first second'>Fallback order</a><span id='first'>First</span><span id='second'>Second</span><a id='cycle-a' href='/cycle' aria-labelledby='cycle-b'>Cycle A</a><span id='cycle-b' aria-labelledby='cycle-a'>Cycle B</span><a id='hidden-reference' href='/hidden' aria-labelledby='hidden-source' aria-label='Ignored fallback'>Visible fallback</a><span id='hidden-source' hidden><span hidden>Hidden </span><span hidden aria-labelledby='empty-hidden-label'><span hidden>fallback</span></span>label</span><span id='empty-hidden-label' hidden></span><a id='self-reference' href='/self' aria-label='Delete' aria-labelledby='self-reference filename'>Fallback self</a><span id='filename'>report.pdf</span><a id='empty-reference' href='/empty' aria-labelledby='empty-source' aria-label='Empty fallback'>Visible empty</a><span id='empty-source'></span><a id='unresolved-reference' href='/unresolved' aria-labelledby='missing-source' aria-label='Unresolved fallback'>Visible unresolved</a></body></html>",
         )
         .unwrap();
         let snapshot = name_snapshot(
@@ -1461,7 +1457,7 @@ mod tests {
         );
         assert_eq!(
             name_for_node(&snapshot, element(&document, "a", "hidden-reference")),
-            Some("Hidden label")
+            Some("Hidden fallback label")
         );
         assert_eq!(
             name_for_node(&snapshot, element(&document, "a", "self-reference")),
@@ -1506,6 +1502,21 @@ mod tests {
         assert_eq!(
             name_for_node(&snapshot, element(&document, "a", "controls")),
             Some("Current value Chosen option")
+        );
+        assert!(!snapshot.is_truncated());
+    }
+
+    #[test]
+    fn labelledby_targets_are_deduplicated_across_nested_traversals() {
+        let document = acro_html::parse(
+            "<html><body><a id='chained' href='/chained' aria-labelledby='first-reference second-reference'>Fallback</a><span id='first-reference' aria-labelledby='shared-target'></span><span id='second-reference' aria-labelledby='shared-target'></span><span id='shared-target'>Shared name</span></body></html>",
+        )
+        .unwrap();
+        let snapshot = name_snapshot(&document, &["chained"], &["shared-target"]);
+
+        assert_eq!(
+            name_for_node(&snapshot, element(&document, "a", "chained")),
+            Some("Shared name")
         );
         assert!(!snapshot.is_truncated());
     }
