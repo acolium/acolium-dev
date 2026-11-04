@@ -23,6 +23,14 @@ use crate::vm::Cancellation;
 mod emit;
 
 type NameSet = HashSet<Name, BuildHasherDefault<FastHasher>>;
+
+/// A `with` statement's hidden binding, which holds its object, and where that binding lives.
+#[derive(Clone)]
+struct WithScope {
+    name: Name,
+    fn_index: usize,
+    scope_index: usize,
+}
 type CResult<T> = Result<T, SourceError>;
 
 const THIS: &str = "this";
@@ -67,6 +75,7 @@ fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
         Stmt::While(_, body) | Stmt::DoWhile(body, _) | Stmt::Labeled(_, body) => {
             collect_var_names_stmt(body, out);
         }
+        Stmt::With(_, body, _) => collect_var_names_stmt(body, out),
         Stmt::For(node) => {
             if let Some(ForInit::Decl(DeclKind::Var, declarators)) = &node.init {
                 for declarator in declarators {
@@ -181,6 +190,10 @@ impl FreeNames<'_> {
             }
             Stmt::While(test, body) | Stmt::DoWhile(body, test) => {
                 self.expr(test);
+                self.stmt(body);
+            }
+            Stmt::With(object, body, _) => {
+                self.expr(object);
                 self.stmt(body);
             }
             Stmt::For(node) => {
@@ -464,6 +477,10 @@ fn captured_names(
                 }
                 Stmt::While(test, body) | Stmt::DoWhile(body, test) => {
                     self.expr(test);
+                    self.stmt(body);
+                }
+                Stmt::With(object, body, _) => {
+                    self.expr(object);
                     self.stmt(body);
                 }
                 Stmt::For(node) => {
@@ -772,6 +789,10 @@ pub struct Compiler<'a> {
     interrupted: Option<InterruptReason>,
     templates: Vec<Option<CodeTemplate>>,
     fns: Vec<FnState>,
+    /// The `with` statements around the code being compiled, outermost first.
+    with_scopes: Vec<WithScope>,
+    /// The number of `with` statements compiled so far, which names their hidden bindings.
+    with_count: u32,
     free_cache: FastMap<usize, Rc<NameSet>>,
     stack: StackGuard,
 }
@@ -805,6 +826,8 @@ pub fn compile_script(
         interrupted: None,
         templates: vec![None],
         fns: Vec::new(),
+        with_scopes: Vec::new(),
+        with_count: 0,
         free_cache: FastMap::default(),
         stack: StackGuard::here(),
     };
@@ -1247,7 +1270,109 @@ impl Compiler<'_> {
         None
     }
 
+    /// Loads `name`. Inside a `with` statement, the object of each enclosing `with` that the name
+    /// may come from is checked first, innermost first.
     fn load_name(&mut self, name: &str, pos: Pos) -> CResult<()> {
+        let scopes = self.with_scopes_for(name);
+        if scopes.is_empty() {
+            return self.load_name_static(name, pos);
+        }
+        let object = self.temp(pos)?;
+        let mut hits = Vec::new();
+        for scope in &scopes {
+            self.load_binding_raw(scope, pos)?;
+            self.emit(Instr::Star(object));
+            let slot = self.name_slot(name, pos)?;
+            self.emit(Instr::WithHas { object, name: slot });
+            let miss = self.emit(Instr::JumpIfFalse(0));
+            let ic = self.ic(pos)?;
+            self.emit(Instr::GetNamed {
+                obj: object,
+                name: slot,
+                ic,
+            });
+            hits.push(self.emit(Instr::Jump(0)));
+            let next = self.pc();
+            self.patch(miss, next);
+        }
+        self.load_name_static(name, pos)?;
+        let end = self.pc();
+        for hit in hits {
+            self.patch(hit, end);
+        }
+        self.release(object);
+        Ok(())
+    }
+
+    /// Stores the accumulator into `name`, checking the objects of enclosing `with` statements
+    /// first, as `load_name` does. The accumulator is preserved.
+    fn store_name(&mut self, name: &str, pos: Pos, initialize: bool) -> CResult<()> {
+        let scopes = self.with_scopes_for(name);
+        if scopes.is_empty() {
+            return self.store_name_static(name, pos, initialize);
+        }
+        let value = self.temp(pos)?;
+        let object = self.temp(pos)?;
+        self.emit(Instr::Star(value));
+        let mut hits = Vec::new();
+        for scope in &scopes {
+            self.load_binding_raw(scope, pos)?;
+            self.emit(Instr::Star(object));
+            let slot = self.name_slot(name, pos)?;
+            self.emit(Instr::WithHas { object, name: slot });
+            let miss = self.emit(Instr::JumpIfFalse(0));
+            self.emit(Instr::Ldar(value));
+            let ic = self.ic(pos)?;
+            self.emit(Instr::SetNamed {
+                obj: object,
+                name: slot,
+                ic,
+            });
+            hits.push(self.emit(Instr::Jump(0)));
+            let next = self.pc();
+            self.patch(miss, next);
+        }
+        self.emit(Instr::Ldar(value));
+        self.store_name_static(name, pos, initialize)?;
+        let end = self.pc();
+        for hit in hits {
+            self.patch(hit, end);
+        }
+        self.release(value);
+        Ok(())
+    }
+
+    /// The `with` statements whose objects a reference to `name` checks, innermost first. A
+    /// binding declared inside a `with` shadows its object, so only the `with` statements outside
+    /// the binding are checked.
+    fn with_scopes_for(&self, name: &str) -> Vec<Name> {
+        if name.starts_with('%') || self.with_scopes.is_empty() {
+            return Vec::new();
+        }
+        let found = self.binding_location(name);
+        self.with_scopes
+            .iter()
+            .rev()
+            .filter(|scope| {
+                found.is_none_or(|location| (scope.fn_index, scope.scope_index) > location)
+            })
+            .map(|scope| Rc::clone(&scope.name))
+            .collect()
+    }
+
+    /// The function and scope index of the innermost declaration of `name`, if there is one.
+    fn binding_location(&self, name: &str) -> Option<(usize, usize)> {
+        for (fn_index, state) in self.fns.iter().enumerate().rev() {
+            for (scope_index, scope) in state.scopes.iter().enumerate().rev() {
+                if scope.find(name).is_some() {
+                    return Some((fn_index, scope_index));
+                }
+            }
+        }
+        None
+    }
+
+    fn load_name_static(&mut self, name: &str, pos: Pos) -> CResult<()> {
         match self.resolve(name, pos)? {
             Resolved::Reg(reg, check) => {
                 self.emit(Instr::Ldar(reg));
@@ -1283,7 +1408,7 @@ impl Compiler<'_> {
     }
 
     /// Stores the accumulator into `name`; the accumulator is preserved.
-    fn store_name(&mut self, name: &str, pos: Pos, initialize: bool) -> CResult<()> {
+    fn store_name_static(&mut self, name: &str, pos: Pos, initialize: bool) -> CResult<()> {
         let kind = self.binding_kind(name);
         let resolved = self.resolve(name, pos)?;
         if !initialize {

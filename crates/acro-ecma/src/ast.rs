@@ -494,6 +494,8 @@ pub enum Stmt {
     If(Expr, Box<Stmt>, Option<Box<Stmt>>),
     While(Expr, Box<Stmt>),
     DoWhile(Box<Stmt>, Expr),
+    /// `with (object) body`, which sloppy code may use.
+    With(Box<Expr>, Box<Stmt>, Pos),
     For(Box<ForStmt>),
     ForIn(Box<ForInStmt>),
     Return(Option<Expr>),

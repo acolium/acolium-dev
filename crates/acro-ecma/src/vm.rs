@@ -2406,6 +2406,22 @@ impl Vm {
                         .last()
                         .map_or(Value::UNDEFINED, |frame| frame.callee);
                 }
+                Instr::ToObject => {
+                    save_pc!();
+                    acc = tri!(crate::builtins::to_object_value(self, acc));
+                }
+                Instr::WithHas { object, name } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, object));
+                    let atom = tri!(
+                        code.names
+                            .get(usize::from(name))
+                            .copied()
+                            .ok_or(Exn::Internal("bad name"))
+                    );
+                    let visible = tri!(self.with_binding_visible(target, atom));
+                    acc = Value::bool(visible);
+                }
                 Instr::DelegateStart { state, is_async } => {
                     save_pc!();
                     let iterable = acc;

@@ -1168,7 +1168,10 @@ fn source_errors_are_deterministic() {
         ("let = ;", SourceErrorKind::Syntax),
         ("let a; let a;", SourceErrorKind::Syntax),
         ("break;", SourceErrorKind::Syntax),
-        ("with (a) {}", SourceErrorKind::Unsupported),
+        (
+            "async function f() { for await (x of y) {} }",
+            SourceErrorKind::Unsupported,
+        ),
         ("x => { yield }", SourceErrorKind::Syntax),
     ] {
         match runtime.eval(source) {
@@ -4982,6 +4985,44 @@ fn yield_star_delegates_to_sync_and_async_iterators() {
         Completion::String(
             r#"{"value":1,"done":false}|r=X|v=done|{"value":7,"done":false}|{"value":8,"done":false}|{"done":true}|{"done":true} ## {"value":1,"done":false}|c1:{"value":1,"done":false}|df|{"value":2,"done":false}|cf|c2:{"value":42,"done":true}|{"value":"b1","done":false}|w=bretZ|{"done":true}|{"done":true}"#
                 .into()
+        )
+    );
+}
+
+#[test]
+fn with_statements_check_their_object_before_the_bindings_they_shadow() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval(
+                r#"var x = 'global-x';
+var o1 = { x: 1 };
+with (o1) { x = 3; }
+var r1 = [o1.x, x].join(',');
+var o2 = { a: 1 };
+with (o2) { var b = a + 1; }
+var r2 = [b, o2.b, typeof o2.b].join(',');
+var r3 = (function () { var o3 = { y: 5 }; with (o3) { return (function () { return y; })(); } })();
+var o4 = { z: 1 }; var f;
+with (o4) { f = function () { z = 9; }; }
+f();
+var r4 = o4.z;
+var o5 = { x: 1, [Symbol.unscopables]: { x: true } };
+var x5 = 'outer';
+var r5 = (function () { with (o5) { return x5; } })();
+var o6 = { v: 1 }; var r6;
+with (o6) { let v = 2; r6 = v; }
+var r7;
+with (1) { r7 = typeof toFixed; }
+var r8;
+try { with (null) {} r8 = 'no'; } catch (e) { r8 = e.name; }
+var r9;
+try { eval("(function(){ 'use strict'; with ({}) {} })"); r9 = 'no'; } catch (e) { r9 = e.name; }
+[r1, r2, r3, r4, r5, r6, r7, r8, r9].join('|');"#
+            )
+            .expect("with statements run"),
+        Completion::String(
+            "3,global-x|2,,undefined|5|9|outer|2|function|TypeError|SyntaxError".into()
         )
     );
 }

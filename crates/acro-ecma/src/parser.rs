@@ -670,7 +670,7 @@ impl<'a> Parser<'a> {
             }
             Tok::Keyword(Kw::Class) => self.class_declaration(),
             Tok::Keyword(Kw::Switch) => self.switch_statement(),
-            Tok::Keyword(Kw::With) => Err(self.unsupported("with statements")),
+            Tok::Keyword(Kw::With) => self.with_statement(),
             Tok::Keyword(Kw::Import | Kw::Export) => Err(self.unsupported("modules")),
             Tok::Ident(name) if *self.peek_tok(1) == Tok::Punct(P::Colon) => {
                 let name: Name = Rc::from(&*name);
@@ -687,6 +687,17 @@ impl<'a> Parser<'a> {
                 Ok(Stmt::Expr(expr))
             }
         }
+    }
+
+    /// A `with` statement. The compiler rejects it in strict code.
+    fn with_statement(&mut self) -> PResult<Stmt> {
+        let pos = self.pos();
+        self.advance();
+        self.expect_punct(P::LParen, "expected '(' after with")?;
+        let object = self.expression(true)?;
+        self.expect_punct(P::RParen, "expected ')'")?;
+        let body = self.single_statement()?;
+        Ok(Stmt::With(Box::new(object), Box::new(body), pos))
     }
 
     fn loop_body(&mut self) -> PResult<Stmt> {
@@ -2159,7 +2170,8 @@ mod tests {
             .expect("class members");
         parse("for (let [a] of b) {}").expect("destructuring for-of binding");
         parse("f`t${1}`").expect("tagged template");
-        for source in ["with (a) {}", "for (let [a] = [1] of b) {}", "a?.b"] {
+        parse("with (a) {}").expect("with statement");
+        for source in ["for (let [a] = [1] of b) {}", "a?.b"] {
             let error = parse(source).expect_err(source);
             assert_eq!(error.kind, SourceErrorKind::Unsupported, "{source}");
         }

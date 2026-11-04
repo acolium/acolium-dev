@@ -280,6 +280,14 @@ pub enum Instr {
     GetEnv(Reg),
     /// Loads the running function, for a named function expression's own binding.
     LdaCallee,
+    /// Converts the accumulator to an object, as a `with` statement's object is.
+    ToObject,
+    /// Whether the object in the register provides the name at `name` to a lookup inside a
+    /// `with` statement, leaving the answer in the accumulator.
+    WithHas {
+        object: Reg,
+        name: u16,
+    },
     /// Starts a `yield*` over the value in the accumulator. The four registers from `state` hold
     /// the iterator, its `next` method, the kind of the next call (0 next, 1 throw, 2 return) and
     /// the value to pass it. `is_async` takes the async iterator of an async generator.

@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use super::{
     ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FUNCTION, FinallyContext, HOME,
-    JumpContext, NEW_TARGET, ORIGIN, Resolved, Source, THIS, captured_names, collect_var_names,
-    needs_arguments_object, needs_implicit, too_large,
+    JumpContext, NEW_TARGET, ORIGIN, Resolved, Source, THIS, WithScope, captured_names,
+    collect_var_names, needs_arguments_object, needs_implicit, too_large,
 };
 use crate::ast::{
     BinOp, Binding, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr, ForInStmt, ForInTarget,
@@ -629,6 +629,38 @@ impl Compiler<'_> {
                     let end = self.pc();
                     self.patch(to_else, end);
                 }
+                Ok(())
+            }
+            Stmt::With(object, body, pos) => {
+                if self.f().is_strict {
+                    return Err(SourceError {
+                        kind: SourceErrorKind::Syntax,
+                        message: "strict mode code may not include a with statement",
+                        line: pos.line,
+                        column: pos.column,
+                    });
+                }
+                self.expr(object)?;
+                self.emit(Instr::ToObject);
+                let reg = self.temp(*pos)?;
+                self.emit(Instr::Star(reg));
+                // The object lives in a hidden binding that closures in the body can reach.
+                let name: Name = Rc::from(format!("%with{}", self.with_count));
+                self.with_count += 1;
+                self.f().captured.insert(Rc::clone(&name));
+                let decl = Decl::new(Rc::clone(&name), BindingKind::Var, *pos, Source::Reg(reg));
+                self.open_scope(vec![decl], *pos)?;
+                let fn_index = self.fns.len() - 1;
+                let scope_index = self.f().scopes.len() - 1;
+                self.with_scopes.push(WithScope {
+                    name,
+                    fn_index,
+                    scope_index,
+                });
+                self.stmt(body)?;
+                self.with_scopes.pop();
+                self.close_scope();
+                self.release(reg);
                 Ok(())
             }
             Stmt::While(test, body) => {
@@ -1269,8 +1301,41 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// `typeof name` for a global name inside a `with` statement: the object of each enclosing
+    /// `with` is checked first, and a name that no object has is typed as a global.
+    fn typeof_in_with(&mut self, name: &str, pos: Pos, scopes: &[Name]) -> CResult<()> {
+        let object = self.temp(pos)?;
+        let mut hits = Vec::new();
+        for scope in scopes {
+            self.load_binding_raw(scope, pos)?;
+            self.emit(Instr::Star(object));
+            let slot = self.name_slot(name, pos)?;
+            self.emit(Instr::WithHas { object, name: slot });
+            let miss = self.emit(Instr::JumpIfFalse(0));
+            let ic = self.ic(pos)?;
+            self.emit(Instr::GetNamed {
+                obj: object,
+                name: slot,
+                ic,
+            });
+            self.emit(Instr::TypeOf);
+            hits.push(self.emit(Instr::Jump(0)));
+            let next = self.pc();
+            self.patch(miss, next);
+        }
+        let slot = self.name_slot(name, pos)?;
+        let ic = self.ic(pos)?;
+        self.emit(Instr::TypeofGlobal { name: slot, ic });
+        let end = self.pc();
+        for hit in hits {
+            self.patch(hit, end);
+        }
+        self.release(object);
+        Ok(())
+    }
+
     /// Loads a binding without its temporal dead zone check, to test whether it is initialized.
-    fn load_binding_raw(&mut self, name: &str, pos: Pos) -> CResult<()> {
+    pub(super) fn load_binding_raw(&mut self, name: &str, pos: Pos) -> CResult<()> {
         match self.resolve(name, pos)? {
             Resolved::Reg(reg, _) => {
                 self.emit(Instr::Ldar(reg));
@@ -1822,6 +1887,10 @@ impl Compiler<'_> {
                 if matches!(self.resolve(name, *pos)?, Resolved::Global)
                     && !matches!(&**name, "undefined" | "NaN" | "Infinity")
                 {
+                    let scopes = self.with_scopes_for(name);
+                    if !scopes.is_empty() {
+                        return self.typeof_in_with(name, *pos, &scopes);
+                    }
                     let name = self.name_slot(name, *pos)?;
                     let ic = self.ic(*pos)?;
                     self.emit(Instr::TypeofGlobal { name, ic });

@@ -1884,6 +1884,23 @@ impl Vm {
     /// next key. A key that an own property shadows is skipped on the prototypes, whether or not
     /// the shadowing property is enumerable.
     /// GetIterator: calls the iterable's `Symbol.iterator` method.
+    /// Whether the object of a `with` statement provides `atom` to a lookup: the object has the
+    /// property, and its `@@unscopables` does not hide it.
+    pub(crate) fn with_binding_visible(&mut self, object: Value, atom: Atom) -> VmResult<bool> {
+        let Some(record) = object.as_object() else {
+            return Ok(false);
+        };
+        if !self.has_in_chain(record, Key::Atom(atom))? {
+            return Ok(false);
+        }
+        let unscopables = self.get_by_key(object, Key::Atom(names::UNSCOPABLES))?;
+        if unscopables.as_object().is_none() {
+            return Ok(true);
+        }
+        let blocked = self.get_by_key(unscopables, Key::Atom(atom))?;
+        Ok(!self.to_boolean(blocked)?)
+    }
+
     pub fn get_iterator(&mut self, iterable: Value) -> VmResult<Value> {
         let method = if iterable.is_nullish() {
             Value::UNDEFINED
