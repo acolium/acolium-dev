@@ -34,17 +34,17 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
 | `test/built-ins/Boolean` | 51 | 50 | 48 | `Symbol`, plus user-defined functions' `name` and `length`. |
-| `test/language/statements/switch` | 111 | 108 | 67 | Strict-mode early errors (duplicate functions under `onlyStrict`), classes, and `eval` in its tests. |
+| `test/language/statements/switch` | 111 | 108 | 67 | Strict-mode early errors (duplicate functions under `onlyStrict`), classes, and direct `eval`. |
 | `test/built-ins/Math` | 327 | 327 | 317 | `Math.sumPrecise` and `Symbol.toStringTag` checks remain. |
-| `test/built-ins/Array` | 3083 | 3067 | 2707 | `Array.fromAsync` (async iteration), and `Array[Symbol.species]` as a getter. |
+| `test/built-ins/Array` | 3083 | 3067 | 2754 | Sparse array length (`length` near 2^32), and `Array[Symbol.species]` as a getter. |
 | `test/built-ins/Object` | 3411 | 3410 | 3185 | `Proxy`. |
 | `test/built-ins/String` | 1223 | 1220 | 1131 | `matchAll`, `normalize`, and `String.prototype[Symbol.iterator]`. |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7455, parity gap 727.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7502, parity gap 680.
 
 Outside the gate, `test/built-ins/Date` (594 files) passed 575 of the oracle's 583 when it was last measured. It is not part of the union.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7455 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7502 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
 
 Blocker counts across the six subsets, from the ledger's error messages (current run):
 
@@ -52,8 +52,7 @@ Blocker counts across the six subsets, from the ledger's error messages (current
 - `ReferenceError: Uint8Array is not defined` (75), with `Float64Array` (12). 83 of these 87 typed-array tests also use resizable or transferable buffers, so basic typed arrays alone unlock only a few.
 - `RangeError: Invalid array length` (46): a length beyond this engine's dense element store, such as `a.length = 2 ** 32 - 1`.
 - `Unsupported: BigInt literals` (39), `Unsupported: async generators` (21), `Unsupported: class declarations` (20), and `Unsupported: finally blocks` (12).
-- `async: TypeError: value is not a function` (35), which is `Array.fromAsync` missing; its tests include `temporalHelpers.js`, which needs destructuring and more.
-- `SyntaxError` (32), mostly `Array.fromAsync` harness code and syntax the parser does not yet accept.
+- `SyntaxError` (32), mostly harness code that uses syntax the parser does not yet accept, such as spread, which `temporalHelpers.js` needs.
 - `TypeError: value is not a function` (18), missing built-in methods.
 
-The next target is destructuring, then spread, then `Array.fromAsync`, strict mode, `finally`, classes, sparse array length, `Proxy`, typed arrays with resizable buffers, BigInt and direct `eval`.
+The next target is spread in array literals and calls, then strict mode, `finally`, classes, sparse array length, `Proxy`, typed arrays with resizable buffers, BigInt and direct `eval`.
