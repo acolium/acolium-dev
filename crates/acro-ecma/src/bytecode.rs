@@ -170,6 +170,19 @@ pub enum Instr {
     Yield,
     /// Converts the accumulator to a string, as a template substitution does.
     ToStringValue,
+    /// One step of an array pattern: the next value of the iterator, or undefined once it is done.
+    /// `done` records that the iterator has finished.
+    ArrayPatternStep {
+        iterator: Reg,
+        done: Reg,
+    },
+    /// The rest of an array pattern: the values the iterator has left, collected into an array.
+    ArrayPatternRest {
+        iterator: Reg,
+        done: Reg,
+    },
+    /// Throws a TypeError when the accumulator is undefined or null, which an object pattern cannot read.
+    CheckObjectCoercible,
     /// Runs an async body until its first `await`, and returns the body's promise.
     AsyncStart,
     /// Suspends an async body until the accumulator's promise settles.

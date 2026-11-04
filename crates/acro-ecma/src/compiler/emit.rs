@@ -7,8 +7,8 @@ use super::{
     captured_names, collect_var_names, needs_arguments_object, too_large,
 };
 use crate::ast::{
-    BinOp, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, FunctionNode, LogicOp,
-    Name, Pos, PropKey, Stmt, SwitchStmt, UnaryOp,
+    BinOp, Binding, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, FunctionNode,
+    LogicOp, Name, Pattern, Pos, PropKey, Stmt, SwitchStmt, UnaryOp,
 };
 use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg};
 use crate::error::{SourceError, SourceErrorKind};
@@ -79,12 +79,11 @@ impl Compiler<'_> {
                         BindingKind::Const
                     };
                     for declarator in declarators {
-                        decls.push(Decl::new(
-                            Rc::clone(&declarator.name),
-                            kind,
-                            declarator.pos,
-                            Source::Fresh,
-                        ));
+                        let mut names = Vec::new();
+                        declarator.bound_names(&mut names);
+                        for (name, pos) in names {
+                            decls.push(Decl::new(name, kind, pos, Source::Fresh));
+                        }
                     }
                 }
                 Stmt::Function(function) if functions => {
@@ -264,16 +263,94 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Binds the value in the accumulator to a declaration's target, initializing its bindings.
+    fn bind_target(&mut self, target: &Binding, pos: Pos) -> CResult<()> {
+        match target {
+            Binding::Name(name) => self.store_name(name, pos, true),
+            Binding::Pattern(pattern) => self.bind_pattern(pattern, pos),
+        }
+    }
+
+    /// Destructures the value in the accumulator into the bindings of `pattern`. Array patterns
+    /// step the iterator and object patterns read properties; neither closes the iterator early.
+    fn bind_pattern(&mut self, pattern: &Pattern, pos: Pos) -> CResult<()> {
+        match pattern {
+            Pattern::Name(name, pos) => self.store_name(name, *pos, true),
+            Pattern::Default(target, value) => {
+                let kept = self.temp(pos)?;
+                self.emit(Instr::Star(kept));
+                self.emit(Instr::LdaUndefined);
+                self.emit(Instr::StrictEq(kept));
+                let keep = self.emit(Instr::JumpIfFalse(0));
+                self.expr(value)?;
+                let done = self.emit(Instr::Jump(0));
+                let keep_pc = self.pc();
+                self.patch(keep, keep_pc);
+                self.emit(Instr::Ldar(kept));
+                let end = self.pc();
+                self.patch(done, end);
+                self.release(kept);
+                self.bind_pattern(target, pos)
+            }
+            Pattern::Array(elements, rest) => {
+                let iterator = self.temp(pos)?;
+                let done = self.temp(pos)?;
+                self.emit(Instr::GetIterator);
+                self.emit(Instr::Star(iterator));
+                self.emit(Instr::LdaFalse);
+                self.emit(Instr::Star(done));
+                for element in elements {
+                    self.emit(Instr::ArrayPatternStep { iterator, done });
+                    if let Some(element) = element {
+                        self.bind_pattern(element, pos)?;
+                    }
+                }
+                if let Some(rest) = rest {
+                    self.emit(Instr::ArrayPatternRest { iterator, done });
+                    self.bind_pattern(rest, pos)?;
+                }
+                self.release(done);
+                self.release(iterator);
+                Ok(())
+            }
+            Pattern::Object(properties) => {
+                let object = self.temp(pos)?;
+                self.emit(Instr::CheckObjectCoercible);
+                self.emit(Instr::Star(object));
+                for (key, target) in properties {
+                    match key {
+                        PropKey::Named(name) => {
+                            let slot = self.name_slot(name, pos)?;
+                            let ic = self.ic(pos)?;
+                            self.emit(Instr::GetNamed {
+                                obj: object,
+                                name: slot,
+                                ic,
+                            });
+                        }
+                        PropKey::Computed(key) => {
+                            self.expr(key)?;
+                            self.emit(Instr::GetKeyed(object));
+                        }
+                    }
+                    self.bind_pattern(target, pos)?;
+                }
+                self.release(object);
+                Ok(())
+            }
+        }
+    }
+
     fn declarators(&mut self, kind: DeclKind, declarators: &[Declarator]) -> CResult<()> {
         for declarator in declarators {
             match (&declarator.init, kind) {
                 (Some(init), _) => {
                     self.expr(init)?;
-                    self.store_name(&declarator.name, declarator.pos, true)?;
+                    self.bind_target(&declarator.target, declarator.pos)?;
                 }
                 (None, DeclKind::Let) => {
                     self.emit(Instr::LdaUndefined);
-                    self.store_name(&declarator.name, declarator.pos, true)?;
+                    self.bind_target(&declarator.target, declarator.pos)?;
                 }
                 (None, _) => {}
             }
@@ -616,7 +693,16 @@ impl Compiler<'_> {
                 };
                 let decls = declarators
                     .iter()
-                    .map(|d| Decl::new(Rc::clone(&d.name), binding_kind, d.pos, Source::Fresh))
+                    .flat_map(|d| {
+                        let mut names = Vec::new();
+                        d.bound_names(&mut names);
+                        names
+                            .into_iter()
+                            .map(move |(name, pos)| {
+                                Decl::new(name, binding_kind, pos, Source::Fresh)
+                            })
+                            .collect::<Vec<_>>()
+                    })
                     .collect();
                 let first_pos = declarators.first().map_or(ORIGIN, |d| d.pos);
                 self.open_scope(decls, first_pos)?;

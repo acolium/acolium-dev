@@ -7,9 +7,9 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use crate::ast::{
-    BinOp, CallExpr, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, ForStmt,
-    FunctionNode, LogicOp, Name, Pos, PropKey, RegExpLiteral, Stmt, SwitchCase, SwitchStmt,
-    TemplateLiteral, TryStmt, UnaryOp,
+    BinOp, Binding, CallExpr, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, ForStmt,
+    FunctionNode, LogicOp, Name, Pattern, Pos, PropKey, RegExpLiteral, Stmt, SwitchCase,
+    SwitchStmt, TemplateLiteral, TryStmt, UnaryOp,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, Tok, Token};
@@ -160,6 +160,27 @@ struct Params {
     names: Vec<(Name, Pos)>,
     defaults: Vec<Option<Expr>>,
     rest: Option<(Name, Pos)>,
+    /// Destructuring parameters: the pattern, and the hidden name that receives the argument.
+    patterns: Vec<(Pattern, Name, Pos)>,
+}
+
+/// Binds each destructuring parameter from its hidden name, before the body runs.
+fn with_parameter_bindings(patterns: Vec<(Pattern, Name, Pos)>, body: Vec<Stmt>) -> Vec<Stmt> {
+    let mut statements: Vec<Stmt> = patterns
+        .into_iter()
+        .map(|(pattern, name, pos)| {
+            Stmt::Decl(
+                DeclKind::Let,
+                vec![Declarator {
+                    target: Binding::Pattern(pattern),
+                    init: Some(Expr::Ident(name, pos)),
+                    pos,
+                }],
+            )
+        })
+        .collect();
+    statements.extend(body);
+    statements
 }
 
 fn assignment_operator(punct: P) -> Option<Option<BinOp>> {
@@ -672,16 +693,21 @@ impl<'a> Parser<'a> {
     fn declarators(&mut self, kind: DeclKind, allow_in: bool) -> PResult<Vec<Declarator>> {
         let mut declarators = Vec::new();
         loop {
-            if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
-                return Err(self.unsupported("destructuring declarations"));
-            }
-            let (name, pos) = self.identifier()?;
+            let pos = self.pos();
+            let target = if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
+                Binding::Pattern(self.binding_pattern()?)
+            } else {
+                Binding::Name(self.identifier()?.0)
+            };
             let init = if self.eat_punct(P::Assign) {
                 Some(self.assignment(allow_in)?)
             } else {
                 None
             };
-            declarators.push(Declarator { name, init, pos });
+            if allow_in && init.is_none() && matches!(target, Binding::Pattern(_)) {
+                return Err(self.syntax("missing initializer in destructuring declaration"));
+            }
+            declarators.push(Declarator { target, init, pos });
             if !self.eat_punct(P::Comma) {
                 break;
             }
@@ -722,8 +748,10 @@ impl<'a> Parser<'a> {
                     if declarator.init.is_some() {
                         return Err(self.unsupported("initialized for-in bindings"));
                     }
-                    let target =
-                        ForInTarget::Decl(kind, Rc::clone(&declarator.name), declarator.pos);
+                    let Binding::Name(name) = &declarator.target else {
+                        return Err(self.unsupported("destructuring for-in and for-of bindings"));
+                    };
+                    let target = ForInTarget::Decl(kind, Rc::clone(name), declarator.pos);
                     self.advance();
                     return self.for_in_rest(target, false);
                 }
@@ -734,8 +762,10 @@ impl<'a> Parser<'a> {
                     if declarator.init.is_some() {
                         return Err(self.unsupported("initialized for-of bindings"));
                     }
-                    let target =
-                        ForInTarget::Decl(kind, Rc::clone(&declarator.name), declarator.pos);
+                    let Binding::Name(name) = &declarator.target else {
+                        return Err(self.unsupported("destructuring for-in and for-of bindings"));
+                    };
+                    let target = ForInTarget::Decl(kind, Rc::clone(name), declarator.pos);
                     self.advance();
                     return self.for_in_rest(target, true);
                 }
@@ -857,31 +887,128 @@ impl<'a> Parser<'a> {
             names: Vec::new(),
             defaults: Vec::new(),
             rest: None,
+            patterns: Vec::new(),
         };
         while !self.at_punct(P::RParen) {
-            if self.eat_punct(P::Ellipsis) {
+            let is_rest = self.eat_punct(P::Ellipsis);
+            let destructuring = self.at_punct(P::LBracket) || self.at_punct(P::LBrace);
+            let pos = self.pos();
+            if destructuring {
+                let pattern = self.binding_element()?;
+                let (pattern, default) = match pattern {
+                    Pattern::Default(target, value) => (*target, Some(*value)),
+                    other => (other, None),
+                };
+                let hidden: Name = Rc::from(format!("%p{}", params.names.len()));
+                if is_rest {
+                    params.rest = Some((Rc::clone(&hidden), pos));
+                } else {
+                    params.names.push((Rc::clone(&hidden), pos));
+                    params.defaults.push(default);
+                }
+                params.patterns.push((pattern, hidden, pos));
+            } else if is_rest {
                 params.rest = Some(self.identifier()?);
+            } else {
+                params.names.push(self.identifier()?);
+                let default = if self.eat_punct(P::Assign) {
+                    Some(self.assignment(true)?)
+                } else {
+                    None
+                };
+                params.defaults.push(default);
+            }
+            if is_rest {
                 if !self.at_punct(P::RParen) {
                     return Err(self.syntax("rest parameter must be last"));
                 }
                 break;
             }
-            if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
-                return Err(self.unsupported("destructuring parameters"));
-            }
-            params.names.push(self.identifier()?);
-            let default = if self.eat_punct(P::Assign) {
-                Some(self.assignment(true)?)
-            } else {
-                None
-            };
-            params.defaults.push(default);
             if !self.eat_punct(P::Comma) {
                 break;
             }
         }
         self.expect_punct(P::RParen, "expected ')'")?;
         Ok(params)
+    }
+
+    /// A binding pattern, with a default when one follows it.
+    fn binding_element(&mut self) -> PResult<Pattern> {
+        let target = self.binding_pattern()?;
+        if self.eat_punct(P::Assign) {
+            let value = self.assignment(true)?;
+            return Ok(Pattern::Default(Box::new(target), Box::new(value)));
+        }
+        Ok(target)
+    }
+
+    /// A name, an array pattern, or an object pattern. Object rest is not supported.
+    fn binding_pattern(&mut self) -> PResult<Pattern> {
+        if self.eat_punct(P::LBracket) {
+            let mut elements = Vec::new();
+            let mut rest = None;
+            while !self.at_punct(P::RBracket) {
+                if self.eat_punct(P::Comma) {
+                    elements.push(None);
+                    continue;
+                }
+                if self.eat_punct(P::Ellipsis) {
+                    rest = Some(Box::new(self.binding_pattern()?));
+                    if !self.at_punct(P::RBracket) {
+                        return Err(self.syntax("rest element must be last"));
+                    }
+                    break;
+                }
+                elements.push(Some(self.binding_element()?));
+                if !self.at_punct(P::RBracket) {
+                    self.expect_punct(P::Comma, "expected ',' in array pattern")?;
+                }
+            }
+            self.expect_punct(P::RBracket, "expected ']' in array pattern")?;
+            return Ok(Pattern::Array(elements, rest));
+        }
+        if self.eat_punct(P::LBrace) {
+            let mut properties = Vec::new();
+            while !self.at_punct(P::RBrace) {
+                if self.at_punct(P::Ellipsis) {
+                    return Err(self.unsupported("object rest"));
+                }
+                let pos = self.pos();
+                let shorthand = matches!(self.current().tok, Tok::Ident(_));
+                let key = if self.eat_punct(P::LBracket) {
+                    let key = self.assignment(true)?;
+                    self.expect_punct(P::RBracket, "expected ']' after a computed key")?;
+                    PropKey::Computed(key)
+                } else {
+                    PropKey::Named(self.property_name()?)
+                };
+                let target = if self.eat_punct(P::Colon) {
+                    self.binding_element()?
+                } else {
+                    let PropKey::Named(name) = &key else {
+                        return Err(self.syntax("expected ':' after a computed key"));
+                    };
+                    if !shorthand {
+                        return Err(self.syntax("expected ':' in an object pattern"));
+                    }
+                    let target = Pattern::Name(Rc::clone(name), pos);
+                    if self.eat_punct(P::Assign) {
+                        let value = self.assignment(true)?;
+                        Pattern::Default(Box::new(target), Box::new(value))
+                    } else {
+                        target
+                    }
+                };
+                properties.push((key, target));
+                if !self.at_punct(P::RBrace) {
+                    self.expect_punct(P::Comma, "expected ',' in object pattern")?;
+                }
+            }
+            self.expect_punct(P::RBrace, "expected '}' in object pattern")?;
+            return Ok(Pattern::Object(properties));
+        }
+        let (name, pos) = self.identifier()?;
+        Ok(Pattern::Name(name, pos))
     }
 
     fn function(&mut self, expression: bool, is_async: bool) -> PResult<Rc<FunctionNode>> {
@@ -900,8 +1027,9 @@ impl<'a> Parser<'a> {
             names,
             defaults,
             rest,
+            patterns,
         } = self.parameters()?;
-        let body = self.function_body(generator, is_async)?;
+        let body = with_parameter_bindings(patterns, self.function_body(generator, is_async)?);
         Ok(Rc::new(FunctionNode {
             self_binding: expression && name.is_some(),
             name,
@@ -1440,8 +1568,9 @@ impl<'a> Parser<'a> {
                     names,
                     defaults,
                     rest,
+                    patterns,
                 } = self.parameters()?;
-                let body = self.function_body(false, false)?;
+                let body = with_parameter_bindings(patterns, self.function_body(false, false)?);
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
                     PropKey::Computed(_) => None,
@@ -1468,8 +1597,10 @@ impl<'a> Parser<'a> {
                     names,
                     defaults,
                     rest,
+                    patterns,
                 } = self.parameters()?;
-                let body = self.function_body(generator, is_async)?;
+                let body =
+                    with_parameter_bindings(patterns, self.function_body(generator, is_async)?);
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
                     PropKey::Computed(_) => None,
@@ -1645,7 +1776,7 @@ mod tests {
             "class A {}",
             "try {} finally {}",
             "f`t`",
-            "let [a] = b",
+            "for (let [a] of b) {}",
             "a?.b",
         ] {
             let error = parse(source).expect_err(source);

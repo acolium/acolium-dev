@@ -48,7 +48,9 @@ fn collect_var_names(stmts: &[Stmt], out: &mut Vec<(Name, Pos)>) {
 fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
     match stmt {
         Stmt::Decl(DeclKind::Var, declarators) => {
-            out.extend(declarators.iter().map(|d| (Rc::clone(&d.name), d.pos)));
+            for declarator in declarators {
+                declarator.bound_names(out);
+            }
         }
         Stmt::Block(body) => collect_var_names(body, out),
         Stmt::If(_, consequent, alternate) => {
@@ -62,7 +64,9 @@ fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
         }
         Stmt::For(node) => {
             if let Some(ForInit::Decl(DeclKind::Var, declarators)) = &node.init {
-                out.extend(declarators.iter().map(|d| (Rc::clone(&d.name), d.pos)));
+                for declarator in declarators {
+                    declarator.bound_names(out);
+                }
             }
             collect_var_names_stmt(&node.body, out);
         }
@@ -90,7 +94,7 @@ fn lexical_names(stmts: &[Stmt]) -> Vec<Name> {
     for stmt in stmts {
         match stmt {
             Stmt::Decl(DeclKind::Let | DeclKind::Const, declarators) => {
-                out.extend(declarators.iter().map(|d| Rc::clone(&d.name)));
+                out.extend(declarators.iter().flat_map(|d| d.names()));
             }
             Stmt::Function(function) => {
                 if let Some(name) = &function.name {
@@ -144,6 +148,13 @@ impl FreeNames<'_> {
                     if let Some(init) = &declarator.init {
                         self.expr(init);
                     }
+                    let mut inner = Vec::new();
+                    if let crate::ast::Binding::Pattern(pattern) = &declarator.target {
+                        pattern.expressions(&mut inner);
+                    }
+                    for expr in inner {
+                        self.expr(expr);
+                    }
                 }
             }
             Stmt::Expr(expr) | Stmt::Throw(expr) => self.expr(expr),
@@ -168,7 +179,7 @@ impl FreeNames<'_> {
                 } = &**node;
                 let names = match init {
                     Some(ForInit::Decl(DeclKind::Let | DeclKind::Const, declarators)) => {
-                        declarators.iter().map(|d| Rc::clone(&d.name)).collect()
+                        declarators.iter().flat_map(|d| d.names()).collect()
                     }
                     _ => Vec::new(),
                 };
@@ -363,6 +374,13 @@ fn captured_names(
                     for d in declarators {
                         if let Some(init) = &d.init {
                             self.expr(init);
+                        }
+                        let mut inner = Vec::new();
+                        if let crate::ast::Binding::Pattern(pattern) = &d.target {
+                            pattern.expressions(&mut inner);
+                        }
+                        for expr in inner {
+                            self.expr(expr);
                         }
                     }
                 }

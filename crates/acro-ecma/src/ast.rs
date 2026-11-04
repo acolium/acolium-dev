@@ -289,9 +289,96 @@ pub enum DeclKind {
 
 #[derive(Debug)]
 pub struct Declarator {
-    pub name: Name,
+    pub target: Binding,
     pub init: Option<Expr>,
     pub pos: Pos,
+}
+
+/// What a declaration binds: a single name, or the names inside a destructuring pattern.
+#[derive(Debug)]
+pub enum Binding {
+    Name(Name),
+    Pattern(Pattern),
+}
+
+/// A destructuring pattern. A default applies when the value it receives is undefined.
+#[derive(Debug)]
+pub enum Pattern {
+    /// A binding name and its position.
+    Name(Name, Pos),
+    /// `target = default`.
+    Default(Box<Pattern>, Box<Expr>),
+    /// `[a, , b, ...rest]`, where `None` is a hole.
+    Array(Vec<Option<Pattern>>, Option<Box<Pattern>>),
+    /// `{key: target, [computed]: target}`. Object rest is not supported.
+    Object(Vec<(PropKey, Pattern)>),
+}
+
+impl Pattern {
+    /// The names this pattern binds, with their positions, in source order.
+    pub fn bound_names(&self, out: &mut Vec<(Name, Pos)>) {
+        match self {
+            Pattern::Name(name, pos) => out.push((Name::clone(name), *pos)),
+            Pattern::Default(target, _) => target.bound_names(out),
+            Pattern::Array(elements, rest) => {
+                for element in elements.iter().flatten() {
+                    element.bound_names(out);
+                }
+                if let Some(rest) = rest {
+                    rest.bound_names(out);
+                }
+            }
+            Pattern::Object(properties) => {
+                for (_, target) in properties {
+                    target.bound_names(out);
+                }
+            }
+        }
+    }
+
+    /// The expressions inside the pattern: defaults and computed keys.
+    pub fn expressions<'a>(&'a self, out: &mut Vec<&'a Expr>) {
+        match self {
+            Pattern::Name(..) => {}
+            Pattern::Default(target, value) => {
+                target.expressions(out);
+                out.push(value);
+            }
+            Pattern::Array(elements, rest) => {
+                for element in elements.iter().flatten() {
+                    element.expressions(out);
+                }
+                if let Some(rest) = rest {
+                    rest.expressions(out);
+                }
+            }
+            Pattern::Object(properties) => {
+                for (key, target) in properties {
+                    if let PropKey::Computed(key) = key {
+                        out.push(key);
+                    }
+                    target.expressions(out);
+                }
+            }
+        }
+    }
+}
+
+impl Declarator {
+    /// The names this declarator binds.
+    pub fn names(&self) -> Vec<Name> {
+        let mut out = Vec::new();
+        self.bound_names(&mut out);
+        out.into_iter().map(|(name, _)| name).collect()
+    }
+
+    /// The names this declarator binds, with their positions.
+    pub fn bound_names(&self, out: &mut Vec<(Name, Pos)>) {
+        match &self.target {
+            Binding::Name(name) => out.push((Name::clone(name), self.pos)),
+            Binding::Pattern(pattern) => pattern.bound_names(out),
+        }
+    }
 }
 
 #[derive(Debug)]

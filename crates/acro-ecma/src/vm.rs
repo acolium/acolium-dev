@@ -1644,6 +1644,39 @@ impl Vm {
                     self.frames.pop();
                     load_top!();
                 }
+                Instr::ArrayPatternStep { iterator, done } => {
+                    save_pc!();
+                    let finished = tri!(self.reg(base, done)) == Value::TRUE;
+                    acc = Value::UNDEFINED;
+                    if !finished {
+                        let iterator_value = tri!(self.reg(base, iterator));
+                        match tri!(self.iterator_step(iterator_value)) {
+                            Some(value) => acc = value,
+                            None => tri!(self.set_reg(base, done, Value::TRUE)),
+                        }
+                    }
+                }
+                Instr::ArrayPatternRest { iterator, done } => {
+                    save_pc!();
+                    let mut values = Vec::new();
+                    if tri!(self.reg(base, done)) != Value::TRUE {
+                        let iterator_value = tri!(self.reg(base, iterator));
+                        while let Some(value) = tri!(self.iterator_step(iterator_value)) {
+                            values.push(value);
+                        }
+                        tri!(self.set_reg(base, done, Value::TRUE));
+                    }
+                    acc = tri!(crate::builtins::array_of_values(self, &values));
+                }
+                Instr::CheckObjectCoercible => {
+                    save_pc!();
+                    if acc.is_nullish() {
+                        tri!(Err(self.throw_error(
+                            ErrorKind::Type,
+                            "Cannot destructure a nullish value",
+                        )));
+                    }
+                }
                 Instr::ToStringValue => {
                     save_pc!();
                     let text = tri!(self.coerce_js_string(acc));

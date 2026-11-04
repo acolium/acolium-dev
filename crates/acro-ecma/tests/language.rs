@@ -2861,6 +2861,41 @@ fn indirect_eval_runs_scripts_in_the_global_scope() {
 }
 
 #[test]
+fn destructuring_declarations_and_parameters() {
+    assert_eq!(text("let [a, b] = [1, 2]; String(a + b)"), "3");
+    assert_eq!(
+        text(
+            "var [x, , y = 5, ...rest] = [1, 2, undefined, 4, 5]; [x, y, rest.join('|')].join(' ')"
+        ),
+        "1 5 4|5"
+    );
+    assert_eq!(
+        text("const {p, q: r = 9, ['k' + 1]: s} = {p: 'P', k1: 'S'}; [p, r, s].join(' ')"),
+        "P 9 S"
+    );
+    assert_eq!(
+        text("let {m: {n: [deep]}} = {m: {n: [7]}}; String(deep)"),
+        "7"
+    );
+    assert_eq!(
+        text(
+            "function f([a, b], {c} = {c: 3}) { return a + b + c; } String(f([1, 2])) + ' ' + f([1, 1], {c: 1})"
+        ),
+        "6 3"
+    );
+    assert_eq!(
+        text("function* g() { yield 1; yield 2; } let [g1, g2, g3] = g(); [g1, g2, g3].join(',')"),
+        "1,2,"
+    );
+    assert_eq!(thrown("let {z} = null;").0, "TypeError");
+    assert_eq!(thrown("let [z] = 5;").0, "TypeError");
+    assert!(matches!(
+        runtime().eval("let [z];"),
+        Err(EvalError::Source(_))
+    ));
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");
