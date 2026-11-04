@@ -303,7 +303,7 @@ impl AtomTable {
     }
 
     /// Creates an engine-internal symbol, which no script can name.
-    fn new_private_symbol(&mut self, available: usize) -> HeapResult<Atom> {
+    pub(crate) fn new_private_symbol(&mut self, available: usize) -> HeapResult<Atom> {
         let atom = self.new_symbol(None, available)?;
         self.symbols.insert(atom.0, PRIVATE_SYMBOL);
         Ok(atom)
@@ -792,6 +792,12 @@ impl Heap {
     }
 
     /// Creates a symbol atom with the given description, or none.
+    /// A private name: the key of a class's `#name` member, which no script can name or reflect.
+    pub fn new_private_name(&mut self) -> HeapResult<Atom> {
+        let available = self.available_bytes();
+        self.atoms.new_private_symbol(available)
+    }
+
     pub fn new_symbol(&mut self, description: Option<JsStr>) -> HeapResult<Atom> {
         let available = self.available_bytes();
         self.atoms.new_symbol(description, available)

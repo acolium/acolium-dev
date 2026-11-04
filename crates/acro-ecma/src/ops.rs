@@ -1891,6 +1891,87 @@ impl Vm {
     /// next key. A key that an own property shadows is skipped on the prototypes, whether or not
     /// the shadowing property is enumerable.
     /// GetIterator: calls the iterable's `Symbol.iterator` method.
+    /// The private member of `target` keyed by the private name `key`. Its absence is an error.
+    pub(crate) fn get_private(&mut self, target: Value, key: Value) -> VmResult<Value> {
+        let (object, atom) = self.private_target(target, key, "read")?;
+        match self.heap.get_own(object, atom)? {
+            Some(value) => Ok(value),
+            None => Err(self.throw_error(
+                ErrorKind::Type,
+                "Cannot read a private member from an object whose class did not declare it",
+            )),
+        }
+    }
+
+    /// Writes the private member of `target` keyed by `key`, which must already exist.
+    pub(crate) fn set_private(&mut self, target: Value, key: Value, value: Value) -> VmResult<()> {
+        let (object, atom) = self.private_target(target, key, "write")?;
+        let record = *self.heap.object(object)?;
+        match self.heap.own_slot(&record, atom) {
+            Some(slot) => Ok(self.heap.set_slot_value(object, slot, value)?),
+            None => Err(self.throw_error(
+                ErrorKind::Type,
+                "Cannot write a private member to an object whose class did not declare it",
+            )),
+        }
+    }
+
+    /// Defines the private member of `target` keyed by `key`, which an object takes only once.
+    pub(crate) fn define_private(
+        &mut self,
+        target: Value,
+        key: Value,
+        value: Value,
+    ) -> VmResult<()> {
+        let (object, atom) = self.private_target(target, key, "define")?;
+        let record = *self.heap.object(object)?;
+        if self.heap.own_slot(&record, atom).is_some() {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Cannot initialize a private member twice on the same object",
+            ));
+        }
+        self.heap
+            .add_property_with(object, atom, value, ATTR_WRITABLE)?;
+        Ok(())
+    }
+
+    /// Whether `target` has the private member keyed by `key`, for `#name in target`.
+    pub(crate) fn private_in(&mut self, target: Value, key: Value) -> VmResult<bool> {
+        let Some(object) = target.as_object() else {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Cannot use 'in' to test a private member of a non-object",
+            ));
+        };
+        let atom = Self::private_key(key)?;
+        let record = *self.heap.object(object)?;
+        Ok(self.heap.own_slot(&record, atom).is_some())
+    }
+
+    fn private_key(key: Value) -> VmResult<Atom> {
+        key.as_symbol()
+            .map(Atom)
+            .ok_or(Exn::Internal("private key"))
+    }
+
+    /// The object and the private name of an access to `target`, which must be an object.
+    fn private_target(
+        &mut self,
+        target: Value,
+        key: Value,
+        action: &str,
+    ) -> VmResult<(ObjRef, Atom)> {
+        let atom = Self::private_key(key)?;
+        match target.as_object() {
+            Some(object) => Ok((object, atom)),
+            None => {
+                let message = format!("Cannot {action} a private member of a non-object");
+                Err(self.throw_error(ErrorKind::Type, &message))
+            }
+        }
+    }
+
     /// Whether the object of a `with` statement provides `atom` to a lookup: the object has the
     /// property, and its `@@unscopables` does not hide it.
     pub(crate) fn with_binding_visible(&mut self, object: Value, atom: Atom) -> VmResult<bool> {

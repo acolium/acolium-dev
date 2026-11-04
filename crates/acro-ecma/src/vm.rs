@@ -2445,6 +2445,44 @@ impl Vm {
                     ));
                     acc = Value::object(rest);
                 }
+                Instr::NewPrivateName => {
+                    save_pc!();
+                    let atom = tri!(self.heap.new_private_name().map_err(Exn::from));
+                    acc = Value::symbol(atom.0);
+                }
+                Instr::GetPrivate { obj, key } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    let key_value = tri!(self.reg(base, key));
+                    acc = tri!(self.get_private(target, key_value));
+                }
+                Instr::SetPrivate { obj, key } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    let key_value = tri!(self.reg(base, key));
+                    tri!(self.set_private(target, key_value, acc));
+                }
+                Instr::DefinePrivate { obj, key } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    let key_value = tri!(self.reg(base, key));
+                    tri!(self.define_private(target, key_value, acc));
+                }
+                Instr::PrivateIn { key } => {
+                    save_pc!();
+                    let key_value = tri!(self.reg(base, key));
+                    let present = tri!(self.private_in(acc, key_value));
+                    acc = Value::bool(present);
+                }
+                Instr::RunInitializer { this } => {
+                    save_pc!();
+                    let receiver = tri!(self.reg(base, this));
+                    if acc != Value::UNDEFINED {
+                        let initializer = acc;
+                        tri!(self.call_value(initializer, receiver, &[]));
+                    }
+                    acc = Value::UNDEFINED;
+                }
                 Instr::ToObject => {
                     save_pc!();
                     acc = tri!(crate::builtins::to_object_value(self, acc));

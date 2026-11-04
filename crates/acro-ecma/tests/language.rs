@@ -5131,3 +5131,76 @@ r.join('|');"#
         Completion::String(r#"1|2|3|7|8|null|no"#.into())
     );
 }
+
+#[test]
+fn class_fields_and_private_names_follow_the_specification() {
+    assert_eq!(
+        text("class A { x = 1; y = this.x + 1 }; const a = new A(); [a.x, a.y].join()"),
+        "1,2"
+    );
+    assert_eq!(
+        text("class A { #x = 5; get() { return this.#x } }; new A().get()"),
+        "5"
+    );
+    assert_eq!(
+        text(
+            "class A { #x = 1; static has(o) { return #x in o } }; [A.has(new A()), A.has({})].join()"
+        ),
+        "true,false"
+    );
+    assert_eq!(text("class A { static { this.q = 7 } }; A.q"), "7");
+    assert_eq!(
+        text(
+            "class A { #x = 1; inc() { this.#x += 2; this.#x++; return this.#x } }; new A().inc()"
+        ),
+        "4"
+    );
+    assert_eq!(
+        text("class Q { static #n = 0; static bump() { return ++Q.#n } }; Q.bump(); Q.bump()"),
+        "2"
+    );
+    assert_eq!(text("const k = 'hi'; class A { [k] = 5 }; new A().hi"), "5");
+    assert_eq!(
+        text("class A { f = () => this }; const a = new A(); a.f() === a"),
+        "true"
+    );
+    assert_eq!(
+        text("class C { static x = 1; static y = C.x + 1 }; C.y"),
+        "2"
+    );
+    assert_eq!(
+        text(
+            "class A { constructor() { this.a = 1 } }; class B extends A { f = this.a + 1 }; new B().f"
+        ),
+        "2"
+    );
+    assert_eq!(
+        text("class A { x = 1; constructor() { this.y = this.x + 1 } }; new A().y"),
+        "2"
+    );
+    assert_eq!(
+        text(
+            "class A { get = 1; set = 2; static = 3; async = 4 }; const a = new A(); [a.get, a.set, a.static, a.async].join()"
+        ),
+        "1,2,3,4"
+    );
+    assert_eq!(
+        text("class A { t = new.target }; String(new A().t)"),
+        "undefined"
+    );
+    assert_eq!(
+        text(
+            "class A { #p = 4; m() { return this.#p * 2 } }; class B extends A { w = this.m() }; new B().w"
+        ),
+        "8"
+    );
+    assert_eq!(text("class A { #x = 1 }; Object.keys(new A()).length"), "0");
+    assert_eq!(
+        thrown("class A { #x = 3; static read(o) { return o.#x } }; A.read({})").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("class C { static f() { C = 1 } }; C.f()").0,
+        "TypeError"
+    );
+}

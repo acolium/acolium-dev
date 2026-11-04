@@ -4,13 +4,13 @@ use std::rc::Rc;
 
 use super::{
     ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FUNCTION, FinallyContext, HOME,
-    JumpContext, NEW_TARGET, ORIGIN, Resolved, Source, THIS, WithScope, captured_names,
-    collect_var_names, needs_arguments_object, needs_implicit, too_large,
+    INITIALIZER, JumpContext, NEW_TARGET, ORIGIN, Resolved, Source, THIS, WithScope,
+    captured_names, collect_var_names, needs_arguments_object, needs_implicit, too_large,
 };
 use crate::ast::{
-    BinOp, Binding, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr, ForInStmt, ForInTarget,
-    ForInit, FunctionNode, LogicOp, Name, Pattern, Pos, PropKey, Stmt, SuperCall, SwitchStmt,
-    TaggedTemplate, TryStmt, UnaryOp,
+    BinOp, Binding, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr, FieldKey, ForInStmt,
+    ForInTarget, ForInit, FunctionNode, LogicOp, Name, Pattern, Pos, PropKey, Stmt, SuperCall,
+    SwitchStmt, TaggedTemplate, TryStmt, UnaryOp, computed_field_name,
 };
 use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg, TemplateSite};
 use crate::error::{SourceError, SourceErrorKind};
@@ -161,8 +161,10 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// A class: the constructor, then each method and accessor on the prototype, or on the
-    /// constructor itself when static. Class code is strict. The value is the constructor.
+    /// A class: its private names and initializers in a scope of their own, then the constructor,
+    /// then each method and accessor on the prototype (or on the constructor itself when static),
+    /// then the static initializer, which runs last. Class code is strict. The value is the
+    /// constructor.
     fn class(&mut self, class: &ClassNode) -> CResult<()> {
         let constructor_function = class
             .members
@@ -176,6 +178,59 @@ impl Compiler<'_> {
             .ok_or_else(|| syntax("class without a constructor", ORIGIN))?;
         let mark = self.f().next_reg;
         let outer_strict = std::mem::replace(&mut self.f().is_strict, true);
+        let mut private_names: Vec<Name> = Vec::new();
+        let mut decls = vec![Decl::new(
+            Rc::from(INITIALIZER),
+            BindingKind::Var,
+            ORIGIN,
+            Source::Fresh,
+        )];
+        if let Some(name) = &class.name {
+            decls.push(Decl::new(
+                Rc::clone(name),
+                BindingKind::Const,
+                ORIGIN,
+                Source::Fresh,
+            ));
+        }
+        let mut computed_fields = 0;
+        for member in &class.members {
+            match &member.key {
+                PropKey::Private(name) => {
+                    if member.kind != ClassMemberKind::Field {
+                        return Err(syntax(
+                            "private methods and accessors are not supported yet",
+                            ORIGIN,
+                        ));
+                    }
+                    if private_names.contains(name) {
+                        return Err(syntax("identifier has already been declared", ORIGIN));
+                    }
+                    private_names.push(Rc::clone(name));
+                    decls.push(Decl::new(
+                        Rc::clone(name),
+                        BindingKind::Const,
+                        ORIGIN,
+                        Source::Fresh,
+                    ));
+                }
+                PropKey::Computed(_) if member.kind == ClassMemberKind::Field => {
+                    decls.push(Decl::new(
+                        computed_field_name(computed_fields),
+                        BindingKind::Var,
+                        ORIGIN,
+                        Source::Fresh,
+                    ));
+                    computed_fields += 1;
+                }
+                _ => {}
+            }
+        }
+        self.open_scope(decls, ORIGIN)?;
+        for name in &private_names {
+            self.emit(Instr::NewPrivateName);
+            self.store_name(name, ORIGIN, true)?;
+        }
         let constructor = self.temp(ORIGIN)?;
         let prototype = self.temp(ORIGIN)?;
         let parent = self.temp(ORIGIN)?;
@@ -203,9 +258,51 @@ impl Compiler<'_> {
             func: constructor,
             home: prototype,
         });
+        let static_initializer = self.temp(ORIGIN)?;
+        self.emit(Instr::LdaUndefined);
+        self.emit(Instr::Star(static_initializer));
+        let mut computed_index = 0;
         for member in &class.members {
-            if member.kind == ClassMemberKind::Constructor {
-                continue;
+            match member.kind {
+                ClassMemberKind::Constructor => continue,
+                ClassMemberKind::Initializer if member.is_static => {
+                    // Runs after the class name is bound, once every method is defined.
+                    self.expr(&member.value)?;
+                    self.emit(Instr::Star(static_initializer));
+                    self.emit(Instr::SetHome {
+                        func: static_initializer,
+                        home: constructor,
+                    });
+                    continue;
+                }
+                ClassMemberKind::Initializer => {
+                    let initializer = self.temp(ORIGIN)?;
+                    self.expr(&member.value)?;
+                    self.emit(Instr::Star(initializer));
+                    self.emit(Instr::SetHome {
+                        func: initializer,
+                        home: prototype,
+                    });
+                    self.emit(Instr::Ldar(initializer));
+                    self.store_name(INITIALIZER, ORIGIN, true)?;
+                    self.release(initializer);
+                    continue;
+                }
+                ClassMemberKind::Field => {
+                    if let PropKey::Computed(key) = &member.key {
+                        self.expr(key)?;
+                        self.store_name(&computed_field_name(computed_index), ORIGIN, true)?;
+                        computed_index += 1;
+                    }
+                    continue;
+                }
+                ClassMemberKind::StaticBlock => {
+                    return Err(syntax(
+                        "a static block outside the static initializer",
+                        ORIGIN,
+                    ));
+                }
+                ClassMemberKind::Method | ClassMemberKind::Accessor => {}
             }
             let target = if member.is_static {
                 constructor
@@ -220,7 +317,9 @@ impl Compiler<'_> {
                     self.emit(Instr::LdaConst(constant));
                 }
                 PropKey::Computed(key) => self.expr(key)?,
-                PropKey::Spread => return Err(syntax("spread is not a member key", ORIGIN)),
+                PropKey::Spread | PropKey::Private(_) => {
+                    return Err(syntax("a class member has no key", ORIGIN));
+                }
             }
             self.emit(Instr::Star(key_reg));
             let method = self.temp(ORIGIN)?;
@@ -257,7 +356,14 @@ impl Compiler<'_> {
             self.release(method);
             self.release(key_reg);
         }
+        if let Some(name) = &class.name {
+            self.emit(Instr::Ldar(constructor));
+            self.store_name(name, ORIGIN, true)?;
+        }
+        self.emit(Instr::Ldar(static_initializer));
+        self.emit(Instr::RunInitializer { this: constructor });
         self.emit(Instr::Ldar(constructor));
+        self.close_scope();
         self.f().is_strict = outer_strict;
         self.release(mark);
         Ok(())
@@ -576,7 +682,7 @@ impl Compiler<'_> {
                                 ic,
                             });
                         }
-                        PropKey::Spread => {
+                        PropKey::Spread | PropKey::Private(_) => {
                             return Err(syntax("spread is not a pattern key", pos));
                         }
                         PropKey::Computed(key) => {
@@ -613,6 +719,16 @@ impl Compiler<'_> {
         let value = self.temp(pos)?;
         self.emit(Instr::Star(value));
         match target {
+            Expr::PrivateMember(object, name) => {
+                self.expr(object)?;
+                let obj = self.temp(pos)?;
+                self.emit(Instr::Star(obj));
+                self.load_name(name, pos)?;
+                let key = self.temp(pos)?;
+                self.emit(Instr::Star(key));
+                self.emit(Instr::Ldar(value));
+                self.emit(Instr::SetPrivate { obj, key });
+            }
             Expr::Member(object, name) => {
                 self.expr(object)?;
                 let obj = self.temp(pos)?;
@@ -635,6 +751,24 @@ impl Compiler<'_> {
             _ => return Err(syntax("invalid assignment target", pos)),
         }
         self.release(value);
+        Ok(())
+    }
+
+    /// `#name in object`: whether the object has the private name.
+    fn private_in(&mut self, name: &Expr, object: &Expr) -> CResult<()> {
+        let Expr::PrivateName(name) = name else {
+            return Err(syntax("a private name is only valid before `in`", ORIGIN));
+        };
+        let mark = self.f().next_reg;
+        self.expr(object)?;
+        let target = self.temp(ORIGIN)?;
+        self.emit(Instr::Star(target));
+        self.load_name(name, ORIGIN)?;
+        let key = self.temp(ORIGIN)?;
+        self.emit(Instr::Star(key));
+        self.emit(Instr::Ldar(target));
+        self.emit(Instr::PrivateIn { key });
+        self.release(mark);
         Ok(())
     }
 
@@ -1487,6 +1621,12 @@ impl Compiler<'_> {
         self.emit(Instr::ThrowIfInitialized);
         self.emit(Instr::Ldar(result));
         self.store_name(THIS, pos, true)?;
+        let this = self.temp(pos)?;
+        self.load_name(THIS, pos)?;
+        self.emit(Instr::Star(this));
+        self.load_name(INITIALIZER, pos)?;
+        self.emit(Instr::RunInitializer { this });
+        self.release(this);
         self.emit(Instr::Ldar(result));
         self.release(mark);
         Ok(())
@@ -1686,7 +1826,7 @@ impl Compiler<'_> {
                     if let Expr::Accessor { setter, function } = value {
                         let key_reg = self.temp(ORIGIN)?;
                         match key {
-                            PropKey::Spread => {
+                            PropKey::Spread | PropKey::Private(_) => {
                                 return Err(syntax("spread is not an accessor key", ORIGIN));
                             }
                             PropKey::Named(name) => {
@@ -1727,7 +1867,7 @@ impl Compiler<'_> {
                     // or read-only property of the same key does not affect it.
                     let key_reg = self.temp(ORIGIN)?;
                     match key {
-                        PropKey::Spread => {
+                        PropKey::Spread | PropKey::Private(_) => {
                             return Err(syntax("spread is not a method key", ORIGIN));
                         }
                         PropKey::Named(name) => {
@@ -1740,7 +1880,9 @@ impl Compiler<'_> {
                     self.emit(Instr::Star(key_reg));
                     match key {
                         PropKey::Named(name) => self.named_expr(value, name)?,
-                        PropKey::Computed(_) | PropKey::Spread => self.expr(value)?,
+                        PropKey::Computed(_) | PropKey::Spread | PropKey::Private(_) => {
+                            self.expr(value)?
+                        }
                     }
                     self.emit(Instr::DefineField {
                         obj: object,
@@ -1759,6 +1901,9 @@ impl Compiler<'_> {
                 prefix,
                 target,
             } => self.update(*increment, *prefix, true, target)?,
+            Expr::Binary(BinOp::In, left, right) if matches!(**left, Expr::PrivateName(_)) => {
+                self.private_in(left, right)?
+            }
             Expr::Binary(..) => self.binary_chain(expr)?,
             Expr::Logical(..) => self.logical_chain(expr)?,
             Expr::Conditional(test, consequent, alternate) => {
@@ -1824,6 +1969,85 @@ impl Compiler<'_> {
                 self.bind_pattern_mode(pattern, ORIGIN, false)?;
                 self.emit(Instr::Ldar(keep));
                 self.release(keep);
+            }
+            Expr::PrivateMember(object, name) => {
+                self.expr(object)?;
+                let obj = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(obj));
+                self.load_name(name, ORIGIN)?;
+                let key = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(key));
+                self.emit(Instr::GetPrivate { obj, key });
+                self.release(obj);
+            }
+            Expr::PrivateName(_) => {
+                return Err(syntax("a private name is only valid before `in`", ORIGIN));
+            }
+            Expr::InitField(field) => {
+                let (key, value) = &**field;
+                let this = self.temp(ORIGIN)?;
+                self.load_name(THIS, ORIGIN)?;
+                self.emit(Instr::Star(this));
+                let key_reg = self.temp(ORIGIN)?;
+                let private = match key {
+                    FieldKey::Named(name) => {
+                        let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                        let constant = self.string_constant(&units, ORIGIN)?;
+                        self.emit(Instr::LdaConst(constant));
+                        false
+                    }
+                    FieldKey::Computed(binding) => {
+                        self.load_name(binding, ORIGIN)?;
+                        false
+                    }
+                    FieldKey::Private(name) => {
+                        self.load_name(name, ORIGIN)?;
+                        true
+                    }
+                };
+                self.emit(Instr::Star(key_reg));
+                match (key, value) {
+                    (FieldKey::Named(name), value) if !matches!(value, Expr::Hole) => {
+                        self.named_expr(value, name)?;
+                    }
+                    (_, Expr::Hole) => {
+                        self.emit(Instr::LdaUndefined);
+                    }
+                    (_, value) => self.expr(value)?,
+                }
+                if private {
+                    self.emit(Instr::DefinePrivate {
+                        obj: this,
+                        key: key_reg,
+                    });
+                } else {
+                    self.emit(Instr::DefineField {
+                        obj: this,
+                        key: key_reg,
+                    });
+                }
+                self.release(this);
+            }
+            Expr::InitFields => {
+                let this = self.temp(ORIGIN)?;
+                self.load_name(THIS, ORIGIN)?;
+                self.emit(Instr::Star(this));
+                self.load_name(INITIALIZER, ORIGIN)?;
+                self.emit(Instr::RunInitializer { this });
+                self.release(this);
+            }
+            Expr::InvokeStatic(callee) => {
+                self.expr(callee)?;
+                let callee_reg = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(callee_reg));
+                let window = self.temps(1, ORIGIN)?;
+                self.load_name(THIS, ORIGIN)?;
+                self.emit(Instr::Star(window));
+                self.emit(Instr::Call {
+                    callee: callee_reg,
+                    args: window,
+                    argc: 0,
+                });
             }
             Expr::Sloppy(literal) => {
                 if self.f().is_strict {
@@ -2092,6 +2316,23 @@ impl Compiler<'_> {
     ) -> CResult<()> {
         let step = if increment { Instr::Inc } else { Instr::Dec };
         match target {
+            Expr::PrivateMember(object, name) => {
+                let mark = self.f().next_reg;
+                let (obj, _) = self.operand(object, &[])?;
+                self.load_name(name, ORIGIN)?;
+                let key = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(key));
+                self.emit(Instr::GetPrivate { obj, key });
+                self.emit(Instr::ToNumeric);
+                let old = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(old));
+                self.emit(step);
+                self.emit(Instr::SetPrivate { obj, key });
+                if !prefix {
+                    self.emit(Instr::Ldar(old));
+                }
+                self.release(mark);
+            }
             Expr::Ident(name, pos) if prefix || !value_needed => {
                 let writable_local = matches!(
                     self.binding_kind(name),
@@ -2234,6 +2475,24 @@ impl Compiler<'_> {
 
     fn assign(&mut self, op: Option<BinOp>, target: &Expr, value: &Expr) -> CResult<()> {
         match target {
+            Expr::PrivateMember(object, name) => {
+                let mark = self.f().next_reg;
+                let (obj, _) = self.operand(object, &[value])?;
+                self.load_name(name, ORIGIN)?;
+                let key = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(key));
+                if let Some(op) = op {
+                    let left = self.temp(ORIGIN)?;
+                    self.emit(Instr::GetPrivate { obj, key });
+                    self.emit(Instr::Star(left));
+                    self.expr(value)?;
+                    self.emit(binary_instr(op, left));
+                } else {
+                    self.expr(value)?;
+                }
+                self.emit(Instr::SetPrivate { obj, key });
+                self.release(mark);
+            }
             Expr::Ident(name, pos) => {
                 if let Some(op) = op {
                     let (left, temp) = self.operand(target, &[value])?;
@@ -2396,6 +2655,17 @@ impl Compiler<'_> {
                 self.expr(key)?;
                 self.emit(Instr::GetKeyed(window));
                 self.emit(Instr::Star(callee_reg));
+                receiver = true;
+            }
+            Expr::PrivateMember(object, name) if !construct => {
+                self.expr(object)?;
+                self.emit(Instr::Star(window));
+                self.load_name(name, pos)?;
+                let key = self.temp(pos)?;
+                self.emit(Instr::Star(key));
+                self.emit(Instr::GetPrivate { obj: window, key });
+                self.emit(Instr::Star(callee_reg));
+                self.release(key);
                 receiver = true;
             }
             Expr::OptMember(object, name) if !construct => {

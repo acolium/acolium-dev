@@ -10,8 +10,8 @@ use std::hash::BuildHasherDefault;
 use std::rc::Rc;
 
 use crate::ast::{
-    DeclKind, Expr, ForInTarget, ForInit, ForStmt, FunctionNode, Name, Pos, RegExpLiteral, Stmt,
-    TryStmt,
+    DeclKind, Expr, FieldKey, ForInTarget, ForInit, ForStmt, FunctionNode, Name, Pos,
+    RegExpLiteral, Stmt, TryStmt,
 };
 use crate::bytecode::{CodeTemplate, Constant, Handler, Instr, Reg};
 use crate::error::{InterruptReason, SourceError, SourceErrorKind};
@@ -34,6 +34,8 @@ struct WithScope {
 type CResult<T> = Result<T, SourceError>;
 
 const THIS: &str = "this";
+/// The hidden binding of a class's instance initializer, which the constructor runs on `this`.
+const INITIALIZER: &str = "%init";
 const ARGUMENTS: &str = "arguments";
 /// The implicit bindings of a non-arrow function: its method's home object, the running
 /// function, and `new.target`. Their names are not identifiers, so no source name can clash.
@@ -313,6 +315,29 @@ impl FreeNames<'_> {
                 Expr::SuperCall(_) => {
                     self.reference(&Rc::from(FUNCTION));
                     self.reference(&Rc::from(NEW_TARGET));
+                    self.reference(&Rc::from(THIS));
+                    self.reference(&Rc::from(INITIALIZER));
+                    expr.push_children(&mut pending);
+                }
+                Expr::PrivateMember(..) => {
+                    if let Expr::PrivateMember(_, name) = expr {
+                        self.reference(name);
+                    }
+                    expr.push_children(&mut pending);
+                }
+                Expr::PrivateName(name) => self.reference(name),
+                Expr::InitField(field) => {
+                    if let FieldKey::Computed(name) | FieldKey::Private(name) = &field.0 {
+                        self.reference(name);
+                    }
+                    self.reference(&Rc::from(THIS));
+                    expr.push_children(&mut pending);
+                }
+                Expr::InitFields => {
+                    self.reference(&Rc::from(THIS));
+                    self.reference(&Rc::from(INITIALIZER));
+                }
+                Expr::InvokeStatic(_) => {
                     self.reference(&Rc::from(THIS));
                     expr.push_children(&mut pending);
                 }

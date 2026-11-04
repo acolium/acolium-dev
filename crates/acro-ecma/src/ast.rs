@@ -62,6 +62,23 @@ pub enum PropKey {
     Computed(Expr),
     /// `...source` in an object literal, whose own enumerable properties the literal copies.
     Spread,
+    /// `#name` in a class body. The name keeps its `#`, which no identifier can contain.
+    Private(Name),
+}
+
+/// The key of a class field definition, as the instance or static initializer defines it.
+#[derive(Debug, Clone)]
+pub enum FieldKey {
+    Named(Name),
+    /// The hidden binding that holds a computed key, evaluated once when the class is defined.
+    Computed(Name),
+    /// A private name, whose hidden binding holds its private key.
+    Private(Name),
+}
+
+/// The hidden binding that holds the key of the `index`th computed field of a class.
+pub fn computed_field_name(index: usize) -> Name {
+    Rc::from(format!("%key{index}"))
 }
 
 /// A class body, in source order. Its constructor is one of the members, so every walker over
@@ -71,6 +88,8 @@ pub struct ClassNode {
     /// The `extends` expression, if the class has a heritage.
     pub heritage: Option<Box<Expr>>,
     pub members: Vec<ClassMember>,
+    /// The class's own name, which its body binds. Absent for an anonymous class expression.
+    pub name: Option<Name>,
 }
 
 #[derive(Debug)]
@@ -87,6 +106,15 @@ pub enum ClassMemberKind {
     Constructor,
     Method,
     Accessor,
+    /// A field, as parsed. `class_tail` moves its initializer into an initializer function and
+    /// keeps the member for its computed key, so its value is `Expr::Hole`.
+    Field,
+    /// A `static { ... }` block, as parsed. `class_tail` moves its body into the static
+    /// initializer, so it never reaches the compiler.
+    StaticBlock,
+    /// The instance or static initializer that `class_tail` builds from the fields and static
+    /// blocks. Its value is an `Expr::Function`.
+    Initializer,
 }
 
 /// The pattern and flags of a regular expression literal, as written.
@@ -129,6 +157,16 @@ pub enum Expr {
     Sloppy(Box<Expr>),
     /// `yield* operand`, which delegates to the iterator of the operand.
     YieldStar(Box<Expr>),
+    /// `object.#name`, which reads the private member of `object` and fails when it has none.
+    PrivateMember(Box<Expr>, Name),
+    /// `#name`, which is only valid as the left operand of `in`.
+    PrivateName(Name),
+    /// A class field's definition inside an initializer: it defines `value` on `this`.
+    InitField(Box<(FieldKey, Expr)>),
+    /// Runs the instance initializer of the class of the running constructor on `this`.
+    InitFields,
+    /// Calls the function with `this` as its receiver, as a static block runs.
+    InvokeStatic(Box<Expr>),
     /// `[a, b.c] = value` or `({x} = value)`, which assigns the value to the pattern.
     DestructuringAssign {
         pattern: Box<Pattern>,
@@ -246,6 +284,10 @@ impl Expr {
             Self::Yield(argument) => out.extend(argument.as_deref()),
             Self::Sloppy(literal) => out.push(literal),
             Self::YieldStar(operand) => out.push(operand),
+            Self::PrivateMember(object, _) => out.push(object),
+            Self::PrivateName(_) | Self::InitFields => {}
+            Self::InitField(field) => out.push(&field.1),
+            Self::InvokeStatic(callee) => out.push(callee),
             Self::DestructuringAssign { pattern, value } => {
                 pattern.expressions(out);
                 out.push(value);
@@ -340,6 +382,10 @@ impl Expr {
                 }
             }
             Self::YieldStar(operand) => take(operand),
+            Self::PrivateMember(object, _) => take(object),
+            Self::PrivateName(_) | Self::InitFields => {}
+            Self::InitField(field) => take(&mut field.1),
+            Self::InvokeStatic(callee) => take(callee),
             Self::DestructuringAssign { value, .. } => take(value),
             Self::Sloppy(literal) => take(literal),
             Self::Array(items) | Self::Sequence(items) => items.iter_mut().for_each(take),

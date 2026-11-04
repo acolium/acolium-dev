@@ -8,9 +8,9 @@ use std::rc::Rc;
 
 use crate::ast::{
     BinOp, Binding, CallExpr, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr,
-    ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode, LogicOp, Name, Pattern, Pos, PropKey,
-    RegExpLiteral, Stmt, SuperCall, SwitchCase, SwitchStmt, TaggedTemplate, TemplateLiteral,
-    TryStmt, UnaryOp,
+    FieldKey, ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode, LogicOp, Name, Pattern, Pos,
+    PropKey, RegExpLiteral, Stmt, SuperCall, SwitchCase, SwitchStmt, TaggedTemplate,
+    TemplateLiteral, TryStmt, UnaryOp, computed_field_name,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, TemplateChunk, Tok, Token};
@@ -237,7 +237,10 @@ fn assignment_operator(punct: P) -> Option<Option<BinOp>> {
 }
 
 fn is_assignment_target(expr: &Expr) -> bool {
-    matches!(expr, Expr::Ident(..) | Expr::Member(..) | Expr::Index(..))
+    matches!(
+        expr,
+        Expr::Ident(..) | Expr::Member(..) | Expr::Index(..) | Expr::PrivateMember(..)
+    )
 }
 
 impl<'a> Parser<'a> {
@@ -1349,7 +1352,9 @@ impl<'a> Parser<'a> {
     fn assignment_pattern(&self, target: &mut Expr) -> PResult<Pattern> {
         match target {
             Expr::Ident(name, pos) => Ok(Pattern::Name(Rc::clone(name), *pos)),
-            Expr::Member(..) | Expr::Index(..) => Ok(Pattern::Target(Box::new(take_expr(target)))),
+            Expr::Member(..) | Expr::Index(..) | Expr::PrivateMember(..) => {
+                Ok(Pattern::Target(Box::new(take_expr(target))))
+            }
             Expr::Assign {
                 op: None,
                 target: inner,
@@ -1602,8 +1607,13 @@ impl<'a> Parser<'a> {
             match self.current().tok {
                 Tok::Punct(P::Dot) => {
                     self.advance();
-                    let name = self.property_name()?;
-                    expr = Expr::Member(Box::new(expr), name);
+                    if self.eat_punct(P::Hash) {
+                        let name = self.property_name()?;
+                        expr = Expr::PrivateMember(Box::new(expr), Rc::from(format!("#{name}")));
+                    } else {
+                        let name = self.property_name()?;
+                        expr = Expr::Member(Box::new(expr), name);
+                    }
                 }
                 Tok::Punct(P::LBracket) => {
                     self.advance();
@@ -1754,6 +1764,12 @@ impl<'a> Parser<'a> {
                 let legacy = self.current().legacy;
                 self.advance();
                 Ok(sloppy_if(legacy, Expr::Str(Rc::from(&*units))))
+            }
+            Tok::Punct(P::Hash) => {
+                // `#name` is only valid before `in`, which the binary operator checks.
+                self.advance();
+                let name = self.property_name()?;
+                Ok(Expr::PrivateName(Rc::from(format!("#{name}"))))
             }
             Tok::Ident(name) => {
                 self.advance();
@@ -1946,7 +1962,87 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        Ok(ClassNode { heritage, members })
+        // Fields and static blocks move into two initializer functions, in class-body order. The
+        // instance initializer runs when a base constructor begins, and when `super(...)` returns
+        // in a derived constructor. The static initializer runs after every method is defined.
+        let initializer = |is_static: bool, body: Vec<Stmt>| ClassMember {
+            is_static,
+            kind: ClassMemberKind::Initializer,
+            key: PropKey::Named(Rc::from(if is_static { "%static" } else { "%init" })),
+            value: Expr::Function(Rc::new(FunctionNode {
+                name: None,
+                params: Vec::new(),
+                defaults: Vec::new(),
+                rest: None,
+                body,
+                is_arrow: false,
+                is_generator: false,
+                is_async: false,
+                self_binding: false,
+                pos,
+            })),
+        };
+        let mut kept = Vec::with_capacity(members.len());
+        let mut instance_body = Vec::new();
+        let mut static_body = Vec::new();
+        let mut computed = 0;
+        for mut member in members {
+            match member.kind {
+                ClassMemberKind::Field => {
+                    let key = match &member.key {
+                        PropKey::Named(name) => FieldKey::Named(Rc::clone(name)),
+                        PropKey::Private(name) => FieldKey::Private(Rc::clone(name)),
+                        PropKey::Computed(_) => {
+                            computed += 1;
+                            FieldKey::Computed(computed_field_name(computed - 1))
+                        }
+                        PropKey::Spread => return Err(self.syntax("expected a class field name")),
+                    };
+                    let value = std::mem::replace(&mut member.value, Expr::Hole);
+                    let field = Stmt::Expr(Expr::InitField(Box::new((key, value))));
+                    if member.is_static {
+                        static_body.push(field);
+                    } else {
+                        instance_body.push(field);
+                    }
+                    kept.push(member);
+                }
+                ClassMemberKind::StaticBlock => {
+                    let block = std::mem::replace(&mut member.value, Expr::Hole);
+                    static_body.push(Stmt::Expr(Expr::InvokeStatic(Box::new(block))));
+                }
+                _ => kept.push(member),
+            }
+        }
+        let has_instance = !instance_body.is_empty();
+        if has_instance {
+            kept.push(initializer(false, instance_body));
+        }
+        if !static_body.is_empty() {
+            kept.push(initializer(true, static_body));
+        }
+        if has_instance && !derived {
+            for member in &mut kept {
+                if member.kind != ClassMemberKind::Constructor {
+                    continue;
+                }
+                if let Expr::Function(function) = &mut member.value {
+                    if let Some(function) = Rc::get_mut(function) {
+                        let at = function
+                            .body
+                            .iter()
+                            .take_while(|stmt| matches!(stmt, Stmt::Expr(Expr::Str(_))))
+                            .count();
+                        function.body.insert(at, Stmt::Expr(Expr::InitFields));
+                    }
+                }
+            }
+        }
+        Ok(ClassNode {
+            heritage,
+            members: kept,
+            name,
+        })
     }
 
     /// One class member: a method, an accessor, or the constructor.
@@ -1955,18 +2051,36 @@ impl<'a> Parser<'a> {
         let is_static = matches!(&self.current().tok, Tok::Ident(name) if &**name == "static")
             && !matches!(
                 self.peek_tok(1),
-                Tok::Punct(P::LParen | P::Semicolon | P::RBrace)
+                Tok::Punct(P::LParen | P::Semicolon | P::RBrace | P::Assign)
             );
         if is_static {
             self.advance();
         }
         if is_static && self.at_punct(P::LBrace) {
-            return Err(self.unsupported("class static blocks"));
+            let body = self.function_body_in(FnContext::Method, false, false)?;
+            let value = Expr::Function(Rc::new(FunctionNode {
+                name: None,
+                params: Vec::new(),
+                defaults: Vec::new(),
+                rest: None,
+                body,
+                is_arrow: false,
+                is_generator: false,
+                is_async: false,
+                self_binding: false,
+                pos,
+            }));
+            return Ok(ClassMember {
+                is_static: true,
+                kind: ClassMemberKind::StaticBlock,
+                key: PropKey::Named(Rc::from("static")),
+                value,
+            });
         }
         let accessor = if matches!(&self.current().tok, Tok::Ident(name) if &**name == "get" || &**name == "set")
             && !matches!(
                 self.peek_tok(1),
-                Tok::Punct(P::LParen | P::Semicolon | P::RBrace)
+                Tok::Punct(P::LParen | P::Semicolon | P::RBrace | P::Assign)
             ) {
             let setter = matches!(&self.current().tok, Tok::Ident(name) if &**name == "set");
             self.advance();
@@ -1977,15 +2091,44 @@ impl<'a> Parser<'a> {
         let is_async = matches!(&self.current().tok, Tok::Ident(name) if &**name == "async")
             && !matches!(
                 self.peek_tok(1),
-                Tok::Punct(P::LParen | P::Semicolon | P::RBrace)
+                Tok::Punct(P::LParen | P::Semicolon | P::RBrace | P::Assign)
             );
         if is_async {
             self.advance();
         }
         let generator = self.eat_punct(P::Star);
-        let key = self.property_key()?;
+        let key = if self.eat_punct(P::Hash) {
+            PropKey::Private(Rc::from(format!("#{}", self.property_name()?)))
+        } else {
+            self.property_key()?
+        };
         if !self.at_punct(P::LParen) {
-            return Err(self.unsupported("class fields"));
+            if accessor.is_some() || is_async || generator {
+                return Err(self.syntax("expected '('"));
+            }
+            // The initializer runs later, from the class's instance or static initializer. It is
+            // parsed as a method body, where `new.target` and `super` are valid.
+            let value = if self.eat_punct(P::Assign) {
+                let saved = std::mem::replace(&mut self.home, FnContext::Method);
+                let init = self.assignment(true);
+                self.home = saved;
+                init?
+            } else {
+                Expr::Hole
+            };
+            // A field ends at a semicolon, at the end of the class body, or at a line break.
+            if !self.eat_punct(P::Semicolon)
+                && !self.at_punct(P::RBrace)
+                && !self.current().newline_before
+            {
+                return Err(self.syntax("expected ';' after a class field"));
+            }
+            return Ok(ClassMember {
+                is_static,
+                kind: ClassMemberKind::Field,
+                key,
+                value,
+            });
         }
         let named_constructor =
             matches!(&key, PropKey::Named(name) if &**name == "constructor") && !is_static;
@@ -2009,6 +2152,7 @@ impl<'a> Parser<'a> {
         );
         let name = match &key {
             PropKey::Named(name) => Some(Rc::clone(name)),
+            PropKey::Private(name) => Some(Rc::clone(name)),
             PropKey::Computed(_) | PropKey::Spread => None,
         };
         let function = Rc::new(FunctionNode {
@@ -2095,7 +2239,7 @@ impl<'a> Parser<'a> {
                 );
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
-                    PropKey::Computed(_) | PropKey::Spread => None,
+                    PropKey::Computed(_) | PropKey::Spread | PropKey::Private(_) => None,
                 };
                 Expr::Accessor {
                     setter,
@@ -2127,7 +2271,7 @@ impl<'a> Parser<'a> {
                 );
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
-                    PropKey::Computed(_) | PropKey::Spread => None,
+                    PropKey::Computed(_) | PropKey::Spread | PropKey::Private(_) => None,
                 };
                 Expr::Function(Rc::new(FunctionNode {
                     name,
@@ -2160,7 +2304,7 @@ impl<'a> Parser<'a> {
                             shorthand
                         }
                     }
-                    PropKey::Computed(_) | PropKey::Spread => {
+                    PropKey::Computed(_) | PropKey::Spread | PropKey::Private(_) => {
                         return Err(self.syntax("expected ':'"));
                     }
                 }

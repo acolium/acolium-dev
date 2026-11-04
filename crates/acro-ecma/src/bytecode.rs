@@ -293,6 +293,33 @@ pub enum Instr {
     },
     /// Converts the accumulator to an object, as a `with` statement's object is.
     ToObject,
+    /// Makes a new private name, which the accumulator receives.
+    NewPrivateName,
+    /// Reads the private member keyed by the register `key` of the object in `obj`. It fails when
+    /// the object has no such member.
+    GetPrivate {
+        obj: Reg,
+        key: Reg,
+    },
+    /// Writes the accumulator to the private member keyed by `key` of `obj`, which must exist.
+    SetPrivate {
+        obj: Reg,
+        key: Reg,
+    },
+    /// Defines the accumulator as the private member keyed by `key` of `obj`, which must be new.
+    DefinePrivate {
+        obj: Reg,
+        key: Reg,
+    },
+    /// Whether the accumulator object has the private member keyed by `key`.
+    PrivateIn {
+        key: Reg,
+    },
+    /// Runs the class initializer in the accumulator with `this` from the register. An undefined
+    /// initializer, for a class without fields, does nothing.
+    RunInitializer {
+        this: Reg,
+    },
     /// Whether the object in the register provides the name at `name` to a lookup inside a
     /// `with` statement, leaving the answer in the accumulator.
     WithHas {
