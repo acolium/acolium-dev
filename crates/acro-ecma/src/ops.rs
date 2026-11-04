@@ -542,6 +542,24 @@ impl Vm {
             return Ok(Some(Value::number(f64::from(Heap::element_len(&object)))));
         }
         if atom == names::PROTOTYPE && self.lazy_prototype_applies(&object) {
+            if let Kind::Closure { code, .. } = object.kind {
+                if self
+                    .codes
+                    .get(code as usize)
+                    .is_some_and(|code| code.is_generator)
+                {
+                    let proto = self
+                        .heap
+                        .alloc_object(Value::object(self.realm.generator_proto), Kind::Ordinary)?;
+                    self.heap.add_property_with(
+                        handle,
+                        names::PROTOTYPE,
+                        Value::object(proto),
+                        ATTR_WRITABLE,
+                    )?;
+                    return Ok(Some(Value::object(proto)));
+                }
+            }
             let proto = self
                 .heap
                 .alloc_object(Value::object(self.realm.object_proto), Kind::Ordinary)?;

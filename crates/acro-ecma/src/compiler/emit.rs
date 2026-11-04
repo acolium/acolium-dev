@@ -64,7 +64,7 @@ impl Compiler<'_> {
         }
         self.emit(Instr::Ldar(completion));
         self.emit(Instr::Return);
-        Ok(self.finish_fn(0, false))
+        Ok(self.finish_fn(0, false, false))
     }
 
     /// Adds a block's `let` and `const` bindings and, when `functions` is set, its function
@@ -197,12 +197,15 @@ impl Compiler<'_> {
         decls.append(&mut body_decls);
         self.open_scope(decls, function.pos)?;
         self.hoist_functions(&function.body)?;
+        if function.is_generator {
+            self.emit(Instr::GeneratorStart);
+        }
         for stmt in &function.body {
             self.stmt(stmt)?;
         }
         self.emit(Instr::LdaUndefined);
         self.emit(Instr::Return);
-        let template = self.finish_fn(params, function.is_arrow);
+        let template = self.finish_fn(params, function.is_arrow, function.is_generator);
         if let Some(slot) = self.templates.get_mut(index) {
             *slot = Some(template);
         }
@@ -854,6 +857,15 @@ impl Compiler<'_> {
                 self.patch(to_end, end);
             }
             Expr::Assign { op, target, value } => self.assign(*op, target, value)?,
+            Expr::Yield(argument) => {
+                match argument {
+                    Some(value) => self.expr(value)?,
+                    None => {
+                        self.emit(Instr::LdaUndefined);
+                    }
+                }
+                self.emit(Instr::Yield);
+            }
             Expr::Sequence(items) => {
                 for item in items {
                     self.expr(item)?;

@@ -69,6 +69,8 @@ pub struct Parser<'a> {
     depth: u32,
     stack: StackGuard,
     in_function: bool,
+    /// Whether `yield` begins a yield expression: true only in a generator body.
+    in_generator: bool,
     loop_depth: u32,
     switch_depth: u32,
     labels: Vec<Name>,
@@ -184,6 +186,7 @@ impl<'a> Parser<'a> {
             depth: 0,
             stack: StackGuard::here(),
             in_function: false,
+            in_generator: false,
             loop_depth: 0,
             switch_depth: 0,
             labels: Vec::new(),
@@ -769,7 +772,7 @@ impl<'a> Parser<'a> {
         })))
     }
 
-    fn function_body(&mut self) -> PResult<Vec<Stmt>> {
+    fn function_body(&mut self, generator: bool) -> PResult<Vec<Stmt>> {
         let saved = (
             self.in_function,
             self.loop_depth,
@@ -777,9 +780,11 @@ impl<'a> Parser<'a> {
             core::mem::take(&mut self.labels),
         );
         self.in_function = true;
+        let saved_generator = core::mem::replace(&mut self.in_generator, generator);
         self.loop_depth = 0;
         self.switch_depth = 0;
         let body = self.block();
+        self.in_generator = saved_generator;
         self.in_function = saved.0;
         self.loop_depth = saved.1;
         self.switch_depth = saved.2;
@@ -812,22 +817,21 @@ impl<'a> Parser<'a> {
     fn function(&mut self, expression: bool) -> PResult<Rc<FunctionNode>> {
         let pos = self.pos();
         self.advance();
-        if self.at_punct(P::Star) {
-            return Err(self.unsupported("generator functions"));
-        }
+        let generator = self.eat_punct(P::Star);
         let name = match &self.current().tok {
             Tok::Ident(_) => Some(self.identifier()?.0),
             _ if expression => None,
             _ => return Err(self.syntax("expected function name")),
         };
         let params = self.parameters()?;
-        let body = self.function_body()?;
+        let body = self.function_body(generator)?;
         Ok(Rc::new(FunctionNode {
             self_binding: expression && name.is_some(),
             name,
             params,
             body,
             is_arrow: false,
+            is_generator: generator,
             pos,
         }))
     }
@@ -835,12 +839,14 @@ impl<'a> Parser<'a> {
     fn arrow_function(&mut self, params: Vec<(Name, Pos)>, pos: Pos) -> PResult<Expr> {
         self.expect_punct(P::Arrow, "expected '=>'")?;
         let body = if self.at_punct(P::LBrace) {
-            self.function_body()?
+            self.function_body(false)?
         } else {
             let saved = self.in_function;
+            let saved_generator = core::mem::replace(&mut self.in_generator, false);
             self.in_function = true;
             let value = self.assignment(true);
             self.in_function = saved;
+            self.in_generator = saved_generator;
             vec![Stmt::Return(Some(value?))]
         };
         Ok(Expr::Function(Rc::new(FunctionNode {
@@ -848,6 +854,7 @@ impl<'a> Parser<'a> {
             params,
             body,
             is_arrow: true,
+            is_generator: false,
             self_binding: false,
             pos,
         })))
@@ -888,6 +895,27 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// A yield expression. `yield*` is not supported yet.
+    fn yield_expression(&mut self, allow_in: bool) -> PResult<Expr> {
+        self.advance();
+        if self.at_punct(P::Star) {
+            return Err(self.unsupported("yield delegation"));
+        }
+        let ends = self.current().newline_before
+            || matches!(
+                self.current().tok,
+                Tok::Eof
+                    | Tok::Punct(
+                        P::RParen | P::RBracket | P::RBrace | P::Comma | P::Semicolon | P::Colon
+                    )
+            );
+        if ends {
+            return Ok(Expr::Yield(None));
+        }
+        let value = self.assignment(allow_in)?;
+        Ok(Expr::Yield(Some(Box::new(value))))
+    }
+
     fn assignment(&mut self, allow_in: bool) -> PResult<Expr> {
         self.enter()?;
         let result = self.assignment_inner(allow_in);
@@ -896,6 +924,9 @@ impl<'a> Parser<'a> {
     }
 
     fn assignment_inner(&mut self, allow_in: bool) -> PResult<Expr> {
+        if self.in_generator && matches!(self.current().tok, Tok::Keyword(Kw::Yield)) {
+            return self.yield_expression(allow_in);
+        }
         if self.arrow_ahead() {
             let pos = self.pos();
             let params = if self.eat_punct(P::LParen) {
@@ -1260,6 +1291,7 @@ impl<'a> Parser<'a> {
         while !self.at_punct(P::RBrace) {
             let pos = self.pos();
             let shorthand_allowed = matches!(&self.current().tok, Tok::Ident(_));
+            let generator = self.eat_punct(P::Star);
             let key = match self.current().tok.clone() {
                 Tok::Punct(P::LBracket) => {
                     self.advance();
@@ -1282,7 +1314,6 @@ impl<'a> Parser<'a> {
                     PropKey::Named(Rc::from(number_to_string(value)))
                 }
                 Tok::Punct(P::Ellipsis) => return Err(self.unsupported("object spread")),
-                Tok::Punct(P::Star) => return Err(self.unsupported("generator methods")),
                 Tok::Ident(name)
                     if matches!(&*name, "get" | "set" | "async")
                         && !matches!(
@@ -1294,11 +1325,14 @@ impl<'a> Parser<'a> {
                 }
                 _ => PropKey::Named(self.property_name()?),
             };
+            if generator && !self.at_punct(P::LParen) {
+                return Err(self.syntax("expected '('"));
+            }
             let value = if self.eat_punct(P::Colon) {
                 self.assignment(true)?
             } else if self.at_punct(P::LParen) {
                 let params = self.parameters()?;
-                let body = self.function_body()?;
+                let body = self.function_body(generator)?;
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
                     PropKey::Computed(_) => None,
@@ -1308,6 +1342,7 @@ impl<'a> Parser<'a> {
                     params,
                     body,
                     is_arrow: false,
+                    is_generator: generator,
                     self_binding: false,
                     pos,
                 }))

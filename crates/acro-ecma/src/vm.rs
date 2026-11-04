@@ -139,6 +139,8 @@ pub struct Frame {
     pub construct: Value,
     /// Set on frames entered from native code; returning from it leaves [`Vm::run`].
     pub entry: bool,
+    /// The generator a resumed generator body belongs to; `Yield` saves the frame into it.
+    pub generator: Value,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -161,10 +163,12 @@ pub struct Realm {
     pub regexp_proto: ObjRef,
     pub array_iterator_proto: ObjRef,
     pub date_proto: ObjRef,
+    pub iterator_proto: ObjRef,
+    pub generator_proto: ObjRef,
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 18] {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 20] {
         [
             &mut self.global,
             &mut self.object_proto,
@@ -184,6 +188,8 @@ impl Realm {
             &mut self.regexp_proto,
             &mut self.array_iterator_proto,
             &mut self.date_proto,
+            &mut self.iterator_proto,
+            &mut self.generator_proto,
         ]
     }
 }
@@ -213,13 +219,15 @@ pub struct Vm {
     pub frames: Vec<Frame>,
     pub realm: Realm,
     pub exception: Value,
+    /// Set by `Yield` and read by the generator resume that ran it.
+    pub(crate) yielded: bool,
     pub limits: VmLimits,
     ticks_left: u64,
     budget_left: u64,
     pub deadline: Option<Instant>,
     pub terminate: Arc<AtomicBool>,
     pub native_depth: u32,
-    gc_inhibit: u32,
+    pub(crate) gc_inhibit: u32,
     /// Receivers of active Array.prototype.join calls (circular-array guard).
     pub joining: Vec<ObjRef>,
     /// The patterns of RegExp objects, by the index a RegExp object's kind holds.
@@ -392,6 +400,7 @@ impl Vm {
             frames: Vec::new(),
             realm,
             exception: Value::UNDEFINED,
+            yielded: false,
             limits,
             // Refill on the first tick so every issued tick is debited once.
             ticks_left: 0,
@@ -414,6 +423,7 @@ impl Vm {
                 param_count: 0,
                 arguments_reg: None,
                 is_arrow: false,
+                is_generator: false,
             }),
             live_codes_after_collection: 0,
             code_slots_claimed: 0,
@@ -834,6 +844,7 @@ impl Vm {
             callee,
             construct: Value::UNDEFINED,
             entry,
+            generator: Value::UNDEFINED,
         }
     }
 
@@ -846,7 +857,7 @@ impl Vm {
             Ok(Kind::Closure { code, .. }) => self
                 .codes
                 .get(code as usize)
-                .is_some_and(|code| !code.is_arrow),
+                .is_some_and(|code| !code.is_arrow && !code.is_generator),
             Ok(Kind::Native(id)) => crate::builtins::is_constructible_id(id),
             _ => false,
         }
@@ -1036,9 +1047,26 @@ impl Vm {
 
     /// Executes until the frame at index `depth` returns.
     pub fn run(&mut self, depth: usize) -> VmResult<Value> {
-        let mut acc = Value::UNDEFINED;
+        self.run_entry(depth, Value::UNDEFINED, None)
+    }
+
+    /// Like [`Vm::run`], but the accumulator starts as `acc`, or the frame starts by throwing
+    /// `thrown`. A generator resumes this way.
+    pub(crate) fn run_entry(
+        &mut self,
+        depth: usize,
+        mut acc: Value,
+        thrown: Option<Value>,
+    ) -> VmResult<Value> {
+        let mut pending = thrown.map(|value| {
+            self.exception = value;
+            Exit::Error(Exn::Thrown)
+        });
         loop {
-            let exit = self.dispatch(&mut acc, depth);
+            let exit = match pending.take() {
+                Some(exit) => exit,
+                None => self.dispatch(&mut acc, depth),
+            };
             match exit {
                 Exit::Return(value) => {
                     let Some(frame) = self.frames.pop() else {
@@ -1573,6 +1601,30 @@ impl Vm {
                     );
                     acc = Value::object(closure);
                 }
+                Instr::GeneratorStart => {
+                    save_pc!();
+                    let Some(&frame) = self.frames.last() else {
+                        return Exit::Error(Exn::Internal("generator start without frame"));
+                    };
+                    let size = usize::from(code.frame_size);
+                    acc = tri!(self.create_generator(frame, size));
+                    if frame.entry || self.frames.len() - 1 <= depth {
+                        *acc_slot = acc;
+                        return Exit::Return(acc);
+                    }
+                    self.frames.pop();
+                    load_top!();
+                }
+                Instr::Yield => {
+                    save_pc!();
+                    let Some(&frame) = self.frames.last() else {
+                        return Exit::Error(Exn::Internal("yield without frame"));
+                    };
+                    let size = usize::from(code.frame_size);
+                    tri!(self.suspend_generator(frame, size));
+                    *acc_slot = acc;
+                    return Exit::Return(acc);
+                }
                 Instr::Return => {
                     let Some(&frame) = self.frames.last() else {
                         return Exit::Error(Exn::Internal("return without frame"));
@@ -1668,7 +1720,7 @@ impl Vm {
                     let is_arrow = self
                         .codes
                         .get(code as usize)
-                        .is_some_and(|code| code.is_arrow);
+                        .is_some_and(|code| code.is_arrow || code.is_generator);
                     if is_arrow {
                         return Err(self.throw_error(ErrorKind::Type, "value is not a constructor"));
                     }

@@ -78,6 +78,8 @@ pub enum Expr {
     Bool(bool),
     Null,
     This(Pos),
+    /// `yield` or `yield value` inside a generator body.
+    Yield(Option<Box<Expr>>),
     Ident(Name, Pos),
     Array(Vec<Expr>),
     /// An elision in an array literal, which creates a hole rather than an element.
@@ -134,6 +136,7 @@ impl Expr {
                 }
             }
             Self::Unary(_, operand) => out.push(operand),
+            Self::Yield(argument) => out.extend(argument.as_deref()),
             Self::Update { target, .. } => out.push(target),
             Self::Binary(_, left, right) | Self::Logical(_, left, right) => {
                 out.push(left);
@@ -189,6 +192,11 @@ impl Expr {
             }
         };
         match self {
+            Self::Yield(argument) => {
+                if let Some(argument) = argument {
+                    take(argument);
+                }
+            }
             Self::Array(items) | Self::Sequence(items) => items.iter_mut().for_each(take),
             Self::RegExp(_) => {}
             Self::Object(properties) => {
@@ -347,6 +355,7 @@ pub struct FunctionNode {
     pub params: Vec<(Name, Pos)>,
     pub body: Vec<Stmt>,
     pub is_arrow: bool,
+    pub is_generator: bool,
     /// A named function expression binds its own name inside its body.
     pub self_binding: bool,
     pub pos: Pos,

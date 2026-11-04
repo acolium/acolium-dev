@@ -2571,6 +2571,59 @@ fn array_flat_and_flat_map_use_species() {
 }
 
 #[test]
+fn generator_functions_suspend_and_resume() {
+    assert_eq!(
+        text(
+            "function* g() { yield 1; yield 2; return 3; } var it = g(); var parts = [it.next(), it.next(), it.next(), it.next()]; parts.map(function (p) { return p.value + ':' + p.done; }).join(' ')"
+        ),
+        "1:false 2:false 3:true undefined:true"
+    );
+    assert_eq!(
+        text(
+            "function* h() { var x = yield 'a'; yield x + 1; } var i = h(); i.next(); String(i.next(5).value)"
+        ),
+        "6"
+    );
+    assert_eq!(
+        text(
+            "function* r() { yield 1; yield 2; yield 3; } var s = 0; for (var v of r()) s += v; String(s)"
+        ),
+        "6"
+    );
+    assert_eq!(
+        text(
+            "function* t() { try { yield 1; } catch (e) { yield 'caught ' + e; } } var j = t(); j.next(); j.throw('boom').value"
+        ),
+        "caught boom"
+    );
+    assert_eq!(
+        text(
+            "function* q() { yield 1; yield 2; } var k = q(); k.next(); var rr = k.return(9); rr.value + ' ' + rr.done + ' ' + k.next().done"
+        ),
+        "9 true true"
+    );
+    assert_eq!(
+        text(
+            "function* g() { yield 1; } var it = g(); (Object.getPrototypeOf(it) === g.prototype) + ' ' + Object.prototype.toString.call(it)"
+        ),
+        "true [object Generator]"
+    );
+    assert_eq!(thrown("function* g() {} new g()").0, "TypeError");
+    assert_eq!(
+        thrown("function* re() { re2.next(); } var re2 = re(); re2.next()").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text("var o = { *m() { yield 7; } }; String(o.m().next().value)"),
+        "7"
+    );
+    assert_eq!(
+        text("function* u() { yield; } String(u().next().value)"),
+        "undefined"
+    );
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

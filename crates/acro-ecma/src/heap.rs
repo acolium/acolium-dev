@@ -68,6 +68,8 @@ pub mod names {
     pub const ITER_KIND: Atom = Atom(22);
     /// The time value of a Date object.
     pub const DATE_VALUE: Atom = Atom(23);
+    /// The record holding a suspended generator's frame.
+    pub const GENERATOR_RECORD: Atom = Atom(24);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,7 +149,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..4 {
+        for _ in 0..5 {
             let _ = table.new_private_symbol(usize::MAX);
         }
         table
@@ -345,6 +347,10 @@ pub enum Kind {
     Arguments,
     /// A Date object, whose time value is a private slot.
     Date,
+    /// A generator object. Its suspended frame is the private `GENERATOR_RECORD` property.
+    Generator {
+        state: u32,
+    },
     /// A RegExp object, whose compiled pattern is entry `index` of the VM's RegExp table.
     RegExp {
         index: u32,

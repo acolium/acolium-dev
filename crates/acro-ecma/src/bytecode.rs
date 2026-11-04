@@ -163,6 +163,11 @@ pub enum Instr {
     Closure(u16),
     Return,
     Throw,
+    /// Creates the generator for this call, which the call returns, and stops here. The body
+    /// runs only when the generator is resumed.
+    GeneratorStart,
+    /// Suspends the generator with the accumulator as the yielded value.
+    Yield,
     PushEnv(u16),
     PopEnv,
     CloneEnv,
@@ -200,6 +205,7 @@ pub struct Code {
     pub param_count: u16,
     pub arguments_reg: Option<u16>,
     pub is_arrow: bool,
+    pub is_generator: bool,
 }
 
 /// Compiler output before constants are materialised in the heap.
@@ -217,5 +223,6 @@ pub struct CodeTemplate {
     pub arguments_reg: Option<u16>,
     pub ic_count: u16,
     pub is_arrow: bool,
+    pub is_generator: bool,
     pub globals: Vec<Atom>,
 }

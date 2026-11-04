@@ -274,9 +274,12 @@ enum Native {
     DateToLocaleDateString,
     DateToLocaleTimeString,
     DateToPrimitive,
+    GeneratorNext,
+    GeneratorReturn,
+    GeneratorThrow,
 }
 
-const ALL: [Native; 261] = [
+const ALL: [Native; 264] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -538,6 +541,9 @@ const ALL: [Native; 261] = [
     Native::DateToLocaleDateString,
     Native::DateToLocaleTimeString,
     Native::DateToPrimitive,
+    Native::GeneratorNext,
+    Native::GeneratorReturn,
+    Native::GeneratorThrow,
 ];
 
 const _: () = {
@@ -809,6 +815,9 @@ fn native_length(native: Native) -> u8 {
         | Native::RegExpSymbolMatch
         | Native::RegExpSymbolSearch
         | Native::StringMatch
+        | Native::GeneratorNext
+        | Native::GeneratorReturn
+        | Native::GeneratorThrow
         | Native::StringSearch => 1,
     }
 }
@@ -1060,6 +1069,24 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     }
     b.method(symbol_proto, "toString", Native::SymbolToString)?;
     b.method(symbol_proto, "valueOf", Native::SymbolValueOf)?;
+    let iterator_proto = b.object(object_proto)?;
+    b.symbol_method(
+        iterator_proto,
+        names::ITERATOR,
+        "[Symbol.iterator]",
+        Native::IteratorSelf,
+    )?;
+    let generator_proto = b.object(iterator_proto)?;
+    b.method(generator_proto, "next", Native::GeneratorNext)?;
+    b.method(generator_proto, "return", Native::GeneratorReturn)?;
+    b.method(generator_proto, "throw", Native::GeneratorThrow)?;
+    let tag = b.string("Generator")?;
+    b.heap.add_property_with(
+        generator_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
     let date_proto = b.object(object_proto)?;
     let date_ctor = b.constructor(global, "Date", Native::DateCtor, date_proto)?;
     b.method(date_ctor, "now", Native::DateNow)?;
@@ -1525,6 +1552,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         regexp_proto,
         array_iterator_proto,
         date_proto,
+        iterator_proto,
+        generator_proto,
     })
 }
 
@@ -2545,7 +2574,7 @@ fn array_iterator(vm: &mut Vm, this: Value, kind: u8) -> VmResult<Value> {
 }
 
 /// An iterator result object, `{ value, done }`.
-fn iter_result(vm: &mut Vm, value: Value, done: bool) -> VmResult<Value> {
+pub(crate) fn iter_result(vm: &mut Vm, value: Value, done: bool) -> VmResult<Value> {
     let object = vm
         .heap
         .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
@@ -4523,6 +4552,15 @@ pub fn call_native(
         Native::MathF16Round => Ok(Value::number(round_to_f16(number_arg(vm, args, 0)?))),
         Native::ObjectFromEntries => object_from_entries(vm, args),
         Native::ObjectGroupBy => object_group_by(vm, args),
+        Native::GeneratorNext => {
+            vm.resume_generator(this, crate::generator::Resume::Next, arg(args, 0))
+        }
+        Native::GeneratorReturn => {
+            vm.resume_generator(this, crate::generator::Resume::Return, arg(args, 0))
+        }
+        Native::GeneratorThrow => {
+            vm.resume_generator(this, crate::generator::Resume::Throw, arg(args, 0))
+        }
         Native::StringRaw => string_raw(vm, args),
         Native::JsonParse => crate::json::parse_args(vm, args),
         Native::JsonStringify => crate::json::stringify_args(vm, args),

@@ -14,6 +14,7 @@ mod compiler;
 mod date;
 mod date_builtins;
 mod error;
+mod generator;
 mod heap;
 mod json;
 mod lexer;
@@ -268,6 +269,7 @@ impl Runtime {
                     param_count: template.param_count,
                     arguments_reg: template.arguments_reg,
                     is_arrow: template.is_arrow,
+                    is_generator: template.is_generator,
                 },
                 constants.into(),
                 usize::from(template.ic_count),
