@@ -149,8 +149,8 @@ fn start(vm: &mut Vm, state: ObjRef, constructor: Value, args: &[Value]) -> VmRe
         let result = if vm.is_constructor(constructor) {
             vm.construct_value(constructor, &[length_value])?
         } else {
-            let array = new_array(vm)?;
-            Value::object(array)
+            crate::builtins::array_create_length(vm, length as u64)?;
+            Value::object(new_array(vm)?)
         };
         set_entry(vm, state, RESULT, result)?;
     }

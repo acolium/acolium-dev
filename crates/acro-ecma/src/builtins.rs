@@ -2686,7 +2686,7 @@ fn array_to_sorted(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
 }
 
 /// ArrayCreate's limit: a new array's length is at most 2^32 - 1, and a larger one is a RangeError.
-fn array_create_length(vm: &mut Vm, length: u64) -> VmResult<()> {
+pub(crate) fn array_create_length(vm: &mut Vm, length: u64) -> VmResult<()> {
     if length > u64::from(u32::MAX) {
         return Err(vm.throw_error(ErrorKind::Range, "Invalid array length"));
     }

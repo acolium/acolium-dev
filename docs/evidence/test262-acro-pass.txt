@@ -93,6 +93,7 @@ test/built-ins/Array/fromAsync/asyncitems-array-add.js
 test/built-ins/Array/fromAsync/asyncitems-array-mutate.js
 test/built-ins/Array/fromAsync/asyncitems-array-remove.js
 test/built-ins/Array/fromAsync/asyncitems-arraylike-holes.js
+test/built-ins/Array/fromAsync/asyncitems-arraylike-too-long.js
 test/built-ins/Array/fromAsync/asyncitems-asynciterator-throws.js
 test/built-ins/Array/fromAsync/asyncitems-boolean.js
 test/built-ins/Array/fromAsync/asyncitems-function.js
