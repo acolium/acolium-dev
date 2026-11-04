@@ -794,7 +794,7 @@ impl Vm {
             Kind::Closure { code, .. } => self
                 .codes
                 .get(code as usize)
-                .is_some_and(|code| !code.is_arrow && !code.is_async),
+                .is_some_and(|code| !code.is_arrow && (!code.is_async || code.is_generator)),
             _ => false,
         }
     }
@@ -810,14 +810,21 @@ impl Vm {
         }
         if atom == names::PROTOTYPE && self.lazy_prototype_applies(&object) {
             if let Kind::Closure { code, .. } = object.kind {
-                if self
+                if let Some(generator) = self
                     .codes
                     .get(code as usize)
-                    .is_some_and(|code| code.is_generator)
+                    .filter(|code| code.is_generator)
+                    .map(|code| code.is_async)
                 {
+                    // An async generator's objects inherit from %AsyncGeneratorPrototype%.
+                    let parent = if generator {
+                        self.realm.async_generator_proto
+                    } else {
+                        self.realm.generator_proto
+                    };
                     let proto = self
                         .heap
-                        .alloc_object(Value::object(self.realm.generator_proto), Kind::Ordinary)?;
+                        .alloc_object(Value::object(parent), Kind::Ordinary)?;
                     self.heap.add_property_with(
                         handle,
                         names::PROTOTYPE,

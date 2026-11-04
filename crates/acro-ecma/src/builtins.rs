@@ -475,9 +475,10 @@ pub(crate) enum Native {
     AsyncFromSyncReturn,
     AsyncFromSyncThrow,
     AsyncFromSyncUnwrap,
+    AsyncGeneratorFunctionCtor,
 }
 
-const ALL: [Native; 462] = [
+const ALL: [Native; 463] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -940,6 +941,7 @@ const ALL: [Native; 462] = [
     Native::AsyncFromSyncReturn,
     Native::AsyncFromSyncThrow,
     Native::AsyncFromSyncUnwrap,
+    Native::AsyncGeneratorFunctionCtor,
 ];
 
 const _: () = {
@@ -1315,6 +1317,7 @@ fn native_length(native: Native) -> u8 {
         | Native::FunctionCtor
         | Native::GeneratorFunctionCtor
         | Native::AsyncFunctionCtor
+        | Native::AsyncGeneratorFunctionCtor
         | Native::FunctionBind
         | Native::ObjectGetPrototypeOf
         | Native::ObjectGetOwnPropertyDescriptors
@@ -2067,6 +2070,11 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
             Native::AsyncFunctionCtor,
             "AsyncFunction",
             async_function_proto,
+        ),
+        (
+            Native::AsyncGeneratorFunctionCtor,
+            "AsyncGeneratorFunction",
+            async_generator_function_proto,
         ),
     ] {
         let ctor = b.native(native)?;
@@ -5218,6 +5226,7 @@ fn is_constructible(native: Native) -> bool {
             | Native::FunctionCtor
             | Native::GeneratorFunctionCtor
             | Native::AsyncFunctionCtor
+            | Native::AsyncGeneratorFunctionCtor
             | Native::MapCtor
             | Native::SetCtor
             | Native::WeakMapCtor
@@ -7870,6 +7879,7 @@ fn dispatch_native(
         Native::FunctionCtor => dynamic_function_of(vm, args, "function"),
         Native::GeneratorFunctionCtor => dynamic_function_of(vm, args, "function*"),
         Native::AsyncFunctionCtor => dynamic_function_of(vm, args, "async function"),
+        Native::AsyncGeneratorFunctionCtor => dynamic_function_of(vm, args, "async function*"),
         Native::FunctionBind => {
             let Some(target) = this.as_object() else {
                 return Err(vm.throw_error(
