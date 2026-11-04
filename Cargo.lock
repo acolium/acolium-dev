@@ -224,7 +224,6 @@ dependencies = [
  "acro-style",
  "acro-text",
  "unicode-bidi",
- "unicode-general-category",
  "unicode-segmentation",
 ]
 

@@ -27,7 +27,6 @@ use acro_text::{
     plan_text_lines_with_widths_and_modes,
 };
 use unicode_bidi::BidiInfo;
-use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
 pub use acro_text::TextRange;
@@ -6666,27 +6665,6 @@ fn grapheme_continues_across_resource_boundary(
     let previous_last = previous_context.chars().next_back();
     let current_first = current_text[..current_end].chars().next();
     if let (Some(previous), Some(current)) = (previous_last, current_first)
-        && !previous.is_control()
-        && matches!(
-            get_general_category(current),
-            GeneralCategory::NonspacingMark | GeneralCategory::EnclosingMark
-        )
-    {
-        return true;
-    }
-    if let (Some(previous), Some(current)) = (previous_last, current_first)
-        && current.is_ascii()
-        && !current.is_control()
-        && matches!(
-            get_general_category(previous),
-            GeneralCategory::NonspacingMark
-                | GeneralCategory::SpacingMark
-                | GeneralCategory::EnclosingMark
-        )
-    {
-        return false;
-    }
-    if let (Some(previous), Some(current)) = (previous_last, current_first)
         && previous.is_ascii()
         && current.is_ascii()
         && (previous != '\r' || current != '\n')
@@ -6976,8 +6954,7 @@ fn layout_text(
         && !flow.pending_space
         && !starts_with_collapsible_text(text)
         && flow.text_boundary_tail.is_some_and(|tail| {
-            tail.direction == TextDirection::LeftToRight
-                && same_inline_position(tail.end_x, flow.x)
+            same_inline_position(tail.end_x, flow.x)
                 && scratch.grapheme_boundary_style == Some(grapheme_boundary_style)
         })
         && grapheme_continues_across_resource_boundary(
@@ -15551,6 +15528,9 @@ mod tests {
             "b",
             &mut probe,
         ));
+        assert!(!super::grapheme_continues_across_resource_boundary(
+            "\u{200B}", "\u{301}", &mut probe,
+        ));
     }
 
     #[test]
@@ -15614,6 +15594,59 @@ mod tests {
         assert_eq!(joined_mark_y, 0.0);
         assert_eq!(split_first_mark_y, split_base_y);
         assert_eq!(split_second_mark_y, split_base_y);
+    }
+
+    #[test]
+    fn word_break_break_all_keeps_rtl_split_combining_graphemes_together() {
+        let document = parse(
+            "<div id='joined' style='width:8px;direction:rtl;word-break:break-all'>א\u{301}ב</div><div id='split' style='width:8px;direction:rtl;word-break:break-all'>א<span id='mark'>\u{301}</span>ב</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let text_node_for = |parent_id: &str, content: &str| {
+            let parent = node_with_id(&document, parent_id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing RTL grapheme fixture text")
+        };
+        let joined = text_node_for("joined", "א\u{301}ב");
+        let split_base = text_node_for("split", "א");
+        let split_mark = text_node_for("mark", "\u{301}");
+        let joined_base_y = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == joined && fragment.range.start == 0)
+            .expect("missing joined RTL grapheme")
+            .rect
+            .origin
+            .y;
+        let split_base_y = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == split_base)
+            .expect("missing split RTL base")
+            .rect
+            .origin
+            .y;
+        let split_mark_y = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == split_mark)
+            .expect("missing split RTL mark")
+            .rect
+            .origin
+            .y;
+
+        assert_eq!(joined_base_y, 0.0);
+        assert_eq!(split_mark_y, split_base_y);
     }
 
     #[test]
