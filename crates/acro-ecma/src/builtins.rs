@@ -64,6 +64,7 @@ enum Native {
     GlobalIsFinite,
     StringFromCharCode,
     StringFromCodePoint,
+    StringRaw,
     StringCodePointAt,
     StringAt,
     FunctionApply,
@@ -163,6 +164,7 @@ enum Native {
     MathRandom,
     MathF16Round,
     ObjectFromEntries,
+    ObjectGroupBy,
     ReflectApply,
     ReflectConstruct,
     ReflectDefineProperty,
@@ -274,7 +276,7 @@ enum Native {
     DateToPrimitive,
 }
 
-const ALL: [Native; 259] = [
+const ALL: [Native; 261] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -326,6 +328,7 @@ const ALL: [Native; 259] = [
     Native::GlobalIsFinite,
     Native::StringFromCharCode,
     Native::StringFromCodePoint,
+    Native::StringRaw,
     Native::StringCodePointAt,
     Native::StringAt,
     Native::FunctionApply,
@@ -425,6 +428,7 @@ const ALL: [Native; 259] = [
     Native::MathRandom,
     Native::MathF16Round,
     Native::ObjectFromEntries,
+    Native::ObjectGroupBy,
     Native::ReflectApply,
     Native::ReflectConstruct,
     Native::ReflectDefineProperty,
@@ -640,6 +644,7 @@ fn native_length(native: Native) -> u8 {
         Native::StringSlice
         | Native::ObjectHasOwn
         | Native::ObjectIs
+        | Native::ObjectGroupBy
         | Native::MathMax
         | Native::MathMin
         | Native::MathPow
@@ -722,6 +727,7 @@ fn native_length(native: Native) -> u8 {
         | Native::GlobalIsFinite
         | Native::StringFromCharCode
         | Native::StringFromCodePoint
+        | Native::StringRaw
         | Native::StringCodePointAt
         | Native::StringAt
         | Native::MathAcos
@@ -1201,6 +1207,33 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     )?;
     b.method(array_proto, "keys", Native::ArrayKeys)?;
     b.method(array_proto, "entries", Native::ArrayEntries)?;
+    let unscopables = b.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
+    for name in [
+        "at",
+        "copyWithin",
+        "entries",
+        "fill",
+        "find",
+        "findIndex",
+        "findLast",
+        "findLastIndex",
+        "flat",
+        "flatMap",
+        "includes",
+        "keys",
+        "toReversed",
+        "toSorted",
+        "toSpliced",
+        "values",
+    ] {
+        b.define_with(unscopables, name, Value::TRUE, ATTR_DEFAULT)?;
+    }
+    b.heap.add_property_with(
+        array_proto,
+        names::UNSCOPABLES,
+        Value::object(unscopables),
+        ATTR_CONFIGURABLE,
+    )?;
     b.getter(symbol_proto, "description", Native::SymbolDescription)?;
     let tag = b.string("Symbol")?;
     b.heap
@@ -1210,6 +1243,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(object_ctor, "hasOwn", Native::ObjectHasOwn)?;
     b.method(object_ctor, "is", Native::ObjectIs)?;
     b.method(object_ctor, "fromEntries", Native::ObjectFromEntries)?;
+    b.method(object_ctor, "groupBy", Native::ObjectGroupBy)?;
     b.method(
         object_ctor,
         "getOwnPropertySymbols",
@@ -1342,6 +1376,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let string_ctor = b.constructor(global, "String", Native::StringCtor, string_proto)?;
     b.method(string_ctor, "fromCharCode", Native::StringFromCharCode)?;
     b.method(string_ctor, "fromCodePoint", Native::StringFromCodePoint)?;
+    b.method(string_ctor, "raw", Native::StringRaw)?;
     b.method(string_proto, "charCodeAt", Native::StringCharCodeAt)?;
     b.method(string_proto, "indexOf", Native::StringIndexOf)?;
     b.method(string_proto, "slice", Native::StringSlice)?;
@@ -1359,7 +1394,9 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(string_proto, "padStart", Native::StringPadStart)?;
     b.method(string_proto, "padEnd", Native::StringPadEnd)?;
     b.method(string_proto, "toLowerCase", Native::StringToLowerCase)?;
+    b.method(string_proto, "toLocaleLowerCase", Native::StringToLowerCase)?;
     b.method(string_proto, "toUpperCase", Native::StringToUpperCase)?;
+    b.method(string_proto, "toLocaleUpperCase", Native::StringToUpperCase)?;
     b.method(string_proto, "localeCompare", Native::StringLocaleCompare)?;
     b.method(string_proto, "isWellFormed", Native::StringIsWellFormed)?;
     b.method(string_proto, "toWellFormed", Native::StringToWellFormed)?;
@@ -1883,6 +1920,7 @@ fn species_array(vm: &mut Vm, original: Value, length: u32) -> VmResult<ObjRef> 
 
 /// Array.prototype.forEach, which skips holes and returns undefined.
 fn array_for_each(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let this = array_receiver(vm, this)?;
     let length = array_index_length(vm, this)?;
     let callback = callback_arg(vm, args)?;
     let this_arg = arg(args, 1);
@@ -1900,6 +1938,7 @@ fn array_for_each(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
 
 /// Array.prototype.map. The result has the same length, and holes stay holes.
 fn array_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let this = array_receiver(vm, this)?;
     let length = array_index_length(vm, this)?;
     let callback = callback_arg(vm, args)?;
     let this_arg = arg(args, 1);
@@ -1919,6 +1958,7 @@ fn array_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
 
 /// Array.prototype.filter, which keeps the present elements whose verdict is truthy.
 fn array_filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let this = array_receiver(vm, this)?;
     let length = array_index_length(vm, this)?;
     let callback = callback_arg(vm, args)?;
     let this_arg = arg(args, 1);
@@ -1944,6 +1984,7 @@ fn array_filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
 /// Shared body of some and every. Some stops at the first truthy verdict, every at the first
 /// falsy one.
 fn array_some_every(vm: &mut Vm, this: Value, args: &[Value], every: bool) -> VmResult<Value> {
+    let this = array_receiver(vm, this)?;
     let length = array_index_length(vm, this)?;
     let callback = callback_arg(vm, args)?;
     let this_arg = arg(args, 1);
@@ -1967,6 +2008,7 @@ fn array_some_every(vm: &mut Vm, this: Value, args: &[Value], every: bool) -> Vm
 /// Shared body of reduce and reduceRight. Without an initial value, the first present element
 /// seeds the accumulator, and an array with no present element is a TypeError.
 fn array_reduce(vm: &mut Vm, this: Value, args: &[Value], from_right: bool) -> VmResult<Value> {
+    let this = array_receiver(vm, this)?;
     let length = array_index_length(vm, this)?;
     let callback = callback_arg(vm, args)?;
     let mut accumulator = args.get(1).copied();
@@ -2564,6 +2606,69 @@ fn object_from_entries(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     }
     work.finish(vm)?;
     Ok(Value::object(result))
+}
+
+/// Object.groupBy: a null-prototype object with one own property per key, each an array of the
+/// values that produced that key.
+fn object_group_by(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let items = arg(args, 0);
+    let callback = arg(args, 1);
+    if items.is_nullish() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Object.groupBy called on null or undefined",
+        ));
+    }
+    if !vm.is_callable(callback) {
+        return Err(vm.throw_error(ErrorKind::Type, "Object.groupBy callback is not a function"));
+    }
+    let result = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
+    let iterator = vm.get_iterator(items)?;
+    let mut work = Work::new();
+    let mut index = 0.0;
+    while let Some(value) = vm.iterator_step(iterator)? {
+        work.add(vm, 1)?;
+        let key = vm.call_value(callback, Value::UNDEFINED, &[value, Value::number(index)])?;
+        let key = vm.property_key(key, true)?;
+        let group = vm.get_by_key(Value::object(result), key)?;
+        if group.is_undefined() {
+            let array = array_of_values(vm, &[value])?;
+            if !vm.define_property(result, key, data_descriptor(array, ATTR_DEFAULT))? {
+                return Err(vm.throw_error(ErrorKind::Type, "Cannot define property"));
+            }
+        } else {
+            let length = array_index_length(vm, group)?;
+            create_data_index(vm, group, length, value)?;
+        }
+        index += 1.0;
+    }
+    work.finish(vm)?;
+    Ok(Value::object(result))
+}
+
+/// String.raw: the raw strings of a template object, with each substitution placed between them.
+fn string_raw(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let cooked = array_receiver(vm, arg(args, 0))?;
+    let raw_name = vm.heap.intern_str("raw")?;
+    let raw_value = vm.get_named_uncached(cooked, raw_name)?;
+    let raw = array_receiver(vm, raw_value)?;
+    let literal_count = array_like_length(vm, raw)?;
+    let mut text = JsStr::from_str_lossless("");
+    let mut work = Work::new();
+    for index in 0..literal_count {
+        work.add(vm, 1)?;
+        let key = vm.property_key(Value::number(index as f64), true)?;
+        let literal = vm.get_by_key(raw, key)?;
+        text = text.concat(&vm.coerce_js_string(literal)?);
+        if index + 1 == literal_count {
+            break;
+        }
+        if let Some(&substitution) = args.get(index + 1) {
+            text = text.concat(&vm.coerce_js_string(substitution)?);
+        }
+    }
+    work.finish(vm)?;
+    vm.alloc_string_value(text)
 }
 
 /// Array.prototype.flat.
@@ -4288,6 +4393,7 @@ pub fn call_native(
             Ok(Value::object(result))
         }
         Native::ArrayLastIndexOf => {
+            let this = array_receiver(vm, this)?;
             let length = array_index_length(vm, this)?;
             if length == 0 {
                 return Ok(Value::number(-1.0));
@@ -4353,6 +4459,8 @@ pub fn call_native(
         Native::MathRandom => Ok(Value::number(random_unit())),
         Native::MathF16Round => Ok(Value::number(round_to_f16(number_arg(vm, args, 0)?))),
         Native::ObjectFromEntries => object_from_entries(vm, args),
+        Native::ObjectGroupBy => object_group_by(vm, args),
+        Native::StringRaw => string_raw(vm, args),
         Native::JsonParse => crate::json::parse_args(vm, args),
         Native::JsonStringify => crate::json::stringify_args(vm, args),
         Native::ReflectApply => {

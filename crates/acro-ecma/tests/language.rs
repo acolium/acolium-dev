@@ -2107,7 +2107,7 @@ fn for_of_and_array_iterators() {
     assert_eq!(thrown("for (var x of {}) ;").0, "TypeError");
     assert_eq!(
         text("Object.getOwnPropertySymbols(Array.prototype).length"),
-        "1"
+        "2"
     );
 }
 
@@ -2429,6 +2429,79 @@ fn date_objects_and_their_methods() {
     assert_eq!(
         text("Object.getOwnPropertyDescriptor(Date.prototype, Symbol.toPrimitive).writable"),
         "false"
+    );
+}
+
+#[test]
+fn string_raw_object_group_by_and_locale_case() {
+    assert_eq!(text("String.raw({raw: 'test'}, 0, 1, 2)"), "t0e1s2t");
+    assert_eq!(text("String.raw({raw: ['a', 'b']})"), "ab");
+    assert_eq!(text("String.raw({raw: []})"), "");
+    assert_eq!(
+        text("String.raw.length + ' ' + Object.groupBy.length"),
+        "1 2"
+    );
+    assert_eq!(
+        text(
+            "var g = Object.groupBy([1, 2, 3, 4], (x) => (x % 2 ? 'odd' : 'even')); JSON.stringify(g) + ' ' + (Object.getPrototypeOf(g) === null)"
+        ),
+        "{\"odd\":[1,3],\"even\":[2,4]} true"
+    );
+    assert_eq!(
+        text("'ABC'.toLocaleLowerCase() + ' ' + 'abc'.toLocaleUpperCase()"),
+        "abc ABC"
+    );
+    assert_eq!(
+        text(
+            "String.prototype.toLocaleUpperCase.name + ' ' + String.prototype.toLocaleLowerCase.length"
+        ),
+        "toLocaleUpperCase 0"
+    );
+    assert_eq!(thrown("Object.groupBy(null, () => 1)").0, "TypeError");
+    assert_eq!(thrown("String.raw()").0, "TypeError");
+}
+
+#[test]
+fn array_callback_methods_convert_primitive_receivers() {
+    assert_eq!(
+        text(
+            "Boolean.prototype[0] = true; Boolean.prototype.length = 1; var r = false; Array.prototype.forEach.call(false, function (v, i, o) { r = o instanceof Boolean; }); String(r)"
+        ),
+        "true"
+    );
+    assert_eq!(
+        text(
+            "Boolean.prototype[1] = true; Boolean.prototype.length = 2; String(Array.prototype.lastIndexOf.call(true, true))"
+        ),
+        "1"
+    );
+    assert_eq!(
+        text(
+            "Array.prototype.map.call('ab', function (c) { return c + c; }).join('|') + ' ' + Array.prototype.filter.call('abc', function (c) { return c !== 'b'; }).join('')"
+        ),
+        "aa|bb ac"
+    );
+    assert_eq!(
+        text(
+            "String(Array.prototype.some.call('ab', function (c) { return c === 'b'; })) + ' ' + Array.prototype.reduce.call('abc', function (a, c) { return a + c; }, '>')"
+        ),
+        "true >abc"
+    );
+}
+
+#[test]
+fn array_unscopables_lists_the_array_methods() {
+    assert_eq!(
+        text(
+            "var u = Array.prototype[Symbol.unscopables]; Object.getPrototypeOf(u) === null && u.flat === true && u.toSorted === true && u.values === true && Object.keys(u).length === 16 ? 'ok' : 'bad'"
+        ),
+        "ok"
+    );
+    assert_eq!(
+        text(
+            "var d = Object.getOwnPropertyDescriptor(Array.prototype, Symbol.unscopables); String(d.writable) + ' ' + String(d.enumerable) + ' ' + String(d.configurable)"
+        ),
+        "false false true"
     );
 }
 
