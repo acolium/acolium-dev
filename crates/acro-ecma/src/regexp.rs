@@ -76,6 +76,9 @@ enum Node {
     BackRef(usize),
     /// A reference by name, resolved once the whole pattern is parsed.
     NamedRef(String),
+    /// A reference to a name that several groups share: the group that took part in the match is
+    /// the one read.
+    NamedBackRef(Vec<usize>),
     Seq(Vec<Node>),
     Alt(Vec<Node>),
     Repeat {
@@ -94,8 +97,9 @@ enum Node {
 pub struct Compiled {
     root: Node,
     pub group_count: usize,
-    /// The named groups, by name, with their group index.
-    pub names: Vec<(String, usize)>,
+    /// The named groups in order of first appearance, each with the indices of its groups. A name
+    /// may belong to several groups in different alternatives.
+    pub names: Vec<(String, Vec<usize>)>,
     pub flags: Flags,
 }
 
@@ -122,19 +126,51 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
         groups: 0,
         total_groups,
         names: Vec::new(),
+        path: Vec::new(),
+        disjunctions: 0,
     };
     let root = parser.disjunction()?;
     if parser.pos != chars.len() {
         return Err("Unmatched ')'".to_string());
     }
     let mut root = root;
-    resolve_names(&mut root, &parser.names)?;
+    let names = group_names(&parser.names);
+    resolve_names(&mut root, &names)?;
     Ok(Compiled {
         root,
         group_count: parser.groups,
-        names: parser.names,
+        names,
         flags,
     })
+}
+
+/// A named capture group, with the alternatives it sits in: each entry is a disjunction's number
+/// and the index of the alternative that holds the group.
+struct NamedGroup {
+    name: String,
+    index: usize,
+    path: Vec<(usize, usize)>,
+}
+
+/// Whether two groups with one name may coexist: they must sit in different alternatives of the
+/// same disjunction, which is where their paths first differ.
+fn may_share_name(left: &[(usize, usize)], right: &[(usize, usize)]) -> bool {
+    left.iter()
+        .zip(right)
+        .find(|(a, b)| a != b)
+        .is_some_and(|(a, b)| a.0 == b.0)
+}
+
+/// The named groups in order of first appearance, each with the indices of its groups.
+fn group_names(groups: &[NamedGroup]) -> Vec<(String, Vec<usize>)> {
+    let mut names: Vec<(String, Vec<usize>)> = Vec::new();
+    for group in groups {
+        match names.iter_mut().find(|(known, _)| *known == group.name) {
+            Some((_, indices)) => indices.push(group.index),
+            None => names.push((group.name.clone(), vec![group.index])),
+        }
+    }
+    names
 }
 
 /// Counts capturing groups before parsing, so `\N` can tell a backreference from an octal escape.
@@ -163,15 +199,15 @@ fn count_groups(chars: &[u32]) -> usize {
     count
 }
 
-fn resolve_names(node: &mut Node, names: &[(String, usize)]) -> Result<(), String> {
+fn resolve_names(node: &mut Node, names: &[(String, Vec<usize>)]) -> Result<(), String> {
     match node {
         Node::NamedRef(name) => {
-            let index = names
+            let indices = names
                 .iter()
                 .find(|(known, _)| known == name)
-                .map(|&(_, index)| index)
+                .map(|(_, indices)| indices.clone())
                 .ok_or_else(|| "Invalid named capture referenced".to_string())?;
-            *node = Node::BackRef(index);
+            *node = Node::NamedBackRef(indices);
             Ok(())
         }
         Node::Group { body, .. } | Node::Look { body, .. } | Node::Repeat { body, .. } => {
@@ -199,7 +235,11 @@ struct Parser<'a> {
     unicode: bool,
     groups: usize,
     total_groups: usize,
-    names: Vec<(String, usize)>,
+    names: Vec<NamedGroup>,
+    /// The alternatives enclosing the current position, outermost first.
+    path: Vec<(usize, usize)>,
+    /// The disjunctions parsed so far, which number them.
+    disjunctions: usize,
 }
 
 impl Parser<'_> {
@@ -229,9 +269,17 @@ impl Parser<'_> {
     }
 
     fn disjunction(&mut self) -> Result<Node, String> {
-        let mut alternatives = vec![self.alternative()?];
-        while self.eat('|') {
-            alternatives.push(self.alternative()?);
+        let id = self.disjunctions;
+        self.disjunctions += 1;
+        let mut alternatives = Vec::new();
+        loop {
+            self.path.push((id, alternatives.len()));
+            let alternative = self.alternative();
+            self.path.pop();
+            alternatives.push(alternative?);
+            if !self.eat('|') {
+                break;
+            }
         }
         Ok(if alternatives.len() == 1 {
             alternatives.remove(0)
@@ -428,10 +476,15 @@ impl Parser<'_> {
                 let name = self.group_name()?;
                 self.groups += 1;
                 let index = self.groups;
-                if self.names.iter().any(|(known, _)| *known == name) {
+                let path = self.path.clone();
+                let clash = self
+                    .names
+                    .iter()
+                    .any(|group| group.name == name && !may_share_name(&group.path, &path));
+                if clash {
                     return Err("Duplicate capture group name".to_string());
                 }
-                self.names.push((name, index));
+                self.names.push(NamedGroup { name, index, path });
                 let body = self.disjunction()?;
                 self.expect_close()?;
                 return Ok(Node::Group {
@@ -919,22 +972,8 @@ impl Matcher<'_> {
                 negated,
                 body,
             } => self.look(*behind, *negated, body, pos, next),
-            Node::BackRef(index) => {
-                let Some((start, end)) = self.caps.get(*index).copied().flatten() else {
-                    return next(self, pos);
-                };
-                let length = end - start;
-                if pos + length > self.input.len() {
-                    return false;
-                }
-                let matched = (0..length).all(|offset| {
-                    self.same_char(
-                        u32::from(self.input[start + offset]),
-                        u32::from(self.input[pos + offset]),
-                    )
-                });
-                matched && next(self, pos + length)
-            }
+            Node::BackRef(index) => self.back_reference(&[*index], pos, next),
+            Node::NamedBackRef(indices) => self.back_reference(indices, pos, next),
             // References are resolved by `compile`.
             Node::NamedRef(_) => false,
             Node::Seq(nodes) => self.sequence(nodes, pos, next),
@@ -966,6 +1005,33 @@ impl Matcher<'_> {
                 next,
             ),
         }
+    }
+
+    /// Matches the text of the first of `indices` that took part in the match, or nothing when none
+    /// did.
+    fn back_reference(
+        &mut self,
+        indices: &[usize],
+        pos: usize,
+        next: &mut dyn FnMut(&mut Self, usize) -> bool,
+    ) -> bool {
+        let Some((start, end)) = indices
+            .iter()
+            .find_map(|&index| self.caps.get(index).copied().flatten())
+        else {
+            return next(self, pos);
+        };
+        let length = end - start;
+        if pos + length > self.input.len() {
+            return false;
+        }
+        let matched = (0..length).all(|offset| {
+            self.same_char(
+                u32::from(self.input[start + offset]),
+                u32::from(self.input[pos + offset]),
+            )
+        });
+        matched && next(self, pos + length)
     }
 
     fn sequence(

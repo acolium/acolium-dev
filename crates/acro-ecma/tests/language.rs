@@ -4823,3 +4823,26 @@ fn sloppy_functions_box_a_primitive_this_and_strict_ones_do_not() {
         Completion::Bool(true)
     );
 }
+
+#[test]
+fn duplicate_named_groups_share_a_name_across_alternatives() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var m = /(?:(?<x>a)|(?<y>a)(?<x>b))(?:(?<z>c)|(?<z>d))/; var r1 = 'abc'.match(m), r2 = 'ad'.match(m); [r1.groups.x, r1.groups.y, r1.groups.z, Object.keys(r1.groups).join(), r2.groups.x, r2.groups.y, r2.groups.z, Object.keys(r2.groups).join()].join('|')")
+            .expect("groups of duplicate names"),
+        Completion::String("b|a|c|x,y,z|a||d|x,y,z".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("typeof 'aac'.match(/(?:(?:(?<x>a)|(?<x>b)|c)\\k<x>){2}/).groups.x")
+            .expect("the group of an earlier iteration is undefined"),
+        Completion::String("undefined".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("try { new RegExp('(?<x>a)(?<x>b)'); 'no' } catch (e) { e.name }")
+            .expect("a repeated name in one alternative"),
+        Completion::String("SyntaxError".into())
+    );
+}

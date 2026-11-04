@@ -225,8 +225,9 @@ fn groups_object(
         return Ok(Value::UNDEFINED);
     }
     let groups = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
-    for (name, group) in &compiled.names {
-        let value = capture_value(vm, input, captures[*group])?;
+    for (name, indices) in &compiled.names {
+        let capture = indices.iter().find_map(|&group| captures[group]);
+        let value = capture_value(vm, input, capture)?;
         set_data(vm, groups, name, value)?;
     }
     Ok(Value::object(groups))
@@ -523,8 +524,9 @@ fn name_texts(
     compiled
         .names
         .iter()
-        .map(|(name, group)| {
-            let text = captures[*group].map(|(start, end)| input[start..end].to_vec());
+        .map(|(name, indices)| {
+            let capture = indices.iter().find_map(|&group| captures[group]);
+            let text = capture.map(|(start, end)| input[start..end].to_vec());
             (name.clone(), text)
         })
         .collect()
