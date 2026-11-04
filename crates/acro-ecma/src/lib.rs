@@ -25,6 +25,7 @@ mod promise;
 mod regexp;
 mod regexp_builtins;
 mod string;
+mod uri;
 mod value;
 mod vm;
 

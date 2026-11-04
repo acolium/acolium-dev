@@ -309,9 +309,13 @@ pub(crate) enum Native {
     StringMatchAll,
     RegExpSymbolMatchAll,
     RegExpStringIteratorNext,
+    GlobalEncodeUri,
+    GlobalEncodeUriComponent,
+    GlobalDecodeUri,
+    GlobalDecodeUriComponent,
 }
 
-const ALL: [Native; 296] = [
+const ALL: [Native; 300] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -608,6 +612,10 @@ const ALL: [Native; 296] = [
     Native::StringMatchAll,
     Native::RegExpSymbolMatchAll,
     Native::RegExpStringIteratorNext,
+    Native::GlobalEncodeUri,
+    Native::GlobalEncodeUriComponent,
+    Native::GlobalDecodeUri,
+    Native::GlobalDecodeUriComponent,
 ];
 
 const _: () = {
@@ -914,6 +922,10 @@ fn native_length(native: Native) -> u8 {
         | Native::FromAsyncRejected
         | Native::StringMatchAll
         | Native::RegExpSymbolMatchAll
+        | Native::GlobalEncodeUri
+        | Native::GlobalEncodeUriComponent
+        | Native::GlobalDecodeUri
+        | Native::GlobalDecodeUriComponent
         | Native::StringSearch => 1,
     }
 }
@@ -1612,6 +1624,18 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(global, "isNaN", Native::IsNaN)?;
     b.method(global, "isFinite", Native::GlobalIsFinite)?;
     b.method(global, "isNaN", Native::GlobalIsNaN)?;
+    b.method(global, "encodeURI", Native::GlobalEncodeUri)?;
+    b.method(
+        global,
+        "encodeURIComponent",
+        Native::GlobalEncodeUriComponent,
+    )?;
+    b.method(global, "decodeURI", Native::GlobalDecodeUri)?;
+    b.method(
+        global,
+        "decodeURIComponent",
+        Native::GlobalDecodeUriComponent,
+    )?;
     b.constant(global, "NaN", Value::number(f64::NAN))?;
     b.constant(global, "Infinity", Value::number(f64::INFINITY))?;
     b.constant(global, "undefined", Value::UNDEFINED)?;
@@ -5018,6 +5042,10 @@ pub fn call_native(
         Native::RegExpSymbolMatchAll => crate::regexp_builtins::symbol_match_all(vm, this, args),
         Native::RegExpStringIteratorNext => crate::regexp_builtins::string_iterator_next(vm, this),
         Native::StringIteratorNext => string_iterator_next(vm, this),
+        Native::GlobalEncodeUri => crate::uri::encode(vm, args, true),
+        Native::GlobalEncodeUriComponent => crate::uri::encode(vm, args, false),
+        Native::GlobalDecodeUri => crate::uri::decode(vm, args, true),
+        Native::GlobalDecodeUriComponent => crate::uri::decode(vm, args, false),
         Native::ArrayFromAsync => crate::from_async::from_async(vm, this, args),
         Native::FromAsyncFulfilled => crate::from_async::fulfilled(vm, args),
         Native::FromAsyncRejected => crate::from_async::rejected(vm, args),

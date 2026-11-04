@@ -210,6 +210,7 @@ pub enum ErrorKind {
     Range,
     Reference,
     Syntax,
+    Uri,
 }
 
 pub struct VmLimits {
@@ -690,6 +691,7 @@ impl Vm {
             ErrorKind::Range => self.realm.range_error_proto,
             ErrorKind::Reference => self.realm.reference_error_proto,
             ErrorKind::Syntax => self.realm.syntax_error_proto,
+            ErrorKind::Uri => self.realm.uri_error_proto,
         };
         match self.make_error(proto, message) {
             Ok(error) => self.throw_value(Value::object(error)),

@@ -3468,6 +3468,21 @@ fn define_properties_stores_array_index_names_as_elements() {
 }
 
 #[test]
+fn uri_functions_encode_and_decode_utf8_escapes() {
+    assert_eq!(text("encodeURIComponent('a b/\\u00e9')"), "a%20b%2F%C3%A9");
+    assert_eq!(
+        text("encodeURI('http://x/a b?c=d#f')"),
+        "http://x/a%20b?c=d#f"
+    );
+    assert_eq!(text("decodeURI('%23%20')"), "%23 ");
+    assert_eq!(text("decodeURIComponent('%23%C3%A9')"), "#\u{e9}");
+    assert_eq!(text("encodeURIComponent('\\uD83D\\uDE00')"), "%F0%9F%98%80");
+    assert_eq!(thrown("decodeURIComponent('%')").0, "URIError");
+    assert_eq!(thrown("encodeURIComponent('\\uD800')").0, "URIError");
+    assert_eq!(thrown("decodeURIComponent('%C3')").0, "URIError");
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,
