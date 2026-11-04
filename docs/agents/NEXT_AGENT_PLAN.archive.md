@@ -3598,3 +3598,49 @@ Before implementation, preserve the failing regression and inspect inline flow, 
 ## Constraints
 
 Keep focus, transform, document traversal, name computation, and queue storage bounded. Keep external-page scripts disabled and .github/workflows/ absent. Preserve .gitignore, latest_code_20261030a.zip, and reference/. Do not push or open a PR without authorization. Do not claim complete CSS 3.0, ES2026, native accessibility, comparative performance, or production-browser readiness.
+
+
+## Superseded active handover snapshot (2026-11-04)
+
+Archived from `NEXT_AGENT_PLAN.md` immediately before its rewrite, at source HEAD `56f48571feedd49a0de7c18214f00bb2cf414920`. The checkpoint and next-target text below are historical. The current handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). The copied archive self-reference points to this snapshot section; other relative links remain rooted in `docs/agents/`.
+
+---
+
+# Next Agent Plan
+
+## Current checkpoint
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Latest code commit: `db80643d519161ed4b7d36c1ac4790c2a8c0f7f1` (`test: wait for worker state after update wake`), parent `5b388e9c43a36ae3eeb4460afcbf8c62d651aa93`.
+- Exact-SHA GPT-6 Luna High reviews ACCEPTED `5b388e9c` against `3e1e4dc4` and `db80643d` against `5b388e9c`. The first review ran focused and full layout tests plus the new layout benchmark; the second inspected the test diff and ran `git diff --check` only.
+- `1f053dc985636e457e49e3639caa1a5738faa5fe` (`docs: scope verification to change risk`) was read as requested. This handover supersedes the stale continuation target archived in [`NEXT_AGENT_PLAN.archive.md`](NEXT_AGENT_PLAN.archive.md#superseded-active-handover-snapshot-2026-11-04).
+- Preserve the existing uncommitted `.gitignore` edit and untracked `latest_code_20261030a.zip` and `reference/`. Do not stage or modify them. `.github/workflows/` remains absent; do not push or open a pull request.
+
+## Third-party static review disposition
+
+Findings 1–9 have been reconciled against the current committed tree; applicable source findings have regression coverage. The current bounded cross-node keep-all addition is documented in [`word-break-keep-all.md`](../evidence/word-break-keep-all.md) and the [roadmap](../roadmap/00-roadmap.md).
+
+1. Focus transitions and deferred focus events use bounded FIFO queues in `crates/acro-platform-macos/src/owner_focus.rs`, not a single pending slot. Tests cover mixed producers, queue saturation, result reordering/staleness and deactivation while a transition is pending.
+2. `merge_case_expansion_clusters` returns to original-text shaping when a transformed range is empty or cannot map safely. Regression cases cover empty, malformed, mid-codepoint, out-of-range and ligature-expanded ranges.
+3. The public `TextTransform` enum remains compatible. `TextTransformComponents` composes case, full-width and full-size-kana operations without adding a variant for each combination; lowercase/full-size-kana is included.
+4. Transform-budget exhaustion, including the 16 MiB rendered-resource cap, deterministically uses identity text and increments the bounded `transform_budget_fallback_count()` diagnostic.
+5. Final_Sigma context crosses adjacent CSS-visible inline text resources using bounded traversal and resets at supported block, flex-item, break and atomic boundaries. Split/joined text, hidden/out-of-flow content, case-ignorable context and boundary behavior have regressions.
+6. Collapsed-gap edge merging uses numeric coordinate equality through `same_inline_position`: signed zero is equal and a one-ULP difference stays distinct. Both boundaries have deterministic tests.
+7. The focus replay failure was caused by test shutdown preceding worker task completion. A FIFO dispatch-result barrier fixes that cause; the historical 20-run failure and subsequent 50/50 pass, plus this turn's exact run, are recorded below.
+8. Superseded handovers are archived with provenance. Relative Markdown links in the active plan and archive resolve; the old active plan's incorrect next-target status is explicitly superseded.
+9. Focus/input queue logic was extracted from the large demo into the testable production `owner_focus` module.
+10. Native acceptance remains open. The current desktop has Acrolium stopped and no window; `cua.getApp("Acrolium")` timed out with error `-10005`. No physical pointer, keyboard, text/IME delivery, accessibility-tree, VoiceOver or clipboard acceptance was obtained. Windows and Linux runtime acceptance also remain open. The application must be reachable for those checks.
+
+## Verification and rerun record
+
+- Definitive local gate: `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` exited 0 after the source and worker-test corrections. It covered formatting, workspace all-target check/tests/doctests, strict Clippy, example tests and the no-hosted-CI guard. It included 297 layout tests, 76 text tests, 302 `interactive_demo` tests, 2 `native_render` tests and 64 macOS platform tests; one live HTTPS test was ignored.
+- Earlier full-gate attempts in this batch are retained: first Clippy reported `clippy::question_mark`; after that fix a worker-wake example test failed because one wake can carry only a dispatch-result update; after its synchronization fix Clippy reported `single_char_add_str`; a later gate process ended without a captured result (`write_stdin` returned unknown process ID). None counts as green. The next complete gate exited 0.
+- `retained_fixture_document_starts_a_worker_that_wakes_and_runs_delegated_action` failed once in the full gate at a one-wake snapshot assumption. It now consumes updates until the fixture status is published; its focused rerun passed 1/1, then the complete example suite passed 302/302.
+- `pointer_focus_waits_for_transition_result_before_replaying_input` had a historical stress failure at iteration 4 of 20 before the completion barrier; after the barrier 50/50 repetitions passed. This turn's `--exact` rerun passed 1/1 and it also passed in the complete example suite. One old `--exact` invocation selected zero tests, one deactivation-filter run had no captured result, and neither is counted as a pass.
+- Keep-all fixture history: the first width-8 cross-node comparison was invalid because the joined text also wrapped. A valid width-40 fixture first had a test lookup typo, then exposed a real failure when a following separate whitespace node erased accumulated lookahead width. After correcting the fixture and preserving accumulated width at that separator, the regression passed. Focused word-break tests passed 4/4, lookahead tests 3/3, and `acro-layout` passed 297/297 plus doctests.
+- `cargo fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. `.github/workflows/` is absent.
+- `cargo bench --locked -p acro-layout --bench inline_formatting` was run for the new bounded layout path. One run measured mixed-inline at 711.100 µs/layout and cross-node-keep-all at 293.329 µs/layout; the exact-SHA reviewer also measured the cross-node fixture at 285.895 µs/layout. An earlier run before the output-header correction measured 674.137 and 286.871 µs/layout respectively. These are seven-sample synthetic medians within separate invocations; no equivalent before-state cross-node benchmark exists, so make no performance claim.
+- The current CUA snapshot confirmed Acrolium/AcroliumPreview stopped with no windows; app binding timed out. Native interaction and accessibility are therefore unavailable, not passed or failed. The selected Test262 evidence remains limited to 498 tagged files/990 executions against upstream QuickJS-NG; it does not establish full ES2026 conformance in Acrolium.
+
+## Next bounded target
+
+Continue the broader CSS 3.0, ES2026 JavaScript and user-interactivity readiness work. The product is not complete. Start with a focused standards-to-implementation audit of the next unsupported CSS Text Level 3 behavior in `docs/roadmap/00-roadmap.md`; identify one normative case with a deterministic regression and the smallest coherent implementation before editing. Preserve source ranges, grapheme/shaping-cluster atomicity, queue and resource bounds, and public API compatibility. Run the relevant package checks and benchmark only when a hot path changes; commit one coherent slice and obtain GPT-6 Luna High exact-SHA review before the next commit. Continue independent code work even while native acceptance is unavailable, and retry native acceptance when the app can be launched and bound. Do not claim full CSS 3.0, ES2026, native accessibility, comparative performance or production-browser readiness.
