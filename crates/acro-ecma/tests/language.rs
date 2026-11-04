@@ -3608,6 +3608,18 @@ fn array_length_stays_logical_beyond_the_element_store() {
         text("var c = [0, 1]; c[999999] = 2; String(c.map(function (x) { return x; }).length)"),
         "1000000"
     );
+    assert_eq!(
+        text(
+            "var x = []; var k = 1; for (var i = 0; i < 32; i++) { k = k * 2; x[k - 2] = k; } \
+             k = 1; var ok = true; for (i = 0; i < 32; i++) { k = k * 2; if (x[k - 2] !== k) ok = false; } \
+             String(ok) + ':' + String(x.length)"
+        ),
+        "true:4294967295"
+    );
+    assert_eq!(
+        text("var y = []; y[1048576] = 1; y[1048577] = 2; String(y.length) + ':' + y[1048577]"),
+        "1048578:2"
+    );
 }
 
 #[test]

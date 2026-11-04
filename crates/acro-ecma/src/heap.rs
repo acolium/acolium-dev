@@ -330,6 +330,7 @@ const DICT_FLAG: u32 = 1 << 31;
 const ROOT_SHAPE: u32 = 0;
 /// Objects with more named properties switch to a per-object dictionary.
 const DICTIONARY_THRESHOLD: u32 = 64;
+const DENSE_HOLE_LIMIT: u32 = 1 << 20;
 const MIN_GC_THRESHOLD: usize = 512 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1474,6 +1475,11 @@ impl Heap {
             return Ok(true);
         }
         if index > object.elem_len.saturating_mul(2).saturating_add(1024) {
+            return Ok(false);
+        }
+        // Doubling the holes is only affordable while the store is small. Past this bound a
+        // jump of more than a run of holes stays in named properties.
+        if index >= DENSE_HOLE_LIMIT && index - object.elem_len > 1024 {
             return Ok(false);
         }
         let new_len = index + 1;
