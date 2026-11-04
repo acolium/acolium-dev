@@ -1499,6 +1499,11 @@ impl Vm {
         } else {
             self.get_by_key(iterable, Key::Atom(names::ITERATOR))?
         };
+        self.iterator_from_method(iterable, method)
+    }
+
+    /// Calls `method`, the `Symbol.iterator` of `iterable`, and checks that it returns an object.
+    pub fn iterator_from_method(&mut self, iterable: Value, method: Value) -> VmResult<Value> {
         if !self.is_callable(method) {
             return Err(self.throw_error(ErrorKind::Type, "value is not iterable"));
         }

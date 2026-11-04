@@ -1580,9 +1580,16 @@ fn array_flat_from_and_copy_methods() {
         "1,2"
     );
     assert_eq!(text("[1, 2, 3].toSorted((x, y) => y - x).join()"), "3,2,1");
+    // An array has an iterator, so the constructor takes no length; an array-like does not.
     assert_eq!(
         text(
             "var r = Array.from.call(function C(n) { this.n = n; }, [1, 2]); r.length + ' ' + r.n"
+        ),
+        "2 undefined"
+    );
+    assert_eq!(
+        text(
+            "var r = Array.from.call(function C(n) { this.n = n; }, { length: 2, 0: 1, 1: 2 }); r.length + ' ' + r.n"
         ),
         "2 2"
     );
@@ -3173,6 +3180,33 @@ fn finally_blocks_run_on_every_exit() {
             "var r = []; (function () { try { throw 1; } catch (e) { return 'c'; } finally { r.push('f'); } })(); r.join(',')"
         ),
         "f"
+    );
+}
+
+#[test]
+fn array_from_reads_iterables_and_array_likes() {
+    assert_eq!(
+        text(
+            "var items = {}; var n = 0; items[Symbol.iterator] = function () { return { next: function () { return n++ < 2 ? { done: false, value: {} } : { done: true }; } }; }; String(Array.from(items).length)"
+        ),
+        "2"
+    );
+    assert_eq!(
+        text(
+            "var items = {}; var n = 0; items[Symbol.iterator] = function () { return { next: function () { return n++ < 2 ? { done: false, value: 7 } : { done: true }; } }; }; Array.from(items, function (v, i) { return v + i; }).join(',')"
+        ),
+        "7,8"
+    );
+    assert_eq!(text("Array.from([, 1]).join('|')"), "|1");
+    assert_eq!(text("String(Array.from([, 1])[0] === undefined)"), "true");
+    assert_eq!(
+        thrown("Array.from({ [Symbol.iterator]: 1 })").0,
+        "TypeError"
+    );
+    assert_eq!(text("String(Array.from('a\\u{1F600}b').length)"), "3");
+    assert_eq!(
+        text("String(Array.from({ length: 2, 0: 'a', 1: 'b' }).join(''))"),
+        "ab"
     );
 }
 

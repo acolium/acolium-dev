@@ -3196,6 +3196,32 @@ fn array_from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         set_length(vm, target, count)?;
         return Ok(target);
     }
+    // An object with a callable @@iterator is read through it, and only otherwise as array-like.
+    let method = if items.is_nullish() {
+        Value::UNDEFINED
+    } else {
+        vm.get_by_key(items, Key::Atom(names::ITERATOR))?
+    };
+    if !method.is_nullish() {
+        let target = create_result(vm, this, &[])?;
+        let iterator = vm.iterator_from_method(items, method)?;
+        let mut count = 0;
+        let mut work = Work::new();
+        while let Some(value) = vm.iterator_step(iterator)? {
+            work.add(vm, 1)?;
+            let element = if mapper.is_undefined() {
+                value
+            } else {
+                let position = Value::number(f64::from(count));
+                vm.call_value(mapper, this_arg, &[value, position])?
+            };
+            create_data_index(vm, target, count, element)?;
+            count += 1;
+        }
+        work.finish(vm)?;
+        set_length(vm, target, count)?;
+        return Ok(target);
+    }
     let object = array_receiver(vm, items)?;
     let length = array_index_length(vm, object)?;
     let target = create_result(vm, this, &[Value::number(f64::from(length))])?;
