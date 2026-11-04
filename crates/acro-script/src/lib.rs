@@ -2921,6 +2921,66 @@ mod tests {
     }
 
     #[test]
+    fn iterator_concat_is_lazy_and_closes_only_the_active_source() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                    const calls = [];
+                    const source = name => ({
+                        get [Symbol.iterator]() {
+                            calls.push(`get:${name}`);
+                            return function () {
+                                calls.push(`open:${name}`);
+                                let yielded = false;
+                                return {
+                                    next() {
+                                        calls.push(`next:${name}`);
+                                        if (!yielded) {
+                                            yielded = true;
+                                            return { value: name, done: false };
+                                        }
+                                        return { done: true };
+                                    },
+                                    return() {
+                                        calls.push(`return:${name}`);
+                                        return { done: true };
+                                    },
+                                };
+                            };
+                        },
+                    });
+
+                    const combined = Iterator.concat(source('first'), source('second'));
+                    const afterCreate = calls.join(',');
+                    const iterator = combined[Symbol.iterator]();
+                    const beforeNext = calls.join(',');
+                    const first = iterator.next();
+                    const closed = iterator.return();
+                    const closedAgain = iterator.return();
+                    const afterClose = calls.join(',');
+                    const afterCloseNext = iterator.next();
+
+                    return [
+                        afterCreate,
+                        beforeNext === afterCreate,
+                        first.value,
+                        first.done,
+                        closed.done,
+                        closedAgain.done,
+                        afterCloseNext.done,
+                        afterClose,
+                    ].join('|');
+                })()"#
+            ),
+            Ok(ScriptValue::String(
+                "get:first,get:second|true|first|false|true|true|true|get:first,get:second,open:first,next:first,return:first".into()
+            ))
+        );
+    }
+
+    #[test]
     fn runs_es2026_set_composition_methods_through_the_runtime_api() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
 
