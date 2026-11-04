@@ -6912,6 +6912,7 @@ test/built-ins/String/S15.5.3_A2_T2.js
 test/built-ins/String/S15.5.5.1_A1.js
 test/built-ins/String/S15.5.5.1_A2.js
 test/built-ins/String/S15.5.5.1_A3.js
+test/built-ins/String/S15.5.5.1_A4_T1.js
 test/built-ins/String/S15.5.5.1_A4_T2.js
 test/built-ins/String/S15.5.5.1_A5.js
 test/built-ins/String/S15.5.5_A1_T1.js
