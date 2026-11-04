@@ -1447,7 +1447,11 @@ fn assigns_name(root: &Expr, name: &str) -> bool {
     let mut next = Some(root);
     while let Some(expr) = next {
         match expr {
-            Expr::Assign { target, .. } | Expr::Update { target, .. } if targets(target) => {
+            Expr::Assign { target, .. }
+            | Expr::LogicalAssign { target, .. }
+            | Expr::Update { target, .. }
+                if targets(target) =>
+            {
                 return true;
             }
             _ => {}
@@ -1687,6 +1691,7 @@ impl Compiler<'_> {
                 self.patch(to_end, end);
             }
             Expr::Assign { op, target, value } => self.assign(*op, target, value)?,
+            Expr::LogicalAssign { op, target, value } => self.logical_assign(*op, target, value)?,
             Expr::Spread(_) => {
                 return Err(syntax(
                     "spread outside an array literal or argument list",
@@ -1727,6 +1732,15 @@ impl Compiler<'_> {
             }
             Expr::YieldStar(operand) => {
                 self.yield_star(operand)?;
+            }
+            Expr::Sloppy(literal) => {
+                if self.f().is_strict {
+                    return Err(syntax(
+                        "legacy octal literals and escapes are not allowed in strict mode",
+                        ORIGIN,
+                    ));
+                }
+                self.expr(literal)?;
             }
             Expr::Yield(argument) => {
                 match argument {
@@ -1772,6 +1786,38 @@ impl Compiler<'_> {
             Expr::Call(call) => {
                 let args: Vec<&Expr> = call.args.iter().collect();
                 self.call(&call.callee, &args, call.pos, false)?;
+            }
+            Expr::OptCall(call) => {
+                let args: Vec<&Expr> = call.args.iter().collect();
+                self.call_with(&call.callee, &args, call.pos, false, true)?;
+            }
+            Expr::OptMember(object, name) => {
+                self.expr(object)?;
+                let obj = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(obj));
+                self.short_circuit_if_nullish();
+                let name = self.name_slot(name, ORIGIN)?;
+                let ic = self.ic(ORIGIN)?;
+                self.emit(Instr::GetNamed { obj, name, ic });
+                self.release(obj);
+            }
+            Expr::OptIndex(object, key) => {
+                self.expr(object)?;
+                let obj = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(obj));
+                self.short_circuit_if_nullish();
+                self.expr(key)?;
+                self.emit(Instr::GetKeyed(obj));
+                self.release(obj);
+            }
+            Expr::Chain(inner) => {
+                self.chain_exits.push(Vec::new());
+                self.expr(inner)?;
+                let exits = self.chain_exits.pop().unwrap_or_default();
+                let end = self.pc();
+                for exit in exits {
+                    self.patch(exit, end);
+                }
             }
             Expr::New(call) => {
                 let args: Vec<&Expr> = call.args.iter().collect();
@@ -1846,6 +1892,38 @@ impl Compiler<'_> {
     fn unary(&mut self, op: UnaryOp, operand: &Expr) -> CResult<()> {
         if op == UnaryOp::Delete {
             match operand {
+                Expr::Chain(inner)
+                    if matches!(&**inner, Expr::OptMember(..) | Expr::OptIndex(..)) =>
+                {
+                    // A nullish object makes `delete a?.b` true, without deleting anything.
+                    let mark = self.f().next_reg;
+                    let target = self.temp(ORIGIN)?;
+                    self.chain_exits.push(Vec::new());
+                    match &**inner {
+                        Expr::OptMember(object, name) => {
+                            self.expr(object)?;
+                            self.emit(Instr::Star(target));
+                            self.short_circuit_with(Instr::LdaTrue);
+                            let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                            self.string(&units, ORIGIN)?;
+                        }
+                        Expr::OptIndex(object, key) => {
+                            self.expr(object)?;
+                            self.emit(Instr::Star(target));
+                            self.short_circuit_with(Instr::LdaTrue);
+                            self.expr(key)?;
+                        }
+                        _ => {}
+                    }
+                    self.emit(Instr::DeleteKeyed(target));
+                    let exits = self.chain_exits.pop().unwrap_or_default();
+                    let end = self.pc();
+                    for exit in exits {
+                        self.patch(exit, end);
+                    }
+                    self.release(mark);
+                    return Ok(());
+                }
                 Expr::Member(object, name) => {
                     let mark = self.f().next_reg;
                     let target = self.temp(ORIGIN)?;
@@ -2008,6 +2086,60 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// `target &&= value`, `||=` and `??=`. The target's value is kept when the operator does not
+    /// assign, and otherwise becomes the value of `value`.
+    fn logical_assign(&mut self, op: LogicOp, target: &Expr, value: &Expr) -> CResult<()> {
+        let keep_when = |op: LogicOp| match op {
+            LogicOp::And => Instr::JumpIfFalse(0),
+            LogicOp::Or => Instr::JumpIfTrue(0),
+            LogicOp::Nullish => Instr::JumpIfNotNullish(0),
+        };
+        match target {
+            Expr::Ident(name, pos) => {
+                self.load_name(name, *pos)?;
+                let keep = self.emit(keep_when(op));
+                self.named_expr(value, name)?;
+                self.store_name(name, *pos, false)?;
+                let end = self.pc();
+                self.patch(keep, end);
+            }
+            Expr::Member(object, name) => {
+                let (obj, obj_temp) = self.operand(object, &[value])?;
+                let name = self.name_slot(name, ORIGIN)?;
+                let ic = self.ic(ORIGIN)?;
+                self.emit(Instr::GetNamed { obj, name, ic });
+                let keep = self.emit(keep_when(op));
+                self.expr(value)?;
+                let ic = self.ic(ORIGIN)?;
+                self.emit(Instr::SetNamed { obj, name, ic });
+                let end = self.pc();
+                self.patch(keep, end);
+                if obj_temp {
+                    self.release(obj);
+                }
+            }
+            Expr::Index(object, key) => {
+                let (obj, obj_temp) = self.operand(object, &[key, value])?;
+                let (key_reg, key_temp) = self.operand(key, &[value])?;
+                self.emit(Instr::Ldar(key_reg));
+                self.emit(Instr::GetKeyed(obj));
+                let keep = self.emit(keep_when(op));
+                self.expr(value)?;
+                self.emit(Instr::SetKeyed { obj, key: key_reg });
+                let end = self.pc();
+                self.patch(keep, end);
+                if key_temp {
+                    self.release(key_reg);
+                }
+                if obj_temp {
+                    self.release(obj);
+                }
+            }
+            _ => return Err(syntax("invalid assignment target", ORIGIN)),
+        }
+        Ok(())
+    }
+
     fn assign(&mut self, op: Option<BinOp>, target: &Expr, value: &Expr) -> CResult<()> {
         match target {
             Expr::Ident(name, pos) => {
@@ -2115,6 +2247,37 @@ impl Compiler<'_> {
     }
 
     fn call(&mut self, callee: &Expr, args: &[&Expr], pos: Pos, construct: bool) -> CResult<()> {
+        self.call_with(callee, args, pos, construct, false)
+    }
+
+    /// Leaves the optional chain being compiled when the accumulator is nullish, with undefined.
+    /// Otherwise the accumulator is unchanged.
+    fn short_circuit_if_nullish(&mut self) {
+        self.short_circuit_with(Instr::LdaUndefined);
+    }
+
+    /// Leaves the optional chain being compiled when the accumulator is nullish, with the value
+    /// that `result` loads. Otherwise the accumulator is unchanged.
+    fn short_circuit_with(&mut self, result: Instr) {
+        let present = self.emit(Instr::JumpIfNotNullish(0));
+        self.emit(result);
+        let exit = self.emit(Instr::Jump(0));
+        if let Some(exits) = self.chain_exits.last_mut() {
+            exits.push(exit);
+        }
+        let after = self.pc();
+        self.patch(present, after);
+    }
+
+    /// A call. `optional` makes it `callee?.(args)`, which short-circuits on a nullish callee.
+    fn call_with(
+        &mut self,
+        callee: &Expr,
+        args: &[&Expr],
+        pos: Pos,
+        construct: bool,
+        optional: bool,
+    ) -> CResult<()> {
         let argc = u16::try_from(args.len()).map_err(|_| too_large(pos))?;
         let callee_temp = self.temp(pos)?;
         let mut callee_reg = callee_temp;
@@ -2140,6 +2303,65 @@ impl Compiler<'_> {
                 self.emit(Instr::Star(window));
                 self.expr(key)?;
                 self.emit(Instr::GetKeyed(window));
+                self.emit(Instr::Star(callee_reg));
+                receiver = true;
+            }
+            Expr::OptMember(object, name) if !construct => {
+                self.expr(object)?;
+                self.emit(Instr::Star(window));
+                self.short_circuit_if_nullish();
+                let name = self.name_slot(name, pos)?;
+                let ic = self.ic(pos)?;
+                self.emit(Instr::GetNamed {
+                    obj: window,
+                    name,
+                    ic,
+                });
+                self.emit(Instr::Star(callee_reg));
+                receiver = true;
+            }
+            Expr::OptIndex(object, key) if !construct => {
+                self.expr(object)?;
+                self.emit(Instr::Star(window));
+                self.short_circuit_if_nullish();
+                self.expr(key)?;
+                self.emit(Instr::GetKeyed(window));
+                self.emit(Instr::Star(callee_reg));
+                receiver = true;
+            }
+            // A parenthesized optional member is still a reference, so its call keeps the object as
+            // the receiver. A nullish object leaves an undefined callee, which the call rejects.
+            Expr::Chain(inner)
+                if !construct && matches!(&**inner, Expr::OptMember(..) | Expr::OptIndex(..)) =>
+            {
+                self.chain_exits.push(Vec::new());
+                match &**inner {
+                    Expr::OptMember(object, name) => {
+                        self.expr(object)?;
+                        self.emit(Instr::Star(window));
+                        self.short_circuit_if_nullish();
+                        let name = self.name_slot(name, pos)?;
+                        let ic = self.ic(pos)?;
+                        self.emit(Instr::GetNamed {
+                            obj: window,
+                            name,
+                            ic,
+                        });
+                    }
+                    Expr::OptIndex(object, key) => {
+                        self.expr(object)?;
+                        self.emit(Instr::Star(window));
+                        self.short_circuit_if_nullish();
+                        self.expr(key)?;
+                        self.emit(Instr::GetKeyed(window));
+                    }
+                    _ => {}
+                }
+                let exits = self.chain_exits.pop().unwrap_or_default();
+                let end = self.pc();
+                for exit in exits {
+                    self.patch(exit, end);
+                }
                 self.emit(Instr::Star(callee_reg));
                 receiver = true;
             }
@@ -2173,6 +2395,10 @@ impl Compiler<'_> {
                     self.emit(Instr::Star(callee_reg));
                 }
             }
+        }
+        if optional {
+            self.emit(Instr::Ldar(callee_reg));
+            self.short_circuit_if_nullish();
         }
         if args.iter().any(|arg| matches!(arg, Expr::Spread(_))) {
             let refs: Vec<&Expr> = args.to_vec();

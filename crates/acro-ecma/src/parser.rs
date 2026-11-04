@@ -53,6 +53,7 @@ const EOF_TOKEN: Token = Token {
     line: 0,
     column: 0,
     start: 0,
+    legacy: false,
 };
 
 /// Recursive-descent parser over a token stream lexed on demand, so the tokens of the whole
@@ -202,6 +203,15 @@ fn with_parameter_bindings(patterns: Vec<(Pattern, Name, Pos)>, body: Vec<Stmt>)
     statements
 }
 
+/// A literal, marked as a legacy form when its token spelled one.
+fn sloppy_if(legacy: bool, literal: Expr) -> Expr {
+    if legacy {
+        Expr::Sloppy(Box::new(literal))
+    } else {
+        literal
+    }
+}
+
 fn assignment_operator(punct: P) -> Option<Option<BinOp>> {
     Some(match punct {
         P::Assign => None,
@@ -286,6 +296,7 @@ impl<'a> Parser<'a> {
                         line: error.line,
                         column: error.column,
                         start: 0,
+                        legacy: false,
                     };
                     self.lex_error = Some(error);
                     eof
@@ -1284,11 +1295,23 @@ impl<'a> Parser<'a> {
         }
         let target = self.conditional(allow_in)?;
         if let Tok::Punct(punct) = self.current().tok {
-            if matches!(
-                punct,
-                P::AmpAmpAssign | P::PipePipeAssign | P::QuestionQuestionAssign
-            ) {
-                return Err(self.unsupported("logical assignment"));
+            let logical = match punct {
+                P::AmpAmpAssign => Some(LogicOp::And),
+                P::PipePipeAssign => Some(LogicOp::Or),
+                P::QuestionQuestionAssign => Some(LogicOp::Nullish),
+                _ => None,
+            };
+            if let Some(op) = logical {
+                if !is_assignment_target(&target) {
+                    return Err(self.syntax("invalid assignment target"));
+                }
+                self.advance();
+                let value = self.assignment(allow_in)?;
+                return Ok(Expr::LogicalAssign {
+                    op,
+                    target: Box::new(target),
+                    value: Box::new(value),
+                });
             }
             if let Some(op) = assignment_operator(punct) {
                 if !is_assignment_target(&target) {
@@ -1480,6 +1503,11 @@ impl<'a> Parser<'a> {
     }
 
     fn call_member(&mut self) -> PResult<Expr> {
+        self.call_member_chain()
+    }
+
+    /// A call or member chain. An optional link (`?.`) makes the chain a short circuit boundary.
+    fn call_member_chain(&mut self) -> PResult<Expr> {
         let mut expr = if self.at_kw(Kw::New) {
             let pos = self.pos();
             self.advance();
@@ -1507,6 +1535,7 @@ impl<'a> Parser<'a> {
         } else {
             self.primary()?
         };
+        let mut optional = false;
         loop {
             match self.current().tok {
                 Tok::Punct(P::Dot) => {
@@ -1529,11 +1558,44 @@ impl<'a> Parser<'a> {
                         pos,
                     }));
                 }
-                Tok::Punct(P::QuestionDot) => return Err(self.unsupported("optional chaining")),
+                Tok::Punct(P::QuestionDot) => {
+                    optional = true;
+                    self.advance();
+                    expr = match self.current().tok {
+                        Tok::Punct(P::LParen) => {
+                            let pos = self.pos();
+                            let args = self.arguments()?;
+                            Expr::OptCall(Box::new(CallExpr {
+                                callee: expr,
+                                args,
+                                pos,
+                            }))
+                        }
+                        Tok::Punct(P::LBracket) => {
+                            self.advance();
+                            let index = self.expression(true)?;
+                            self.expect_punct(P::RBracket, "expected ']'")?;
+                            Expr::OptIndex(Box::new(expr), Box::new(index))
+                        }
+                        _ => {
+                            let name = self.property_name()?;
+                            Expr::OptMember(Box::new(expr), name)
+                        }
+                    };
+                }
                 Tok::Punct(P::Backtick) => {
+                    if optional {
+                        return Err(self.syntax("tagged template in an optional chain"));
+                    }
                     expr = self.tagged_template(expr)?;
                 }
-                _ => return Ok(expr),
+                _ => {
+                    return Ok(if optional {
+                        Expr::Chain(Box::new(expr))
+                    } else {
+                        expr
+                    });
+                }
             }
         }
     }
@@ -1618,16 +1680,18 @@ impl<'a> Parser<'a> {
         let tok = self.current().tok.clone();
         match tok {
             Tok::Number(value) => {
+                let legacy = self.current().legacy;
                 self.advance();
-                Ok(Expr::Number(value))
+                Ok(sloppy_if(legacy, Expr::Number(value)))
             }
             Tok::BigInt(digits) => {
                 self.advance();
                 Ok(Expr::BigInt(digits))
             }
             Tok::Str(units) => {
+                let legacy = self.current().legacy;
                 self.advance();
-                Ok(Expr::Str(Rc::from(&*units)))
+                Ok(sloppy_if(legacy, Expr::Str(Rc::from(&*units))))
             }
             Tok::Ident(name) => {
                 self.advance();
@@ -2171,10 +2235,9 @@ mod tests {
         parse("for (let [a] of b) {}").expect("destructuring for-of binding");
         parse("f`t${1}`").expect("tagged template");
         parse("with (a) {}").expect("with statement");
-        for source in ["for (let [a] = [1] of b) {}", "a?.b"] {
-            let error = parse(source).expect_err(source);
-            assert_eq!(error.kind, SourceErrorKind::Unsupported, "{source}");
-        }
+        parse("a?.b.c(d)?.[e]").expect("optional chaining");
+        let error = parse("for (let [a] = [1] of b) {}").expect_err("initialized for-of binding");
+        assert_eq!(error.kind, SourceErrorKind::Unsupported);
     }
 
     #[test]

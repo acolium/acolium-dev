@@ -791,6 +791,8 @@ pub struct Compiler<'a> {
     fns: Vec<FnState>,
     /// The `with` statements around the code being compiled, outermost first.
     with_scopes: Vec<WithScope>,
+    /// The jumps out of each optional chain being compiled, to the end of the chain.
+    chain_exits: Vec<Vec<usize>>,
     /// The number of `with` statements compiled so far, which names their hidden bindings.
     with_count: u32,
     free_cache: FastMap<usize, Rc<NameSet>>,
@@ -827,6 +829,7 @@ pub fn compile_script(
         templates: vec![None],
         fns: Vec::new(),
         with_scopes: Vec::new(),
+        chain_exits: Vec::new(),
         with_count: 0,
         free_cache: FastMap::default(),
         stack: StackGuard::here(),

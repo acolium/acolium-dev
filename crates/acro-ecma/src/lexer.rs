@@ -130,6 +130,8 @@ pub struct Token {
     pub line: u32,
     pub column: u32,
     pub start: u32,
+    /// Whether a legacy octal literal or escape, which only sloppy code may spell, made the token.
+    pub legacy: bool,
 }
 
 pub struct Lexer<'a> {
@@ -138,6 +140,8 @@ pub struct Lexer<'a> {
     position: usize,
     line: u32,
     line_start: usize,
+    /// Set when the token being scanned spells a legacy octal literal or escape.
+    legacy: bool,
 }
 
 fn keyword(word: &str) -> Option<Kw> {
@@ -183,15 +187,34 @@ fn keyword(word: &str) -> Option<Kw> {
     })
 }
 
+/// Whether `character` may start an identifier: `ID_Start`, `$` or `_`.
 fn is_id_start(character: char) -> bool {
-    character == '$' || character == '_' || character.is_alphabetic()
+    if character.is_ascii() {
+        return character.is_ascii_alphabetic() || character == '$' || character == '_';
+    }
+    let ranges = crate::unicode_property_data::binary("ID_Start");
+    crate::unicode_property_data::contains(ranges, u32::from(character))
 }
 
+/// Whether `character` may continue an identifier: `ID_Continue`, `$`, or a joiner.
 fn is_id_continue(character: char) -> bool {
-    is_id_start(character)
-        || character.is_numeric()
-        || character == '\u{200C}'
-        || character == '\u{200D}'
+    if character.is_ascii() {
+        return character.is_ascii_alphanumeric() || character == '$' || character == '_';
+    }
+    if matches!(character, '\u{200C}' | '\u{200D}') {
+        return true;
+    }
+    let ranges = crate::unicode_property_data::binary("ID_Continue");
+    crate::unicode_property_data::contains(ranges, u32::from(character))
+}
+
+/// Whether `character` may appear at the start (`first`) or later in an identifier.
+fn is_identifier_char(character: char, first: bool) -> bool {
+    if first {
+        is_id_start(character)
+    } else {
+        is_id_continue(character)
+    }
 }
 
 impl<'a> Lexer<'a> {
@@ -203,6 +226,7 @@ impl<'a> Lexer<'a> {
             position: 0,
             line: 1,
             line_start: 0,
+            legacy: false,
         }
     }
 
@@ -376,6 +400,7 @@ impl<'a> Lexer<'a> {
         let line = self.line;
         let column = (self.position - self.line_start) as u32 + 1;
         let start = self.position as u32;
+        self.legacy = false;
         let tok = self.scan()?;
         Ok(Token {
             tok,
@@ -383,29 +408,85 @@ impl<'a> Lexer<'a> {
             line,
             column,
             start,
+            legacy: self.legacy,
         })
+    }
+
+    /// An identifier, whose characters may be spelled with `\u` escapes. An escaped identifier
+    /// that spells a reserved word is an error, because it is not that keyword.
+    fn identifier(&mut self) -> Result<Tok, SourceError> {
+        let begin = self.position;
+        let mut spelled: Option<String> = None;
+        let mut first = true;
+        while let Some(character) = self.peek_char() {
+            if character == '\\' {
+                let escape = self.position;
+                let decoded = self.unicode_identifier_escape()?;
+                if !is_identifier_char(decoded, first) {
+                    return Err(self.error(SourceErrorKind::Syntax, "invalid identifier escape"));
+                }
+                let text = spelled.get_or_insert_with(|| self.text[begin..escape].to_owned());
+                text.push(decoded);
+            } else if is_identifier_char(character, first) {
+                self.position += character.len_utf8();
+                if let Some(text) = spelled.as_mut() {
+                    text.push(character);
+                }
+            } else {
+                break;
+            }
+            first = false;
+        }
+        let word = match &spelled {
+            Some(text) => text.as_str(),
+            None => self.text.get(begin..self.position).unwrap_or_default(),
+        };
+        if spelled.is_some() && keyword(word).is_some() {
+            return Err(self.error(SourceErrorKind::Syntax, "escaped reserved word"));
+        }
+        Ok(keyword(word).map_or_else(|| Tok::Ident(word.into()), Tok::Keyword))
+    }
+
+    /// The character that a `\u` escape spells: four hex digits, or a code point in braces.
+    fn unicode_identifier_escape(&mut self) -> Result<char, SourceError> {
+        self.position += 2;
+        let value = if self.peek_byte(0) == Some(b'{') {
+            self.position += 1;
+            let start = self.position;
+            while self
+                .peek_byte(0)
+                .is_some_and(|byte| byte.is_ascii_hexdigit())
+            {
+                self.position += 1;
+            }
+            let digits = self.text.get(start..self.position).unwrap_or_default();
+            if digits.is_empty() || self.peek_byte(0) != Some(b'}') {
+                None
+            } else {
+                self.position += 1;
+                u32::from_str_radix(digits, 16).ok()
+            }
+        } else {
+            let start = self.position;
+            let digits = self.text.get(start..start + 4).unwrap_or_default();
+            if digits.len() == 4 && digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                self.position += 4;
+                u32::from_str_radix(digits, 16).ok()
+            } else {
+                None
+            }
+        };
+        value
+            .and_then(char::from_u32)
+            .ok_or_else(|| self.error(SourceErrorKind::Syntax, "invalid unicode escape"))
     }
 
     fn scan(&mut self) -> Result<Tok, SourceError> {
         let Some(character) = self.peek_char() else {
             return Ok(Tok::Eof);
         };
-        if is_id_start(character) {
-            let begin = self.position;
-            while let Some(next) = self.peek_char() {
-                if !is_id_continue(next) {
-                    break;
-                }
-                self.position += next.len_utf8();
-            }
-            if self.peek_byte(0) == Some(b'\\') {
-                return Err(self.error(
-                    SourceErrorKind::Unsupported,
-                    "unicode escapes in identifiers",
-                ));
-            }
-            let word = self.text.get(begin..self.position).unwrap_or_default();
-            return Ok(keyword(word).map_or_else(|| Tok::Ident(word.into()), Tok::Keyword));
+        if is_id_start(character) || (character == '\\' && self.peek_byte(1) == Some(b'u')) {
+            return self.identifier();
         }
         if character.is_ascii_digit()
             || (character == '.' && self.peek_byte(1).is_some_and(|byte| byte.is_ascii_digit()))
@@ -470,7 +551,24 @@ impl<'a> Lexer<'a> {
             if self.peek_byte(0) == Some(b'0')
                 && self.peek_byte(1).is_some_and(|b| b.is_ascii_digit())
             {
-                return Err(self.error(SourceErrorKind::Unsupported, "legacy octal literals"));
+                // A leading zero makes a legacy octal literal when every digit is octal. Otherwise
+                // the digits are a decimal literal, which may still have a fraction.
+                self.legacy = true;
+                let start = self.position;
+                while self.peek_byte(0).is_some_and(|byte| byte.is_ascii_digit()) {
+                    self.position += 1;
+                }
+                let digits = self.text.get(start..self.position).unwrap_or_default();
+                if digits.bytes().all(|byte| byte < b'8') {
+                    if self.peek_byte(0) == Some(b'n') {
+                        return Err(self.error(SourceErrorKind::Syntax, "invalid BigInt literal"));
+                    }
+                    let value = digits
+                        .bytes()
+                        .fold(0.0, |value, byte| value * 8.0 + f64::from(byte - b'0'));
+                    return Ok(Tok::Number(value));
+                }
+                self.position = start;
             }
             let mut text = String::new();
             self.digits(10, &mut text)?;
@@ -687,8 +785,26 @@ impl<'a> Lexer<'a> {
             'f' => 0x0C,
             'v' => 0x0B,
             '0' if !self.peek_byte(0).is_some_and(|byte| byte.is_ascii_digit()) => 0,
-            '1'..='9' | '0' => {
-                return Err(self.error(SourceErrorKind::Unsupported, "legacy octal escapes"));
+            '0'..='7' => {
+                // A legacy octal escape: up to three digits, at most 0o377.
+                self.legacy = true;
+                let mut value = u32::from(character) - u32::from('0');
+                let longest = if character <= '3' { 3 } else { 2 };
+                for _ in 1..longest {
+                    match self.peek_byte(0) {
+                        Some(byte @ b'0'..=b'7') => {
+                            value = value * 8 + u32::from(byte - b'0');
+                            self.position += 1;
+                        }
+                        _ => break,
+                    }
+                }
+                value as u16
+            }
+            '8' | '9' => {
+                // A non-octal decimal escape stands for the digit itself, as sloppy code allows.
+                self.legacy = true;
+                character as u16
             }
             'x' => self.hex_value(2)? as u16,
             'u' => {

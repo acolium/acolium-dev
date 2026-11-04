@@ -1533,23 +1533,10 @@ fn item_matches(item: SetItem, value: u32) -> bool {
         SetItem::Digit(negated) => ((0x30..=0x39).contains(&value)) != negated,
         SetItem::Word(negated) => is_word(value) != negated,
         SetItem::Space(negated) => is_space(value) != negated,
-        SetItem::Property { ranges, negated } => in_ranges(ranges, value) != negated,
-    }
-}
-
-/// Whether `value` lies in one of the pairs of inclusive bounds in `ranges`, which are sorted.
-fn in_ranges(ranges: &[u32], value: u32) -> bool {
-    let pairs = ranges.len() / 2;
-    let (mut low, mut high) = (0, pairs);
-    while low < high {
-        let middle = (low + high) / 2;
-        if ranges[2 * middle + 1] < value {
-            low = middle + 1;
-        } else {
-            high = middle;
+        SetItem::Property { ranges, negated } => {
+            crate::unicode_property_data::contains(ranges, value) != negated
         }
     }
-    low < pairs && ranges[2 * low] <= value
 }
 
 /// The code points of a property named in `\p{...}`: `Name=value` for a General_Category, Script

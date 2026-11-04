@@ -5026,3 +5026,43 @@ try { eval("(function(){ 'use strict'; with ({}) {} })"); r9 = 'no'; } catch (e)
         )
     );
 }
+
+#[test]
+fn logical_assignment_escapes_legacy_octal_and_optional_chains() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime.eval(r#"var o = { a: 0, b: 1 }; var r = [];
+var x = 0; x ||= 5; r.push(x);
+var y = 1; y &&= 7; r.push(y);
+var z = null; z ??= function () {}; r.push(z.name);
+var w = 0; w ??= 3; r.push(w);
+o.a ||= 9; o.b &&= 8; o.c ??= 4; r.push(o.a, o.b, o.c);
+var k = 'a'; var q = { a: 0 }; q[k] ||= 2; q[k] &&= q[k] + 1; r.push(q.a);
+var calls = 0; var g = { get p() { calls++; return 1; }, set p(v) { calls += 10; } };
+g.p ||= 5; r.push(calls);
+r.join(',');"#).expect("logical assignment"),
+        Completion::String("5,7,z,0,9,8,4,3,1".into())
+    );
+    assert_eq!(
+        runtime.eval(r#"var abc = 1; var \u{62}c = 2; var abc2 = 3; var ℮x = 4; var ünï = 5; var $ＡＢ = 6; var a‌b = 7; var \u{1d4d1}z = 8;
+[abc, bc, abc2, ℮x, ünï, $ＡＢ, typeof a‌b, 𝓑z].join(',');"#).expect("identifiers with escapes"),
+        Completion::String("1,2,3,4,5,6,number,8".into())
+    );
+    assert_eq!(
+        runtime.eval(r#"var r = [010, 08, 09.5, 0, 00, 017, 0.5, 08.5, '\101\0\08\1x', '\7\377\400', '\8\9', 0o17, 0x1f].map(function (v) { return String(v); });
+r.join('|') + '|' + typeof 010;"#).expect("legacy octal literals"),
+        Completion::String("8|8|9.5|0|0|15|0.5|8.5|A\u{0}\u{0}8\u{1}x|\u{7}ÿ 0|89|15|31|number".into())
+    );
+    assert_eq!(
+        runtime.eval(r#"var o = { a: { b: function (x) { return this === o.a ? 'this-ok' : 'bad'; }, n: 0, arr: [5] }, f: null };
+var nul = null; var r = [];
+r.push(nul?.x, nul?.x.y.z, nul?.[0], nul?.(1), o.f?.(), o.a?.b(1), o.a?.arr?.[0], o.zz?.q.r, o.a.n?.toFixed(1));
+r.push(o?.a?.b(0), o.a.arr?.[0] + 1, (o.a?.b)(2));
+var calls = 0; var side = { get p() { calls++; return null; } };
+r.push(side.p?.x.y, calls);
+var t = { m: function () { return 'm'; } };
+r.push(t.m?.(), t.nope?.(), t?.m());
+r.map(function (v) { return String(v); }).join('|');"#).expect("optional chains"),
+        Completion::String("undefined|undefined|undefined|undefined|undefined|this-ok|5|undefined|0.0|this-ok|6|this-ok|undefined|1|m|undefined|m".into())
+    );
+}

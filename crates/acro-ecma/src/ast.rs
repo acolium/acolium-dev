@@ -123,6 +123,8 @@ pub enum Expr {
     This(Pos),
     /// `yield` or `yield value` inside a generator body.
     Yield(Option<Box<Expr>>),
+    /// A literal that spells a legacy octal form, which strict code may not contain.
+    Sloppy(Box<Expr>),
     /// `yield* operand`, which delegates to the iterator of the operand.
     YieldStar(Box<Expr>),
     /// A template literal without a tag: its text chunks, and the substitutions between them.
@@ -167,10 +169,25 @@ pub enum Expr {
         target: Box<Expr>,
         value: Box<Expr>,
     },
+    /// `target &&= value`, `||=` or `??=`, which assigns only when the operator does not keep the
+    /// target's value.
+    LogicalAssign {
+        op: LogicOp,
+        target: Box<Expr>,
+        value: Box<Expr>,
+    },
     Sequence(Vec<Expr>),
     Member(Box<Expr>, Name),
     Index(Box<Expr>, Box<Expr>),
     Call(Box<CallExpr>),
+    /// `object?.name`, which ends its optional chain when `object` is nullish.
+    OptMember(Box<Expr>, Name),
+    /// `object?.[key]`.
+    OptIndex(Box<Expr>, Box<Expr>),
+    /// `callee?.(args)`.
+    OptCall(Box<CallExpr>),
+    /// An optional chain. A nullish link anywhere in it makes the whole chain undefined.
+    Chain(Box<Expr>),
     New(Box<CallExpr>),
 }
 
@@ -220,6 +237,7 @@ impl Expr {
             }
             Self::Unary(_, operand) => out.push(operand),
             Self::Yield(argument) => out.extend(argument.as_deref()),
+            Self::Sloppy(literal) => out.push(literal),
             Self::YieldStar(operand) => out.push(operand),
             Self::Await(operand) => out.push(operand),
             Self::Spread(operand) => out.push(operand),
@@ -243,7 +261,7 @@ impl Expr {
                 out.push(consequent);
                 out.push(alternate);
             }
-            Self::Assign { target, value, .. } => {
+            Self::Assign { target, value, .. } | Self::LogicalAssign { target, value, .. } => {
                 out.push(target);
                 out.push(value);
             }
@@ -252,9 +270,14 @@ impl Expr {
                 out.push(object);
                 out.push(key);
             }
-            Self::Call(call) | Self::New(call) => {
+            Self::Call(call) | Self::New(call) | Self::OptCall(call) => {
                 out.push(&call.callee);
                 out.extend(call.args.iter());
+            }
+            Self::OptMember(object, _) | Self::Chain(object) => out.push(object),
+            Self::OptIndex(object, key) => {
+                out.push(object);
+                out.push(key);
             }
             Self::Number(_)
             | Self::Str(_)
@@ -306,6 +329,7 @@ impl Expr {
                 }
             }
             Self::YieldStar(operand) => take(operand),
+            Self::Sloppy(literal) => take(literal),
             Self::Array(items) | Self::Sequence(items) => items.iter_mut().for_each(take),
             Self::RegExp(_) | Self::BigInt(_) => {}
             Self::Object(properties) => {
@@ -338,7 +362,7 @@ impl Expr {
                 take(consequent);
                 take(alternate);
             }
-            Self::Assign { target, value, .. } => {
+            Self::Assign { target, value, .. } | Self::LogicalAssign { target, value, .. } => {
                 take(target);
                 take(value);
             }
@@ -347,9 +371,14 @@ impl Expr {
                 take(object);
                 take(key);
             }
-            Self::Call(call) | Self::New(call) => {
+            Self::Call(call) | Self::New(call) | Self::OptCall(call) => {
                 take(&mut call.callee);
                 call.args.iter_mut().for_each(take);
+            }
+            Self::OptMember(object, _) | Self::Chain(object) => take(object),
+            Self::OptIndex(object, key) => {
+                take(object);
+                take(key);
             }
             Self::Number(_)
             | Self::Str(_)
