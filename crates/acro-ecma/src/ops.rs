@@ -1093,36 +1093,6 @@ impl Vm {
         Ok(blocked.is_none())
     }
 
-    /// Whether `target[key] = value` would succeed. Extensibility is not modeled, so only the
-    /// writability of the property and any setter on the prototype chain decide.
-    pub(crate) fn can_assign(&mut self, target: Value, key: Key) -> VmResult<bool> {
-        if let Some(string) = target.as_string() {
-            // A string primitive's own indices and `length` are read-only.
-            let length = self.heap.string_len(string)?;
-            return Ok(match key {
-                Key::Index(index) => index as usize >= length,
-                Key::Atom(atom) => atom != names::LENGTH,
-                Key::Absent => true,
-            });
-        }
-        let (Some(object), Key::Atom(atom)) = (target.as_object(), key) else {
-            return Ok(true);
-        };
-        let record = *self.heap.object(object)?;
-        if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
-            if attrs & ATTR_ACCESSOR != 0 {
-                let accessor = self.heap.slot_value(&record, slot)?;
-                return Ok(self.accessor_functions(accessor)?.1.is_some());
-            }
-            return Ok(attrs & ATTR_WRITABLE != 0);
-        }
-        Ok(match self.inherited_property(object, atom)? {
-            InheritedProperty::Writable => true,
-            InheritedProperty::ReadOnly => false,
-            InheritedProperty::Accessor(accessor) => self.accessor_functions(accessor)?.1.is_some(),
-        })
-    }
-
     /// Own property keys in specification order: element indices ascending, then named keys in
     /// insertion order. Each key carries its attribute bits; elements are always default.
     pub fn own_property_keys(&mut self, target: ObjRef) -> VmResult<Vec<(Key, u8)>> {

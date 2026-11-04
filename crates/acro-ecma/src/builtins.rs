@@ -5336,6 +5336,11 @@ pub fn call_native(
                         "Immutable prototype object cannot change its prototype",
                     ));
                 }
+                // A non-extensible object keeps its prototype, so a change is refused.
+                if vm.heap.object(object)?.non_extensible && vm.heap.object(object)?.proto != proto
+                {
+                    return Err(vm.throw_error(ErrorKind::Type, "Object is not extensible"));
+                }
                 // A chain that would contain `object` again is refused.
                 let mut current = proto.as_object();
                 while let Some(handle) = current {
@@ -5679,6 +5684,11 @@ pub fn call_native(
                         "Immutable prototype object cannot change its prototype",
                     ));
                 }
+                // A non-extensible object keeps its prototype, so a change is refused.
+                if vm.heap.object(object)?.non_extensible && vm.heap.object(object)?.proto != proto
+                {
+                    return Err(vm.throw_error(ErrorKind::Type, "Object is not extensible"));
+                }
                 // A chain that would contain `object` again is cyclic and is refused.
                 let mut current = proto.as_object();
                 while let Some(handle) = current {
@@ -5743,13 +5753,8 @@ pub fn call_native(
                     }
                     let value = get_own_key_value(vm, source_value, key)?;
                     // Object.assign uses a throwing [[Set]], so a refused property is a TypeError.
-                    if !vm.can_assign(target, key)? {
-                        return Err(
-                            vm.throw_error(ErrorKind::Type, "Cannot assign to read only property")
-                        );
-                    }
                     let name = key_string_value(vm, key)?;
-                    vm.set_keyed(target, name, value)?;
+                    vm.set_keyed_throwing(target, name, value)?;
                 }
             }
             Ok(target)

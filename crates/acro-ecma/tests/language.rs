@@ -3322,6 +3322,34 @@ fn array_mutators_throw_when_a_write_is_refused() {
 }
 
 #[test]
+fn refused_prototype_changes_and_assigns_throw() {
+    assert_eq!(
+        thrown("Object.setPrototypeOf(Object.preventExtensions({}), {})").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("var p = Object.preventExtensions({}); p.__proto__ = {};").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("Object.assign(Object.freeze({ a: 1 }), { a: 2 })").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("Object.assign(Object.preventExtensions({}), { a: 1 })").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("Object.assign(Object.freeze([1]), { 0: 2 })").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text("var t = {}; Object.assign(t, { a: 1 }); String(t.a)"),
+        "1"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

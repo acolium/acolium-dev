@@ -6160,6 +6160,7 @@ test/built-ins/Object/prototype/__proto__/set-cycle.js
 test/built-ins/Object/prototype/__proto__/set-fn-name.js
 test/built-ins/Object/prototype/__proto__/set-immutable.js
 test/built-ins/Object/prototype/__proto__/set-invalid-value.js
+test/built-ins/Object/prototype/__proto__/set-non-extensible.js
 test/built-ins/Object/prototype/__proto__/set-non-obj-coercible.js
 test/built-ins/Object/prototype/__proto__/set-non-object.js
 test/built-ins/Object/prototype/__proto__/set-ordinary-obj.js
@@ -6390,6 +6391,7 @@ test/built-ins/Object/setPrototypeOf/o-not-obj.js
 test/built-ins/Object/setPrototypeOf/property-descriptor.js
 test/built-ins/Object/setPrototypeOf/proto-not-obj.js
 test/built-ins/Object/setPrototypeOf/set-failure-cycle.js
+test/built-ins/Object/setPrototypeOf/set-failure-non-extensible.js
 test/built-ins/Object/setPrototypeOf/success.js
 test/built-ins/Object/symbol_object-returns-fresh-symbol.js
 test/built-ins/Object/values/exception-during-enumeration.js
