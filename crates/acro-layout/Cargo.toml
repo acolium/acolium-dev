@@ -13,6 +13,7 @@ acro-geometry = { path = "../acro-geometry" }
 acro-style = { path = "../acro-style" }
 acro-text = { path = "../acro-text" }
 unicode-bidi = "0.3.18"
+unicode-general-category = "1.1.0"
 unicode-segmentation = "1.13.3"
 
 [dev-dependencies]

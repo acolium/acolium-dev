@@ -27,7 +27,8 @@ use acro_text::{
     plan_text_lines_with_widths_and_modes,
 };
 use unicode_bidi::BidiInfo;
-use unicode_segmentation::UnicodeSegmentation;
+use unicode_general_category::{GeneralCategory, get_general_category};
+use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
 pub use acro_text::TextRange;
 
@@ -3110,6 +3111,10 @@ fn layout_document_with_tab_refinement_limit(
                             full_width_transform && preserves_whitespace(style.white_space),
                         )
                         .with_capitalize(text_transform.has_capitalize());
+                        let transform_compatible_grapheme_context = case == TextCaseOperation::None
+                            && !text_transform.has_capitalize()
+                            && !full_width_transform
+                            && !full_size_kana_transform;
                         let (source, rendered_text) = if case == TextCaseOperation::None
                             && !text_transform.has_capitalize()
                             && !full_width_transform
@@ -3199,6 +3204,7 @@ fn layout_document_with_tab_refinement_limit(
                             &mut output.boxes,
                             &mut output.images,
                             &mut text_scratch,
+                            transform_compatible_grapheme_context,
                             following_keep_all_width.unwrap_or(0.0),
                             closing_edge_width,
                             tab_plan_refinement_limit,
@@ -6615,11 +6621,123 @@ struct LayoutTextScratch {
     segments: Vec<DirectionalTextSegment>,
     word_segment_ranges: Vec<(usize, usize)>,
     pending_segments: Vec<PendingTextSegment>,
+    grapheme_boundary_context: String,
+    grapheme_boundary_probe: String,
+    grapheme_boundary_style: Option<GraphemeBoundaryStyle>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct GraphemeBoundaryStyle {
+    font_size_bits: u32,
+    font_weight: u16,
+    italic: bool,
+}
+
+impl GraphemeBoundaryStyle {
+    fn new(font_size: f32, font_weight: u16, italic: bool) -> Self {
+        Self {
+            font_size_bits: font_size.to_bits(),
+            font_weight,
+            italic,
+        }
+    }
 }
 
 const MAX_TAB_PLAN_REFINEMENTS: usize = 8;
 const MAX_KEEP_ALL_LOOKAHEAD_NODES: usize = 64;
 const MAX_KEEP_ALL_LOOKAHEAD_BYTES: usize = 512;
+const MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES: usize = 512;
+
+fn grapheme_continues_across_resource_boundary(
+    previous_context: &str,
+    current_text: &str,
+    probe: &mut String,
+) -> bool {
+    if previous_context.is_empty() || current_text.is_empty() {
+        return false;
+    }
+    let mut current_end = current_text.len().min(MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES);
+    while !current_text.is_char_boundary(current_end) {
+        current_end -= 1;
+    }
+    if current_end == 0 {
+        return false;
+    }
+    let previous_last = previous_context.chars().next_back();
+    let current_first = current_text[..current_end].chars().next();
+    if let (Some(previous), Some(current)) = (previous_last, current_first)
+        && !previous.is_control()
+        && matches!(
+            get_general_category(current),
+            GeneralCategory::NonspacingMark | GeneralCategory::EnclosingMark
+        )
+    {
+        return true;
+    }
+    if let (Some(previous), Some(current)) = (previous_last, current_first)
+        && current.is_ascii()
+        && !current.is_control()
+        && matches!(
+            get_general_category(previous),
+            GeneralCategory::NonspacingMark
+                | GeneralCategory::SpacingMark
+                | GeneralCategory::EnclosingMark
+        )
+    {
+        return false;
+    }
+    if let (Some(previous), Some(current)) = (previous_last, current_first)
+        && previous.is_ascii()
+        && current.is_ascii()
+        && (previous != '\r' || current != '\n')
+    {
+        return false;
+    }
+    probe.clear();
+    probe.push_str(previous_context);
+    probe.push_str(&current_text[..current_end]);
+    let boundary_offset = previous_context.len();
+    // A nonzero chunk offset marks older, bounded-away text as unknown. If Unicode
+    // segmentation requests that context, retaining the current grapheme is safest.
+    let chunk_start = 1;
+    let mut cursor = GraphemeCursor::new(
+        chunk_start + boundary_offset,
+        chunk_start + probe.len(),
+        true,
+    );
+    !matches!(cursor.is_boundary(probe, chunk_start), Ok(true))
+}
+
+fn update_grapheme_boundary_context(
+    context: &mut String,
+    probe: &mut String,
+    text: &str,
+    continues_previous: bool,
+) {
+    if !continues_previous {
+        context.clear();
+    }
+    if text.len() >= MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES {
+        context.clear();
+        let mut suffix_start = text.len() - MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES;
+        while !text.is_char_boundary(suffix_start) {
+            suffix_start += 1;
+        }
+        context.push_str(&text[suffix_start..]);
+        return;
+    }
+    context.push_str(text);
+    if context.len() > MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES {
+        let mut suffix_start = context.len() - MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES;
+        while !context.is_char_boundary(suffix_start) {
+            suffix_start += 1;
+        }
+        probe.clear();
+        probe.push_str(&context[suffix_start..]);
+        context.clear();
+        context.push_str(probe);
+    }
+}
 
 fn text_inline_metrics(
     shaped: Option<&ShapedText>,
@@ -6693,6 +6811,7 @@ fn layout_text(
     boxes: &mut Vec<BoxFragment>,
     images: &mut [ImageFragment],
     scratch: &mut LayoutTextScratch,
+    transform_compatible_grapheme_context: bool,
     following_keep_all_width: f32,
     closing_edge_width: f32,
     tab_plan_refinement_limit: usize,
@@ -6833,11 +6952,39 @@ fn layout_text(
             boxes,
             images,
             scratch,
+            transform_compatible_grapheme_context,
             following_keep_all_width,
             closing_edge_width,
             tab_plan_refinement_limit,
         );
     }
+
+    let grapheme_boundary_style = GraphemeBoundaryStyle::new(font_size, font_weight, italic);
+    let can_track_grapheme_boundary = transform_compatible_grapheme_context
+        && word_break == WordBreak::BreakAll
+        && overflow_wrap == OverflowWrap::Normal
+        && white_space == WhiteSpace::Normal
+        && word_spacing == 0.0
+        && letter_spacing == 0.0
+        && !full_width_transform;
+    if !text.is_empty() && !can_track_grapheme_boundary {
+        scratch.grapheme_boundary_context.clear();
+        scratch.grapheme_boundary_style = None;
+    }
+    let continues_grapheme_from_previous = can_track_grapheme_boundary
+        && !text.is_empty()
+        && !flow.pending_space
+        && !starts_with_collapsible_text(text)
+        && flow.text_boundary_tail.is_some_and(|tail| {
+            tail.direction == TextDirection::LeftToRight
+                && same_inline_position(tail.end_x, flow.x)
+                && scratch.grapheme_boundary_style == Some(grapheme_boundary_style)
+        })
+        && grapheme_continues_across_resource_boundary(
+            &scratch.grapheme_boundary_context,
+            text,
+            &mut scratch.grapheme_boundary_probe,
+        );
 
     let first_boundary_unit = first_letter_spacing_unit(text, &scratch.cluster_metrics, &bidi);
     if preserves_whitespace || flow.pending_space || starts_with_collapsible_text(text) {
@@ -6989,6 +7136,7 @@ fn layout_text(
     if wrap_mode != TextWrapMode::NoWrap
         && starts_midline
         && planned_lines.first().is_some_and(|line| line.overflows)
+        && !continues_grapheme_from_previous
     {
         flow.break_line(
             fragments,
@@ -7050,6 +7198,7 @@ fn layout_text(
             if !midline_line_break
                 && starts_midline
                 && planned_lines.first().is_some_and(|line| line.overflows)
+                && !continues_grapheme_from_previous
             {
                 flow.break_line(
                     fragments,
@@ -7100,6 +7249,7 @@ fn layout_text(
             if !midline_line_break
                 && starts_midline
                 && planned_lines.first().is_some_and(|line| line.overflows)
+                && !continues_grapheme_from_previous
             {
                 flow.break_line(
                     fragments,
@@ -7236,8 +7386,11 @@ fn layout_text(
                 text_decoration_style,
                 wrap_mode,
                 allow_emitted_soft_wraps,
-                !preserves_whitespace
-                    || (white_space == WhiteSpace::PreWrap && original_space_before),
+                (!preserves_whitespace
+                    || (white_space == WhiteSpace::PreWrap && original_space_before))
+                    && !(continues_grapheme_from_previous
+                        && line_index == 0
+                        && scratch.words[word_index].0 == 0),
                 link_target,
                 measurer,
                 text_resources,
@@ -7305,6 +7458,23 @@ fn layout_text(
             LineAlignment::Last,
             LineBreakCause::Forced,
         );
+    }
+    if text.is_empty() {
+        // Empty text resources do not break an otherwise adjacent inline text run.
+    } else if can_track_grapheme_boundary
+        && !flow.pending_space
+        && flow.text_boundary_tail.is_some()
+    {
+        update_grapheme_boundary_context(
+            &mut scratch.grapheme_boundary_context,
+            &mut scratch.grapheme_boundary_probe,
+            text,
+            continues_grapheme_from_previous,
+        );
+        scratch.grapheme_boundary_style = Some(grapheme_boundary_style);
+    } else {
+        scratch.grapheme_boundary_context.clear();
+        scratch.grapheme_boundary_style = None;
     }
     Ok(())
 }
@@ -15285,6 +15455,165 @@ mod tests {
                 TextRange { start: 3, len: 2 }
             ]
         );
+    }
+
+    #[test]
+    fn word_break_break_all_matches_joined_text_across_inline_text_resources() {
+        let document = parse(
+            "<div id='joined' style='width:16px;word-break:break-all'>abcdef</div><div id='split' style='width:16px;word-break:break-all'>a<span id='b'>b</span><span id='c'>c</span><span id='d'>d</span><span id='e'>e</span>f</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let text_node_for = |parent_id: &str, content: &str| {
+            let parent = node_with_id(&document, parent_id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing word-break fixture text")
+        };
+        let joined = [text_node_for("joined", "abcdef")];
+        let split = [
+            text_node_for("split", "a"),
+            text_node_for("b", "b"),
+            text_node_for("c", "c"),
+            text_node_for("d", "d"),
+            text_node_for("e", "e"),
+            text_node_for("split", "f"),
+        ];
+        let block_origin_y = |element_id: &str| {
+            let node = node_with_id(&document, element_id);
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .expect("missing word-break fixture block")
+                .rect
+                .origin
+                .y
+        };
+        let placements = |nodes: &[NodeId], block_origin_y: f32| {
+            nodes
+                .iter()
+                .flat_map(|node| {
+                    layout
+                        .text
+                        .iter()
+                        .filter(|fragment| fragment.node == *node)
+                        .flat_map(|fragment| {
+                            let source = layout.text_sources.source(fragment.source).unwrap();
+                            let start = fragment.range.start as usize;
+                            let end = start + fragment.range.len as usize;
+                            source[start..end].chars().map(move |character| {
+                                (character, fragment.rect.origin.y - block_origin_y)
+                            })
+                        })
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let joined_placements = placements(&joined, block_origin_y("joined"));
+        let split_placements = placements(&split, block_origin_y("split"));
+        assert_eq!(
+            joined_placements,
+            [
+                ('a', 0.0),
+                ('b', 0.0),
+                ('c', 16.0),
+                ('d', 16.0),
+                ('e', 32.0),
+                ('f', 32.0),
+            ]
+        );
+        assert_eq!(joined_placements, split_placements);
+    }
+
+    #[test]
+    fn grapheme_boundary_fast_paths_preserve_control_breaks() {
+        let mut probe = String::new();
+        assert!(super::grapheme_continues_across_resource_boundary(
+            "a", "\u{301}", &mut probe,
+        ));
+        assert!(!super::grapheme_continues_across_resource_boundary(
+            "\n", "\u{301}", &mut probe,
+        ));
+        assert!(!super::grapheme_continues_across_resource_boundary(
+            "a", "b", &mut probe,
+        ));
+        assert!(!super::grapheme_continues_across_resource_boundary(
+            "a\u{301}\u{302}",
+            "b",
+            &mut probe,
+        ));
+    }
+
+    #[test]
+    fn word_break_break_all_keeps_split_combining_graphemes_together() {
+        let document = parse(
+            "<div id='joined' style='width:8px;word-break:break-all'>a\u{301}\u{302}b</div><div id='split' style='width:8px;word-break:break-all'>a<span id='first_mark'>\u{301}</span><span id='second_mark'>\u{302}</span>b</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let text_node_for = |parent_id: &str, content: &str| {
+            let parent = node_with_id(&document, parent_id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing grapheme fixture text")
+        };
+        let joined = text_node_for("joined", "a\u{301}\u{302}b");
+        let split_base = text_node_for("split", "a");
+        let split_first_mark = text_node_for("first_mark", "\u{301}");
+        let split_second_mark = text_node_for("second_mark", "\u{302}");
+        let joined_mark_y = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == joined && fragment.range.start == 0)
+            .expect("missing joined grapheme")
+            .rect
+            .origin
+            .y;
+        let split_base_y = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == split_base)
+            .expect("missing split base")
+            .rect
+            .origin
+            .y;
+        let split_first_mark_y = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == split_first_mark)
+            .expect("missing first split mark")
+            .rect
+            .origin
+            .y;
+        let split_second_mark_y = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == split_second_mark)
+            .expect("missing second split mark")
+            .rect
+            .origin
+            .y;
+
+        assert_eq!(joined_mark_y, 0.0);
+        assert_eq!(split_first_mark_y, split_base_y);
+        assert_eq!(split_second_mark_y, split_base_y);
     }
 
     #[test]

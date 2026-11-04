@@ -159,4 +159,52 @@ fn main() {
         keep_all_text_fragments,
         median(keep_all_samples).as_secs_f64() * 1_000_000.0,
     );
+
+    let break_all_item = "<span>a</span><span>\u{301}</span><span>\u{302}</span><span>b</span>";
+    let break_all_source = format!(
+        "<div style='width:320px;word-break:break-all'>{}</div>",
+        break_all_item.repeat(64)
+    );
+    let break_all_document = parse(&break_all_source).unwrap();
+    let break_all_styles = compute_styles(&break_all_document);
+    for _ in 0..2 {
+        black_box(
+            layout_document(
+                &break_all_document,
+                &break_all_styles,
+                Size::new(320.0, 20_000.0),
+                &measurer,
+            )
+            .unwrap(),
+        );
+    }
+
+    let mut break_all_samples = Vec::with_capacity(7);
+    let mut break_all_text_fragments = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout = layout_document(
+                &break_all_document,
+                &break_all_styles,
+                Size::new(320.0, 20_000.0),
+                &measurer,
+            )
+            .unwrap();
+            break_all_text_fragments = layout.text.len();
+            let checksum = layout.text.iter().fold(0_u64, |sum, fragment| {
+                sum.wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+                    .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
+            });
+            black_box((break_all_text_fragments, checksum));
+        }
+        break_all_samples.push(started.elapsed() / iterations);
+    }
+    println!("workload,source_bytes,text_fragments,median_microseconds_per_layout");
+    println!(
+        "cross-node-break-all-graphemes,{},{},{:.3}",
+        break_all_source.len(),
+        break_all_text_fragments,
+        median(break_all_samples).as_secs_f64() * 1_000_000.0,
+    );
 }
