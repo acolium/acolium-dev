@@ -12,7 +12,7 @@ use std::time::Instant;
 use crate::bytecode::{Code, Compare, Handler, Instr};
 use crate::error::InterruptReason;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
-use crate::ops::PropertyDescriptor;
+use crate::ops::{Key, PropertyDescriptor};
 use crate::value::{ObjRef, Value};
 
 /// Ticks between deadline/termination checks; each back-edge and call is one tick.
@@ -439,6 +439,7 @@ impl Vm {
                 is_arrow: false,
                 is_generator: false,
                 is_async: false,
+                is_strict: false,
             }),
             live_codes_after_collection: 0,
             code_slots_claimed: 0,
@@ -801,7 +802,7 @@ impl Vm {
 
     fn push_frame(&mut self, frame: Frame, argc: usize) -> VmResult<()> {
         let window = frame.base as usize;
-        let (frame_size, param_count, is_arrow, arguments_reg, rest_reg) = {
+        let (frame_size, param_count, is_arrow, is_strict, arguments_reg, rest_reg) = {
             let code = self
                 .codes
                 .get(frame.code as usize)
@@ -810,6 +811,7 @@ impl Vm {
                 usize::from(code.frame_size),
                 usize::from(code.param_count),
                 code.is_arrow,
+                code.is_strict,
                 code.arguments_reg,
                 code.rest_reg,
             )
@@ -855,7 +857,7 @@ impl Vm {
                 *cell = Value::object(object);
             }
         }
-        if !is_arrow {
+        if !is_arrow && !is_strict {
             // Sloppy-mode functions see the global object for a nullish `this`.
             let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
             if this.is_nullish() {
@@ -1289,8 +1291,20 @@ impl Vm {
                             .copied()
                             .ok_or(Exn::Internal("bad name"))
                     );
-                    let global = Value::object(self.realm.global);
-                    tri!(self.set_named(global, atom, acc, code_index, ic));
+                    let global = self.realm.global;
+                    // Strict code does not create a global by assignment.
+                    if code.is_strict && !tri!(self.has_in_chain(global, Key::Atom(atom))) {
+                        let message = format!("{} is not defined", self.atom_text(atom));
+                        tri!(Err(self.throw_error(ErrorKind::Reference, &message)))
+                    }
+                    tri!(self.set_named(
+                        Value::object(global),
+                        atom,
+                        acc,
+                        code_index,
+                        ic,
+                        code.is_strict,
+                    ));
                 }
                 Instr::Add(reg) => {
                     let left = tri!(self.reg(base, reg));
@@ -1538,7 +1552,7 @@ impl Vm {
                                 .copied()
                                 .ok_or(Exn::Internal("bad name"))
                         );
-                        tri!(self.set_named(target, atom, acc, code_index, ic));
+                        tri!(self.set_named(target, atom, acc, code_index, ic, code.is_strict));
                     }
                 }
                 Instr::GetKeyed(obj) => {
@@ -1590,7 +1604,7 @@ impl Vm {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));
                     let key = tri!(self.reg(base, key));
-                    tri!(self.set_keyed(target, key, acc));
+                    tri!(self.set_keyed_checked(target, key, acc, code.is_strict));
                 }
                 Instr::Call { callee, args, argc }
                 | Instr::CallUndefined { callee, args, argc }

@@ -3046,6 +3046,71 @@ fn function_constructor_builds_functions_in_the_global_scope() {
 }
 
 #[test]
+fn strict_code_keeps_this_and_throws_on_refused_writes() {
+    assert_eq!(
+        text("String((function () { 'use strict'; return this; })())"),
+        "undefined"
+    );
+    assert_eq!(
+        text("String((function () { return typeof this; })())"),
+        "object"
+    );
+    assert_eq!(
+        text("String((function () { 'a'; 'use strict'; return this; })())"),
+        "undefined"
+    );
+    assert_eq!(
+        text("String((function () { 1; 'use strict'; return typeof this; })())"),
+        "object"
+    );
+    assert_eq!(
+        text("String((function () { 'use strict'; return (function () { return this; })(); })())"),
+        "undefined"
+    );
+    assert_eq!(
+        text(
+            "(function () { 'use strict'; var o = Object.freeze({ a: 1 }); try { o.a = 2; return 'no'; } catch (e) { return e.name; } })()"
+        ),
+        "TypeError"
+    );
+    assert_eq!(
+        text("String((function () { var o = Object.freeze({ a: 1 }); o.a = 2; return o.a; })())"),
+        "1"
+    );
+    assert_eq!(
+        text(
+            "(function () { 'use strict'; var o = Object.preventExtensions({}); try { o.x = 1; return 'no'; } catch (e) { return e.name; } })()"
+        ),
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "(function () { 'use strict'; var o = { get g() { return 1; } }; try { o.g = 2; return 'no'; } catch (e) { return e.name; } })()"
+        ),
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "(function () { 'use strict'; var a = Object.freeze([1]); try { a[0] = 2; return 'no'; } catch (e) { return e.name; } })()"
+        ),
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("'use strict'; undeclaredTop = 1").0,
+        "ReferenceError"
+    );
+
+    let mut runtime = runtime();
+    runtime
+        .eval("(function () { 'use strict'; try { notDeclaredHere = 1; } catch (e) {} })()")
+        .expect("strict assignment");
+    assert_eq!(
+        runtime.eval("typeof notDeclaredHere").expect("read"),
+        Completion::String("undefined".into())
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

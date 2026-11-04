@@ -252,6 +252,8 @@ pub struct Code {
     pub is_arrow: bool,
     pub is_generator: bool,
     pub is_async: bool,
+    /// Code under a "use strict" directive, in its own body or an enclosing one.
+    pub is_strict: bool,
 }
 
 /// Compiler output before constants are materialised in the heap.
@@ -272,5 +274,6 @@ pub struct CodeTemplate {
     pub is_arrow: bool,
     pub is_generator: bool,
     pub is_async: bool,
+    pub is_strict: bool,
     pub globals: Vec<Atom>,
 }

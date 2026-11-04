@@ -441,13 +441,18 @@ impl Vm {
             ));
         };
         let key = self.property_key(key, false)?;
+        Ok(Value::bool(self.has_in_chain(object, key)?))
+    }
+
+    /// Whether `key` is an own or inherited property of `object`.
+    pub fn has_in_chain(&mut self, object: ObjRef, key: Key) -> VmResult<bool> {
         let mut current = Some(object);
         for _ in 0..MAX_PROTO_DEPTH {
             let Some(handle) = current else {
-                return Ok(Value::FALSE);
+                return Ok(false);
             };
             if self.has_own(handle, key)? {
-                return Ok(Value::TRUE);
+                return Ok(true);
             }
             current = self.heap.object(handle)?.proto.as_object();
         }
@@ -824,6 +829,8 @@ impl Vm {
         }
     }
 
+    /// A named store from bytecode, with its inline-cache site. A refused write throws a TypeError
+    /// in strict code and is ignored otherwise.
     pub fn set_named(
         &mut self,
         target: Value,
@@ -831,10 +838,16 @@ impl Vm {
         value: Value,
         code: usize,
         ic: u16,
+        strict: bool,
     ) -> VmResult<()> {
-        self.set_named_with(target, atom, value, Some((code, ic)))
+        let stored = self.put_named(target, atom, value, Some((code, ic)))?;
+        if !stored && strict {
+            return Err(self.refused_write());
+        }
+        Ok(())
     }
 
+    /// A named store from native code, where a refused write is ignored.
     pub fn set_named_with(
         &mut self,
         target: Value,
@@ -842,6 +855,23 @@ impl Vm {
         value: Value,
         site: Option<(usize, u16)>,
     ) -> VmResult<()> {
+        self.put_named(target, atom, value, site)?;
+        Ok(())
+    }
+
+    /// The TypeError for a write that [[Set]] refuses in strict code.
+    fn refused_write(&mut self) -> Exn {
+        self.throw_error(ErrorKind::Type, "Cannot assign to read only property")
+    }
+
+    /// Stores a named property. The result is `false` when the store was refused.
+    fn put_named(
+        &mut self,
+        target: Value,
+        atom: Atom,
+        value: Value,
+        site: Option<(usize, u16)>,
+    ) -> VmResult<bool> {
         let Some(object) = target.as_object() else {
             if target.is_nullish() {
                 let kind = if target.is_null() {
@@ -855,7 +885,7 @@ impl Vm {
                 );
                 return Err(self.throw_error(ErrorKind::Type, &message));
             }
-            return Ok(());
+            return Ok(false);
         };
         let record = *self.heap.object(object)?;
         if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
@@ -863,9 +893,9 @@ impl Vm {
                 let accessor = self.heap.slot_value(&record, slot)?;
                 return self.call_accessor_setter(target, accessor, value);
             }
-            // A read-only property ignores the assignment; a strict-mode TypeError is not modeled.
+            // A read-only property refuses the assignment.
             if attrs & ATTR_WRITABLE == 0 {
-                return Ok(());
+                return Ok(false);
             }
             self.heap.set_slot_value(object, slot, value)?;
             if let Some((code, ic)) = site {
@@ -882,21 +912,22 @@ impl Vm {
                     );
                 }
             }
-            return Ok(());
+            return Ok(true);
         }
         if atom == names::LENGTH && record.kind == Kind::Array {
-            return self.set_array_length(object, value);
+            self.set_array_length(object, value)?;
+            return Ok(true);
         }
         match self.inherited_property(object, atom)? {
             InheritedProperty::Writable => {}
-            InheritedProperty::ReadOnly => return Ok(()),
+            InheritedProperty::ReadOnly => return Ok(false),
             InheritedProperty::Accessor(accessor) => {
                 return self.call_accessor_setter(target, accessor, value);
             }
         }
-        // A non-extensible object refuses a new property, and the assignment is ignored.
+        // A non-extensible object refuses a new property.
         if record.non_extensible {
-            return Ok(());
+            return Ok(false);
         }
         let (old_shape, slot) = self.heap.add_property(object, atom, value)?;
         let new_shape = self.heap.object(object)?.shape;
@@ -914,7 +945,7 @@ impl Vm {
                 );
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     fn set_array_length(&mut self, array: ObjRef, value: Value) -> VmResult<()> {
@@ -1155,15 +1186,20 @@ impl Vm {
         }
     }
 
+    /// Calls an accessor's setter. An accessor without one refuses the store, so the result is
+    /// `false`.
     fn call_accessor_setter(
         &mut self,
         receiver: Value,
         accessor: Value,
         value: Value,
-    ) -> VmResult<()> {
+    ) -> VmResult<bool> {
         match self.accessor_functions(accessor)?.1 {
-            Some(setter) => self.call_value(setter, receiver, &[value]).map(|_| ()),
-            None => Ok(()),
+            Some(setter) => {
+                self.call_value(setter, receiver, &[value])?;
+                Ok(true)
+            }
+            None => Ok(false),
         }
     }
 
@@ -1634,7 +1670,28 @@ impl Vm {
         }
     }
 
+    /// A keyed store from native code, where a refused write is ignored.
     pub fn set_keyed(&mut self, target: Value, key: Value, value: Value) -> VmResult<()> {
+        self.set_keyed_checked(target, key, value, false)
+    }
+
+    /// A keyed store from bytecode. A refused write throws a TypeError in strict code.
+    pub fn set_keyed_checked(
+        &mut self,
+        target: Value,
+        key: Value,
+        value: Value,
+        strict: bool,
+    ) -> VmResult<()> {
+        let stored = self.put_keyed(target, key, value)?;
+        if !stored && strict {
+            return Err(self.refused_write());
+        }
+        Ok(())
+    }
+
+    /// Stores a keyed property. The result is `false` when the store was refused.
+    fn put_keyed(&mut self, target: Value, key: Value, value: Value) -> VmResult<bool> {
         if target.is_nullish() {
             let kind = if target.is_null() {
                 "null"
@@ -1646,7 +1703,7 @@ impl Vm {
         }
         let key = self.property_key(key, true)?;
         let Some(object) = target.as_object() else {
-            return Ok(());
+            return Ok(false);
         };
         match key {
             Key::Index(index) => {
@@ -1655,34 +1712,34 @@ impl Vm {
                     && index >= Heap::element_len(&record)
                     && !self.array_length_writable(&record)
                 {
-                    // A read-only length refuses growth, and the assignment is ignored.
-                    return Ok(());
+                    // A read-only length refuses growth.
+                    return Ok(false);
                 }
                 if self.string_wrapper_unit(&record, index)?.is_some() {
-                    // A String wrapper's characters are read-only, so the assignment is ignored.
-                    return Ok(());
+                    // A String wrapper's characters are read-only.
+                    return Ok(false);
                 }
                 // An index that has a named property keeps that property's attributes, so the
                 // write goes through the named path rather than shadowing it with an element.
                 if let Some(atom) = self.index_atom(index, false)? {
                     if self.heap.own_property(&record, atom).is_some() {
-                        return self.set_named_with(target, atom, value, None);
+                        return self.put_named(target, atom, value, None);
                     }
                 }
                 if record.non_extensible && self.heap.element(&record, index)?.is_none() {
                     // A non-extensible object refuses a new element.
-                    return Ok(());
+                    return Ok(false);
                 }
                 if !self.heap.set_element(object, index, value)? {
                     // Too sparse for dense elements: keep it as a named property.
                     let atom = self
                         .index_atom(index, true)?
                         .ok_or(Exn::Internal("index atom"))?;
-                    self.set_named_with(target, atom, value, None)?;
+                    return self.put_named(target, atom, value, None);
                 }
-                Ok(())
+                Ok(true)
             }
-            Key::Atom(atom) => self.set_named_with(target, atom, value, None),
+            Key::Atom(atom) => self.put_named(target, atom, value, None),
             Key::Absent => Err(Exn::Internal("interned key reported absent")),
         }
     }

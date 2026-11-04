@@ -26,7 +26,7 @@ fn syntax(message: &'static str, pos: Pos) -> SourceError {
 impl Compiler<'_> {
     pub(super) fn script(&mut self, body: &[Stmt]) -> CResult<CodeTemplate> {
         let captured = captured_names(&mut self.free_cache, body, &[]);
-        let state = Self::new_fn(captured, 0, 0);
+        let state = Self::new_fn(captured, 0, 0, super::has_use_strict(body));
         self.fns.push(state);
         let mut decls = vec![Decl::new(
             Rc::from(THIS),
@@ -133,7 +133,9 @@ impl Compiler<'_> {
             .ok_or_else(|| too_large(function.pos))?;
         let captured = captured_names(&mut self.free_cache, &function.body, &function.defaults);
         let base_level = self.current_level();
-        let state = Self::new_fn(captured, base_level, params);
+        // A nested function is strict when its enclosing code is, or when its own body is.
+        let is_strict = self.f().is_strict || super::has_use_strict(&function.body);
+        let state = Self::new_fn(captured, base_level, params, is_strict);
         self.fns.push(state);
         let mut decls = Vec::new();
         if !function.is_arrow {

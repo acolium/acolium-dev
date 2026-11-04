@@ -616,6 +616,19 @@ struct FnState {
     pending_labels: Vec<Name>,
     completion: Option<Reg>,
     globals: Vec<Atom>,
+    is_strict: bool,
+}
+
+/// Whether a body begins with a "use strict" directive: a string-literal statement in its
+/// prologue. The AST keeps only the decoded text, so a spelling with escapes, which the spec does
+/// not count as the directive, is accepted here too.
+fn has_use_strict(body: &[Stmt]) -> bool {
+    body.iter()
+        .take_while(|stmt| matches!(stmt, Stmt::Expr(Expr::Str(_))))
+        .any(|stmt| match stmt {
+            Stmt::Expr(Expr::Str(text)) => text.iter().copied().eq("use strict".encode_utf16()),
+            _ => false,
+        })
 }
 
 enum Resolved {
@@ -714,7 +727,7 @@ impl Compiler<'_> {
         self.fns.last_mut().expect("compiler function state")
     }
 
-    fn new_fn(captured: NameSet, base_level: u32, params: u16) -> FnState {
+    fn new_fn(captured: NameSet, base_level: u32, params: u16, is_strict: bool) -> FnState {
         // Every function frame has a `this` slot before its parameters. Callers check that
         // `params` leaves space for it before constructing this state.
         let first_local = params + 1;
@@ -740,6 +753,7 @@ impl Compiler<'_> {
             pending_labels: Vec::new(),
             completion: None,
             globals: Vec::new(),
+            is_strict,
         }
     }
 
@@ -765,6 +779,7 @@ impl Compiler<'_> {
             is_arrow,
             is_generator,
             is_async,
+            is_strict: state.is_strict,
             globals: state.globals,
         }
     }
