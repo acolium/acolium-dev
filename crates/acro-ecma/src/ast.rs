@@ -458,7 +458,9 @@ pub struct SwitchCase {
 pub struct TryStmt {
     pub block: Vec<Stmt>,
     pub param: Option<(Name, Pos)>,
-    pub handler: Vec<Stmt>,
+    /// The `catch` block, absent when the statement has only a `finally` block.
+    pub handler: Option<Vec<Stmt>>,
+    pub finalizer: Option<Vec<Stmt>>,
 }
 
 #[derive(Debug)]

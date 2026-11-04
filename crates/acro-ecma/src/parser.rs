@@ -831,31 +831,36 @@ impl<'a> Parser<'a> {
     fn try_statement(&mut self) -> PResult<Stmt> {
         self.advance();
         let block = self.block()?;
-        if !self.at_kw(Kw::Catch) {
-            if self.at_kw(Kw::Finally) {
-                return Err(self.unsupported("finally blocks"));
-            }
-            return Err(self.syntax("expected catch"));
-        }
-        self.advance();
-        let param = if self.eat_punct(P::LParen) {
-            if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
-                return Err(self.unsupported("destructuring catch parameters"));
-            }
-            let param = self.identifier()?;
-            self.expect_punct(P::RParen, "expected ')'")?;
-            Some(param)
+        let (param, handler) = if self.at_kw(Kw::Catch) {
+            self.advance();
+            let param = if self.eat_punct(P::LParen) {
+                if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
+                    return Err(self.unsupported("destructuring catch parameters"));
+                }
+                let param = self.identifier()?;
+                self.expect_punct(P::RParen, "expected ')'")?;
+                Some(param)
+            } else {
+                None
+            };
+            (param, Some(self.block()?))
+        } else {
+            (None, None)
+        };
+        let finalizer = if self.at_kw(Kw::Finally) {
+            self.advance();
+            Some(self.block()?)
         } else {
             None
         };
-        let handler = self.block()?;
-        if self.at_kw(Kw::Finally) {
-            return Err(self.unsupported("finally blocks"));
+        if handler.is_none() && finalizer.is_none() {
+            return Err(self.syntax("expected catch"));
         }
         Ok(Stmt::Try(Box::new(TryStmt {
             block,
             param,
             handler,
+            finalizer,
         })))
     }
 
@@ -1806,9 +1811,10 @@ mod tests {
 
     #[test]
     fn unsupported_features_are_reported_as_such() {
+        parse("try {} finally {}").expect("try with finally");
         for source in [
             "class A {}",
-            "try {} finally {}",
+            "with (a) {}",
             "f`t`",
             "for (let [a] of b) {}",
             "a?.b",

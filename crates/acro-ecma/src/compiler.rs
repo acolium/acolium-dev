@@ -72,7 +72,12 @@ fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
         }
         Stmt::Try(node) => {
             collect_var_names(&node.block, out);
-            collect_var_names(&node.handler, out);
+            if let Some(handler) = &node.handler {
+                collect_var_names(handler, out);
+            }
+            if let Some(finalizer) = &node.finalizer {
+                collect_var_names(finalizer, out);
+            }
         }
         Stmt::Switch(node) => {
             for case in &node.cases {
@@ -214,12 +219,18 @@ impl FreeNames<'_> {
                     block,
                     param,
                     handler,
+                    finalizer,
                 } = &**node;
                 self.stmts(block);
-                self.scopes
-                    .push(param.iter().map(|(name, _)| Rc::clone(name)).collect());
-                self.stmts(handler);
-                self.scopes.pop();
+                if let Some(handler) = handler {
+                    self.scopes
+                        .push(param.iter().map(|(name, _)| Rc::clone(name)).collect());
+                    self.stmts(handler);
+                    self.scopes.pop();
+                }
+                if let Some(finalizer) = finalizer {
+                    self.stmts(finalizer);
+                }
             }
             Stmt::Switch(node) => {
                 self.expr(&node.discriminant);
@@ -426,7 +437,12 @@ fn captured_names(
                 Stmt::Return(Some(e)) => self.expr(e),
                 Stmt::Try(node) => {
                     node.block.iter().for_each(|s| self.stmt(s));
-                    node.handler.iter().for_each(|s| self.stmt(s));
+                    if let Some(handler) = &node.handler {
+                        handler.iter().for_each(|s| self.stmt(s));
+                    }
+                    if let Some(finalizer) = &node.finalizer {
+                        finalizer.iter().for_each(|s| self.stmt(s));
+                    }
                 }
                 Stmt::ForIn(node) => {
                     self.expr(&node.object);
@@ -617,6 +633,32 @@ struct FnState {
     completion: Option<Reg>,
     globals: Vec<Atom>,
     is_strict: bool,
+    /// The `finally` blocks around the code being compiled, innermost last.
+    finallies: Vec<FinallyContext>,
+}
+
+/// A `try` statement with a `finally` block, which every exit from its protected region passes
+/// through. The completion kind selects what runs after the block: 0 falls through, 1 rethrows the
+/// value, and `2 + i` continues the exit in `escapes[i]`.
+struct FinallyContext {
+    kind: Reg,
+    value: Reg,
+    /// How many jump contexts were open when the `try` began. A jump to an earlier one leaves it.
+    jump_depth: usize,
+    open_envs: u32,
+    escapes: Vec<Escape>,
+    /// Jumps to the start of the finally block, patched once the block is emitted.
+    entry_jumps: Vec<usize>,
+}
+
+/// An exit that a `finally` block must run before it completes.
+enum Escape {
+    Jump {
+        label: Option<Name>,
+        is_break: bool,
+        pos: Pos,
+    },
+    Return,
 }
 
 /// Whether a body begins with a "use strict" directive: a string-literal statement in its
@@ -754,6 +796,7 @@ impl Compiler<'_> {
             completion: None,
             globals: Vec::new(),
             is_strict,
+            finallies: Vec::new(),
         }
     }
 

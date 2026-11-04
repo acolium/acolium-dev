@@ -3111,6 +3111,72 @@ fn strict_code_keeps_this_and_throws_on_refused_writes() {
 }
 
 #[test]
+fn finally_blocks_run_on_every_exit() {
+    assert_eq!(
+        text("var log = []; try { log.push('t'); } finally { log.push('f'); } log.join(',')"),
+        "t,f"
+    );
+    assert_eq!(
+        text(
+            "(function () { var log = []; try { try { throw 'x'; } finally { log.push('f'); } } catch (e) { log.push('c' + e); } return log.join(','); })()"
+        ),
+        "f,cx"
+    );
+    assert_eq!(
+        text(
+            "var o = []; function h() { try { return 'r'; } finally { o.push('f'); } } h() + ':' + o.join(',')"
+        ),
+        "r:f"
+    );
+    assert_eq!(
+        text("String((function () { try { return 1; } finally { return 2; } })())"),
+        "2"
+    );
+    assert_eq!(
+        text(
+            "var o = []; for (var i = 0; i < 3; i++) { try { if (i == 1) break; o.push('b' + i); } finally { o.push('f' + i); } } o.join(',')"
+        ),
+        "b0,f0,f1"
+    );
+    assert_eq!(
+        text(
+            "var o = []; for (var j = 0; j < 3; j++) { try { if (j == 1) continue; o.push('c' + j); } finally { o.push('g' + j); } } o.join(',')"
+        ),
+        "c0,g0,g1,c2,g2"
+    );
+    assert_eq!(
+        text(
+            "var L = []; function n() { try { try { return 'x'; } finally { L.push('i'); } } finally { L.push('o'); } } n() + ':' + L.join(',')"
+        ),
+        "x:i,o"
+    );
+    assert_eq!(
+        text(
+            "String((function () { try { try { throw 'a'; } finally { throw 'b'; } } catch (e) { return e; } })())"
+        ),
+        "b"
+    );
+    assert_eq!(
+        text(
+            "var o = []; outer: for (var p = 0; p < 2; p++) { for (var q = 0; q < 2; q++) { try { if (q == 1) break outer; o.push('' + p + q); } finally { o.push('f' + p + q); } } } o.join(',')"
+        ),
+        "00,f00,f01"
+    );
+    assert_eq!(
+        text(
+            "var r = []; try { throw 1; } catch (e) { r.push('c'); } finally { r.push('f'); } r.join(',')"
+        ),
+        "c,f"
+    );
+    assert_eq!(
+        text(
+            "var r = []; (function () { try { throw 1; } catch (e) { return 'c'; } finally { r.push('f'); } })(); r.join(',')"
+        ),
+        "f"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

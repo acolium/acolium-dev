@@ -3,12 +3,12 @@
 use std::rc::Rc;
 
 use super::{
-    ARGUMENTS, BindingKind, CResult, Compiler, Decl, JumpContext, ORIGIN, Resolved, Source, THIS,
-    captured_names, collect_var_names, needs_arguments_object, too_large,
+    ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FinallyContext, JumpContext, ORIGIN,
+    Resolved, Source, THIS, captured_names, collect_var_names, needs_arguments_object, too_large,
 };
 use crate::ast::{
     BinOp, Binding, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, FunctionNode,
-    LogicOp, Name, Pattern, Pos, PropKey, Stmt, SwitchStmt, UnaryOp,
+    LogicOp, Name, Pattern, Pos, PropKey, Stmt, SwitchStmt, TryStmt, UnaryOp,
 };
 use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg};
 use crate::error::{SourceError, SourceErrorKind};
@@ -429,8 +429,7 @@ impl Compiler<'_> {
                         self.emit(Instr::LdaUndefined);
                     }
                 }
-                self.emit(Instr::Return);
-                Ok(())
+                self.return_value()
             }
             Stmt::Break(label, pos) => self.jump_out(label.as_ref(), true, *pos),
             Stmt::Continue(label, pos) => self.jump_out(label.as_ref(), false, *pos),
@@ -439,7 +438,11 @@ impl Compiler<'_> {
                 self.emit(Instr::Throw);
                 Ok(())
             }
-            Stmt::Try(node) => self.try_catch(&node.block, node.param.as_ref(), &node.handler),
+            Stmt::Try(node) => match (&node.handler, &node.finalizer) {
+                (_, Some(finalizer)) => self.try_finally(node, finalizer),
+                (Some(handler), None) => self.try_catch(&node.block, node.param.as_ref(), handler),
+                (None, None) => self.block(&node.block, ORIGIN),
+            },
             Stmt::Switch(node) => self.switch(node),
             Stmt::ForIn(node) => self.for_in(node),
             Stmt::Function(_) | Stmt::Empty => Ok(()),
@@ -500,6 +503,20 @@ impl Compiler<'_> {
         let Some(index) = index else {
             return Err(syntax("illegal break or continue target", pos));
         };
+        // A target that opened before the innermost `try` leaves its `finally` block, which runs
+        // first.
+        if state
+            .finallies
+            .last()
+            .is_some_and(|context| index < context.jump_depth)
+        {
+            let escape = Escape::Jump {
+                label: label.cloned(),
+                is_break,
+                pos,
+            };
+            return self.leave_through_finally(escape);
+        }
         let pops = state.open_envs - state.jumps[index].open_envs;
         for _ in 0..pops {
             self.emit(Instr::PopEnv);
@@ -793,6 +810,123 @@ impl Compiler<'_> {
         });
         self.release(env_reg);
         Ok(())
+    }
+
+    /// A `try` with a `finally` block. The protected region holds the `try` block and any `catch`
+    /// block. An exception and every exit that leaves the region run the finally block, and then
+    /// the completion kind decides what follows it.
+    fn try_finally(&mut self, node: &TryStmt, finalizer: &[Stmt]) -> CResult<()> {
+        let mark = self.f().next_reg;
+        let kind = self.temp(ORIGIN)?;
+        let value = self.temp(ORIGIN)?;
+        let env_reg = self.temp(ORIGIN)?;
+        let jump_depth = self.f().jumps.len();
+        let open_envs = self.f().open_envs;
+        self.f().finallies.push(FinallyContext {
+            kind,
+            value,
+            jump_depth,
+            open_envs,
+            escapes: Vec::new(),
+            entry_jumps: Vec::new(),
+        });
+        self.emit(Instr::GetEnv(env_reg));
+        let start = self.pc();
+        match &node.handler {
+            Some(handler) => self.try_catch(&node.block, node.param.as_ref(), handler)?,
+            None => self.block(&node.block, ORIGIN)?,
+        }
+        let end = self.pc();
+        // Normal completion sets the kind to 0 and skips the exception entry.
+        self.emit(Instr::LdaSmi(0));
+        self.emit(Instr::Star(kind));
+        let normal = self.emit(Instr::Jump(0));
+        // An exception arrives with the exception in the accumulator.
+        let target = self.pc();
+        self.emit(Instr::Star(value));
+        self.emit(Instr::LdaSmi(1));
+        self.emit(Instr::Star(kind));
+        self.f().handlers.push(Handler {
+            start,
+            end,
+            target,
+            env_reg,
+        });
+        let mut context = self.f().finallies.pop().expect("finally context");
+        context.entry_jumps.push(normal);
+        let entry = self.pc();
+        for at in context.entry_jumps {
+            self.patch(at, entry);
+        }
+        self.block(finalizer, ORIGIN)?;
+        // Dispatch on the completion kind. The finally block's own exits go to the enclosing
+        // contexts, because this one is no longer on the stack.
+        self.emit(Instr::LdaSmi(1));
+        self.emit(Instr::StrictEq(kind));
+        let not_throw = self.emit(Instr::JumpIfFalse(0));
+        self.emit(Instr::Ldar(value));
+        self.emit(Instr::Throw);
+        let after_throw = self.pc();
+        self.patch(not_throw, after_throw);
+        for (index, escape) in context.escapes.into_iter().enumerate() {
+            self.emit(Instr::LdaSmi((index + 2) as i32));
+            self.emit(Instr::StrictEq(kind));
+            let skip = self.emit(Instr::JumpIfFalse(0));
+            match escape {
+                Escape::Jump {
+                    label,
+                    is_break,
+                    pos,
+                } => self.jump_out(label.as_ref(), is_break, pos)?,
+                Escape::Return => {
+                    self.emit(Instr::Ldar(value));
+                    self.return_value()?;
+                }
+            }
+            let next = self.pc();
+            self.patch(skip, next);
+        }
+        self.release(mark);
+        Ok(())
+    }
+
+    /// Leaves the innermost `finally` block for `escape`. The block runs first, and its
+    /// completion kind resumes the exit afterwards.
+    fn leave_through_finally(&mut self, escape: Escape) -> CResult<()> {
+        let is_return = matches!(escape, Escape::Return);
+        let (kind, value, open_envs) = {
+            let context = self.f().finallies.last().expect("finally context");
+            (context.kind, context.value, context.open_envs)
+        };
+        if is_return {
+            self.emit(Instr::Star(value));
+        }
+        let context = self.f().finallies.last_mut().expect("finally context");
+        let id = (context.escapes.len() + 2) as i32;
+        context.escapes.push(escape);
+        self.emit(Instr::LdaSmi(id));
+        self.emit(Instr::Star(kind));
+        let pops = self.f().open_envs - open_envs;
+        for _ in 0..pops {
+            self.emit(Instr::PopEnv);
+        }
+        let at = self.emit(Instr::Jump(0));
+        self.f()
+            .finallies
+            .last_mut()
+            .expect("finally context")
+            .entry_jumps
+            .push(at);
+        Ok(())
+    }
+
+    /// Returns the accumulator, through the innermost `finally` block when one is open.
+    fn return_value(&mut self) -> CResult<()> {
+        if self.f().finallies.is_empty() {
+            self.emit(Instr::Return);
+            return Ok(());
+        }
+        self.leave_through_finally(Escape::Return)
     }
 }
 
