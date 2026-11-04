@@ -33,24 +33,28 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
-| `test/built-ins/Boolean` | 51 | 50 | 45 | `Symbol` and `eval`, plus user-defined functions' `name` and `length`. |
+| `test/built-ins/Boolean` | 51 | 50 | 47 | `Symbol` and `eval`, plus user-defined functions' `name` and `length`. |
 | `test/language/statements/switch` | 111 | 108 | 25 | Async functions, generators and classes (Unsupported), and `eval`. |
 | `test/built-ins/Math` | 327 | 327 | 317 | `Math.sumPrecise` takes an iterable, and `Symbol.toStringTag` checks remain. |
-| `test/built-ins/Array` | 3083 | 3067 | 2510 | `@@species` (`concat`, and `map`/`filter` on a non-array `this`), `lastIndexOf` edge cases, and `Array.fromAsync` (async). |
-| `test/built-ins/Object` | 3411 | 3410 | 3019 | `Date` and `RegExp` in the tests, `Proxy`, `Object.groupBy`, and descriptors that need `Date` or `RegExp`. |
-| `test/built-ins/String` | 1223 | 1220 | 1008 | `matchAll` and `String.raw` (tagged templates), locale case mapping, `normalize`, and typed arrays. |
+| `test/built-ins/Array` | 3083 | 3067 | 2530 | `@@species` (`concat`, and `map`/`filter` on a non-array `this`), `lastIndexOf` edge cases, and `Array.fromAsync` (async). |
+| `test/built-ins/Object` | 3411 | 3410 | 3134 | `Proxy` and `Object.groupBy`. |
+| `test/built-ins/String` | 1223 | 1220 | 1020 | `matchAll` and `String.raw` (tagged templates), locale case mapping, `normalize`, and typed arrays. |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 6924, parity gap 1258.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7073, parity gap 1109.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 6924 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
+Outside the gate, `test/built-ins/Date` (594 files) passes 575 of the oracle's 583. Seven of the remaining failures are tests that use accessor or async methods, which the parser does not support, and one needs `Reflect.construct` to honour `newTarget`. The Date directory is not part of the union, so these numbers do not change the gap.
 
-Blocker counts across the six subsets, from the ledger's error messages (current run):
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7073 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`. Extend the subset list when a new area is gated.
 
-- `ReferenceError: Date is not defined` (133), the largest missing global.
-- `Unsupported: async functions` (90) and `Unsupported: accessor and async methods` (77).
-- `ReferenceError: Proxy is not defined` (78), and `UintNArray is not defined` (77, typed arrays).
-- `TypeError: value is not a function` (64), missing built-ins.
+Blocker counts across the six subsets, from the ledger's error messages (current run). Unsupported syntax is grouped by its feature name:
+
+- `Unsupported: async functions` (90) and `Unsupported: accessor and async methods` (77), which need `Promise` and the job queue first.
+- `ReferenceError: Proxy is not defined` (78).
+- `ReferenceError: Uint8Array is not defined` (75), with `Float64Array` (12): typed arrays.
+- `TypeError: value is not a function` (64), missing built-in methods.
 - `RangeError: Invalid array length` (45), an array-like whose length is beyond this engine's dense element range.
-- `ReferenceError: eval is not defined` (42), `Unsupported: BigInt literals` (30), and `Unsupported: generator functions` (21).
+- `ReferenceError: eval is not defined` (42), `Unsupported: BigInt literals` (30), `Unsupported: generator functions` (21), `Unsupported: class declarations` (17), and `Unsupported: finally blocks` (10).
 
-The next target is `Date`, the largest missing global.
+`Date` is no longer a blocker: `ReferenceError: Date is not defined` was 133 failures before the Date object.
+
+The next target is `Promise` with async functions, then `Proxy`, typed arrays, `eval` and `BigInt`.
