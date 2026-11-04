@@ -358,9 +358,15 @@ pub(crate) enum Native {
     SetIteratorNext,
     IteratorTagGet,
     IteratorTagSet,
+    BigIntCtor,
+    BigIntAsIntN,
+    BigIntAsUintN,
+    BigIntToString,
+    BigIntToLocaleString,
+    BigIntValueOf,
 }
 
-const ALL: [Native; 345] = [
+const ALL: [Native; 351] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -706,6 +712,12 @@ const ALL: [Native; 345] = [
     Native::SetIteratorNext,
     Native::IteratorTagGet,
     Native::IteratorTagSet,
+    Native::BigIntCtor,
+    Native::BigIntAsIntN,
+    Native::BigIntAsUintN,
+    Native::BigIntToString,
+    Native::BigIntToLocaleString,
+    Native::BigIntValueOf,
 ];
 
 const _: () = {
@@ -783,8 +795,12 @@ fn native_length(native: Native) -> u8 {
         | Native::SetSize
         | Native::MapIteratorNext
         | Native::SetIteratorNext
-        | Native::IteratorTagGet => 0,
-        Native::IteratorTagSet => 1,
+        | Native::IteratorTagGet
+        | Native::BigIntToString
+        | Native::BigIntToLocaleString
+        | Native::BigIntValueOf => 0,
+        Native::IteratorTagSet | Native::BigIntCtor => 1,
+        Native::BigIntAsIntN | Native::BigIntAsUintN => 2,
         Native::MapGet
         | Native::MapHas
         | Native::MapDelete
@@ -1849,6 +1865,17 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         ATTR_CONFIGURABLE,
     )?;
 
+    let bigint_proto = b.object(object_proto)?;
+    let bigint_ctor = b.constructor(global, "BigInt", Native::BigIntCtor, bigint_proto)?;
+    b.method(bigint_ctor, "asIntN", Native::BigIntAsIntN)?;
+    b.method(bigint_ctor, "asUintN", Native::BigIntAsUintN)?;
+    b.method(bigint_proto, "toLocaleString", Native::BigIntToLocaleString)?;
+    b.method(bigint_proto, "toString", Native::BigIntToString)?;
+    b.method(bigint_proto, "valueOf", Native::BigIntValueOf)?;
+    let tag = b.string("BigInt")?;
+    b.heap
+        .add_property_with(bigint_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+
     let string_ctor = b.constructor(global, "String", Native::StringCtor, string_proto)?;
     b.method(string_ctor, "fromCharCode", Native::StringFromCharCode)?;
     b.method(string_ctor, "fromCodePoint", Native::StringFromCodePoint)?;
@@ -2062,6 +2089,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         weak_set_proto,
         map_iterator_proto,
         set_iterator_proto,
+        bigint_proto,
     })
 }
 
@@ -5171,7 +5199,12 @@ pub fn call_native(
             let number = if args.is_empty() {
                 0.0
             } else {
-                number_arg(vm, args, 0)?
+                // A BigInt argument converts to the nearest number, as ToNumeric's result does.
+                let numeric = vm.coerce_numeric(arg(args, 0))?;
+                match numeric.as_bigint() {
+                    Some(_) => vm.read_bigint(numeric)?.to_f64(),
+                    None => numeric.as_number().unwrap_or(f64::NAN),
+                }
             };
             if !construct {
                 return Ok(Value::number(number));
@@ -6069,6 +6102,17 @@ pub fn call_native(
             vm.alloc_string_value(JsStr::from_units(&units))
         }
         Native::ArrayGetSpecies => Ok(this),
+        Native::BigIntCtor => {
+            if construct {
+                return Err(vm.throw_error(ErrorKind::Type, "BigInt is not a constructor"));
+            }
+            crate::bigint_builtins::constructor(vm, args)
+        }
+        Native::BigIntAsIntN => crate::bigint_builtins::as_int_n(vm, args, true),
+        Native::BigIntAsUintN => crate::bigint_builtins::as_int_n(vm, args, false),
+        Native::BigIntToString => crate::bigint_builtins::to_string(vm, this, args),
+        Native::BigIntToLocaleString => crate::bigint_builtins::to_locale_string(vm, this),
+        Native::BigIntValueOf => crate::bigint_builtins::value_of(vm, this),
         Native::IteratorTagGet => vm.alloc_string_value(JsStr::from_str_lossless("Iterator")),
         Native::IteratorTagSet => {
             // SetterThatIgnoresPrototypeProperties: the prototype itself cannot be written, and

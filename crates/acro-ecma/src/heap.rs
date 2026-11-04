@@ -384,6 +384,11 @@ pub enum Kind {
         low: u32,
         high: u32,
     },
+    /// A BigInt. Its limbs are the elements, least significant first, and it is negative when
+    /// `negative` is set. Zero has no limbs.
+    BigInt {
+        negative: bool,
+    },
     /// A Proxy. `handler` is `NO_OBJECT` once the proxy is revoked.
     Proxy {
         target: u32,
@@ -1618,7 +1623,7 @@ impl Heap {
                     stack: &mut Vec<u32>,
                     object_live: &mut MarkBits,
                     string_live: &mut MarkBits| {
-            if let Some(object) = value.as_object() {
+            if let Some(object) = value.as_object().or(value.as_bigint()) {
                 if object_live.insert(object.0 as usize) {
                     stack.push(object.0);
                 }

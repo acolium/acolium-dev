@@ -1,5 +1,6 @@
 //! ECMA-262 abstract operations and property access for the interpreter.
 
+use crate::bigint::{NumericOp, parse_bigint_text};
 use crate::bytecode::Compare;
 use crate::heap::{
     ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Atom, Fault,
@@ -282,6 +283,10 @@ impl Vm {
         if let Some(string) = value.as_string() {
             return Ok(self.heap.string_len(string)? != 0);
         }
+        if let Some(bigint) = value.as_bigint() {
+            // A BigInt has limbs unless it is zero.
+            return Ok(Heap::element_len(self.heap.object(bigint)?) > 0);
+        }
         Ok(value.as_object().is_some() || value.as_symbol().is_some())
     }
 
@@ -359,6 +364,11 @@ impl Vm {
                 self.throw_error(ErrorKind::Type, "Cannot convert a Symbol value to a number")
             );
         }
+        if value.as_bigint().is_some() {
+            return Err(
+                self.throw_error(ErrorKind::Type, "Cannot convert a BigInt value to a number")
+            );
+        }
         Ok(f64::NAN)
     }
 
@@ -379,6 +389,11 @@ impl Vm {
         }
         if value.is_null() {
             return Ok(JsStr::from_str_lossless("null"));
+        }
+        if let Some(bigint) = value.as_bigint() {
+            let number = self.read_bigint(value)?;
+            let _ = bigint;
+            return Ok(JsStr::from_str_lossless(&number.to_string_radix(10)));
         }
         if value.as_object().is_some() {
             let primitive = self.coerce_primitive(value, true)?;
@@ -412,6 +427,8 @@ impl Vm {
             "undefined"
         } else if value.as_symbol().is_some() {
             "symbol"
+        } else if value.as_bigint().is_some() {
+            "bigint"
         } else if self.is_callable(value) {
             "function"
         } else {
@@ -422,13 +439,35 @@ impl Vm {
 
     // ------------------------------------------------------------------ operators
 
+    /// Loose equality of a BigInt with a number or a string. `None` for any other operand, which
+    /// the caller converts first.
+    fn bigint_equals_other(&mut self, a: Value, b: Value) -> VmResult<Option<bool>> {
+        let (big, other) = if a.as_bigint().is_some() {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        if let Some(number) = other.as_number() {
+            let value = self.read_bigint(big)?;
+            return Ok(Some(
+                value.compare_f64(number).is_some_and(|order| order.is_eq()),
+            ));
+        }
+        if other.as_string().is_some() {
+            let text = self.coerce_js_string(other)?;
+            let value = self.read_bigint(big)?;
+            return Ok(Some(
+                parse_bigint_text(&text).is_some_and(|parsed| parsed.compare(&value).is_eq()),
+            ));
+        }
+        Ok(None)
+    }
+
     pub fn add(&mut self, left: Value, right: Value) -> VmResult<Value> {
         let left = self.convert_to_primitive(left, "default")?;
         let right = self.convert_to_primitive(right, "default")?;
         if left.as_string().is_none() && right.as_string().is_none() {
-            let a = self.coerce_number(left)?;
-            let b = self.coerce_number(right)?;
-            return Ok(Value::number(a + b));
+            return self.numeric_binary(NumericOp::Add, left, right);
         }
         let left = self.coerce_string_value(left)?;
         let right = self.coerce_string_value(right)?;
@@ -463,12 +502,52 @@ impl Vm {
         if let (Some(a), Some(b)) = (px.as_string(), py.as_string()) {
             return Ok(Some(self.string_order(a, b)?.is_lt()));
         }
-        let a = self.coerce_number(px)?;
-        let b = self.coerce_number(py)?;
-        if a.is_nan() || b.is_nan() {
+        let Some(a) = self.comparable(px, py)? else {
             return Ok(None);
+        };
+        let Some(b) = self.comparable(py, px)? else {
+            return Ok(None);
+        };
+        match (a.as_number(), b.as_number()) {
+            (Some(x), Some(y)) => {
+                if x.is_nan() || y.is_nan() {
+                    return Ok(None);
+                }
+                Ok(Some(x < y))
+            }
+            _ => self.bigint_less_than(a, b),
         }
-        Ok(Some(a < b))
+    }
+
+    /// The numeric form of `value` for an order against `other`. A string against a BigInt is read
+    /// as a BigInt, and `None` means that string is not one.
+    fn comparable(&mut self, value: Value, other: Value) -> VmResult<Option<Value>> {
+        if value.as_string().is_some() && other.as_bigint().is_some() {
+            let text = self.coerce_js_string(value)?;
+            return Ok(match parse_bigint_text(&text) {
+                Some(number) => Some(self.bigint_value(&number)?),
+                None => None,
+            });
+        }
+        Ok(Some(self.coerce_numeric(value)?))
+    }
+
+    /// The order of a BigInt against a number or another BigInt. `None` when a NaN is involved.
+    fn bigint_less_than(&mut self, a: Value, b: Value) -> VmResult<Option<bool>> {
+        if let (Some(_), Some(_)) = (a.as_bigint(), b.as_bigint()) {
+            let x = self.read_bigint(a)?;
+            let y = self.read_bigint(b)?;
+            return Ok(Some(x.compare(&y).is_lt()));
+        }
+        if let (Some(_), Some(y)) = (a.as_bigint(), b.as_number()) {
+            let x = self.read_bigint(a)?;
+            return Ok(x.compare_f64(y).map(|order| order.is_lt()));
+        }
+        if let (Some(x), Some(_)) = (a.as_number(), b.as_bigint()) {
+            let y = self.read_bigint(b)?;
+            return Ok(y.compare_f64(x).map(|order| order.is_gt()));
+        }
+        Ok(None)
     }
 
     /// `left <op> right` with full abstract-operation semantics.
@@ -496,6 +575,11 @@ impl Vm {
             }
             return Ok(self.string_order(x, y)?.is_eq());
         }
+        if let (Some(_), Some(_)) = (a.as_bigint(), b.as_bigint()) {
+            let x = self.read_bigint(a)?;
+            let y = self.read_bigint(b)?;
+            return Ok(x.compare(&y).is_eq());
+        }
         Ok(a == b)
     }
 
@@ -508,7 +592,8 @@ impl Vm {
                 || (a.as_string().is_some() && b.as_string().is_some())
                 || (a.as_bool().is_some() && b.as_bool().is_some())
                 || (a.as_object().is_some() && b.as_object().is_some())
-                || (a.as_symbol().is_some() && b.as_symbol().is_some());
+                || (a.as_symbol().is_some() && b.as_symbol().is_some())
+                || (a.as_bigint().is_some() && b.as_bigint().is_some());
             if same_type {
                 return self.strict_equals(a, b);
             }
@@ -538,6 +623,11 @@ impl Vm {
             if a.is_number() && b.as_string().is_some() {
                 b = Value::number(self.coerce_number(b)?);
                 continue;
+            }
+            if a.as_bigint().is_some() || b.as_bigint().is_some() {
+                if let Some(equal) = self.bigint_equals_other(a, b)? {
+                    return Ok(equal);
+                }
             }
             if a.as_string().is_some() && b.is_number() {
                 a = Value::number(self.coerce_number(a)?);
@@ -775,6 +865,8 @@ impl Vm {
             self.realm.boolean_proto
         } else if target.as_symbol().is_some() {
             self.realm.symbol_proto
+        } else if target.as_bigint().is_some() {
+            self.realm.bigint_proto
         } else {
             self.realm.object_proto
         })

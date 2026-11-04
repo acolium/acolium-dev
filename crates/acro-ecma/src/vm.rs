@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use crate::bigint::{NumericOp, NumericUnary};
 use crate::bytecode::{Code, Compare, Handler, Instr};
 use crate::error::InterruptReason;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
@@ -181,10 +182,11 @@ pub struct Realm {
     pub weak_set_proto: ObjRef,
     pub map_iterator_proto: ObjRef,
     pub set_iterator_proto: ObjRef,
+    pub bigint_proto: ObjRef,
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 32] {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 33] {
         [
             &mut self.global,
             &mut self.object_proto,
@@ -218,6 +220,7 @@ impl Realm {
             &mut self.weak_set_proto,
             &mut self.map_iterator_proto,
             &mut self.set_iterator_proto,
+            &mut self.bigint_proto,
         ]
     }
 }
@@ -1254,14 +1257,13 @@ impl Vm {
             }};
         }
         macro_rules! numeric {
-            ($reg:expr, |$a:ident, $b:ident| $body:expr) => {{
+            ($reg:expr, $op:expr, |$a:ident, $b:ident| $body:expr) => {{
                 let left = tri!(self.reg(base, $reg));
                 if let (Some($a), Some($b)) = (left.as_number(), acc.as_number()) {
                     acc = Value::number($body);
                 } else {
-                    let $a = tri!(self.coerce_number(left));
-                    let $b = tri!(self.coerce_number(acc));
-                    acc = Value::number($body);
+                    save_pc!();
+                    acc = tri!(self.numeric_binary($op, left, acc));
                 }
             }};
         }
@@ -1374,27 +1376,31 @@ impl Vm {
                         acc = tri!(self.add(left, acc));
                     }
                 }
-                Instr::Sub(reg) => numeric!(reg, |a, b| a - b),
-                Instr::Mul(reg) => numeric!(reg, |a, b| a * b),
-                Instr::Div(reg) => numeric!(reg, |a, b| a / b),
-                Instr::Mod(reg) => numeric!(reg, |a, b| crate::ops::remainder(a, b)),
-                Instr::Exp(reg) => numeric!(reg, |a, b| crate::ops::exponentiate(a, b)),
-                Instr::Shl(reg) => numeric!(reg, |a, b| f64::from(
+                Instr::Sub(reg) => numeric!(reg, NumericOp::Sub, |a, b| a - b),
+                Instr::Mul(reg) => numeric!(reg, NumericOp::Mul, |a, b| a * b),
+                Instr::Div(reg) => numeric!(reg, NumericOp::Div, |a, b| a / b),
+                Instr::Mod(reg) => {
+                    numeric!(reg, NumericOp::Mod, |a, b| crate::ops::remainder(a, b))
+                }
+                Instr::Exp(reg) => {
+                    numeric!(reg, NumericOp::Exp, |a, b| crate::ops::exponentiate(a, b))
+                }
+                Instr::Shl(reg) => numeric!(reg, NumericOp::Shl, |a, b| f64::from(
                     crate::string::to_int32(a).wrapping_shl(crate::string::to_uint32(b) & 31)
                 )),
-                Instr::Shr(reg) => numeric!(reg, |a, b| f64::from(
+                Instr::Shr(reg) => numeric!(reg, NumericOp::Shr, |a, b| f64::from(
                     crate::string::to_int32(a) >> (crate::string::to_uint32(b) & 31)
                 )),
-                Instr::UShr(reg) => numeric!(reg, |a, b| f64::from(
+                Instr::UShr(reg) => numeric!(reg, NumericOp::UShr, |a, b| f64::from(
                     crate::string::to_uint32(a) >> (crate::string::to_uint32(b) & 31)
                 )),
-                Instr::BitAnd(reg) => numeric!(reg, |a, b| f64::from(
+                Instr::BitAnd(reg) => numeric!(reg, NumericOp::BitAnd, |a, b| f64::from(
                     crate::string::to_int32(a) & crate::string::to_int32(b)
                 )),
-                Instr::BitOr(reg) => numeric!(reg, |a, b| f64::from(
+                Instr::BitOr(reg) => numeric!(reg, NumericOp::BitOr, |a, b| f64::from(
                     crate::string::to_int32(a) | crate::string::to_int32(b)
                 )),
-                Instr::BitXor(reg) => numeric!(reg, |a, b| f64::from(
+                Instr::BitXor(reg) => numeric!(reg, NumericOp::BitXor, |a, b| f64::from(
                     crate::string::to_int32(a) ^ crate::string::to_int32(b)
                 )),
                 Instr::Lt(reg) => {
@@ -1468,7 +1474,7 @@ impl Vm {
                         Some(number) => Value::number(-number),
                         None => {
                             save_pc!();
-                            Value::number(-tri!(self.coerce_number(acc)))
+                            tri!(self.numeric_unary(NumericUnary::Negate, acc))
                         }
                     };
                 }
@@ -1478,26 +1484,42 @@ impl Vm {
                         acc = Value::number(tri!(self.coerce_number(acc)));
                     }
                 }
+                Instr::ToNumeric => {
+                    if !acc.is_number() {
+                        save_pc!();
+                        acc = tri!(self.coerce_numeric(acc));
+                    }
+                }
+                Instr::BigIntLiteral => {
+                    save_pc!();
+                    let digits = tri!(self.coerce_js_string(acc)).to_rust_string();
+                    let number = crate::bigint::BigNum::parse_digits(&digits, 10)
+                        .unwrap_or_else(crate::bigint::BigNum::zero);
+                    acc = tri!(self.bigint_value(&number));
+                }
                 Instr::Not => acc = Value::bool(!tri!(self.to_boolean(acc))),
                 Instr::BitNot => {
                     save_pc!();
-                    let number = tri!(self.coerce_number(acc));
-                    acc = Value::number(f64::from(!crate::string::to_int32(number)));
+                    acc = tri!(self.numeric_unary(NumericUnary::BitNot, acc));
                 }
                 Instr::TypeOf => acc = tri!(self.type_of(acc)),
                 Instr::Inc | Instr::Dec => {
-                    let number = match acc.as_number() {
-                        Some(number) => number,
+                    let unary = if instr == Instr::Inc {
+                        NumericUnary::Increment
+                    } else {
+                        NumericUnary::Decrement
+                    };
+                    acc = match acc.as_number() {
+                        Some(number) => Value::number(if unary == NumericUnary::Increment {
+                            number + 1.0
+                        } else {
+                            number - 1.0
+                        }),
                         None => {
                             save_pc!();
-                            tri!(self.coerce_number(acc))
+                            tri!(self.numeric_unary(unary, acc))
                         }
                     };
-                    acc = Value::number(if instr == Instr::Inc {
-                        number + 1.0
-                    } else {
-                        number - 1.0
-                    });
                 }
                 Instr::Jump(target) => pc = target as usize,
                 Instr::JumpIfTrue(target) => {

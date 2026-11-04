@@ -1472,6 +1472,10 @@ impl<'a> Parser<'a> {
                 self.advance();
                 Ok(Expr::Number(value))
             }
+            Tok::BigInt(digits) => {
+                self.advance();
+                Ok(Expr::BigInt(digits))
+            }
             Tok::Str(units) => {
                 self.advance();
                 Ok(Expr::Str(Rc::from(&*units)))
@@ -1560,6 +1564,10 @@ impl<'a> Parser<'a> {
                     // through the existing computed-string key path.
                     Err(_) => PropKey::Computed(Expr::Str(Rc::from(&*units))),
                 }
+            }
+            Tok::BigInt(digits) => {
+                self.advance();
+                PropKey::Named(Rc::from(&*digits))
             }
             Tok::Number(value) => {
                 self.advance();

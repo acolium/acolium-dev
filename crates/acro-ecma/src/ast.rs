@@ -101,6 +101,8 @@ pub struct RegExpLiteral {
 #[derive(Debug)]
 pub enum Expr {
     Number(f64),
+    /// A BigInt literal, as decimal digits.
+    BigInt(Box<str>),
     Str(Rc<[u16]>),
     /// A regular expression literal, boxed so the expression stays small.
     RegExp(Rc<RegExpLiteral>),
@@ -167,7 +169,7 @@ impl Expr {
     pub fn push_children<'a>(&'a self, out: &mut Vec<&'a Expr>) {
         match self {
             Self::Array(items) | Self::Sequence(items) => out.extend(items.iter()),
-            Self::RegExp(_) => {}
+            Self::RegExp(_) | Self::BigInt(_) => {}
             Self::Object(properties) => {
                 for (key, value) in properties {
                     if let PropKey::Computed(key) = key {
@@ -255,7 +257,7 @@ impl Expr {
                 }
             }
             Self::Array(items) | Self::Sequence(items) => items.iter_mut().for_each(take),
-            Self::RegExp(_) => {}
+            Self::RegExp(_) | Self::BigInt(_) => {}
             Self::Object(properties) => {
                 for (key, value) in properties.iter_mut() {
                     if let PropKey::Computed(key) = key {

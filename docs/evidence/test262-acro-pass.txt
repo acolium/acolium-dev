@@ -93,10 +93,14 @@ test/built-ins/Array/fromAsync/asyncitems-array-add.js
 test/built-ins/Array/fromAsync/asyncitems-array-mutate.js
 test/built-ins/Array/fromAsync/asyncitems-array-remove.js
 test/built-ins/Array/fromAsync/asyncitems-arraylike-holes.js
+test/built-ins/Array/fromAsync/asyncitems-arraylike-length-accessor-throws.js
 test/built-ins/Array/fromAsync/asyncitems-arraylike-too-long.js
+test/built-ins/Array/fromAsync/asyncitems-asynciterator-not-callable.js
 test/built-ins/Array/fromAsync/asyncitems-asynciterator-throws.js
+test/built-ins/Array/fromAsync/asyncitems-bigint.js
 test/built-ins/Array/fromAsync/asyncitems-boolean.js
 test/built-ins/Array/fromAsync/asyncitems-function.js
+test/built-ins/Array/fromAsync/asyncitems-iterator-not-callable.js
 test/built-ins/Array/fromAsync/asyncitems-iterator-throws.js
 test/built-ins/Array/fromAsync/asyncitems-null-undefined.js
 test/built-ins/Array/fromAsync/asyncitems-number.js
@@ -111,6 +115,7 @@ test/built-ins/Array/fromAsync/mapfn-async-iterable-sync.js
 test/built-ins/Array/fromAsync/mapfn-async-throws-close-async-iterator.js
 test/built-ins/Array/fromAsync/mapfn-async-throws-close-sync-iterator.js
 test/built-ins/Array/fromAsync/mapfn-async-throws.js
+test/built-ins/Array/fromAsync/mapfn-not-callable.js
 test/built-ins/Array/fromAsync/mapfn-sync-arraylike.js
 test/built-ins/Array/fromAsync/mapfn-sync-iterable-sync.js
 test/built-ins/Array/fromAsync/mapfn-sync-throws-close-async-iterator.js
@@ -159,6 +164,7 @@ test/built-ins/Array/fromAsync/this-non-constructor.js
 test/built-ins/Array/fromAsync/thisarg-object.js
 test/built-ins/Array/fromAsync/thisarg-omitted-sloppy.js
 test/built-ins/Array/fromAsync/thisarg-omitted-strict.js
+test/built-ins/Array/fromAsync/thisarg-primitive-strict.js
 test/built-ins/Array/is-a-constructor.js
 test/built-ins/Array/isArray/15.4.3.2-0-1.js
 test/built-ins/Array/isArray/15.4.3.2-0-2.js
@@ -2695,6 +2701,7 @@ test/built-ins/Array/prototype/sort/S15.4.4.11_A6_T2.js
 test/built-ins/Array/prototype/sort/S15.4.4.11_A8.js
 test/built-ins/Array/prototype/sort/bug_596_1.js
 test/built-ins/Array/prototype/sort/bug_596_2.js
+test/built-ins/Array/prototype/sort/call-with-primitive.js
 test/built-ins/Array/prototype/sort/comparefn-nonfunction-call-throws.js
 test/built-ins/Array/prototype/sort/length.js
 test/built-ins/Array/prototype/sort/name.js
@@ -2827,6 +2834,7 @@ test/built-ins/Array/prototype/toReversed/zero-or-one-element.js
 test/built-ins/Array/prototype/toSorted/comparefn-called-after-get-elements.js
 test/built-ins/Array/prototype/toSorted/comparefn-controls-sort.js
 test/built-ins/Array/prototype/toSorted/comparefn-default.js
+test/built-ins/Array/prototype/toSorted/comparefn-not-a-function.js
 test/built-ins/Array/prototype/toSorted/comparefn-stop-after-error.js
 test/built-ins/Array/prototype/toSorted/frozen-this-value.js
 test/built-ins/Array/prototype/toSorted/holes-not-preserved.js
@@ -2881,6 +2889,7 @@ test/built-ins/Array/prototype/toString/S15.4.4.2_A3_T1.js
 test/built-ins/Array/prototype/toString/call-with-boolean.js
 test/built-ins/Array/prototype/toString/length.js
 test/built-ins/Array/prototype/toString/name.js
+test/built-ins/Array/prototype/toString/non-callable-join-string-tag.js
 test/built-ins/Array/prototype/toString/not-a-constructor.js
 test/built-ins/Array/prototype/toString/prop-desc.js
 test/built-ins/Array/prototype/unshift/S15.4.4.13_A1_T1.js
@@ -3285,6 +3294,7 @@ test/built-ins/Math/sumPrecise/sum-is-infinite.js
 test/built-ins/Math/sumPrecise/sum-is-minus-zero.js
 test/built-ins/Math/sumPrecise/sum.js
 test/built-ins/Math/sumPrecise/takes-iterable.js
+test/built-ins/Math/sumPrecise/throws-on-non-number.js
 test/built-ins/Math/tan/S15.8.2.18_A1.js
 test/built-ins/Math/tan/S15.8.2.18_A2.js
 test/built-ins/Math/tan/S15.8.2.18_A3.js
@@ -3403,6 +3413,7 @@ test/built-ins/Object/assign/target-is-sealed-existing-data-property.js
 test/built-ins/Object/assign/target-is-sealed-property-creation-throws.js
 test/built-ins/Object/assign/target-set-not-writable.js
 test/built-ins/Object/assign/target-set-user-error.js
+test/built-ins/Object/bigint.js
 test/built-ins/Object/create/15.2.3.5-0-1.js
 test/built-ins/Object/create/15.2.3.5-0-2.js
 test/built-ins/Object/create/15.2.3.5-1-1.js
@@ -3719,6 +3730,7 @@ test/built-ins/Object/create/15.2.3.5-4-98.js
 test/built-ins/Object/create/15.2.3.5-4-99.js
 test/built-ins/Object/create/name.js
 test/built-ins/Object/create/not-a-constructor.js
+test/built-ins/Object/create/properties-arg-to-object-bigint.js
 test/built-ins/Object/create/properties-arg-to-object-non-empty-string.js
 test/built-ins/Object/create/properties-arg-to-object-null.js
 test/built-ins/Object/create/properties-arg-to-object.js
@@ -4344,6 +4356,7 @@ test/built-ins/Object/defineProperties/15.2.3.7-6-a-98.js
 test/built-ins/Object/defineProperties/15.2.3.7-6-a-99.js
 test/built-ins/Object/defineProperties/name.js
 test/built-ins/Object/defineProperties/not-a-constructor.js
+test/built-ins/Object/defineProperties/property-description-must-be-an-object-not-bigint.js
 test/built-ins/Object/defineProperties/property-description-must-be-an-object-not-false.js
 test/built-ins/Object/defineProperties/property-description-must-be-an-object-not-null.js
 test/built-ins/Object/defineProperties/property-description-must-be-an-object-not-number.js
@@ -5461,6 +5474,7 @@ test/built-ins/Object/defineProperty/S15.2.3.6_A1.js
 test/built-ins/Object/defineProperty/S15.2.3.6_A2.js
 test/built-ins/Object/defineProperty/name.js
 test/built-ins/Object/defineProperty/not-a-constructor.js
+test/built-ins/Object/defineProperty/property-description-must-be-an-object-not-bigint.js
 test/built-ins/Object/defineProperty/property-description-must-be-an-object-not-false.js
 test/built-ins/Object/defineProperty/property-description-must-be-an-object-not-null.js
 test/built-ins/Object/defineProperty/property-description-must-be-an-object-not-number.js
@@ -6518,6 +6532,7 @@ test/built-ins/Object/prototype/toLocaleString/primitive_this_value.js
 test/built-ins/Object/prototype/toLocaleString/primitive_this_value_getter.js
 test/built-ins/Object/prototype/toString/Object.prototype.toString.call-arguments.js
 test/built-ins/Object/prototype/toString/Object.prototype.toString.call-array.js
+test/built-ins/Object/prototype/toString/Object.prototype.toString.call-bigint.js
 test/built-ins/Object/prototype/toString/Object.prototype.toString.call-boolean.js
 test/built-ins/Object/prototype/toString/Object.prototype.toString.call-date.js
 test/built-ins/Object/prototype/toString/Object.prototype.toString.call-error.js
@@ -6542,9 +6557,11 @@ test/built-ins/Object/prototype/toString/proxy-revoked-during-get-call.js
 test/built-ins/Object/prototype/toString/proxy-revoked.js
 test/built-ins/Object/prototype/toString/symbol-tag-generators-builtin.js
 test/built-ins/Object/prototype/toString/symbol-tag-map-builtin.js
+test/built-ins/Object/prototype/toString/symbol-tag-non-str-bigint.js
 test/built-ins/Object/prototype/toString/symbol-tag-non-str-builtin.js
 test/built-ins/Object/prototype/toString/symbol-tag-non-str-proxy-function.js
 test/built-ins/Object/prototype/toString/symbol-tag-non-str.js
+test/built-ins/Object/prototype/toString/symbol-tag-override-bigint.js
 test/built-ins/Object/prototype/toString/symbol-tag-override-instances.js
 test/built-ins/Object/prototype/toString/symbol-tag-override-primitives.js
 test/built-ins/Object/prototype/toString/symbol-tag-promise-builtin.js
@@ -6649,6 +6666,7 @@ test/built-ins/Object/seal/seal-weakset.js
 test/built-ins/Object/seal/symbol-object-contains-symbol-properties-non-strict.js
 test/built-ins/Object/seal/symbol-object-contains-symbol-properties-strict.js
 test/built-ins/Object/seal/throws-when-false.js
+test/built-ins/Object/setPrototypeOf/bigint.js
 test/built-ins/Object/setPrototypeOf/length.js
 test/built-ins/Object/setPrototypeOf/name.js
 test/built-ins/Object/setPrototypeOf/not-a-constructor.js
@@ -6780,6 +6798,7 @@ test/built-ins/String/fromCharCode/S9.7_A3.1_T4.js
 test/built-ins/String/fromCharCode/S9.7_A3.2_T1.js
 test/built-ins/String/fromCharCode/name.js
 test/built-ins/String/fromCharCode/not-a-constructor.js
+test/built-ins/String/fromCharCode/touint16-tonumber-throws-bigint.js
 test/built-ins/String/fromCharCode/touint16-tonumber-throws-valueof.js
 test/built-ins/String/fromCodePoint/argument-is-Symbol.js
 test/built-ins/String/fromCodePoint/argument-is-not-integer.js
@@ -7005,10 +7024,12 @@ test/built-ins/String/prototype/indexOf/S15.5.4.7_A8.js
 test/built-ins/String/prototype/indexOf/S15.5.4.7_A9.js
 test/built-ins/String/prototype/indexOf/name.js
 test/built-ins/String/prototype/indexOf/not-a-constructor.js
+test/built-ins/String/prototype/indexOf/position-tointeger-bigint.js
 test/built-ins/String/prototype/indexOf/position-tointeger-errors.js
 test/built-ins/String/prototype/indexOf/position-tointeger-toprimitive.js
 test/built-ins/String/prototype/indexOf/position-tointeger-wrapped-values.js
 test/built-ins/String/prototype/indexOf/position-tointeger.js
+test/built-ins/String/prototype/indexOf/searchstring-tostring-bigint.js
 test/built-ins/String/prototype/indexOf/searchstring-tostring-toprimitive.js
 test/built-ins/String/prototype/indexOf/searchstring-tostring-wrapped-values.js
 test/built-ins/String/prototype/indexOf/searchstring-tostring.js
@@ -7094,6 +7115,7 @@ test/built-ins/String/prototype/match/S15.5.4.10_A9.js
 test/built-ins/String/prototype/match/cstm-matcher-get-err.js
 test/built-ins/String/prototype/match/cstm-matcher-invocation.js
 test/built-ins/String/prototype/match/cstm-matcher-is-null.js
+test/built-ins/String/prototype/match/cstm-matcher-on-bigint-primitive.js
 test/built-ins/String/prototype/match/cstm-matcher-on-boolean-primitive.js
 test/built-ins/String/prototype/match/cstm-matcher-on-number-primitive.js
 test/built-ins/String/prototype/match/cstm-matcher-on-string-primitive.js
@@ -7104,6 +7126,7 @@ test/built-ins/String/prototype/match/not-a-constructor.js
 test/built-ins/String/prototype/match/this-val-bool.js
 test/built-ins/String/prototype/match/this-val-obj.js
 test/built-ins/String/prototype/match/this-value-not-obj-coercible.js
+test/built-ins/String/prototype/matchAll/cstm-matchall-on-bigint-primitive.js
 test/built-ins/String/prototype/matchAll/cstm-matchall-on-boolean-primitive.js
 test/built-ins/String/prototype/matchAll/cstm-matchall-on-number-primitive.js
 test/built-ins/String/prototype/matchAll/cstm-matchall-on-string-primitive.js
@@ -7213,6 +7236,7 @@ test/built-ins/String/prototype/replace/S15.5.4.11_A7.js
 test/built-ins/String/prototype/replace/cstm-replace-get-err.js
 test/built-ins/String/prototype/replace/cstm-replace-invocation.js
 test/built-ins/String/prototype/replace/cstm-replace-is-null.js
+test/built-ins/String/prototype/replace/cstm-replace-on-bigint-primitive.js
 test/built-ins/String/prototype/replace/cstm-replace-on-boolean-primitive.js
 test/built-ins/String/prototype/replace/cstm-replace-on-number-primitive.js
 test/built-ins/String/prototype/replace/cstm-replace-on-string-primitive.js
@@ -7225,6 +7249,7 @@ test/built-ins/String/prototype/replace/replaceValue-evaluation-order.js
 test/built-ins/String/prototype/replace/this-value-not-obj-coercible.js
 test/built-ins/String/prototype/replace/tostring-this-throws-symbol.js
 test/built-ins/String/prototype/replace/tostring-this-throws-toprimitive.js
+test/built-ins/String/prototype/replaceAll/cstm-replaceall-on-bigint-primitive.js
 test/built-ins/String/prototype/replaceAll/cstm-replaceall-on-boolean-primitive.js
 test/built-ins/String/prototype/replaceAll/cstm-replaceall-on-number-primitive.js
 test/built-ins/String/prototype/replaceAll/cstm-replaceall-on-string-primitive.js
@@ -7292,6 +7317,7 @@ test/built-ins/String/prototype/search/S15.5.4.12_A9.js
 test/built-ins/String/prototype/search/cstm-search-get-err.js
 test/built-ins/String/prototype/search/cstm-search-invocation.js
 test/built-ins/String/prototype/search/cstm-search-is-null.js
+test/built-ins/String/prototype/search/cstm-search-on-bigint-primitive.js
 test/built-ins/String/prototype/search/cstm-search-on-boolean-primitive.js
 test/built-ins/String/prototype/search/cstm-search-on-number-primitive.js
 test/built-ins/String/prototype/search/cstm-search-on-string-primitive.js
@@ -7416,6 +7442,7 @@ test/built-ins/String/prototype/split/checking-string-prototype-split-prototype.
 test/built-ins/String/prototype/split/cstm-split-get-err.js
 test/built-ins/String/prototype/split/cstm-split-invocation.js
 test/built-ins/String/prototype/split/cstm-split-is-null.js
+test/built-ins/String/prototype/split/cstm-split-on-bigint-primitive.js
 test/built-ins/String/prototype/split/cstm-split-on-boolean-primitive.js
 test/built-ins/String/prototype/split/cstm-split-on-number-primitive.js
 test/built-ins/String/prototype/split/cstm-split-on-string-primitive.js

@@ -9,6 +9,8 @@ const TAG_SPECIAL: u64 = 0xFFF9;
 const TAG_OBJECT: u64 = 0xFFFA;
 const TAG_STRING: u64 = 0xFFFB;
 const TAG_SYMBOL: u64 = 0xFFFC;
+/// A BigInt. Its payload is the handle of a heap object holding the sign and the limbs.
+const TAG_BIGINT: u64 = 0xFFFD;
 const FIRST_TAG: u64 = TAG_SPECIAL;
 const CANONICAL_NAN: u64 = 0x7FF8_0000_0000_0000;
 
@@ -119,8 +121,24 @@ impl Value {
         Self::tagged(TAG_SYMBOL, atom as u64)
     }
 
+    /// The BigInt object of a BigInt value.
     #[inline]
     #[must_use]
+    pub const fn as_bigint(self) -> Option<ObjRef> {
+        if self.tag() == TAG_BIGINT {
+            Some(ObjRef(self.0 as u32))
+        } else {
+            None
+        }
+    }
+
+    /// A BigInt value whose object is `handle`.
+    #[inline]
+    #[must_use]
+    pub const fn bigint(handle: ObjRef) -> Self {
+        Self::tagged(TAG_BIGINT, handle.0 as u64)
+    }
+
     pub const fn as_symbol(self) -> Option<u32> {
         if self.tag() == TAG_SYMBOL {
             Some(self.0 as u32)
@@ -183,6 +201,10 @@ impl Value {
             objects
                 .get(object.0 as usize)
                 .map_or(self, |&index| Self::object(ObjRef(index)))
+        } else if let Some(bigint) = self.as_bigint() {
+            objects
+                .get(bigint.0 as usize)
+                .map_or(self, |&index| Self::bigint(ObjRef(index)))
         } else if let Some(string) = self.as_string() {
             strings
                 .get(string.0 as usize)

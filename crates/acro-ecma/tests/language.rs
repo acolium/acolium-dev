@@ -1697,6 +1697,53 @@ fn map_and_set_key_by_value_and_keep_their_order() {
 }
 
 #[test]
+fn bigint_arithmetic_bitwise_conversions_and_comparisons() {
+    assert_eq!(
+        text(
+            "var a = 123456789012345678901234567890n, b = -987654321n; [String(a + b), String(a * b), String(a / b), String(a % b), String(b % a)].join('|')"
+        ),
+        "123456789012345678900246913569|-121932631124828532112482853211126352690|-124999998873437499901|574845669|-987654321"
+    );
+    assert_eq!(
+        text(
+            "var a = 123456789012345678901234567890n, b = -987654321n; [String(a >> 7n), String(b >> 3n), String(a << 70n), String(b << -2n), String(~b)].join('|')"
+        ),
+        "964506164158950616415895061|-123456791|145752050628652680975897013633443949312730317455360|-246913581|987654320"
+    );
+    assert_eq!(
+        text(
+            "var a = 123456789012345678901234567890n, b = -987654321n; [String(a & b), String(a ^ b), a.toString(16), b.toString(2)].join('|')"
+        ),
+        "123456789012345678901064827458|-123456789012345678901882741347|18ee90ff6c373e0ee4e3f0ad2|-111010110111100110100010110001"
+    );
+    assert_eq!(
+        text(
+            "[String(BigInt.asIntN(8, 255n)), String(BigInt.asUintN(8, -1n)), String(Object(5n) == 5n), String(1n == 1), String(2n > 1.5), String(10n == '10'), String(BigInt('  0x1F  '))].join('|')"
+        ),
+        "-1|255|true|true|true|true|31"
+    );
+    assert_eq!(
+        text("[String(-0n === 0n), String(Number(2n ** 64n)), typeof 1n].join('|')"),
+        "true|18446744073709552000|bigint"
+    );
+    assert_eq!(
+        text("var x = 5n; var y = x++; String(x) + ':' + String(y) + ':' + String(--x)"),
+        "6:5:5"
+    );
+    assert_eq!(
+        text("var o = {}; o[10n] = 'ten'; o['10'] + ':' + JSON.stringify({ n: 1 })"),
+        "ten:{\"n\":1}"
+    );
+    assert_eq!(thrown("+1n").0, "TypeError");
+    assert_eq!(thrown("1n + 1").0, "TypeError");
+    assert_eq!(thrown("1n / 0n").0, "RangeError");
+    assert_eq!(thrown("JSON.stringify(1n)").0, "TypeError");
+    assert_eq!(thrown("new BigInt(1)").0, "TypeError");
+    assert_eq!(thrown("BigInt(1.5)").0, "RangeError");
+    assert_eq!(thrown("BigInt('1.5')").0, "SyntaxError");
+}
+
+#[test]
 fn array_flat_from_and_copy_methods() {
     assert_eq!(text("[1, [2, [3, [4]]]].flat().join('|')"), "1|2|3,4");
     assert_eq!(text("[1, [2, [3, [4]]]].flat(Infinity).join()"), "1,2,3,4");

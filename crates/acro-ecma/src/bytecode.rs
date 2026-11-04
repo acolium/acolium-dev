@@ -103,6 +103,10 @@ pub enum Instr {
     InstanceOf(Reg),
     Neg,
     ToNumber,
+    /// ToNumeric: a BigInt stays a BigInt, which the update expressions need.
+    ToNumeric,
+    /// The BigInt of a literal: the accumulator holds its decimal digits as a string.
+    BigIntLiteral,
     Not,
     BitNot,
     TypeOf,

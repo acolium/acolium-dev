@@ -7,6 +7,8 @@ pub enum Tok {
     Ident(Box<str>),
     Keyword(Kw),
     Number(f64),
+    /// A BigInt literal, as decimal digits.
+    BigInt(Box<str>),
     Str(Box<[u16]>),
     Punct(P),
     Eof,
@@ -436,6 +438,23 @@ impl<'a> Lexer<'a> {
         Ok(())
     }
 
+    /// A BigInt literal whose digits are `digits` in `radix`, after the `n` that ends it. The token
+    /// carries the decimal digits.
+    fn bigint_token(&mut self, digits: &str, radix: u32) -> Result<Tok, SourceError> {
+        self.position += 1;
+        if self.peek_char().is_some_and(is_id_start)
+            || self.peek_byte(0).is_some_and(|b| b.is_ascii_digit())
+        {
+            return Err(self.error(
+                SourceErrorKind::Syntax,
+                "identifier starts immediately after numeric literal",
+            ));
+        }
+        let value = crate::bigint::BigNum::parse_digits(digits, radix)
+            .ok_or_else(|| self.error(SourceErrorKind::Syntax, "missing digits"))?;
+        Ok(Tok::BigInt(value.to_string_radix(10).into_boxed_str()))
+    }
+
     fn number(&mut self) -> Result<Tok, SourceError> {
         let radix = match (self.peek_byte(0), self.peek_byte(1)) {
             (Some(b'0'), Some(b'x' | b'X')) => 16,
@@ -451,6 +470,9 @@ impl<'a> Lexer<'a> {
             }
             let mut text = String::new();
             self.digits(10, &mut text)?;
+            if self.peek_byte(0) == Some(b'n') {
+                return self.bigint_token(&text, 10);
+            }
             if self.peek_byte(0) == Some(b'.') {
                 self.position += 1;
                 text.push('.');
@@ -484,13 +506,13 @@ impl<'a> Lexer<'a> {
             if text.is_empty() {
                 return Err(self.error(SourceErrorKind::Syntax, "missing digits"));
             }
+            if self.peek_byte(0) == Some(b'n') {
+                return self.bigint_token(&text, radix);
+            }
             text.chars().fold(0.0, |value, digit| {
                 value * f64::from(radix) + f64::from(digit.to_digit(radix).unwrap_or(0))
             })
         };
-        if self.peek_byte(0) == Some(b'n') {
-            return Err(self.error(SourceErrorKind::Unsupported, "BigInt literals"));
-        }
         if self.peek_char().is_some_and(is_id_start)
             || self.peek_byte(0).is_some_and(|b| b.is_ascii_digit())
         {

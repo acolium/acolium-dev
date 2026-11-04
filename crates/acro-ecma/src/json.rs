@@ -426,6 +426,12 @@ impl Serializer {
             append_quoted(&units, out);
             return Ok(true);
         }
+        if value.as_bigint().is_some() {
+            return Err(vm.throw_error(
+                crate::vm::ErrorKind::Type,
+                "Do not know how to serialize a BigInt",
+            ));
+        }
         if let Some(number) = value.as_number() {
             if number.is_finite() {
                 out.extend(number_to_string(number).encode_utf16());

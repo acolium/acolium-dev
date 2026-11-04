@@ -986,6 +986,16 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// A BigInt literal: its decimal digits are a string constant, which `BigIntLiteral` turns into
+    /// a value on each evaluation. Code constants cannot hold objects, and a BigInt is one.
+    fn bigint(&mut self, digits: &str, pos: Pos) -> CResult<()> {
+        let units: Rc<[u16]> = digits.encode_utf16().collect::<Vec<u16>>().into();
+        let index = self.string_constant(&units, pos)?;
+        self.emit(Instr::LdaConst(index));
+        self.emit(Instr::BigIntLiteral);
+        Ok(())
+    }
+
     /// The constant index of a string, added on first use.
     fn string_constant(&mut self, units: &Rc<[u16]>, pos: Pos) -> CResult<u16> {
         let state = self.f();

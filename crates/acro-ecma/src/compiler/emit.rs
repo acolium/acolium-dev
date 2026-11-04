@@ -1152,6 +1152,7 @@ impl Compiler<'_> {
         self.poll(ORIGIN)?;
         match expr {
             Expr::Number(value) => self.number(*value, ORIGIN)?,
+            Expr::BigInt(digits) => self.bigint(digits, ORIGIN)?,
             Expr::Str(units) => self.string(units, ORIGIN)?,
             Expr::RegExp(literal) => self.regexp(literal, ORIGIN)?,
             Expr::Bool(true) => {
@@ -1490,7 +1491,7 @@ impl Compiler<'_> {
                     }
                     _ => {
                         self.load_name(name, *pos)?;
-                        self.emit(Instr::ToNumber);
+                        self.emit(Instr::ToNumeric);
                         self.emit(step);
                         self.store_name(name, *pos, false)?;
                     }
@@ -1498,7 +1499,7 @@ impl Compiler<'_> {
             }
             Expr::Ident(name, pos) => {
                 self.load_name(name, *pos)?;
-                self.emit(Instr::ToNumber);
+                self.emit(Instr::ToNumeric);
                 if prefix {
                     self.emit(step);
                     self.store_name(name, *pos, false)?;
@@ -1521,7 +1522,7 @@ impl Compiler<'_> {
                     name,
                     ic: get_ic,
                 });
-                self.emit(Instr::ToNumber);
+                self.emit(Instr::ToNumeric);
                 let old = self.temp(ORIGIN)?;
                 self.emit(Instr::Star(old));
                 self.emit(step);
@@ -1543,7 +1544,7 @@ impl Compiler<'_> {
                 self.expr(key)?;
                 self.emit(Instr::Star(key_reg));
                 self.emit(Instr::GetKeyed(obj));
-                self.emit(Instr::ToNumber);
+                self.emit(Instr::ToNumeric);
                 let old = self.temp(ORIGIN)?;
                 self.emit(Instr::Star(old));
                 self.emit(step);
