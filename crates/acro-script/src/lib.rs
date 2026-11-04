@@ -2985,6 +2985,59 @@ mod tests {
     }
 
     #[test]
+    fn array_from_async_closes_source_when_mapper_rejects() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                    const calls = [];
+                    const rejection = {};
+                    const source = {
+                        [Symbol.asyncIterator]() {
+                            calls.push('open');
+                            return {
+                                next() {
+                                    calls.push('next');
+                                    return Promise.resolve({ value: 'item', done: false });
+                                },
+                                return() {
+                                    calls.push('return');
+                                    return Promise.resolve({ done: true });
+                                },
+                            };
+                        },
+                    };
+
+                    globalThis.__acroliumFromAsyncClose = 'pending';
+                    Array.fromAsync(source, () => Promise.reject(rejection)).then(
+                        () => { globalThis.__acroliumFromAsyncClose = 'resolved'; },
+                        error => {
+                            globalThis.__acroliumFromAsyncClose = [
+                                error === rejection,
+                                calls.join(','),
+                            ].join('|');
+                        },
+                    );
+                    return 1;
+                })()"#
+            ),
+            Ok(ScriptValue::Number(1.0))
+        );
+
+        let jobs = runtime
+            .pump_jobs(MAX_JOBS_PER_PUMP)
+            .expect("rejection and asynchronous close settle within the job bound");
+        assert!(jobs.jobs_attempted > 0);
+        assert!(!jobs.has_pending_jobs);
+        assert_eq!(jobs.stop_reason, JobPumpStopReason::QueueEmpty);
+        assert_eq!(
+            runtime.evaluate("globalThis.__acroliumFromAsyncClose"),
+            Ok(ScriptValue::String("true|open,next,return".into()))
+        );
+    }
+
+    #[test]
     fn runs_es2026_set_composition_methods_through_the_runtime_api() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
 
