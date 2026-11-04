@@ -1323,33 +1323,50 @@ impl Vm {
         }
         let record = *self.heap.object(target)?;
         let named = self.heap.own_named(&record)?;
-        let mut keys = Vec::new();
-        keys.try_reserve_exact(Heap::element_len(&record) as usize + named.len() + 1)
+        // Indices come first in ascending order, whether they are elements or named properties
+        // past the element store.
+        let mut indices: Vec<u32> = Vec::new();
+        indices
+            .try_reserve_exact(Heap::element_len(&record) as usize)
             .map_err(|_| Exn::OutOfMemory)?;
         for index in 0..Heap::element_len(&record) {
             if self.heap.element(&record, index)?.is_some() {
-                keys.push(Key::Index(index));
+                indices.push(index);
             }
         }
         // A String wrapper lists its characters as read-only indices.
+        let mut sorted = true;
         if let Some(length) = self.string_wrapper_length(&record)? {
-            keys.try_reserve(length).map_err(|_| Exn::OutOfMemory)?;
-            for index in 0..length {
-                keys.push(Key::Index(index as u32));
-            }
+            indices.try_reserve(length).map_err(|_| Exn::OutOfMemory)?;
+            indices.extend((0..length).map(|index| index as u32));
+            sorted = false;
         }
         let is_array = record.kind == Kind::Array;
+        let mut strings: Vec<Key> = Vec::new();
+        for &(atom, _) in &named {
+            if self.heap.atoms.is_symbol(atom) || is_array && atom == names::LENGTH {
+                continue;
+            }
+            match self.array_index_of(atom) {
+                Some(index) => {
+                    indices.push(index);
+                    sorted = false;
+                }
+                None => strings.push(Key::Atom(atom)),
+            }
+        }
+        if !sorted {
+            indices.sort_unstable();
+            indices.dedup();
+        }
+        let mut keys = Vec::new();
+        keys.try_reserve_exact(indices.len() + strings.len() + named.len() + 1)
+            .map_err(|_| Exn::OutOfMemory)?;
+        keys.extend(indices.into_iter().map(Key::Index));
         if is_array {
             keys.push(Key::Atom(names::LENGTH));
         }
-        keys.extend(
-            named
-                .iter()
-                .filter(|&&(atom, _)| {
-                    !(self.heap.atoms.is_symbol(atom) || is_array && atom == names::LENGTH)
-                })
-                .map(|&(atom, _)| Key::Atom(atom)),
-        );
+        keys.extend(strings);
         keys.extend(
             named
                 .iter()
