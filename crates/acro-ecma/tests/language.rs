@@ -3401,6 +3401,20 @@ fn array_fill_boxes_its_receiver_and_throws_on_a_frozen_array() {
 }
 
 #[test]
+fn match_results_name_the_string_they_matched() {
+    assert_eq!(
+        text("String.prototype.match.call(1020, /0/).input === '1020' ? 'yes' : 'no'"),
+        "yes"
+    );
+    assert_eq!(
+        text(
+            "(function () { var m = RegExp.prototype[Symbol.matchAll]; delete RegExp.prototype[Symbol.matchAll]; try { 'a'.matchAll(/a/g); return 'no'; } catch (e) { return e.name; } finally { RegExp.prototype[Symbol.matchAll] = m; } })()"
+        ),
+        "TypeError"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

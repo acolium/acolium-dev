@@ -6813,8 +6813,10 @@ test/built-ins/String/prototype/match/S15.5.4.10_A1_T14.js
 test/built-ins/String/prototype/match/S15.5.4.10_A1_T3.js
 test/built-ins/String/prototype/match/S15.5.4.10_A1_T4.js
 test/built-ins/String/prototype/match/S15.5.4.10_A1_T5.js
+test/built-ins/String/prototype/match/S15.5.4.10_A1_T6.js
 test/built-ins/String/prototype/match/S15.5.4.10_A1_T7.js
 test/built-ins/String/prototype/match/S15.5.4.10_A1_T8.js
+test/built-ins/String/prototype/match/S15.5.4.10_A1_T9.js
 test/built-ins/String/prototype/match/S15.5.4.10_A2_T1.js
 test/built-ins/String/prototype/match/S15.5.4.10_A2_T10.js
 test/built-ins/String/prototype/match/S15.5.4.10_A2_T11.js
@@ -6823,6 +6825,8 @@ test/built-ins/String/prototype/match/S15.5.4.10_A2_T13.js
 test/built-ins/String/prototype/match/S15.5.4.10_A2_T14.js
 test/built-ins/String/prototype/match/S15.5.4.10_A2_T15.js
 test/built-ins/String/prototype/match/S15.5.4.10_A2_T16.js
+test/built-ins/String/prototype/match/S15.5.4.10_A2_T17.js
+test/built-ins/String/prototype/match/S15.5.4.10_A2_T18.js
 test/built-ins/String/prototype/match/S15.5.4.10_A2_T2.js
 test/built-ins/String/prototype/match/S15.5.4.10_A2_T3.js
 test/built-ins/String/prototype/match/S15.5.4.10_A2_T4.js
@@ -6866,6 +6870,7 @@ test/built-ins/String/prototype/matchAll/regexp-matchAll-is-undefined-or-null.js
 test/built-ins/String/prototype/matchAll/regexp-matchAll-not-callable.js
 test/built-ins/String/prototype/matchAll/regexp-matchAll-throws.js
 test/built-ins/String/prototype/matchAll/regexp-prototype-get-matchAll-throws.js
+test/built-ins/String/prototype/matchAll/regexp-prototype-has-no-matchAll.js
 test/built-ins/String/prototype/matchAll/regexp-prototype-matchAll-invocation.js
 test/built-ins/String/prototype/matchAll/regexp-prototype-matchAll-throws.js
 test/built-ins/String/prototype/matchAll/this-val-non-obj-coercible.js

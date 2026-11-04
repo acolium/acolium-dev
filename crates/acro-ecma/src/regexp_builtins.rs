@@ -593,8 +593,9 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
 pub fn symbol_match(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let index = receiver_entry(vm, this, "[Symbol.match]")?;
     let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
-    let input_value = arg(args, 0);
-    let input = units_of(vm, input_value)?;
+    let input = units_of(vm, arg(args, 0))?;
+    // The result's `input` is the string that was matched, not the value that was passed.
+    let input_value = string_of(vm, &input)?;
     let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
     if !compiled.flags.global {
         let Some(captures) = exec_captures(vm, object, index, &input)? else {
@@ -732,7 +733,9 @@ pub fn string_match_like(
     }
     let proto = vm.realm.regexp_proto;
     let regexp = create(vm, pattern, Value::UNDEFINED, proto)?;
-    let function = get_method(vm, regexp, symbol)?.ok_or(Exn::Internal("RegExp symbol method"))?;
+    let Some(function) = get_method(vm, regexp, symbol)? else {
+        return Err(vm.throw_error(ErrorKind::Type, "RegExp symbol method is not a function"));
+    };
     vm.call_value(function, regexp, &[this])
 }
 
@@ -908,8 +911,9 @@ pub fn string_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
     let proto = vm.realm.regexp_proto;
     let global = vm.alloc_string_value(JsStr::from_str_lossless("g"))?;
     let regexp = create(vm, pattern, global, proto)?;
-    let function =
-        get_method(vm, regexp, names::MATCH_ALL)?.ok_or(Exn::Internal("RegExp symbol method"))?;
+    let Some(function) = get_method(vm, regexp, names::MATCH_ALL)? else {
+        return Err(vm.throw_error(ErrorKind::Type, "RegExp symbol method is not a function"));
+    };
     vm.call_value(function, regexp, &[this])
 }
 
