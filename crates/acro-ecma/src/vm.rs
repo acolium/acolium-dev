@@ -169,10 +169,11 @@ pub struct Realm {
     pub promise_proto: ObjRef,
     /// The queue of promise jobs; entries before `job_head` have already run.
     pub job_queue: ObjRef,
+    pub string_iterator_proto: ObjRef,
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 22] {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 23] {
         [
             &mut self.global,
             &mut self.object_proto,
@@ -196,6 +197,7 @@ impl Realm {
             &mut self.generator_proto,
             &mut self.promise_proto,
             &mut self.job_queue,
+            &mut self.string_iterator_proto,
         ]
     }
 }
@@ -1677,6 +1679,58 @@ impl Vm {
                         )));
                     }
                 }
+                Instr::ArrayAppend { array } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, array));
+                    let target = tri!(target.as_object().ok_or(Exn::Internal("spread target")));
+                    let length =
+                        Heap::element_len(tri!(self.heap.object(target).map_err(Exn::from)));
+                    tri!(crate::builtins::store_element(self, target, length, acc));
+                }
+                Instr::ArraySpread { array } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, array));
+                    let target = tri!(target.as_object().ok_or(Exn::Internal("spread target")));
+                    let iterator = tri!(self.get_iterator(acc));
+                    while let Some(value) = tri!(self.iterator_step(iterator)) {
+                        let length =
+                            Heap::element_len(tri!(self.heap.object(target).map_err(Exn::from)));
+                        tri!(crate::builtins::store_element(self, target, length, value));
+                    }
+                }
+                Instr::CallArray {
+                    callee,
+                    this,
+                    array,
+                } => {
+                    save_pc!();
+                    let function = tri!(self.reg(base, callee));
+                    let this_value = tri!(self.reg(base, this));
+                    let array_value = tri!(self.reg(base, array));
+                    let values = tri!(self.array_values(array_value));
+                    let window = tri!(self.push_arguments(this_value, &values));
+                    match tri!(self.invoke(function, window, values.len(), false)) {
+                        Some(value) => {
+                            self.stack.truncate(window);
+                            acc = value;
+                        }
+                        None => load_top!(),
+                    }
+                }
+                Instr::NewArray { callee, array } => {
+                    save_pc!();
+                    let function = tri!(self.reg(base, callee));
+                    let array_value = tri!(self.reg(base, array));
+                    let values = tri!(self.array_values(array_value));
+                    let window = tri!(self.push_arguments(Value::UNDEFINED, &values));
+                    match tri!(self.invoke(function, window, values.len(), true)) {
+                        Some(value) => {
+                            self.stack.truncate(window);
+                            acc = value;
+                        }
+                        None => load_top!(),
+                    }
+                }
                 Instr::ToStringValue => {
                     save_pc!();
                     let text = tri!(self.coerce_js_string(acc));
@@ -1793,6 +1847,33 @@ impl Vm {
     }
 
     /// Starts a call. Script callees get a new frame and `None`; natives complete immediately.
+    /// The values of an array, with holes read as undefined.
+    fn array_values(&self, array: Value) -> VmResult<Vec<Value>> {
+        let object = array.as_object().ok_or(Exn::Internal("argument array"))?;
+        let record = *self.heap.object(object)?;
+        let length = Heap::element_len(&record);
+        let mut values = Vec::with_capacity(length as usize);
+        for index in 0..length {
+            values.push(
+                self.heap
+                    .element(&record, index)?
+                    .unwrap_or(Value::UNDEFINED),
+            );
+        }
+        Ok(values)
+    }
+
+    /// Pushes a call's `this` and arguments above the live stack, returning their window.
+    fn push_arguments(&mut self, this: Value, values: &[Value]) -> VmResult<usize> {
+        let window = self.stack.len();
+        self.stack
+            .try_reserve(values.len() + 1)
+            .map_err(|_| Exn::OutOfMemory)?;
+        self.stack.push(this);
+        self.stack.extend_from_slice(values);
+        Ok(window)
+    }
+
     fn invoke(
         &mut self,
         function: Value,

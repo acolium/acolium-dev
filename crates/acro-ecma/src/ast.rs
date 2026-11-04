@@ -97,6 +97,8 @@ pub enum Expr {
     },
     Ident(Name, Pos),
     Array(Vec<Expr>),
+    /// `...value` in an array literal or an argument list.
+    Spread(Box<Expr>),
     /// An elision in an array literal, which creates a hole rather than an element.
     Hole,
     Object(Vec<(PropKey, Expr)>),
@@ -153,6 +155,7 @@ impl Expr {
             Self::Unary(_, operand) => out.push(operand),
             Self::Yield(argument) => out.extend(argument.as_deref()),
             Self::Await(operand) => out.push(operand),
+            Self::Spread(operand) => out.push(operand),
             Self::Template(template) => out.extend(template.substitutions.iter()),
             Self::Accessor { .. } => {}
             Self::Update { target, .. } => out.push(target),
@@ -211,6 +214,7 @@ impl Expr {
         };
         match self {
             Self::Await(operand) => take(operand),
+            Self::Spread(operand) => take(operand),
             Self::Template(template) => template.substitutions.iter_mut().for_each(take),
             Self::Accessor { .. } => {}
             Self::Yield(argument) => {

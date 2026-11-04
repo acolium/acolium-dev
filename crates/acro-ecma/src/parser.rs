@@ -1333,10 +1333,11 @@ impl<'a> Parser<'a> {
         self.expect_punct(P::LParen, "expected '('")?;
         let mut args = Vec::new();
         while !self.at_punct(P::RParen) {
-            if self.at_punct(P::Ellipsis) {
-                return Err(self.unsupported("spread arguments"));
+            if self.eat_punct(P::Ellipsis) {
+                args.push(Expr::Spread(Box::new(self.assignment(true)?)));
+            } else {
+                args.push(self.assignment(true)?);
             }
-            args.push(self.assignment(true)?);
             if !self.eat_punct(P::Comma) {
                 break;
             }
@@ -1492,10 +1493,11 @@ impl<'a> Parser<'a> {
                 items.push(Expr::Hole);
                 continue;
             }
-            if self.at_punct(P::Ellipsis) {
-                return Err(self.unsupported("spread elements"));
+            if self.eat_punct(P::Ellipsis) {
+                items.push(Expr::Spread(Box::new(self.assignment(true)?)));
+            } else {
+                items.push(self.assignment(true)?);
             }
-            items.push(self.assignment(true)?);
             if !self.eat_punct(P::Comma) {
                 break;
             }

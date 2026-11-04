@@ -5697,6 +5697,7 @@ test/built-ins/Object/groupBy/iterator-next-throws.js
 test/built-ins/Object/groupBy/length.js
 test/built-ins/Object/groupBy/name.js
 test/built-ins/Object/groupBy/null-prototype.js
+test/built-ins/Object/groupBy/string.js
 test/built-ins/Object/groupBy/toPropertyKey.js
 test/built-ins/Object/hasOwn/descriptor.js
 test/built-ins/Object/hasOwn/hasown.js
@@ -6424,7 +6425,12 @@ test/built-ins/String/prototype/S15.5.3.1_A4.js
 test/built-ins/String/prototype/S15.5.4_A1.js
 test/built-ins/String/prototype/S15.5.4_A2.js
 test/built-ins/String/prototype/S15.5.4_A3.js
+test/built-ins/String/prototype/Symbol.iterator/length.js
+test/built-ins/String/prototype/Symbol.iterator/name.js
+test/built-ins/String/prototype/Symbol.iterator/not-a-constructor.js
+test/built-ins/String/prototype/Symbol.iterator/prop-desc.js
 test/built-ins/String/prototype/Symbol.iterator/this-val-non-obj-coercible.js
+test/built-ins/String/prototype/Symbol.iterator/this-val-to-str-err.js
 test/built-ins/String/prototype/at/index-argument-tointeger.js
 test/built-ins/String/prototype/at/index-non-numeric-argument-tointeger-invalid.js
 test/built-ins/String/prototype/at/index-non-numeric-argument-tointeger.js

@@ -933,6 +933,12 @@ impl Compiler<'_> {
             Expr::Hole => {
                 self.emit(Instr::LdaHole);
             }
+            Expr::Array(items) if items.iter().any(|item| matches!(item, Expr::Spread(_))) => {
+                let refs: Vec<&Expr> = items.iter().collect();
+                let array = self.spread_array(&refs)?;
+                self.emit(Instr::Ldar(array));
+                self.release(array);
+            }
             Expr::Array(items) => {
                 let count = u16::try_from(items.len()).map_err(|_| too_large(ORIGIN))?;
                 let start = self.temps(count, ORIGIN)?;
@@ -1016,6 +1022,12 @@ impl Compiler<'_> {
                 self.patch(to_end, end);
             }
             Expr::Assign { op, target, value } => self.assign(*op, target, value)?,
+            Expr::Spread(_) => {
+                return Err(syntax(
+                    "spread outside an array literal or argument list",
+                    ORIGIN,
+                ));
+            }
             Expr::Accessor { function, .. } => {
                 return Err(syntax("accessor outside an object literal", function.pos));
             }
@@ -1365,6 +1377,33 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Builds an array from items that may spread: the array stays in the returned register.
+    fn spread_array(&mut self, items: &[&Expr]) -> CResult<Reg> {
+        let array = self.temp(ORIGIN)?;
+        self.emit(Instr::CreateArray {
+            start: array,
+            count: 0,
+        });
+        self.emit(Instr::Star(array));
+        for item in items {
+            match item {
+                Expr::Spread(value) => {
+                    self.expr(value)?;
+                    self.emit(Instr::ArraySpread { array });
+                }
+                Expr::Hole => {
+                    self.emit(Instr::LdaHole);
+                    self.emit(Instr::ArrayAppend { array });
+                }
+                other => {
+                    self.expr(other)?;
+                    self.emit(Instr::ArrayAppend { array });
+                }
+            }
+        }
+        Ok(array)
+    }
+
     fn call(&mut self, callee: &Expr, args: &[Expr], pos: Pos, construct: bool) -> CResult<()> {
         let argc = u16::try_from(args.len()).map_err(|_| too_large(pos))?;
         let callee_temp = self.temp(pos)?;
@@ -1416,6 +1455,29 @@ impl Compiler<'_> {
                     self.emit(Instr::Star(callee_reg));
                 }
             }
+        }
+        if args.iter().any(|arg| matches!(arg, Expr::Spread(_))) {
+            let refs: Vec<&Expr> = args.iter().collect();
+            let array = self.spread_array(&refs)?;
+            if construct {
+                self.emit(Instr::NewArray {
+                    callee: callee_reg,
+                    array,
+                });
+            } else {
+                if !receiver {
+                    self.emit(Instr::LdaUndefined);
+                    self.emit(Instr::Star(window));
+                }
+                self.emit(Instr::CallArray {
+                    callee: callee_reg,
+                    this: window,
+                    array,
+                });
+            }
+            self.release(array);
+            self.release(callee_temp);
+            return Ok(());
         }
         for (index, arg) in args.iter().enumerate() {
             self.expr(arg)?;

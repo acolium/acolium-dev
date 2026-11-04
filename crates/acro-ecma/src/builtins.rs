@@ -304,9 +304,11 @@ pub(crate) enum Native {
     ArrayFromAsync,
     FromAsyncFulfilled,
     FromAsyncRejected,
+    StringIterator,
+    StringIteratorNext,
 }
 
-const ALL: [Native; 291] = [
+const ALL: [Native; 293] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -598,6 +600,8 @@ const ALL: [Native; 291] = [
     Native::ArrayFromAsync,
     Native::FromAsyncFulfilled,
     Native::FromAsyncRejected,
+    Native::StringIterator,
+    Native::StringIteratorNext,
 ];
 
 const _: () = {
@@ -700,7 +704,9 @@ fn native_length(native: Native) -> u8 {
         | Native::ArrayValues
         | Native::ArrayKeys
         | Native::ArrayEntries
-        | Native::IteratorSelf => 0,
+        | Native::IteratorSelf
+        | Native::StringIterator
+        | Native::StringIteratorNext => 0,
         Native::StringSlice
         | Native::ObjectHasOwn
         | Native::ObjectIs
@@ -1519,6 +1525,20 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(string_proto, "padStart", Native::StringPadStart)?;
     b.method(string_proto, "padEnd", Native::StringPadEnd)?;
     b.method(string_proto, "toLowerCase", Native::StringToLowerCase)?;
+    b.symbol_method(
+        string_proto,
+        names::ITERATOR,
+        "[Symbol.iterator]",
+        Native::StringIterator,
+    )?;
+    let string_iterator_proto = b.object(object_proto)?;
+    b.method(string_iterator_proto, "next", Native::StringIteratorNext)?;
+    b.symbol_method(
+        string_iterator_proto,
+        names::ITERATOR,
+        "[Symbol.iterator]",
+        Native::IteratorSelf,
+    )?;
     b.method(string_proto, "toLocaleLowerCase", Native::StringToLowerCase)?;
     b.method(string_proto, "toUpperCase", Native::StringToUpperCase)?;
     b.method(string_proto, "toLocaleUpperCase", Native::StringToUpperCase)?;
@@ -1660,6 +1680,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         generator_proto,
         promise_proto,
         job_queue,
+        string_iterator_proto,
     })
 }
 
@@ -2924,6 +2945,65 @@ fn parse_float(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
         }
     }
     Ok(Value::number(literal.parse::<f64>().unwrap_or(f64::NAN)))
+}
+
+/// String.prototype[Symbol.iterator]: an iterator over the code points of the string.
+fn string_iterator(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    if this.is_nullish() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "String.prototype[Symbol.iterator] called on null or undefined",
+        ));
+    }
+    let text = vm.coerce_js_string(this)?;
+    let text = vm.alloc_string_value(text)?;
+    let proto = vm.realm.string_iterator_proto;
+    let iterator = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
+    vm.heap
+        .add_property_with(iterator, names::ITER_TARGET, text, ATTR_WRITABLE)?;
+    vm.heap.add_property_with(
+        iterator,
+        names::ITER_INDEX,
+        Value::number(0.0),
+        ATTR_WRITABLE,
+    )?;
+    Ok(Value::object(iterator))
+}
+
+/// The next code point of a string iterator: a surrogate pair is one step.
+fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let target = vm.get_named_uncached(this, names::ITER_TARGET)?;
+    if target.as_string().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "not a string iterator"));
+    }
+    let text = vm.coerce_js_string(target)?;
+    let index = vm
+        .get_named_uncached(this, names::ITER_INDEX)?
+        .as_number()
+        .unwrap_or(0.0) as usize;
+    if index >= text.len() {
+        return iter_result(vm, Value::UNDEFINED, true);
+    }
+    let first = text.unit(index).unwrap_or(0);
+    let mut count = 1;
+    if (0xD800..0xDC00).contains(&first) {
+        if let Some(second) = text.unit(index + 1) {
+            if (0xDC00..0xE000).contains(&second) {
+                count = 2;
+            }
+        }
+    }
+    let units: Vec<u16> = (index..index + count)
+        .map(|position| text.unit(position).unwrap_or(0))
+        .collect();
+    vm.set_named_with(
+        this,
+        names::ITER_INDEX,
+        Value::number((index + count) as f64),
+        None,
+    )?;
+    let value = vm.alloc_string_value(JsStr::from_units(&units))?;
+    iter_result(vm, value, false)
 }
 
 /// Object.groupBy: a null-prototype object with one own property per key, each an array of the
@@ -4839,6 +4919,8 @@ pub fn call_native(
         Native::PromiseFinallyCatch => crate::promise::finally_then(vm, args, true),
         Native::PromiseValueThunk => Ok(arg(args, 0)),
         Native::PromiseThrower => Err(vm.throw_value(arg(args, 0))),
+        Native::StringIterator => string_iterator(vm, this),
+        Native::StringIteratorNext => string_iterator_next(vm, this),
         Native::ArrayFromAsync => crate::from_async::from_async(vm, this, args),
         Native::FromAsyncFulfilled => crate::from_async::fulfilled(vm, args),
         Native::FromAsyncRejected => crate::from_async::rejected(vm, args),

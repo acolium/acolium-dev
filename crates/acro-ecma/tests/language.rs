@@ -2925,6 +2925,42 @@ fn array_from_async_collects_each_kind_of_source() {
 }
 
 #[test]
+fn spread_in_array_literals_and_calls() {
+    assert_eq!(text("var a = [1, 2]; [...a, 3].join(',')"), "1,2,3");
+    assert_eq!(
+        text("function f(x, y, z) { return [x, y, z].join(':'); } f(...[1, 2], 3)"),
+        "1:2:3"
+    );
+    assert_eq!(
+        text("var o = { m(...r) { return this.k + r.length; }, k: 10 }; String(o.m(...[1, 2, 3]))"),
+        "13"
+    );
+    assert_eq!(
+        text(
+            "[String(new Date(...[0]).getTime()), String(Math.max(...[1, 5, 3])), String([...[, 2]].length), [1, ...[2, 3], 4].join(',')].join(' ')"
+        ),
+        "0 5 2 1,2,3,4"
+    );
+}
+
+#[test]
+fn string_iterator_steps_by_code_point() {
+    assert_eq!(text("[...'hi'].join('|')"), "h|i");
+    assert_eq!(text("String([...'a\u{1F600}b'].length)"), "3");
+    assert_eq!(
+        text("var s = ''; for (var c of 'h\\u00e9llo') s += c; s"),
+        "h\u{e9}llo"
+    );
+    assert_eq!(
+        text(
+            "var it = 'ab'[Symbol.iterator](); it.next().value + it[Symbol.iterator]().next().value"
+        ),
+        "ab"
+    );
+    assert_eq!(text("String('ab'[Symbol.iterator]().next().done)"), "false");
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

@@ -183,6 +183,25 @@ pub enum Instr {
     },
     /// Throws a TypeError when the accumulator is undefined or null, which an object pattern cannot read.
     CheckObjectCoercible,
+    /// Appends the accumulator to the array in the register.
+    ArrayAppend {
+        array: Reg,
+    },
+    /// Appends every value of the iterable in the accumulator to the array in the register.
+    ArraySpread {
+        array: Reg,
+    },
+    /// Calls the callee with `this` from the register and the arguments held by the array.
+    CallArray {
+        callee: Reg,
+        this: Reg,
+        array: Reg,
+    },
+    /// Constructs the callee with the arguments held by the array.
+    NewArray {
+        callee: Reg,
+        array: Reg,
+    },
     /// Runs an async body until its first `await`, and returns the body's promise.
     AsyncStart,
     /// Suspends an async body until the accumulator's promise settles.
