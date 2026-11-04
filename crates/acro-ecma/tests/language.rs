@@ -2780,6 +2780,32 @@ fn promise_combinators_settle_in_node_order() {
 }
 
 #[test]
+fn template_literals_join_their_substitutions() {
+    assert_eq!(text("`a${1 + 1}b`"), "a2b");
+    assert_eq!(text("`x${'y'}`"), "xy");
+    assert_eq!(text("`${{ toString() { return 'T'; } }}`"), "T");
+    assert_eq!(
+        text("`${{ valueOf() { return 5; }, toString() { return 'S'; } }}`"),
+        "S"
+    );
+    assert_eq!(
+        text("String(`a${`b${1}c`}d`.length) + ' ' + `a${`b${1}c`}d`"),
+        "5 ab1cd"
+    );
+    assert_eq!(
+        text(
+            "`line1
+line2`"
+        ),
+        "line1
+line2"
+    );
+    assert_eq!(text("`it's \\ \\u0041`"), "it's  A");
+    assert_eq!(text("`` + ''"), "");
+    assert_eq!(thrown("`${Symbol()}`").0, "TypeError");
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

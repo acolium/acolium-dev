@@ -64,6 +64,12 @@ pub enum PropKey {
 
 /// The pattern and flags of a regular expression literal, as written.
 #[derive(Debug)]
+pub struct TemplateLiteral {
+    pub quasis: Vec<Rc<[u16]>>,
+    pub substitutions: Vec<Expr>,
+}
+
+#[derive(Debug)]
 pub struct RegExpLiteral {
     pub pattern: Rc<[u16]>,
     pub flags: Rc<[u16]>,
@@ -80,6 +86,8 @@ pub enum Expr {
     This(Pos),
     /// `yield` or `yield value` inside a generator body.
     Yield(Option<Box<Expr>>),
+    /// A template literal without a tag: its text chunks, and the substitutions between them.
+    Template(Box<TemplateLiteral>),
     /// `await value` inside an async body.
     Await(Box<Expr>),
     /// A getter or a setter, which only an object literal's property value can be.
@@ -145,6 +153,7 @@ impl Expr {
             Self::Unary(_, operand) => out.push(operand),
             Self::Yield(argument) => out.extend(argument.as_deref()),
             Self::Await(operand) => out.push(operand),
+            Self::Template(template) => out.extend(template.substitutions.iter()),
             Self::Accessor { .. } => {}
             Self::Update { target, .. } => out.push(target),
             Self::Binary(_, left, right) | Self::Logical(_, left, right) => {
@@ -202,6 +211,7 @@ impl Expr {
         };
         match self {
             Self::Await(operand) => take(operand),
+            Self::Template(template) => template.substitutions.iter_mut().for_each(take),
             Self::Accessor { .. } => {}
             Self::Yield(argument) => {
                 if let Some(argument) = argument {

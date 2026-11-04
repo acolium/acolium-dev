@@ -9,7 +9,7 @@ use std::rc::Rc;
 use crate::ast::{
     BinOp, CallExpr, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, ForStmt,
     FunctionNode, LogicOp, Name, Pos, PropKey, RegExpLiteral, Stmt, SwitchCase, SwitchStmt,
-    TryStmt, UnaryOp,
+    TemplateLiteral, TryStmt, UnaryOp,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, Tok, Token};
@@ -316,6 +316,43 @@ impl<'a> Parser<'a> {
 
     /// Reads a regular expression literal. The lexer read its slash as an operator, so the
     /// lookahead is dropped and the literal is scanned again from the slash.
+    /// A template literal, whose opening backtick is the current token. Each substitution is an
+    /// expression between a `${` and the `}` that closes it.
+    fn template_literal(&mut self) -> Result<Expr, SourceError> {
+        let mut quasis: Vec<Rc<[u16]>> = Vec::new();
+        let mut substitutions = Vec::new();
+        let mut opening = self.current().clone();
+        loop {
+            let (units, tail) = self.template_chunk(&opening)?;
+            quasis.push(units.into());
+            if tail {
+                break;
+            }
+            substitutions.push(self.expression(true)?);
+            if !self.at_punct(P::RBrace) {
+                return Err(self.syntax("expected '}' in template literal"));
+            }
+            opening = self.current().clone();
+        }
+        Ok(Expr::Template(Box::new(TemplateLiteral {
+            quasis,
+            substitutions,
+        })))
+    }
+
+    /// Scans the chunk after `after`, a backtick or a closing brace, and leaves the token after
+    /// the chunk current.
+    fn template_chunk(&mut self, after: &Token) -> Result<(Vec<u16>, bool), SourceError> {
+        self.ahead.clear();
+        self.lex_error = None;
+        self.lexer
+            .reset_to(after.start + 1, after.line, after.column + 1);
+        let chunk = self.lexer.scan_template()?;
+        self.exhausted = false;
+        self.fill(1);
+        Ok(chunk)
+    }
+
     fn regexp_literal(&mut self) -> Result<Expr, SourceError> {
         let token = self.current().clone();
         self.ahead.clear();
@@ -1287,7 +1324,7 @@ impl<'a> Parser<'a> {
             Tok::Punct(P::LBracket) => self.array_literal(),
             Tok::Punct(P::LBrace) => self.object_literal(),
             Tok::Punct(P::Slash | P::SlashAssign) => self.regexp_literal(),
-            Tok::Punct(P::Backtick) => Err(self.unsupported("template literals")),
+            Tok::Punct(P::Backtick) => self.template_literal(),
             _ => Err(self.syntax("unexpected token")),
         }
     }
@@ -1569,7 +1606,7 @@ mod tests {
         for source in [
             "class A {}",
             "try {} finally {}",
-            "`t`",
+            "f`t`",
             "let [a] = b",
             "a?.b",
         ] {

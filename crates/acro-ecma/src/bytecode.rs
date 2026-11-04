@@ -168,6 +168,8 @@ pub enum Instr {
     GeneratorStart,
     /// Suspends the generator with the accumulator as the yielded value.
     Yield,
+    /// Converts the accumulator to a string, as a template substitution does.
+    ToStringValue,
     /// Runs an async body until its first `await`, and returns the body's promise.
     AsyncStart,
     /// Suspends an async body until the accumulator's promise settles.

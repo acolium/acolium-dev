@@ -543,6 +543,46 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// Scans a template chunk from the current position, which follows a backtick or the brace
+    /// that closes a substitution. Returns the cooked units, and whether the chunk ends the
+    /// literal rather than opening a substitution.
+    pub fn scan_template(&mut self) -> Result<(Vec<u16>, bool), SourceError> {
+        let mut units: Vec<u16> = Vec::new();
+        loop {
+            let Some(character) = self.peek_char() else {
+                return Err(self.error(SourceErrorKind::Syntax, "unterminated template literal"));
+            };
+            match character {
+                '`' => {
+                    self.position += 1;
+                    return Ok((units, true));
+                }
+                '$' if self.text[self.position + 1..].starts_with('{') => {
+                    self.position += 2;
+                    return Ok((units, false));
+                }
+                '\\' => {
+                    self.position += 1;
+                    self.escape(&mut units)?;
+                }
+                '\n' | '\r' => {
+                    self.position += 1;
+                    if character == '\r' && self.peek_byte(0) == Some(b'\n') {
+                        self.position += 1;
+                    }
+                    units.push(0x0A);
+                    self.line += 1;
+                    self.line_start = self.position;
+                }
+                _ => {
+                    self.position += character.len_utf8();
+                    let mut buffer = [0_u16; 2];
+                    units.extend_from_slice(character.encode_utf16(&mut buffer));
+                }
+            }
+        }
+    }
+
     fn escape(&mut self, units: &mut Vec<u16>) -> Result<(), SourceError> {
         let Some(character) = self.peek_char() else {
             return Err(self.error(SourceErrorKind::Syntax, "unterminated string literal"));

@@ -2484,6 +2484,7 @@ test/built-ins/Array/prototype/sort/comparefn-nonfunction-call-throws.js
 test/built-ins/Array/prototype/sort/length.js
 test/built-ins/Array/prototype/sort/name.js
 test/built-ins/Array/prototype/sort/not-a-constructor.js
+test/built-ins/Array/prototype/sort/precise-comparefn-throws.js
 test/built-ins/Array/prototype/sort/precise-getter-appends-elements.js
 test/built-ins/Array/prototype/sort/precise-getter-decreases-length.js
 test/built-ins/Array/prototype/sort/precise-getter-deletes-predecessor.js
@@ -5708,6 +5709,8 @@ test/built-ins/Object/internals/DefineOwnProperty/consistent-value-function-argu
 test/built-ins/Object/internals/DefineOwnProperty/consistent-value-function-caller.js
 test/built-ins/Object/internals/DefineOwnProperty/consistent-value-regexp-dollar1.js
 test/built-ins/Object/internals/DefineOwnProperty/consistent-writable-regexp-dollar1.js
+test/built-ins/Object/internals/DefineOwnProperty/nan-equivalence-define-own-property-reassign.js
+test/built-ins/Object/internals/DefineOwnProperty/nan-equivalence-define-own-property-reconfigure.js
 test/built-ins/Object/is-a-constructor.js
 test/built-ins/Object/is/length.js
 test/built-ins/Object/is/name.js

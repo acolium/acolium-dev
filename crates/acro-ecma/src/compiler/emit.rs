@@ -905,6 +905,31 @@ impl Compiler<'_> {
             Expr::Accessor { function, .. } => {
                 return Err(syntax("accessor outside an object literal", function.pos));
             }
+            Expr::Template(template) => {
+                let text = self.temp(ORIGIN)?;
+                let first = template
+                    .quasis
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| Rc::from(&[][..]));
+                let constant = self.string_constant(&first, ORIGIN)?;
+                self.emit(Instr::LdaConst(constant));
+                for (substitution, quasi) in template
+                    .substitutions
+                    .iter()
+                    .zip(template.quasis.iter().skip(1))
+                {
+                    self.emit(Instr::Star(text));
+                    self.expr(substitution)?;
+                    self.emit(Instr::ToStringValue);
+                    self.emit(Instr::Add(text));
+                    self.emit(Instr::Star(text));
+                    let constant = self.string_constant(quasi, ORIGIN)?;
+                    self.emit(Instr::LdaConst(constant));
+                    self.emit(Instr::Add(text));
+                }
+                self.release(text);
+            }
             Expr::Await(operand) => {
                 self.expr(operand)?;
                 self.emit(Instr::Await);

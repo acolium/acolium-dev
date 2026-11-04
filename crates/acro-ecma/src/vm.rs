@@ -1625,6 +1625,11 @@ impl Vm {
                     self.frames.pop();
                     load_top!();
                 }
+                Instr::ToStringValue => {
+                    save_pc!();
+                    let text = tri!(self.coerce_js_string(acc));
+                    acc = tri!(self.alloc_string_value(text));
+                }
                 Instr::DefineAccessor { obj, key, setter } => {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));
