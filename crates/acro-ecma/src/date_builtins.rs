@@ -196,7 +196,8 @@ pub fn set(
         values.push(vm.coerce_number(arg(args, index))?);
     }
     if base.is_nan() {
-        return store_time(vm, this, f64::NAN);
+        // The time value stays as it is: the argument conversions may have changed it.
+        return Ok(Value::number(f64::NAN));
     }
     let fields: Fields = date::fields(base);
     let mut parts = [

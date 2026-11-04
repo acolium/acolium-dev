@@ -2416,6 +2416,20 @@ fn date_objects_and_their_methods() {
     );
     assert_eq!(thrown("Date.prototype.getTime.call({})").0, "TypeError");
     assert_eq!(thrown("new Date(NaN).toISOString()").0, "RangeError");
+    assert_eq!(
+        text(
+            "var dt = new Date(NaN); var n = 0; var r = dt.setMonth({ valueOf() { n++; dt.setTime(0); return 1; } }); n + ' ' + r + ' ' + dt.getTime()"
+        ),
+        "1 NaN 0"
+    );
+    assert_eq!(
+        text("var d = new Date(NaN); d.setFullYear(2000); d.getTime()"),
+        "946684800000"
+    );
+    assert_eq!(
+        text("Object.getOwnPropertyDescriptor(Date.prototype, Symbol.toPrimitive).writable"),
+        "false"
+    );
 }
 
 #[test]

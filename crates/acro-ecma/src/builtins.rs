@@ -889,14 +889,23 @@ impl Builder<'_> {
         name: &str,
         id: Native,
     ) -> Result<(), Fault> {
+        self.symbol_method_with(target, symbol, name, id, ATTR_WRITABLE | ATTR_CONFIGURABLE)
+    }
+
+    /// A symbol-keyed method with the given attributes. Date.prototype[@@toPrimitive] is the one
+    /// read-only method.
+    fn symbol_method_with(
+        &mut self,
+        target: ObjRef,
+        symbol: Atom,
+        name: &str,
+        id: Native,
+        attributes: u8,
+    ) -> Result<(), Fault> {
         let function = self.native(id)?;
         self.function_properties(function, name, native_length(id))?;
-        self.heap.add_property_with(
-            target,
-            symbol,
-            Value::object(function),
-            ATTR_WRITABLE | ATTR_CONFIGURABLE,
-        )?;
+        self.heap
+            .add_property_with(target, symbol, Value::object(function), attributes)?;
         Ok(())
     }
 
@@ -1116,11 +1125,12 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         "toLocaleTimeString",
         Native::DateToLocaleTimeString,
     )?;
-    b.symbol_method(
+    b.symbol_method_with(
         date_proto,
         names::TO_PRIMITIVE,
         "[Symbol.toPrimitive]",
         Native::DateToPrimitive,
+        ATTR_CONFIGURABLE,
     )?;
     b.method(date_proto, "valueOf", Native::DateGetTime)?;
     b.method(date_proto, "toGMTString", Native::DateToUtcString)?;
