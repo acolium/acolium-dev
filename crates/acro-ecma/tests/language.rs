@@ -3506,6 +3506,17 @@ fn math_sum_precise_rounds_the_exact_sum_once() {
 }
 
 #[test]
+fn array_to_locale_string_calls_each_element_method() {
+    assert_eq!(
+        text(
+            "Boolean.prototype.toLocaleString = function () { return 'b'; }; [true, undefined, true].toLocaleString()"
+        ),
+        "b,,b"
+    );
+    assert_eq!(text("[1, 'x', null].toLocaleString()"), "1,x,");
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

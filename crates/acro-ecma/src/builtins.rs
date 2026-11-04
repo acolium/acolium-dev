@@ -314,9 +314,10 @@ pub(crate) enum Native {
     GlobalEncodeUriComponent,
     GlobalDecodeUri,
     GlobalDecodeUriComponent,
+    ArrayToLocaleString,
 }
 
-const ALL: [Native; 301] = [
+const ALL: [Native; 302] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -618,6 +619,7 @@ const ALL: [Native; 301] = [
     Native::GlobalEncodeUriComponent,
     Native::GlobalDecodeUri,
     Native::GlobalDecodeUriComponent,
+    Native::ArrayToLocaleString,
 ];
 
 const _: () = {
@@ -723,6 +725,7 @@ fn native_length(native: Native) -> u8 {
         | Native::IteratorSelf
         | Native::StringIterator
         | Native::RegExpStringIteratorNext
+        | Native::ArrayToLocaleString
         | Native::StringIteratorNext => 0,
         Native::StringSlice
         | Native::ObjectHasOwn
@@ -1484,6 +1487,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(array_proto, "push", Native::ArrayPush)?;
     b.method(array_proto, "pop", Native::ArrayPop)?;
     b.method(array_proto, "join", Native::ArrayJoin)?;
+    b.method(array_proto, "toLocaleString", Native::ArrayToLocaleString)?;
     b.method(array_proto, "indexOf", Native::ArrayIndexOf)?;
     b.method(array_proto, "includes", Native::ArrayIncludes)?;
     b.method(array_proto, "at", Native::ArrayAt)?;
@@ -3240,6 +3244,30 @@ fn math_sum_precise(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
         return Ok(Value::number(-0.0));
     }
     Ok(Value::number(crate::exact_sum::sum_finite(&values)))
+}
+
+/// Array.prototype.toLocaleString: each non-nullish element's own toLocaleString, joined by commas.
+fn array_to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let receiver = array_receiver(vm, this)?;
+    let length = array_index_length(vm, receiver)?;
+    let name = vm.heap.intern_str("toLocaleString")?;
+    let mut out: Vec<u16> = Vec::new();
+    for index in 0..length {
+        if index > 0 {
+            out.push(u16::from(b','));
+        }
+        let element = vm.get_by_key(receiver, Key::Index(index))?;
+        if element.is_nullish() {
+            continue;
+        }
+        let method = vm.get_named_uncached(element, name)?;
+        if !vm.is_callable(method) {
+            return Err(vm.throw_error(ErrorKind::Type, "toLocaleString is not a function"));
+        }
+        let text = vm.call_value(method, element, &[])?;
+        vm.coerce_js_string(text)?.push_units_to(&mut out);
+    }
+    vm.alloc_string_value(JsStr::from_units(&out))
 }
 
 fn array_from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
@@ -5090,6 +5118,7 @@ pub fn call_native(
         Native::RegExpSymbolMatchAll => crate::regexp_builtins::symbol_match_all(vm, this, args),
         Native::RegExpStringIteratorNext => crate::regexp_builtins::string_iterator_next(vm, this),
         Native::StringIteratorNext => string_iterator_next(vm, this),
+        Native::ArrayToLocaleString => array_to_locale_string(vm, this),
         Native::GlobalEncodeUri => crate::uri::encode(vm, args, true),
         Native::GlobalEncodeUriComponent => crate::uri::encode(vm, args, false),
         Native::GlobalDecodeUri => crate::uri::decode(vm, args, true),

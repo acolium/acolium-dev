@@ -2708,9 +2708,14 @@ test/built-ins/Array/prototype/splice/target-array-non-extensible.js
 test/built-ins/Array/prototype/splice/target-array-with-non-configurable-property.js
 test/built-ins/Array/prototype/splice/target-array-with-non-writable-property.js
 test/built-ins/Array/prototype/splice/throws-if-integer-limit-exceeded.js
+test/built-ins/Array/prototype/toLocaleString/S15.4.4.3_A1_T1.js
+test/built-ins/Array/prototype/toLocaleString/S15.4.4.3_A3_T1.js
 test/built-ins/Array/prototype/toLocaleString/length.js
 test/built-ins/Array/prototype/toLocaleString/name.js
 test/built-ins/Array/prototype/toLocaleString/not-a-constructor.js
+test/built-ins/Array/prototype/toLocaleString/primitive_this_value.js
+test/built-ins/Array/prototype/toLocaleString/primitive_this_value_getter.js
+test/built-ins/Array/prototype/toLocaleString/prop-desc.js
 test/built-ins/Array/prototype/toReversed/frozen-this-value.js
 test/built-ins/Array/prototype/toReversed/holes-not-preserved.js
 test/built-ins/Array/prototype/toReversed/ignores-species.js
@@ -5699,6 +5704,7 @@ test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-48.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-49.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-5.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-50.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-51.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-52.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-53.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-54.js
