@@ -215,6 +215,7 @@ pub(crate) enum Native {
     RegExpGetMultiline,
     RegExpGetDotAll,
     RegExpGetUnicode,
+    RegExpGetUnicodeSets,
     RegExpGetSticky,
     RegExpGetHasIndices,
     RegExpSymbolMatch,
@@ -465,7 +466,7 @@ pub(crate) enum Native {
     StringNormalize,
 }
 
-const ALL: [Native; 450] = [
+const ALL: [Native; 451] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -668,6 +669,7 @@ const ALL: [Native; 450] = [
     Native::RegExpGetMultiline,
     Native::RegExpGetDotAll,
     Native::RegExpGetUnicode,
+    Native::RegExpGetUnicodeSets,
     Native::RegExpGetSticky,
     Native::RegExpGetHasIndices,
     Native::RegExpSymbolMatch,
@@ -1149,6 +1151,7 @@ fn native_length(native: Native) -> u8 {
         | Native::RegExpGetMultiline
         | Native::RegExpGetDotAll
         | Native::RegExpGetUnicode
+        | Native::RegExpGetUnicodeSets
         | Native::RegExpGetSticky
         | Native::RegExpGetHasIndices
         | Native::ArrayIteratorNext
@@ -1798,6 +1801,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.getter(regexp_proto, "multiline", Native::RegExpGetMultiline)?;
     b.getter(regexp_proto, "dotAll", Native::RegExpGetDotAll)?;
     b.getter(regexp_proto, "unicode", Native::RegExpGetUnicode)?;
+    b.getter(regexp_proto, "unicodeSets", Native::RegExpGetUnicodeSets)?;
     b.getter(regexp_proto, "sticky", Native::RegExpGetSticky)?;
     b.getter(regexp_proto, "hasIndices", Native::RegExpGetHasIndices)?;
     b.symbol_method(
@@ -6743,6 +6747,9 @@ fn dispatch_native(
         }
         Native::RegExpGetUnicode => {
             crate::regexp_builtins::flag_getter(vm, this, FlagName::Unicode, "unicode")
+        }
+        Native::RegExpGetUnicodeSets => {
+            crate::regexp_builtins::flag_getter(vm, this, FlagName::UnicodeSets, "unicodeSets")
         }
         Native::RegExpGetSticky => {
             crate::regexp_builtins::flag_getter(vm, this, FlagName::Sticky, "sticky")

@@ -389,6 +389,7 @@ pub fn flags_getter(vm: &mut Vm, this: Value) -> VmResult<Value> {
         ('m', FlagName::Multiline),
         ('s', FlagName::DotAll),
         ('u', FlagName::Unicode),
+        ('v', FlagName::UnicodeSets),
         ('y', FlagName::Sticky),
     ] {
         if flag_of(vm, object, flag)? == Some(true) {
@@ -406,6 +407,7 @@ pub enum FlagName {
     Multiline,
     DotAll,
     Unicode,
+    UnicodeSets,
     Sticky,
     HasIndices,
 }
@@ -423,6 +425,7 @@ fn flag_of(vm: &mut Vm, object: ObjRef, flag: FlagName) -> VmResult<Option<bool>
         FlagName::Multiline => flags.multiline,
         FlagName::DotAll => flags.dot_all,
         FlagName::Unicode => flags.unicode,
+        FlagName::UnicodeSets => flags.unicode_sets,
         FlagName::Sticky => flags.sticky,
         FlagName::HasIndices => flags.has_indices,
     }))
@@ -584,7 +587,7 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
     };
     let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
     let global = compiled.flags.global;
-    let unicode = compiled.flags.unicode;
+    let unicode = compiled.flags.full_unicode();
     if global {
         set_last_index(vm, object, 0)?;
     }
@@ -666,7 +669,11 @@ pub fn symbol_match(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
         let (start, end) = captures[0].unwrap_or((0, 0));
         matched.push(string_of(vm, &input[start..end])?);
         if start == end {
-            set_last_index(vm, object, advance(&input, end, compiled.flags.unicode))?;
+            set_last_index(
+                vm,
+                object,
+                advance(&input, end, compiled.flags.full_unicode()),
+            )?;
         }
     }
     if matched.is_empty() {
@@ -705,7 +712,7 @@ pub fn symbol_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
         to_uint32(vm.coerce_number(limit_value)?)
     };
     let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
-    let unicode = compiled.flags.unicode;
+    let unicode = compiled.flags.full_unicode();
     let array = new_array(vm)?;
     if limit == 0 {
         return Ok(Value::object(array));
@@ -1010,7 +1017,7 @@ pub fn symbol_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
     if compiled.flags.global {
         bits |= ITERATOR_GLOBAL;
     }
-    if compiled.flags.unicode {
+    if compiled.flags.full_unicode() {
         bits |= ITERATOR_UNICODE;
     }
     let iterator_proto = vm.realm.regexp_string_iterator_proto;
@@ -1074,7 +1081,7 @@ pub fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
         set_last_index(
             vm,
             matcher_object,
-            advance(&input, end, compiled.flags.unicode),
+            advance(&input, end, compiled.flags.full_unicode()),
         )?;
     }
     iter_result(vm, result, false)

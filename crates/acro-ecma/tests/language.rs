@@ -4874,3 +4874,26 @@ fn unicode_property_escapes_match_the_named_code_points() {
         Completion::String("SyntaxError".into())
     );
 }
+
+#[test]
+fn v_flag_sets_and_strings_follow_the_specification() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval(r#"[
+                JSON.stringify("AaÄbcdxabc".match(/[\q{abc|d}x]/vg)),
+                JSON.stringify("AaÄbcdxabc".match(/[\p{L}&&\p{Lu}]/vg)),
+                JSON.stringify("abcdxab".match(/[\q{ab|abc}--\q{abc}]/vg)),
+                JSON.stringify("a1b2".match(/[\q{}a]/vg)),
+                (() => { try { new RegExp("[a&&&b]", "v"); return "no"; } catch (e) { return e.name; } })(),
+                (() => { try { new RegExp("a", "uv"); return "no"; } catch (e) { return e.name; } })(),
+                [/a/v.unicodeSets, /a/u.unicodeSets, /a/v.flags, /a/gv.flags, /a/u.unicode, /a/v.unicode].join(" "),
+                JSON.stringify("x𠮷y".match(/./gv)),
+            ].join("|")"#)
+            .expect("set notation and strings"),
+        Completion::String(
+            r#"["d","x","abc"]|["A","Ä"]|["ab","ab"]|["a","","","",""]|SyntaxError|SyntaxError|true false v gv true false|["x","𠮷","y"]"#
+                .into()
+        )
+    );
+}

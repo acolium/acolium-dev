@@ -14,6 +14,8 @@ pub struct Flags {
     pub multiline: bool,
     pub dot_all: bool,
     pub unicode: bool,
+    /// The `v` flag: unicode mode with set notation in classes.
+    pub unicode_sets: bool,
     pub sticky: bool,
     pub has_indices: bool,
 }
@@ -30,6 +32,7 @@ impl Flags {
                 b'm' => &mut flags.multiline,
                 b's' => &mut flags.dot_all,
                 b'u' => &mut flags.unicode,
+                b'v' => &mut flags.unicode_sets,
                 b'y' => &mut flags.sticky,
                 b'd' => &mut flags.has_indices,
                 _ => return None,
@@ -39,7 +42,16 @@ impl Flags {
             }
             *slot = true;
         }
+        if flags.unicode && flags.unicode_sets {
+            return None;
+        }
         Some(flags)
+    }
+
+    /// Whether the pattern reads code points, which `u` and `v` both do.
+    #[must_use]
+    pub fn full_unicode(&self) -> bool {
+        self.unicode || self.unicode_sets
     }
 }
 
@@ -62,6 +74,89 @@ enum SetItem {
 struct Set {
     negated: bool,
     items: Vec<SetItem>,
+}
+
+/// A class of the `v` flag: the code points it matches, and the strings of other than one code
+/// point that it matches, longest first. A negated class has no strings.
+#[derive(Clone, Debug)]
+struct ClassV {
+    chars: CharSet,
+    strings: Vec<Vec<u32>>,
+}
+
+/// A set of code points, built by the set operations of a `v` class.
+#[derive(Clone, Debug)]
+enum CharSet {
+    Items(Vec<SetItem>),
+    Union(Vec<CharSet>),
+    Intersection(Box<CharSet>, Box<CharSet>),
+    Difference(Box<CharSet>, Box<CharSet>),
+}
+
+/// The largest code point.
+const MAX_CODE_POINT: u32 = 0x10FFFF;
+
+/// The syntax characters that a `v` class takes only when escaped.
+const CLASS_SET_SYNTAX: &[char] = &['(', ')', '[', ']', '{', '}', '/', '-', '|'];
+
+/// The punctuators a `v` class reserves: none may repeat, and a repeated pair is an error.
+const CLASS_SET_DOUBLE: &[char] = &[
+    '&', '!', '#', '$', '%', '*', '+', ',', '.', ':', ';', '<', '=', '>', '?', '@', '^', '`', '~',
+];
+
+/// The reserved punctuators that an escape may stand for in a `v` class.
+const CLASS_SET_ESCAPABLE: &str = "&-!#%,:;<=>@`~";
+
+impl ClassV {
+    fn empty() -> Self {
+        Self::items(Vec::new())
+    }
+
+    fn items(items: Vec<SetItem>) -> Self {
+        Self {
+            chars: CharSet::Items(items),
+            strings: Vec::new(),
+        }
+    }
+
+    fn single(character: u32) -> Self {
+        Self::items(vec![SetItem::Range(character, character)])
+    }
+
+    fn union(self, other: Self) -> Self {
+        let mut strings = self.strings;
+        for string in other.strings {
+            if !strings.contains(&string) {
+                strings.push(string);
+            }
+        }
+        Self {
+            chars: CharSet::Union(vec![self.chars, other.chars]),
+            strings,
+        }
+    }
+
+    fn intersection(self, other: Self) -> Self {
+        Self {
+            strings: self
+                .strings
+                .into_iter()
+                .filter(|string| other.strings.contains(string))
+                .collect(),
+            chars: CharSet::Intersection(Box::new(self.chars), Box::new(other.chars)),
+        }
+    }
+
+    fn difference(self, other: Self) -> Self {
+        Self {
+            strings: self
+                .strings
+                .into_iter()
+                .filter(|string| !other.strings.contains(string))
+                .collect(),
+            chars: CharSet::Difference(Box::new(self.chars), Box::new(other.chars)),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -88,6 +183,8 @@ enum Node {
     /// A reference to a name that several groups share: the group that took part in the match is
     /// the one read.
     NamedBackRef(Vec<usize>),
+    /// A class of the `v` flag.
+    Class(Box<ClassV>),
     Seq(Vec<Node>),
     Alt(Vec<Node>),
     Repeat {
@@ -118,7 +215,7 @@ pub type Captures = Vec<Option<(usize, usize)>>;
 /// Compiles `pattern`, given as UTF-16 units, under `flags`. An error is a message such as
 /// "Unterminated group", without the pattern.
 pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
-    let chars: Vec<u32> = if flags.unicode {
+    let chars: Vec<u32> = if flags.full_unicode() {
         char::decode_utf16(pattern.iter().copied())
             .map(|result| {
                 result.map_or_else(|error| u32::from(error.unpaired_surrogate()), u32::from)
@@ -131,7 +228,8 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
     let mut parser = Parser {
         chars: &chars,
         pos: 0,
-        unicode: flags.unicode,
+        unicode: flags.full_unicode(),
+        unicode_sets: flags.unicode_sets,
         groups: 0,
         total_groups,
         names: Vec::new(),
@@ -242,6 +340,7 @@ struct Parser<'a> {
     chars: &'a [u32],
     pos: usize,
     unicode: bool,
+    unicode_sets: bool,
     groups: usize,
     total_groups: usize,
     names: Vec<NamedGroup>,
@@ -459,6 +558,7 @@ impl Parser<'_> {
         match char::from_u32(value).unwrap_or('\u{FFFD}') {
             '.' => Ok(Node::Any),
             '(' => self.group(),
+            '[' if self.unicode_sets => Ok(Node::Class(Box::new(self.class_v()?))),
             '[' => Ok(Node::Set(self.class()?)),
             '\\' => self.atom_escape(),
             '*' | '+' | '?' => Err("Nothing to repeat".to_string()),
@@ -606,6 +706,205 @@ impl Parser<'_> {
         }
         let ranges = property_ranges(&text).ok_or_else(|| "Invalid property name".to_string())?;
         Ok(SetItem::Property { ranges, negated })
+    }
+
+    /// A class of the `v` flag, whose `[` is consumed. A negated class takes the complement of its
+    /// set, which can have no strings.
+    fn class_v(&mut self) -> Result<ClassV, String> {
+        let negated = self.eat('^');
+        let mut class = self.class_v_body()?;
+        class
+            .strings
+            .sort_by_key(|string| std::cmp::Reverse(string.len()));
+        if negated {
+            if !class.strings.is_empty() {
+                return Err("Negated character class may contain strings".to_string());
+            }
+            class.chars = CharSet::Difference(
+                Box::new(CharSet::Items(vec![SetItem::Range(0, MAX_CODE_POINT)])),
+                Box::new(class.chars),
+            );
+        }
+        Ok(class)
+    }
+
+    /// The contents of a `v` class up to and including its `]`. Either a union of elements, or one
+    /// operand with `&&` or `--` operators, each with one operand after it.
+    fn class_v_body(&mut self) -> Result<ClassV, String> {
+        if self.eat(']') {
+            return Ok(ClassV::empty());
+        }
+        let (mut class, is_range) = self.class_v_element()?;
+        if self.at_pair('&', '&') || self.at_pair('-', '-') {
+            if is_range {
+                return Err("Invalid set operation in character class".to_string());
+            }
+            let intersection = self.at_pair('&', '&');
+            let (first, second) = if intersection { ('&', '&') } else { ('-', '-') };
+            while self.at_pair(first, second) {
+                self.pos += 2;
+                let (operand, _) = self.class_v_operand()?;
+                class = if intersection {
+                    class.intersection(operand)
+                } else {
+                    class.difference(operand)
+                };
+            }
+            if !self.eat(']') {
+                return Err("Invalid set operation in character class".to_string());
+            }
+            return Ok(class);
+        }
+        while !self.eat(']') {
+            if self.peek().is_none() {
+                return Err("Unterminated character class".to_string());
+            }
+            if self.at_pair('&', '&') || self.at_pair('-', '-') {
+                return Err("Invalid set operation in character class".to_string());
+            }
+            let (element, _) = self.class_v_element()?;
+            class = class.union(element);
+        }
+        Ok(class)
+    }
+
+    /// One element of a `v` class: a range of two characters, or one operand. The flag tells
+    /// which, since a range cannot be the first operand of an operator.
+    fn class_v_element(&mut self) -> Result<(ClassV, bool), String> {
+        let (class, single) = self.class_v_operand()?;
+        let Some(low) = single else {
+            return Ok((class, false));
+        };
+        if self.peek() == Some(u32::from('-')) && self.peek_at(1) != Some(u32::from('-')) {
+            self.pos += 1;
+            let (_, high) = self.class_v_operand()?;
+            let Some(high) = high else {
+                return Err("Invalid character class range".to_string());
+            };
+            if low > high {
+                return Err("Range out of order in character class".to_string());
+            }
+            return Ok((ClassV::items(vec![SetItem::Range(low, high)]), true));
+        }
+        Ok((class, false))
+    }
+
+    /// One operand of a `v` class: a nested class, an escape, or a character. A character operand
+    /// also returns its code point.
+    fn class_v_operand(&mut self) -> Result<(ClassV, Option<u32>), String> {
+        let Some(value) = self.peek() else {
+            return Err("Unterminated character class".to_string());
+        };
+        if value == u32::from('[') {
+            self.pos += 1;
+            return Ok((self.class_v()?, None));
+        }
+        if value == u32::from('\\') {
+            self.pos += 1;
+            return self.class_v_escape();
+        }
+        let character = self.class_v_character()?;
+        Ok((ClassV::single(character), Some(character)))
+    }
+
+    /// A character of a `v` class, which must not be a syntax character or repeat a reserved
+    /// punctuator.
+    fn class_v_character(&mut self) -> Result<u32, String> {
+        let Some(value) = self.next() else {
+            return Err("Unterminated character class".to_string());
+        };
+        let Some(character) = char::from_u32(value) else {
+            return Ok(value);
+        };
+        if CLASS_SET_SYNTAX.contains(&character) {
+            return Err("Invalid character in character class".to_string());
+        }
+        if CLASS_SET_DOUBLE.contains(&character) && self.peek() == Some(value) {
+            return Err("Invalid set operation in character class".to_string());
+        }
+        Ok(value)
+    }
+
+    /// An escape of a `v` class, whose backslash is consumed.
+    fn class_v_escape(&mut self) -> Result<(ClassV, Option<u32>), String> {
+        let Some(value) = self.peek() else {
+            return Err("\\ at end of pattern".to_string());
+        };
+        let character = char::from_u32(value).unwrap_or('\u{FFFD}');
+        let item = match character {
+            'd' => Some(SetItem::Digit(false)),
+            'D' => Some(SetItem::Digit(true)),
+            'w' => Some(SetItem::Word(false)),
+            'W' => Some(SetItem::Word(true)),
+            's' => Some(SetItem::Space(false)),
+            'S' => Some(SetItem::Space(true)),
+            'p' | 'P' => {
+                self.pos += 1;
+                let item = self.property(character == 'P')?;
+                return Ok((ClassV::items(vec![item]), None));
+            }
+            _ => None,
+        };
+        if let Some(item) = item {
+            self.pos += 1;
+            return Ok((ClassV::items(vec![item]), None));
+        }
+        if character == 'q' {
+            self.pos += 1;
+            return Ok((self.class_strings()?, None));
+        }
+        let code = if char::from_u32(value).is_some_and(|c| CLASS_SET_ESCAPABLE.contains(c)) {
+            self.pos += 1;
+            value
+        } else if character == 'b' {
+            self.pos += 1;
+            0x08
+        } else {
+            self.character_escape(true)?
+        };
+        Ok((ClassV::single(code), Some(code)))
+    }
+
+    /// The strings of a `\q{...}` escape, whose `q` is consumed. A string of one code point is a
+    /// character of the class.
+    fn class_strings(&mut self) -> Result<ClassV, String> {
+        if !self.eat('{') {
+            return Err("Invalid escape in character class".to_string());
+        }
+        let mut class = ClassV::empty();
+        let mut current = Vec::new();
+        loop {
+            let Some(value) = self.peek() else {
+                return Err("Unterminated character class".to_string());
+            };
+            if value == u32::from('}') || value == u32::from('|') {
+                self.pos += 1;
+                if current.len() == 1 {
+                    class = class.union(ClassV::single(current[0]));
+                } else if !class.strings.contains(&current) {
+                    class.strings.push(std::mem::take(&mut current));
+                }
+                current.clear();
+                if value == u32::from('}') {
+                    return Ok(class);
+                }
+                continue;
+            }
+            let code = if self.eat('\\') {
+                match self.class_v_escape()? {
+                    (_, Some(code)) => code,
+                    _ => return Err("Invalid escape in character class".to_string()),
+                }
+            } else {
+                self.class_v_character()?
+            };
+            current.push(code);
+        }
+    }
+
+    /// Whether the next two units are `first` and `second`.
+    fn at_pair(&self, first: char, second: char) -> bool {
+        self.peek() == Some(u32::from(first)) && self.peek_at(1) == Some(u32::from(second))
     }
 
     fn has_named_group(&self) -> bool {
@@ -884,7 +1183,7 @@ impl Matcher<'_> {
     /// The character at `pos` and the number of units it spans.
     fn read(&self, pos: usize) -> Option<(u32, usize)> {
         let first = u32::from(*self.input.get(pos)?);
-        if self.flags.unicode && (0xD800..0xDC00).contains(&first) {
+        if self.flags.full_unicode() && (0xD800..0xDC00).contains(&first) {
             if let Some(&low) = self.input.get(pos + 1) {
                 let low = u32::from(low);
                 if (0xDC00..0xE000).contains(&low) {
@@ -901,7 +1200,7 @@ impl Matcher<'_> {
             return None;
         }
         let last = u32::from(self.input[pos - 1]);
-        if self.flags.unicode && (0xDC00..0xE000).contains(&last) && pos >= 2 {
+        if self.flags.full_unicode() && (0xDC00..0xE000).contains(&last) && pos >= 2 {
             let high = u32::from(self.input[pos - 2]);
             if (0xD800..0xDC00).contains(&high) {
                 return Some(0x10000 + ((high - 0xD800) << 10) + (last - 0xDC00));
@@ -915,26 +1214,78 @@ impl Matcher<'_> {
             return true;
         }
         self.flags.ignore_case
-            && canonicalize(left, self.flags.unicode) == canonicalize(right, self.flags.unicode)
+            && canonicalize(left, self.flags.full_unicode())
+                == canonicalize(right, self.flags.full_unicode())
     }
 
     fn set_matches(&self, set: &Set, value: u32) -> bool {
-        let direct = set.items.iter().any(|item| item_matches(*item, value));
+        self.items_match(&set.items, value) != set.negated
+    }
+
+    /// Whether one of `items` matches `value`, under case folding when the flag is set.
+    fn items_match(&self, items: &[SetItem], value: u32) -> bool {
+        let direct = items.iter().any(|item| item_matches(*item, value));
         let folded = self.flags.ignore_case
             && char::from_u32(value).is_some_and(|character| {
-                let mut found = false;
-                for variant in character.to_lowercase().chain(character.to_uppercase()) {
-                    if set
-                        .items
-                        .iter()
-                        .any(|item| item_matches(*item, u32::from(variant)))
-                    {
-                        found = true;
-                    }
-                }
-                found
+                character
+                    .to_lowercase()
+                    .chain(character.to_uppercase())
+                    .any(|variant| {
+                        items
+                            .iter()
+                            .any(|item| item_matches(*item, u32::from(variant)))
+                    })
             });
-        (direct || folded) != set.negated
+        direct || folded
+    }
+
+    fn char_set_matches(&self, set: &CharSet, value: u32) -> bool {
+        match set {
+            CharSet::Items(items) => self.items_match(items, value),
+            CharSet::Union(parts) => parts.iter().any(|part| self.char_set_matches(part, value)),
+            CharSet::Intersection(left, right) => {
+                self.char_set_matches(left, value) && self.char_set_matches(right, value)
+            }
+            CharSet::Difference(left, right) => {
+                self.char_set_matches(left, value) && !self.char_set_matches(right, value)
+            }
+        }
+    }
+
+    /// Matches a `v` class at `pos`: its strings of more than one code point, longest first, then
+    /// one code point, then the empty string.
+    fn class_set_match(
+        &mut self,
+        class: &ClassV,
+        pos: usize,
+        next: &mut dyn FnMut(&mut Self, usize) -> bool,
+    ) -> bool {
+        for string in class.strings.iter().filter(|string| !string.is_empty()) {
+            if let Some(end) = self.match_code_points(string, pos) {
+                if next(self, end) {
+                    return true;
+                }
+            }
+        }
+        if let Some((value, width)) = self.read(pos) {
+            if self.char_set_matches(&class.chars, value) && next(self, pos + width) {
+                return true;
+            }
+        }
+        class.strings.iter().any(|string| string.is_empty()) && next(self, pos)
+    }
+
+    /// The end of the code points `expected` at `pos`, or `None` when they do not match there.
+    fn match_code_points(&self, expected: &[u32], pos: usize) -> Option<usize> {
+        let mut at = pos;
+        for &value in expected {
+            let (actual, width) = self.read(at)?;
+            if !self.same_char(actual, value) {
+                return None;
+            }
+            at += width;
+        }
+        Some(at)
     }
 
     /// Matches `node` at `pos`, then calls `next` with the end position. A `false` from `next`
@@ -1016,6 +1367,7 @@ impl Matcher<'_> {
             Node::NamedBackRef(indices) => self.back_reference(indices, pos, next),
             // References are resolved by `compile`.
             Node::NamedRef(_) => false,
+            Node::Class(class) => self.class_set_match(class, pos, next),
             Node::Seq(nodes) => self.sequence(nodes, pos, next),
             Node::Alt(alternatives) => {
                 for alternative in alternatives {
