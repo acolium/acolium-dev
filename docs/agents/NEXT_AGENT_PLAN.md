@@ -5,7 +5,7 @@
 - Branch: `codex/product-readiness-css-js-2026-10-23`; do not switch branches.
 - Current source head: `d8c723ef17195259e8b622b4ce542c039f034034` (`layout: honor controls and rtl grapheme boundaries`), parent `210c18868c079303697ebce52770bd90ccbd31bd`.
 - Recent reviewed commits: `4692152e` (`text-indent` percentages, accepted); `9acc88d2` (handover, accepted); `210c1886` (break-all grapheme guard; review identified control and RTL gaps); `d8c723ef` (correction, accepted). The final reviewer ran `git diff --check`, not tests.
-- Preserve the user-modified `.gitignore`, untracked `latest_code_20261030a.zip`, and untracked `reference/`. `.github/workflows/` remains absent. Do not push or create a PR without explicit authorization.
+- No existing PR association was found: `git branch -vv` shows no upstream for this branch, read-only GitHub search returned no matching PR, and this Codex chat has no attached PR. Preserve the user-modified `.gitignore`, untracked `latest_code_20261030a.zip`, and untracked `reference/`. `.github/workflows/` remains absent. Do not push or create a PR without explicit authorization.
 
 ## Completed target and finding disposition
 
