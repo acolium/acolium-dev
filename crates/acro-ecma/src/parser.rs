@@ -7,9 +7,9 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use crate::ast::{
-    BinOp, Binding, CallExpr, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, ForStmt,
-    FunctionNode, LogicOp, Name, Pattern, Pos, PropKey, RegExpLiteral, Stmt, SwitchCase,
-    SwitchStmt, TemplateLiteral, TryStmt, UnaryOp,
+    BinOp, Binding, CallExpr, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr,
+    ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode, LogicOp, Name, Pattern, Pos, PropKey,
+    RegExpLiteral, Stmt, SwitchCase, SwitchStmt, TemplateLiteral, TryStmt, UnaryOp,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, Tok, Token};
@@ -609,7 +609,7 @@ impl<'a> Parser<'a> {
                 self.consume_semicolon()?;
                 Ok(Stmt::Empty)
             }
-            Tok::Keyword(Kw::Class) => Err(self.unsupported("class declarations")),
+            Tok::Keyword(Kw::Class) => self.class_declaration(),
             Tok::Keyword(Kw::Switch) => self.switch_statement(),
             Tok::Keyword(Kw::With) => Err(self.unsupported("with statements")),
             Tok::Keyword(Kw::Import | Kw::Export) => Err(self.unsupported("modules")),
@@ -1504,7 +1504,7 @@ impl<'a> Parser<'a> {
                 Ok(Expr::This(pos))
             }
             Tok::Keyword(Kw::Function) => Ok(Expr::Function(self.function(true, false)?)),
-            Tok::Keyword(Kw::Class) => Err(self.unsupported("class expressions")),
+            Tok::Keyword(Kw::Class) => self.class_expression(),
             Tok::Keyword(Kw::Super) => Err(self.unsupported("super")),
             Tok::Keyword(Kw::Import) => Err(self.unsupported("modules")),
             Tok::Punct(P::LParen) => {
@@ -1543,6 +1543,201 @@ impl<'a> Parser<'a> {
         Ok(Expr::Array(items))
     }
 
+    /// A property name: an identifier or keyword, a string, a number, or `[expression]`.
+    fn property_key(&mut self) -> PResult<PropKey> {
+        Ok(match self.current().tok.clone() {
+            Tok::Punct(P::LBracket) => {
+                self.advance();
+                let key = self.assignment(true)?;
+                self.expect_punct(P::RBracket, "expected ']'")?;
+                PropKey::Computed(key)
+            }
+            Tok::Str(units) => {
+                self.advance();
+                match String::from_utf16(&units) {
+                    Ok(name) => PropKey::Named(Rc::from(name)),
+                    // JS property names are UTF-16 sequences, not necessarily
+                    // valid Unicode scalar strings. Preserve lone surrogates
+                    // through the existing computed-string key path.
+                    Err(_) => PropKey::Computed(Expr::Str(Rc::from(&*units))),
+                }
+            }
+            Tok::Number(value) => {
+                self.advance();
+                PropKey::Named(Rc::from(number_to_string(value)))
+            }
+            _ => PropKey::Named(self.property_name()?),
+        })
+    }
+
+    /// A class declaration, which binds its name with `let`.
+    fn class_declaration(&mut self) -> PResult<Stmt> {
+        self.advance();
+        let (name, pos) = self.identifier()?;
+        let class = self.class_tail(Some(Rc::clone(&name)))?;
+        Ok(Stmt::Decl(
+            DeclKind::Let,
+            vec![Declarator {
+                target: Binding::Name(name),
+                init: Some(Expr::Class(Box::new(class))),
+                pos,
+            }],
+        ))
+    }
+
+    /// A class expression. A name is the constructor's own binding, as for a named function.
+    fn class_expression(&mut self) -> PResult<Expr> {
+        self.advance();
+        let name = if matches!(self.current().tok, Tok::Ident(_)) {
+            Some(self.identifier()?.0)
+        } else {
+            None
+        };
+        Ok(Expr::Class(Box::new(self.class_tail(name)?)))
+    }
+
+    /// A class body after its name. Heritage and fields are not supported yet.
+    fn class_tail(&mut self, name: Option<Name>) -> PResult<ClassNode> {
+        let pos = self.pos();
+        if self.at_kw(Kw::Extends) {
+            return Err(self.unsupported("class heritage"));
+        }
+        self.expect_punct(P::LBrace, "expected '{'")?;
+        let mut members = Vec::new();
+        while !self.eat_punct(P::RBrace) {
+            if self.eat_punct(P::Semicolon) {
+                continue;
+            }
+            members.push(self.class_member()?);
+        }
+        let constructors = members
+            .iter()
+            .filter(|member| member.kind == ClassMemberKind::Constructor)
+            .count();
+        if constructors > 1 {
+            return Err(self.syntax("a class may have only one constructor"));
+        }
+        if constructors == 0 {
+            members.push(ClassMember {
+                is_static: false,
+                kind: ClassMemberKind::Constructor,
+                key: PropKey::Named(Rc::from("constructor")),
+                value: Expr::Function(Rc::new(FunctionNode {
+                    name: None,
+                    params: Vec::new(),
+                    defaults: Vec::new(),
+                    rest: None,
+                    body: Vec::new(),
+                    is_arrow: false,
+                    is_generator: false,
+                    is_async: false,
+                    self_binding: false,
+                    pos,
+                })),
+            });
+        }
+        for member in &mut members {
+            if member.kind != ClassMemberKind::Constructor {
+                continue;
+            }
+            if let Expr::Function(function) = &mut member.value {
+                // The constructor is the only function that the class name binds to.
+                if let Some(function) = Rc::get_mut(function) {
+                    function.name = name.clone();
+                    function.self_binding = name.is_some();
+                }
+            }
+        }
+        Ok(ClassNode { members })
+    }
+
+    /// One class member: a method, an accessor, or the constructor.
+    fn class_member(&mut self) -> PResult<ClassMember> {
+        let pos = self.pos();
+        let is_static = matches!(&self.current().tok, Tok::Ident(name) if &**name == "static")
+            && !matches!(
+                self.peek_tok(1),
+                Tok::Punct(P::LParen | P::Semicolon | P::RBrace)
+            );
+        if is_static {
+            self.advance();
+        }
+        if is_static && self.at_punct(P::LBrace) {
+            return Err(self.unsupported("class static blocks"));
+        }
+        let accessor = if matches!(&self.current().tok, Tok::Ident(name) if &**name == "get" || &**name == "set")
+            && !matches!(
+                self.peek_tok(1),
+                Tok::Punct(P::LParen | P::Semicolon | P::RBrace)
+            ) {
+            let setter = matches!(&self.current().tok, Tok::Ident(name) if &**name == "set");
+            self.advance();
+            Some(setter)
+        } else {
+            None
+        };
+        let is_async = matches!(&self.current().tok, Tok::Ident(name) if &**name == "async")
+            && !matches!(
+                self.peek_tok(1),
+                Tok::Punct(P::LParen | P::Semicolon | P::RBrace)
+            );
+        if is_async {
+            self.advance();
+        }
+        let generator = self.eat_punct(P::Star);
+        if is_async && generator {
+            return Err(self.unsupported("async generators"));
+        }
+        let key = self.property_key()?;
+        if !self.at_punct(P::LParen) {
+            return Err(self.unsupported("class fields"));
+        }
+        let named_constructor =
+            matches!(&key, PropKey::Named(name) if &**name == "constructor") && !is_static;
+        if named_constructor && (accessor.is_some() || is_async || generator) {
+            return Err(self.syntax("a class constructor is a plain method"));
+        }
+        let Params {
+            names,
+            defaults,
+            rest,
+            patterns,
+        } = self.parameters()?;
+        let body = with_parameter_bindings(patterns, self.function_body(generator, is_async)?);
+        let name = match &key {
+            PropKey::Named(name) => Some(Rc::clone(name)),
+            PropKey::Computed(_) => None,
+        };
+        let function = Rc::new(FunctionNode {
+            name,
+            params: names,
+            defaults,
+            rest,
+            body,
+            is_arrow: false,
+            is_generator: generator,
+            is_async,
+            self_binding: false,
+            pos,
+        });
+        let (kind, value) = if named_constructor {
+            (ClassMemberKind::Constructor, Expr::Function(function))
+        } else if let Some(setter) = accessor {
+            (
+                ClassMemberKind::Accessor,
+                Expr::Accessor { setter, function },
+            )
+        } else {
+            (ClassMemberKind::Method, Expr::Function(function))
+        };
+        Ok(ClassMember {
+            is_static,
+            kind,
+            key,
+            value,
+        })
+    }
+
     fn object_literal(&mut self) -> PResult<Expr> {
         self.advance();
         let mut properties = Vec::new();
@@ -1572,30 +1767,10 @@ impl<'a> Parser<'a> {
             if is_async && generator {
                 return Err(self.unsupported("async generators"));
             }
-            let key = match self.current().tok.clone() {
-                Tok::Punct(P::LBracket) => {
-                    self.advance();
-                    let key = self.assignment(true)?;
-                    self.expect_punct(P::RBracket, "expected ']'")?;
-                    PropKey::Computed(key)
-                }
-                Tok::Str(units) => {
-                    self.advance();
-                    match String::from_utf16(&units) {
-                        Ok(name) => PropKey::Named(Rc::from(name)),
-                        // JS property names are UTF-16 sequences, not necessarily
-                        // valid Unicode scalar strings. Preserve lone surrogates
-                        // through the existing computed-string key path.
-                        Err(_) => PropKey::Computed(Expr::Str(Rc::from(&*units))),
-                    }
-                }
-                Tok::Number(value) => {
-                    self.advance();
-                    PropKey::Named(Rc::from(number_to_string(value)))
-                }
-                Tok::Punct(P::Ellipsis) => return Err(self.unsupported("object spread")),
-                _ => PropKey::Named(self.property_name()?),
-            };
+            if self.at_punct(P::Ellipsis) {
+                return Err(self.unsupported("object spread"));
+            }
+            let key = self.property_key()?;
             if (generator || is_async) && !self.at_punct(P::LParen) {
                 return Err(self.syntax("expected '('"));
             }
@@ -1812,8 +1987,10 @@ mod tests {
     #[test]
     fn unsupported_features_are_reported_as_such() {
         parse("try {} finally {}").expect("try with finally");
+        parse("class A { constructor() {} static m() {} get g() { return 1; } }")
+            .expect("class members");
         for source in [
-            "class A {}",
+            "class A extends B {}",
             "with (a) {}",
             "f`t`",
             "for (let [a] of b) {}",

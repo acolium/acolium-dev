@@ -440,6 +440,7 @@ impl Vm {
                 is_generator: false,
                 is_async: false,
                 is_strict: false,
+                is_class_constructor: false,
             }),
             live_codes_after_collection: 0,
             code_slots_claimed: 0,
@@ -962,6 +963,16 @@ impl Vm {
         let kind = self.heap.object(object)?.kind;
         match kind {
             Kind::Closure { code, env } => {
+                if self
+                    .codes
+                    .get(code as usize)
+                    .is_some_and(|code| code.is_class_constructor)
+                {
+                    return Err(self.throw_error(
+                        ErrorKind::Type,
+                        "Class constructor cannot be invoked without 'new'",
+                    ));
+                }
                 let window = self.stack.len();
                 self.stack
                     .try_reserve(args.len() + 1)
@@ -1752,14 +1763,19 @@ impl Vm {
                     let text = tri!(self.coerce_js_string(acc));
                     acc = tri!(self.alloc_string_value(text));
                 }
-                Instr::DefineAccessor { obj, key, setter } => {
+                Instr::DefineAccessor {
+                    obj,
+                    key,
+                    setter,
+                    enumerable,
+                } => {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));
                     let target = tri!(target.as_object().ok_or(Exn::Internal("accessor target")));
                     let key_value = tri!(self.reg(base, key));
                     let key = tri!(self.property_key(key_value, true));
                     let mut desc = PropertyDescriptor {
-                        enumerable: Some(true),
+                        enumerable: Some(enumerable),
                         configurable: Some(true),
                         ..PropertyDescriptor::default()
                     };
@@ -1768,6 +1784,21 @@ impl Vm {
                     } else {
                         desc.get = Some(acc);
                     }
+                    tri!(self.define_property(target, key, desc));
+                }
+                Instr::DefineMethod { obj, key } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    let target = tri!(target.as_object().ok_or(Exn::Internal("method target")));
+                    let key_value = tri!(self.reg(base, key));
+                    let key = tri!(self.property_key(key_value, true));
+                    let desc = PropertyDescriptor {
+                        value: Some(acc),
+                        writable: Some(true),
+                        enumerable: Some(false),
+                        configurable: Some(true),
+                        ..PropertyDescriptor::default()
+                    };
                     tri!(self.define_property(target, key, desc));
                 }
                 Instr::AsyncStart => {
@@ -1921,6 +1952,17 @@ impl Vm {
                 self.call_value(target, bound_this, &args).map(Some)
             }
             Kind::Closure { code, env } => {
+                if !construct
+                    && self
+                        .codes
+                        .get(code as usize)
+                        .is_some_and(|code| code.is_class_constructor)
+                {
+                    return Err(self.throw_error(
+                        ErrorKind::Type,
+                        "Class constructor cannot be invoked without 'new'",
+                    ));
+                }
                 let mut new_object = Value::UNDEFINED;
                 if construct {
                     let is_arrow = self

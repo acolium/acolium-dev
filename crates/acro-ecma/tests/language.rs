@@ -1144,7 +1144,7 @@ fn source_errors_are_deterministic() {
         ("let = ;", SourceErrorKind::Syntax),
         ("let a; let a;", SourceErrorKind::Syntax),
         ("break;", SourceErrorKind::Syntax),
-        ("class A {}", SourceErrorKind::Unsupported),
+        ("class A extends B {}", SourceErrorKind::Unsupported),
         ("x => { yield }", SourceErrorKind::Syntax),
     ] {
         match runtime.eval(source) {
@@ -3224,6 +3224,48 @@ fn accessors_capture_the_outer_bindings_they_use() {
         ),
         "9"
     );
+}
+
+#[test]
+fn classes_without_heritage_define_their_members() {
+    assert_eq!(
+        text("class A { m() { return 1; } } String(new A().m())"),
+        "1"
+    );
+    assert_eq!(text("class A { m() { return 1; } } typeof A"), "function");
+    assert_eq!(
+        text("class A { m() { return 1; } } String(Object.keys(A.prototype).length)"),
+        "0"
+    );
+    assert_eq!(thrown("class B {} B()").0, "TypeError");
+    assert_eq!(text("class C { static s() { return 'st'; } } C.s()"), "st");
+    assert_eq!(text("class D { get g() { return 'gg'; } } new D().g"), "gg");
+    assert_eq!(
+        text("class D { get g() { return 'gg'; } } String(Object.keys(D.prototype).length)"),
+        "0"
+    );
+    assert_eq!(
+        text("class E { constructor(x) { this.x = x; } } String(new E(4).x)"),
+        "4"
+    );
+    assert_eq!(
+        text("(function () { try { G; } catch (e) { return e.name; } class G {} })()"),
+        "ReferenceError"
+    );
+    assert_eq!(text("String(new (class { m() { return 5; } })().m())"), "5");
+    assert_eq!(
+        text("class I { m() { return this; } } String(new I().m.call(undefined))"),
+        "undefined"
+    );
+    assert_eq!(
+        text("class K { ['c' + 'k']() { return 'ck'; } } new K().ck()"),
+        "ck"
+    );
+    assert_eq!(text("class L {} String(new L() instanceof L)"), "true");
+    assert!(matches!(
+        runtime().eval("switch (0) { case 1: class f {} default: var f }"),
+        Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+    ));
 }
 
 #[test]

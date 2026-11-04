@@ -207,10 +207,17 @@ pub enum Instr {
     /// Suspends an async body until the accumulator's promise settles.
     Await,
     /// Defines the accumulator function as a getter or setter of the key in `key`, on `obj`.
+    /// Class accessors are not enumerable, and object literal accessors are.
     DefineAccessor {
         obj: Reg,
         key: Reg,
         setter: bool,
+        enumerable: bool,
+    },
+    /// Defines the accumulator function as a non-enumerable method of the key in `key`, on `obj`.
+    DefineMethod {
+        obj: Reg,
+        key: Reg,
     },
     PushEnv(u16),
     PopEnv,
@@ -254,6 +261,8 @@ pub struct Code {
     pub is_async: bool,
     /// Code under a "use strict" directive, in its own body or an enclosing one.
     pub is_strict: bool,
+    /// The constructor of a class, which only `new` may call.
+    pub is_class_constructor: bool,
 }
 
 /// Compiler output before constants are materialised in the heap.
@@ -275,5 +284,6 @@ pub struct CodeTemplate {
     pub is_generator: bool,
     pub is_async: bool,
     pub is_strict: bool,
+    pub is_class_constructor: bool,
     pub globals: Vec<Atom>,
 }

@@ -7,8 +7,9 @@ use super::{
     Resolved, Source, THIS, captured_names, collect_var_names, needs_arguments_object, too_large,
 };
 use crate::ast::{
-    BinOp, Binding, DeclKind, Declarator, Expr, ForInStmt, ForInTarget, ForInit, FunctionNode,
-    LogicOp, Name, Pattern, Pos, PropKey, Stmt, SwitchStmt, TryStmt, UnaryOp,
+    BinOp, Binding, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr, ForInStmt, ForInTarget,
+    ForInit, FunctionNode, LogicOp, Name, Pattern, Pos, PropKey, Stmt, SwitchStmt, TryStmt,
+    UnaryOp,
 };
 use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg};
 use crate::error::{SourceError, SourceErrorKind};
@@ -115,11 +116,93 @@ impl Compiler<'_> {
     }
 
     fn closure(&mut self, function: &Rc<FunctionNode>) -> CResult<()> {
+        self.function_closure(function, false)
+    }
+
+    /// Emits the closure of `function`. A class constructor's template is marked, so that calling
+    /// it without `new` throws.
+    fn function_closure(
+        &mut self,
+        function: &Rc<FunctionNode>,
+        is_class_constructor: bool,
+    ) -> CResult<()> {
         let template = self.function(function)?;
+        if let Some(Some(code)) = self.templates.get_mut(template) {
+            code.is_class_constructor = is_class_constructor;
+        }
         let state = self.f();
         let child = u16::try_from(state.children.len()).map_err(|_| too_large(function.pos))?;
         state.children.push(template);
         self.emit(Instr::Closure(child));
+        Ok(())
+    }
+
+    /// A class: the constructor, then each method and accessor on the prototype, or on the
+    /// constructor itself when static. Class code is strict. The value is the constructor.
+    fn class(&mut self, class: &ClassNode) -> CResult<()> {
+        let constructor_function = class
+            .members
+            .iter()
+            .find_map(|member| match (member.kind, &member.value) {
+                (ClassMemberKind::Constructor, Expr::Function(function)) => {
+                    Some(Rc::clone(function))
+                }
+                _ => None,
+            })
+            .ok_or_else(|| syntax("class without a constructor", ORIGIN))?;
+        let mark = self.f().next_reg;
+        let outer_strict = std::mem::replace(&mut self.f().is_strict, true);
+        let constructor = self.temp(ORIGIN)?;
+        let prototype = self.temp(ORIGIN)?;
+        self.function_closure(&constructor_function, true)?;
+        self.emit(Instr::Star(constructor));
+        let prototype_units: Rc<[u16]> = "prototype".encode_utf16().collect::<Vec<u16>>().into();
+        let constant = self.string_constant(&prototype_units, ORIGIN)?;
+        self.emit(Instr::LdaConst(constant));
+        self.emit(Instr::GetKeyed(constructor));
+        self.emit(Instr::Star(prototype));
+        for member in &class.members {
+            if member.kind == ClassMemberKind::Constructor {
+                continue;
+            }
+            let target = if member.is_static {
+                constructor
+            } else {
+                prototype
+            };
+            let key_reg = self.temp(ORIGIN)?;
+            match &member.key {
+                PropKey::Named(name) => {
+                    let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                    let constant = self.string_constant(&units, ORIGIN)?;
+                    self.emit(Instr::LdaConst(constant));
+                }
+                PropKey::Computed(key) => self.expr(key)?,
+            }
+            self.emit(Instr::Star(key_reg));
+            match (member.kind, &member.value) {
+                (ClassMemberKind::Accessor, Expr::Accessor { setter, function }) => {
+                    self.expr(&Expr::Function(Rc::clone(function)))?;
+                    self.emit(Instr::DefineAccessor {
+                        obj: target,
+                        key: key_reg,
+                        setter: *setter,
+                        enumerable: false,
+                    });
+                }
+                (_, value) => {
+                    self.expr(value)?;
+                    self.emit(Instr::DefineMethod {
+                        obj: target,
+                        key: key_reg,
+                    });
+                }
+            }
+            self.release(key_reg);
+        }
+        self.emit(Instr::Ldar(constructor));
+        self.f().is_strict = outer_strict;
+        self.release(mark);
         Ok(())
     }
 
@@ -1107,6 +1190,7 @@ impl Compiler<'_> {
                             obj: object,
                             key: key_reg,
                             setter: *setter,
+                            enumerable: true,
                         });
                         self.release(key_reg);
                         continue;
@@ -1139,6 +1223,7 @@ impl Compiler<'_> {
                 self.release(object);
             }
             Expr::Function(function) => self.closure(function)?,
+            Expr::Class(class) => self.class(class)?,
             Expr::Unary(op, operand) => self.unary(*op, operand)?,
             Expr::Update {
                 increment,

@@ -62,6 +62,29 @@ pub enum PropKey {
     Computed(Expr),
 }
 
+/// A class body, in source order. Its constructor is one of the members, so every walker over
+/// the members also visits the constructor's body.
+#[derive(Debug)]
+pub struct ClassNode {
+    pub members: Vec<ClassMember>,
+}
+
+#[derive(Debug)]
+pub struct ClassMember {
+    pub is_static: bool,
+    pub kind: ClassMemberKind,
+    pub key: PropKey,
+    /// `Expr::Function` for the constructor and for methods, `Expr::Accessor` for accessors.
+    pub value: Expr,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClassMemberKind {
+    Constructor,
+    Method,
+    Accessor,
+}
+
 /// The pattern and flags of a regular expression literal, as written.
 #[derive(Debug)]
 pub struct TemplateLiteral {
@@ -102,6 +125,7 @@ pub enum Expr {
     /// An elision in an array literal, which creates a hole rather than an element.
     Hole,
     Object(Vec<(PropKey, Expr)>),
+    Class(Box<ClassNode>),
     Function(Rc<FunctionNode>),
     Unary(UnaryOp, Box<Expr>),
     Update {
@@ -150,6 +174,14 @@ impl Expr {
                         out.push(key);
                     }
                     out.push(value);
+                }
+            }
+            Self::Class(class) => {
+                for member in &class.members {
+                    if let PropKey::Computed(key) = &member.key {
+                        out.push(key);
+                    }
+                    out.push(&member.value);
                 }
             }
             Self::Unary(_, operand) => out.push(operand),
@@ -230,6 +262,14 @@ impl Expr {
                         take(key);
                     }
                     take(value);
+                }
+            }
+            Self::Class(class) => {
+                for member in class.members.iter_mut() {
+                    if let PropKey::Computed(key) = &mut member.key {
+                        take(key);
+                    }
+                    take(&mut member.value);
                 }
             }
             Self::Unary(_, operand) => take(operand),
