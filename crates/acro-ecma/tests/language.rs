@@ -2846,6 +2846,21 @@ fn default_and_rest_parameters() {
 }
 
 #[test]
+fn indirect_eval_runs_scripts_in_the_global_scope() {
+    assert_eq!(
+        text(
+            "var x = 5; [eval('x * 2'), eval(5), typeof eval, (0, eval)('1 + 2'), eval('var zz = 3') === undefined, zz].join(' ')"
+        ),
+        "10 5 function 3 true 3"
+    );
+    assert_eq!(
+        text("String([11].every(function () { return this === eval; }, eval))"),
+        "true"
+    );
+    assert_eq!(thrown("eval('+')").0, "SyntaxError");
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

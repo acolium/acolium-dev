@@ -38,7 +38,7 @@ use bytecode::{Code, Constant};
 use heap::{Heap, Kind};
 use string::number_to_string;
 use value::Value;
-use vm::{Exn, Vm, VmLimits};
+use vm::{ErrorKind, Exn, Vm, VmLimits, VmResult};
 
 /// Execution and memory limits for one runtime.
 ///
@@ -176,7 +176,7 @@ impl Runtime {
             // No script is running between evaluations, so this is a safe collection point.
             self.collect_garbage();
         }
-        let script = self.register(templates).map_err(Self::map_fault)?;
+        let script = register(&mut self.vm, templates).map_err(Self::map_fault)?;
         let result = self.vm.run_script(script).and_then(|value| {
             self.vm.run_jobs()?;
             Ok(value)
@@ -208,84 +208,6 @@ impl Runtime {
             heap::Fault::OutOfMemory | heap::Fault::StringTooLong => EvalError::OutOfMemory,
             heap::Fault::Internal(message) => EvalError::Internal(message),
         }
-    }
-
-    /// Installs compiled templates, returning the runtime index of the script code. Slots freed
-    /// by the collector are reused, so template indices are mapped through `slots`.
-    fn register(&mut self, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, heap::Fault> {
-        let global = self.vm.realm.global;
-        for template in &templates {
-            for &atom in &template.globals {
-                if self.vm.heap.get_own(global, atom)?.is_none() {
-                    // A script-level declaration is not configurable, so `delete` cannot remove it.
-                    self.vm.heap.add_property_with(
-                        global,
-                        atom,
-                        Value::UNDEFINED,
-                        heap::ATTR_WRITABLE | heap::ATTR_ENUMERABLE,
-                    )?;
-                }
-            }
-        }
-        let mut slots = Vec::with_capacity(templates.len());
-        for _ in 0..templates.len() {
-            match self.vm.claim_code_slot() {
-                Ok(slot) => slots.push(slot),
-                Err(fault) => {
-                    self.vm.release_code_slots(&slots);
-                    return Err(fault);
-                }
-            }
-        }
-        let script = slots
-            .first()
-            .copied()
-            .ok_or(heap::Fault::Internal("empty script"))?;
-        for (template, &slot) in templates.into_iter().zip(&slots) {
-            let mut constants = Vec::with_capacity(template.constants.len());
-            for constant in template.constants {
-                constants.push(match constant {
-                    Constant::Number(number) => Value::number(number),
-                    Constant::String(string) => match self.vm.heap.alloc_string(string) {
-                        Ok(handle) => Value::string(handle),
-                        Err(fault) => {
-                            // No collection runs during registration, so nothing else can
-                            // have claimed or freed these slots meanwhile.
-                            self.vm.release_code_slots(&slots);
-                            return Err(fault);
-                        }
-                    },
-                });
-            }
-            let children = template
-                .children
-                .iter()
-                .map(|&child| slots.get(child).copied().unwrap_or(u32::MAX))
-                .collect();
-            let installed = self.vm.install_code(
-                slot,
-                Code {
-                    instrs: template.instrs.into(),
-                    names: template.names.into(),
-                    children,
-                    handlers: template.handlers.into(),
-                    frame_size: template.frame_size,
-                    param_count: template.param_count,
-                    arguments_reg: template.arguments_reg,
-                    rest_reg: template.rest_reg,
-                    is_arrow: template.is_arrow,
-                    is_generator: template.is_generator,
-                    is_async: template.is_async,
-                },
-                constants.into(),
-                usize::from(template.ic_count),
-            );
-            if let Err(fault) = installed {
-                self.vm.release_code_slots(&slots);
-                return Err(fault);
-            }
-        }
-        Ok(script)
     }
 
     fn completion(&mut self, value: Value) -> Completion {
@@ -355,4 +277,109 @@ impl Completion {
             Self::Function => "[function]".into(),
         }
     }
+}
+
+/// Installs compiled templates, returning the runtime index of the script code. Slots freed
+/// by the collector are reused, so template indices are mapped through `slots`.
+fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, heap::Fault> {
+    let global = vm.realm.global;
+    for template in &templates {
+        for &atom in &template.globals {
+            if vm.heap.get_own(global, atom)?.is_none() {
+                // A script-level declaration is not configurable, so `delete` cannot remove it.
+                vm.heap.add_property_with(
+                    global,
+                    atom,
+                    Value::UNDEFINED,
+                    heap::ATTR_WRITABLE | heap::ATTR_ENUMERABLE,
+                )?;
+            }
+        }
+    }
+    let mut slots = Vec::with_capacity(templates.len());
+    for _ in 0..templates.len() {
+        match vm.claim_code_slot() {
+            Ok(slot) => slots.push(slot),
+            Err(fault) => {
+                vm.release_code_slots(&slots);
+                return Err(fault);
+            }
+        }
+    }
+    let script = slots
+        .first()
+        .copied()
+        .ok_or(heap::Fault::Internal("empty script"))?;
+    for (template, &slot) in templates.into_iter().zip(&slots) {
+        let mut constants = Vec::with_capacity(template.constants.len());
+        for constant in template.constants {
+            constants.push(match constant {
+                Constant::Number(number) => Value::number(number),
+                Constant::String(string) => match vm.heap.alloc_string(string) {
+                    Ok(handle) => Value::string(handle),
+                    Err(fault) => {
+                        // No collection runs during registration, so nothing else can
+                        // have claimed or freed these slots meanwhile.
+                        vm.release_code_slots(&slots);
+                        return Err(fault);
+                    }
+                },
+            });
+        }
+        let children = template
+            .children
+            .iter()
+            .map(|&child| slots.get(child).copied().unwrap_or(u32::MAX))
+            .collect();
+        let installed = vm.install_code(
+            slot,
+            Code {
+                instrs: template.instrs.into(),
+                names: template.names.into(),
+                children,
+                handlers: template.handlers.into(),
+                frame_size: template.frame_size,
+                param_count: template.param_count,
+                arguments_reg: template.arguments_reg,
+                rest_reg: template.rest_reg,
+                is_arrow: template.is_arrow,
+                is_generator: template.is_generator,
+                is_async: template.is_async,
+            },
+            constants.into(),
+            usize::from(template.ic_count),
+        );
+        if let Err(fault) = installed {
+            vm.release_code_slots(&slots);
+            return Err(fault);
+        }
+    }
+    Ok(script)
+}
+
+/// Indirect `eval`: parses, compiles and runs `source` as a script in the global scope.
+pub(crate) fn indirect_eval(vm: &mut Vm, source: &str) -> VmResult<Value> {
+    let body = match parser::Parser::new(source).parse_script() {
+        Ok(body) => body,
+        Err(error) => return Err(vm.throw_error(ErrorKind::Syntax, error.message)),
+    };
+    let available = vm.heap.available_bytes();
+    let cancellation = vm.cancellation();
+    let templates =
+        match compiler::compile_script(&body, &mut vm.heap.atoms, available, cancellation) {
+            Ok(templates) => templates,
+            Err(compiler::CompileError::Source(error)) => {
+                return Err(vm.throw_error(ErrorKind::Syntax, error.message));
+            }
+            Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OutOfMemory),
+            Err(compiler::CompileError::Interrupted(reason)) => {
+                return Err(Exn::Interrupted(reason));
+            }
+        };
+    drop(body);
+    let script = register(vm, templates).map_err(|fault| match fault {
+        heap::Fault::OutOfMemory | heap::Fault::StringTooLong => Exn::OutOfMemory,
+        heap::Fault::Internal(message) => Exn::Internal(message),
+    })?;
+    vm.run_script(script)
 }

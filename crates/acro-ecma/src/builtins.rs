@@ -65,6 +65,7 @@ pub(crate) enum Native {
     GlobalParseInt,
     GlobalParseFloat,
     GlobalIsNaN,
+    GlobalEval,
     StringFromCharCode,
     StringFromCodePoint,
     StringRaw,
@@ -302,7 +303,7 @@ pub(crate) enum Native {
     PromiseAllSettledRejected,
 }
 
-const ALL: [Native; 287] = [
+const ALL: [Native; 288] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -355,6 +356,7 @@ const ALL: [Native; 287] = [
     Native::GlobalParseInt,
     Native::GlobalParseFloat,
     Native::GlobalIsNaN,
+    Native::GlobalEval,
     Native::StringFromCharCode,
     Native::StringFromCodePoint,
     Native::StringRaw,
@@ -781,6 +783,7 @@ fn native_length(native: Native) -> u8 {
         | Native::GlobalIsFinite
         | Native::GlobalParseFloat
         | Native::GlobalIsNaN
+        | Native::GlobalEval
         | Native::StringFromCharCode
         | Native::StringFromCodePoint
         | Native::StringRaw
@@ -1557,6 +1560,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(global, "isNaN", Native::IsNaN)?;
     b.method(global, "isFinite", Native::GlobalIsFinite)?;
     b.method(global, "isNaN", Native::GlobalIsNaN)?;
+    b.method(global, "eval", Native::GlobalEval)?;
     let parse_int = b.method(global, "parseInt", Native::GlobalParseInt)?;
     let parse_float = b.method(global, "parseFloat", Native::GlobalParseFloat)?;
     b.define(number_ctor, "parseInt", Value::object(parse_int))?;
@@ -4512,6 +4516,14 @@ pub fn call_native(
         Native::IsNaN => Ok(Value::bool(number_arg(vm, args, 0)?.is_nan())),
         Native::GlobalIsFinite => Ok(Value::bool(number_arg(vm, args, 0)?.is_finite())),
         Native::GlobalIsNaN => Ok(Value::bool(number_arg(vm, args, 0)?.is_nan())),
+        Native::GlobalEval => {
+            let source = arg(args, 0);
+            if source.as_string().is_none() {
+                return Ok(source);
+            }
+            let text = vm.coerce_js_string(source)?;
+            crate::indirect_eval(vm, &text.to_rust_string())
+        }
         Native::GlobalParseInt => parse_int(vm, args),
         Native::GlobalParseFloat => parse_float(vm, args),
         Native::BooleanCtor => {
