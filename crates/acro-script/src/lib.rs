@@ -3171,6 +3171,59 @@ mod tests {
     }
 
     #[test]
+    fn array_from_async_sync_value_rejection_does_not_await_iterator_close() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+
+        assert_eq!(
+            runtime.evaluate(
+                r#"(() => {
+                    const calls = [];
+                    const rejection = {};
+                    const source = {
+                        [Symbol.iterator]() {
+                            calls.push('open');
+                            return {
+                                next() {
+                                    calls.push('next');
+                                    return { value: Promise.reject(rejection), done: false };
+                                },
+                                return() {
+                                    calls.push('return');
+                                    return new Promise(() => {});
+                                },
+                            };
+                        },
+                    };
+
+                    globalThis.__acroliumFromAsyncSyncValueRejection = 'pending';
+                    Array.fromAsync(source).then(
+                        () => { globalThis.__acroliumFromAsyncSyncValueRejection = 'resolved'; },
+                        error => {
+                            globalThis.__acroliumFromAsyncSyncValueRejection = [
+                                error === rejection,
+                                calls.join(','),
+                            ].join('|');
+                        },
+                    );
+                    return 1;
+                })()"#
+            ),
+            Ok(ScriptValue::Number(1.0))
+        );
+
+        let jobs = runtime
+            .pump_jobs(MAX_JOBS_PER_PUMP)
+            .expect("sync yielded-value rejection settles without awaiting iterator close");
+        assert!(jobs.jobs_attempted > 0);
+        assert!(!jobs.has_pending_jobs);
+        assert_eq!(jobs.stop_reason, JobPumpStopReason::QueueEmpty);
+        assert_eq!(
+            runtime.evaluate("globalThis.__acroliumFromAsyncSyncValueRejection"),
+            Ok(ScriptValue::String("true|open,next,return".into()))
+        );
+    }
+
+    #[test]
     fn runs_es2026_set_composition_methods_through_the_runtime_api() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
 

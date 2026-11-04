@@ -12,6 +12,14 @@
             }
             throw error
         }
+        function closeSyncOnAbrupt(iter, error) {
+            try {
+                let returnMethod = iter.return
+                if (returnMethod != null) call(iter, returnMethod)
+            } catch (_) {
+            }
+            throw error
+        }
         if (method == null) sync = true, method = arrayLike[Symbol·iterator]
         if (method == null) {
             let {length} = arrayLike
@@ -33,7 +41,7 @@
                     try {
                         value = await value
                     } catch (error) {
-                        await closeOnAbrupt(iter, error)
+                        closeSyncOnAbrupt(iter, error)
                     }
                 }
                 if (mapFn) {
