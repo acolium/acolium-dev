@@ -880,8 +880,13 @@ impl<'a> Parser<'a> {
                 Some(ForInit::Decl(kind, declarators))
             }
             _ => {
-                let expr = self.expression(false)?;
+                let mut expr = self.expression(false)?;
                 if self.at_kw(Kw::In) {
+                    if matches!(expr, Expr::Array(_) | Expr::Object(_)) {
+                        let pattern = self.assignment_pattern(&mut expr)?;
+                        self.advance();
+                        return self.for_in_rest(ForInTarget::Destructure(pattern), false);
+                    }
                     if !is_assignment_target(&expr) {
                         return Err(self.invalid_target(&expr, "invalid for-in target"));
                     }
@@ -889,6 +894,11 @@ impl<'a> Parser<'a> {
                     return self.for_in_rest(ForInTarget::Target(expr), false);
                 }
                 if self.at(&Tok::Ident("of".into())) {
+                    if matches!(expr, Expr::Array(_) | Expr::Object(_)) {
+                        let pattern = self.assignment_pattern(&mut expr)?;
+                        self.advance();
+                        return self.for_in_rest(ForInTarget::Destructure(pattern), true);
+                    }
                     if !is_assignment_target(&expr) {
                         return Err(self.invalid_target(&expr, "invalid for-of target"));
                     }

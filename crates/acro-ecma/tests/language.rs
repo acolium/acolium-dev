@@ -5294,3 +5294,25 @@ fn for_await_steps_async_and_sync_iterables() {
         Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
     ));
 }
+
+#[test]
+fn for_loops_assign_through_destructuring_targets() {
+    assert_eq!(
+        text(
+            "var log = []; var a, b; for ([a, b] of [[1, 2], [3, 4]]) log.push(a + b); log.join()"
+        ),
+        "3,7"
+    );
+    assert_eq!(
+        text("var log = []; var x; for ({ x } of [{ x: 5 }]) log.push(x); log.join()"),
+        "5"
+    );
+    assert_eq!(
+        text("var o = {}; for ([o.p, o['q']] of [[1, 2]]) ; o.p + o.q"),
+        "3"
+    );
+    assert_eq!(
+        text("var k; var out = []; for ([k] in { ab: 1 }) out.push(k); out.join()"),
+        "a"
+    );
+}

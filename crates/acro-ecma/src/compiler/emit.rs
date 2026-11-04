@@ -1199,6 +1199,7 @@ impl Compiler<'_> {
         match target {
             ForInTarget::Decl(_, name, pos) => self.store_name(name, *pos, true)?,
             ForInTarget::Pattern(_, pattern) => self.bind_pattern(pattern, ORIGIN)?,
+            ForInTarget::Destructure(pattern) => self.bind_pattern_mode(pattern, ORIGIN, false)?,
             ForInTarget::Target(Expr::Ident(name, pos)) => self.store_name(name, *pos, false)?,
             ForInTarget::Target(Expr::Member(object, name)) => {
                 let mark = self.f().next_reg;

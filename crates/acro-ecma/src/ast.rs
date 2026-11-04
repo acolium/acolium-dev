@@ -649,6 +649,9 @@ pub enum ForInTarget {
     Target(Expr),
     /// A destructuring pattern, bound from each key or value.
     Pattern(DeclKind, Pattern),
+    /// A destructuring assignment pattern, such as `[a, b]` in `for ([a, b] of list)`, assigned
+    /// with each key or value.
+    Destructure(Pattern),
 }
 
 /// The rare large statements are boxed so they do not widen every `Stmt`.

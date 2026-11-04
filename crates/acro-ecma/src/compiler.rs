@@ -293,6 +293,19 @@ impl FreeNames<'_> {
                         self.expr(target);
                         Vec::new()
                     }
+                    ForInTarget::Destructure(pattern) => {
+                        let mut names = Vec::new();
+                        pattern.bound_names(&mut names);
+                        for (name, _) in &names {
+                            self.reference(name);
+                        }
+                        let mut inner = Vec::new();
+                        pattern.expressions(&mut inner);
+                        for expr in inner {
+                            self.expr(expr);
+                        }
+                        Vec::new()
+                    }
                 };
                 self.scopes.push(names);
                 self.stmt(&node.body);
@@ -557,6 +570,18 @@ fn captured_names(
                     self.expr(&node.object);
                     if let ForInTarget::Target(target) = &node.target {
                         self.expr(target);
+                    }
+                    if let ForInTarget::Destructure(pattern) = &node.target {
+                        let mut names = Vec::new();
+                        pattern.bound_names(&mut names);
+                        for (name, _) in names {
+                            self.out.insert(name);
+                        }
+                        let mut inner = Vec::new();
+                        pattern.expressions(&mut inner);
+                        for expr in inner {
+                            self.expr(expr);
+                        }
                     }
                     if let ForInTarget::Pattern(_, pattern) = &node.target {
                         let mut inner = Vec::new();
