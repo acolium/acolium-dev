@@ -7269,10 +7269,13 @@ test/built-ins/String/prototype/match/cstm-matcher-on-bigint-primitive.js
 test/built-ins/String/prototype/match/cstm-matcher-on-boolean-primitive.js
 test/built-ins/String/prototype/match/cstm-matcher-on-number-primitive.js
 test/built-ins/String/prototype/match/cstm-matcher-on-string-primitive.js
+test/built-ins/String/prototype/match/duplicate-named-groups-properties.js
+test/built-ins/String/prototype/match/duplicate-named-indices-groups-properties.js
 test/built-ins/String/prototype/match/invoke-builtin-match.js
 test/built-ins/String/prototype/match/length.js
 test/built-ins/String/prototype/match/name.js
 test/built-ins/String/prototype/match/not-a-constructor.js
+test/built-ins/String/prototype/match/regexp-prototype-match-v-u-flag.js
 test/built-ins/String/prototype/match/this-val-bool.js
 test/built-ins/String/prototype/match/this-val-obj.js
 test/built-ins/String/prototype/match/this-value-not-obj-coercible.js
@@ -7298,6 +7301,7 @@ test/built-ins/String/prototype/matchAll/regexp-prototype-get-matchAll-throws.js
 test/built-ins/String/prototype/matchAll/regexp-prototype-has-no-matchAll.js
 test/built-ins/String/prototype/matchAll/regexp-prototype-matchAll-invocation.js
 test/built-ins/String/prototype/matchAll/regexp-prototype-matchAll-throws.js
+test/built-ins/String/prototype/matchAll/regexp-prototype-matchAll-v-u-flag.js
 test/built-ins/String/prototype/matchAll/this-val-non-obj-coercible.js
 test/built-ins/String/prototype/matchAll/toString-this-val.js
 test/built-ins/String/prototype/normalize/form-is-not-valid-throws.js
@@ -7405,6 +7409,7 @@ test/built-ins/String/prototype/replace/length.js
 test/built-ins/String/prototype/replace/name.js
 test/built-ins/String/prototype/replace/not-a-constructor.js
 test/built-ins/String/prototype/replace/regexp-capture-by-index.js
+test/built-ins/String/prototype/replace/regexp-prototype-replace-v-u-flag.js
 test/built-ins/String/prototype/replace/replaceValue-evaluation-order-regexp-object.js
 test/built-ins/String/prototype/replace/replaceValue-evaluation-order.js
 test/built-ins/String/prototype/replace/this-value-not-obj-coercible.js
@@ -7495,6 +7500,8 @@ test/built-ins/String/prototype/search/invoke-builtin-search-searcher-undef.js
 test/built-ins/String/prototype/search/invoke-builtin-search.js
 test/built-ins/String/prototype/search/name.js
 test/built-ins/String/prototype/search/not-a-constructor.js
+test/built-ins/String/prototype/search/regexp-prototype-search-v-flag.js
+test/built-ins/String/prototype/search/regexp-prototype-search-v-u-flag.js
 test/built-ins/String/prototype/search/this-value-not-obj-coercible.js
 test/built-ins/String/prototype/slice/S15.5.4.13_A10.js
 test/built-ins/String/prototype/slice/S15.5.4.13_A11.js
