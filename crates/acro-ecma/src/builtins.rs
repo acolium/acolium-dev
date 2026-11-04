@@ -294,9 +294,15 @@ pub(crate) enum Native {
     PromiseThrower,
     AsyncFulfilled,
     AsyncRejected,
+    PromiseAll,
+    PromiseRace,
+    PromiseAllSettled,
+    PromiseAllElement,
+    PromiseAllSettledFulfilled,
+    PromiseAllSettledRejected,
 }
 
-const ALL: [Native; 281] = [
+const ALL: [Native; 287] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -578,6 +584,12 @@ const ALL: [Native; 281] = [
     Native::PromiseThrower,
     Native::AsyncFulfilled,
     Native::AsyncRejected,
+    Native::PromiseAll,
+    Native::PromiseRace,
+    Native::PromiseAllSettled,
+    Native::PromiseAllElement,
+    Native::PromiseAllSettledFulfilled,
+    Native::PromiseAllSettledRejected,
 ];
 
 const _: () = {
@@ -869,6 +881,12 @@ fn native_length(native: Native) -> u8 {
         | Native::PromiseThrower
         | Native::AsyncFulfilled
         | Native::AsyncRejected
+        | Native::PromiseAll
+        | Native::PromiseRace
+        | Native::PromiseAllSettled
+        | Native::PromiseAllElement
+        | Native::PromiseAllSettledFulfilled
+        | Native::PromiseAllSettledRejected
         | Native::StringSearch => 1,
     }
 }
@@ -1142,6 +1160,9 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let promise_ctor = b.constructor(global, "Promise", Native::PromiseCtor, promise_proto)?;
     b.method(promise_ctor, "resolve", Native::PromiseResolve)?;
     b.method(promise_ctor, "reject", Native::PromiseReject)?;
+    b.method(promise_ctor, "all", Native::PromiseAll)?;
+    b.method(promise_ctor, "race", Native::PromiseRace)?;
+    b.method(promise_ctor, "allSettled", Native::PromiseAllSettled)?;
     b.method(promise_proto, "then", Native::PromiseThen)?;
     b.method(promise_proto, "catch", Native::PromiseCatch)?;
     b.method(promise_proto, "finally", Native::PromiseFinally)?;
@@ -4791,6 +4812,24 @@ pub fn call_native(
         Native::PromiseFinallyCatch => crate::promise::finally_then(vm, args, true),
         Native::PromiseValueThunk => Ok(arg(args, 0)),
         Native::PromiseThrower => Err(vm.throw_value(arg(args, 0))),
+        Native::PromiseAll => {
+            crate::promise::combinator(vm, this, args, crate::promise::Combinator::All)
+        }
+        Native::PromiseRace => {
+            crate::promise::combinator(vm, this, args, crate::promise::Combinator::Race)
+        }
+        Native::PromiseAllSettled => {
+            crate::promise::combinator(vm, this, args, crate::promise::Combinator::AllSettled)
+        }
+        Native::PromiseAllElement => {
+            crate::promise::element(vm, args, crate::promise::Element::All)
+        }
+        Native::PromiseAllSettledFulfilled => {
+            crate::promise::element(vm, args, crate::promise::Element::Fulfilled)
+        }
+        Native::PromiseAllSettledRejected => {
+            crate::promise::element(vm, args, crate::promise::Element::Rejected)
+        }
         Native::AsyncFulfilled => crate::generator::async_resumed(vm, args, false),
         Native::AsyncRejected => crate::generator::async_resumed(vm, args, true),
         Native::GeneratorNext => {

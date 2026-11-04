@@ -792,7 +792,7 @@ fn array_join_handles_cycles_and_coercion_order() {
 
 #[test]
 fn array_join_bounds_temporary_output_to_the_heap_limit() {
-    let limit = 128 * 1024;
+    let limit = 192 * 1024;
     let mut runtime = Runtime::new(Limits {
         heap_bytes: limit,
         ..Limits::default()
@@ -2756,6 +2756,27 @@ fn array_index_accessors_grow_length_and_primitives_read_no_symbols() {
         runtime().eval("switch (0) { case 1: let g; case 2: let g; }"),
         Err(EvalError::Source(_))
     ));
+}
+
+#[test]
+fn promise_combinators_settle_in_node_order() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            "var log = []; \
+             Promise.all([1, Promise.resolve(2), 3]).then(function (v) { log.push('all ' + v.join(',')); }); \
+             Promise.race([new Promise(function () {}), Promise.resolve('first')]).then(function (v) { log.push('race ' + v); }); \
+             Promise.allSettled([Promise.resolve(1), Promise.reject('no')]).then(function (v) { log.push('settled ' + v.map(function (x) { return x.status + ':' + (x.value !== undefined ? x.value : x.reason); }).join(',')); }); \
+             Promise.all([]).then(function (v) { log.push('empty ' + v.length); }); \
+             Promise.all([Promise.reject('bad'), 1]).catch(function (e) { log.push('rej ' + e); });",
+        )
+        .expect("schedule");
+    assert_eq!(
+        runtime.eval("log.join(' | ')").expect("read"),
+        Completion::String(
+            "empty 0 | all 1,2,3 | race first | settled fulfilled:1,rejected:no | rej bad".into()
+        )
+    );
 }
 
 #[test]

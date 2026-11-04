@@ -2,7 +2,8 @@
 //! its reactions in two private arrays; settling it queues one job per reaction.
 
 use crate::builtins::{Native, arg, new_array, store_element};
-use crate::heap::{ATTR_WRITABLE, Atom, Heap, Kind, names};
+use crate::heap::{ATTR_DEFAULT, ATTR_WRITABLE, Atom, Heap, Kind, names};
+use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
@@ -421,4 +422,150 @@ pub(crate) fn resolving_function(
         vm.resolve_promise(promise, arg(args, 1))?;
     }
     Ok(Value::UNDEFINED)
+}
+
+/// The combinators that iterate their argument: `all`, `race` and `allSettled`.
+#[derive(Clone, Copy)]
+pub(crate) enum Combinator {
+    All,
+    Race,
+    AllSettled,
+}
+
+/// The per-element handlers of `all` and `allSettled`.
+#[derive(Clone, Copy)]
+pub(crate) enum Element {
+    All,
+    Fulfilled,
+    Rejected,
+}
+
+/// Promise.all, Promise.race and Promise.allSettled. Each element is passed through `this.resolve`
+/// and then subscribed to. An abrupt step rejects the result promise.
+pub(crate) fn combinator(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    kind: Combinator,
+) -> VmResult<Value> {
+    let promise = vm.new_promise(vm.realm.promise_proto)?;
+    let (resolve, reject) = vm.resolving_functions(promise)?;
+    if let Err(error) = combinator_steps(vm, this, arg(args, 0), kind, resolve, reject) {
+        let reason = vm.thrown_value(error)?;
+        vm.call_value(reject, Value::UNDEFINED, &[reason])?;
+    }
+    Ok(Value::object(promise))
+}
+
+fn combinator_steps(
+    vm: &mut Vm,
+    this: Value,
+    iterable: Value,
+    kind: Combinator,
+    resolve: Value,
+    reject: Value,
+) -> VmResult<()> {
+    let resolve_name = vm.heap.intern_str("resolve")?;
+    let promise_resolve = vm.get_named_uncached(this, resolve_name)?;
+    if !vm.is_callable(promise_resolve) {
+        return Err(vm.throw_error(ErrorKind::Type, "Promise resolve is not a function"));
+    }
+    let iterator = vm.get_iterator(iterable)?;
+    let values = new_array(vm)?;
+    // The count of elements still pending, plus one until iteration ends.
+    let remaining = new_array(vm)?;
+    store_element(vm, remaining, 0, Value::number(1.0))?;
+    let then_name = vm.heap.intern_str("then")?;
+    let mut index: u32 = 0;
+    while let Some(value) = vm.iterator_step(iterator)? {
+        if !matches!(kind, Combinator::Race) {
+            store_element(vm, values, index, Value::UNDEFINED)?;
+        }
+        let next = vm.call_value(promise_resolve, this, &[value])?;
+        let flag = new_array(vm)?;
+        store_element(vm, flag, 0, Value::FALSE)?;
+        let state = [
+            Value::object(values),
+            Value::number(f64::from(index)),
+            Value::object(remaining),
+            Value::object(flag),
+            resolve,
+        ];
+        let (on_fulfilled, on_rejected) = match kind {
+            Combinator::Race => (resolve, reject),
+            Combinator::All => {
+                count_pending(vm, remaining, 1.0)?;
+                (
+                    vm.bound_native(Native::PromiseAllElement, Value::UNDEFINED, &state)?,
+                    reject,
+                )
+            }
+            Combinator::AllSettled => {
+                count_pending(vm, remaining, 1.0)?;
+                (
+                    vm.bound_native(Native::PromiseAllSettledFulfilled, Value::UNDEFINED, &state)?,
+                    vm.bound_native(Native::PromiseAllSettledRejected, Value::UNDEFINED, &state)?,
+                )
+            }
+        };
+        let then = vm.get_named_uncached(next, then_name)?;
+        vm.call_value(then, next, &[on_fulfilled, on_rejected])?;
+        index += 1;
+    }
+    if !matches!(kind, Combinator::Race) && count_pending(vm, remaining, -1.0)? == 0.0 {
+        vm.call_value(resolve, Value::UNDEFINED, &[Value::object(values)])?;
+    }
+    Ok(())
+}
+
+/// Adds `delta` to the pending count in `remaining`, and returns the new count.
+fn count_pending(vm: &mut Vm, remaining: ObjRef, delta: f64) -> VmResult<f64> {
+    let count = vm.array_entry(remaining, 0)?.as_number().unwrap_or(0.0) + delta;
+    store_element(vm, remaining, 0, Value::number(count))?;
+    Ok(count)
+}
+
+/// An element handler of `all` or `allSettled`. Its bound state is the values, the element's
+/// index, the pending count, the "already called" flag, and the result's resolve function.
+pub(crate) fn element(vm: &mut Vm, args: &[Value], kind: Element) -> VmResult<Value> {
+    let values = arg(args, 0)
+        .as_object()
+        .ok_or(Exn::Internal("combinator values"))?;
+    let index = arg(args, 1).as_number().unwrap_or(0.0) as u32;
+    let remaining = arg(args, 2)
+        .as_object()
+        .ok_or(Exn::Internal("combinator count"))?;
+    let flag = arg(args, 3)
+        .as_object()
+        .ok_or(Exn::Internal("combinator flag"))?;
+    let resolve = arg(args, 4);
+    if vm.array_entry(flag, 0)? == Value::TRUE {
+        return Ok(Value::UNDEFINED);
+    }
+    store_element(vm, flag, 0, Value::TRUE)?;
+    let stored = match kind {
+        Element::All => arg(args, 5),
+        Element::Fulfilled => settled_record(vm, "fulfilled", "value", arg(args, 5))?,
+        Element::Rejected => settled_record(vm, "rejected", "reason", arg(args, 5))?,
+    };
+    store_element(vm, values, index, stored)?;
+    if count_pending(vm, remaining, -1.0)? == 0.0 {
+        vm.call_value(resolve, Value::UNDEFINED, &[Value::object(values)])?;
+    }
+    Ok(Value::UNDEFINED)
+}
+
+/// `{ status, value }` or `{ status, reason }`, the record allSettled reports for an element.
+fn settled_record(vm: &mut Vm, status: &str, key: &str, value: Value) -> VmResult<Value> {
+    let object = vm
+        .heap
+        .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
+    let status_name = vm.heap.intern_str("status")?;
+    let status_value = vm.alloc_string_value(JsStr::from_str_lossless(status))?;
+    vm.heap
+        .add_property_with(object, status_name, status_value, ATTR_DEFAULT)?;
+    let key_name = vm.heap.intern_str(key)?;
+    vm.heap
+        .add_property_with(object, key_name, value, ATTR_DEFAULT)?;
+    Ok(Value::object(object))
 }
